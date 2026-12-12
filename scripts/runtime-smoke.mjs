@@ -15,6 +15,12 @@ const guard = registerHooks({
 const { createRuntime } = await import('@omnioperator/rt-composition');
 const { gateway } = await import('@omnioperator/rt-gateway');
 const { defaults } = await import('@omnioperator/rt-budget');
+const { context } = await import('@omnioperator/rt-context');
+const buildContext = [];
+const history = Array.from({ length: 64 }, (_, i) => ({
+  runId: String(i),
+  message: { role: i % 2 ? 'assistant' : 'user', content: 'Synthetic context ' + i },
+}));
 const elapsed = [],
   first = [],
   release = [],
@@ -22,6 +28,17 @@ const elapsed = [],
 const before = process.memoryUsage().rss;
 let tokens = 0;
 for (let i = 0; i < 9; i++) {
+  const started = performance.now();
+  await context({
+    system: 'Rules',
+    runId: '63',
+    step: 1,
+    model: 'offline',
+    history,
+    tools: [],
+    available: 4096,
+  });
+  buildContext.push(performance.now() - started);
   const begin = performance.now();
   const host = createRuntime({ memory: true });
   try {
@@ -73,6 +90,7 @@ console.log(
     model: 'offline',
     tokens,
     ms: ['P50', 'P95', 'P99'],
+    context64: pct(buildContext),
     first: pct(first),
     step: pct(steps),
     total: pct(elapsed),

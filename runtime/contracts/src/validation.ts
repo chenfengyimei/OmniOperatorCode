@@ -140,7 +140,7 @@ export function hash(value: unknown): string {
 }
 export function screen(text: string) {
   return text.replace(
-    /(?:bearer\s+|(?:oc_sk_|sk-|ghp_))[\w.+/=-]+|(?:api[_-]?key|password|token|authorization)\s*[:=]\s*\S+/gi,
+    /(?:bearer\s+|(?:oc_sk_|sk-|ghp_))[\w.+/=-]+|(?:api[_-]?key|password|token|authorization)["']?\s*[:=]\s*["']?(?:bearer\s+)?[^\s"',}]+/gi,
     '[redacted]',
   );
 }

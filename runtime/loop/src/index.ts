@@ -42,6 +42,7 @@ export class Runner {
   }
   submit(text: string, key = this.#o.id(), steer?: string) {
     this.#open();
+    if (steer !== undefined) check('Id', steer);
     const { book, config, clock } = this.#o;
     const id = book.change((d, emit) => {
       const n = d.inputs.length;
@@ -49,7 +50,7 @@ export class Runner {
         d,
         {
           key,
-          runId: steer ?? this.#o.id(),
+          runId: steer ?? (d.assignment ? hash([d.session.id, d.assignment.assignmentId]) : this.#o.id()),
           text: cleanInput(text),
           state: 'queued',
           kind: steer ? 'steer' : 'turn',
@@ -251,8 +252,13 @@ export class Runner {
           return;
         }
         allowBatch(run, message.calls.length);
-        const signature = hash(message.calls.map((c) => [c.name, c.arguments]));
         const intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
+        const signature = hash(
+          message.calls.map((c) => [
+            c.name,
+            Object.entries(JSON.parse(c.arguments)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+          ]),
+        );
         if (run.lastBatch === signature) throw new RuntimeFault('NO_PROGRESS');
         run.lastBatch = signature;
         run.pending = message;
@@ -269,13 +275,16 @@ export class Runner {
     ensure(n, 'CORRUPT');
     const intents = current.intents.slice(-n);
     const expired = () => clock.now() >= Math.min(current.deadline, current.stepDeadline);
-    const cancelling = () => get(book.read(), id).cancel || expired();
+    const boundary = new AbortController();
+    const cancelling = () => boundary.signal.aborted || get(book.read(), id).cancel || expired();
     const save = (item: ToolIntent) =>
       book.change((d, emit) => {
         const r = get(d, id),
           i = r.intents.findIndex((t) => t.key === item.key);
         ensure(i >= 0 && r.pending, 'CONFLICT');
+        ensure(!boundary.signal.aborted, 'ABORTED');
         check('ToolIntent', item);
+        if (JSON.stringify(r.intents[i]) === JSON.stringify(item)) return;
         r.intents[i] = item;
         d.audit.push({
           runId: id,
@@ -286,10 +295,29 @@ export class Runner {
         });
         emit(id, 'tool');
       });
-    const status = await catalog.advance(intents, current.limits.parallel, cancelling, save);
+    // A missing submit reply is ambiguous, even if the caller has already cancelled.
+    // Fence the late continuation and leave the stable key available to inspection.
+    const left = Math.min(current.stepDeadline, current.deadline) - clock.now();
+    const timeout = Math.min(current.limits.requestMs, left > 0 ? left : 1500);
+    this.#active = boundary;
+    const off = clock.after(timeout, () => boundary.abort());
+    const lost = new Promise<'review'>((resolve) =>
+      boundary.signal.addEventListener('abort', () => resolve('review'), { once: true }),
+    );
+    let status: 'settled' | 'waiting' | 'review';
+    try {
+      status = await Promise.race([
+        lost,
+        catalog.advance(intents, current.limits.parallel, cancelling, save),
+      ]);
+    } finally {
+      off();
+      this.#active = undefined;
+    }
     book.change((d, emit) => {
       const r = get(d, id);
       if (status !== 'settled') {
+        const previous = r.view.state;
         if (r.cancel && status === 'waiting') move(r, 'cancelling');
         else
           move(
@@ -297,7 +325,7 @@ export class Runner {
             status === 'review' ? 'waiting-review' : 'waiting-approval',
             status === 'review' ? 'UNKNOWN' : undefined,
           );
-        emit(id, 'state');
+        if (r.view.state !== previous) emit(id, 'state');
         return;
       }
       ensure(r.pending);

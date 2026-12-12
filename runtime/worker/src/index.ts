@@ -100,7 +100,8 @@ export class WorkerHost {
       );
       for (const key of Object.keys(config.limits) as (keyof Assignment['budget'])[])
         ensure(a.budget[key] <= config.limits[key], 'DENIED');
-      ensure(a.deadline > this.#now(), 'TIMEOUT');
+      // An expired assignment can still own an unsettled operation. The trusted
+      // opener only allows previously admitted records in that case.
       const active = [...this.#slots.values()].filter((s) => s.busy());
       ensure(active.length < this.#max, 'LIMIT');
       ensure(!active.some((s) => s.workspace === workspace) && !this.#claims.has(a.assignmentId), 'CONFLICT');
@@ -110,6 +111,12 @@ export class WorkerHost {
         .then(async () => {
           ensure(!cancelled && !this.#closed, 'ABORTED');
           session = await start(structuredClone(a));
+          if (a.deadline <= this.#now()) {
+            const old = session.getRun(hash([session.id, a.assignmentId]));
+            ensure(old.turnId === a.assignmentId, 'CONFLICT');
+            runId = old.id;
+            return runId;
+          }
           const text = JSON.stringify({
             objective: a.objective,
             inputs: a.inputReferences,

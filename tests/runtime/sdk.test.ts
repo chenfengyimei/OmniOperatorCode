@@ -178,3 +178,58 @@ test('summary request metered separately, persisted and rebuilt; input projectio
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('expired assignments can only inspect their own prior work, never admit a fresh operation', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rt-expired-'));
+  let now = 100,
+    sends = 0;
+  const clock = { now: () => now, after: () => () => {} };
+  const old = { ...assignment, deadline: 200, workspaceBinding: 'worker', allowedCapabilities: ['read'] };
+  const client: ToolPort = {
+    async submit() {
+      sends++;
+      throw Error();
+    },
+    async inspect() {
+      return { state: 'review' };
+    },
+  };
+  try {
+    for (let i = 0; i < 2; i++) {
+      const rt = createRuntime({ directory, clock });
+      try {
+        const worker = rt.createWorker(
+          host(
+            'worker',
+            mock(() => calls('read')),
+            client,
+          ),
+          'worker',
+        );
+        await worker.assign(old);
+        expect((await worker.inspect()).state).toBe('waiting-review');
+        now = 250;
+        const fresh = rt.createWorker(host('fresh'), 'fresh');
+        await expect(
+          fresh.assign({ ...assignment, assignmentId: 'later', deadline: now, workspaceBinding: 'fresh' }),
+        ).rejects.toThrow('TIMEOUT');
+      } finally {
+        await rt.close();
+      }
+    }
+    expect(sends).toBe(1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+test('clear removes the body but retains a tombstone for completed keys', async () => {
+  const rt = createRuntime({ memory: true });
+  try {
+    const s = (await rt.createAgent(host('owner'))).openSession();
+    await s.inspect(s.submit('run', 'original'));
+    s.clearSession();
+    expect(() => s.submit('repeat', 'original')).toThrow('CONFLICT');
+  } finally {
+    await rt.close();
+  }
+});

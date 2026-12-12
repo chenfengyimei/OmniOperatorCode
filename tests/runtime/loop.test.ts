@@ -118,3 +118,61 @@ test.each(['NO_PROGRESS', 'BUDGET', 'INTERRUPTED', 'RATE_LIMIT', 'TIMEOUT'])(
     }
   },
 );
+
+test('a late tool response cannot settle an abandoned attempt or cause a second admission', async () => {
+  const late = Promise.withResolvers<ReturnType<typeof settled>>();
+  let attempts = 0,
+    confirmed = false;
+  const f = fixture(
+    mock((req) => (req.messages.at(-1)?.role === 'tool' ? answer() : calls('read'))),
+    {
+      async submit() {
+        attempts++;
+        return late.promise;
+      },
+      async inspect(_, id) {
+        return confirmed ? settled(id) : { state: 'review' };
+      },
+    },
+    { requestMs: 80 },
+  );
+  try {
+    const id = f.runner.submit('slow tool');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-review');
+    late.resolve(settled('c0'));
+    await Promise.resolve();
+    f.runner.wake();
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-review');
+    confirmed = true;
+    f.runner.wake();
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(attempts).toBe(1);
+  } finally {
+    await f.close();
+  }
+});
+test('model changes only whitespace and ids cannot repeat the same batch', async () => {
+  let count = 0;
+  const f = fixture(
+    mock(() => {
+      const a = calls('read');
+      const first = a[0];
+      if (first && count++) {
+        first.arguments = '{ }';
+        first.id = 'new';
+      }
+      return a;
+    }),
+  );
+  try {
+    const id = f.runner.submit('repeat');
+    await f.runner.idle();
+    expect(f.run(id).intents).toHaveLength(1);
+    expect(f.run(id).view.reason).toBe('NO_PROGRESS');
+  } finally {
+    await f.close();
+  }
+});

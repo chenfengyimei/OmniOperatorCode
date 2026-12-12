@@ -53,6 +53,8 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
     );
     return prior.runId;
   }
+  // Retain turn tombstones even when the user has cleared the message bodies.
+  ensure(!data.runs.some((r) => r.view.turnId === input.key), 'CONFLICT');
   ensure(input.state === 'queued' && data.inputs.length < 4096, 'LIMIT');
   if (input.kind === 'steer') {
     const r = get(data, input.runId);
@@ -60,6 +62,7 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
   } else {
     ensure(!data.runs.some((r) => r.view.id === input.runId), 'CONFLICT');
     const deadline = Math.min(data.assignment?.deadline ?? Number.MAX_SAFE_INTEGER, at + cfg.limits.runMs);
+    ensure(deadline > at, 'TIMEOUT');
     data.runs.push({
       view: validate('rt05', {
         id: input.runId,

@@ -23,49 +23,60 @@ export async function assemble(
     usage: Usage | undefined,
     frames = 0,
     published = 0;
-  for await (const raw of source.stream(request, signal)) {
-    ensure(!signal.aborted, 'ABORTED');
-    ensure(++frames <= 32768, 'LIMIT');
-    const f = validate('rt07', raw);
-    ensure(!done && (!end || f.kind === 'usage' || f.kind === 'done'));
-    switch (f.kind) {
-      case 'text': {
-        text += f.text;
-        ensure(text.length <= 65536, 'LIMIT');
-        // Keep a trailing incomplete token private. Publish only screened text.
-        const until = text.lastIndexOf(' ');
-        if (until > published + 48) {
-          assertSafe(text);
-          delta?.(text.slice(published, until));
-          published = until;
+  try {
+    for await (const raw of source.stream(request, signal)) {
+      ensure(!signal.aborted, 'ABORTED');
+      ensure(++frames <= 32768, 'LIMIT');
+      const f = validate('rt07', raw);
+      ensure(!done && (!end || f.kind === 'usage' || f.kind === 'done'));
+      switch (f.kind) {
+        case 'text': {
+          text += f.text;
+          ensure(text.length <= 65536, 'LIMIT');
+          // Keep a trailing incomplete token private. Publish only screened text.
+          const tail = text.slice(published);
+          const safeEnd = Math.max(
+            tail.lastIndexOf(' '),
+            tail.search(/[\p{Script=Han}。！？、][^\p{Script=Han}。！？、]*$/u) + 1,
+          );
+          const until = published + safeEnd;
+          if (until > published && (safeEnd >= 32 || until === text.length)) {
+            assertSafe(text);
+            delta?.(text.slice(published, until));
+            published = until;
+          }
+          break;
         }
-        break;
-      }
-      case 'call': {
-        const i = f.index;
-        ensure(i !== undefined);
-        const part = pieces.get(i) ?? { id: '', name: '', arguments: '' };
-        if (f.id) {
-          ensure(!part.id || part.id === f.id);
-          part.id = f.id;
+        case 'call': {
+          const i = f.index;
+          ensure(i !== undefined);
+          const part = pieces.get(i) ?? { id: '', name: '', arguments: '' };
+          if (f.id) {
+            ensure(!part.id || part.id === f.id);
+            part.id = f.id;
+          }
+          part.name += f.name ?? '';
+          part.arguments += f.arguments ?? '';
+          ensure(part.name.length <= 64 && part.arguments.length <= 16384, 'LIMIT');
+          pieces.set(i, part);
+          break;
         }
-        part.name += f.name ?? '';
-        part.arguments += f.arguments ?? '';
-        ensure(part.name.length <= 64 && part.arguments.length <= 16384, 'LIMIT');
-        pieces.set(i, part);
-        break;
+        case 'end':
+          end = f.finish;
+          break;
+        case 'usage':
+          ensure(end && !usage);
+          usage = f.usage;
+          break;
+        case 'done':
+          ensure(end, 'INTERRUPTED');
+          done = true;
       }
-      case 'end':
-        end = f.finish;
-        break;
-      case 'usage':
-        ensure(end && !usage);
-        usage = f.usage;
-        break;
-      case 'done':
-        ensure(end, 'INTERRUPTED');
-        done = true;
     }
+  } catch (error) {
+    if (frames > 0 && error instanceof RuntimeFault && error.code === 'RATE_LIMIT')
+      throw new RuntimeFault('INTERRUPTED');
+    throw error;
   }
   ensure(!signal.aborted, 'ABORTED');
   ensure(done && end, 'INTERRUPTED');
@@ -76,6 +87,8 @@ export async function assemble(
   for (let i = 0; i < pieces.size; i++) {
     const part = pieces.get(i);
     ensure(part);
+    assertSafe(part.id);
+    assertSafe(part.name);
     assertSafe(part.arguments);
     calls.push(part);
   }

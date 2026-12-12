@@ -93,3 +93,46 @@ test('invalid stream never returns a dispatchable decision', async () => {
     ).rejects.toThrow();
   }
 });
+
+test('an aborted provider cannot strand the only model slot or emit late fragments', async () => {
+  const stuck = Promise.withResolvers<ReturnType<typeof answer>>();
+  const start = Promise.withResolvers<void>();
+  let first = true;
+  const g = gateway(
+    mock(() => {
+      if (first) {
+        first = false;
+        start.resolve();
+        return stuck.promise;
+      }
+      return answer();
+    }),
+    { ...policy, concurrent: 1 },
+  );
+  const cancel = new AbortController();
+  const fragments: string[] = [];
+  const previous = g.decide(request, cancel.signal, (t) => fragments.push(t));
+  await start.promise;
+  const next = g.decide(request, signal);
+  cancel.abort();
+  await expect(previous).rejects.toThrow('ABORTED');
+  expect((await next).message.content).toBe('ok');
+  stuck.resolve(answer('late'));
+  await Promise.resolve();
+  expect(fragments).toEqual([]);
+});
+test('Chinese text streams before completion and partial replies never become retryable', async () => {
+  const parts: string[] = [];
+  const source = {
+    model: 'fixture',
+    async *stream() {
+      yield { kind: 'text' as const, text: '第一段' };
+      expect(parts).toEqual(['第一段']);
+      throw new (await import('@omnioperator/rt-contracts')).RuntimeFault('RATE_LIMIT');
+    },
+  };
+  await expect(gateway(source, policy).decide(request, signal, (text) => parts.push(text))).rejects.toThrow(
+    'INTERRUPTED',
+  );
+  expect(parts).toEqual(['第一段']);
+});

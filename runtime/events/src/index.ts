@@ -29,7 +29,8 @@ export class Feed {
       active = false;
       this.#listeners.delete(wake);
     };
-    const pump = async (delta?: Delta) => {
+    let pending: Delta | undefined;
+    const pump = async () => {
       try {
         do {
           dirty = false;
@@ -41,9 +42,10 @@ export class Feed {
             await listener({ event: structuredClone(event) });
           }
           if (page.length === 32) dirty = true;
-          if (delta && !dirty && active && !this.#closed) {
-            await listener({ delta: { ...delta } });
-            delta = undefined;
+          if (pending && !dirty && active && !this.#closed) {
+            const delta = pending;
+            pending = undefined;
+            await listener({ delta });
           }
         } while (dirty && active && !this.#closed);
       } catch {
@@ -55,7 +57,12 @@ export class Feed {
     };
     const wake = (delta?: Delta) => {
       if (!active || this.#closed) return;
-      if (!delta) dirty = true;
+      dirty = true;
+      if (delta)
+        pending =
+          pending?.runId === delta.runId && pending.text.length + delta.text.length <= 65536
+            ? { runId: delta.runId, text: pending.text + delta.text }
+            : { ...delta };
       if (!busy) {
         busy = true;
         queueMicrotask(() => {
@@ -63,7 +70,7 @@ export class Feed {
             busy = false;
             return;
           }
-          void pump(delta).catch(() => {});
+          void pump().catch(() => {});
         });
       }
     };

@@ -64,12 +64,25 @@ export function gateway(source: ModelSource, policy: Egress): Gateway {
         assertSafe(m.content);
         for (const c of m.calls ?? []) assertSafe(c.arguments);
       }
-      for (const t of request.tools) assertSafe(t.description);
+      for (const t of request.tools) {
+        assertSafe(t.name);
+        assertSafe(t.parameters);
+        assertSafe(t.description);
+      }
       await take(signal);
       try {
         ensure(!signal.aborted, 'ABORTED');
         ensure(allow(structuredClone(request)) === true, 'DENIED');
-        return await assemble(source, request, signal, delta);
+        let abort = () => {};
+        const interrupted = new Promise<never>((_, reject) => {
+          abort = () => reject(new RuntimeFault('ABORTED'));
+          signal.addEventListener('abort', abort, { once: true });
+        });
+        try {
+          return await Promise.race([interrupted, assemble(source, request, signal, delta)]);
+        } finally {
+          signal.removeEventListener('abort', abort);
+        }
       } catch (e) {
         if (signal.aborted) throw new RuntimeFault('ABORTED');
         if (e instanceof RuntimeFault) throw e;

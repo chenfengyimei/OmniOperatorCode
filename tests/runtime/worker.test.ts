@@ -16,7 +16,7 @@ test('reservation precedes asynchronous startup; denied expansion, cancellation 
   });
   expect(() => a.assign({ ...assignment, allowedCapabilities: ['forbidden'] })).toThrow('DENIED');
   expect(() => a.assign({ ...assignment, budget: { ...limits, steps: 90 } })).toThrow('DENIED');
-  expect(() => a.assign({ ...assignment, deadline: 10 })).toThrow('TIMEOUT');
+  // Expiry with and without a durable record is exercised by the SDK suite.
   const starting = a.assign(assignment);
   expect(a.assign(assignment)).toBe(starting);
   expect(() => b.assign({ ...assignment, assignmentId: 'other' })).toThrow('CONFLICT');

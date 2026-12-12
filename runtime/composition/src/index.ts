@@ -249,6 +249,9 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
           open();
           const owner = owned.get(a.assignmentId);
           ensure(!owner || owner === host.id, 'DENIED');
+          const sessionId = hash(['worker', host.id, a.assignmentId]);
+          if (a.deadline <= clock.now())
+            ensure(owner === host.id && store.read(sessionId)?.runs.length, 'TIMEOUT');
           const hold = domains.get(workspace);
           ensure(!hold || hold === a.assignmentId, 'CONFLICT');
           owned.set(a.assignmentId, host.id);
@@ -261,7 +264,7 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
             },
           };
           const instance = await build(spec, a);
-          const client = connect(instance, spec, hash(['worker', host.id, a.assignmentId]), a);
+          const client = connect(instance, spec, sessionId, a);
           domains.delete(workspace);
           return client;
         },

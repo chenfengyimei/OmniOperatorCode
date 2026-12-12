@@ -171,7 +171,11 @@ export class Catalog {
         }
         group.push(t);
       }
-      await Promise.all(group.map(execute));
+      const outcomes = await Promise.allSettled(group.map(execute));
+      ensure(
+        outcomes.every((o) => o.status === 'fulfilled'),
+        'UNKNOWN',
+      );
       if (group.some((t) => t.state !== 'settled') && !cancelling()) break;
     }
     return intents.every((t) => t.state === 'settled')
