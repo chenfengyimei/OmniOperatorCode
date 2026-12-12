@@ -1,0 +1,76 @@
+N04 · Engineering checks
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692
+Git c35a819fba913eb9262ef8d707b23a14d2d44535
+GitHub Actions 日志摘录，移除了时间戳和终端颜色。保留测量原值。
+
+Verify (darwin-arm64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692/job/150640866152
+Image: macos-15-arm64
+darwin arm64 24.16.0 3.53.0
+Done in 5.5s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 1971ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 1198ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 856ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 862ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 812ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 730ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 812ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 840ms
+N04 R12 {"writes":189,"rounds":20,"writeMs":1.9669580000000906,"queueMs":11.41820800000005,"cancelMs":2.71225000000004}
+N04 baseline {"kind":"memory","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":6.86670799999996,"elapsedMs":1004.1239170000001,"perSecond":79.67144158762228,"initial":104955904,"peak":124682240,"rssGrowth":19726336,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":9.487291999999798,"elapsedMs":1000.5604589999998,"perSecond":79.95518839506731,"initial":124698624,"peak":128221184,"rssGrowth":3522560,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+Test Files  23 passed (23)
+Tests  314 passed (314)
+{"backend":"mock","state":"ready","phase":"settled","effect":"applied","count":1}
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (linux-x64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692/job/150640866089
+Image: ubuntu-24.04
+linux x64 24.16.0 3.53.0
+Done in 1.7s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 1547ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 1043ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 851ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 862ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 869ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 853ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 856ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 846ms
+N04 R12 {"writes":189,"rounds":20,"writeMs":2.023621999999932,"queueMs":9.356994999999984,"cancelMs":1.985055999999986}
+N04 baseline {"kind":"memory","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":8.639538000000016,"elapsedMs":999.971803,"perSecond":80.00225582360746,"initial":103178240,"peak":126902272,"rssGrowth":23724032,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":0,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":6.338997999999947,"elapsedMs":1000.2249199999999,"perSecond":79.98201044621045,"initial":126935040,"peak":130822144,"rssGrowth":3887104,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+Test Files  23 passed (23)
+Tests  314 passed (314)
+{"backend":"mock","state":"ready","phase":"settled","effect":"applied","count":1}
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (win32-x64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692/job/150640865951
+Image: windows-2025-vs2026
+win32 x64 24.16.0 3.53.0
+Done in 4.5s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 2792ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 2056ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 1875ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 1905ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 1855ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 1816ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 1932ms
+✓  checks  tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 1840ms
+N04 R12 {"writes":189,"rounds":20,"writeMs":33.835000000000036,"queueMs":131.51160000000027,"cancelMs":32.48100000000068}
+N04 baseline {"kind":"memory","platform":"win32","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":12.29480000000001,"elapsedMs":1003.1445,"perSecond":79.74922855082194,"initial":93118464,"peak":117575680,"rssGrowth":24457216,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":0,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"win32","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":94.46799999999985,"elapsedMs":7337.4231,"perSecond":10.903010349777976,"initial":116772864,"peak":121950208,"rssGrowth":5177344,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":26,"residual":[]}}
+Test Files  23 passed (23)
+Tests  314 passed (314)
+{"backend":"mock","state":"ready","phase":"settled","effect":"applied","count":1}
+{"complete":true,"elapsedMs":0,"residual":[]}
