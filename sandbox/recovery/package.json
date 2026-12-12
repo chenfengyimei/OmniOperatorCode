@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./settlement": {
+      "types": "./src/settlement.ts",
+      "import": "./dist/settlement.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

@@ -97,7 +97,14 @@ for (const [name, targets] of reachable) {
       );
       continue;
     }
-    assert(!sandbox.includes(target), '微内核侧越界 ' + name + ' → ' + target);
+    if (sandbox.includes(target)) {
+      // K16 reaches Sandbox only transitively through the reviewed adapter.
+      const direct = graph.get(name).includes(target);
+      const port = ['sb-contracts', 'sb-policy', 'sb-sdk', 'sb-providers', 'sb-recovery'].includes(target);
+      const allowed = name === 'execution' ? !direct || port : name === 'composition' && !direct;
+      assert(allowed, '微内核侧越界 ' + name + ' → ' + target);
+      continue;
+    }
     if (name === 'composition') continue;
     const allowed = ['protocols'];
     if (['sdk', 'core', 'services'].includes(name)) allowed.push('contracts');

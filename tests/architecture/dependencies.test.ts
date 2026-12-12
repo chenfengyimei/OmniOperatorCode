@@ -10,6 +10,9 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/protocols/isolation-v2': ['./protocols/src/isolation-v2.ts'],
+      '@omnioperator/sb-recovery/settlement': ['./sandbox/recovery/src/settlement.ts'],
+      '@omnioperator/composition/isolated': ['./kernel/composition/src/isolated.ts'],
       '@core': ['./kernel/core/src/index.ts'],
       '@services': ['./kernel/services/src/index.ts'],
       '@private/*': ['./kernel/core/src/*.ts'],
@@ -175,4 +178,33 @@ test('sandbox boundaries also apply to type imports, providers, pure services an
     '[storage-only] sandbox/recovery/src/index.ts:1 node:sqlite',
   ])
     expect(result.stderr).toContain(diagnostic);
+});
+
+test('N16 only trusted consumers can use the exact public isolation entry points', async () => {
+  const tree = {
+    'protocols/src/isolation-v2.ts': 'export {};',
+    'sandbox/recovery/src/settlement.ts': 'export {};',
+    'kernel/composition/src/isolated.ts': 'export {};',
+    'sandbox/sdk/src/index.ts': 'export {};',
+    'infrastructure/execution/src/index.ts':
+      "import '@omnioperator/protocols/isolation-v2';import '@omnioperator/sb-recovery/settlement';import '../../../sandbox/sdk/src/index.js';",
+    'tests/integration/real.ts': "import '@omnioperator/composition/isolated';",
+  };
+  const valid = await check(tree);
+  expect(valid.status, valid.stderr).toBe(0);
+  const invalid = await check({
+    ...tree,
+    'kernel/core/src/index.ts': "import '@omnioperator/protocols/isolation-v2';",
+    'testing/src/index.ts': "import '@omnioperator/composition/isolated';",
+    'sandbox/sdk/src/index.ts': "import '@omnioperator/sb-recovery/settlement';",
+    'infrastructure/execution/src/raw.ts': "import '../../../protocols/src/isolation-v2.js';",
+  });
+  expect(invalid.status).toBe(1);
+  for (const path of [
+    'sandbox/sdk/src/index.ts',
+    'kernel/core/src/index.ts',
+    'testing/src/index.ts',
+    'infrastructure/execution/src/raw.ts',
+  ])
+    expect(invalid.stderr).toContain('[private] ' + path);
 });

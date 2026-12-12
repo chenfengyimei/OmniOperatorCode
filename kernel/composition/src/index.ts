@@ -40,6 +40,7 @@ import { bindClient, type Client } from '@omnioperator/sdk';
 import { LocalPaths, SystemClock, residentBytes, systemIds } from '@omnioperator/platform';
 import { openMemory, openSQLite } from '@omnioperator/storage';
 import { Diagnostics } from '@omnioperator/diagnostics';
+import { claim } from './profile.js';
 
 export type { Client, MessageStatus } from '@omnioperator/sdk';
 export type {
@@ -159,7 +160,45 @@ function open(options: Options, clock: P.Clock, bootId: string, storeId: string)
     return take(openSQLite(path, clock, bootId, storeId));
   });
 }
-function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, config: P.ConfigSnapshot) {
+// Read only the authoritative K12/K13 settlement. Never clear a lease from the sandbox.
+function confirmedRelease(db: Database, proof: P.StopProof, space: string, target: string, revision: number) {
+  const result = db.atomic(false, (rows) =>
+    safe(() => {
+      const id = proof.operationId;
+      const released = rows.get('released', id),
+        operation = rows.get('operation', id);
+      if (!released || !operation) return false;
+      const item = JSON.parse(released) as Occupancy;
+      const pending = JSON.parse(operation) as Pending;
+      if (!pending.reviewId || !pending.resolution || pending.op.id !== id || pending.op.phase !== 'settled')
+        return false;
+      const entry = rows.get('decision', pending.reviewId);
+      if (!entry) return false;
+      const decision = checked('Decision', JSON.parse(entry));
+      const lease = checked('Lease', item.lease);
+      return (
+        decision.reviewId === pending.reviewId &&
+        decision.finding === pending.resolution &&
+        lease.state === 'released' &&
+        lease.targetId === target &&
+        lease.spaceId === space &&
+        item.revision === revision &&
+        P.stopped(lease, item.backendId, proof) &&
+        P.stopped(lease, item.backendId, item.proof)
+      );
+    }),
+  );
+  return result.ok && result.value;
+}
+
+function wire(
+  options: Options,
+  clock: P.Clock,
+  ids: P.IdSource,
+  db: Database,
+  config: P.ConfigSnapshot,
+  level: P.Isolation,
+) {
   const hooks: Hooks = {
     audit: (t, space, entry) => log.append(t, space, entry),
     attach: (t, op) => tasks.attach(t, op),
@@ -195,7 +234,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
     config,
     hooks,
     // Only the trusted host selects the proof ceiling. The adapter's probe cannot upgrade it.
-    ...(options.backend ? { backend: { ...options.backend, level: 'mock' as const } } : {}),
+    ...(options.backend ? { backend: { ...options.backend, level } } : {}),
   });
   const e = new Engine(c),
     log = new AuditLog(c),
@@ -294,6 +333,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
 
 // This factory belongs to the trusted host. Hand out only the client produced by connect().
 export function createKernel(input: Options): Kernel {
+  const selected = claim(input);
   const captured = safe(() => capture(input));
   const clock = input.clock ?? new SystemClock(),
     ids = input.ids ?? systemIds;
@@ -326,7 +366,7 @@ export function createKernel(input: Options): Kernel {
         await db.close();
         return owned;
       }
-      return safe(() => {
+      const resolved = safe(() => {
         requireThat(db.info.bootId === bootId, 'CONFLICT');
         const previous = take(db.atomic(false, (rows) => P.ok(rows.get('meta', 'config'))));
         const config = take(
@@ -336,7 +376,35 @@ export function createKernel(input: Options): Kernel {
             previous === undefined ? undefined : checked('ConfigSnapshot', JSON.parse(previous)),
           ),
         );
-        const k = wire(options, clock, ids, db, config);
+        return config;
+      });
+      if (!resolved.ok) return resolved;
+      if (selected) {
+        // Do not load the platform isolation adapter in the default profile.
+        const { openExecution } = await import('@omnioperator/execution');
+        const opened = await openExecution(
+          selected.plan,
+          bootId,
+          resolved.value.digest,
+          () => {
+            const sample = clock.sample();
+            return sample.trusted ? sample.wallMs : Number.NaN;
+          },
+          (proof, space, target, revision) => confirmedRelease(db, proof, space, target, revision),
+        );
+        if (!opened.ok) return opened;
+        const execution = opened.value;
+        const added = l.own('sandbox', () => execution.close());
+        if (!added.ok) {
+          await execution.close();
+          return added;
+        }
+        options.backend = execution.binding;
+        options.definitions = [execution.definition];
+        selected.ready(execution.descriptor);
+      }
+      return safe(() => {
+        const k = wire(options, clock, ids, db, resolved.value, selected ? 'isolated' : 'mock');
         kernel = k;
         take(l.own('diagnostics', () => k.diagnostics.close()));
         take(k.recovery.preflight());

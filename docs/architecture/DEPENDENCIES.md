@@ -16,7 +16,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | storage | infrastructure/storage/ | protocols | 内存和 SQLite 存储适配 |
 | diagnostics | infrastructure/diagnostics/ | protocols | 脱敏后的日志、指标输出 |
 | platform | infrastructure/platform/ | protocols | 时钟、标识、路径与操作系统差异 |
-| execution | infrastructure/execution/ | protocols | 预留 P15 适配器，新增跨系统依赖须经 N16 专项评审 |
+| execution | infrastructure/execution/ | protocols, sb-contracts, sb-policy, sb-sdk, sb-providers, sb-recovery | [P15 V2](../protocols/P15-V2.md) 可信适配器，仅用公开端口连接真实候选 |
 | composition | kernel/composition/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution | K16 唯一装配入口，仅由可信宿主使用 |
 | sb-contracts | sandbox/contracts/ | protocols | SB01–SB12 公共数据和进程内契约 |
 | sb-policy | sandbox/policy/ | protocols, sb-contracts | 约束计算与策略快照 |
@@ -32,7 +32,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | testing | testing/ | protocols, contracts, sdk, composition, sb-contracts, sb-sdk, sb-providers | 模拟端口、测试插件、独立驱动器 |
 | tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | 黑盒契约及白盒专项测试，无生产消费者 |
 
-`core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只实现 `protocols` 中的契约。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
+`core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 
 ## N05 独立边界
 
@@ -40,7 +40,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 
 - 独立系统只共享 `protocols`，不从内核、K16、K15 或其他基础设施包取得实现。SB 有独立契约包。核心、策略及各服务通过契约协作，不导入平台实现或其他服务。平台机制集中于 `sb-providers`，例如进程操作、网络发送与观测。驱动器和故障注入留在测试侧。
 - `sb-sdk` 由可信宿主交付端口并连接纯逻辑组件。只向请求端交付收窄后的能力。禁止从 SDK 转导出后端、管理权限、存储连接或私有文件。可信独立装配的入口与普通内核 SDK 隔离。
-- N16 前不允许从内核生产代码或执行适配器导入 Sandbox。N16 先评审版本与端口，再按[冻结规范](../specifications/KERNEL_COMPATIBILITY.md)最小扩展适配器依赖、检查器和正反例。保持 K01–K15 对真实后端实现零依赖。
+- [ADR-049](../decisions/README.md) 限定 `execution` 为唯一生产适配器。`@omnioperator/protocols/isolation-v2` 仅供 execution 和 tests 使用，`@omnioperator/composition/isolated` 仅供可信宿主与 tests 使用。[ADR-050](../decisions/README.md) 的 `@omnioperator/sb-recovery/settlement` 仅供 execution 和 tests 核查既有释放记录。上述子入口均须按包名导入。其余私有文件和 K01–K15 的反向引用继续拒绝。
 - 两个系统中的测试包均不能被生产模块直接或间接引用。独立验收驱动还须单独验证其运行图不加载内核实现。声明图与真实源码图分别检查，任何一项通过都不能替代另一项。
 
 ## 导入与装配约束

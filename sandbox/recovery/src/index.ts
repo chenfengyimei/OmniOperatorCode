@@ -1,5 +1,6 @@
 import { fail, ok, digest, validate, type Result } from '@omnioperator/protocols';
 import * as S from '@omnioperator/sb-contracts';
+import { pendingRecord } from './settlement.js';
 
 export interface Journal {
   load(): Result<S.Registration[]>;
@@ -11,8 +12,6 @@ export interface Inspector {
 export type Assessment = { operationId: string; state: 'cleared' | 'held' | 'review' };
 const target = (a: S.Attempt) => a.targetId;
 const env = (a: S.Attempt) => a.bootId + '/' + a.environmentId;
-const uncertain = (r: S.Registration) =>
-  r.environment.state !== 'destroyed' || r.evidence?.effect === 'unknown';
 function equalResult(left: S.Evidence, right: S.Evidence) {
   const result = (e: S.Evidence) => {
     const { stopped: _, stopDigest: __, ...rest } = e;
@@ -74,7 +73,7 @@ export class RecoveryLog {
         return fail('CONFLICT');
       if (this.#environments.has(env(a))) return fail('CONFLICT');
       const owner = this.#targets.get(target(a));
-      if (owner && uncertain(owner)) return fail('BLOCKED');
+      if (owner && pendingRecord(this.#driver, owner)) return fail('BLOCKED');
       if (owner && owner.environment.attempt.fence >= a.fence) return fail('STALE');
     } else {
       if (
@@ -182,7 +181,9 @@ export class RecoveryLog {
     return S.sameAttempt(r.environment.attempt, a) ? S.validate('sb12', r) : fail('STALE');
   }
   pending(): S.Registration[] {
-    return [...this.#heads.values()].filter(uncertain).map((r) => structuredClone(r));
+    return [...this.#heads.values()]
+      .filter((r) => pendingRecord(this.#driver, r))
+      .map((r) => structuredClone(r));
   }
   async recover(port: Inspector): Promise<Result<Assessment[]>> {
     if (this.#recovering || this.#failed) return fail('BLOCKED');

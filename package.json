@@ -29,7 +29,8 @@
     "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --stability",
-    "kernel:smoke": "pnpm run build && node testing/dist/standalone.js"
+    "kernel:smoke": "pnpm run build && node testing/dist/standalone.js",
+    "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -60,6 +61,7 @@
     "@omnioperator/sb-credentials": "workspace:*",
     "@omnioperator/sb-recovery": "workspace:*",
     "@omnioperator/sb-core": "workspace:*",
-    "@omnioperator/sb-sdk": "workspace:*"
+    "@omnioperator/sb-sdk": "workspace:*",
+    "@omnioperator/execution": "workspace:*"
   }
 }

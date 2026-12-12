@@ -26,6 +26,9 @@ importers:
       '@omnioperator/diagnostics':
         specifier: workspace:*
         version: link:infrastructure/diagnostics
+      '@omnioperator/execution':
+        specifier: workspace:*
+        version: link:infrastructure/execution
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:infrastructure/platform
@@ -105,6 +108,27 @@ importers:
         specifier: workspace:*
         version: link:../../protocols
 
+  infrastructure/execution:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../../sandbox/contracts
+      '@omnioperator/sb-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/policy
+      '@omnioperator/sb-providers':
+        specifier: workspace:*
+        version: link:../../sandbox/providers
+      '@omnioperator/sb-recovery':
+        specifier: workspace:*
+        version: link:../../sandbox/recovery
+      '@omnioperator/sb-sdk':
+        specifier: workspace:*
+        version: link:../../sandbox/sdk
+
   infrastructure/platform:
     dependencies:
       '@omnioperator/protocols':
@@ -128,6 +152,9 @@ importers:
       '@omnioperator/diagnostics':
         specifier: workspace:*
         version: link:../../infrastructure/diagnostics
+      '@omnioperator/execution':
+        specifier: workspace:*
+        version: link:../../infrastructure/execution
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:../../infrastructure/platform

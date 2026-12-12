@@ -164,7 +164,17 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     edges.add(target);
     checkEdge(layer, to, location);
     if (layer === to) return;
-    if (local(target) !== `${to.path}src/index.ts`) {
+    const isolatedPort =
+      (spec === '@omnioperator/protocols/isolation-v2' &&
+        local(target) === 'protocols/src/isolation-v2.ts' &&
+        ['execution', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/sb-recovery/settlement' &&
+        local(target) === 'sandbox/recovery/src/settlement.ts' &&
+        ['execution', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/composition/isolated' &&
+        local(target) === 'kernel/composition/src/isolated.ts' &&
+        layer.name === 'tests');
+    if (!isolatedPort && local(target) !== `${to.path}src/index.ts`) {
       failures.add(`[private] ${location} -> ${local(target)}`);
     }
     const manifest = manifests.get(layer);

@@ -10,6 +10,7 @@ import {
 } from './generated.js';
 import { canonicalText, parseBytes, utf8 } from './json.js';
 import { boundary, requireValid, type Result } from './result.js';
+import { acceptLocalProbe } from './probe-scope.js';
 import { checkSemantics } from './semantics.js';
 
 const ajv = new Ajv2020({
@@ -52,7 +53,9 @@ export function validate<K extends keyof DataTypes>(name: K, input: unknown): Re
   return boundary(() => {
     const copy: unknown = JSON.parse(canonicalText(input));
     if (name === 'Frame') return frame(copy) as DataTypes[K];
-    return checked(name, copy);
+    const data = checked(name, copy);
+    if (name === 'Probe' && typeof data === 'object' && data !== null) acceptLocalProbe(input, data);
+    return data;
   });
 }
 

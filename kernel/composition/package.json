@@ -10,13 +10,18 @@
     "@omnioperator/sdk": "workspace:*",
     "@omnioperator/platform": "workspace:*",
     "@omnioperator/storage": "workspace:*",
-    "@omnioperator/diagnostics": "workspace:*"
+    "@omnioperator/diagnostics": "workspace:*",
+    "@omnioperator/execution": "workspace:*"
   },
   "type": "module",
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./isolated": {
+      "types": "./src/isolated.ts",
+      "import": "./dist/isolated.js"
     }
   },
   "scripts": {

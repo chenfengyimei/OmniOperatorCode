@@ -19,6 +19,7 @@
 
 - 每节点开始前对照[固定参考矩阵](docs/legacy/AGENT_MATRIX.md)只读复核适用片段，记录来源、采纳和放弃理由、改进及测试。按[总体架构](docs/architecture/EXECUTION.md)、[职责与协议归属](docs/specifications/SANDBOX.md)、[威胁模型](docs/architecture/ISOLATION.md)划分权威。不得在 Sandbox 重建授权、任务、全局租约或最终结算。
 - 先独立验收 Sandbox，再按[兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md)专项评审 P15 和 K16。默认装配保持 Mock 限制。确需扩大核心改动范围时列明原因和回退方案，取得所有者确认后再改动。
+- [K16 可信联调](docs/specifications/ISOLATED_RUNTIME.md) 使用独立子入口，保留 P15 V1 和 `createKernel` 的默认限制。修改隔离证明、K16 或执行适配器后实跑 `pnpm run test:integration`。K12/K13 已核销事实仅在下一启动查证，原始未知结果、停止证据和核查决议分开留存。
 - 严格区分设计、模拟、真实后端和正式联调的证据。按[平台矩阵](docs/architecture/PROVIDERS.md)逐维度验证，明列不可用、未测和跳过项。任何必要能力不满足都拒绝执行，禁止回退到无约束宿主。联网和代用验收仅用本地模拟服务及测试凭证。
 - 修改独立执行路径时按 [Sandbox 运行手册](docs/specifications/SANDBOX_RUNTIME.md)复核装配、九个执行端口和拒绝路径，运行 `pnpm run check:sandbox`、`pnpm run test:sandbox` 和 `pnpm run test:recovery`。真实候选另跑 `pnpm run test:isolation`、`pnpm run sandbox:smoke`。容器清单检查需要专用引擎，运行长稳时禁止其他试验共享引擎。
 - N05 资料变更执行 `node scripts/check-n05.mjs`。修改上游引用时使用 `--references xuexi` 只读核对 Git 对象。N06 及后续节点仅启用已有实现的命令。

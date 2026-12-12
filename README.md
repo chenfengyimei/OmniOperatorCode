@@ -1,6 +1,6 @@
 # OmniOperatorCode
 
-**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段建设独立 Sandbox，先验证真实隔离，再通过授权和执行门禁联调。现有内核仍只支持模拟后端。
+**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段建设独立 Sandbox，先验证真实隔离，再通过授权和执行门禁联调。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
 **[查看节点进度与阶段验收条件](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 

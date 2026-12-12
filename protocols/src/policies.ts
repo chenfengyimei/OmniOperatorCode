@@ -21,6 +21,7 @@ import {
   type TaskState,
 } from './generated.js';
 import { fail, ok, type Result } from './result.js';
+import { consumeLocalProbe } from './probe-scope.js';
 import { validate } from './codec.js';
 
 export type Machine = keyof typeof machines;
@@ -66,7 +67,10 @@ export function backendCheck(
   bootId: Id,
   now: number,
 ): Result<void> {
-  if (
+  if (probe?.kind === 'isolated') {
+    const trusted = consumeLocalProbe(probe, proof, request, bootId, now);
+    if (!trusted || declaration !== 'isolated' || request.isolation !== 'isolated') return fail('ISOLATION');
+  } else if (
     declaration !== 'mock' ||
     request.isolation !== 'mock' ||
     (probe && probe.kind !== 'mock') ||
