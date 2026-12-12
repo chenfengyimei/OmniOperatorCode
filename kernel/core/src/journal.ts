@@ -110,7 +110,10 @@ export class Journal {
   admit(t: Unit, b: P.Binding, g: P.Grant, r: P.Request, def: P.Declaration) {
     const { subject, epoch } = b;
     requireThat(!this.c.hooks.blocked(t, subject.spaceId, r.targetId), 'BLOCKED');
-    requireThat(t.rows.all('queue').length < this.c.settings.maxPending, 'BUSY');
+    const waiting = this.pending(t).filter(
+      ({ op }) => op.phase !== 'intent' && P.sameSubject(op.subject, subject),
+    );
+    requireThat(waiting.length < this.c.settings.maxPending, 'BUSY');
     const id = this.c.unique(t);
     const op: P.Operation = {
       id,

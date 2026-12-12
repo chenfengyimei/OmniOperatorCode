@@ -174,3 +174,32 @@ it('P15 does not install a backend by default and rejects unsupported isolation'
   expect(status(await client.byKey('k1'))).toBe('NOT_FOUND');
   unwrap(await host.close());
 });
+
+it('K12 counts pending work per subject separately from actual execution slots', async () => {
+  const { host, api, client, backend, grants, approval, waiting, grant } = await setup({
+    instance: { maxActive: 1, maxPerSubject: 1, maxPending: 1 },
+  });
+  const gate = Promise.withResolvers<void>();
+  backend.gate = gate.promise;
+  const a = await waiting();
+  expect(status(await client.submit(grant.id, { ...f.Request, key: 'alice2' }))).toBe('BUSY');
+  const bob = await testClient(api, f.Message.recipient);
+  const bobGrant = unwrap(await api.grant(grants, { ...invokeGrant(true), subject: f.Message.recipient }));
+  const other = unwrap(await bob.submit(bobGrant.id, f.Request));
+  expect(other.phase).toBe('waiting');
+  expect(unwrap(host.health()).active).toBe(0);
+  unwrap(await api.decide(approval, a.id, a.fingerprint, true));
+  await nextTurn();
+  expect(unwrap(host.health()).active).toBe(1);
+  const next = unwrap(await client.submit(grant.id, { ...f.Request, key: 'alice2' }));
+  const second = unwrap(api.approval(approval, next.approvalId ?? ''));
+  unwrap(await api.decide(approval, second.id, second.fingerprint, true));
+  await nextTurn();
+  expect(unwrap(await client.get(next.id)).phase).toBe('ready');
+  expect(backend.calls.execute).toBe(1);
+  gate.resolve();
+  await nextTurn();
+  expect(backend.calls.execute).toBe(2);
+  expect(unwrap(await bob.cancel(other.id)).receipt?.effect).toBe('none');
+  unwrap(await host.close());
+});

@@ -154,3 +154,32 @@ it('P20 clock regression stops admission until restart', async () => {
   expect(backend.calls.execute).toBe(0);
   unwrap(await host.close());
 });
+
+it('K12 rechecks wall-clock lease expiry after delayed environment creation', async () => {
+  const backend = new TestBackend(),
+    clock = new ManualClock(),
+    gate = Promise.withResolvers<void>();
+  const create = backend.create.bind(backend);
+  backend.create = async (d, p) => {
+    await gate.promise;
+    return create(d, p);
+  };
+  const host = createKernel({ ...testOptions(backend, clock), instance: { leaseMs: 100 } });
+  unwrap(await host.start());
+  const api = unwrap(host.management()),
+    client = await testClient(api);
+  const grant = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+  const op = unwrap(await client.submit(grant.id, f.Request));
+  await nextTurn();
+  expect(unwrap(await client.get(op.id)).phase).toBe('intent');
+  clock.advance(101, 0);
+  gate.resolve();
+  await nextTurn();
+  expect(backend.calls.execute).toBe(0);
+  expect(backend.calls.destroy).toBe(1);
+  expect(unwrap(await client.get(op.id))).toMatchObject({
+    cleanup: 'clear',
+    receipt: { code: 'TIMEOUT', effect: 'none' },
+  });
+  unwrap(await host.close());
+});

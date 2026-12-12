@@ -67,6 +67,19 @@ export class Resources {
     this.c.limit(t, 'lease.' + op.id, until);
     return lease;
   }
+  validLease(t: Unit, lease: P.Lease) {
+    const current = this.inspect(t, lease.operationId)?.lease;
+    return (
+      !!current &&
+      current.state === 'held' &&
+      current.bootId === this.c.boot &&
+      current.bootId === lease.bootId &&
+      current.fence === lease.fence &&
+      current.targetId === lease.targetId &&
+      current.spaceId === lease.spaceId &&
+      !this.c.expired(t, 'lease.' + lease.operationId, current.until)
+    );
+  }
   renew(t: Unit, p: Pending) {
     const item = this.inspect(t, p.op.id);
     requireThat(item, 'STALE');
@@ -77,7 +90,7 @@ export class Resources {
       'STALE',
     );
     const until = Math.min(p.op.deadline, t.now + this.c.settings.leaseMs);
-    requireThat(until > l.until, 'STALE');
+    if (until <= l.until) return l;
     l.until = until;
     t.set('occupied', target(l.spaceId, l.targetId), item);
     t.after.push(() => {

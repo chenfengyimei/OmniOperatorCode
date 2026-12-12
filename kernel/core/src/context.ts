@@ -112,6 +112,7 @@ export interface Hooks {
   late?(t: Unit, p: Pending, outcome: P.Outcome): void;
   blocked(t: Unit, space: string, target: string): boolean;
   claim(t: Unit, p: Pending): P.Lease | undefined;
+  validLease(t: Unit, lease: P.Lease): boolean;
   renew(t: Unit, p: Pending): P.Lease;
   fence(t: Unit, p: Pending): void;
   clear(t: Unit, p: Pending, proof?: P.StopProof): void;

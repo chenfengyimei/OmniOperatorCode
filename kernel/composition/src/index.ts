@@ -80,6 +80,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
     late: (t, p, outcome) => recovery.late(t, p, outcome),
     blocked: (t, space, target) => resources.blocked(t, space, target),
     claim: (t, p) => resources.claim(t, p),
+    validLease: (t, lease) => resources.validLease(t, lease),
     renew: (t, p) => resources.renew(t, p),
     fence: (t, p) => resources.fence(t, p),
     clear: (t, p, proof) => resources.clear(t, p, proof),

@@ -186,7 +186,7 @@ export class Engine implements P.Execution {
     };
   }
   #renewal(t: Unit, l: P.Lease, op: P.Operation) {
-    const remaining = l.until - t.now;
+    const remaining = this.c.limit(t, 'lease.' + l.operationId, l.until) - t.mono;
     return remaining <= 1 || l.until === op.deadline ? t.mono + remaining : t.mono + Math.ceil(remaining / 2);
   }
   wake() {
@@ -309,7 +309,9 @@ export class Engine implements P.Execution {
         this.journal.stop(t, p, 'timeout');
         return;
       }
-      run.renewAt = this.#renewal(t, renewed.value, op);
+      t.after.push(() => {
+        run.renewAt = this.#renewal(t, renewed.value, op);
+      });
     });
     if (!result.ok) {
       this.c.block();
@@ -337,6 +339,7 @@ export class Engine implements P.Execution {
         )
           return false;
         this.auth.recheck(t, p.op);
+        requireThat(this.c.hooks.validLease(t, dispatch.lease), 'TIMEOUT');
         return true;
       });
       if (run.signal.aborted || !gate.ok || !gate.value) {
@@ -346,7 +349,7 @@ export class Engine implements P.Execution {
           fence: dispatch.lease.fence,
           status: 'error',
           effect: 'none',
-          code: 'DENIED',
+          code: !gate.ok && gate.error.code === 'TIMEOUT' ? 'TIMEOUT' : 'DENIED',
         };
         await backend.adapter.cancel(env);
       } else {

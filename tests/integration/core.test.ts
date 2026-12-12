@@ -31,6 +31,7 @@ async function start(approval = false) {
       return { ...f.Lease, operationId: p.op.id };
     },
     renew: () => f.Lease,
+    validLease: () => true,
     fence: () => {},
     clear: (t, p, proof) => {
       if (proof?.stopped && !p.reviewId) t.rows.remove('lease', p.op.id);
