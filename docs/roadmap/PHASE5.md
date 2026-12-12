@@ -18,9 +18,9 @@
 | N74 | N73 | Anthropic Messages | 技术通过 | [N74](../acceptance/N74.md) |
 | N75 | N74 | 路由、隐私及计费 | 部分通过 | [N75](../acceptance/N75.md) |
 | N76 | N75 | Runtime 模型联调 | 部分通过 | [N76](../acceptance/N76.md) |
-| N77 | N76 | P15 V3 描述匹配 | 待开发 | — |
-| N78 | N77 | Linux 开发容器 | 待开发 | — |
-| N79 | N78 | macOS 开发桥 | 待开发 | — |
+| N77 | N76 | P15 V3 描述匹配 | 技术通过 | [N77](../acceptance/N77.md) |
+| N78 | N77 | Linux 开发容器 | 部分通过 | [N78](../acceptance/N78.md) |
+| N79 | N78 | macOS 开发桥 | 部分通过 | [N79](../acceptance/N79.md) |
 | N80 | N79 | RT 工具 V2 与结果投影 | 待开发 | — |
 | N81 | N80 | 命令、后台作业与续租 | 待开发 | — |
 | N82 | N81 | 工程网络及密钥代用 | 待开发 | — |

@@ -10,6 +10,9 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
+      '@omnioperator/composition/development-v1': ['./kernel/composition/src/development-v1.ts'],
+      '@omnioperator/execution/development-v1': ['./infrastructure/execution/src/development-v1.ts'],
       '@omnioperator/protocols/isolation-v2': ['./protocols/src/isolation-v2.ts'],
       '@omnioperator/sb-recovery/settlement': ['./sandbox/recovery/src/settlement.ts'],
       '@omnioperator/composition/isolated': ['./kernel/composition/src/isolated.ts'],
@@ -287,4 +290,19 @@ test('engineering protocol boundaries allow contracts but exclude host and rever
   expect(failed.stderr).toContain('rt-model -> md-core');
   expect(failed.stderr).toContain('[platform] coding/core');
   expect(failed.stderr).toContain('[platform-global] coding/core');
+});
+test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
+  const tree = {
+    'protocols/src/isolation-v3.ts': 'export {};',
+    'infrastructure/execution/src/development-v1.ts': "import '@omnioperator/protocols/isolation-v3';",
+    'kernel/composition/src/development-v1.ts': "import '@omnioperator/execution/development-v1';",
+    'tests/real.ts': "import '@omnioperator/composition/development-v1';",
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'kernel/core/src/index.ts': "import '@omnioperator/protocols/isolation-v3';",
+  });
+  expect(bad.stderr).toContain('[private] kernel/core');
 });

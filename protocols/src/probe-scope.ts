@@ -1,4 +1,6 @@
+import { catalog } from './probe-catalog.js';
 import type { Probe, Request, Attestation } from './generated.js';
+import { digest } from './json.js';
 import { fail, ok, type Result } from './result.js';
 
 export interface ProbeScope {
@@ -39,6 +41,8 @@ export function acceptLocalProbe(source: unknown, validated: object) {
   const stamp = issued.get(source);
   if (!stamp) return;
   issued.delete(source);
+  const set = catalog.get(source);
+  if (set) catalog.set(validated, set);
   checked.set(Object.freeze(validated), stamp);
 }
 
@@ -51,6 +55,8 @@ export function consumeLocalProbe(
 ) {
   const stamp = checked.get(probe);
   checked.delete(probe);
+  const set = catalog.get(probe);
+  const fp = set ? digest('p15.request.v3', request) : undefined;
   return (
     !!stamp &&
     stamp.bootId === bootId &&
@@ -58,7 +64,7 @@ export function consumeLocalProbe(
     stamp.until > now &&
     proof?.level === 'isolated' &&
     request.targetId === stamp.targetId &&
-    request.args?.['binding'] === stamp.binding &&
+    (set ? fp?.ok === true && set.has(fp.value) : request.args?.['binding'] === stamp.binding) &&
     Object.keys(request.args).length === 1
   );
 }

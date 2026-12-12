@@ -15,6 +15,10 @@
   },
   "type": "module",
   "exports": {
+    "./development-v1": {
+      "types": "./src/development-v1.ts",
+      "import": "./dist/development-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

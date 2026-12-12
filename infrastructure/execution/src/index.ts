@@ -1,4 +1,6 @@
 import * as P from '@omnioperator/protocols';
+import { sealSet } from '@omnioperator/protocols/isolation-v3';
+import { catalog, takeConfiguration, type Catalog } from './development-v1.js';
 import { sealProbe } from '@omnioperator/protocols/isolation-v2';
 import * as S from '@omnioperator/sb-contracts';
 import { attachSettlementReader } from '@omnioperator/sb-recovery/settlement';
@@ -76,6 +78,8 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
 }
 type Ticket = {
   attempt: S.Attempt;
+  fingerprint: string;
+  binding: string;
   step: 'create' | 'created' | 'execute' | 'running' | 'closed';
   signal?: P.Signal;
 };
@@ -94,6 +98,7 @@ function connect(
   descriptor: Descriptor,
   now: () => number,
   active: Map<string, Ticket>,
+  development?: Catalog,
 ): P.Result<Execution> {
   const { backendId, backendRevision: revision } = s.policy;
   const {
@@ -103,7 +108,9 @@ function connect(
   const sandbox = host.sandbox;
   const tickets = new WeakMap<P.Permit, P.Dispatch>(),
     environments = new WeakMap<P.Environment, Entry>();
-  const accepts = (v: P.JsonObject) => Object.keys(v).length === 1 && v['binding'] === binding;
+  const accepts = (v: P.JsonObject) =>
+    Object.keys(v).length === 1 &&
+    (development ? !!development.resolve(v['binding']) : v['binding'] === binding);
   const input = P.digest('p15.v2.input', { binding: 'Digest' }),
     output = P.digest('p15.v2.output', 'Digest');
   if (!input.ok) return input;
@@ -146,6 +153,17 @@ function connect(
           )
       )
         return P.fail('BLOCKED');
+      if (development)
+        return sealSet(
+          { backendId, revision, kind: 'isolated', available: true },
+          {
+            bootId: s.bootId,
+            targetId,
+            observedAt: o.observedAt,
+            until: Math.min(o.until, s.until, o.observedAt + 1000),
+          },
+          development.requests(),
+        );
       return sealProbe(
         { backendId, revision, kind: 'isolated', available: true },
         {
@@ -179,12 +197,14 @@ function connect(
         active.has(operationId)
       )
         return P.fail('DENIED');
-      const until = Math.min(lease.until, d.deadline, s.until);
+      const item = development?.resolve(d.args['binding']);
+      if (development && (!item || item.fingerprint !== d.fingerprint)) return P.fail('DENIED');
+      const until = Math.min(lease.until, d.deadline, s.until, item?.intent.expires ?? s.until);
       if (now() >= until) return P.fail('TIMEOUT');
-      const prepared = sandbox.prepare(plan.policy);
+      const prepared = sandbox.prepare(item?.policy ?? plan.policy);
       if (!prepared.ok) return prepared;
       const fingerprint = host.fingerprint(prepared.value);
-      if (!fingerprint.ok || fingerprint.value !== s.fingerprint) return P.fail('STALE');
+      if (!fingerprint.ok || (!development && fingerprint.value !== s.fingerprint)) return P.fail('STALE');
       const attempt: S.Attempt = {
         operationId,
         environmentId: operationId,
@@ -192,13 +212,18 @@ function connect(
         targetId,
         bootId: s.bootId,
         fence: lease.fence,
-        policyDigest: s.digest,
+        policyDigest: prepared.value.digest,
         deadline: d.deadline,
         until,
         backendId,
         backendRevision: revision,
       };
-      const ticket: Ticket = { attempt, step: 'create' };
+      const ticket: Ticket = {
+        attempt,
+        step: 'create',
+        fingerprint: fingerprint.value,
+        binding: String(d.args['binding']),
+      };
       active.set(operationId, ticket);
       const created = await sandbox.create(attempt, prepared.value);
       if (!created.ok) {
@@ -340,6 +365,7 @@ export async function openExecution(
   let host: Host | undefined;
   let connected = false;
   try {
+    const configuration = takeConfiguration(plan);
     const fixed = capture(plan);
     if (!fixed.ok) return fixed;
     const p = fixed.value;
@@ -367,6 +393,7 @@ export async function openExecution(
       approval: snapshot.fingerprint,
     });
     if (!profile.ok) return profile;
+    const development = configuration ? catalog(configuration, snapshot, profile.value, now) : undefined;
     const candidate = await bounded(qualify(p, bootId), 15000);
     if (!candidate.ok) return candidate;
     const active = new Map<string, Ticket>();
@@ -395,7 +422,14 @@ export async function openExecution(
       identity: p.identity,
       now,
       bound: bounded,
-      authority,
+      authority(request) {
+        const a = authority();
+        return development &&
+          a.ok &&
+          JSON.stringify(request.program.args) !== JSON.stringify(p.policy.program.args)
+          ? development.authority(a.value, request)
+          : a;
+      },
       capacity: p.capacity,
       registry: p.registry,
       journal,
@@ -404,7 +438,8 @@ export async function openExecution(
         const ticket = active.get(a.operationId);
         if (
           !ticket ||
-          fp !== snapshot.fingerprint ||
+          fp !== ticket.fingerprint ||
+          (development && !development.resolve(ticket.binding)) ||
           !S.sameAttempt(ticket.attempt, a) ||
           ticket.step !== stage ||
           ticket.signal?.aborted ||
@@ -423,12 +458,13 @@ export async function openExecution(
     if (!matched.ok) return matched;
     const descriptor: Descriptor = Object.freeze({
       name: 'sandbox.run',
-      version: '2.0.0',
+      version: development ? '3.0.0' : '2.0.0',
       targetId,
       args: Object.freeze({ binding: profile.value }),
       isolation: 'isolated',
     });
-    const wired = connect(host, p, snapshot, descriptor, now, active);
+    const wired = connect(host, p, snapshot, descriptor, now, active, development);
+    if (wired.ok && development && configuration) configuration.ready(development.port);
     connected = wired.ok;
     return wired;
   } catch {

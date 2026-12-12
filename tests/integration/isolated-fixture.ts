@@ -41,6 +41,7 @@ export async function eventually<T>(sample: () => Promise<T | undefined>, ms = 1
 export async function fixture(
   kind: 'read' | 'write' | 'wait' | 'uncertain' | 'crash' = 'write',
   network?: { source: string; bind(db: JournalDriver): GatewayBinding; configure(p: Policy): void },
+  runner?: string,
 ) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-joined-')));
   const database = join(dir, 'environment'),
@@ -54,6 +55,7 @@ export async function fixture(
       const f = await linuxFixture(
         {
           'start.mjs':
+            runner ??
             network?.source ??
             (kind === 'read'
               ? "import fs from 'node:fs';if(!fs.readFileSync('start.mjs','utf8').includes('start.mjs'))process.exit(2)"

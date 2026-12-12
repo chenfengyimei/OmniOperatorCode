@@ -16,7 +16,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | storage | infrastructure/storage/ | protocols | 内存和 SQLite 存储适配 |
 | diagnostics | infrastructure/diagnostics/ | protocols | 脱敏后的日志、指标输出 |
 | platform | infrastructure/platform/ | protocols | 时钟、标识、路径与操作系统差异 |
-| execution | infrastructure/execution/ | protocols, sb-contracts, sb-policy, sb-sdk, sb-providers, sb-recovery | [P15 V2](../protocols/P15-V2.md) 可信适配器，仅用公开端口连接真实候选 |
+| execution | infrastructure/execution/ | protocols, sb-contracts, sb-policy, sb-sdk, sb-providers, sb-recovery | [P15 V2](../protocols/P15-V2.md) 与 [V3](../protocols/P15-V3.md) 可信适配器，仅用公开端口连接真实候选 |
 | composition | kernel/composition/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution | K16 唯一装配入口，仅由可信宿主使用 |
 | sb-contracts | sandbox/contracts/ | protocols | SB01–SB12 公共数据和进程内契约 |
 | sb-policy | sandbox/policy/ | protocols, sb-contracts | 约束计算与策略快照 |
