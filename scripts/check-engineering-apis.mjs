@@ -1,0 +1,69 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+
+const files = [
+  'protocols/src/isolation-v3',
+  'infrastructure/execution/src/development-v1',
+  'kernel/composition/src/development-v1',
+  'runtime/tools/src/projection-v2',
+  'runtime/adapters/src/coding-v2',
+  'coding/core/src/scope',
+  'coding/core/src/operations',
+  'coding/core/src/tree',
+  'models/core/src/index',
+  'models/providers/src/index',
+  'models/providers/src/events',
+  'extensions/core/src/index',
+  'extensions/core/src/skills',
+  'extensions/core/src/mcp',
+  'extensions/core/src/http',
+  'coding/host/src/index',
+  'coding/host/src/ledger',
+  'coding/host/src/actions',
+  'coding/host/src/options',
+  'coding/intelligence/src/index',
+  'domains/git-agent/src/index',
+  'domains/test-agent/src/index',
+  'coding/pack/src/index',
+  ...['models', 'extensions', 'coding'].map((x) => x + '/contracts/src/ports'),
+];
+const { config } = ts.readConfigFile('tsconfig.base.json', ts.sys.readFile);
+const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, process.cwd()).options;
+const program = ts.createProgram(
+  files.map((f) => resolve(f + '.ts')),
+  {
+    ...options,
+    types: ['node'],
+    lib: ['lib.es2024.d.ts', 'lib.dom.d.ts'],
+    declaration: true,
+    emitDeclarationOnly: true,
+    newLine: ts.NewLineKind.LineFeed,
+  },
+);
+const hashes = {};
+for (const file of files) {
+  const source = program.getSourceFile(resolve(file + '.ts'));
+  assert(source, file);
+  const result = program.emit(
+    source,
+    (name, data) => {
+      if (!name.endsWith('.d.ts')) return;
+      assert(
+        !data.includes(process.cwd()) && !data.includes('node_modules/'),
+        file + ' nonportable declaration',
+      );
+      hashes[file] = createHash('sha256').update(data.replaceAll('\r\n', '\n')).digest('hex');
+    },
+    undefined,
+    true,
+  );
+  assert(!result.emitSkipped && hashes[file], file);
+}
+const path = 'coding/contracts/baselines/public-1.0.0.json';
+if (process.argv.includes('--initialize'))
+  writeFileSync(path, JSON.stringify(hashes, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(hashes, JSON.parse(readFileSync(path, 'utf8')), 'Engineering API drift');
+console.log(files.length + ' engineering declaration groups verified');

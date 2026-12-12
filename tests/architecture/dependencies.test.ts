@@ -281,10 +281,17 @@ test('engineering protocol boundaries allow contracts but exclude host and rever
     'models/contracts/src/index.ts': 'export const contract = 1;',
     'models/core/src/index.ts': "export {contract} from '../../contracts/src/index.js';",
   };
-  const ok = await check(sources);
+  const ok = await check({
+    ...sources,
+    'coding/contracts/src/index.ts': 'export {};',
+    'coding/core/src/index.ts': "import '../../contracts/src/index.js'",
+  });
   expect(ok.status, ok.stderr).toBe(0);
   const failed = await check({
     ...sources,
+    'coding/intelligence/src/index.ts': "import 'node:fs'",
+    'domains/git-agent/src/index.ts': "import '../../../infrastructure/project-store/src/index.js'",
+    'infrastructure/project-store/src/index.ts': 'export {};',
     'coding/core/src/index.ts': "import 'node:fs'; fetch('/');",
     'runtime/model/src/index.ts': "import '../../../models/core/src/index.js';",
   });
@@ -292,6 +299,8 @@ test('engineering protocol boundaries allow contracts but exclude host and rever
   expect(failed.stderr).toContain('rt-model -> md-core');
   expect(failed.stderr).toContain('[platform] coding/core');
   expect(failed.stderr).toContain('[platform-global] coding/core');
+  expect(failed.stderr).toContain('[platform] coding/intelligence');
+  expect(failed.stderr).toContain('git-governance -> project-store');
 });
 test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
   const tree = {

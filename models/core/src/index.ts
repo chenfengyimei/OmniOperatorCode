@@ -34,13 +34,50 @@ export interface CatalogRecord {
   model: ModelDescriptor;
   price: Price;
 }
-export function createModelHost(raw: ModelPolicy, now: () => number) {
+export interface UsageJournal {
+  readonly project: string;
+  read(): string | undefined;
+  replace(expected: string | undefined, next: string): void;
+}
+export function createModelHost(raw: ModelPolicy, now: () => number, journal?: UsageJournal) {
   const policy = validate('md12', raw);
   const entries = new Map<string, CatalogRecord>();
   const id = (provider: string, model: string) => provider + '/' + model;
   const healthy = new Set<string>();
   let open = true;
+  requireRule(!journal || journal.project === policy.project, 'DENIED');
+  let checkpoint = journal?.read();
   let ledger: Reservation[] = [];
+  function persist(next: Reservation[]) {
+    if (journal) {
+      const text = JSON.stringify({ format: 1, project: policy.project, rows: next });
+      journal.replace(checkpoint, text);
+      checkpoint = text;
+    }
+    ledger = next;
+  }
+  if (checkpoint !== undefined) {
+    const state = JSON.parse(checkpoint);
+    requireRule(
+      state?.format === 1 && state.project === policy.project && Array.isArray(state.rows),
+      'CORRUPT',
+    );
+    ledger = state.rows;
+    requireRule(
+      ledger.every(
+        (r, i) =>
+          r?.id === String(i + 1) &&
+          Number.isSafeInteger(r.tokens) &&
+          r.tokens >= 0 &&
+          Number.isSafeInteger(r.cost) &&
+          r.cost >= 0 &&
+          ['unknown', 'reserved', 'settled'].includes(r.state),
+      ),
+      'CORRUPT',
+    );
+    if (ledger.some((r) => r.state === 'reserved'))
+      persist(ledger.map((r) => (r.state === 'reserved' ? { ...r, state: 'unknown' } : r)));
+  }
   function allowed() {
     requireRule(open && policy.state === 'active' && now() < policy.expires);
   }
@@ -138,9 +175,9 @@ export function createModelHost(raw: ModelPolicy, now: () => number) {
           { input, output, cached: 0, cacheWrite: 0, reasoning: 0 },
           { ...price, input: Math.max(price.input, price.cached, price.cacheWrite) },
         );
-        ledger = reserve(policy, ledger, id, input + output, cost);
+        persist(reserve(policy, ledger, id, input + output, cost));
         return (usage?: Usage) => {
-          ledger = settle(ledger, id, price, usage);
+          persist(settle(ledger, id, price, usage));
         };
       },
       check() {

@@ -26,6 +26,9 @@ importers:
       '@omnioperator/arcs-sdk':
         specifier: workspace:*
         version: link:arcs/sdk
+      '@omnioperator/coding-pack':
+        specifier: workspace:*
+        version: link:coding/pack
       '@omnioperator/composition':
         specifier: workspace:*
         version: link:kernel/composition
@@ -44,6 +47,9 @@ importers:
       '@omnioperator/cp-core':
         specifier: workspace:*
         version: link:coding/core
+      '@omnioperator/cp-intelligence':
+        specifier: workspace:*
+        version: link:coding/intelligence
       '@omnioperator/diagnostics':
         specifier: workspace:*
         version: link:infrastructure/diagnostics
@@ -59,6 +65,9 @@ importers:
       '@omnioperator/execution':
         specifier: workspace:*
         version: link:infrastructure/execution
+      '@omnioperator/git-governance':
+        specifier: workspace:*
+        version: link:domains/git-agent
       '@omnioperator/md-contracts':
         specifier: workspace:*
         version: link:models/contracts
@@ -185,6 +194,9 @@ importers:
       '@omnioperator/storage':
         specifier: workspace:*
         version: link:infrastructure/storage
+      '@omnioperator/test-governance':
+        specifier: workspace:*
+        version: link:domains/test-agent
       '@omnioperator/testing':
         specifier: workspace:*
         version: link:testing
@@ -275,6 +287,9 @@ importers:
       '@omnioperator/cp-core':
         specifier: workspace:*
         version: link:../core
+      '@omnioperator/project-store':
+        specifier: workspace:*
+        version: link:../../infrastructure/project-store
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
@@ -292,6 +307,56 @@ importers:
         specifier: 24.13.6
         version: 24.13.6
 
+  coding/intelligence:
+    dependencies:
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../core
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.6
+        version: 24.13.6
+
+  coding/pack:
+    dependencies:
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/engineering-host':
+        specifier: workspace:*
+        version: link:../host
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:../../extensions/contracts
+      '@omnioperator/ex-core':
+        specifier: workspace:*
+        version: link:../../extensions/core
+      '@omnioperator/git-governance':
+        specifier: workspace:*
+        version: link:../../domains/git-agent
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../../owa/contracts
+      '@omnioperator/owa-adapters':
+        specifier: workspace:*
+        version: link:../../owa/adapters
+      '@omnioperator/test-governance':
+        specifier: workspace:*
+        version: link:../../domains/test-agent
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.6
+        version: 24.13.6
+
   domains/acceptance-governance:
     dependencies:
       '@omnioperator/ow-contracts':
@@ -303,6 +368,30 @@ importers:
       '@omnioperator/ar-contracts':
         specifier: workspace:*
         version: link:../../arcs/contracts
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../../owa/contracts
+
+  domains/git-agent:
+    dependencies:
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../../coding/contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../../coding/core
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../../owa/contracts
+
+  domains/test-agent:
+    dependencies:
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../../coding/contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../../coding/core
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:../../owa/contracts

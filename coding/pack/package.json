@@ -1,0 +1,30 @@
+{
+  "name": "@omnioperator/coding-pack",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6"
+  },
+  "dependencies": {
+    "@omnioperator/engineering-host": "workspace:*",
+    "@omnioperator/git-governance": "workspace:*",
+    "@omnioperator/test-governance": "workspace:*",
+    "@omnioperator/cp-contracts": "workspace:*",
+    "@omnioperator/cp-core": "workspace:*",
+    "@omnioperator/ex-core": "workspace:*",
+    "@omnioperator/ex-contracts": "workspace:*",
+    "@omnioperator/ow-contracts": "workspace:*",
+    "@omnioperator/owa-adapters": "workspace:*"
+  }
+}

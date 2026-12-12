@@ -28,7 +28,7 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs && node scripts/engineering-smoke.mjs",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
@@ -60,12 +60,20 @@
     "test:owa-recovery": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination tests/owa/project tests/owa/intervention tests/owa/recovery tests/owa/autonomy tests/owa/control",
     "owa:baseline": "pnpm --filter \"@omnioperator/owa-composition...\" run build && node scripts/owa-baseline.mjs",
     "test:engineering-isolation": "pnpm run build && node scripts/test-engineering-isolation.mjs",
-    "test:models": "pnpm --filter '@omnioperator/md-providers...' run build && vitest run tests/models",
+    "test:models": "pnpm --filter \"@omnioperator/md-providers...\" run build && vitest run tests/models",
     "test:engineering": "pnpm run build && vitest run tests/engineering tests/models",
     "check:models": "node scripts/sandbox-contracts.mjs --models",
     "check:extensions": "node scripts/sandbox-contracts.mjs --extensions",
     "check:coding": "node scripts/sandbox-contracts.mjs --coding",
-    "check:engineering": "pnpm run check:models && pnpm run check:extensions && pnpm run check:coding && node scripts/check-engineering.mjs"
+    "check:engineering": "pnpm run check:models && pnpm run check:extensions && pnpm run check:coding && node scripts/check-engineering.mjs && node scripts/check-engineering-apis.mjs",
+    "coding:live": "pnpm run build && node scripts/engineering-live.mjs",
+    "coding:smoke": "pnpm run build && node scripts/engineering-smoke.mjs",
+    "coding:baseline": "pnpm run build && node scripts/engineering-smoke.mjs --baseline",
+    "test:git-agent": "pnpm run build && vitest run tests/engineering/git.test.ts",
+    "test:test-agent": "pnpm run build && vitest run tests/engineering/evidence.test.ts",
+    "test:extensions": "pnpm run build && vitest run tests/engineering/extension-ports.test.ts tests/engineering/mcp-http.test.ts tests/engineering/boundaries.test.ts",
+    "test:engineering-recovery": "pnpm run build && vitest run tests/engineering/faults.test.ts tests/engineering/ledger.test.ts",
+    "test:coding": "pnpm run build && vitest run tests/engineering"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -133,6 +141,10 @@
     "@omnioperator/cp-core": "workspace:*",
     "@omnioperator/md-core": "workspace:*",
     "@omnioperator/md-providers": "workspace:*",
-    "@omnioperator/engineering-host": "workspace:*"
+    "@omnioperator/engineering-host": "workspace:*",
+    "@omnioperator/cp-intelligence": "workspace:*",
+    "@omnioperator/git-governance": "workspace:*",
+    "@omnioperator/test-governance": "workspace:*",
+    "@omnioperator/coding-pack": "workspace:*"
   }
 }

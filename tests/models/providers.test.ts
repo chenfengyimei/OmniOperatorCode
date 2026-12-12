@@ -1,3 +1,5 @@
+import { openEngineeringLedger } from '@omnioperator/engineering-host';
+import { withTempDirectory } from '@omnioperator/testing';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { test, expect } from 'vitest';
@@ -40,8 +42,12 @@ const request: ModelRequest = {
   tools: [{ name: 'read', description: 'read demo', parameters: '{"type":"object"}' }],
   maxTokens: 100,
 };
-function create(protocol: Provider['protocol'], endpoint: string) {
-  const host = createModelHost(policy, () => 1);
+function create(
+  protocol: Provider['protocol'],
+  endpoint: string,
+  journal?: Parameters<typeof createModelHost>[2],
+) {
+  const host = createModelHost(policy, () => 1, journal);
   const provider = { id: 'demo', protocol, local: true, enabled: true, endpoint, revision: 1 };
   host.registerProvider({
     provider,
@@ -210,4 +216,36 @@ test('reserved unknown usage is not credited on restart', () => {
   expect(() => reserve(policy, structuredClone(pending), 'more', 2, 2)).toThrow('LIMIT');
   expect(() => reserve(policy, pending, 'attempt', 1, 1)).toThrow('CONFLICT');
   expect(estimateUsage({ input: 10, cached: 5, cacheWrite: 1, output: 2, reasoning: 2 }, price)).toBe(9);
+});
+
+test('model holds survive a crash without resetting the shared request limit', async () => {
+  await withTempDirectory(async (root) => {
+    function start() {
+      const db = openEngineeringLedger('demo', 'owner', root);
+      const host = create('chat', 'http://127.0.0.1:12345/v1', db.usageJournal('shared'));
+      expect(() => db.usageJournal('shared')).toThrow('CONFLICT');
+      return { db, host, binding: host.createBinding(profile, 100) };
+    }
+    const first = start();
+    try {
+      first.binding.begin(120, 200, false)({ input: 6, output: 3, cached: 0, reasoning: 0, cacheWrite: 0 });
+      first.binding.begin(100, 200, false)();
+      first.binding.begin(100, 200, false);
+    } finally {
+      first.db.close();
+    }
+    for (let i = 0; i < 2; i++) {
+      const x = start();
+      try {
+        expect(x.host.getUsage().map((v) => [v.state, v.tokens])).toEqual([
+          ['settled', 9],
+          ['unknown', 300],
+          ['unknown', 300],
+        ]);
+        expect(() => x.binding.begin(1, 1, false)).toThrow('LIMIT');
+      } finally {
+        x.db.close();
+      }
+    }
+  });
 });

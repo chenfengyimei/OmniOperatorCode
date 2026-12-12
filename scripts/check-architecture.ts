@@ -27,6 +27,8 @@ for (const { name } of layers) {
     pure.add(name);
   if (name.startsWith('sb-') && name !== 'sb-providers') pure.add(name);
 }
+pure.add('cp-intelligence');
+pure.add('coding-pack');
 const platformGlobals = new Set([
   'process',
   'console',

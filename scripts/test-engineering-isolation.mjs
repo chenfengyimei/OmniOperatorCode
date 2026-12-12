@@ -17,7 +17,7 @@ if (process.platform !== 'linux' || !fixture || !existsSync(fixture)) {
       'tests/integration/isolated.test.ts',
       'tests/integration/isolated-gateway.test.ts',
     ],
-    { stdio: 'inherit', env: { ...process.env, OMNI_REQUIRE_ISOLATION: '1' } },
+    { stdio: 'inherit', env: { ...process.env, OMNI_REQUIRE_ISOLATION: '1', OMNI_ENGINEERING_MATRIX: '1' } },
   );
   if (r.error) throw r.error;
   process.exitCode = r.status ?? 1;

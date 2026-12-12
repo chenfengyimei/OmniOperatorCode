@@ -69,6 +69,10 @@ const phaseFour = [
   'owa-composition',
 ];
 const phaseFive = [
+  'coding-pack',
+  'git-governance',
+  'test-governance',
+  'cp-intelligence',
   'engineering-host',
   'md-contracts',
   'ex-contracts',
@@ -136,6 +140,17 @@ for (const [name, targets] of reachable) {
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
     if (phaseFive.includes(name)) {
+      if (name.endsWith('-governance'))
+        assert(
+          ['cp-core', 'cp-contracts', 'ow-contracts', 'protocols'].includes(target),
+          '工程领域只允许依赖纯契约和算法',
+        );
+      if (name === 'coding-pack' && graph.get(name).includes(target))
+        assert(
+          phaseFive.includes(target) || ['ow-contracts', 'owa-adapters'].includes(target),
+          '组装端不能直接触达底层',
+        );
+      if (name === 'cp-intelligence') assert(['cp-core', 'cp-contracts', 'protocols'].includes(target));
       if (name.endsWith('-contracts')) assert.equal(target, 'protocols');
       if (name.endsWith('-core'))
         assert(

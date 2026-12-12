@@ -1,35 +1,24 @@
-import { constants, closeSync, openSync, readSync, fstatSync, lstatSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { lstatSync, realpathSync } from 'node:fs';
+import { readResult } from './result.js';
+export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
-import { validate, type Command } from '@omnioperator/cp-contracts';
+import { validate } from '@omnioperator/cp-contracts';
 import {
+  treeDigest,
   openTree,
   must,
   pathOf,
   hash,
   bindScope,
-  type Scope,
   type FileEntry,
   type Change,
 } from '@omnioperator/cp-core';
-import type { DevelopmentHost } from '@omnioperator/composition/development-v1';
-import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
-import type { Client } from '@omnioperator/sdk';
 
-export interface Options {
-  host: DevelopmentHost;
-  client: Client;
-  grantId: string;
-  targetId: string;
-  scope: Scope;
-  subject: P.Subject;
-  now: () => number;
-  current: () => string;
-  outputs: string;
-  entries: FileEntry[];
-  suites: Record<string, Command>;
-}
+import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
+
+export { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
+export type { Options } from './options.js';
+import type { Options } from './options.js';
 type Proof = { key: string; operationId: string; digest: string };
 type Pending = {
   kind: string;
@@ -43,26 +32,6 @@ type Pending = {
 const hex = /^[a-f0-9]{64}$/;
 function exact(a: unknown, b: unknown) {
   must(hash(a) === hash(b), 'UNKNOWN');
-}
-function readResult(root: string, id: string, key: string, digest: string) {
-  must(hex.test(key) && hex.test(digest));
-  const dir = lstatSync(root);
-  must(dir.isDirectory() && root === realpathSync(root) && id === dir.dev + '/' + dir.ino);
-  const fd = openSync(join(root, key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const f = fstatSync(fd);
-    must(f.isFile() && f.nlink === 1 && f.size > 0 && f.size <= 4000 && f.uid === dir.uid);
-    const buf = Buffer.alloc(f.size);
-    must(
-      readSync(fd, buf) === f.size && createHash('sha256').update(buf).digest('hex') === digest,
-      'UNKNOWN',
-    );
-    const raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
-    must(raw.key === key && Object.keys(raw).length === 2);
-    return raw.result;
-  } finally {
-    closeSync(fd);
-  }
 }
 const fields = {
   read: ['file'],
@@ -94,6 +63,8 @@ export function createCodingHost(input: Options) {
   const { host, client, grantId, targetId, current, now, outputs } = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
+  const ledger = input.ledger;
+  if (ledger) must(ledger.project === scope.project);
   const guard = bindScope(scope, now, current);
   const root = lstatSync(outputs);
   must(root.isDirectory() && outputs === realpathSync(outputs) && !process.platform.startsWith('win'));
@@ -103,8 +74,9 @@ export function createCodingHost(input: Options) {
   const live = () => current() === guard.binding && now() < scope.expires;
   must(input.entries.every(([path]) => matches(pathOf(path), false)));
   const tree = openTree(scope.workspace, scope.actor, input.entries, (p, w) => live() && matches(p, w));
+  if (ledger) ledger.check(scope.workspace, tree.digest());
   const pending = new Map<string, Pending>(),
-    results = new Map<string, Proof & { view: string }>();
+    results = new Map<string, Proof & { view: string; kind: Name }>();
   const fileEntries = () => tree.list().map((p) => [p, tree.read(p)] as const);
   function build(kind: Name, key: string, raw: Readonly<Record<string, unknown>>): P.Result<P.Request> {
     try {
@@ -133,7 +105,7 @@ export function createCodingHost(input: Options) {
             command.timeoutMs <= 3500 &&
             !command.shell &&
             !command.environmentRefs.length &&
-            ['node', 'python', 'go', 'rustc'].includes(command.program),
+            ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
         );
         plan['command'] = command;
         plan['files'] = files;
@@ -188,7 +160,25 @@ export function createCodingHost(input: Options) {
         expires: scope.expires,
         args: chunks,
       });
-      if (accepted.ok) pending.set(key, info);
+      if (accepted.ok) {
+        try {
+          ledger?.begin({
+            key,
+            kind,
+            scope: guard.binding,
+            workspace: scope.workspace,
+            actor: scope.actor,
+            request: hash(accepted.value),
+            input: info.binding,
+            before: tree.digest(),
+            after: treeDigest(info.files),
+          });
+        } catch {
+          host.retire(key);
+          return P.fail('BLOCKED');
+        }
+        pending.set(key, info);
+      }
       return accepted;
     } catch {
       return P.fail('DENIED');
@@ -225,7 +215,8 @@ export function createCodingHost(input: Options) {
         ...(kind === 'read' ? { text: tree.read(file) } : { candidate: tree.digest() }),
       });
     }
-    results.set(key, { ...proof, view });
+    ledger?.settle(key, guard.binding, proof.operationId, proof.digest, tree.digest());
+    results.set(key, { ...proof, view, kind });
     pending.delete(key);
     host.retire(key);
   }
@@ -245,6 +236,7 @@ export function createCodingHost(input: Options) {
             must(op.operationId && op.result.digest);
             capture(kind, { key, operationId: op.operationId, digest: op.result.digest });
           } else if (op.result?.effect === 'none') {
+            ledger?.reject(key, guard.binding, op.operationId);
             pending.delete(key);
             host.retire(key);
           } else throw Error('UNKNOWN');
@@ -259,9 +251,29 @@ export function createCodingHost(input: Options) {
     );
   return {
     bindings,
+    facts() {
+      must(live());
+      return [...results.values()].map(({ key, operationId, digest, kind, view }) => ({
+        key,
+        operationId,
+        digest,
+        kind,
+        ...(kind === 'test'
+          ? {
+              test: JSON.parse(view) as {
+                status: string;
+                candidate: string;
+                exit: number | null;
+                outputDigest: string;
+              },
+            }
+          : {}),
+      }));
+    },
     inspect: () => ({ pending: [...pending.keys()], settled: [...results.keys()] }),
     candidate() {
       must(!pending.size && live());
+      ledger?.check(scope.workspace, tree.digest());
       return { files: fileEntries(), digest: tree.digest(), revision: tree.revision() };
     },
   };
