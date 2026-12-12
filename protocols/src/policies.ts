@@ -21,6 +21,7 @@ import {
   type TaskState,
 } from './generated.js';
 import { fail, ok, type Result } from './result.js';
+import { validate } from './codec.js';
 
 export type Machine = keyof typeof machines;
 /** Structural edges only. Authorization, event conditions and CAS remain mandatory. */
@@ -41,6 +42,8 @@ export type Target =
 /** Evaluate a resolved binding and a single validated grant. This cannot mint a permit. */
 export function matchesGrant(binding: Binding, grant: Grant, target: Target, now: number): boolean {
   if (
+    !Number.isSafeInteger(now) ||
+    now < 0 ||
     grant.status !== 'active' ||
     !sameSubject(binding.subject, grant.subject) ||
     binding.epoch !== grant.epoch ||
@@ -71,6 +74,8 @@ export function backendCheck(
   )
     return fail('ISOLATION');
   if (
+    !Number.isSafeInteger(now) ||
+    now < 0 ||
     !probe?.available ||
     !proof ||
     probe.backendId !== proof.backendId ||
@@ -122,6 +127,8 @@ export function taskSettlement(
 ): Result<TaskState> {
   if (!['active', 'review'].includes(task.state) || task.attempts.at(-1) !== receipt.operationId)
     return fail('CONFLICT');
+  if (resolution && (task.state !== 'review' || receipt.effect !== 'unknown')) return fail('CONFLICT');
+  if (task.state === 'review' && receipt.effect !== 'unknown') return fail('CONFLICT');
   if (receipt.effect === 'unknown' && !resolution) return ok('review');
   if (task.cancelRequested || receipt.reason === 'cancel') return ok('cancelled');
   if (receipt.reason === 'succeeded') return task.state === 'active' ? ok('succeeded') : fail('CONFLICT');
@@ -133,4 +140,36 @@ export function taskSettlement(
   )
     return ok('retryable');
   return ok('failed');
+}
+
+/** Evaluate a pair sampled by P20. Boot ownership and persisted high water remain host responsibilities. */
+export function checkTime(
+  sample: { wallMs: number; monoMs: number; trusted: boolean },
+  wallDeadline: number,
+  monoDeadline: number,
+  wallHigh = 0,
+): Result<void> {
+  if (
+    !sample.trusted ||
+    ![sample.wallMs, sample.monoMs, wallDeadline, monoDeadline, wallHigh].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    sample.wallMs < wallHigh
+  )
+    return fail('BLOCKED');
+  return sample.wallMs >= wallDeadline || sample.monoMs >= monoDeadline ? fail('TIMEOUT') : ok(undefined);
+}
+
+/** Lexical segment checks only. This neither opens a path nor proves its filesystem identity. */
+export function pathSegments(input: readonly string[]): Result<readonly string[]> {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 32) return fail('INVALID');
+  for (const part of input) {
+    if (
+      !validate('Id', part).ok ||
+      part.endsWith('.') ||
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/.test(part)
+    )
+      return fail('INVALID');
+  }
+  return ok(Object.freeze([...input]));
 }
