@@ -41,6 +41,9 @@ importers:
       '@omnioperator/rt-budget':
         specifier: workspace:*
         version: link:runtime/budget
+      '@omnioperator/rt-composition':
+        specifier: workspace:*
+        version: link:runtime/composition
       '@omnioperator/rt-context':
         specifier: workspace:*
         version: link:runtime/context
@@ -287,6 +290,45 @@ importers:
       '@omnioperator/rt-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  runtime/composition:
+    dependencies:
+      '@omnioperator/rt-budget':
+        specifier: workspace:*
+        version: link:../budget
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/rt-events':
+        specifier: workspace:*
+        version: link:../events
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      '@omnioperator/rt-loop':
+        specifier: workspace:*
+        version: link:../loop
+      '@omnioperator/rt-persistence':
+        specifier: workspace:*
+        version: link:../persistence
+      '@omnioperator/rt-recovery':
+        specifier: workspace:*
+        version: link:../recovery
+      '@omnioperator/rt-sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@omnioperator/rt-session':
+        specifier: workspace:*
+        version: link:../session
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../tools
+      '@omnioperator/rt-worker':
+        specifier: workspace:*
+        version: link:../worker
 
   runtime/context:
     dependencies:

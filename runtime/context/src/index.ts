@@ -114,8 +114,7 @@ export async function context(input: ContextInput, summarize?: Summarize) {
     digest = hash(source);
   let summary = input.summary;
   if (
-    !summary ||
-    summary.from !== 0 ||
+    summary?.from !== 0 ||
     summary.to !== to ||
     summary.model !== input.model ||
     summary.digest !== digest

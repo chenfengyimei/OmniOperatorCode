@@ -100,7 +100,7 @@ export class Instances {
   }
   close() {
     this.#closed = true;
-    return (this.#closing ??= Promise.allSettled(
+    this.#closing ??= Promise.allSettled(
       [...this.#slots.values()].map(async (slot) => {
         const instance = await slot.ready.catch(() => undefined);
         await instance?.dispose();
@@ -111,6 +111,7 @@ export class Instances {
         results.every((r) => r.status === 'fulfilled'),
         'UNKNOWN',
       );
-    }));
+    });
+    return this.#closing;
   }
 }

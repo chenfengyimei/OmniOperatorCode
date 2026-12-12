@@ -26,19 +26,21 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
     "kernel:smoke": "pnpm run build && node testing/dist/standalone.js",
     "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration",
-    "check:runtime": "node scripts/sandbox-contracts.mjs --runtime",
+    "check:runtime": "node scripts/sandbox-contracts.mjs --runtime && node scripts/check-runtime.mjs",
     "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime",
     "test:model": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/model",
     "test:context": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/context",
     "test:tools": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/tools",
     "test:runtime-recovery": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/recovery",
-    "test:worker": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/worker"
+    "test:worker": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/worker",
+    "runtime:smoke": "pnpm --filter \"@omnioperator/rt-*...\" run build && node scripts/runtime-smoke.mjs",
+    "runtime:live": "pnpm --filter \"@omnioperator/rt-providers...\" run build && node scripts/runtime-live.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -86,6 +88,7 @@
     "@omnioperator/rt-loop": "workspace:*",
     "@omnioperator/rt-recovery": "workspace:*",
     "@omnioperator/rt-sdk": "workspace:*",
-    "@omnioperator/rt-worker": "workspace:*"
+    "@omnioperator/rt-worker": "workspace:*",
+    "@omnioperator/rt-composition": "workspace:*"
   }
 }

@@ -14,6 +14,7 @@ const { values: options } = parseArgs({
 const read = (path) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 const json = (path) => JSON.parse(read(path));
 const system = options.runtime ? 'runtime' : 'sandbox';
+const title = options.runtime ? 'Runtime' : 'Sandbox';
 const root = system + '/contracts';
 const version = json(root + '/package.json').version;
 const dir = root + '/src/schemas/' + version;
@@ -100,7 +101,7 @@ const source = execFileSync(process.execPath, [biome, 'format', '--stdin-file-pa
   encoding: 'utf8',
 });
 if (options.generate) writeFileSync(target, source);
-else assert(read(target) === source, 'Outdated system types. Run pnpm run generate.');
+else assert(read(target) === source, 'Outdated ' + system + ' types. Run pnpm run generate.');
 if (!options.generate || options.initialize) {
   const states = types.get(options.runtime ? 'RunState' : 'EnvironmentState').def.enum;
   const transitions = json(root + '/src/transitions.json');
@@ -123,10 +124,10 @@ if (!options.generate || options.initialize) {
     ]),
   );
   if (options.initialize) writeFileSync(lock, JSON.stringify(fingerprints, null, 2) + '\n', { flag: 'wx' });
-  assert.deepEqual(fingerprints, json(lock), system + ' compatibility drift. Preserve existing baselines.');
+  assert.deepEqual(fingerprints, json(lock), title + ' compatibility drift. Preserve existing baselines.');
 }
 console.log(
-  system +
+  title +
     ' ' +
     version +
     ': ' +
