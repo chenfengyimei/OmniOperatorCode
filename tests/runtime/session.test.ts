@@ -1,0 +1,52 @@
+import { test, expect } from 'vitest';
+import { claim, enqueue, fresh, get, head, move } from '@omnioperator/rt-session';
+import { Feed } from '@omnioperator/rt-events';
+import { definition, session, event, limits, price } from './fixtures.ts';
+test('turn FIFO and steer claims are durable and idempotent', () => {
+  const data = fresh(session, 'b'),
+    cfg = { definition, limits, price };
+  const input = { key: 'key', kind: 'turn' as const, text: 'hello', runId: 'r1', state: 'queued' as const };
+  const add = (i: typeof input) => enqueue(data, i, cfg, 1);
+  add(input);
+  expect(add({ ...input, runId: 'other' })).toBe('r1');
+  expect(() => add({ ...input, text: 'different' })).toThrow('CONFLICT');
+  add({ ...input, key: 'two', runId: 'r2' });
+  enqueue(data, { ...input, key: 'three', kind: 'steer' }, cfg, 1);
+  const r = get(data, 'r1');
+  expect(() => claim(data, get(data, 'r2'))).toThrow();
+  move(r, 'running');
+  claim(data, r);
+  claim(data, r);
+  expect(data.history.map((m) => m.runId)).toEqual(['r1', 'r1']);
+  move(r, 'completed');
+  expect(head(data)?.view.id).toBe('r2');
+});
+test('backpressure skips deltas, resumes durable cursor, isolates failed listener', async () => {
+  const events = Array.from({ length: 65 }, (_, i) => ({ ...event, seq: i + 1 }));
+  const feed = new Feed((after, n) => events.slice(after, after + n));
+  const gate = Promise.withResolvers<void>(),
+    end = Promise.withResolvers<void>();
+  const seq: number[] = [];
+  const stop = feed.subscribe(1, async (item) => {
+    if ('event' in item) {
+      seq.push(item.event.seq);
+      if (seq.length === 1) await gate.promise;
+      if (seq.length === 65) end.resolve();
+    }
+  });
+  feed.subscribe(0, () => {
+    throw Error();
+  });
+  await Promise.resolve();
+  events.push({ ...event, seq: 66 });
+  feed.notify();
+  feed.notify({ runId: 'run', text: 'partial' });
+  expect(seq).toEqual([2]);
+  gate.resolve();
+  await end.promise;
+  expect(seq).toEqual(events.slice(1).map((e) => e.seq));
+  stop();
+  expect(feed.size).toBe(0);
+  feed.close();
+  expect(() => feed.subscribe(0, () => {})).toThrow('CLOSED');
+});

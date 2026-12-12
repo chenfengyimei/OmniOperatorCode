@@ -1,0 +1,140 @@
+import {
+  type Journal,
+  type RunRecord,
+  type AgentConfig,
+  type Input,
+  type RuntimeEvent,
+  type Session,
+  type Store,
+  type RunState,
+  type FaultCode,
+  type Assignment,
+  ensure,
+  check,
+  validate,
+  transition,
+  terminal,
+  screen,
+} from '@omnioperator/rt-contracts';
+
+export function fresh(session: Session, binding: string, assignment?: Assignment): Journal {
+  return {
+    session: validate('rt03', session),
+    binding,
+    seq: 0,
+    inputs: [],
+    runs: [],
+    history: [],
+    audit: [],
+    checkpoints: [],
+    ...(assignment ? { assignment: validate('rt14', assignment) } : {}),
+  };
+}
+export function get(data: Journal, id: string) {
+  const run = data.runs.find((r) => r.view.id === id);
+  ensure(run, 'NOT_FOUND');
+  return run;
+}
+export const head = (d: Journal) => d.runs.find((r) => !terminal(r.view.state));
+export function move(r: RunRecord, to: RunState, reason?: FaultCode) {
+  if (r.view.state !== to) r.view = transition(r.view, to);
+  if (reason) r.view.reason = reason;
+  else delete r.view.reason;
+}
+export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: number) {
+  check('Input', input);
+  const prior = data.inputs.find((i) => i.key === input.key);
+  if (prior) {
+    ensure(
+      prior.kind === input.kind &&
+        prior.text === input.text &&
+        (prior.kind === 'turn' || prior.runId === input.runId),
+      'CONFLICT',
+    );
+    return prior.runId;
+  }
+  ensure(input.state === 'queued' && data.inputs.length < 4096, 'LIMIT');
+  if (input.kind === 'steer') {
+    const r = get(data, input.runId);
+    ensure(head(data) === r && !r.cancel && !terminal(r.view.state), 'CONFLICT');
+  } else {
+    ensure(!data.runs.some((r) => r.view.id === input.runId), 'CONFLICT');
+    const deadline = Math.min(data.assignment?.deadline ?? Number.MAX_SAFE_INTEGER, at + cfg.limits.runMs);
+    data.runs.push({
+      view: validate('rt05', {
+        id: input.runId,
+        turnId: input.key,
+        sessionId: data.session.id,
+        state: 'queued',
+        step: 0,
+        revision: 0,
+      }),
+      limits: structuredClone(cfg.limits),
+      price: { ...cfg.price },
+      deadline,
+      stepDeadline: 0,
+      attempts: [],
+      charges: [],
+      intents: [],
+      repeats: 0,
+      pause: false,
+      cancel: false,
+    });
+  }
+  data.inputs.push({ ...input });
+  return input.runId;
+}
+export function claim(data: Journal, r: RunRecord) {
+  ensure(head(data) === r && !r.pending && !r.cancel, 'CONFLICT');
+  for (const i of data.inputs) {
+    if (i.runId !== r.view.id || i.state !== 'queued') continue;
+    i.state = 'claimed';
+    data.history.push({ runId: i.runId, message: { role: 'user', content: i.text } });
+  }
+}
+export function discard(data: Journal, r: RunRecord) {
+  for (const i of data.inputs) if (i.runId === r.view.id && i.state === 'queued') i.state = 'discarded';
+}
+export function cleanInput(text: string) {
+  ensure(typeof text === 'string' && text.trim() && text.length <= 16384 && text.isWellFormed());
+  return screen(text);
+}
+export type Emit = (id: string, kind: RuntimeEvent['kind']) => void;
+/** Mutation scopes are synchronous. No callback retains the storage copy. */
+export class Book {
+  readonly #store: Store;
+  readonly #generation: number;
+  readonly #now: () => number;
+  readonly #notify: () => void;
+  readonly id: string;
+  constructor(store: Store, session: Session, now: () => number, notify: () => void) {
+    this.#store = store;
+    this.#generation = session.generation;
+    this.id = session.id;
+    this.#now = now;
+    this.#notify = notify;
+  }
+  read() {
+    const data = this.#store.read(this.id);
+    ensure(data && data.session.generation === this.#generation, 'CONFLICT');
+    return data;
+  }
+  change<T>(fn: (d: Journal, emit: Emit) => T): T {
+    const d = this.read(),
+      revision = d.session.revision,
+      events: RuntimeEvent[] = [];
+    const result = fn(d, (runId, kind) => {
+      const { state, step } = get(d, runId).view;
+      events.push(
+        validate('rt11', { seq: ++d.seq, sessionId: this.id, runId, kind, at: this.#now(), state, step }),
+      );
+    });
+    ensure(!(result instanceof Promise), 'CONFLICT');
+    if (events.length) {
+      d.session.revision++;
+      this.#store.commit(d, revision, events);
+      this.#notify();
+    }
+    return result;
+  }
+}
