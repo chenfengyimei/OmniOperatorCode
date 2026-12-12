@@ -3,6 +3,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from 'vitest';
+import { ok, fail } from '@omnioperator/protocols';
+import { openGateway, type GatewayOptions, type Event } from '@omnioperator/sb-network';
+import { connection, localService } from '../sandbox/https-fixture.js';
 import { openContainer } from '@omnioperator/sb-providers';
 import { signal, unwrap } from '../sandbox/fixtures.js';
 import { containers, enabled, linuxFixture, sha } from './container-fixture.js';
@@ -177,7 +180,7 @@ test.skipIf(!enabled)(
  while(performance.now()-start<800)Math.sqrt(performance.now());
  if(Number(group('cpu.stat').split('nr_throttled ')[1].split('\\n')[0])<1)process.exit(5);
  process.stdout.write('limited');`,
-      'memory.mjs': `const chunks=[];for(let i=0;i<40;i++)chunks.push(Buffer.alloc(4194304,1));`,
+      'memory.mjs': `const chunks=[];for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,10));chunks.push(Buffer.alloc(4194304,1))}`,
       'workers.mjs': `import {Worker} from 'node:worker_threads'; import fs from 'node:fs';
  const workers=[];
  for(let i=0;i<16;i++){
@@ -239,4 +242,74 @@ test.skipIf(!enabled)(
     }
   },
   90000,
+);
+
+test.skipIf(!enabled)(
+  'I07 a disconnected Linux program reads through the execution channel only',
+  async () => {
+    const visits: string[] = [],
+      events: Event[] = [];
+    const api = await localService((req, res) => {
+      visits.push(req.url ?? '');
+      res.end('public');
+    });
+    const options: GatewayOptions = {
+      targets: [api.target],
+      transport: api.transport,
+      now: Date.now,
+      record: (e) => events.push(e),
+    };
+    const identity = sha(JSON.stringify([api.port, api.fixture]));
+    const f = await linuxFixture(
+      {
+        'fetch.mjs': `import net from 'node:net';
+const denied=await new Promise(resolve=>{
+ const s=net.connect({host:'127.0.0.1',port:${api.port}});
+ s.once('connect',()=>{s.destroy();resolve(false)});
+ s.once('error',()=>resolve(true));
+});
+if(!denied)process.exit(4);
+process.stdout.write('OMNI-HTTPS '+process.argv[2]+'\\n');
+let input='';for await(const chunk of process.stdin) input+=chunk;
+const result=JSON.parse(input);
+if(result.status!==200||result.body!=='public')process.exit(5);
+process.stdout.write('received');`,
+      },
+      {
+        identity,
+        async check() {
+          const { a, p } = connection([api.route('probe')]);
+          const ch = unwrap(openGateway(options, a, p, signal));
+          try {
+            const valid = await ch.request('probe');
+            const invalid = await ch.request('missing');
+            return valid.ok && !invalid.ok ? ok(identity) : fail('ISOLATION');
+          } finally {
+            ch.close();
+          }
+        },
+        open: (a, p, s) => openGateway(options, a, p, s),
+      },
+    );
+    try {
+      for (const id of ['public', 'denied']) {
+        const policy = f.request('fetch.mjs');
+        policy.mode = 'custom-scope';
+        policy.network = { mode: 'gateway', routes: [api.route('public')] };
+        policy.requirements.features.push('gateway');
+        policy.program.args.push(id);
+        const h = await f.launch(policy);
+        const result = unwrap(await f.supervisor.execute(h, signal));
+        unwrap(await f.supervisor.destroy(h));
+        if (id === 'public') expect(result.evidence.resultDigest).toBe(sha('OMNI-HTTPS public\nreceived'));
+        else expect(result.evidence.code).toBe('DENIED');
+      }
+      expect(visits).toEqual(['/probe', '/public']);
+      expect(events.at(-1)?.outcome).toBe('DENIED');
+    } finally {
+      f.cleanup();
+      await api.close();
+    }
+  },
+  60000,
 );

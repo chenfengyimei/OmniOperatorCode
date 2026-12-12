@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statfsSync } from 'node:fs';
+import { existsSync, readFileSync, statfsSync, watch, type FSWatcher } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import type { Code, Signal } from '@omnioperator/protocols';
+import type { Code, Signal, Result } from '@omnioperator/protocols';
 import type { Budget, Program } from '@omnioperator/sb-contracts';
 
 export const cli = '/usr/bin/docker';
@@ -76,6 +76,7 @@ export function createArgs(
   program: Program,
   write: boolean,
   budget: Budget,
+  interactive = false,
 ) {
   if (/[\r\n,]/.test(root) || !hex(label) || !/^omni-[a-f0-9]{64}$/.test(name)) throw Error('unbound path');
   const args = [
@@ -105,6 +106,7 @@ export function createArgs(
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];
+  if (interactive) args.push('--interactive');
   if (write) args.push('--mount=type=bind,src=' + root + '/out,dst=/work/out,bind-recursive=disabled');
   const known = new Map([
     ['LANG', 'C'],
@@ -160,14 +162,34 @@ export function verifyBudget(c: ReturnType<typeof inspect>['HostConfig'], b: Bud
 function group(id: string) {
   return '/sys/fs/cgroup/system.slice/docker-' + id + '.scope';
 }
-function monitor(id: string) {
+function monitor(id: string, onMemoryLimit: () => void) {
   const observed: Partial<Pick<Budget, 'processes' | 'memoryBytes' | 'cpuMs' | 'scratchBytes'>> = {};
   const path = group(id);
   const read = (file: string) => readFileSync(path + '/' + file, 'utf8').trim();
   let pid = 0;
+  let watcher: FSWatcher | undefined;
+  function events() {
+    try {
+      if (/^oom_kill [1-9]/m.test(read('memory.events'))) onMemoryLimit();
+    } catch {
+      /* A removed group cannot be inspected. Never guess the cause from exit 137. */
+    }
+  }
   const sample = () => {
     if (!existsSync(path)) return;
     try {
+      events();
+      if (!watcher) {
+        try {
+          watcher = watch(path + '/memory.events', { persistent: false }, events);
+          watcher.on('error', () => {
+            watcher?.close();
+            watcher = undefined;
+          });
+        } catch {
+          /* Sampling remains available. */
+        }
+      }
       const used = read('cpu.stat').match(/^usage_usec (\d+)$/m);
       if (used) observed.cpuMs = Math.ceil(Number(used[1]) / 1000);
       observed.memoryBytes = Number(read('memory.peak'));
@@ -189,6 +211,7 @@ function monitor(id: string) {
   const timer = setInterval(sample, 20);
   return () => {
     clearInterval(timer);
+    watcher?.close();
     return observed;
   };
 }
@@ -217,15 +240,33 @@ export interface Exit {
   digest: string;
 }
 
-export function start(id: string, label: string, budget: Budget, until: number, signal: Signal) {
+export interface Channel {
+  request(id: string): Promise<Result<{ status: number; body: string }>>;
+  close(): void;
+}
+export function start(
+  id: string,
+  label: string,
+  budget: Budget,
+  until: number,
+  signal: Signal,
+  channel?: Channel,
+) {
   const t0 = performance.now();
   const timeout = Math.min(until - Date.now(), budget.wallMs);
   if (timeout <= 0 || signal.aborted) throw Error('expired');
-  const child = spawn(cli, [endpoint, 'container', 'start', '--attach', id], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env,
+  const child = spawn(
+    cli,
+    [endpoint, 'container', 'start', '--attach', ...(channel ? ['--interactive'] : []), id],
+    {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env,
+    },
+  );
+  let memoryLimited = false;
+  const endMeasurement = monitor(id, () => {
+    memoryLimited = true;
   });
-  const endMeasurement = monitor(id);
   const hash = createHash('sha256');
   let bytes = 0,
     reason: Code | undefined,
@@ -234,6 +275,7 @@ export function start(id: string, label: string, budget: Budget, until: number, 
   const stop = (code: Code) => {
     if (finished || reason) return;
     reason = code;
+    channel?.close();
     try {
       kill(id, label);
     } catch {
@@ -244,12 +286,43 @@ export function start(id: string, label: string, budget: Budget, until: number, 
   const cancel = () => stop('CANCELLED');
   const result = new Promise<Exit>((resolve) => {
     const timer = setTimeout(() => stop('TIMEOUT'), timeout);
+    child.stdin.on('error', () => stop('UNAVAILABLE'));
+    if (!channel) child.stdin.end();
+    let first = '',
+      consumed = false;
+    function receive(chunk: Buffer) {
+      if (!channel || consumed) return;
+      first += chunk.subarray(0, 96).toString('latin1');
+      const line = first.indexOf('\n');
+      if (line === -1 && first.length < 96) return;
+      consumed = true;
+      const id =
+        line >= 0 ? /^OMNI-HTTPS ([a-z0-9][a-z0-9._-]{0,63})$/.exec(first.slice(0, line))?.[1] : undefined;
+      if (!id) {
+        stop('DENIED');
+        return;
+      }
+      void channel
+        .request(id)
+        .then((reply) => {
+          if (reason || finished) return;
+          if (!reply.ok) {
+            stop(reply.error.code);
+            return;
+          }
+          child.stdin.end(JSON.stringify({ status: reply.value.status, body: reply.value.body }) + '\n');
+        })
+        .catch(() => stop('UNAVAILABLE'));
+    }
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('error', () => stop('UNAVAILABLE'));
       stream.on('data', (b: Buffer) => {
         bytes += b.length;
         if (bytes > budget.outputBytes) stop('LIMIT');
-        else if (!reason) hash.update(b);
+        else if (!reason) {
+          hash.update(b);
+          if (stream === child.stdout) receive(b);
+        }
       });
     }
     let unlink = () => {};
@@ -257,6 +330,7 @@ export function start(id: string, label: string, budget: Budget, until: number, 
     child.once('close', (code) => {
       clearTimeout(timer);
       finished = true;
+      channel?.close();
       try {
         unlink();
       } catch {
@@ -267,7 +341,7 @@ export function start(id: string, label: string, budget: Budget, until: number, 
       let exitCode: number | undefined;
       try {
         const { State } = inspect(id, label);
-        if (State.OOMKilled) reason ??= 'LIMIT';
+        if (State.OOMKilled || memoryLimited) reason ??= 'LIMIT';
         if (State.Status !== 'exited' || State.Running || State.Pid !== 0 || State.ExitCode !== code)
           reason ??= 'UNAVAILABLE';
         else exitCode = State.ExitCode;

@@ -338,4 +338,10 @@ class NativeProvider implements S.Provider {
     return S.validate('sb11', run.proof);
   }
 }
-export { openContainer, type ContainerOptions, type ContainerCandidate } from './container.js';
+export {
+  openContainer,
+  type GatewayBinding,
+  type ContainerOptions,
+  type ContainerCandidate,
+} from './container.js';
+export { httpsTransport, type TlsOptions } from './https.js';

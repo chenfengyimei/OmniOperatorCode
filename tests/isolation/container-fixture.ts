@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { openContainer } from '@omnioperator/sb-providers';
+import { openContainer, type GatewayBinding } from '@omnioperator/sb-providers';
 import * as S from '@omnioperator/sb-contracts';
 import { ProcessSupervisor } from '@omnioperator/sb-process';
 import { fixtures, unwrap } from '../sandbox/fixtures.js';
@@ -30,7 +30,7 @@ export function containers() {
     .split('\n')
     .filter(Boolean);
 }
-export async function linuxFixture(files: Record<string, string>) {
+export async function linuxFixture(files: Record<string, string>, gateway?: GatewayBinding) {
   const file = process.env['OMNI_CONTAINER_FIXTURE'];
   if (!enabled || !file) throw Error('Missing local image');
   const { image, executableDigest } = JSON.parse(readFileSync(file, 'utf8')) as {
@@ -48,6 +48,7 @@ export async function linuxFixture(files: Record<string, string>) {
     for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content);
     const options = {
       root,
+      ...(gateway ? { gateway } : {}),
       inputs: Object.keys(files),
       image,
       executableDigest,

@@ -16,7 +16,13 @@ import { join } from 'node:path';
 import { directoryIdentity } from './workspace.js';
 import * as E from './engine.js';
 
+export interface GatewayBinding {
+  readonly identity: string;
+  check(): Promise<Result<string>>;
+  open(attempt: S.Attempt, policy: S.Policy, signal: Signal): Result<E.Channel>;
+}
 export interface ContainerOptions {
+  readonly gateway?: GatewayBinding;
   readonly root: string;
   readonly inputs: readonly string[];
   readonly image: string;
@@ -94,7 +100,17 @@ function snapshot(o: ContainerOptions) {
   return { identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
 }
 const always = { aborted: false, onCancel: () => () => {} };
+function identityOf(o: ContainerOptions) {
+  return E.sha(JSON.stringify([E.engine(o.image), o.gateway?.identity ?? null]));
+}
 async function qualify(o: ContainerOptions) {
+  let gatewayProof: string | null = null;
+  if (o.gateway) {
+    const check = await o.gateway.check();
+    if (!check.ok || !validate('Digest', check.value).ok || !validate('Digest', o.gateway.identity).ok)
+      throw Error('unverified gateway');
+    gatewayProof = check.value;
+  }
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-qualify-')));
   const label = randomBytes(32).toString('hex');
   const program: S.Program = {
@@ -154,6 +170,7 @@ process.stdout.write(createHash('sha256').update(fs.readFileSync(process.execPat
         o.image,
         o.executableDigest,
         result.digest,
+        gatewayProof,
         E.sha(readFileSync(join(root, 'probe.mjs'))),
       ]),
     );
@@ -178,9 +195,9 @@ export async function openContainer(input: ContainerOptions): Promise<Result<Con
     )
       return fail('INVALID');
     const manifest = snapshot(o);
-    const identity = E.engine(o.image);
+    const identity = identityOf(o);
     const proof = await qualify(o);
-    if (identity !== E.engine(o.image)) return fail('STALE');
+    if (identity !== identityOf(o)) return fail('STALE');
     const provider = new ContainerProvider(o, identity, manifest, proof);
     return ok({
       provider,
@@ -231,13 +248,12 @@ class ContainerProvider implements S.Provider {
     this.#proof = proof;
   }
   describeCapabilities() {
-    return features.slice();
+    return this.#o.gateway ? [...features, 'gateway' as const] : features.slice();
   }
   #current() {
     try {
       return (
-        this.#manifest.inputDigest === snapshot(this.#o).inputDigest &&
-        this.#identity === E.engine(this.#o.image)
+        this.#manifest.inputDigest === snapshot(this.#o).inputDigest && this.#identity === identityOf(this.#o)
       );
     } catch {
       return false;
@@ -271,7 +287,11 @@ class ContainerProvider implements S.Provider {
       observedAt: now,
       until: now + Math.min(2000, Math.floor(this.#expires - performance.now())),
       available: true,
-      checks: features.map((feature) => ({ feature, level: 'verified', proof: this.#proof })),
+      checks: this.describeCapabilities().map((feature) => ({
+        feature,
+        level: 'verified',
+        proof: this.#proof,
+      })),
     });
   }
   #validate(a: S.Attempt, p: S.Policy): Result<void> {
@@ -311,8 +331,9 @@ class ContainerProvider implements S.Provider {
       workspace.readable[0] !== '.' ||
       workspace.denied.length ||
       (write && (workspace.writable.length !== 1 || workspace.writable[0] !== 'out')) ||
-      p.network.mode !== 'offline' ||
-      p.requirements.features.some((f) => !features.includes(f)) ||
+      (p.network.mode !== 'offline' && !this.#o.gateway) ||
+      p.credentials.length > 0 ||
+      p.requirements.features.some((f) => !this.describeCapabilities().includes(f)) ||
       budget.concurrent !== 1 ||
       (budget.cpuMs !== undefined && (budget.cpuMs < 10 || budget.cpuMs > E.limits.cpuMs)) ||
       (budget.memoryBytes !== undefined &&
@@ -361,6 +382,7 @@ class ContainerProvider implements S.Provider {
           p.program,
           p.workspace.writable.length > 0,
           p.budget,
+          p.network.mode === 'gateway',
         ),
       );
       const { State, HostConfig } = E.inspect(run.id, label);
@@ -387,7 +409,18 @@ class ContainerProvider implements S.Provider {
     if (signal.aborted) return fail('CANCELLED');
     run.consumed = true;
     try {
-      run.process = E.start(run.id, run.label, run.p.budget, run.a.until, signal);
+      const channel =
+        run.p.network.mode === 'gateway'
+          ? this.#o.gateway?.open(structuredClone(run.a), structuredClone(run.p), signal)
+          : undefined;
+      if (channel && !channel.ok) return channel;
+      if (!channel && run.p.network.mode === 'gateway') return fail('DENIED');
+      try {
+        run.process = E.start(run.id, run.label, run.p.budget, run.a.until, signal, channel?.value);
+      } catch {
+        channel?.value.close();
+        return fail('UNKNOWN');
+      }
       run.launched = run.process.result.then((result) => this.#finish(run, result));
       return await run.launched;
     } catch {
