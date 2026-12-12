@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt07.json",
+  "title": "RT07",
+  "$ref": "#/$defs/Frame",
+  "$defs": {
+    "Frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["text", "call", "end", "usage", "done"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 65536
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "arguments": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384
+        },
+        "finish": {
+          "type": "string",
+          "enum": ["stop", "tool_calls", "length", "content_filter"]
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": ["kind"]
+    },
+    "Usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "output": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "cached": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "reasoning": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["input", "output", "cached", "reasoning"]
+    }
+  }
+}

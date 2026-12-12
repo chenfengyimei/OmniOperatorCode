@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt15.json",
+  "title": "RT15",
+  "$ref": "#/$defs/Audit",
+  "$defs": {
+    "Audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "at": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "step": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["model", "tool", "review", "recovery", "worker"]
+        },
+        "attemptId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "code": {
+          "$ref": "rt01.json#/$defs/FaultCode"
+        },
+        "usage": {
+          "$ref": "rt07.json#/$defs/Usage"
+        }
+      },
+      "required": ["runId", "at", "step", "kind"]
+    }
+  }
+}

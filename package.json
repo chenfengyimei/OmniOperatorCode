@@ -16,7 +16,7 @@
     "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs && node scripts/check-n05.mjs",
     "check:arch": "node scripts/check-architecture.ts",
     "check:clean": "node scripts/check-clean.mjs",
-    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate",
+    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate && node scripts/sandbox-contracts.mjs --runtime --generate",
     "check:sandbox": "node scripts/sandbox-contracts.mjs",
     "test:recovery": "pnpm --filter \"@omnioperator/sb-*...\" run build && vitest run tests/recovery",
     "test:isolation": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/test-isolation.mjs",
@@ -26,12 +26,14 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
     "kernel:smoke": "pnpm run build && node testing/dist/standalone.js",
-    "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration"
+    "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration",
+    "check:runtime": "node scripts/sandbox-contracts.mjs --runtime",
+    "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -63,6 +65,7 @@
     "@omnioperator/sb-recovery": "workspace:*",
     "@omnioperator/sb-core": "workspace:*",
     "@omnioperator/sb-sdk": "workspace:*",
-    "@omnioperator/execution": "workspace:*"
+    "@omnioperator/execution": "workspace:*",
+    "@omnioperator/rt-contracts": "workspace:*"
   }
 }

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt10.json",
+  "title": "RT10",
+  "$ref": "#/$defs/Limits",
+  "$defs": {
+    "Limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "window": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "tokens": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "costMicros": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "runMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "requestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "stepMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "tools": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "parallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "retryMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        }
+      },
+      "required": [
+        "window",
+        "output",
+        "tokens",
+        "costMicros",
+        "runMs",
+        "requestMs",
+        "stepMs",
+        "steps",
+        "tools",
+        "batch",
+        "parallel",
+        "retries",
+        "retryMs"
+      ]
+    },
+    "Price": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "input": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "cached": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "output": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["revision", "input", "cached", "output"]
+    },
+    "Charge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "tokens": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "costMicros": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["reserved", "known", "unknown", "rejected"]
+        },
+        "usage": {
+          "$ref": "rt07.json#/$defs/Usage"
+        }
+      },
+      "required": ["id", "tokens", "costMicros", "status"]
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt06.json",
+  "title": "RT06",
+  "$ref": "#/$defs/ModelRequest",
+  "$defs": {
+    "ModelRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_./:-]+$"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "rt04.json#/$defs/Message"
+          },
+          "maxItems": 1024,
+          "minItems": 1
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "rt08.json#/$defs/ToolSpec"
+          },
+          "maxItems": 64
+        },
+        "maxTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        }
+      },
+      "required": ["model", "messages", "tools", "maxTokens"]
+    },
+    "ModelCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_./:-]+$"
+        },
+        "stream": {
+          "type": "boolean"
+        },
+        "functions": {
+          "type": "boolean"
+        },
+        "window": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        }
+      },
+      "required": ["model", "stream", "functions", "window"]
+    }
+  }
+}

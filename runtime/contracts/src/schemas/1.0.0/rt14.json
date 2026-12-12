@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt14.json",
+  "title": "RT14",
+  "$ref": "#/$defs/Assignment",
+  "$defs": {
+    "Assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assignmentId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "agentDefinitionId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "inputReferences": {
+          "type": "array",
+          "items": {
+            "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+          },
+          "maxItems": 64
+        },
+        "workspaceBinding": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "allowedCapabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "modelBinding": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_./:-]+$"
+        },
+        "budget": {
+          "$ref": "rt10.json#/$defs/Limits"
+        },
+        "deadline": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "acceptanceCriteria": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "outputContract": {
+          "type": "string",
+          "enum": ["text", "json"]
+        }
+      },
+      "required": [
+        "assignmentId",
+        "agentDefinitionId",
+        "objective",
+        "inputReferences",
+        "workspaceBinding",
+        "allowedCapabilities",
+        "modelBinding",
+        "budget",
+        "deadline",
+        "acceptanceCriteria",
+        "outputContract"
+      ]
+    },
+    "WorkerReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assignmentId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "state": {
+          "$ref": "rt05.json#/$defs/RunState"
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "tokens": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "costMicros": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "unknown": {
+          "type": "boolean"
+        }
+      },
+      "required": ["assignmentId", "runId", "state", "tokens", "costMicros", "unknown"]
+    }
+  }
+}

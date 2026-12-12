@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt11.json",
+  "title": "RT11",
+  "$ref": "#/$defs/RuntimeEvent",
+  "$defs": {
+    "RuntimeEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "sessionId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "at": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "input",
+            "state",
+            "attempt",
+            "usage",
+            "tool",
+            "message",
+            "checkpoint",
+            "summary",
+            "steer",
+            "recovered",
+            "clear"
+          ]
+        },
+        "state": {
+          "$ref": "rt05.json#/$defs/RunState"
+        },
+        "step": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["seq", "sessionId", "runId", "at", "kind", "state", "step"]
+    }
+  }
+}

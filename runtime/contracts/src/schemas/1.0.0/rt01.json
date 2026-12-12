@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt01.json",
+  "title": "RT01",
+  "$ref": "#/$defs/Identity",
+  "$defs": {
+    "Identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spaceId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "principalId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        }
+      },
+      "required": ["spaceId", "principalId"]
+    },
+    "FaultCode": {
+      "type": "string",
+      "enum": [
+        "INVALID",
+        "VERSION",
+        "DENIED",
+        "CONFLICT",
+        "CLOSED",
+        "CORRUPT",
+        "LIMIT",
+        "ABORTED",
+        "TIMEOUT",
+        "UNAVAILABLE",
+        "RATE_LIMIT",
+        "INTERRUPTED",
+        "UNKNOWN",
+        "NO_PROGRESS",
+        "CONTEXT",
+        "BUDGET",
+        "NOT_FOUND"
+      ]
+    },
+    "RuntimeError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FaultCode"
+        },
+        "correlation": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        }
+      },
+      "required": ["code", "correlation"]
+    }
+  }
+}

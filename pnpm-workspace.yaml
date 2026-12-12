@@ -3,6 +3,7 @@ packages:
   - protocols
   - kernel/*
   - sandbox/*
+  - runtime/*
   - infrastructure/*
 
 engineStrict: true

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/runtime/1.0.0/rt12.json",
+  "title": "RT12",
+  "$ref": "#/$defs/Projection",
+  "$defs": {
+    "Projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "$ref": "rt03.json#/$defs/Session"
+        },
+        "seq": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "version": {
+          "const": 1
+        },
+        "fingerprint": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["session", "seq", "version", "fingerprint"]
+    }
+  }
+}
