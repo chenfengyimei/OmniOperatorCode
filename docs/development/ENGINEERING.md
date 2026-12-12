@@ -1,0 +1,52 @@
+# 工程开发与验证规范
+
+N02 · 1.0 · [进度与确认](../roadmap/PHASE1.md) · [工具链选择](TOOLCHAIN.md) · [验收记录](../acceptance/N02.md)
+
+## 启动工作区
+
+在仓库根目录使用 [锁定的 Node.js](../../.node-version) 与 [根清单](../../package.json) 指定的 pnpm。复现实验采用 Node.js 24.16.0 和 pnpm 11.25.0。`engines.node` 给同一 LTS 线保留后续补丁空间，正式验收按精确版本复跑。
+
+```sh
+node --version
+pnpm --version
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run verify
+```
+
+先核对版本，特别留意桌面应用内置的包管理器。安装时需要访问软件源或已填充的缓存。安装完成后，构建和测试均可在本地执行。测试使用系统临时目录，路径含空格和中文。平台试验要求本地文件系统支持硬链接、进程间锁和关闭句柄后的文件替换。
+
+## 选用命令
+
+| 命令 | 何时运行和检查内容 |
+| --- | --- |
+| `pnpm run build` | 工作区包按依赖顺序用 tsc 构建 ESM、声明及映射，产物放在各自的 `dist/` |
+| `pnpm run typecheck` | 单独检查各包，再检查工程脚本、根测试和 Vitest 配置，不写构建产物 |
+| `pnpm run format` | 用 Biome 改写 JS、TS 与 JSON 系列文件，提交前检查差异。Markdown、YAML 和锁文件保持原格式 |
+| `pnpm run format:check` / `pnpm run lint` | 只读格式检查与静态检查，警告或错误使 lint 失败 |
+| `pnpm run check:docs` | 运行 N00 和 N01 的设计资料检查，固定旧仓符号可另按首页核对 |
+| `pnpm run check:arch` | 检查包依赖、源码解析结果、私有路径、平台访问和文件循环 |
+| `pnpm run test:unit` | 临时目录生命周期、CI 工作流结构和临时工程正反例 |
+| `pnpm run test:contracts` | N02 只验证工具组合。正式协议用例在 N03 接入同一入口 |
+| `pnpm run test:platform` | 双时钟、SQLite 双进程独占、崩溃重开、回滚及副本切换 |
+| `pnpm run test` | 先构建再运行全部 Vitest 测试。追加相对路径可定位到一个文件 |
+| `pnpm run verify` | 顺序执行资料、格式、静态、架构、类型、构建和全部测试。任一步失败即停止 |
+| `pnpm run check:clean --fresh-store` | 用 Git 和 tar 导出已提交的 HEAD，在临时空包存储中安装，执行完整检查、三次反例、还原复验。去掉参数可复用 pnpm 缓存 |
+
+`check:clean` 只覆盖当前提交，不包含未提交文件。导出目录不带 `.git` 或本地依赖。脚本使用独立目录，分别写入类型错误、核心直连 SQLite、主动抛错的测试，逐次检查失败码和对应诊断。最后校验锁文件未改动，清除临时目录。日常变更先在原工作区运行 `verify`，避免只测到前一次提交。
+
+## 新增或修改模块
+
+1. 先按 [职责](../specifications/MICROKERNEL.md) 和 [依赖表](../architecture/DEPENDENCIES.md) 确定归属。未获确认的节点不建立运行时包。根项目只持有工具和测试入口，首次使用新模块时再创建目录。
+2. 每个组件目录最多一个工作区包，声明唯一的 `@omnioperator/…` 包名、`private: true`、`type: module`、`build` 和 `typecheck`。根 [工作区配置](../../pnpm-workspace.yaml) 声明包路径。参考 [测试支持包](../../testing/package.json) 的构建结构，只有平台相关的包才按需启用 Node 类型。
+3. 包内相对导入使用 NodeNext 的 `.js` 后缀。跨包通过包名和 `workspace:*` 声明依赖。源码只经 `src/index.ts` 对外，工作区类型入口指向该文件，ESM 运行入口指向 `dist/index.js`。禁止从生成目录、别名或私有文件旁路访问。需要更多公开入口时先变更规则和正反例。
+4. 继承 [严格配置](../../tsconfig.base.json)。显式区分缺失、undefined 和 null，按类型导入。禁止以 `any`、跳过第三方声明检查或整体关闭规则来掩盖类型错误。生成的数据类型从权威 Schema 产生，业务行为依赖显式端口。
+5. [源码检查器](../../scripts/check-architecture.ts) 读取 N00 表，按最近的 tsconfig 和 TypeScript 模块解析结果追踪真实路径。类型、再导出、动态导入、包清单同受约束。项目文件不允许符号链接。脚本与测试配置在运行图之外，运行图导入它们会失败。未解析的引用、变量模块名、未分类源码及循环都会报错。
+6. 检查器对纯逻辑层禁用 Node 内置模块及一组平台全局标识。该检查是语法和路径检查，局部同名可能触发诊断，第三方包内部行为、动态求值和公开类型间接泄漏仍需审阅。任何边界调整都要扩充 [允许及拒绝样例](../../tests/architecture/dependencies.test.ts)。
+
+## 测试与复核
+
+- 测试文件按职责放入 `tests/<类别>/*.test.ts`。每次先构建工作区包，拒绝没有用例的空运行。测试支持包只供测试使用，测试不得依赖旧仓、开发者主目录、模型或远程业务服务。
+- 对外行为至少包含正常、拒绝、边界断言。副作用额外记录派发次数、结果证据、占用和清理。故障注入必须限定在测试进程或临时数据上，使用明确切点，避免依赖固定等待时长。
+- 提交前查看 Git 差异，排除本地配置、密钥、数据库、依赖和构建产物。按 `类型(节点): 变更目的` 组织可独立复核的提交。保留失败原因、复现命令和修复后的证据。
+- [CI](../../.github/workflows/ci.yml) 在推送、拉取请求或手动触发时运行同一套安装与 `verify`。矩阵保留各平台独立结果，固定 Action 提交并只读检出。按 [托管运行器清单](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 选择标签，作业会核对实际系统、架构及 Node 版本。三平台验收要求同一提交的全部作业有结果并通过。
+- 记录验收时关联不可变提交、环境、命令、断言、未验证部分、风险编号和确认依据。复验已确认节点时追加记录。里程碑、包、协议、存储格式独立编号，私有测试包的 `0.0.0` 不产生兼容承诺。正式发布须经过对应节点确认、[版本治理](../protocols/GOVERNANCE.md) 与证据归档。

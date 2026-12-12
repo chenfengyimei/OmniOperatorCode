@@ -4,6 +4,17 @@
 
 **[查看当前节点与确认状态](docs/roadmap/PHASE1.md)** · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
+## 本地验证
+
+使用 Node.js 24.16.0 和 pnpm 11.25.0，在仓库根目录运行。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run verify
+```
+
+查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。当前测试覆盖工程约束、类型生成与校验工具、平台和 SQLite 驱动。正式协议套件和微内核运行入口按节点交付。
+
 ## N01 基础协议
 
 从 [20 份协议规格](docs/protocols/README.md) 开始，或直接查看 [受控请求的示例、故障切点与状态路径](docs/protocols/SCENARIOS.md)。[N01 复核记录](docs/acceptance/N01.md) 区分已执行的静态检查与后续运行时验收。
