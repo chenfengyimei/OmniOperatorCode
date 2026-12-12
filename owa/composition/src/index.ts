@@ -97,7 +97,8 @@ export function openProject(options: Options, detach = () => {}) {
       recovering = true,
       closing: Promise<void> | undefined,
       scheduled = false,
-      busy = false;
+      busy = false,
+      dirty = false;
     const autonomous = options.autonomous !== false;
     const arc = (actor: string) =>
       bindArcs(db, actor, {
@@ -122,7 +123,7 @@ export function openProject(options: Options, detach = () => {}) {
         p.model !== c.model ||
         p.role !== c.role ||
         !c.capabilities.every((n) => p.capabilities.includes(n)) ||
-        !options.authorize(p, t)
+        !options.authorize(structuredClone(p), structuredClone(t))
       )
         return false;
       if (c.policies.some((k) => db.get('revoked', k))) return false;
@@ -215,7 +216,11 @@ export function openProject(options: Options, detach = () => {}) {
       });
     }
     function schedule() {
-      if (!autonomous || recovering || scheduled || closed || busy) return;
+      if (!autonomous || recovering || scheduled || closed) return;
+      if (busy) {
+        dirty = true;
+        return;
+      }
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;
@@ -259,13 +264,16 @@ export function openProject(options: Options, detach = () => {}) {
             workers.delete(a.id);
             continue;
           }
+          if (t.state === 'paused' && r?.state === 'paused' && authorized(a) && !db.get('control', 'stop'))
+            continue;
           ensure(!reg.reasons(t).length && authorized(a) && !db.get('control', 'stop'), 'STALE');
+          ensure(r || a.state === 'reserved', 'LOST_RUNTIME');
           const ops = h.inspectOperations();
           if (ops.some((op) => op.state !== 'settled')) {
             ensure(options.reconcile && (await options.reconcile(a, ops)) === 'continue', 'REVIEW');
           }
           ensure(a.state !== 'review' && t.state !== 'cancelling', 'REVIEW');
-          if (t.state === 'paused' && r?.state === 'paused') continue;
+          if (t.state === 'paused') throw Error('REVIEW');
           start(a, h);
         } catch {
           suspend(a, 'recovery');
@@ -289,12 +297,24 @@ export function openProject(options: Options, detach = () => {}) {
             const r = h.observe();
             if (!r) continue;
             if (
+              t.state === 'paused' &&
+              r.state === 'paused' &&
+              authorized(a) &&
+              !db.get('control', 'stop') &&
+              a.contract.deadline > now()
+            )
+              continue;
+            if (
               !authorized(a) ||
               db.get('control', 'stop') ||
               t.state === 'cancelling' ||
               a.contract.deadline <= now()
             ) {
-              if (!['cancelled', 'failed', 'completed', 'cancelling'].includes(r.state)) h.cancel();
+              if (!['cancelled', 'failed', 'completed', 'cancelling'].includes(r.state)) {
+                if (r.state === 'paused') h.activate();
+                h.cancel();
+                continue;
+              }
             } else if (t.state === 'pausing' && r.state !== 'paused' && !db.get('pause-request', a.id)) {
               h.pause();
               db.command(owner, db.id(), ['pause', a.id], (emit) => {
@@ -349,6 +369,10 @@ export function openProject(options: Options, detach = () => {}) {
         }
       } finally {
         busy = false;
+        if (dirty) {
+          dirty = false;
+          schedule();
+        }
       }
     }
     const off = db.subscribe(db.tail(), () => schedule());
@@ -391,7 +415,9 @@ export function openProject(options: Options, detach = () => {}) {
           emit('SteerQueued', t.id);
           return ref;
         });
-        workers.get(t.assignment)?.notify(key, ref);
+        const h = workers.get(t.assignment);
+        ensure(h, 'CLOSED');
+        h.notify(key, JSON.stringify({ reference: ref, text: v.text }));
         return ref;
       }
       ensure(spec && spec.objective === v.text);
@@ -437,7 +463,12 @@ export function openProject(options: Options, detach = () => {}) {
     }
     async function summarize(key: string, goalId: string) {
       const r = report(goalId);
-      ensure(r.goal.state === 'completed' && r.acceptance.length, 'STATE');
+      ensure(
+        r.goal.state === 'completed' &&
+          r.acceptance.length &&
+          r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
+        'STATE',
+      );
       const text = await main.ask(
         key,
         JSON.stringify({

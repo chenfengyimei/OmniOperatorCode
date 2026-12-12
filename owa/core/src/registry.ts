@@ -28,7 +28,12 @@ export interface Unit {
 }
 export type GoalSpec = Pick<Goal, 'objective' | 'criteria' | 'priority' | 'deadline' | 'budget'>;
 export const finished = (t: Task) => ['cancelled', 'completed', 'failed'].includes(t.state);
-export function registry(db: Unit, actor: string, allowed: (p: Proposal) => boolean) {
+export function registry(
+  db: Unit,
+  actor: string,
+  allowed: (p: Proposal) => boolean,
+  admit?: (task: Task) => void,
+) {
   const goal = (id: string) => db.need<Goal>('goal', id),
     task = (id: string) => db.need<Task>('task', id);
   const list = (id?: string) => db.list<Task>('task').filter((t) => !id || t.goalId === id);
@@ -42,6 +47,8 @@ export function registry(db: Unit, actor: string, allowed: (p: Proposal) => bool
     if (finished(t) || ['cancelling', 'waiting-review'].includes(t.state)) return;
     const a = t.assignment && db.get<Allocation>('allocation', t.assignment);
     const active = a && ['running', 'reserved', 'review'].includes(a.state);
+    if (t.state === 'verifying' && !active)
+      return save(move(move(t, 'cancelling', db.now()), 'cancelled', db.now()), emit);
     if (t.state === 'blocked' && active) return save(move(t, 'waiting-review', db.now(), 'retiring'), emit);
     return save(move(t, active ? 'cancelling' : 'cancelled', db.now()), emit);
   }
@@ -157,6 +164,7 @@ export function registry(db: Unit, actor: string, allowed: (p: Proposal) => bool
           emit,
         );
       }
+      for (const id of ids.values()) admit?.(task(id));
       const flow = validate('ow07', {
         id: plan.id,
         goalId: id,

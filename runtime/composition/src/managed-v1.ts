@@ -184,8 +184,20 @@ export function createManagedRuntime(options: RuntimeConfig) {
       },
       notify: (requestId: string, reference: string) => {
         check('Id', requestId);
-        check('Id', reference);
-        active().submit(JSON.stringify({ notification: reference }), requestId, run);
+        if (reference.startsWith('{')) {
+          const notice = JSON.parse(reference) as Record<string, unknown>;
+          check('Id', notice['reference']);
+          const text = notice['text'];
+          ensure(
+            Object.keys(notice).length === 2 && typeof text === 'string' && text.length <= 4096,
+            'INVALID',
+          );
+          assertSafe(text);
+          active().submit(JSON.stringify({ notification: notice['reference'], text }), requestId, run);
+        } else {
+          check('Id', reference);
+          active().submit(JSON.stringify({ notification: reference }), requestId, run);
+        }
       },
       checkpoint: () => {
         active();

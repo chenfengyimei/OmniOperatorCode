@@ -39,15 +39,13 @@ export async function begin({ config, tool, directory, owa }, client, grantId, r
       },
     },
   });
-  const g = p
-    .connect()
-    .createGoal('new', {
-      objective: 'synthetic',
-      criteria: 'once',
-      deadline: Date.now() + 60000,
-      budget: owa.budget,
-      priority: 'normal',
-    });
+  const g = p.connect().createGoal('new', {
+    objective: 'synthetic',
+    criteria: 'once',
+    deadline: Date.now() + 60000,
+    budget: owa.budget,
+    priority: 'normal',
+  });
   p.commitPlan('plan', g.id, 1, 0, [
     { local: 'a', profile: 'a', objective: 'write once', criteria: 'once', requires: [] },
   ]);

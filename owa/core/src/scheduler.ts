@@ -164,7 +164,25 @@ export function scheduler(
   ensure(Number.isSafeInteger(max) && max > 0 && max <= 64);
   const candidates = new Map(profiles.map((p) => [p.id, validate('ow11', p)]));
   ensure(candidates.size === profiles.length && !candidates.has('main'));
-  const reg = registry(db, owner, (p) => candidates.has(p.profile));
+  const reg = registry(
+    db,
+    owner,
+    (p) => candidates.has(p.profile),
+    (task) => {
+      const p = candidates.get(task.profile);
+      ensure(p, 'PROFILE');
+      const info = gate(task, p);
+      ensure(
+        !info.reasons.some((r) => ['deny', 'capabilities', 'input', 'contract', 'stop'].includes(r)),
+        'DENIED',
+      );
+      const goal = db.need<Goal>('goal', task.goalId);
+      ensure(
+        dimensions.every((k) => info.budget[k] <= goal.budget[k]),
+        'BUDGET',
+      );
+    },
+  );
   const all = () => db.list<Allocation>('allocation');
   const pending = () => all().filter((a) => !['settled', 'cancelled'].includes(a.state));
   function inspect(t: Task) {

@@ -25,9 +25,10 @@ export function mainAgent(
       const intent = db.command(
         db.owner,
         id,
-        ['ask', objective, deadline, goal?.id ?? null, goal?.revision ?? 0],
+        ['ask', objective, goal ? deadline : null, goal?.id ?? null, goal?.revision ?? 0],
         (emit) => {
           ensure(deadline > db.now(), 'TIMEOUT');
+          ensure(!db.get('control', 'stop'), 'STOPPED');
           if (goal) {
             const g = s.reg.getGoal(goal.id);
             ensure(
@@ -66,8 +67,16 @@ export function mainAgent(
     return result;
   }
   async function plan(key: string, goalId: string) {
-    const g = s.reg.getGoal(goalId),
-      prior = s.reg.getPlan(goalId)?.revision ?? 0;
+    const g = s.reg.getGoal(goalId);
+    const prior = db.command(
+      db.owner,
+      fingerprint(['planning', key]),
+      ['planning', goalId, g.revision],
+      (emit) => {
+        emit('PlanningRequested', goalId, g.revision);
+        return s.reg.getPlan(goalId)?.revision ?? 0;
+      },
+    );
     const prompt = JSON.stringify({
       kind: 'plan',
       objective: g.objective,
