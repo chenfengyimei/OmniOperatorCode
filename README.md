@@ -6,7 +6,7 @@
 
 ## Agent Runtime V1.0
 
-[第三阶段进度](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md)
+[第三阶段进度](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [技术验收报告](docs/acceptance/N32.md)
 
 ## N05 独立基础系统架构
 
