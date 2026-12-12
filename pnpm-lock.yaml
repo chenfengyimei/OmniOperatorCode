@@ -44,9 +44,18 @@ importers:
       '@omnioperator/rt-events':
         specifier: workspace:*
         version: link:runtime/events
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:runtime/gateway
+      '@omnioperator/rt-model':
+        specifier: workspace:*
+        version: link:runtime/model
       '@omnioperator/rt-persistence':
         specifier: workspace:*
         version: link:runtime/persistence
+      '@omnioperator/rt-providers':
+        specifier: workspace:*
+        version: link:runtime/providers
       '@omnioperator/rt-session':
         specifier: workspace:*
         version: link:runtime/session
@@ -255,11 +264,35 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  runtime/gateway:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-model':
+        specifier: workspace:*
+        version: link:../model
+
+  runtime/model:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   runtime/persistence:
     dependencies:
       '@omnioperator/rt-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  runtime/providers:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:../gateway
 
   runtime/session:
     dependencies:
