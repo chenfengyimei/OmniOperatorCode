@@ -3,7 +3,7 @@
 ## 开始工作前
 
 1. 阅读[第二阶段计划](docs/roadmap/PHASE2.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
-2. 以项目所有者最新指令确定范围。沿用逐节点确认时，待确认节点可以修订和复核，收到所有者明确确认后更新确认记录并进入下一节点。
+2. 以项目所有者最新指令确定范围。第二阶段按阶段确认。逐节点独立实施、验证和留证，技术检查通过后直接继续下一节点，不等待单节点签字。N17 完成后才请所有者确认整阶段。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
 ## 变更规则
@@ -38,4 +38,4 @@
 - 按 [协议实现规范](docs/protocols/IMPLEMENTATION.md) 修改权威 Schema 或状态表，执行 `pnpm run generate` 并审阅差异。禁止手改生成物、覆盖已登记的兼容锁或跳过失败用例。执行 `pnpm run check:protocols` 和 `pnpm run test:contracts`。N04 通过测试侧适配器复用既有契约，真实模块不能导入替身。
 - 按 [微内核运行手册](docs/specifications/RUNTIME.md) 区分可信装配、管理令牌和普通 SDK。修改派发、审计、存储、租约或恢复时复跑 `pnpm run test tests/security tests/integration tests/resilience`。故障切点只允许在隔离的测试子进程与临时数据库中注入。保留 [固定负载](docs/development/BASELINE.md) 和 [N04 记录](docs/acceptance/N04.md) 便于比较。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
-- 交付节点时更新[第二阶段计划](docs/roadmap/PHASE2.md)、对应验收记录和[风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。日常只在本地验证，三平台手动联验集中于真实后端候选和最终基线。仅在 N17 获确认后保留无前缀、无版本号的 `sandbox` 快照。
+- 交付节点时更新[第二阶段计划](docs/roadmap/PHASE2.md)、对应验收记录和[风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。日常只在本地验证，三平台手动联验集中于真实后端候选和最终基线。仅在第二阶段整体获确认后保留无前缀、无版本号的 `sandbox` 快照。

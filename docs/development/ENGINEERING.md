@@ -41,7 +41,7 @@ pnpm run verify
 
 ## 新增或修改模块
 
-1. 先按 [职责](../specifications/MICROKERNEL.md) 和 [依赖表](../architecture/DEPENDENCIES.md) 确定归属。前置节点确认后，按当前节点的范围建立工作区包。根项目只持有工具和测试入口，首次使用新模块时再创建目录。
+1. 先按 [职责](../specifications/MICROKERNEL.md) 和 [依赖表](../architecture/DEPENDENCIES.md) 确定归属。前置节点技术验收通过后，按当前节点的范围建立工作区包。根项目只持有工具和测试入口，首次使用新模块时再创建目录。
 2. 每个组件目录最多一个工作区包，声明唯一的 `@omnioperator/…` 包名、`private: true`、`type: module`、`build` 和 `typecheck`。根 [工作区配置](../../pnpm-workspace.yaml) 声明包路径。参考 [测试支持包](../../testing/package.json) 的构建结构，只有平台相关的包才按需启用 Node 类型。
 3. 包内相对导入使用 NodeNext 的 `.js` 后缀。跨包通过包名和 `workspace:*` 声明依赖。源码只经 `src/index.ts` 对外，工作区类型入口指向该文件，ESM 运行入口指向 `dist/index.js`。禁止从生成目录、别名或私有文件旁路访问。需要更多公开入口时先变更规则和正反例。
 4. 继承 [严格配置](../../tsconfig.base.json)。显式区分缺失、undefined 和 null，按类型导入。禁止以 `any`、跳过第三方声明检查或整体关闭规则来掩盖类型错误。生成的数据类型从权威 Schema 产生，业务行为依赖显式端口。
@@ -56,7 +56,7 @@ pnpm run verify
 - [CI](../../.github/workflows/ci.yml) 仅按需手动触发。日常提交在本地运行检查。推送、拉取请求和定时任务均不会启动此工作流。准备节点验收或确需跨平台复核时，先核对目标提交是否已有可用结果、正在运行或排队，避免重复启动。
 - 在 [GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 选择 Engineering checks → Run workflow，确认分支后手动启动一次。也可在仓库根目录使用 `gh workflow run ci.yml --ref main`。工作流使用一个并发组，保留正在执行的验收。失败时先检查日志并在本地排查，再决定是否只重跑失败作业。
 - 一个工作流包含三个独立的平台作业，固定 Action 提交并只读检出。按 [托管运行器清单](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 选择标签，核对实际系统、架构和 Node 版本。每个平台执行一次冻结安装、`pnpm run verify` 和独立驱动。全量验证直接记录固定负载数据。验收要求同一提交的三个作业全部通过。
-- 记录验收时关联不可变提交、环境、命令、断言、未验证部分、风险编号和确认依据。复验已确认节点时追加记录。里程碑、包、协议、存储格式独立编号，私有测试包的 `0.0.0` 不产生兼容承诺。正式发布须经过对应节点确认、[版本治理](../protocols/GOVERNANCE.md) 与证据归档。
+- 记录验收时关联不可变提交、环境、命令、断言、未验证部分、风险编号和确认依据。复验已确认节点时追加记录。里程碑、包、协议、存储格式独立编号，私有测试包的 `0.0.0` 不产生兼容承诺。正式发布须经过对应阶段确认、[版本治理](../protocols/GOVERNANCE.md) 与证据归档。
 
 ## 所有者署名与双仓推送
 
