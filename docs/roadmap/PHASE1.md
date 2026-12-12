@@ -11,8 +11,8 @@
 | N00 | — | 基础架构、职责、安全、协议治理、旧版证据与计划 | 已通过 | [N00 复核记录](../acceptance/N00.md)，2026-12-12 项目所有者确认 |
 | N01 | N00 | [P01–P20 详细规格](../protocols/README.md)、状态机与可验证样例 | 已通过 | [N01 复核记录](../acceptance/N01.md)，2026-12-12 项目所有者确认 |
 | N02 | N01 | [工程框架](../development/ENGINEERING.md)、工具链验证、测试入口与三平台 CI | 已通过 | [N02 复核记录](../acceptance/N02.md)，2026-12-12 项目所有者确认，三平台实跑仍跟踪 R08 |
-| N03 | N02 | [Schema、类型、校验器、兼容检查、Mock 与契约套件](../protocols/IMPLEMENTATION.md) | 待确认 | [N03 复核记录](../acceptance/N03.md)，macOS ARM64 本地通过，真实内核验证留在 N04 |
-| N04 | N03 | K01–K16、独立装配、恢复和整体验收 | 未开始 | — |
+| N03 | N02 | [Schema、类型、校验器、兼容检查、Mock 与契约套件](../protocols/IMPLEMENTATION.md) | 已通过 | [N03 复核记录](../acceptance/N03.md)，2026-12-12 项目所有者确认 |
+| N04 | N03 | K01–K16、独立装配、恢复和整体验收 | 建设中 | — |
 
 ## 交付条件
 
