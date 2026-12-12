@@ -1,17 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, expect } from 'vitest';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
-import {
-  openEngineeringLedger,
-  prepareIsolatedAction,
-  type IsolatedAction,
-} from '@omnioperator/engineering-host';
-import { hash } from '@omnioperator/cp-core';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { prepareIsolatedAction, type IsolatedAction } from '@omnioperator/engineering-host';
+import { hash, treeDigest } from '@omnioperator/cp-core';
 import { enabled } from '../isolation/container-fixture.js';
 import { fixture, eventually } from '../integration/isolated-fixture.js';
 import { unwrap } from '../sandbox/fixtures.js';
 
+import { offlineModule } from './inputs.js';
 const source = `import {createInterface} from 'node:readline';
 let ready=false;
 for await (const line of createInterface({input:process.stdin})){
@@ -24,6 +22,17 @@ for await (const line of createInterface({input:process.stdin})){
  console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
 }`;
 const actions: IsolatedAction[] = [
+  {
+    kind: 'command',
+    command: {
+      program: 'node',
+      args: ['check.cjs'],
+      cwd: '.',
+      timeoutMs: 1000,
+      shell: false,
+      environmentRefs: [],
+    },
+  },
   {
     kind: 'worktree',
     candidate: [
@@ -54,7 +63,9 @@ const actions: IsolatedAction[] = [
 ];
 for (const action of actions)
   test.runIf(enabled)(
-    'K16 approval, K12 and verified receipt for ' + action.kind,
+    'K16 approval, K12 and verified receipt for ' +
+      action.kind +
+      (action.kind === 'command' ? ' ' + action.command.program : ''),
     async () => {
       const f = await fixture(
         'write',
@@ -69,14 +80,20 @@ for (const action of actions)
         assignment: 'assign',
         generation: 1,
         revision: 1,
-        tools: [action.kind, 'shell'],
+        tools: [action.kind, 'shell', 'read', 'dependencies'],
         read: ['.'],
         write: ['src', 'tests'],
         expires,
         policy: 'fixed',
         actor: 'reader',
       };
-      const ledger = openEngineeringLedger('space', 'owner', f.scratch);
+      const open = () =>
+        openCandidateWorkspace('space', 'owner', f.scratch, {
+          allow: (key) => key === hash(scope),
+          now: Date.now,
+        });
+      const store = open(),
+        ledger = store.ledger;
       const host = unwrap(
         createDevelopmentKernel(
           f.options,
@@ -115,7 +132,9 @@ for (const action of actions)
             entries:
               action.kind === 'stdio'
                 ? [['server.mjs', source]]
-                : [['src/main.ts', 'export const answer=0;']],
+                : action.kind === 'command' && action.command.program === 'node'
+                  ? offlineModule(scope).mount().entries
+                  : [['src/main.ts', 'export const answer=0;']],
           },
           hash(action.kind),
           action,
@@ -126,6 +145,8 @@ for (const action of actions)
         const op = await job.submit();
         await expect(job.submit()).rejects.toThrow('CONFLICT');
         expect((await job.inspect()).state).toBe('pending');
+        if (action.kind === 'worktree')
+          expect(() => store.restore(hash(action.kind), scope)).toThrow('UNSETTLED');
         const a = unwrap(api.approval(approval, op.approvalId ?? 'missing'));
         unwrap(await api.decide(approval, a.id, a.fingerprint, true));
         const response = await eventually(async () => {
@@ -148,6 +169,32 @@ for (const action of actions)
             (row) => row.evidence?.stopped && row.evidence.resultDigest === response.digest,
           ),
         ).toBe(true);
+        if (action.kind === 'worktree') {
+          const key = hash(action.kind);
+          ledger.close();
+          for (let i = 0; i < 2; i++) {
+            const next = open();
+            try {
+              const copy = next.restore(key, scope);
+              expect(copy.digest).toBe(treeDigest(action.candidate));
+              expect(copy.files).toEqual(action.candidate);
+              expect(copy.receipt).toBe(response.digest);
+              next.ledger.check(scope.workspace, treeDigest([['src/main.ts', 'export const answer=0;']]));
+            } finally {
+              next.close();
+            }
+          }
+          const privateDir = join(f.scratch, 'engineering-v1', 'artifacts');
+          const name = readdirSync(privateDir)[0];
+          if (!name) throw Error();
+          writeFileSync(join(privateDir, name), 'damaged');
+          const corrupt = open();
+          try {
+            expect(() => corrupt.restore(key, scope)).toThrow('CORRUPT');
+          } finally {
+            corrupt.close();
+          }
+        }
         approved = '';
         await expect(job.inspect()).rejects.toThrow('STALE');
       } finally {

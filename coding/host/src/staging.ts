@@ -1,0 +1,22 @@
+import type { FileEntry } from '@omnioperator/cp-core';
+/** Private bridge across trusted modules. A handle never crosses the SDK boundary. */
+export interface CandidateRecord {
+  key: string;
+  scope: string;
+  workspace: string;
+  actor: string;
+  before: string;
+  after: string;
+}
+export interface Material extends CandidateRecord {
+  blob: string;
+}
+export interface Staging {
+  prepare?: (intent: CandidateRecord, files: readonly FileEntry[]) => Material;
+  pending?: Material;
+  lookup: (
+    key: string,
+  ) => { material: Material; head: string; operation: string; receipt: string } | undefined;
+  blobs: () => Set<string>;
+}
+export const staging = new WeakMap<object, Staging>();

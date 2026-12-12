@@ -10,6 +10,8 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
+      '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
       '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
@@ -331,4 +333,21 @@ test('coding V2 materialization is limited to trusted consumers', async () => {
     'runtime/recovery/src/index.ts': "import '@omnioperator/rt-tools/projection-v2';",
   });
   expect(bad.stderr).toContain('[private] runtime/recovery');
+});
+
+test('private candidate reopening is scoped to the pack assembly', async () => {
+  const tree = {
+    'coding/host/src/inputs-v1.ts': 'export {};',
+    'coding/host/src/workspace-v1.ts': 'export {};',
+    'coding/pack/src/index.ts':
+      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';",
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'domains/git-agent/src/index.ts':
+      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';",
+  });
+  expect(bad.stderr).toContain('[private] domains/git-agent');
 });

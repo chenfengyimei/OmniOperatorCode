@@ -12,6 +12,7 @@ import type { Command } from '@omnioperator/cp-contracts';
 import { validate } from '@omnioperator/protocols';
 import type { Options } from './options.js';
 import type { EngineeringLedger } from './ledger.js';
+import { staging } from './staging.js';
 import { readResult } from './result.js';
 
 export type IsolatedAction =
@@ -67,6 +68,12 @@ export function prepareIsolatedAction(
         (p) => !/(^|\/)\.git(?:attributes|ignore|modules)$/i.test(pathOf(p)),
       ),
     );
+    guard.authorize({
+      mode: 'read',
+      tool: kind,
+      paths: plan.candidate.map(([p]) => p),
+      inputDigest: treeDigest(plan.candidate),
+    });
     packet['candidate'] = plan.candidate;
   } else if (kind === 'stdio') {
     must(
@@ -124,6 +131,21 @@ export function prepareIsolatedAction(
           request.value.key === key &&
           request.value.isolation === 'isolated',
       );
+      if (plan.kind === 'worktree') {
+        const stage = staging.get(ledger);
+        if (stage?.prepare)
+          stage.pending = stage.prepare(
+            {
+              key,
+              scope: guard.binding,
+              actor: scope.actor,
+              workspace: scope.workspace,
+              before,
+              after: treeDigest(plan.candidate),
+            },
+            plan.candidate,
+          );
+      }
       ledger.begin({
         key,
         kind,

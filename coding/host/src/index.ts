@@ -1,4 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs';
+import { staging } from './staging.js';
 import { readResult } from './result.js';
 export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
@@ -162,6 +163,21 @@ export function createCodingHost(input: Options) {
       });
       if (accepted.ok) {
         try {
+          if (ledger && kind === 'edit') {
+            const stage = staging.get(ledger);
+            if (stage?.prepare)
+              stage.pending = stage.prepare(
+                {
+                  key,
+                  scope: guard.binding,
+                  actor: scope.actor,
+                  workspace: scope.workspace,
+                  before: tree.digest(),
+                  after: treeDigest(info.files),
+                },
+                info.files,
+              );
+          }
           ledger?.begin({
             key,
             kind,

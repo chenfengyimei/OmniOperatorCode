@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./inputs-v1": {
+      "types": "./src/inputs-v1.ts",
+      "import": "./dist/inputs-v1.js"
+    },
+    "./workspace-v1": {
+      "types": "./src/workspace-v1.ts",
+      "import": "./dist/workspace-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

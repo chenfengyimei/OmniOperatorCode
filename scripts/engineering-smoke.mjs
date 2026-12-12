@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { openTree } from '@omnioperator/cp-core';
+import { openTree, hash, bindScope, treeDigest } from '@omnioperator/cp-core';
 import { languageSession } from '@omnioperator/cp-intelligence';
-import { selectTests } from '@omnioperator/test-governance';
+import { selectTests, fingerprint, evaluate } from '@omnioperator/test-governance';
 import { codingManifest } from '@omnioperator/coding-pack';
 import { openEngineeringLedger } from '@omnioperator/engineering-host';
 const baseline = process.argv.includes('--baseline');
@@ -75,6 +75,94 @@ for (let n = 0; n < samples; n++) {
 }
 assert.equal(codingManifest().contributions.filter((c) => c.kind === 'domain').length, 2);
 if (baseline) {
+  // Paired observations use identical inputs, edit and final oracle. Rotate order to share warm-up costs.
+  const arms = ['tree', 'scoped', 'journaled', 'governed'];
+  const before = [[path, 'export const a=1;']],
+    after = [[path, 'export const a=2;']];
+  const expected = treeDigest(after);
+  for (let n = 0; n < samples; n++) {
+    for (let j = 0; j < arms.length; j++) {
+      const level = (j + n) % arms.length;
+      measure('paired-' + arms[level], () => {
+        const access = {
+          actor: 'author',
+          project: 'p',
+          workspace: 'ws',
+          assignment: 'job',
+          generation: 1,
+          revision: 1,
+          expires: 100,
+          read: ['src'],
+          write: ['src'],
+          tools: ['edit'],
+          policy: 'fixed',
+        };
+        const tree = openTree('ws', 'author', before, (p) => p === path);
+        const key = hash(['operation', n]);
+        const changes = [
+          { kind: 'edit', value: { path, expected: tree.observe(path).digest, before: '1', after: '2' } },
+        ];
+        const p = tree.preview(key, changes);
+        if (level >= 1) {
+          const scope = bindScope(
+            access,
+            () => 1,
+            () => hash(access),
+          );
+          scope.authorize({ tool: 'edit', mode: 'write', paths: [path], inputDigest: p.digest });
+        }
+        const db = level >= 2 ? openEngineeringLedger('p', 'owner') : undefined;
+        try {
+          db?.begin({
+            key,
+            kind: 'edit',
+            scope: hash(access),
+            actor: 'author',
+            workspace: 'ws',
+            request: p.digest,
+            input: p.prior,
+            before: p.prior,
+            after: p.candidate,
+          });
+          const result = tree.commit(key, changes, 1, p.digest);
+          assert.equal(result, expected);
+          assert.equal(tree.read(path), after[0][1]);
+          db?.settle(key, hash(access), 'synthetic', hash(result), result);
+          if (level === 3) {
+            const plan = selectTests(
+              result,
+              [path],
+              [{ id: 'math', roots: ['src'], dependsOn: [] }],
+              [suite],
+            );
+            const context = {
+              project: 'p',
+              workspace: 'ws',
+              producer: 'author',
+              policy: 'fixed',
+              contract: 'fixed',
+              environment: 'fixture',
+              validator: 'exact',
+              dependencies: p.prior,
+            };
+            const ev = {
+              id: 'verified',
+              candidate: result,
+              author: 'checker',
+              suite: 'unit',
+              fingerprint: fingerprint(plan, suite, context),
+              count: 1,
+              result: 'passed',
+              expires: 100,
+            };
+            assert(evaluate(plan, [suite], [ev], context, 1, (e) => e.candidate === expected).accepted);
+          }
+        } finally {
+          db?.close();
+        }
+      });
+    }
+  }
   const milliseconds = {};
   for (const [k, rows] of groups) {
     rows.sort((a, b) => a - b);
@@ -91,6 +179,7 @@ if (baseline) {
       rssAfter: process.memoryUsage().rss,
       models: 0,
       externalOperations: 0,
+      paired: { files: 1, editsPerSample: 1, oracle: 'exact-text-and-digest', arms },
     }),
   );
 } else console.log('Coding smoke passed: observation, edit, compiler, test selection and ledger');

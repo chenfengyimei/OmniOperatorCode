@@ -6,7 +6,8 @@ import { gateway } from '@omnioperator/rt-gateway';
 import { chat } from '@omnioperator/rt-providers';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import { hash, textDigest } from '@omnioperator/cp-core';
-import { createCodingHost, openEngineeringLedger } from '@omnioperator/engineering-host';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { createCodingHost } from '@omnioperator/engineering-host';
 import { enabled } from '../isolation/container-fixture.js';
 import { fixture, eventually } from '../integration/isolated-fixture.js';
 import { unwrap } from '../sandbox/fixtures.js';
@@ -73,8 +74,15 @@ for (const [program, file, src, before, after, args] of languages)
         policy: 'fixed',
         actor: 'reader',
       };
-      const ledger = openEngineeringLedger('space', 'owner', f.scratch);
+      let authorized = true;
       const current = () => hash(scope);
+      const open = () =>
+        openCandidateWorkspace('space', 'owner', f.scratch, {
+          now: Date.now,
+          allow: (d, w, a) => authorized && d === current() && w === scope.workspace && a === scope.actor,
+        });
+      const storage = open();
+      const ledger = storage.ledger;
       const host = unwrap(
         createDevelopmentKernel(
           f.options,
@@ -201,6 +209,25 @@ for (const [program, file, src, before, after, args] of languages)
         ]);
         expect(cp.facts().at(-1)?.test?.candidate).toBe(candidate.digest);
         expect(worker.report().output).toBe('verified');
+        const edit = cp.facts().find((e) => e.kind === 'edit');
+        if (!edit) throw Error();
+        expect(storage.restore(edit.key, scope).operation).toBe(edit.operationId);
+        storage.close();
+        for (let i = 0; i < 2; i++) {
+          const next = open();
+          try {
+            const restored = next.restore(edit.key, scope);
+            expect(restored.digest).toBe(candidate.digest);
+            expect(restored.files).toEqual(candidate.files);
+            expect(restored.receipt).toBe(edit.digest);
+            expect(() => next.restore(edit.key, { ...scope, actor: 'foreign' })).toThrow('DENIED');
+            authorized = false;
+            expect(() => next.restore(edit.key, scope)).toThrow('DENIED');
+            authorized = true;
+          } finally {
+            next.close();
+          }
+        }
       } finally {
         await rt.close();
         await host.kernel.close();

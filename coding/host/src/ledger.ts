@@ -1,3 +1,4 @@
+import { staging, type Material, type Staging } from './staging.js';
 import { join } from 'node:path';
 import { openStore } from '@omnioperator/project-store';
 import { hash, must, textDigest } from '@omnioperator/cp-core';
@@ -26,6 +27,30 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
     owner: hash(owner),
     ...(privateRoot ? { directory: join(privateRoot, 'engineering-v1') } : {}),
   });
+  const stage: Staging = {
+    lookup(key) {
+      const row = db.get<Fact>('invocations', key),
+        material = db.get<Material>('material', key);
+      if (
+        row?.state !== 'settled' ||
+        !['edit', 'worktree'].includes(row.kind) ||
+        !row.operationId ||
+        !row.receipt ||
+        !material
+      )
+        return;
+      must(
+        row.scope === material.scope &&
+          row.actor === material.actor &&
+          row.workspace === material.workspace &&
+          (row.kind === 'worktree' ? row.after === row.before : row.after === material.after) &&
+          row.before === material.before,
+        'CORRUPT',
+      );
+      return { material, head: row.after, operation: row.operationId, receipt: row.receipt };
+    },
+    blobs: () => new Set(db.list<Material>('material').map((m) => m.blob)),
+  };
   const accounts = new Set<string>();
   function usageJournal(id: string) {
     must(validate('Id', id).ok && !accounts.has(id), 'CONFLICT');
@@ -66,7 +91,22 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
     must(kind === 'edit' || before === after);
     must(!db.get('invocations', key), 'CONFLICT');
     check(workspace, before);
+    const candidate = stage.pending;
+    delete stage.pending;
     db.command('worker', key, r, (emit) => {
+      if (stage.prepare && (kind === 'edit' || kind === 'worktree')) {
+        must(
+          candidate &&
+            candidate.key === key &&
+            candidate.workspace === workspace &&
+            candidate.scope === scope &&
+            candidate.actor === actor &&
+            candidate.before === before &&
+            (kind === 'worktree' ? candidate.after !== after : candidate.after === after),
+          'MISSING_MATERIAL',
+        );
+        db.put('material', key, candidate);
+      }
       db.put('invocations', key, { ...r, state: 'pending' });
       emit('intent', key);
     });
@@ -124,7 +164,7 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
     }
     return pending(workspace);
   }
-  return {
+  const ledger = {
     project,
     usageJournal,
     check,
@@ -137,5 +177,7 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
     events: db.events,
     close: db.close,
   };
+  staging.set(ledger, stage);
+  return ledger;
 }
 export type EngineeringLedger = ReturnType<typeof openEngineeringLedger>;

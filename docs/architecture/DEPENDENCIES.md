@@ -65,7 +65,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | cp-core | coding/core/ | cp-contracts, protocols | 工程授权、观察、补丁和候选 |
 | md-core | models/core/ | md-contracts, protocols | 匹配与计价 |
 | md-providers | models/providers/ | md-core, md-contracts, rt-contracts, rt-providers, rt-model, protocols | 模型传输与 RT 适配 |
-| engineering-host | coding/host/ | project-store, cp-core, cp-contracts, protocols, composition, sdk, rt-adapters, rt-tools | 工程宿主经 development-v1、coding-v2 绑定单个任务和私有回执投影 |
+| engineering-host | coding/host/ | project-store, cp-core, cp-contracts, protocols, composition, sdk, rt-adapters, rt-tools | 工程宿主经 development-v1、coding-v2 绑定单个任务和私有回执投影。inputs-v1 离线依赖与 workspace-v1 私有候选库仅向 coding-pack 与测试装配开放 |
 | cp-intelligence | coding/intelligence/ | cp-contracts, cp-core | 仅由快照装配 TypeScript 语言服务及项目规范 |
 | git-governance | domains/git-agent/ | cp-contracts, cp-core, ow-contracts | Git 引用与发布治理，禁止直接执行宿主 Git |
 | test-governance | domains/test-agent/ | cp-contracts, cp-core, ow-contracts | 验证计划、证据及独立验收条件 |
