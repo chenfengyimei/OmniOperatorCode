@@ -1,8 +1,8 @@
 # OmniOperatorCode
 
-**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段的独立 Sandbox 和微内核联调见 [N17 技术验收](docs/acceptance/N17.md)。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
+**第一、第二阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，包含独立 Sandbox 和微内核联调。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
-**[查看节点进度与阶段验收条件](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
+**[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
 ## N05 独立基础系统架构
 
