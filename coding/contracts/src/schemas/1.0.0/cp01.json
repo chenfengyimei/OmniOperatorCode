@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp01.json",
+  "title": "CP01",
+  "$ref": "#/$defs/EngineeringError",
+  "$defs": {
+    "EngineeringError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "request": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "code": { "type": "string", "enum": ["invalid", "denied", "stale", "conflict", "limit", "unknown"] }
+      },
+      "required": ["project", "request", "code"]
+    }
+  }
+}

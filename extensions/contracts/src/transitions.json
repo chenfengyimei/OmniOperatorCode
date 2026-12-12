@@ -1,0 +1,13 @@
+{
+  "PackageState": {
+    "discovered": ["validated"],
+    "validated": ["resolved"],
+    "resolved": ["registered"],
+    "registered": ["enabled", "disabled"],
+    "enabled": ["active", "draining"],
+    "active": ["draining"],
+    "draining": ["disabled"],
+    "disabled": ["enabled", "unloaded"],
+    "unloaded": []
+  }
+}

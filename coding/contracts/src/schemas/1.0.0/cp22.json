@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp22.json",
+  "title": "CP22",
+  "$ref": "#/$defs/TestEvidence",
+  "$defs": {
+    "TestEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "candidate": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "fingerprint": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "suite": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "result": {
+          "type": "string",
+          "enum": ["passed", "failed", "error", "skipped", "timeout", "cancelled", "inconclusive", "unknown"]
+        },
+        "count": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "expires": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "author": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+      },
+      "required": ["id", "candidate", "fingerprint", "suite", "result", "count", "expires", "author"]
+    }
+  }
+}

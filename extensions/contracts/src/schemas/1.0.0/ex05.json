@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/extensions/1.0.0/ex05.json",
+  "title": "EX05",
+  "$ref": "#/$defs/ToolBinding",
+  "$defs": {
+    "ToolBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "packageId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "name": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "capability": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "input": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "output": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "effect": { "type": "string", "enum": ["read", "write"] }
+      },
+      "required": ["packageId", "name", "capability", "version", "input", "output", "effect"]
+    }
+  }
+}

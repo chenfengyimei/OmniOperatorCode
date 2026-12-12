@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md09.json",
+  "title": "MD09",
+  "$ref": "#/$defs/Usage",
+  "$defs": {
+    "Usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "output": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "cached": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "cacheWrite": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "reasoning": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" }
+      },
+      "required": ["input", "output", "cached", "cacheWrite", "reasoning"]
+    }
+  }
+}

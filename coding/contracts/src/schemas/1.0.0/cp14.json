@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp14.json",
+  "title": "CP14",
+  "$ref": "#/$defs/PackagePlan",
+  "$defs": {
+    "PackagePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manager": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "lock": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "toolchain": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "origin": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "allowScripts": { "type": "boolean" }
+      },
+      "required": ["manager", "lock", "toolchain", "origin", "allowScripts"]
+    }
+  }
+}

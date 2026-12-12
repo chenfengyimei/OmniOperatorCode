@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp16.json",
+  "title": "CP16",
+  "$ref": "#/$defs/SymbolLocation",
+  "$defs": {
+    "SymbolLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "line": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "column": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "encoding": { "type": "string", "enum": ["utf-8", "utf-16", "utf-32"] }
+      },
+      "required": ["workspace", "path", "digest", "symbol", "line", "column", "encoding"]
+    }
+  }
+}

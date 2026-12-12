@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/extensions/1.0.0/ex04.json",
+  "title": "EX04",
+  "$ref": "#/$defs/Lifecycle",
+  "$defs": {
+    "Lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "state": { "$ref": "#/$defs/PackageState" },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" }
+      },
+      "required": ["id", "version", "state", "generation"]
+    },
+    "PackageState": {
+      "type": "string",
+      "enum": [
+        "discovered",
+        "validated",
+        "resolved",
+        "registered",
+        "enabled",
+        "active",
+        "draining",
+        "disabled",
+        "unloaded"
+      ]
+    }
+  }
+}

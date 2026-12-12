@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp24.json",
+  "title": "CP24",
+  "$ref": "#/$defs/Delivery",
+  "$defs": {
+    "Delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "candidate": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "tests": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "reviews": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "risks": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "state": { "$ref": "#/$defs/DeliveryState" }
+      },
+      "required": ["goal", "revision", "candidate", "changes", "tests", "reviews", "risks", "state"]
+    },
+    "DeliveryState": {
+      "type": "string",
+      "enum": ["candidate", "review", "accepted", "integrated", "partial", "published", "rejected"]
+    }
+  }
+}

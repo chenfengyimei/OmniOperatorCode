@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp19.json",
+  "title": "CP19",
+  "$ref": "#/$defs/Integration",
+  "$defs": {
+    "Integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "target": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "expected": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "candidate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "action": { "type": "string", "enum": ["merge", "rebase", "cherry-pick", "push", "tag"] },
+        "remote": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+      },
+      "required": ["repository", "target", "expected", "candidate", "action"]
+    }
+  }
+}

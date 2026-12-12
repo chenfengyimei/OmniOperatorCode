@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/extensions/1.0.0/ex06.json",
+  "title": "EX06",
+  "$ref": "#/$defs/Skill",
+  "$defs": {
+    "Skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "content": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "resources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": ["name", "description", "version", "content", "resources", "capabilities"]
+    }
+  }
+}

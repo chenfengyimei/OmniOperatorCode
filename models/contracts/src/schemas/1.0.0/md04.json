@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md04.json",
+  "title": "MD04",
+  "$ref": "#/$defs/ModelProfile",
+  "$defs": {
+    "ModelProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "project": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "role": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "providers": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "models": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_./:-]+$" },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "required": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "external": { "type": "boolean" },
+        "maxOutput": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" }
+      },
+      "required": ["id", "project", "role", "providers", "models", "required", "external", "maxOutput"]
+    }
+  }
+}

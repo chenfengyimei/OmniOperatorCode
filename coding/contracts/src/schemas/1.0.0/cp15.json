@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp15.json",
+  "title": "CP15",
+  "$ref": "#/$defs/LanguageProfile",
+  "$defs": {
+    "LanguageProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "extensions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "markers": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "server": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        }
+      },
+      "required": ["id", "extensions", "markers", "tools"]
+    }
+  }
+}

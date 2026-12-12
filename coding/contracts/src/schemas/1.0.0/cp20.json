@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp20.json",
+  "title": "CP20",
+  "$ref": "#/$defs/TestSuite",
+  "$defs": {
+    "TestSuite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "framework": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "modules": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "command": { "$ref": "cp12.json#/$defs/Command" }
+      },
+      "required": ["id", "framework", "modules", "command"]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "WorkspaceState": {
+    "requested": ["preparing"],
+    "preparing": ["materializing", "blocked"],
+    "materializing": ["ready", "contaminated"],
+    "ready": ["active", "cleanup-pending"],
+    "active": ["freezing", "waiting-review", "contaminated"],
+    "freezing": ["captured", "waiting-review"],
+    "captured": ["verifying", "cleanup-pending"],
+    "verifying": ["cleanup-pending", "waiting-review"],
+    "blocked": ["preparing", "cleanup-pending"],
+    "contaminated": ["quarantined"],
+    "waiting-review": ["quarantined", "freezing", "cleanup-pending"],
+    "quarantined": ["cleanup-pending"],
+    "cleanup-pending": ["released"],
+    "released": []
+  },
+  "JobState": {
+    "starting": ["running", "stopping", "exited"],
+    "running": ["stopping", "exited"],
+    "stopping": ["exited", "unknown"],
+    "unknown": ["exited"],
+    "exited": ["released"],
+    "released": []
+  },
+  "DeliveryState": {
+    "candidate": ["review", "rejected"],
+    "review": ["accepted", "rejected"],
+    "accepted": ["integrated", "rejected"],
+    "integrated": ["published", "partial"],
+    "partial": ["published"],
+    "published": [],
+    "rejected": []
+  }
+}

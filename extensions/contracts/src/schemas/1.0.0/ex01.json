@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/extensions/1.0.0/ex01.json",
+  "title": "EX01",
+  "$ref": "#/$defs/Manifest",
+  "$defs": {
+    "Manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "kind": { "type": "string", "enum": ["builtin", "skill", "mcp", "external"] },
+        "content": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "dependencies": {
+          "type": "array",
+          "items": { "$ref": "ex02.json#/$defs/Dependency" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "contributions": {
+          "type": "array",
+          "items": { "$ref": "ex03.json#/$defs/Contribution" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "permissions": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "isolation": { "type": "string", "enum": ["trusted", "isolated"] },
+        "schemaDigest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "content",
+        "dependencies",
+        "contributions",
+        "permissions",
+        "isolation",
+        "schemaDigest"
+      ]
+    }
+  }
+}

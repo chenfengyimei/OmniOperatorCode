@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/extensions/1.0.0/ex07.json",
+  "title": "EX07",
+  "$ref": "#/$defs/McpService",
+  "$defs": {
+    "McpService": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "transport": { "type": "string", "enum": ["stdio", "http"] },
+        "protocol": { "type": "string", "enum": ["2025-11-25", "2026-07-28"] },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "target": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "timeoutMs": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" }
+      },
+      "required": ["id", "transport", "protocol", "generation", "target", "tools", "timeoutMs"]
+    }
+  }
+}

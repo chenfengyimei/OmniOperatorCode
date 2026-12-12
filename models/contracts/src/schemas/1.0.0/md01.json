@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md01.json",
+  "title": "MD01",
+  "$ref": "#/$defs/ModelError",
+  "$defs": {
+    "ModelError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "code": {
+          "type": "string",
+          "enum": ["invalid", "denied", "rate-limit", "timeout", "interrupted", "unknown"]
+        },
+        "retryable": { "type": "boolean" }
+      },
+      "required": ["requestId", "code", "retryable"]
+    }
+  }
+}

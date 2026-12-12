@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp13.json",
+  "title": "CP13",
+  "$ref": "#/$defs/Job",
+  "$defs": {
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "workspace": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "operation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "deadline": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "cursor": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "state": { "$ref": "#/$defs/JobState" }
+      },
+      "required": ["id", "workspace", "generation", "operation", "deadline", "cursor", "state"]
+    },
+    "JobState": {
+      "type": "string",
+      "enum": ["starting", "running", "stopping", "unknown", "exited", "released"]
+    }
+  }
+}

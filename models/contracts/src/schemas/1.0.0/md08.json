@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md08.json",
+  "title": "MD08",
+  "$ref": "#/$defs/StreamEvent",
+  "$defs": {
+    "StreamEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "seq": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "kind": { "type": "string", "enum": ["text", "arguments", "usage", "finish", "done", "error"] },
+        "index": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "delta": { "type": "string", "minLength": 0, "maxLength": 65536 }
+      },
+      "required": ["requestId", "seq", "kind"]
+    }
+  }
+}

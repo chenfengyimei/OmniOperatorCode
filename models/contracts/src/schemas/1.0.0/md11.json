@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md11.json",
+  "title": "MD11",
+  "$ref": "#/$defs/Route",
+  "$defs": {
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "provider": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_./:-]+$" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "priceVersion": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "binding": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      },
+      "required": ["profile", "provider", "model", "revision", "priceVersion", "binding", "reason"]
+    }
+  }
+}

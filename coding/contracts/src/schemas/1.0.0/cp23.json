@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp23.json",
+  "title": "CP23",
+  "$ref": "#/$defs/ReviewFinding",
+  "$defs": {
+    "ReviewFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "candidate": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "author": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "severity": { "type": "string", "enum": ["blocker", "high", "medium", "low", "info"] },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "resolved": { "type": "boolean" }
+      },
+      "required": ["id", "candidate", "author", "severity", "evidence", "resolved"]
+    }
+  }
+}

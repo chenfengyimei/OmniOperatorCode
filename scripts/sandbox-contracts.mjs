@@ -10,6 +10,9 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 
 const { values: options } = parseArgs({
   options: {
+    models: { type: 'boolean' },
+    extensions: { type: 'boolean' },
+    coding: { type: 'boolean' },
     owa: { type: 'boolean' },
     arcs: { type: 'boolean' },
     runtime: { type: 'boolean' },
@@ -19,9 +22,24 @@ const { values: options } = parseArgs({
 });
 const read = (path) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 const json = (path) => JSON.parse(read(path));
-const upper = options.owa || options.arcs;
-const prefix = options.owa ? 'ow' : options.arcs ? 'ar' : options.runtime ? 'rt' : 'sb';
-const system = options.owa ? 'owa' : options.arcs ? 'arcs' : options.runtime ? 'runtime' : 'sandbox';
+const phase5 = options.models
+  ? ['models', 'md', 12]
+  : options.extensions
+    ? ['extensions', 'ex', 8]
+    : options.coding
+      ? ['coding', 'cp', 24]
+      : undefined;
+const upper = phase5 || options.owa || options.arcs;
+const prefix = phase5 ? phase5[1] : options.owa ? 'ow' : options.arcs ? 'ar' : options.runtime ? 'rt' : 'sb';
+const system = phase5
+  ? phase5[0]
+  : options.owa
+    ? 'owa'
+    : options.arcs
+      ? 'arcs'
+      : options.runtime
+        ? 'runtime'
+        : 'sandbox';
 const title = upper ? system.toUpperCase() : options.runtime ? 'Runtime' : 'Sandbox';
 const root = system + '/contracts';
 const version = json(root + '/package.json').version;
@@ -29,7 +47,7 @@ const dir = root + '/src/schemas/' + version;
 const target = root + '/src/generated.ts';
 const lock = root + '/baselines/' + version + '.json';
 const ids = Array.from(
-  { length: options.owa ? 30 : options.arcs ? 15 : options.runtime ? 15 : 12 },
+  { length: phase5 ? phase5[2] : options.owa ? 30 : options.arcs ? 15 : options.runtime ? 15 : 12 },
   (_, i) => prefix + String(i + 1).padStart(2, '0'),
 );
 assert.deepEqual(

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md03.json",
+  "title": "MD03",
+  "$ref": "#/$defs/ModelDescriptor",
+  "$defs": {
+    "ModelDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_./:-]+$" },
+        "context": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "maxOutput": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "features": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "status": { "type": "string", "enum": ["verified", "declared", "unsupported", "unknown"] },
+        "privacy": { "type": "string", "enum": ["local", "approved"] },
+        "priceVersion": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" }
+      },
+      "required": [
+        "provider",
+        "model",
+        "context",
+        "maxOutput",
+        "features",
+        "status",
+        "privacy",
+        "priceVersion"
+      ]
+    }
+  }
+}

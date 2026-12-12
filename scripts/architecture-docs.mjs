@@ -47,6 +47,6 @@ export function rows(name, pattern, width) {
 export function series(name, prefix, count, width, start = 1) {
   const records = rows(name, new RegExp('^' + prefix + '[0-9]+$'), width);
   const expected = Array.from({ length: count }, (_, i) => prefix + String(start + i).padStart(2, '0'));
-  assert.deepEqual([...records.keys()].sort(), expected, name + ' 编号缺失或超出基线');
+  assert.deepEqual([...records.keys()].sort(), expected.sort(), name + ' 编号缺失或超出基线');
   return records;
 }

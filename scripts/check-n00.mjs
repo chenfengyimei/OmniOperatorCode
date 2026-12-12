@@ -68,7 +68,17 @@ const phaseFour = [
   'owa-sdk',
   'owa-composition',
 ];
+const phaseFive = [
+  'md-contracts',
+  'ex-contracts',
+  'cp-contracts',
+  'ex-core',
+  'cp-core',
+  'md-core',
+  'md-providers',
+];
 const names = [
+  ...phaseFive,
   ...phaseFour,
   ...runtime,
   'protocols',
@@ -124,6 +134,16 @@ for (const [name, targets] of reachable) {
     assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (phaseFive.includes(name)) {
+      if (name.endsWith('-contracts')) assert.equal(target, 'protocols');
+      if (name.endsWith('-core'))
+        assert(
+          target === 'protocols' || (phaseFive.includes(target) && target.endsWith('-contracts')),
+          name + ' crosses core boundary',
+        );
+      continue;
+    }
+    assert(!phaseFive.includes(target), '基础层不得依赖第五阶段');
     if (phaseFour.includes(name)) {
       const base = ['protocols', 'project-store', 'ow-contracts', 'ar-contracts'];
       const permitted = name.startsWith('ar')

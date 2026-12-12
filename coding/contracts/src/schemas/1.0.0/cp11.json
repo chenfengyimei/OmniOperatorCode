@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp11.json",
+  "title": "CP11",
+  "$ref": "#/$defs/Patch",
+  "$defs": {
+    "Patch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "edits": {
+          "type": "array",
+          "items": { "$ref": "cp10.json#/$defs/Edit" },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" }
+      },
+      "required": ["workspace", "revision", "edits", "digest"]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md02.json",
+  "title": "MD02",
+  "$ref": "#/$defs/Provider",
+  "$defs": {
+    "Provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "protocol": { "type": "string", "enum": ["chat", "responses", "messages"] },
+        "endpoint": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "local": { "type": "boolean" },
+        "credentialRef": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "protocol", "endpoint", "revision", "local", "enabled"]
+    }
+  }
+}

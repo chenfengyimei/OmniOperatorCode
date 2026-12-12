@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md06.json",
+  "title": "MD06",
+  "$ref": "#/$defs/InferenceRequest",
+  "$defs": {
+    "InferenceRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "project": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_./:-]+$" },
+        "messages": {
+          "type": "array",
+          "items": { "$ref": "md05.json#/$defs/Content" },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "output": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "deadline": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["id", "project", "model", "messages", "tools", "output", "deadline"]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md07.json",
+  "title": "MD07",
+  "$ref": "#/$defs/InferenceResponse",
+  "$defs": {
+    "InferenceResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "message": { "$ref": "md05.json#/$defs/Content" },
+        "finish": { "type": "string", "enum": ["stop", "tool_calls", "length", "refusal"] },
+        "usage": { "$ref": "md09.json#/$defs/Usage" }
+      },
+      "required": ["requestId", "message", "finish"]
+    }
+  }
+}

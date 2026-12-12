@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/models/1.0.0/md12.json",
+  "title": "MD12",
+  "$ref": "#/$defs/ModelPolicy",
+  "$defs": {
+    "ModelPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "providers": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "expires": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "maxCost": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "maxTokens": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "maxRequests": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "state": { "$ref": "#/$defs/PolicyState" }
+      },
+      "required": ["project", "providers", "expires", "maxCost", "maxTokens", "maxRequests", "state"]
+    },
+    "PolicyState": { "type": "string", "enum": ["active", "suspended", "revoked"] }
+  }
+}

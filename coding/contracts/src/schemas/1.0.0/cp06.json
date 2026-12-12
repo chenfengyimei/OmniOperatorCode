@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp06.json",
+  "title": "CP06",
+  "$ref": "#/$defs/Instructions",
+  "$defs": {
+    "Instructions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "root": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "source": { "type": "string", "enum": ["project", "directory", "host"] }
+      },
+      "required": ["repository", "root", "digest", "revision", "source"]
+    }
+  }
+}

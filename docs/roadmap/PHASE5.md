@@ -7,17 +7,17 @@
 | 节点 | 前置 | 验收对象 | 进度 | 证据 |
 | --- | --- | --- | --- | --- |
 | N65 | N64 | 架构、信任边界与兼容性 | 设计通过 | [N65](../acceptance/N65.md) |
-| N66 | N65 | MD 模型协议 | 待开发 | — |
-| N67 | N66 | EX / CP 扩展及编程协议 | 待开发 | — |
-| N68 | N67 | P15、SB、RT、OW 可信入口评审 | 待开发 | — |
-| N69 | N68 | 扩展包注册与生命周期 | 待开发 | — |
-| N70 | N69 | 任务范围及审批 | 待开发 | — |
-| N71 | N70 | 模型目录及凭证 | 待开发 | — |
-| N72 | N71 | Chat、Go、本地兼容端点 | 待开发 | — |
-| N73 | N72 | Responses | 待开发 | — |
-| N74 | N73 | Anthropic Messages | 待开发 | — |
-| N75 | N74 | 路由、隐私及计费 | 待开发 | — |
-| N76 | N75 | Runtime 模型联调 | 待开发 | — |
+| N66 | N65 | MD 模型协议 | 技术通过 | [N66](../acceptance/N66.md) |
+| N67 | N66 | EX / CP 扩展及编程协议 | 技术通过 | [N67](../acceptance/N67.md) |
+| N68 | N67 | P15、SB、RT、OW 可信入口评审 | 评审通过 | [N68](../acceptance/N68.md) |
+| N69 | N68 | 扩展包注册与生命周期 | 技术通过 | [N69](../acceptance/N69.md) |
+| N70 | N69 | 任务范围及审批 | 部分通过 | [N70](../acceptance/N70.md) |
+| N71 | N70 | 模型目录及凭证 | 技术通过 | [N71](../acceptance/N71.md) |
+| N72 | N71 | Chat、Go、本地兼容端点 | 技术通过 | [N72](../acceptance/N72.md) |
+| N73 | N72 | Responses | 技术通过 | [N73](../acceptance/N73.md) |
+| N74 | N73 | Anthropic Messages | 技术通过 | [N74](../acceptance/N74.md) |
+| N75 | N74 | 路由、隐私及计费 | 部分通过 | [N75](../acceptance/N75.md) |
+| N76 | N75 | Runtime 模型联调 | 部分通过 | [N76](../acceptance/N76.md) |
 | N77 | N76 | P15 V3 描述匹配 | 待开发 | — |
 | N78 | N77 | Linux 开发容器 | 待开发 | — |
 | N79 | N78 | macOS 开发桥 | 待开发 | — |

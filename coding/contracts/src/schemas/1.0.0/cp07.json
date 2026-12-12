@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp07.json",
+  "title": "CP07",
+  "$ref": "#/$defs/FileObservation",
+  "$defs": {
+    "FileObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "actor": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "size": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "encoding": { "type": "string", "enum": ["utf8", "binary"] },
+        "newline": { "type": "string", "enum": ["lf", "crlf", "mixed", "none"] },
+        "bom": { "type": "boolean" }
+      },
+      "required": ["workspace", "path", "revision", "actor", "digest", "size", "encoding", "newline", "bom"]
+    }
+  }
+}

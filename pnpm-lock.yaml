@@ -38,12 +38,33 @@ importers:
       '@omnioperator/core':
         specifier: workspace:*
         version: link:kernel/core
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:coding/contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:coding/core
       '@omnioperator/diagnostics':
         specifier: workspace:*
         version: link:infrastructure/diagnostics
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:extensions/contracts
+      '@omnioperator/ex-core':
+        specifier: workspace:*
+        version: link:extensions/core
       '@omnioperator/execution':
         specifier: workspace:*
         version: link:infrastructure/execution
+      '@omnioperator/md-contracts':
+        specifier: workspace:*
+        version: link:models/contracts
+      '@omnioperator/md-core':
+        specifier: workspace:*
+        version: link:models/core
+      '@omnioperator/md-providers':
+        specifier: workspace:*
+        version: link:models/providers
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:owa/contracts
@@ -222,6 +243,24 @@ importers:
         specifier: workspace:*
         version: link:../../infrastructure/project-store
 
+  coding/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
+  coding/core:
+    dependencies:
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
   domains/acceptance-governance:
     dependencies:
       '@omnioperator/ow-contracts':
@@ -236,6 +275,24 @@ importers:
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:../../owa/contracts
+
+  extensions/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
+  extensions/core:
+    dependencies:
+      '@omnioperator/ex-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
 
   infrastructure/diagnostics:
     dependencies:
@@ -347,6 +404,49 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
+
+  models/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
+  models/core:
+    dependencies:
+      '@omnioperator/md-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  models/providers:
+    dependencies:
+      '@omnioperator/md-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/md-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../../runtime/contracts
+      '@omnioperator/rt-model':
+        specifier: workspace:*
+        version: link:../../runtime/model
+      '@omnioperator/rt-providers':
+        specifier: workspace:*
+        version: link:../../runtime/providers
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.6
+        version: 24.13.6
 
   owa/adapters:
     dependencies:

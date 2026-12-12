@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp08.json",
+  "title": "CP08",
+  "$ref": "#/$defs/FileOp",
+  "$defs": {
+    "FileOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["read", "create", "move", "delete"] },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "expected": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" }
+      },
+      "required": ["kind", "path"]
+    }
+  }
+}

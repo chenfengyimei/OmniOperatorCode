@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp09.json",
+  "title": "CP09",
+  "$ref": "#/$defs/Search",
+  "$defs": {
+    "Search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "query": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "kind": { "type": "string", "enum": ["text", "glob", "symbol", "regex"] },
+        "limit": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      },
+      "required": ["workspace", "query", "kind", "limit"]
+    }
+  }
+}

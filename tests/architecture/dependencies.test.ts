@@ -270,3 +270,21 @@ test('N35 separates protocols, pure decision logic, domains, and trusted control
   ])
     expect(bad.stderr).toContain(failure);
 });
+
+test('engineering protocol boundaries allow contracts but exclude host and reverse dependencies', async () => {
+  const sources = {
+    'models/contracts/src/index.ts': 'export const contract = 1;',
+    'models/core/src/index.ts': "export {contract} from '../../contracts/src/index.js';",
+  };
+  const ok = await check(sources);
+  expect(ok.status, ok.stderr).toBe(0);
+  const failed = await check({
+    ...sources,
+    'coding/core/src/index.ts': "import 'node:fs'; fetch('/');",
+    'runtime/model/src/index.ts': "import '../../../models/core/src/index.js';",
+  });
+  expect(failed.status).toBe(1);
+  expect(failed.stderr).toContain('rt-model -> md-core');
+  expect(failed.stderr).toContain('[platform] coding/core');
+  expect(failed.stderr).toContain('[platform-global] coding/core');
+});

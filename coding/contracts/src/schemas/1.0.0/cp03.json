@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp03.json",
+  "title": "CP03",
+  "$ref": "#/$defs/Workspace",
+  "$defs": {
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "repository": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "assignment": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "base": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "state": { "$ref": "#/$defs/WorkspaceState" }
+      },
+      "required": ["id", "repository", "assignment", "generation", "base", "revision", "state"]
+    },
+    "WorkspaceState": {
+      "type": "string",
+      "enum": [
+        "requested",
+        "preparing",
+        "materializing",
+        "ready",
+        "active",
+        "freezing",
+        "captured",
+        "verifying",
+        "blocked",
+        "contaminated",
+        "waiting-review",
+        "quarantined",
+        "cleanup-pending",
+        "released"
+      ]
+    }
+  }
+}

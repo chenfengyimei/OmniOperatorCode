@@ -16,7 +16,7 @@
     "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs && node scripts/check-n05.mjs",
     "check:arch": "node scripts/check-architecture.ts",
     "check:clean": "node scripts/check-clean.mjs",
-    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate && node scripts/sandbox-contracts.mjs --runtime --generate && node scripts/sandbox-contracts.mjs --owa --generate && node scripts/sandbox-contracts.mjs --arcs --generate",
+    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate && node scripts/sandbox-contracts.mjs --runtime --generate && node scripts/sandbox-contracts.mjs --owa --generate && node scripts/sandbox-contracts.mjs --arcs --generate && node scripts/sandbox-contracts.mjs --models --generate && node scripts/sandbox-contracts.mjs --extensions --generate && node scripts/sandbox-contracts.mjs --coding --generate",
     "check:owa": "node scripts/sandbox-contracts.mjs --owa",
     "check:arcs": "node scripts/sandbox-contracts.mjs --arcs",
     "check:sandbox": "node scripts/sandbox-contracts.mjs",
@@ -28,7 +28,7 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
@@ -58,7 +58,13 @@
     "test:intervention": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/intervention",
     "test:communication": "pnpm run build && vitest run tests/owa/communication tests/owa/coordination",
     "test:owa-recovery": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination tests/owa/project tests/owa/intervention tests/owa/recovery tests/owa/autonomy tests/owa/control",
-    "owa:baseline": "pnpm --filter \"@omnioperator/owa-composition...\" run build && node scripts/owa-baseline.mjs"
+    "owa:baseline": "pnpm --filter \"@omnioperator/owa-composition...\" run build && node scripts/owa-baseline.mjs",
+    "test:models": "pnpm --filter '@omnioperator/md-providers...' run build && vitest run tests/models",
+    "test:engineering": "pnpm run build && vitest run tests/engineering tests/models",
+    "check:models": "node scripts/sandbox-contracts.mjs --models",
+    "check:extensions": "node scripts/sandbox-contracts.mjs --extensions",
+    "check:coding": "node scripts/sandbox-contracts.mjs --coding",
+    "check:engineering": "pnpm run check:models && pnpm run check:extensions && pnpm run check:coding && node scripts/check-engineering.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -118,6 +124,13 @@
     "@omnioperator/arcs-core": "workspace:*",
     "@omnioperator/arcs-sdk": "workspace:*",
     "@omnioperator/owa-sdk": "workspace:*",
-    "@omnioperator/owa-composition": "workspace:*"
+    "@omnioperator/owa-composition": "workspace:*",
+    "@omnioperator/md-contracts": "workspace:*",
+    "@omnioperator/ex-contracts": "workspace:*",
+    "@omnioperator/cp-contracts": "workspace:*",
+    "@omnioperator/ex-core": "workspace:*",
+    "@omnioperator/cp-core": "workspace:*",
+    "@omnioperator/md-core": "workspace:*",
+    "@omnioperator/md-providers": "workspace:*"
   }
 }

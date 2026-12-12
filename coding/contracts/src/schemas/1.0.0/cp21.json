@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp21.json",
+  "title": "CP21",
+  "$ref": "#/$defs/TestPlan",
+  "$defs": {
+    "TestPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "candidate": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "level": { "type": "string", "enum": ["L0", "L1", "L2", "L3", "L4", "L5"] },
+        "suites": {
+          "type": "array",
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "reasons": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": ["candidate", "level", "suites", "reasons"]
+    }
+  }
+}

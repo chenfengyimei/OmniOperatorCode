@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/coding/1.0.0/cp02.json",
+  "title": "CP02",
+  "$ref": "#/$defs/Repository",
+  "$defs": {
+    "Repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "project": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "identity": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "source": { "type": "string", "enum": ["git", "directory"] },
+        "base": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "defaultBranch": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      },
+      "required": ["id", "project", "identity", "revision", "source", "base"]
+    }
+  }
+}
