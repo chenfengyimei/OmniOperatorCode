@@ -57,3 +57,31 @@ pnpm run verify
 - 在 [GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 选择 Engineering checks → Run workflow，确认分支后手动启动一次。也可在仓库根目录使用 `gh workflow run ci.yml --ref main`。工作流使用一个并发组，保留正在执行的验收。失败时先检查日志并在本地排查，再决定是否只重跑失败作业。
 - 一个工作流包含三个独立的平台作业，固定 Action 提交并只读检出。按 [托管运行器清单](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 选择标签，核对实际系统、架构和 Node 版本。每个平台执行一次冻结安装、`pnpm run verify` 和独立驱动。全量验证直接记录固定负载数据。验收要求同一提交的三个作业全部通过。
 - 记录验收时关联不可变提交、环境、命令、断言、未验证部分、风险编号和确认依据。复验已确认节点时追加记录。里程碑、包、协议、存储格式独立编号，私有测试包的 `0.0.0` 不产生兼容承诺。正式发布须经过对应节点确认、[版本治理](../protocols/GOVERNANCE.md) 与证据归档。
+
+## 所有者署名与双仓推送
+
+所有者工作区使用仓库级 `user.name`、`user.email` 和 `user.useConfigOnly=true`。作者和提交者均使用「尘风」及本人确认可公开且两端均绑定的邮箱。GitHub 登录名为 `chenfengyimei`，Gitee 登录名为 `chenfengloveyuri`。两端各自认证，共用一份 Git 提交。不要把凭据写进远端地址或项目文件。
+
+当前工作区的本地 `pre-commit` 钩子会拦截与所有者确认值不符的作者或提交者。新克隆不会继承本地配置和钩子，代所有者工作前需核实并恢复。保留其他贡献者的原始历史，不代替他人署名。
+
+默认推送远端为 `origin`。GitHub 和 Gitee 分别通过 `origin`、`gitee` 读取。两个远端各配置以下两个 [Git 推送地址](https://git-scm.com/docs/git-config#Documentation/git-config.txt-remoteltnamegtpushurl)，日常只执行一次推送。
+
+- `https://github.com/chenfengyimei/OmniOperatorCode.git`
+- `https://gitee.com/chenfengloveyuri/OmniOperatorCode.git`
+
+以下命令以 `main` 为例。提交前对照姓名和邮箱，推送前核实地址和预检输出。
+
+```sh
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+git remote get-url --push --all origin
+git push --dry-run origin main
+```
+
+预检通过后执行一次 `git push origin main`。两个托管端各自接收更新，无法跨站原子提交。分别核对以下三个提交号。若有一端失败，保留已成功的远端和原提交，排查权限、网络或分支分歧后再用同一提交同步。不得强制覆盖远端或创建空提交来触发同步。
+
+```sh
+git rev-parse refs/heads/main
+git ls-remote --exit-code origin refs/heads/main
+git ls-remote --exit-code gitee refs/heads/main
+```
