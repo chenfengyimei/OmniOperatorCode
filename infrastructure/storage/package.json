@@ -1,0 +1,19 @@
+{
+  "name": "@omnioperator/storage",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@omnioperator/protocols": "workspace:*"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

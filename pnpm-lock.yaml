@@ -14,9 +14,18 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.10
         version: 2.6.10
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:kernel/contracts
+      '@omnioperator/core':
+        specifier: workspace:*
+        version: link:kernel/core
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/storage':
+        specifier: workspace:*
+        version: link:infrastructure/storage
       '@omnioperator/testing':
         specifier: workspace:*
         version: link:testing
@@ -41,6 +50,27 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  infrastructure/storage:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  kernel/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  kernel/core:
+    dependencies:
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
 
   protocols:
     dependencies:

@@ -34,6 +34,14 @@ const validInput = ajv.compile<{ label: 'ok'; delta: 1 | 2 }>(input);
 const validOutput = ajv.compile(output);
 
 export class CounterCapability {
+  get validator() {
+    return {
+      input: this.declaration.input,
+      output: this.declaration.output,
+      accepts: (value: unknown) => validInput(value),
+      returns: (value: unknown) => validOutput(value),
+    };
+  }
   readonly declaration = {
     ...fixtures().Declaration,
     input: unwrap(digest('test.schema', input)),
