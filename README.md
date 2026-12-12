@@ -24,7 +24,7 @@
 
 ## 独立 Sandbox
 
-从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。长期试验见[固定负载](docs/development/SANDBOX_BASELINE.md)。
+查看[接口清单](docs/specifications/FOUNDATION_API.md)，从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。长期试验见[固定负载](docs/development/SANDBOX_BASELINE.md)。
 
 ## 本地验证
 
