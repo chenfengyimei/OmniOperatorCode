@@ -13,7 +13,16 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm run verify
 ```
 
-查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。当前测试覆盖工程约束、类型生成与校验工具、平台和 SQLite 驱动。正式协议套件和微内核运行入口按节点交付。
+查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。
+
+## N03 可执行协议
+
+从 [协议实现与样例](docs/protocols/IMPLEMENTATION.md) 查阅 P01–P20 的 Schema、进程内端口、校验规则和复用方式。工作区包 `@omnioperator/protocols` 独立于上层实现，`@omnioperator/testing` 只提供测试数据、替身和契约。证据和未测范围见 [N03 复核记录](docs/acceptance/N03.md)。
+
+```sh
+pnpm run check:protocols
+pnpm run test:contracts
+```
 
 ## N01 基础协议
 

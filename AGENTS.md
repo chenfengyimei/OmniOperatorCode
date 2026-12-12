@@ -19,5 +19,6 @@
 - 新包继承严格 TypeScript 配置，只依赖允许的公开入口。架构约束变更须同时更新权威表、源码检查和允许、拒绝两类测试。不要将工具链试验当作正式协议、内核或其他平台的验收。
 - N00 资料变更后运行 `node scripts/check-n00.mjs`。修改历史引用时使用 `--legacy <旧仓路径>` 核对原始提交。后续使用相应节点实际提供的检查命令。
 - 修改 [N01 规格](docs/protocols/README.md) 时复核相关状态表、[跨协议场景](docs/protocols/SCENARIOS.md) 与风险记录，运行 `node scripts/check-n01.mjs`。该命令只核验规格资料，不能计作 N03 或 N04 测试。
+- 按 [协议实现规范](docs/protocols/IMPLEMENTATION.md) 修改权威 Schema 或状态表，执行 `pnpm run generate` 并审阅差异。禁止手改生成物、覆盖已登记的兼容锁或跳过失败用例。执行 `pnpm run check:protocols` 和 `pnpm run test:contracts`。N04 通过测试侧适配器复用既有契约，真实模块不能导入替身。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
 - 交付节点时更新 [计划](docs/roadmap/PHASE1.md)、对应验收记录和 [风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。

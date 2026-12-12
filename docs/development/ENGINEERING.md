@@ -26,17 +26,19 @@ pnpm run verify
 | `pnpm run check:docs` | 运行 N00 和 N01 的设计资料检查，固定旧仓符号可另按首页核对 |
 | `pnpm run check:arch` | 检查包依赖、源码解析结果、私有路径、平台访问和文件循环 |
 | `pnpm run test:unit` | 临时目录生命周期、CI 工作流结构和临时工程正反例 |
-| `pnpm run test:contracts` | N02 只验证工具组合。正式协议用例在 N03 接入同一入口 |
+| `pnpm run generate` | 从本地版本化 Schema 和状态表生成协议类型、路由、默认值及状态边，修改后审阅 Git 差异 |
+| `pnpm run check:protocols` | 校验所有 Schema、检测生成漂移、比对兼容锁并运行双向兼容样例。详见 [协议实现](../protocols/IMPLEMENTATION.md) |
+| `pnpm run test:contracts` | N02 工具试验与 N03 帧、类型、状态、行为、替身、恢复和演进检查 |
 | `pnpm run test:platform` | 双时钟、SQLite 双进程独占、崩溃重开、回滚及副本切换 |
 | `pnpm run test` | 先构建再运行全部 Vitest 测试。追加相对路径可定位到一个文件 |
-| `pnpm run verify` | 顺序执行资料、格式、静态、架构、类型、构建和全部测试。任一步失败即停止 |
+| `pnpm run verify` | 顺序执行资料、协议、格式、静态、架构、类型、构建和全部测试。任一步失败即停止 |
 | `pnpm run check:clean --fresh-store` | 用 Git 和 tar 导出已提交的 HEAD，在临时空包存储中安装，执行完整检查、三次反例、还原复验。去掉参数可复用 pnpm 缓存 |
 
 `check:clean` 只覆盖当前提交，不包含未提交文件。导出目录不带 `.git` 或本地依赖。脚本使用独立目录，分别写入类型错误、核心直连 SQLite、主动抛错的测试，逐次检查失败码和对应诊断。最后校验锁文件未改动，清除临时目录。日常变更先在原工作区运行 `verify`，避免只测到前一次提交。
 
 ## 新增或修改模块
 
-1. 先按 [职责](../specifications/MICROKERNEL.md) 和 [依赖表](../architecture/DEPENDENCIES.md) 确定归属。未获确认的节点不建立运行时包。根项目只持有工具和测试入口，首次使用新模块时再创建目录。
+1. 先按 [职责](../specifications/MICROKERNEL.md) 和 [依赖表](../architecture/DEPENDENCIES.md) 确定归属。前置节点确认后，按当前节点的范围建立工作区包。根项目只持有工具和测试入口，首次使用新模块时再创建目录。
 2. 每个组件目录最多一个工作区包，声明唯一的 `@omnioperator/…` 包名、`private: true`、`type: module`、`build` 和 `typecheck`。根 [工作区配置](../../pnpm-workspace.yaml) 声明包路径。参考 [测试支持包](../../testing/package.json) 的构建结构，只有平台相关的包才按需启用 Node 类型。
 3. 包内相对导入使用 NodeNext 的 `.js` 后缀。跨包通过包名和 `workspace:*` 声明依赖。源码只经 `src/index.ts` 对外，工作区类型入口指向该文件，ESM 运行入口指向 `dist/index.js`。禁止从生成目录、别名或私有文件旁路访问。需要更多公开入口时先变更规则和正反例。
 4. 继承 [严格配置](../../tsconfig.base.json)。显式区分缺失、undefined 和 null，按类型导入。禁止以 `any`、跳过第三方声明检查或整体关闭规则来掩盖类型错误。生成的数据类型从权威 Schema 产生，业务行为依赖显式端口。

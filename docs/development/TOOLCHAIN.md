@@ -40,6 +40,12 @@ N02 · 1.0 · [操作指南](ENGINEERING.md) · [本次实测](../acceptance/N02
 
 [双时钟试验](../../tests/platform/clock.test.ts) 读取 `Date.now()` 和 `process.hrtime.bigint()`，检查单位转换和一次事件循环间的单调性。休眠、重启、回拨和可信度判定留给 [P20](../protocols/P20.md) 的后续测试。
 
+## N03 运行依赖增量
+
+[协议包](../../protocols/package.json) 直接依赖 Ajv 8.20.0、jsonc-parser 3.3.1 与 @noble/hashes 2.5.0。前两项沿用已验证版本，新增包清单声明 MIT，本次只调用 SHA-256 和十六进制转换。选用纯 JavaScript 实现以保持同步、无 Node 内置模块导入，三个既有指纹向量与独立复算一致。运行时使用标准 TextEncoder 和 TextDecoder，编译器以 ES2024 加 DOM 类型描述这些接口。测试包额外引入 Ajv 验证计数能力。全仓冻结安装在本机共 70 个外部包，未引入新增原生编译步骤。
+
+json-schema-to-typescript 保持开发期使用。N03 在临时归档移除 11.9.3 补丁并重建临时锁文件，类型检查仍报 TS2344。保留补丁，详见 [N03 复核](../acceptance/N03.md)。以上是 N02 之后的增量，前文保留选型时的环境快照。
+
 ## 升级与回退
 
 1. 为每次升级记录动机、当前和目标版本、许可、原生依赖与受影响的协议。一次只调整相关联的工具组。同步核对 `.node-version`、清单、工作区策略、补丁、锁文件和 Actions 固定提交。
