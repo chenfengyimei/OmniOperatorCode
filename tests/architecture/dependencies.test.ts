@@ -1,0 +1,113 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { withTempDirectory } from '@omnioperator/testing';
+import { expect, test } from 'vitest';
+
+const table = 'docs/architecture/DEPENDENCIES.md';
+const config = {
+  compilerOptions: {
+    module: 'NodeNext',
+    paths: {
+      '@core': ['./kernel/core/src/index.ts'],
+      '@services': ['./kernel/services/src/index.ts'],
+      '@private/*': ['./kernel/core/src/*.ts'],
+    },
+  },
+};
+const manifest = (name: string, dependencies: Record<string, string> = {}) =>
+  JSON.stringify({ name, type: 'module', dependencies });
+
+function check(files: Record<string, string>) {
+  return withTempDirectory((dir) => {
+    const tree = {
+      [table]: readFileSync(table, 'utf8'),
+      'tsconfig.json': JSON.stringify(config),
+      ...files,
+    };
+    for (const [name, source] of Object.entries(tree)) {
+      const file = join(dir, name);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, source);
+    }
+    const result = spawnSync(process.execPath, [resolve('scripts/check-architecture.ts')], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    expect(result.error).toBeUndefined();
+    return result;
+  });
+}
+
+test('public entry points work with relative imports, aliases and dynamic imports', async () => {
+  const result = await check({
+    'protocols/src/index.ts': 'export type Id = string;',
+    'kernel/core/package.json': manifest('@core'),
+    'kernel/core/src/index.ts': "export { value } from './private.js';",
+    'kernel/core/src/private.ts': 'export const value=1;',
+    'kernel/services/package.json': manifest('@services', { '@core': 'workspace:*' }),
+    'kernel/services/src/index.ts': "import { value } from '@core';",
+    'infrastructure/storage/src/index.ts':
+      "import 'node:sqlite'; import type { Id } from '../../../protocols/src/index.js';",
+    'kernel/composition/src/index.ts': 'export const boot = () => {};',
+    'testing/src/index.ts': "export const load = () => import('../../kernel/composition/src/index.js');",
+  });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('Architecture OK');
+});
+
+test('source violations are found even through type references, aliases and re-exports', async () => {
+  const result = await check({
+    'kernel/core/src/index.ts': [
+      "import type { Service } from '@services';",
+      "export * from '../../../infrastructure/storage/src/index.js';",
+      "import 'node:sqlite';",
+      "import 'node:fs';",
+      'const loaded = import(name);',
+      'const wall = Date.now();',
+      "const other = import('./missing.js');",
+    ].join('\n'),
+    'kernel/core/src/private.ts': 'export type Secret = number;',
+    'kernel/services/src/index.ts': "export type Service = import('@private/private').Secret;",
+    'protocols/src/index.ts': "export type Data = typeof import('@core');",
+    'kernel/sdk/src/index.ts': "export * from '../../composition/src/index.js';",
+    'kernel/composition/src/index.ts': "void import('../../../testing/src/index.js');",
+    'testing/src/index.ts': 'export {};',
+    'infrastructure/storage/src/index.ts': 'export {};',
+    'kernel/core/src/a.ts': "import './b.js';",
+    'kernel/core/src/b.ts': "import './a.js';",
+    'misc/unknown.ts': 'export {};',
+  });
+  expect(result.status).toBe(1);
+  for (const diagnostic of [
+    'core -> services',
+    'core -> storage',
+    'protocols -> core',
+    'sdk -> composition',
+    'composition -> testing',
+    '[private] kernel/services/src/index.ts:1 -> kernel/core/src/private.ts',
+    '[storage-only] kernel/core/src/index.ts:3 node:sqlite',
+    '[platform] kernel/core/src/index.ts:4 node:fs',
+    '[dynamic] kernel/core/src/index.ts:5',
+    '[platform-global] kernel/core/src/index.ts:6 Date',
+    '[unresolved] kernel/core/src/index.ts:7 ./missing.js',
+    '[unclassified] misc/unknown.ts',
+    '[cycle] kernel/core/src/',
+  ])
+    expect(result.stderr).toContain(diagnostic);
+});
+
+test('manifest-only dependencies and undeclared workspace imports cannot bypass the table', async () => {
+  const result = await check({
+    'kernel/core/package.json': manifest('@core', { '@services': 'workspace:*', 'better-sqlite3': '1.0.0' }),
+    'kernel/core/src/index.ts': 'export {};',
+    'kernel/services/package.json': manifest('@services', { hidden: 'link:../core' }),
+    'kernel/services/src/index.ts': "import '@core';",
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('[layer] kernel/core/package.json core -> services');
+  expect(result.stderr).toContain('[storage-only] kernel/core/package.json better-sqlite3');
+  expect(result.stderr).toContain('[package-alias] kernel/services/package.json');
+  expect(result.stderr).toContain('[undeclared] kernel/services/src/index.ts:1 @core');
+});

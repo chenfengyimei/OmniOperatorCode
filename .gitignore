@@ -1,0 +1,13 @@
+# Local environments and build output
+node_modules/
+dist/
+coverage/
+.pnpm-store/
+*.tsbuildinfo
+.vitest/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example

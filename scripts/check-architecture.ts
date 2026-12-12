@@ -1,0 +1,219 @@
+/** Check source imports and package dependencies against the N00 table. Run from the repo root. */
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+import { dirname, relative, resolve, sep } from 'node:path';
+import ts from 'typescript';
+
+const root = realpathSync(process.cwd());
+const local = (file: string) => relative(root, file).split(sep).join('/');
+const read = (file: string) => readFileSync(file, 'utf8');
+const failures = new Set<string>();
+const graph = new Map<string, Set<string>>();
+
+type Layer = { name: string; path: string; allowed: Set<string> };
+const layers: Layer[] = [];
+for (const line of read('docs/architecture/DEPENDENCIES.md').split(/\r?\n/)) {
+  const [, name, path, deps] = line.split('|').map((field) => field.trim());
+  if (!name || !/^[a-z]+$/.test(name) || !path?.endsWith('/') || !deps) continue;
+  layers.push({ name, path, allowed: new Set(deps === '—' ? [] : deps.split(/,\s*/)) });
+}
+if (layers.length === 0) throw new Error('Missing architecture table');
+const owner = (file: string) => layers.find((layer) => local(file).startsWith(layer.path));
+const pure = new Set(['core', 'services', 'contracts', 'protocols', 'sdk']);
+const platformGlobals = new Set([
+  'process',
+  'console',
+  'Date',
+  'performance',
+  'fetch',
+  'setTimeout',
+  'setInterval',
+  'setImmediate',
+  'require',
+  'global',
+  'globalThis',
+  'crypto',
+  'WebSocket',
+]);
+
+function checkEdge(from: Layer, to: Layer, location: string) {
+  if (from !== to && !from.allowed.has(to.name)) {
+    failures.add(`[layer] ${location} ${from.name} -> ${to.name}`);
+  }
+}
+
+function checkLibrary(layer: Layer, spec: string, location: string) {
+  if (/^(?:node:sqlite|sqlite3?|better-sqlite3|@libsql\/client)(?:\/|$)/.test(spec)) {
+    if (!['storage', 'tests'].includes(layer.name)) failures.add(`[storage-only] ${location} ${spec}`);
+  } else if (pure.has(layer.name) && isBuiltin(spec)) {
+    failures.add(`[platform] ${location} ${spec}`);
+  }
+}
+
+const sections = ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies'] as const;
+type Manifest = { name: string } & Partial<Record<(typeof sections)[number], Record<string, string>>>;
+const manifests = new Map<Layer, Manifest>();
+const packages = new Map<string, Layer>();
+const ignored = new Set(['.git', 'node_modules', 'dist', 'coverage', '.pnpm-store', '.vitest']);
+function collect(dir: string) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const file = resolve(dir, entry.name);
+    if (ignored.has(entry.name) || ['scripts', 'vitest.config.ts', 'package.json'].includes(local(file)))
+      continue;
+    if (entry.isSymbolicLink()) {
+      failures.add(`[symlink] ${local(file)}`);
+    } else if (entry.isDirectory()) {
+      collect(file);
+    } else if (entry.name === 'package.json' || /\.[cm]?[jt]sx?$/i.test(entry.name)) {
+      const layer = owner(file);
+      if (!layer) failures.add(`[unclassified] ${local(file)}`);
+      else if (entry.name === 'package.json') {
+        const manifest: Manifest = JSON.parse(read(file));
+        if (local(file) !== `${layer.path}package.json` || !manifest.name || packages.has(manifest.name)) {
+          failures.add(`[package] ${local(file)}`);
+        }
+        packages.set(manifest.name, layer);
+        manifests.set(layer, manifest);
+      } else graph.set(file, new Set());
+    }
+  }
+}
+
+collect(root);
+for (const [from, manifest] of manifests) {
+  const location = `${from.path}package.json`;
+  for (const section of sections) {
+    for (const [dep, range] of Object.entries(manifest[section] ?? {})) {
+      const target = packages.get(dep);
+      checkLibrary(from, dep, location);
+      if (target) {
+        checkEdge(from, target, location);
+        if (target === from || range !== 'workspace:*') failures.add(`[workspace] ${location} ${dep}`);
+      } else if (dep.startsWith('@omnioperator/') || /^(?:file|link|workspace|npm):/.test(range)) {
+        failures.add(`[package-alias] ${location} ${dep} ${range}`);
+      }
+    }
+  }
+}
+
+const configs = new Map<string, ts.CompilerOptions>();
+function compilerOptions(file: string) {
+  const path = ts.findConfigFile(dirname(file), ts.sys.fileExists);
+  if (!path) throw new Error(`No tsconfig for ${local(file)}`);
+  const cached = configs.get(path);
+  if (cached) return cached;
+  const config = ts.getParsedCommandLineOfConfigFile(
+    path,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+        throw new Error(String(diagnostic.messageText));
+      },
+    },
+  );
+  if (!config || config.errors.length) throw new Error(`Invalid config: ${path}`);
+  configs.set(path, config.options);
+  return config.options;
+}
+
+function inspect(file: string, layer: Layer, edges: Set<string>) {
+  const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
+  const options = compilerOptions(file);
+  const at = (offset: number) => `${local(file)}:${source.getLineAndCharacterOfPosition(offset).line + 1}`;
+  function connect(spec: string, offset: number) {
+    const location = at(offset);
+    checkLibrary(layer, spec, location);
+    if (isBuiltin(spec)) return;
+    const result = ts.resolveModuleName(
+      spec,
+      file,
+      options,
+      ts.sys,
+      undefined,
+      undefined,
+      ts.ModuleKind.ESNext,
+    );
+    const resolved = result.resolvedModule;
+    if (!resolved) {
+      failures.add(`[unresolved] ${location} ${spec}`);
+      return;
+    }
+    const target = realpathSync(resolved.resolvedFileName);
+    if (resolved.isExternalLibraryImport && target.includes(`${sep}node_modules${sep}`)) return;
+    const to = owner(target);
+    if (!to || !graph.has(target)) {
+      failures.add(`[unclassified] ${location} -> ${local(target)}`);
+      return;
+    }
+    edges.add(target);
+    checkEdge(layer, to, location);
+    if (layer === to) return;
+    if (local(target) !== `${to.path}src/index.ts`) {
+      failures.add(`[private] ${location} -> ${local(target)}`);
+    }
+    const manifest = manifests.get(layer);
+    const name = manifests.get(to)?.name;
+    if (manifest && name && !sections.some((key) => manifest[key]?.[name] === 'workspace:*')) {
+      failures.add(`[undeclared] ${location} ${name}`);
+    }
+  }
+
+  function visit(node: ts.Node) {
+    let spec: ts.Node | undefined;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) spec = node.argument.literal;
+    if (ts.isExternalModuleReference(node)) spec = node.expression;
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+    ) {
+      spec = node.arguments[0];
+      if (!spec) failures.add(`[dynamic] ${at(node.getStart())}`);
+    }
+    if (spec) {
+      if (ts.isStringLiteralLike(spec)) connect(spec.text, spec.getStart());
+      else failures.add(`[dynamic] ${at(spec.getStart())}`);
+    }
+    if (
+      pure.has(layer.name) &&
+      ts.isIdentifier(node) &&
+      platformGlobals.has(node.text) &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+      !ts.isPropertySignature(node.parent) &&
+      !(ts.isPropertyAssignment(node.parent) && node.parent.name === node)
+    ) {
+      failures.add(`[platform-global] ${at(node.getStart())} ${node.text}`);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  for (const ref of source.referencedFiles) connect(ref.fileName, ref.pos);
+  if (pure.has(layer.name) && source.typeReferenceDirectives.length) failures.add(`[ambient] ${local(file)}`);
+}
+for (const [file, edges] of graph) {
+  const layer = owner(file);
+  if (layer) inspect(file, layer, edges);
+}
+
+const done = new Set<string>();
+const stack: string[] = [];
+function visitGraph(file: string) {
+  if (done.has(file)) return;
+  const index = stack.indexOf(file);
+  if (index !== -1) {
+    failures.add(`[cycle] ${stack.slice(index).concat(file).map(local).join(' -> ')}`);
+    return;
+  }
+  stack.push(file);
+  for (const target of graph.get(file) ?? []) visitGraph(target);
+  stack.pop();
+  done.add(file);
+}
+for (const file of graph.keys()) visitGraph(file);
+if (failures.size) {
+  console.error([...failures].sort().join('\n'));
+  process.exitCode = 1;
+} else
+  console.log(`Architecture OK: ${layers.length} layers, ${manifests.size} packages, ${graph.size} files`);

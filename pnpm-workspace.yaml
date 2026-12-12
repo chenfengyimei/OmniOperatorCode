@@ -1,0 +1,11 @@
+packages:
+  - testing
+  - protocols
+  - kernel/*
+  - infrastructure/*
+
+engineStrict: true
+strictPeerDependencies: true
+savePrefix: ''
+patchedDependencies:
+  '@apidevtools/json-schema-ref-parser@11.9.3': patches/@apidevtools__json-schema-ref-parser@11.9.3.patch

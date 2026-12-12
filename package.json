@@ -1,0 +1,36 @@
+{
+  "name": "omnioperator-code",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.16.0 <25",
+    "pnpm": "11.25.0"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.json --noEmit",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint": "biome lint --diagnostic-level=warn --error-on-warnings .",
+    "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs",
+    "check:arch": "node scripts/check-architecture.ts",
+    "check:clean": "node scripts/check-clean.mjs",
+    "test": "pnpm run build && vitest run",
+    "test:unit": "pnpm run test tests/unit tests/architecture",
+    "test:contracts": "pnpm run test tests/contracts",
+    "test:platform": "pnpm run test tests/platform",
+    "verify": "pnpm run check:docs && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@omnioperator/testing": "workspace:*",
+    "@types/node": "24.13.6",
+    "ajv": "8.20.0",
+    "json-schema-to-typescript": "16.0.0",
+    "jsonc-parser": "3.3.1",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12",
+    "yaml": "2.9.1"
+  }
+}

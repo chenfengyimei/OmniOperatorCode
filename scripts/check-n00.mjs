@@ -7,18 +7,27 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const { values: { legacy } } = parseArgs({ options: { legacy: { type: 'string' } } });
+const {
+  values: { legacy },
+} = parseArgs({ options: { legacy: { type: 'string' } } });
 const docs = [
-  'architecture/FOUNDATION', 'specifications/MICROKERNEL', 'architecture/DEPENDENCIES',
-  'architecture/SECURITY', 'protocols/GOVERNANCE', 'decisions/README',
-  'legacy/CORE_MATRIX', 'roadmap/PHASE1', 'risks/REGISTER', 'acceptance/N00',
+  'architecture/FOUNDATION',
+  'specifications/MICROKERNEL',
+  'architecture/DEPENDENCIES',
+  'architecture/SECURITY',
+  'protocols/GOVERNANCE',
+  'decisions/README',
+  'legacy/CORE_MATRIX',
+  'roadmap/PHASE1',
+  'risks/REGISTER',
+  'acceptance/N00',
 ];
-const read = file => readFileSync(resolve(root, file), 'utf8');
-const doc = name => read('docs/' + name + '.md');
+const read = (file) => readFileSync(resolve(root, file), 'utf8');
+const doc = (name) => read('docs/' + name + '.md');
 
 let links = 0;
 const home = read('README.md');
-for (const file of ['README.md', 'AGENTS.md', ...docs.map(name => 'docs/' + name + '.md')]) {
+for (const file of ['README.md', 'AGENTS.md', ...docs.map((name) => 'docs/' + name + '.md')]) {
   const text = read(file);
   assert.match(text, /^# \S/);
   if (file.startsWith('docs/')) assert(home.includes('](' + file + ')'), '首页缺少 ' + file);
@@ -36,7 +45,10 @@ function rows(name, pattern, width) {
   const records = new Map();
   for (const line of doc(name).split(/\r?\n/)) {
     if (!line.startsWith('|')) continue;
-    const [key, ...fields] = line.split('|').slice(1, -1).map(cell => cell.trim());
+    const [key, ...fields] = line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
     if (!pattern.test(key)) continue;
     assert(fields.length === width - 1 && fields.every(Boolean), name + ' 记录不完整 ' + key);
     assert(!records.has(key), name + ' 重复编号 ' + key);
@@ -54,11 +66,21 @@ function series(name, prefix, count, width, start = 1) {
 
 const components = rows('architecture/DEPENDENCIES', /^[a-z]+$/, 4);
 const names = [
-  'protocols', 'contracts', 'core', 'services', 'sdk', 'storage', 'diagnostics',
-  'platform', 'execution', 'composition', 'testing', 'tests',
+  'protocols',
+  'contracts',
+  'core',
+  'services',
+  'sdk',
+  'storage',
+  'diagnostics',
+  'platform',
+  'execution',
+  'composition',
+  'testing',
+  'tests',
 ];
 assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00 不符');
-const split = value => value === '—' ? [] : value.split(/,\s*/);
+const split = (value) => (value === '—' ? [] : value.split(/,\s*/));
 const graph = new Map();
 const dirs = new Set();
 for (const [name, [dir, deps]] of components) {
@@ -126,7 +148,10 @@ const revision = doc('legacy/CORE_MATRIX').match(/固定提交为 \x60([a-f0-9]{
 assert(revision?.startsWith('0bd67365'), '旧仓证据应指向指定快照 0bd67365');
 const cache = new Map();
 for (const [id, [source, test]] of matrix) {
-  for (const [base, ref] of [['agent/src/omni/', source], ['agent/tests/v2/', test]]) {
+  for (const [base, ref] of [
+    ['agent/src/omni/', source],
+    ['agent/tests/v2/', test],
+  ]) {
     const match = /^\x60([\w/]+\.py)#(\w+)\x60$/.exec(ref);
     assert(match, id + ' 引用格式错误 ' + ref);
     if (!legacy) continue;
@@ -139,5 +164,8 @@ for (const [id, [source, test]] of matrix) {
     assert(definition.test(cache.get(key)), id + ' 找不到定义 ' + ref);
   }
 }
-console.log('旧版证据矩阵 %d 组，%s', matrix.size,
-  legacy ? '已核对 ' + revision.slice(0, 8) + ' 的源码与测试定义' : '仅核对格式，未读取旧仓');
+console.log(
+  '旧版证据矩阵 %d 组，%s',
+  matrix.size,
+  legacy ? '已核对 ' + revision.slice(0, 8) + ' 的源码与测试定义' : '仅核对格式，未读取旧仓',
+);

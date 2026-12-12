@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { parse } from 'yaml';
+
+const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
+const job = workflow.jobs.verify;
+
+test('each promised runner builds and tests the same frozen workspace', () => {
+  expect(job.strategy['fail-fast']).toBe(false);
+  expect(job.strategy.matrix.include).toEqual([
+    { runner: 'macos-15', platform: 'darwin', arch: 'arm64' },
+    { runner: 'ubuntu-24.04', platform: 'linux', arch: 'x64' },
+    { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
+  ]);
+  expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
+  expect(job.steps.slice(-2)).toEqual([
+    { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
+    { run: 'pnpm run verify' },
+  ]);
+});
+
+test('CI reads the repository with pinned actions and no stored credentials', () => {
+  expect(workflow.permissions).toEqual({ contents: 'read' });
+  expect(job.steps[0].with['persist-credentials']).toBe(false);
+  expect(job.steps[1].with['node-version-file']).toBe('.node-version');
+  for (const step of job.steps) {
+    if (step.uses) expect(step.uses).toMatch(/^[-\w]+\/[-\w]+@[0-9a-f]{40}$/);
+  }
+});

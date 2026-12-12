@@ -1,0 +1,13 @@
+diff --git a/dist/lib/options.d.ts b/dist/lib/options.d.ts
+index fbae82763b0316d56e7f0484e93819465846ef25..ead8857722bf939f6f94ba20da8799fc33c375f9 100644
+--- a/dist/lib/options.d.ts
++++ b/dist/lib/options.d.ts
+@@ -105,7 +105,7 @@ export interface $RefParserOptions<S extends object = JSONSchema> {
+     timeoutMs?: number;
+ }
+ export declare const getJsonSchemaRefParserDefaultOptions: () => $RefParserOptions<JSONSchema>;
+-export declare const getNewOptions: <S extends object = JSONSchema, O extends ParserOptions<S> = {
++export declare const getNewOptions: <S extends object = JSONSchema, O extends ParserOptions<S> = ParserOptions<S> & {
+     parse?: {
+         [x: string]: boolean | {
+             name?: string | undefined;
