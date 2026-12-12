@@ -85,3 +85,9 @@ git rev-parse refs/heads/main
 git ls-remote --exit-code origin refs/heads/main
 git ls-remote --exit-code gitee refs/heads/main
 ```
+
+## 微内核技术快照
+
+`microkernel-v1.0` 为一次性分支名。它应同时存在于 GitHub 与 Gitee，长期保留在同一提交。后续开发从开发线继续，禁止向快照合并或重新指向其他提交。安全维护或确需演进时，在新版本保留测试与迁移依据。[验收记录](../acceptance/N04.md) 给出联验提交和非文档路径比对命令。
+
+所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel-v1.0`，不限制 `main`。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
