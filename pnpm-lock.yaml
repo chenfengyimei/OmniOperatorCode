@@ -35,6 +35,12 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/rt-budget':
+        specifier: workspace:*
+        version: link:runtime/budget
+      '@omnioperator/rt-context':
+        specifier: workspace:*
+        version: link:runtime/context
       '@omnioperator/rt-contracts':
         specifier: workspace:*
         version: link:runtime/contracts
@@ -242,6 +248,18 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+
+  runtime/budget:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  runtime/context:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   runtime/contracts:
     dependencies:

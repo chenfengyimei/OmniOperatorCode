@@ -28,13 +28,11 @@ test('HTTP SSE assembles interleaved calls, separate usage and result messages',
 });
 test('non-streaming response, missing usage remains unknown', async () => {
   const local = await serve((_, res) =>
-    res
-      .writeHead(200, { 'content-type': 'application/json' })
-      .end(
-        JSON.stringify({
-          choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
-        }),
-      ),
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+      }),
+    ),
   );
   try {
     const out = await gateway(

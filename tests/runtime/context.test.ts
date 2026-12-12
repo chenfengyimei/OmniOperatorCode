@@ -1,0 +1,48 @@
+import { test, expect } from 'vitest';
+import { context, estimate } from '@omnioperator/rt-context';
+import type { HistoryEntry } from '@omnioperator/rt-contracts';
+const history: HistoryEntry[] = [
+  { runId: 'old', message: { role: 'user', content: 'a'.repeat(320) } },
+  {
+    runId: 'old',
+    message: { role: 'assistant', content: '', calls: [{ id: 'c', name: 'read', arguments: '{}' }] },
+  },
+  { runId: 'old', message: { role: 'tool', callId: 'c', content: 'short' } },
+  { runId: 'r', message: { role: 'user', content: 'latest goal' } },
+  { runId: 'r', message: { role: 'assistant', content: 'x'.repeat(290) } },
+];
+const input = { history, system: 'guard', model: 'fixture', runId: 'r', step: 2, available: 920, tools: [] };
+test('preserves authority and full calls, summary has a verified prefix and survives reconstruction', async () => {
+  const view = await context(input, async () => 'decision');
+  expect(view.summary?.to).toBeGreaterThan(0);
+  expect(view.messages[0]?.content).toContain('guard');
+  expect(view.messages.some((m) => m.content === 'latest goal')).toBe(true);
+  expect(view.messages.filter((m) => m.role === 'tool').length).toBe(
+    view.messages.filter((m) => m.calls).length,
+  );
+  if (!view.summary) throw Error();
+  expect(await context({ ...input, summary: view.summary })).toEqual(view);
+  expect(
+    (await context({ ...input, summary: { ...view.summary, digest: 'a'.repeat(64) } })).summary,
+  ).toBeUndefined();
+});
+test('summary failure yields deterministic crop and never mutates history', async () => {
+  const original = structuredClone(history);
+  const a = await context(input, async () => {
+    throw Error();
+  });
+  expect(a).toEqual(await context(input));
+  expect(estimate(a.messages)).toBeLessThanOrEqual(input.available);
+  expect(history).toEqual(original);
+  await expect(context({ ...input, available: 100 })).rejects.toThrow('CONTEXT');
+  await expect(context({ ...input, history: history.slice(0, 2) })).rejects.toThrow('CORRUPT');
+});
+test('large tool results are replaced as a unit', async () => {
+  const h = structuredClone(history);
+  const tool = h[2];
+  if (!tool) throw Error();
+  tool.message.content = 'z'.repeat(5000);
+  const a = await context({ ...input, available: 2000, history: h });
+  expect(a.messages.find((m) => m.role === 'tool')?.content).toContain('digest');
+  expect(tool.message.content.length).toBe(5000);
+});
