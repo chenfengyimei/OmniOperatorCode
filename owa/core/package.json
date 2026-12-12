@@ -1,0 +1,22 @@
+{
+  "name": "@omnioperator/owa-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@omnioperator/ow-contracts": "workspace:*",
+    "@omnioperator/ar-contracts": "workspace:*",
+    "@omnioperator/protocols": "workspace:*",
+    "jsonc-parser": "3.3.1"
+  }
+}

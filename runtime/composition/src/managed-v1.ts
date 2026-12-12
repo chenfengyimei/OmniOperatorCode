@@ -153,12 +153,13 @@ export function createManagedRuntime(options: RuntimeConfig) {
     }
     function drain() {
       closed = true;
-      return (stopped ??= (runner?.close() ?? Promise.resolve()).finally(() => {
+      stopped ??= (runner?.close() ?? Promise.resolve()).finally(() => {
         feed.close();
         handles.delete(key);
         book = undefined;
         runner = undefined;
-      }));
+      });
+      return stopped;
     }
     handles.set(key, { busy, drain });
     return Object.freeze({
@@ -208,9 +209,10 @@ export function createManagedRuntime(options: RuntimeConfig) {
   return Object.freeze({
     openDormant,
     close() {
-      return (closing ??= Promise.all([...handles.values()].map((h) => h.drain()))
+      closing ??= Promise.all([...handles.values()].map((h) => h.drain()))
         .then(() => {})
-        .finally(() => store.close()));
+        .finally(() => store.close());
+      return closing;
     },
   });
 }

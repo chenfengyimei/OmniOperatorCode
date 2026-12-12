@@ -94,6 +94,8 @@
     "@omnioperator/rt-recovery": "workspace:*",
     "@omnioperator/rt-sdk": "workspace:*",
     "@omnioperator/rt-worker": "workspace:*",
-    "@omnioperator/rt-composition": "workspace:*"
+    "@omnioperator/rt-composition": "workspace:*",
+    "@omnioperator/project-store": "workspace:*",
+    "@omnioperator/owa-core": "workspace:*"
   }
 }

@@ -35,9 +35,15 @@ importers:
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:owa/contracts
+      '@omnioperator/owa-core':
+        specifier: workspace:*
+        version: link:owa/core
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:infrastructure/platform
+      '@omnioperator/project-store':
+        specifier: workspace:*
+        version: link:infrastructure/project-store
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
@@ -201,6 +207,12 @@ importers:
         specifier: workspace:*
         version: link:../../protocols
 
+  infrastructure/project-store:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
   infrastructure/storage:
     dependencies:
       '@omnioperator/protocols':
@@ -281,6 +293,21 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  owa/core:
+    dependencies:
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../../arcs/contracts
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
 
   protocols:
     dependencies:
