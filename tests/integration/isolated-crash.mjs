@@ -11,9 +11,8 @@ function take(r) {
   if (!r.ok) throw Error(r.error.code);
   return r.value;
 }
-const { source, policy, inputDigest, identity, limits, report, options, database, scratch } = JSON.parse(
-  readFileSync(0, 'utf8'),
-);
+const { source, policy, inputDigest, identity, limits, report, options, database, scratch, runtime } =
+  JSON.parse(readFileSync(0, 'utf8'));
 const { root, spaceId, targetId } = source.options;
 const registry = new WorkspaceRegistry(
   take(
@@ -59,16 +58,21 @@ const grant = take(
     until: limits.validUntil,
   }),
 );
-const op = take(
-  await client.submit(grant.id, {
-    key: 'crashed',
-    capability,
-    targetId,
-    args: d.args,
-    timeoutMs: 9000,
-    isolation: d.isolation,
-  }),
-);
+const request = {
+  key: 'crashed',
+  capability,
+  targetId,
+  args: d.args,
+  timeoutMs: 9000,
+  isolation: d.isolation,
+};
+const op = runtime
+  ? take(
+      await client.get(
+        await (await import('../runtime/crash-start.mjs')).begin(runtime, client, grant.id, request, subject),
+      ),
+    )
+  : take(await client.submit(grant.id, request));
 const approval = take(api.admin('approval', spaceId)),
   pending = take(api.approval(approval, op.approvalId));
 take(await api.decide(approval, pending.id, pending.fingerprint, true));

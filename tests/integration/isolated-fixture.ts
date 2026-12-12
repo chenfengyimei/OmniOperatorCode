@@ -39,7 +39,7 @@ export async function eventually<T>(sample: () => Promise<T | undefined>, ms = 1
 }
 
 export async function fixture(
-  kind: 'write' | 'wait' | 'uncertain' | 'crash' = 'write',
+  kind: 'read' | 'write' | 'wait' | 'uncertain' | 'crash' = 'write',
   network?: { source: string; bind(db: JournalDriver): GatewayBinding; configure(p: Policy): void },
 ) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'omni-joined-')));
@@ -55,18 +55,20 @@ export async function fixture(
         {
           'start.mjs':
             network?.source ??
-            (kind === 'wait'
-              ? 'setTimeout(()=>{},30000)'
-              : "import fs from 'node:fs';fs.appendFileSync('out/report','1',{flush:true});" +
-                (kind === 'uncertain'
-                  ? "if(fs.statSync('out/report').size===1)process.exit(3)"
-                  : kind === 'crash'
-                    ? 'setTimeout(()=>{},20000)'
-                    : '')),
+            (kind === 'read'
+              ? "import fs from 'node:fs';if(!fs.readFileSync('start.mjs','utf8').includes('start.mjs'))process.exit(2)"
+              : kind === 'wait'
+                ? 'setTimeout(()=>{},30000)'
+                : "import fs from 'node:fs';fs.appendFileSync('out/report','1',{flush:true});" +
+                  (kind === 'uncertain'
+                    ? "if(fs.statSync('out/report').size===1)process.exit(3)"
+                    : kind === 'crash'
+                      ? 'setTimeout(()=>{},20000)'
+                      : '')),
         },
         network?.bind(journal),
       );
-      const p = f.request('start.mjs', kind !== 'wait');
+      const p = f.request('start.mjs', kind !== 'wait' && kind !== 'read');
       network?.configure(p);
       const registry = new WorkspaceRegistry(
         unwrap(directoryPort({ pool: f.pool, scratch, protectedPaths: [database, storage] })),
@@ -92,7 +94,10 @@ export async function fixture(
       };
     }
     const f = await nativeFixture();
-    const p = f.request(kind === 'wait' ? 'wait' : 'write', kind === 'wait' ? '5' : 'report');
+    const p =
+      kind === 'read'
+        ? f.request('read')
+        : f.request(kind === 'wait' ? 'wait' : 'write', kind === 'wait' ? '5' : 'report');
     const { identity } = unwrap(await f.provider.probe('boot'));
     return {
       p,

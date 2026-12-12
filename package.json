@@ -40,7 +40,8 @@
     "test:runtime-recovery": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/recovery",
     "test:worker": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/worker",
     "runtime:smoke": "pnpm --filter \"@omnioperator/rt-*...\" run build && node scripts/runtime-smoke.mjs",
-    "runtime:live": "pnpm --filter \"@omnioperator/rt-providers...\" run build && node scripts/runtime-live.mjs"
+    "runtime:live": "pnpm --filter \"@omnioperator/rt-providers...\" run build && node scripts/runtime-live.mjs",
+    "test:runtime-integration": "pnpm run build && node scripts/test-isolation.mjs --runtime"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
