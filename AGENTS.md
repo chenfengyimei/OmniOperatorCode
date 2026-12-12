@@ -20,5 +20,6 @@
 - N00 资料变更后运行 `node scripts/check-n00.mjs`。修改历史引用时使用 `--legacy <旧仓路径>` 核对原始提交。后续使用相应节点实际提供的检查命令。
 - 修改 [N01 规格](docs/protocols/README.md) 时复核相关状态表、[跨协议场景](docs/protocols/SCENARIOS.md) 与风险记录，运行 `node scripts/check-n01.mjs`。该命令只核验规格资料，不能计作 N03 或 N04 测试。
 - 按 [协议实现规范](docs/protocols/IMPLEMENTATION.md) 修改权威 Schema 或状态表，执行 `pnpm run generate` 并审阅差异。禁止手改生成物、覆盖已登记的兼容锁或跳过失败用例。执行 `pnpm run check:protocols` 和 `pnpm run test:contracts`。N04 通过测试侧适配器复用既有契约，真实模块不能导入替身。
+- 按 [微内核运行手册](docs/specifications/RUNTIME.md) 区分可信装配、管理令牌和普通 SDK。修改派发、审计、存储、租约或恢复时复跑 `pnpm run test tests/security tests/integration tests/resilience`。故障切点只允许在隔离的测试子进程与临时数据库中注入。保留 [固定负载](docs/development/BASELINE.md) 和 [N04 记录](docs/acceptance/N04.md) 便于比较。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
 - 交付节点时更新 [计划](docs/roadmap/PHASE1.md)、对应验收记录和 [风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。

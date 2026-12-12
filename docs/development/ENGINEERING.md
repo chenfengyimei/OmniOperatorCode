@@ -30,6 +30,9 @@ pnpm run verify
 | `pnpm run check:protocols` | 校验所有 Schema、检测生成漂移、比对兼容锁并运行双向兼容样例。详见 [协议实现](../protocols/IMPLEMENTATION.md) |
 | `pnpm run test:contracts` | N02 工具试验与 N03 帧、类型、状态、行为、替身、恢复和演进检查 |
 | `pnpm run test:platform` | 双时钟、SQLite 双进程独占、崩溃重开、回滚及副本切换 |
+| `pnpm run kernel:smoke` | 构建工作区并通过 SDK 独立运行一次内存模拟计数，断言清理结果 |
+| `pnpm run test tests/integration tests/security tests/resilience` | 运行内核专项测试，包括 SQLite 存储契约、插件卸载、审计和 C01–C08 的 24 个子进程 |
+| `pnpm run test tests/performance --reporter=verbose` | 输出 [固定负载及同步写延时](BASELINE.md) 数据，连同平台、构建提交与环境归档 |
 | `pnpm run test` | 先构建再运行全部 Vitest 测试。追加相对路径可定位到一个文件 |
 | `pnpm run verify` | 顺序执行资料、协议、格式、静态、架构、类型、构建和全部测试。任一步失败即停止 |
 | `pnpm run check:clean --fresh-store` | 用 Git 和 tar 导出已提交的 HEAD，在临时空包存储中安装，执行完整检查、三次反例、还原复验。去掉参数可复用 pnpm 缓存 |

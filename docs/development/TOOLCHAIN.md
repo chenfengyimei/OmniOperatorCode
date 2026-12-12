@@ -46,6 +46,10 @@ N02 · 1.0 · [操作指南](ENGINEERING.md) · [本次实测](../acceptance/N02
 
 json-schema-to-typescript 保持开发期使用。N03 在临时归档移除 11.9.3 补丁并重建临时锁文件，类型检查仍报 TS2344。保留补丁，详见 [N03 复核](../acceptance/N03.md)。以上是 N02 之后的增量，前文保留选型时的环境快照。
 
+## N04 工作区变化
+
+新增 contracts、core、services、sdk、composition、storage、platform、diagnostics 八个本地私有包。包间依赖使用 `workspace:*`，外部依赖版本与补丁不变。SQLite 使用已验证的 `node:sqlite`。运行时只有存储适配包导入驱动。CI 保留冻结安装和全量检查，额外执行独立驱动与有详细输出的短时负载。复现条件见 [N04 复核](../acceptance/N04.md)。
+
 ## 升级与回退
 
 1. 为每次升级记录动机、当前和目标版本、许可、原生依赖与受影响的协议。一次只调整相关联的工具组。同步核对 `.node-version`、清单、工作区策略、补丁、锁文件和 Actions 固定提交。

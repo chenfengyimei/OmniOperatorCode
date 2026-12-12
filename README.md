@@ -15,6 +15,12 @@ pnpm run verify
 
 查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。
 
+## N04 独立运行
+
+安装工作区后执行 `pnpm run kernel:smoke`。驱动通过 SDK 绑定测试主体、授予精确权限并执行一次模拟计数，核对回执和关闭残留。真实隔离请求保持拒绝。
+
+[运行手册](docs/specifications/RUNTIME.md) 给出装配参数、调用边界和恢复操作。[本机验收记录](docs/acceptance/N04.md) 包含内存、SQLite、强制退出和固定负载结果。跨平台证据按节点表跟踪。
+
 ## N03 可执行协议
 
 从 [协议实现与样例](docs/protocols/IMPLEMENTATION.md) 查阅 P01–P20 的 Schema、进程内端口、校验规则和复用方式。工作区包 `@omnioperator/protocols` 独立于上层实现，`@omnioperator/testing` 只提供测试数据、替身和契约。证据和未测范围见 [N03 复核记录](docs/acceptance/N03.md)。
