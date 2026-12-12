@@ -6,7 +6,7 @@
 
 ## 第五阶段 · 模型与编程能力系统
 
-[阶段进度](docs/roadmap/PHASE5.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [开发验收记录](docs/acceptance/N112.md)
+[阶段进度](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [开发验收记录](docs/acceptance/N112.md)
 
 `pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。阶段尚未归档，已验证范围见验收记录。
 
@@ -110,7 +110,3 @@ node scripts/check-n00.mjs --legacy ../OmniOperator
 [OW 协议](docs/protocols/owa/README.md) · [AR 协议](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [运行与恢复](docs/specifications/OWA_RUNTIME.md) · [N64 技术报告](docs/acceptance/N64.md)
 
 冻结安装后，`pnpm run arcs:smoke` 独立验证协作关系，`pnpm run owa:smoke` 离线运行 Main 和两名 Worker，`pnpm run owa:baseline` 复现开发短测。默认验证不调用外部模型。真实隔离和外部模型分别留证。
-
-## 第五阶段 · 建设中
-
-[研发进度](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md)

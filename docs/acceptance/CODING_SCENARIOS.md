@@ -35,3 +35,16 @@
 | F25–F30 | 发送前不明、回执丢失、停止未证实、观察失败、引用竞争、最后提交失败 | 恢复只核查，正确区分已发布、冲突和待核查 |
 
 独立 [SQLite 用例](../../tests/engineering/ledger.test.ts) 复验重开、单写者和跨项目拒绝。[隔离集成](../../tests/integration/isolated.test.ts) 复用实际进程退出、效果丢失与连续重启，不将它扩大解释为真实远程 Git 或任意物理工作区的断电测试。
+
+## c609a85 本地增量
+
+以下为联验后独立补验，未把受测版本混合计数。新增用例随 pnpm run verify 在 macOS 验证。已列出的受信端口测试只覆盖各自断言。
+
+| 组 | 新增证据 |
+| --- | --- |
+| A | [结构参数](../../tests/engineering/structured.test.ts) 复核 V1 标量兼容、V2 嵌套字段和未发送整批拒绝 |
+| F | [检索](../../tests/engineering/tree.test.ts) 覆盖可见集合变化、正则子集及查询上限 |
+| G | [依赖镜像](../../tests/engineering/mirror.test.ts) 回环 HTTPS 和真实 SB 代用，授权和结算使用受信端口替身 |
+| H、I | [项目上下文](../../tests/engineering/project-context.test.ts) 真实 OWA 项目 SQLite 及受信技能快照 |
+| L | [临时双端](../../tests/engineering/git.test.ts) 工程账本持久核查，真实 file 双端、真实标签，三方合成独立测，操作回执使用替身 |
+| M | [发现](../../tests/engineering/catalog.test.ts) 和[选测](../../tests/engineering/evidence.test.ts) 跨语言标志、目录约束、共享锁变化、全模块覆盖 |

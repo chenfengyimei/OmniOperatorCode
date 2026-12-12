@@ -21,7 +21,7 @@
 | N77 | N76 | P15 V3 描述匹配 | 技术通过 | [N77](../acceptance/N77.md) |
 | N78 | N77 | Linux 开发容器 | 场景通过 | [N78](../acceptance/N78.md) |
 | N79 | N78 | macOS 开发桥 | 部分通过 | [N79](../acceptance/N79.md) |
-| N80 | N79 | RT 工具 V2 与结果投影 | 部分通过 | [N80](../acceptance/N80.md) |
+| N80 | N79 | RT 工具 V2 与结果投影 | 场景通过 | [N80](../acceptance/N80.md) |
 | N81 | N80 | 命令、后台作业与续租 | 部分通过 | [N81](../acceptance/N81.md) |
 | N82 | N81 | 工程网络及密钥代用 | 部分通过 | [N82](../acceptance/N82.md) |
 | N83 | N82 | 仓库与独立工作区 | 部分通过 | [N83](../acceptance/N83.md) |
@@ -30,10 +30,10 @@
 | N86 | N85 | 多文件补丁与恢复 | 部分通过 | [N86](../acceptance/N86.md) |
 | N87 | N86 | 工具链与锁定依赖 | 部分通过 | [N87](../acceptance/N87.md) |
 | N88 | N87 | 真实单 Worker 读改测 | 场景通过 | [N88](../acceptance/N88.md) |
-| N89 | N88 | 工程规范和项目记忆 | 部分通过 | [N89](../acceptance/N89.md) |
+| N89 | N88 | 工程规范和项目记忆 | 场景通过 | [N89](../acceptance/N89.md) |
 | N90 | N89 | 语法树和符号目录 | 部分通过 | [N90](../acceptance/N90.md) |
 | N91 | N90 | 受控语言服务 | 部分通过 | [N91](../acceptance/N91.md) |
-| N92 | N91 | 本地技能 | 部分通过 | [N92](../acceptance/N92.md) |
+| N92 | N91 | 本地技能 | 场景通过 | [N92](../acceptance/N92.md) |
 | N93 | N92 | 隔离及远端 MCP | 场景通过 | [N93](../acceptance/N93.md) |
 | N94 | N93 | Coding Pack 装配 | 部分通过 | [N94](../acceptance/N94.md) |
 | N95 | N94 | GitAgent 领域治理 | 部分通过 | [N95](../acceptance/N95.md) |
@@ -41,8 +41,8 @@
 | N97 | N96 | 候选集成与冲突 | 部分通过 | [N97](../acceptance/N97.md) |
 | N98 | N97 | 目标引用与归档 | 部分通过 | [N98](../acceptance/N98.md) |
 | N99 | N98 | 双远端发布核查 | 场景通过 | [N99](../acceptance/N99.md) |
-| N100 | N99 | Git 故障恢复 | 部分通过 | [N100](../acceptance/N100.md) |
-| N101 | N100 | TestAgent 与测试发现 | 部分通过 | [N101](../acceptance/N101.md) |
+| N100 | N99 | Git 故障恢复 | 场景通过 | [N100](../acceptance/N100.md) |
+| N101 | N100 | TestAgent 与测试发现 | 场景通过 | [N101](../acceptance/N101.md) |
 | N102 | N101 | 影响分析及计划 | 场景通过 | [N102](../acceptance/N102.md) |
 | N103 | N102 | 执行、失败与复验 | 场景通过 | [N103](../acceptance/N103.md) |
 | N104 | N103 | 证据复用与失效 | 场景通过 | [N104](../acceptance/N104.md) |
@@ -57,7 +57,7 @@
 
 ## 本轮状态
 
-[88dc995 开发候选](../acceptance/N112.md) 已完成两次手动跨平台联验。复现参见[运行手册](../specifications/CODING.md)、[场景索引](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。部分通过项和未测项逐项保留，正式快照等待全阶段完成和所有者确认。
+[本地开发候选 c609a85](../acceptance/N112.md) 的 verify 通过 709 项，跳过 26 项。N65–111 有 31 项按各自记录范围通过，15 项部分通过，1 项未测。两次手动跨平台联验分别对应 55ac570、88dc995，后续补验没有追加 CI。复现参见[运行手册](../specifications/CODING.md)、[场景索引](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。部分通过项和未测项逐项保留，正式快照等待全阶段完成和所有者确认。
 
 ## 验收路径
 
