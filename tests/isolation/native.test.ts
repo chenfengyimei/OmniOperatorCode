@@ -237,3 +237,24 @@ test.skipIf(!native)(
   },
   30000,
 );
+
+test.skipIf(!native)(
+  'I03 and I04 replace a checked write target before dispatch',
+  async () => {
+    const { root, provider, cleanup, registry, attempt, request } = await nativeFixture();
+    try {
+      const policy = request('write');
+      const ticket = unwrap(registry.access(policy.workspace, 'report', 'write'));
+      const h = unwrap(await provider.create(attempt(policy), policy));
+      const path = join(root, 'report');
+      symlinkSync('input', path);
+      expect(registry.revalidate(ticket)).toMatchObject({ error: { code: 'STALE' } });
+      expect((await provider.execute(h, signal)).ok).toBe(false);
+      expect(unwrap(await provider.destroy(h))).toMatchObject({ effect: 'none', stopped: true });
+      expect(readFileSync(join(root, 'input'))).toEqual(data);
+    } finally {
+      cleanup();
+    }
+  },
+  30000,
+);

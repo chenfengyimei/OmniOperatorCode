@@ -1,7 +1,9 @@
 import { fail, ok, type Result, type Signal } from '@omnioperator/protocols';
 import * as S from '@omnioperator/sb-contracts';
-import { lstatSync, realpathSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { directoryIdentity as rootIdentity } from './workspace.js';
+export { directoryPort, type DirectoryOptions } from './workspace.js';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -45,12 +47,6 @@ type Run = {
   launched?: Promise<Result<S.Report>>;
   exited: boolean;
 };
-function rootIdentity(root: string) {
-  const stat = lstatSync(root, { bigint: true });
-  if (!isAbsolute(root) || root === '/' || !stat.isDirectory() || realpathSync(root) !== root)
-    throw new Error('Unbound workspace');
-  return sha(root + '\0' + stat.dev + '\0' + stat.ino);
-}
 
 export async function openNative(options: NativeOptions): Promise<Result<NativeCandidate>> {
   if (process.platform !== 'darwin') return fail('ISOLATION');
