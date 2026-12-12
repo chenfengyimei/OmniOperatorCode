@@ -29,6 +29,14 @@ try {
 
 `nextTurn` 只适合这里立即完成的测试计数器。正常使用时 `submit` 返回已受理视图，按操作号或原键查询进度。收到 `review` 后保留原始键和回执，交给有核查权的宿主。`unwrap` 仅用于驱动与断言，调用方应处理每个 `Result` 的失败分支。
 
+## 后端探测和存储边界
+
+K06 在受理 A 和许可 B 的事务入口前检查后端证明年龄。遇到排队期间过期的证明，在事务外最多重新探测一次。进入事务仍需验证权限、摘要、证明代次及原有期限。未拿到合格证明时停止，不重放已执行的操作。
+
+K09 在首次访问前请求独占模式，验证日志模式和 FULL 同步。已有 DELETE 库无需转换。新库若在建表完成和切换 WAL 之间异常退出，重启仍能打开合法的格式 1 DELETE 库。未支持 WAL 的旧构建不能直接接管 WAL 库。回退需停止受理并在支持 WAL 的版本上完整关闭，保留原件及其伴随文件，在独立副本验证日志转换、数据与恢复结果后再切换。
+
+存储目录只能由可信宿主管理。K16 在打开主文件前检查 `-journal`、`-wal`、`-shm` 路径，拒绝链接和非普通文件。异常退出后请保留**整个目录**，禁止删去日志或单独复制主文件来恢复。SQLite 的 [WAL 持久性与独占使用](https://www.sqlite.org/wal.html) 和 [FULL 同步](https://www.sqlite.org/pragma.html#pragma_synchronous) 是驱动假设。物理断电、网络文件系统与不可信目录替换未验证。
+
 ## 接口稳定性
 
 [接口复核](KERNEL_BASELINE.md) 列出调用者、宿主和实现方各自的稳定边界及对照依据。[扩展示例](../../tests/integration/extension.test.ts) 不依赖内核内部模块。调用方从 SDK 取 `Client` 和 `MessageStatus`，可信宿主从装配入口取 `Kernel`、`Management`、`Options` 和注入接口。
@@ -69,7 +77,7 @@ try {
 
 ## 一致性与恢复
 
-[事务适配器](../../infrastructure/storage/src/store.ts) 使用同步短工作单元，读写不能嵌套或跨越 await。内存实现分表暂存修改，SQLite 使用单连接、EXCLUSIVE、DELETE 日志与 FULL 同步。初始迁移只支持空库原子建表至格式 1。已有未知结构、更新版本及损坏文件拒绝就绪。没有旧版用户数据升级链。跨层只经 [内部契约](../../kernel/contracts/src/index.ts) 传递能力，生产代码不引用测试包。
+[事务适配器](../../infrastructure/storage/src/store.ts) 使用同步短工作单元，读写不能嵌套或跨越 await。内存实现分表暂存修改，SQLite 使用单连接、EXCLUSIVE 独占锁与 FULL 同步。新建空库在建表事务提交后启用 WAL，已有格式 1 库保留原有 DELETE 或 WAL 模式。初始迁移只支持空库原子建表至格式 1。已有未知结构、更新版本及损坏文件拒绝就绪。没有旧版用户数据升级链。跨层只经 [内部契约](../../kernel/contracts/src/index.ts) 传递能力，生产代码不引用测试包。
 
 | 提交点 | 同事务保存 | 退出后的唯一安全动作 |
 | --- | --- | --- |

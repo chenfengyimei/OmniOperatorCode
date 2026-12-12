@@ -152,6 +152,9 @@ function open(options: Options, clock: P.Clock, bootId: string, storeId: string)
   const paths = new LocalPaths();
   return safe(() => {
     const root = take(paths.open(storage.directory));
+    // SQLite may open these companions during recovery as well as during a live write.
+    for (const file of ['kernel.db-journal', 'kernel.db-wal', 'kernel.db-shm'])
+      take(paths.resolveLocal(root, [file]));
     const path = take(paths.path(take(paths.resolveLocal(root, ['kernel.db']))));
     return take(openSQLite(path, clock, bootId, storeId));
   });

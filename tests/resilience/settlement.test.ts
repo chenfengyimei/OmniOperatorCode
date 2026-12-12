@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import * as P from '@omnioperator/protocols';
 import { createKernel } from '@omnioperator/composition';
-import type { Finding } from '@omnioperator/services';
+import type { Finding } from '@omnioperator/composition';
+import { openMemory } from '@omnioperator/storage';
 import {
   fixtures,
   ManualClock,
@@ -183,3 +184,56 @@ it('K12 rechecks wall-clock lease expiry after delayed environment creation', as
   });
   unwrap(await host.close());
 });
+
+// Both submissions obtain probes in one turn. The first synchronous commit consumes the second's proof window.
+for (const mode of ['refresh', 'unavailable', 'revoked'] as const)
+  it('P15 rechecks a queued probe immediately before admission · ' + mode, async () => {
+    const clock = new ManualClock(),
+      backend = new TestBackend();
+    let slow = false;
+    const host = createKernel({
+      ...testOptions(backend, clock),
+      storage: {
+        kind: 'adapter',
+        open(time, boot, id) {
+          const opened = openMemory(time, boot, id);
+          const db = unwrap(opened),
+            atomic = db.atomic.bind(db);
+          db.atomic = (write, work) => {
+            const result = atomic(write, work);
+            if (slow && write && result.ok) {
+              slow = false;
+              clock.advance(1000);
+            }
+            return result;
+          };
+          return opened;
+        },
+      },
+    });
+    unwrap(await host.start());
+    try {
+      const api = unwrap(host.management()),
+        client = await testClient(api);
+      const grants = unwrap(api.admin('grants', 'lab'));
+      const grant = unwrap(await api.grant(grants, invokeGrant(true)));
+      let probes = 0;
+      backend.probe = async () => {
+        if (++probes === 3) {
+          if (mode === 'revoked') unwrap(await api.revoke(grants, grant.id));
+          if (mode === 'unavailable') return P.ok({ ...backend.observation, available: false });
+        }
+        return P.ok(backend.observation);
+      };
+      slow = true;
+      const submit = (key: string) => client.submit(grant.id, { ...f.Request, key, timeoutMs: 3000 });
+      const [a, b] = await Promise.all([submit('a'), submit('b')]);
+      expect(unwrap(a).phase).toBe('waiting');
+      expect(status(b)).toBe(mode === 'refresh' ? 'ok' : mode === 'revoked' ? 'DENIED' : 'UNAVAILABLE');
+      expect(probes).toBe(3);
+      expect(status(await client.byKey('b'))).toBe(mode === 'refresh' ? 'ok' : 'NOT_FOUND');
+      expect(backend.calls.create).toBe(0);
+    } finally {
+      expect(unwrap(await host.close()).complete).toBe(true);
+    }
+  });

@@ -103,7 +103,10 @@ export class Engine implements P.Execution {
     if (!check.ok) return check;
     if (check.value.duplicate) return P.ok(check.value.duplicate);
     const { r } = check.value;
-    const probe = await this.#freshProbe();
+    // Check in the continuation that actually enters A. An async wrapper would
+    // yield to other synchronous commits after checking the proof's age.
+    let probe = await this.#probe();
+    if (this.#needsRefresh(probe)) probe = await this.#probe();
     return this.auth.withUser(h, true, (t, b) => {
       const g = this.auth.check(t, b, grantId, invoke(r));
       const existing = this.journal.existing(t, b, r);
@@ -207,7 +210,8 @@ export class Engine implements P.Execution {
           }
           for (const { op } of ready.value) {
             if (!this.c.admitting || this.c.locked) break;
-            const probe = await this.#freshProbe();
+            let probe = await this.#probe();
+            if (this.#needsRefresh(probe)) probe = await this.#probe();
             if (!this.c.admitting || this.c.locked || this.#closed) break;
             const grant = this.c.run(true, (t) => this.#permit(t, op.id, probe));
             if (!grant.ok) {
@@ -233,17 +237,10 @@ export class Engine implements P.Execution {
     run.signal.abort();
     if (run.env) void this.c.ports.backend?.adapter.cancel(run.env).catch(() => {});
   }
-  async #freshProbe() {
-    const probe = await this.#probe();
+  #needsRefresh(probe: Probe | undefined) {
+    if (!probe || !this.c.admitting || this.c.locked || this.#closed) return false;
     const sample = this.c.sample();
-    if (
-      probe &&
-      this.c.admitting &&
-      !this.c.locked &&
-      (sample.wallMs >= probe.proof.until || sample.monoMs >= probe.expiry)
-    )
-      return this.#probe();
-    return probe;
+    return sample.trusted && (sample.wallMs >= probe.proof.until || sample.monoMs >= probe.expiry);
   }
   changed(id: string) {
     if (this.#closed) return;

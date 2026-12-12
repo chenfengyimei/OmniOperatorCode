@@ -24,6 +24,16 @@ function adapter(db: DatabaseSync): Driver {
     close: () => db.close(),
   };
 }
+function verifiedMode(db: DatabaseSync) {
+  if (
+    db.prepare('PRAGMA locking_mode').get()?.['locking_mode'] !== 'exclusive' ||
+    db.prepare('PRAGMA synchronous').get()?.['synchronous'] !== 2
+  )
+    return;
+  const journal = db.prepare('PRAGMA journal_mode').get()?.['journal_mode'];
+  return journal === 'delete' || journal === 'wal' ? journal : undefined;
+}
+
 // Format 1 is the only known layout. Bootstrap only a genuinely empty database.
 export function openSQLite(
   path: string,
@@ -38,18 +48,13 @@ export function openSQLite(
   try {
     db = new DatabaseSync(path, { timeout: 0, allowExtension: false });
     db.exec(
-      'PRAGMA trusted_schema=OFF;PRAGMA synchronous=FULL;PRAGMA locking_mode=EXCLUSIVE;BEGIN EXCLUSIVE',
+      'PRAGMA locking_mode=EXCLUSIVE;PRAGMA trusted_schema=OFF;PRAGMA synchronous=FULL;BEGIN EXCLUSIVE',
     );
     const version = db.prepare('PRAGMA user_version').get()?.['user_version'];
     if (version !== 0 && version !== 1) return P.fail('VERSION');
     if (db.prepare('PRAGMA integrity_check').get()?.['integrity_check'] !== 'ok')
       return P.fail('UNAVAILABLE');
-    if (
-      db.prepare('PRAGMA journal_mode').get()?.['journal_mode'] !== 'delete' ||
-      db.prepare('PRAGMA locking_mode').get()?.['locking_mode'] !== 'exclusive' ||
-      db.prepare('PRAGMA synchronous').get()?.['synchronous'] !== 2
-    )
-      return P.fail('UNAVAILABLE');
+    if (!verifiedMode(db)) return P.fail('UNAVAILABLE');
     if (version === 0) {
       if (db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) return P.fail('VERSION');
       db.exec(
@@ -64,6 +69,12 @@ export function openSQLite(
     if (!stored.ok || stored.value.format !== 1) return P.fail('UNAVAILABLE');
     if (stored.value.bootId === bootId && version !== 0) return P.fail('CONFLICT');
     db.exec('COMMIT');
+    // Journal mode is persistent and can only change outside a transaction.
+    // Switch only a newly initialized file. Older stores keep their original journal.
+    if (version === 0) {
+      db.exec('PRAGMA journal_mode=WAL;BEGIN EXCLUSIVE;COMMIT');
+      if (verifiedMode(db) !== 'wal') return P.fail('UNAVAILABLE');
+    }
     opened = true;
     return P.ok(new LocalStore(driver, clock, { ...stored.value, bootId }));
   } catch (e) {

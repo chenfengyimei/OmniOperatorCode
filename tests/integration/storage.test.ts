@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createKernel } from '@omnioperator/composition';
+import { linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { openSQLite } from '@omnioperator/storage';
@@ -96,4 +98,90 @@ it('P20 checks the host root and rejects forged path references', () =>
     expect(status(policy.resolveLocal(root, ['..']))).toBe('INVALID');
     expect(unwrap(systemIds.newId())).toMatch(/^[0-9a-f]{32}$/);
     expect(unwrap(platformInfo()).ipc).toBe(false);
+  }));
+
+it('K09 creates an exclusive WAL database and preserves an existing format 1 rollback journal', () =>
+  withTempDirectory(async (dir) => {
+    const path = join(dir, 'mode.db');
+    const db = unwrap(openSQLite(path, clock, 'a', 'db'));
+    try {
+      expect(status(openSQLite(path, clock, 'rival', 'ignored'))).toBe('BUSY');
+      unwrap(await db.write((t) => db.stateFor(testRecordKey()).put(t, testRecordKey(), 0, { n: 7 })));
+    } finally {
+      unwrap(await db.close());
+    }
+    const sql = new DatabaseSync(path);
+    try {
+      expect(sql.prepare('PRAGMA journal_mode').get()?.['journal_mode']).toBe('wal');
+      expect(sql.prepare('PRAGMA journal_mode=DELETE').get()?.['journal_mode']).toBe('delete');
+    } finally {
+      sql.close();
+    }
+    const prior = unwrap(openSQLite(path, clock, 'b', 'ignored'));
+    try {
+      expect(prior.info.storeId).toBe('db');
+      expect(
+        unwrap(await prior.read((t) => prior.stateFor(testRecordKey()).read(t, testRecordKey())))?.value,
+      ).toEqual({ n: 7 });
+      expect(status(openSQLite(path, clock, 'rival', 'ignored'))).toBe('BUSY');
+    } finally {
+      unwrap(await prior.close());
+    }
+    const check = new DatabaseSync(path);
+    try {
+      expect(check.prepare('PRAGMA journal_mode').get()?.['journal_mode']).toBe('delete');
+    } finally {
+      check.close();
+    }
+  }));
+
+it('K09 holds the WAL lock between transactions against an independent process', () =>
+  withTempDirectory(async (dir) => {
+    const path = join(dir, 'shared.db');
+    const active = unwrap(openSQLite(path, clock, 'a', 'store'));
+    try {
+      unwrap(
+        await active.write((t) => active.stateFor(testRecordKey()).put(t, testRecordKey(), 0, { n: 1 })),
+      );
+      const rival = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+        import { DatabaseSync } from 'node:sqlite';
+        const db = new DatabaseSync(process.argv[1], {timeout: 0});
+        try {
+          db.exec('BEGIN EXCLUSIVE;ROLLBACK');
+          console.log('acquired');
+        } catch (e) {
+          if (e.errcode !== 5) throw e;
+          console.log('busy');
+        } finally {
+          db.close();
+        }
+      `,
+          path,
+        ],
+        { encoding: 'utf8', timeout: 10000 },
+      );
+      expect(rival.status, rival.stderr).toBe(0);
+      expect(rival.stdout.trim()).toBe('busy');
+    } finally {
+      unwrap(await active.close());
+    }
+  }));
+
+it('K16 rejects linked SQLite companion files before opening the store', () =>
+  withTempDirectory(async (directory) => {
+    const other = join(directory, 'other');
+    writeFileSync(other, 'unchanged');
+    linkSync(other, join(directory, 'kernel.db-wal'));
+    const host = createKernel({ storage: { kind: 'sqlite', directory }, principals: [], clock });
+    try {
+      expect(status(await host.start())).toBe('DENIED');
+      expect(readFileSync(other, 'utf8')).toBe('unchanged');
+    } finally {
+      unwrap(await host.close());
+    }
   }));
