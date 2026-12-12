@@ -58,6 +58,7 @@ export function selectTests(
     if (!matched.length || /(\.lock|lock\.yaml|\.json|\.proto|\.graphql)$/.test(path)) all = true;
     for (const m of matched) affected.add(m.id);
   }
+  if (all) for (const id of ids) affected.add(id);
   let changed = true;
   while (changed) {
     changed = false;

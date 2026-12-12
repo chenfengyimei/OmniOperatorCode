@@ -10,6 +10,12 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/engineering-host/mirror-v1': ['./coding/host/src/mirror-v1.ts'],
+      '@omnioperator/engineering-host/references-v1': ['./coding/host/src/references-v1.ts'],
+      '@omnioperator/coding-pack/governance-v1': ['./coding/pack/src/governance-v1.ts'],
+      '@omnioperator/coding-pack/context-v1': ['./coding/pack/src/context-v1.ts'],
+      '@omnioperator/git-governance/merge-v1': ['./domains/git-agent/src/merge-v1.ts'],
+      '@omnioperator/test-governance/catalog-v1': ['./domains/test-agent/src/catalog-v1.ts'],
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
@@ -338,16 +344,36 @@ test('coding V2 materialization is limited to trusted consumers', async () => {
 test('private candidate reopening is scoped to the pack assembly', async () => {
   const tree = {
     'coding/host/src/inputs-v1.ts': 'export {};',
+    'coding/host/src/mirror-v1.ts': 'export {};',
     'coding/host/src/workspace-v1.ts': 'export {};',
     'coding/pack/src/index.ts':
-      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';",
+      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';import '@omnioperator/engineering-host/mirror-v1';",
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({
     ...tree,
     'domains/git-agent/src/index.ts':
-      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';",
+      "import '@omnioperator/engineering-host/workspace-v1';import '@omnioperator/engineering-host/inputs-v1';import '@omnioperator/engineering-host/mirror-v1';",
+  });
+  expect(bad.stderr).toContain('[private] domains/git-agent');
+});
+
+test('reference facts and pure proposal ports are scoped to the trusted assembly', async () => {
+  const snippets = {
+    'coding/host/src/references-v1.ts': 'export {};',
+    'domains/git-agent/src/merge-v1.ts': 'export {};',
+    'domains/test-agent/src/catalog-v1.ts': 'export {};',
+    'coding/pack/src/governance-v1.ts':
+      "import '@omnioperator/engineering-host/references-v1';import '@omnioperator/git-governance/merge-v1';import '@omnioperator/test-governance/catalog-v1';",
+    'coding/pack/src/context-v1.ts': 'export {};',
+  };
+  const good = await check(snippets);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...snippets,
+    'domains/git-agent/src/index.ts':
+      "import '@omnioperator/engineering-host/references-v1';import '@omnioperator/coding-pack/context-v1';",
   });
   expect(bad.stderr).toContain('[private] domains/git-agent');
 });

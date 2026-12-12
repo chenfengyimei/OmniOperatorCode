@@ -71,3 +71,50 @@ test('proposals cannot export unauthorized inputs', () => {
     w.preview('p', [{ kind: 'delete', path: 'test', expected: w.observe('test').digest }]),
   ).toThrow();
 });
+
+test('CP09 recursive globs, bounded expressions and whole identifiers share the same visible snapshot', () => {
+  let enabled = true;
+  const w = openTree(
+    'ws',
+    'dev',
+    [
+      ['lib/a.ts', 'export const x9 = 123;\nconst name=1;\nrename();\n'],
+      ['lib/nested/😀.ts', 'let name;\nlet nameFirst;'],
+      ['name.ts', 'a_name;\nname;'],
+      ['private/file.ts', 'private'],
+    ],
+    (p) => !p.startsWith('private') && (enabled || p !== 'name.ts'),
+  );
+  const search = (kind: 'glob' | 'regex' | 'symbol', query: string) =>
+    w.search({ kind, query, workspace: 'ws', limit: 30 }).rows;
+  expect(search('glob', '**/*.ts').map((r) => r.path)).toEqual(['lib/a.ts', 'lib/nested/😀.ts', 'name.ts']);
+  expect(search('glob', 'lib/?.ts')).toHaveLength(1);
+  expect(search('glob', 'lib/**/?.ts')).toHaveLength(2);
+  expect(search('symbol', 'name').map((r) => r.line)).toEqual([2, 1, 2]);
+  expect(search('regex', '^export\\s+const [a-z]\\d = [0-9]+;$')).toHaveLength(1);
+  expect(search('regex', '^name;?$')).toHaveLength(1);
+  expect(search('regex', '^let .*First;$')).toHaveLength(1);
+  expect(search('regex', '[^a-z]name;')).toHaveLength(2);
+  for (const q of ['(a+)+', 'x**', '[z-a]', 'a|b', '\\1', '[^]']) expect(() => search('regex', q)).toThrow();
+  const page = { workspace: 'ws', kind: 'glob' as const, query: '**/*.ts', limit: 1 };
+  const cursor = w.search(page).cursor;
+  if (!cursor) throw Error('cursor');
+  enabled = false;
+  expect(() => w.search({ ...page, cursor })).toThrow('STALE');
+  expect(search('glob', '**/*.ts')).toHaveLength(2);
+});
+test('replayed patch keys cannot return a candidate after path permission revocation', () => {
+  let enabled = true;
+  const w = openTree('ws', 'dev', [['lib/a', a]], () => enabled);
+  w.observe('lib/a');
+  const p = patchFor('ws', 1, [edit]);
+  w.apply(p, 'same');
+  enabled = false;
+  expect(() => w.apply(p, 'same')).toThrow('DENIED');
+});
+test('CP09 fails closed on work limit without evaluating user patterns in a native regex engine', () => {
+  const w = openTree('ws', 'dev', [['file', 'x'.repeat(120000)]], () => true);
+  expect(() => w.search({ workspace: 'ws', kind: 'regex', query: 'x'.repeat(150), limit: 5 })).toThrow(
+    'LIMIT',
+  );
+});

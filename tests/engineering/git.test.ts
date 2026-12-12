@@ -13,7 +13,20 @@ import {
   type Publication,
 } from '@omnioperator/git-governance';
 
+import { openEngineeringLedger } from '@omnioperator/engineering-host';
+import { bindReferences, proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
+import { hash, treeDigest, textDigest, type FileEntry } from '@omnioperator/cp-core';
 const remotes = ['first', 'second'];
+const binding = {
+  project: 'example',
+  repository: 'synthetic',
+  actor: 'writer',
+  assignment: 'feature',
+  generation: 1,
+  policy: 'locked',
+  expires: 100,
+  remotes,
+};
 const a = 'a'.repeat(40),
   b = 'b'.repeat(40),
   target = 'refs/heads/main';
@@ -151,5 +164,183 @@ test('isolated temporary Git repositories, real task branch, atomic promotion, t
       expect(reconcileRemotes(recovered, remotes).state).toBe('published');
     }
     expect(count).toBe(2);
+    const next = commit('changed again'),
+      authorized = new Set<string>();
+    port.authorized = (approval) => authorized.has(approval);
+    for (let round = 0; round < 3; round++) {
+      const ledger = openEngineeringLedger('example', 'owner', join(root, 'journal'));
+      try {
+        const controller = bindReferences(ledger, binding, () => (round ? 101 : 1), port);
+        if (!round) {
+          for (const remote of remotes)
+            authorized.add(controller.prepare(make(remote, candidate, next).plan).approval);
+        } else authorized.clear();
+        const facts = controller.inspect();
+        expect(facts).toHaveLength(2);
+        const publication = await Promise.all(facts.map((r) => controller.advance(r.key)));
+        expect(reconcileRemotes(publication, remotes).state).toBe(round ? 'published' : 'partial');
+        expect(count).toBe(4);
+        ledger.checkpoint();
+      } finally {
+        ledger.close();
+      }
+    }
+    for (const remote of remotes) expect(git('ls-remote', remote, target).split(/\s/)[0]).toBe(next);
+    expect(count).toBe(4);
+    const db = openEngineeringLedger('example', 'owner', join(root, 'journal'));
+    try {
+      const zero = '0'.repeat(40),
+        ref = 'refs/tags/accepted',
+        tagPort: Port = {
+          ...port,
+          observe: async (req) => (git('tag', '--list', 'accepted') ? git('rev-parse', req.target) : zero),
+          apply: async (req, key) => {
+            git('update-ref', req.target, req.candidate, req.expected);
+            return { id: key, clear: true };
+          },
+        };
+      const app = bindReferences(db, binding, () => 5, tagPort);
+      const tag = app.prepare({
+        action: 'tag',
+        repository: 'synthetic',
+        expected: zero,
+        target: ref,
+        candidate: next,
+      });
+      authorized.add(tag.approval);
+      expect((await app.advance(tag.key)).state).toBe('verified');
+      const second = app.prepare({ ...tag.plan, candidate: base });
+      authorized.add(second.approval);
+      expect((await app.advance(second.key)).state).toBe('conflict');
+      expect(git('rev-parse', ref)).toBe(next);
+    } finally {
+      db.close();
+    }
   });
 }, 20000);
+
+test('one durable sender, target locked throughout uncertain recovery, unrelated references proceed', async () => {
+  const db = openEngineeringLedger('example', 'owner');
+  let sends = 0,
+    settled = false;
+  const port: Port = {
+    authorized: () => true,
+    observe: async () => a,
+    ancestor: () => true,
+    apply: async () => {
+      sends++;
+      throw Error('unknown');
+    },
+    inspect: async (key) => (settled ? { id: key, clear: true } : undefined),
+  };
+  try {
+    const old = bindReferences(db, binding, () => 1, port);
+    const job = old.prepare(make('first').plan);
+    const results = await Promise.allSettled([old.advance(job.key), old.advance(job.key)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(old.prepare(job.plan).state).toBe('review');
+    expect(sends).toBe(1);
+    const next = bindReferences(db, { ...binding, generation: 2 }, () => 1, port);
+    await expect(next.advance(job.key)).rejects.toThrow('DENIED');
+    const other = next.prepare(job.plan);
+    await expect(next.advance(other.key)).rejects.toThrow('BLOCKED');
+    expect((await old.advance(job.key)).state).toBe('review');
+    expect(sends).toBe(1);
+    expect((await next.advance(next.prepare(make('second').plan).key)).state).toBe('review');
+    expect(sends).toBe(2);
+    settled = true;
+    expect((await old.advance(job.key)).state).toBe('unchanged');
+    expect((await next.advance(other.key)).state).toBe('review');
+    expect(sends).toBe(3);
+    expect(() => bindReferences(db, { ...binding, project: 'other' }, () => 1, port)).toThrow('DENIED');
+  } finally {
+    db.close();
+  }
+});
+
+test('three-way composition preserves independent lines, explicit resolution is tied to all three snapshots', () => {
+  const base: FileEntry[] = [
+    ['lib/a', 'one\ntwo\nthree\n'],
+    ['b', 'old'],
+  ];
+  const current: FileEntry[] = [
+    ['lib/a', 'ONE\ntwo\nthree\n'],
+    ['b', 'old'],
+  ];
+  const incoming: FileEntry[] = [
+    ['lib/a', 'one\ntwo\nTHREE\n'],
+    ['c', 'added'],
+  ];
+  const snapshot = { base, current, incoming };
+  const policy = {
+    current: () => hash([base, current, incoming].map(treeDigest)),
+    canRead: () => true,
+    canChange: () => true,
+    approved: (_d: string) => false,
+  };
+  const result = proposeIntegration(snapshot, policy);
+  expect(result).toMatchObject({
+    state: 'candidate',
+    files: [
+      ['c', 'added'],
+      ['lib/a', 'ONE\ntwo\nTHREE\n'],
+    ],
+  });
+  expect(() => proposeIntegration(snapshot, { ...policy, canChange: () => false })).toThrow('DENIED');
+  incoming[0] = ['lib/a', 'other\ntwo\nthree\n'];
+  const blocked = proposeIntegration(snapshot, policy);
+  expect(blocked.state).toBe('conflict');
+  expect(blocked).not.toHaveProperty('files');
+  if (blocked.state !== 'conflict' || !blocked.conflicts[0]) throw Error('expected conflict');
+  const id = blocked.conflicts[0].id,
+    body = 'reviewed';
+  const resolution = [{ id, body }];
+  expect(() => proposeIntegration(snapshot, policy, resolution)).toThrow('APPROVAL');
+  policy.approved = (d) => d === hash([id, textDigest(body)]);
+  const approved = proposeIntegration(snapshot, policy, resolution);
+  expect(approved).toMatchObject({
+    state: 'candidate',
+    files: [
+      ['c', 'added'],
+      ['lib/a', body],
+    ],
+  });
+  incoming.push(['d', 'other']);
+  expect(() => proposeIntegration(snapshot, policy, resolution)).toThrow('STALE');
+  expect(base[0]?.[1]).toBe('one\ntwo\nthree\n');
+});
+
+test('publication of a local archival tag is create-only and cannot overwrite frozen refs', async () => {
+  const tag = {
+    action: 'tag' as const,
+    repository: 'synthetic',
+    expected: '0'.repeat(40),
+    candidate: b,
+    target: 'refs/tags/release',
+  };
+  let head = tag.expected,
+    sends = 0;
+  const db = openEngineeringLedger('example', 'owner');
+  try {
+    const api = bindReferences(db, binding, () => 1, {
+      authorized: () => true,
+      observe: async () => head,
+      ancestor: () => false,
+      apply: async (req, key) => {
+        sends++;
+        head = req.candidate;
+        return { id: key, clear: true };
+      },
+      inspect: async () => undefined,
+    });
+    const first = api.prepare(tag);
+    expect((await api.advance(first.key)).state).toBe('verified');
+    expect((await api.advance(api.prepare(tag).key)).state).toBe('verified');
+    expect((await api.advance(api.prepare({ ...tag, candidate: a }).key)).state).toBe('conflict');
+    expect(() => api.prepare({ ...tag, expected: a })).toThrow();
+    expect(() => api.prepare({ ...tag, target: 'refs/tags/owa' })).toThrow();
+    expect(sends).toBe(1);
+  } finally {
+    db.close();
+  }
+});

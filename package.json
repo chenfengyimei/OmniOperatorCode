@@ -70,8 +70,8 @@
     "coding:smoke": "pnpm run build && node scripts/engineering-smoke.mjs",
     "coding:baseline": "pnpm run build && node scripts/engineering-smoke.mjs --baseline",
     "test:git-agent": "pnpm run build && vitest run tests/engineering/git.test.ts",
-    "test:test-agent": "pnpm run build && vitest run tests/engineering/evidence.test.ts",
-    "test:extensions": "pnpm run build && vitest run tests/engineering/extension-ports.test.ts tests/engineering/mcp-http.test.ts tests/engineering/boundaries.test.ts",
+    "test:test-agent": "pnpm run build && vitest run tests/engineering/evidence.test.ts tests/engineering/catalog.test.ts",
+    "test:extensions": "pnpm run build && vitest run tests/engineering/extension-ports.test.ts tests/engineering/mcp-http.test.ts tests/engineering/boundaries.test.ts tests/engineering/project-context.test.ts",
     "test:engineering-recovery": "pnpm run build && vitest run tests/engineering/faults.test.ts tests/engineering/ledger.test.ts",
     "test:coding": "pnpm run build && vitest run tests/engineering"
   },

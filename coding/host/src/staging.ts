@@ -1,3 +1,5 @@
+import type { Store } from '@omnioperator/project-store';
+export const stores = new WeakMap<object, Store>();
 import type { FileEntry } from '@omnioperator/cp-core';
 /** Private bridge across trusted modules. A handle never crosses the SDK boundary. */
 export interface CandidateRecord {

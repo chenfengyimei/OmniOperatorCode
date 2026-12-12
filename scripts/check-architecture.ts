@@ -179,6 +179,24 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/engineering-host/mirror-v1' &&
+        local(target) === 'coding/host/src/mirror-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/engineering-host/references-v1' &&
+        local(target) === 'coding/host/src/references-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/coding-pack/governance-v1' &&
+        local(target) === 'coding/pack/src/governance-v1.ts' &&
+        layer.name === 'tests') ||
+      (spec === '@omnioperator/coding-pack/context-v1' &&
+        local(target) === 'coding/pack/src/context-v1.ts' &&
+        layer.name === 'tests') ||
+      (spec === '@omnioperator/git-governance/merge-v1' &&
+        local(target) === 'domains/git-agent/src/merge-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/test-governance/catalog-v1' &&
+        local(target) === 'domains/test-agent/src/catalog-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/engineering-host/inputs-v1' &&
         local(target) === 'coding/host/src/inputs-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||

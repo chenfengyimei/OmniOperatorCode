@@ -34,7 +34,15 @@ const { config } = ts.readConfigFile('tsconfig.base.json', ts.sys.readFile);
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, process.cwd()).options;
 const workspace = 'coding/host/src/workspace-v1';
 const inputs = 'coding/host/src/inputs-v1';
-const group = [...files, workspace, inputs];
+const additional = [
+  'coding/host/src/references-v1',
+  'coding/pack/src/governance-v1',
+  'coding/pack/src/context-v1',
+  'domains/git-agent/src/merge-v1',
+  'domains/test-agent/src/catalog-v1',
+];
+const mirror = 'coding/host/src/mirror-v1';
+const group = [...files, workspace, inputs, ...additional, mirror];
 const program = ts.createProgram(
   group.map((f) => resolve(f + '.ts')),
   {
@@ -65,6 +73,18 @@ for (const file of group) {
   );
   assert(!result.emitSkipped && hashes[file], file);
 }
+const mirrorPath = 'coding/contracts/baselines/mirror-1.0.0.json';
+const mirrorApi = { [mirror]: hashes[mirror] };
+delete hashes[mirror];
+if (process.argv.includes('--initialize-mirror'))
+  writeFileSync(mirrorPath, JSON.stringify(mirrorApi, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(mirrorApi, JSON.parse(readFileSync(mirrorPath, 'utf8')), 'Mirror API drift');
+const supplementPath = 'coding/contracts/baselines/governance-1.0.0.json';
+const supplementary = Object.fromEntries(additional.map((file) => [file, hashes[file]]));
+for (const file of additional) delete hashes[file];
+if (process.argv.includes('--initialize-governance'))
+  writeFileSync(supplementPath, JSON.stringify(supplementary, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(supplementary, JSON.parse(readFileSync(supplementPath, 'utf8')), 'Governance API drift');
 const inputPath = 'coding/contracts/baselines/inputs-1.0.0.json';
 const importPort = { [inputs]: hashes[inputs] };
 delete hashes[inputs];

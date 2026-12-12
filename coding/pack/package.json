@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./context-v1": {
+      "types": "./src/context-v1.ts",
+      "import": "./dist/context-v1.js"
+    },
+    "./governance-v1": {
+      "types": "./src/governance-v1.ts",
+      "import": "./dist/governance-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

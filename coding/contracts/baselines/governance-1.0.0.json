@@ -1,0 +1,7 @@
+{
+  "coding/host/src/references-v1": "01425bb95fa1b46e482ff6114d731242c995797876fe17bfbf89e71d614e55d6",
+  "coding/pack/src/governance-v1": "50dcf389c246dd4a4b46e43e7dcbcbdf8fe282ad8a59e4a3917c906e2d295bca",
+  "coding/pack/src/context-v1": "e76c595127ba8a349db446ef3201b7a8576f12980fe8d1673d85bc44d952f9fe",
+  "domains/git-agent/src/merge-v1": "9b1a96a17b2f34354e1ac80135df8f3c05a7dc71e2054251a105a99d22e764da",
+  "domains/test-agent/src/catalog-v1": "73a29fdee9019d45934fe12a784909614a8f1aa0761849fccfabb2b1190381fc"
+}

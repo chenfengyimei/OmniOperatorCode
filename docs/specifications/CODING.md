@@ -81,3 +81,31 @@ OMNI_CONTAINER_FIXTURE="$lab/fixture.json" pnpm run test:engineering-isolation
 ## 扩展和语言支持
 
 `cp-intelligence` 从已授权文件构建封闭 TypeScript 服务。只加载传入的 JS/TS 文件，禁用宿主隐式发现。类型库缺失时诊断能力受限。目录规范和技能均作为不可信正文，读取前重新验证作用域与摘要。`ex-core` 的 `httpTransport` 实现 [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 单响应子集，实际传输依赖受信目标网关。仅实测 HTTP 回环，隔离 stdio 通过容器内一次性调用验证。未知结果不能重发，跨宿主或跨代次必须重新握手并重新确认授权。
+
+## 补充入口与操作步骤
+
+以下入口需用版本化子路径导入，原有 28 组基线未修改。新增[治理声明锁](../../coding/contracts/baselines/governance-1.0.0.json)和[依赖读取声明锁](../../coding/contracts/baselines/mirror-1.0.0.json)。跨层检查限制装配者，普通客户端不持有这些对象。
+
+### 工具参数及检索
+
+1. 只有 coding-v2 端口绑定的工具支持嵌套参数。对象每层显式封闭，最多 5 层、128 个声明节点，数组必须给出不超过 64 的 maxItems。嵌套字符串最多 8192 字符，实参数量受 512 节点和既有 Call 上限约束。拒绝重复字段、保留控制字段、不安全整数和不支持的 Schema 关键字。普通 RT 工具仍只接受标量字段。
+2. openTree.search 在同一份有界快照上执行 CP09。text 是字面值，symbol 以 Unicode 标识符分词，不能据此认定语义引用。glob 以相对路径为单位，支持单段星号、问号和完整路径段双星号。regex 逐行处理锚点、字符类、点号和单字符量词，不支持分组、分支及回溯引用。计算超过预算时抛出 LIMIT，禁止向外部程序回退。权限或修订变化后从新首页开始。相同补丁键再查询也需拥有原路径权限。
+
+### 依赖镜像
+
+通过 `@omnioperator/engineering-host/mirror-v1` 的 mirrorApprovals 形成目标和凭证两项独立批准摘要。受信宿主保存原操作意图并以 acquire 一次性绑定已获准的 SB 通道，缺少权限拒绝。mountMirror 使用不同的代用检查路径及公开内容路径。前者只返回状态，后者只取不超过 16 KiB 的 JSON 文件对数组。核对锁定的树摘要、实际批准、目标和结算回执，再由 inputs-v1 装入一个无安装脚本的直接 JS 依赖。
+
+此协议面向预登记的小型镜像，不处理 npm 压缩包、自动解析间接版本或通用安装。端口需要宿主按原请求键实现一次性受理、实际停止证明和未决效果核查。网络和代用测试使用本地 TLS、临时凭证及真实 SB 通道，未把测试的受理和结算替身作为 K06 实际许可。
+
+### 规范、知识与本地技能
+
+- `@omnioperator/coding-pack/context-v1` 的 bindKnowledge 接收该项目受信 OWA 控制端的 remember、find 和宿主绑定的 project。使用版本条件写入，通过 project 每次重新核对读取者、可见性、期限和关联工件。forget 创建无标签、无正文的替代版本，原有审计历史继续保留。禁止将其解释为数据库物理销毁或撤回先前外发信息。
+- discoverSkills 只扫描已授权快照的 `skills/<name>/SKILL.json`。清单使用 EX06，同目录 SKILL.md 的摘要须一致。额外资源只允许明确列出的 Markdown、文本和 JSON，至多 16 个，每个不超过 16 KiB。撤权、任务变化、树修订和关闭后拒绝读取。只读文本不能提升权限或自动运行脚本。
+
+### 候选集成、目标核查及测试发现
+
+`@omnioperator/coding-pack/governance-v1` 提供三个行为。调用样例见[实际 Git 双端与恢复](../../tests/engineering/git.test.ts)和[套件发现](../../tests/engineering/catalog.test.ts)。
+
+1. proposeIntegration 输入基线、当前和候选快照。只有同一基线下不相交的保守行区间才自动合成。删除和修改冲突、同名新增、重叠修改均返回冲突清单。解决意见须绑定三个摘要、相对路径及所选正文，输入变化后重新批准。合成的候选须独立复验，不能自行更改 Git 引用。
+2. bindReferences 绑定工程账本、项目、仓库、原执行者、分配、代次、规则、期限和远端目录。prepare 只记录提议。独立授权通过后 advance 在发送前以条件更新登记目标占用。中断后重建同一绑定，用 inspect 取回原键，advance 只对 sent、review 进行权威查询。没有清理或结果证据时保持占用，其他远端独立推进。标签必须从零值创建。真实端口必须受微内核许可约束，禁止把测试的本机 Git 驱动用于用户仓库。
+3. discoverSuites 在指定快照上识别 JS/TS、Python、Go、Rust、Java 及 CMake 框架线索。只有已登记且匹配工作目录的 CP20 套件可供选择。unresolved 保留无对应套件的线索，需进一步核查。禁止执行仓库声明的脚本或直接导入配置。共享锁文件和未归类改动要求全模块覆盖。

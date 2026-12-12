@@ -1,4 +1,4 @@
-import { staging, type Material, type Staging } from './staging.js';
+import { stores, staging, type Material, type Staging } from './staging.js';
 import { join } from 'node:path';
 import { openStore } from '@omnioperator/project-store';
 import { hash, must, textDigest } from '@omnioperator/cp-core';
@@ -178,6 +178,7 @@ export function openEngineeringLedger(project: string, owner: string, privateRoo
     close: db.close,
   };
   staging.set(ledger, stage);
+  stores.set(ledger, db);
   return ledger;
 }
 export type EngineeringLedger = ReturnType<typeof openEngineeringLedger>;

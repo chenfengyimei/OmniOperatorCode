@@ -267,7 +267,13 @@ export function createCodingHost(input: Options) {
     );
   return {
     bindings,
-    facts() {
+    facts(): {
+      test?: { status: string; candidate: string; exit: number | null; outputDigest: string };
+      key: string;
+      operationId: string;
+      digest: string;
+      kind: 'read' | 'edit' | 'test';
+    }[] {
       must(live());
       return [...results.values()].map(({ key, operationId, digest, kind, view }) => ({
         key,

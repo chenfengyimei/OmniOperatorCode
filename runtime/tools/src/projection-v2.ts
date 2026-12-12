@@ -1,3 +1,4 @@
+import { structuredPorts } from './parameters.js';
 import {
   assertSafe,
   ensure,
@@ -14,6 +15,7 @@ const views = new WeakMap<ToolPort, Projection>(),
 export function attach(port: ToolPort, read: Projection) {
   ensure(!views.has(port), 'CONFLICT');
   views.set(port, read);
+  structuredPorts.add(port);
 }
 export function connect(catalog: object, bindings: readonly { spec: { name: string }; port: ToolPort }[]) {
   const store = new Map<string, Projection>();

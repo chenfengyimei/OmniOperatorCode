@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./mirror-v1": {
+      "types": "./src/mirror-v1.ts",
+      "import": "./dist/mirror-v1.js"
+    },
+    "./references-v1": {
+      "types": "./src/references-v1.ts",
+      "import": "./dist/references-v1.js"
+    },
     "./inputs-v1": {
       "types": "./src/inputs-v1.ts",
       "import": "./dist/inputs-v1.js"

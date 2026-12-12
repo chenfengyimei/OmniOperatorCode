@@ -1,3 +1,4 @@
+import { structuredPorts, parameters, validateValues } from './parameters.js';
 import { connect } from './projection-v2.js';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { visit } from 'jsonc-parser';
@@ -48,27 +49,9 @@ function parse(text: string): Record<string, unknown> {
   return v as Record<string, unknown>;
 }
 // V1 takes a closed, scalar object schema. No executable formats, references or host selectors.
-function schema(spec: ToolSpec) {
+function schema(spec: ToolSpec, structured: boolean) {
   const d = parse(spec.parameters);
-  ensure(d['type'] === 'object' && d['additionalProperties'] === false);
-  ensure(Object.keys(d).every((k) => ['type', 'properties', 'additionalProperties', 'required'].includes(k)));
-  const fields = d['properties'];
-  ensure(fields && typeof fields === 'object' && !Array.isArray(fields));
-  for (const [key, v] of Object.entries(fields)) {
-    ensure(
-      /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(key) &&
-        !/(grant|approval|token|secret|credential|backend|path|program|command|target|workspace|auth)/i.test(
-          key,
-        ),
-      'DENIED',
-    );
-    ensure(v && typeof v === 'object' && ['integer', 'boolean', 'string'].includes(v.type));
-    ensure(
-      Object.keys(v).every((k) =>
-        ['type', 'enum', 'minimum', 'maximum', 'maxLength', 'minLength'].includes(k),
-      ),
-    );
-  }
+  parameters(d, structured);
   try {
     return new Ajv2020({ strict: true, ownProperties: true }).compile(d);
   } catch {
@@ -93,7 +76,7 @@ export class Catalog {
       );
       for (const previous of this.#map.values())
         ensure(previous.workspace !== b.workspace || previous.identity === b.identity, 'CONFLICT');
-      this.#map.set(spec.name, { ...b, spec, allow: schema(spec) });
+      this.#map.set(spec.name, { ...b, spec, allow: schema(spec, structuredPorts.has(b.port)) });
     }
     connect(this, bindings);
     this.fingerprint = hash(bindings.map((b) => [b.spec, b.workspace, b.mode, b.identity]));
@@ -112,7 +95,9 @@ export class Catalog {
       const b = this.#map.get(call.name);
       ensure(b && allowed.includes(call.name), 'DENIED');
       assertSafe(call.arguments);
-      ensure(b.allow(parse(call.arguments)));
+      const args = parse(call.arguments);
+      if (structuredPorts.has(b.port)) validateValues(args);
+      ensure(b.allow(args));
       return { call: structuredClone(call), key: hash([runId, step, index, call.id]), state: 'planned' };
     });
   }
@@ -124,6 +109,19 @@ export class Catalog {
     save: (item: ToolIntent) => void,
   ) {
     ensure(parallel >= 1 && parallel <= 32 && Number.isInteger(parallel));
+    // Preflight all new engineering intents together. Never revalidate a sent intent in place of inspecting it.
+    const inputs = new Map<ToolIntent, Record<string, unknown>>();
+    for (const t of intents) {
+      if (t.state !== 'planned') continue;
+      const b = this.#map.get(t.call.name);
+      if (!b || !structuredPorts.has(b.port)) continue;
+      check('Call', t.call);
+      assertSafe(t.call.arguments);
+      const args = parse(t.call.arguments);
+      validateValues(args);
+      ensure(b.allow(args));
+      inputs.set(t, args);
+    }
     const execute = async (t: ToolIntent) => {
       if (t.state === 'settled') return;
       const b = this.#map.get(t.call.name);
@@ -139,7 +137,7 @@ export class Catalog {
         }
         try {
           op = submit
-            ? await b.port.submit(t.key, t.call.id, parse(t.call.arguments))
+            ? await b.port.submit(t.key, t.call.id, inputs.get(t) ?? parse(t.call.arguments))
             : await b.port.inspect(t.key, t.call.id, cancelling());
           if (t.operationId) ensure(t.operationId === op.operationId);
           if (op.operationId) check('Id', op.operationId);

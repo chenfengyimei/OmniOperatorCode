@@ -12,3 +12,12 @@
 | N92–94 | codex 640a5d9e codex-rs/skills/src/loading.rs，opencode ea5c2690 packages/core/src/mcp/stdio.ts | 只读元数据与隔离 stdio，拒绝任意宿主执行 |
 | N95–100 | codex 640a5d9e codex-rs/git-utils/src/trust.rs、baseline_recovery_tests.rs | 区分主库及工作树，只对私有副本应用恢复，测试引用并发与重启 |
 | N101–112 | 旧 OmniOperator 0bd67365 agent/src/omni/adapters/persistence/omniweave_delivery.py、agent/tests/v2/core/test_v2_omniweave_engineering_binding.py | 独立验证者、来源和撤销复核，不迁移旧表。测试失效证据和未核销操作 |
+
+## 联验后的复核
+
+| 节点 | 本次重新查看的固定文件 | 采纳及限制 |
+| --- | --- | --- |
+| N80 | DSH bb6cdc38，packages/core/tools/src/json-schema.ts 及 tests/json-schema.spec.ts | 递归检查对象和数组，拒绝无边界声明及未执行的关键字。保留原 RT 标量入口。验证见 structured.test.ts |
+| N85 | OpenCode ea5c2690，packages/core/src/tool/plugin/grep.ts 和 packages/util/test/glob.test.ts | 分开字面值和模式、限制输出。相对路径按分段匹配，拒绝复杂回溯。tree.test.ts 验证权限收缩和计算上限 |
+| N89、N92 | Codex 640a5d9e，codex-rs/skills/src/loading.rs | 先验证元数据，再按需读取正文和允许的资源。技能不附带可执行能力。project-context.test.ts 验证跨主体隔离、撤销及历史复核 |
+| N97–100 | Codex 640a5d9e，codex-rs/git-utils/src/baseline_recovery_tests.rs | 采用工作区互斥和可重查事实。对未确认写入只检查，不重放。git.test.ts 使用临时 Git 双端和 SQLite 两次重开 |

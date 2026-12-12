@@ -148,3 +148,8 @@ test('delivery is bound to the trusted plan, ordered journal, actor, findings an
   expect(() => reviewDelivery(input, { ...authority, remaining: 1 }, 1)).toThrow('BLOCKED');
   expect(() => reviewDelivery(input, { ...authority, verified: () => false }, 1)).toThrow('STALE');
 });
+
+test('an unclassified change or shared lock must not silently skip a module with no tests', () => {
+  expect(() => selectTests(d, ['pnpm-lock.yaml'], modules, suites.slice(0, 2))).toThrow('MISSING_COVERAGE');
+  expect(() => selectTests(d, ['outside'], modules, suites.slice(1))).toThrow('MISSING_COVERAGE');
+});

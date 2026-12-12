@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./merge-v1": {
+      "types": "./src/merge-v1.ts",
+      "import": "./dist/merge-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

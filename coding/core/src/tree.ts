@@ -1,4 +1,5 @@
 import { validate, type WorkspacePort, type Edit, type Patch, type Search } from '@omnioperator/cp-contracts';
+import { matcher } from './search.js';
 import { hash, must, pathOf } from './scope.js';
 import { validate as check } from '@omnioperator/protocols';
 
@@ -201,6 +202,12 @@ export function openTree(
     const old = done.get(key);
     if (old) {
       must(old.digest === intent, 'CONFLICT');
+      for (const change of changes) {
+        const path = change.kind === 'edit' ? change.value.path : change.path;
+        guard(path, true);
+        if (change.kind !== 'create') guard(path);
+        if (change.kind === 'move') guard(change.destination, true);
+      }
       return old.result;
     }
     const plan = preview(key, changes, base);
@@ -220,6 +227,10 @@ export function openTree(
       const old = applied.get(key);
       if (old) {
         must(old.digest === p.digest, 'CONFLICT');
+        for (const edit of p.edits) {
+          guard(edit.path);
+          guard(edit.path, true);
+        }
         return old.candidate;
       }
       const changes = p.edits.map((value) => ({ kind: 'edit' as const, value }));
@@ -231,17 +242,22 @@ export function openTree(
   };
   function search(raw: Search) {
     const q = validate('cp09', raw);
-    must(q.kind === 'text' && q.workspace === workspace && q.limit <= 200 && q.query.length, 'UNSUPPORTED');
-    const token = hash([workspace, actor, revision, treeDigest([...files]), q.query, q.kind]);
+    must(q.workspace === workspace && q.limit <= 200 && q.query.length, 'UNSUPPORTED');
+    const visible = [...files.entries()]
+      .filter(([path]) => allow(path, false))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const matches = matcher(q);
+    const token = hash([workspace, actor, revision, treeDigest(visible), textDigest(q.query), q.kind]);
     const start = q.cursor ? Number(q.cursor.split('.')[1]) : 0;
     if (q.cursor)
       must(Number.isSafeInteger(start) && start >= 0 && q.cursor === token + '.' + start, 'STALE');
     const rows: { path: string; line: number; text: string }[] = [];
     let i = 0;
-    for (const p of [...files.keys()].sort()) {
-      if (!allow(p, false)) continue;
-      for (const [n, s] of read(p).split(/\r?\n/).entries()) {
-        if (!s.includes(q.query)) continue;
+    for (const [p] of visible) {
+      guard(p);
+      const lines = q.kind === 'glob' ? [p] : read(p).split(/\r?\n/);
+      for (const [n, s] of lines.entries()) {
+        if (!matches(s)) continue;
         if (i++ < start) continue;
         if (rows.length >= q.limit) return { rows, cursor: token + '.' + (i - 1) };
         rows.push({ path: p, line: n + 1, text: Array.from(s).slice(0, 256).join('') });

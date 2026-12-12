@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./catalog-v1": {
+      "types": "./src/catalog-v1.ts",
+      "import": "./dist/catalog-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
