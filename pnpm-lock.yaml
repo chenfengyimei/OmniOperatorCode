@@ -38,6 +38,15 @@ importers:
       '@omnioperator/rt-contracts':
         specifier: workspace:*
         version: link:runtime/contracts
+      '@omnioperator/rt-core':
+        specifier: workspace:*
+        version: link:runtime/core
+      '@omnioperator/rt-events':
+        specifier: workspace:*
+        version: link:runtime/events
+      '@omnioperator/rt-session':
+        specifier: workspace:*
+        version: link:runtime/session
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:sandbox/contracts
@@ -230,6 +239,24 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  runtime/core:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  runtime/events:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  runtime/session:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   sandbox/contracts:
     dependencies:

@@ -66,6 +66,9 @@
     "@omnioperator/sb-core": "workspace:*",
     "@omnioperator/sb-sdk": "workspace:*",
     "@omnioperator/execution": "workspace:*",
-    "@omnioperator/rt-contracts": "workspace:*"
+    "@omnioperator/rt-contracts": "workspace:*",
+    "@omnioperator/rt-core": "workspace:*",
+    "@omnioperator/rt-session": "workspace:*",
+    "@omnioperator/rt-events": "workspace:*"
   }
 }
