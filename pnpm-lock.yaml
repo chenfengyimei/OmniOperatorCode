@@ -20,6 +20,12 @@ importers:
       '@omnioperator/ar-contracts':
         specifier: workspace:*
         version: link:arcs/contracts
+      '@omnioperator/arcs-core':
+        specifier: workspace:*
+        version: link:arcs/core
+      '@omnioperator/arcs-sdk':
+        specifier: workspace:*
+        version: link:arcs/sdk
       '@omnioperator/composition':
         specifier: workspace:*
         version: link:kernel/composition
@@ -182,6 +188,33 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  arcs/core:
+    dependencies:
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
+
+  arcs/sdk:
+    dependencies:
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/arcs-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/project-store':
+        specifier: workspace:*
+        version: link:../../infrastructure/project-store
 
   domains/acceptance-governance:
     dependencies:
