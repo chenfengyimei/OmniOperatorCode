@@ -10,7 +10,7 @@ N05 · 设计 1.0 · 2026-12-12 · [安全场景](ISOLATION.md) · [第二阶段
 | --- | --- | --- | --- | --- | --- | --- |
 | macOS ARM64 原生 | 部分支持 [限定目录](../acceptance/N07.md) | 部分支持 [禁派生](../acceptance/N07.md) | 部分支持 [时限、单槽和输出](../acceptance/N07.md) | 部分支持 [回环 TCP](../acceptance/N07.md) | 不可用 | 部分支持 [进程关闭](../acceptance/N07.md) |
 | Linux x64 原生 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
-| Linux ARM64 本地容器 | 部分支持 [独占私有目录](../acceptance/N10.md) | 已验证 [父子与停止](../acceptance/N10.md) | 部分支持 [时间和输出](../acceptance/N10.md) | 部分支持 [仅回环](../acceptance/N10.md) | 未验证 | 部分支持 [正常清理](../acceptance/N10.md) |
+| Linux ARM64 本地容器 | 部分支持 [独占私有目录](../acceptance/N10.md) | 已验证 [父子与停止](../acceptance/N10.md) | 已验证 [限定预算范围](../acceptance/N11.md) | 部分支持 [仅回环](../acceptance/N10.md) | 未验证 | 部分支持 [正常清理](../acceptance/N10.md) |
 | Linux x64 本地容器 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
 | Windows x64 原生 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
 | VM 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |

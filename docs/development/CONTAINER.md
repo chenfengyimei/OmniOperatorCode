@@ -21,3 +21,21 @@ pnpm run test:isolation
 - `openContainer` 仅供可信宿主注入。传入独占的 0700 暂存目录，内含登记的普通单链接输入文件和独立 `out` 目录。宿主负责建立私有副本并阻止其他进程并发替换，不得直接挂载用户仓库、数据库、凭证目录、设备或宿主家目录。输入最多 128 个，单个 16 MiB，合计 32 MiB。将返回的输入摘要绑定至策略来源。禁止运行时从网络拉取镜像。
 - 仅支持 `node` 运行已登记的 .mjs 文件及 `check` 静态语法检查，工作目录固定，程序参数在脚本名之后。白名单仅提供固定 CI、TZ、LANG 值。只读根、独立 PID 命名空间、禁提权、清空 capabilities、[禁止直接联网](https://docs.docker.com/engine/network/drivers/none/)和[显式容器约束](https://docs.docker.com/reference/cli/docker/container/run/)。只允许向指定输出目录写入。输出始终按不可信数据处理，不直接回写原仓库。
 - `ProcessSupervisor` 只接受私有绑定句柄，先阻止新启动再取消。结束报告和停止证据分别核对。拒绝用 Docker 客户端断开作为已停止事实。通过完整容器 ID 与本次标签检查退出、移除及清单无残留。状态未知时保留占用。N14 前不要把进程内记录用于崩溃恢复。
+
+## 资源限制和观测
+
+N11 首个受控组合为 Linux ARM64、systemd、cgroup v2，CPU 限制单位和验收依据见[内核 CPU 带宽](https://docs.kernel.org/admin-guide/cgroup-v2.html)与[引擎资源配置](https://docs.docker.com/engine/containers/resource_constraints/)。使用 [tmpfs](https://docs.docker.com/engine/storage/tmpfs/) 作为私有临时空间。程序不能传递 Docker 选项。
+
+| SB07 | 接受范围 | 生效方式 |
+| --- | --- | --- |
+| wallMs | 1–10000 | 截止点与请求时长取早，超时停止并核查 |
+| concurrent | 单个候选 1 | 创建时占用，停止并确认清理后归还。多目标另由宿主物理池计数 |
+| outputBytes | 1–1048576 | stdout 与 stderr 共同按字节计数，超出即停止，不向调用者返回原始流 |
+| cpuMs | 10–1000 | 每秒分配的 CPU 毫秒。每 100 毫秒调度周期配额为该数乘 100 微秒，整组共享，超额节流 |
+| memoryBytes | 32–256 MiB，4 KiB 对齐 | 整组内存上限，禁额外交换，内存终止记 LIMIT |
+| processes | 8–64 | 整组任务上限，包含线程，达到上限拒绝新增 |
+| scratchBytes | 4 KiB–16 MiB，4 KiB 对齐 | 每容器私有 /tmp，写满返回空间不足。独立输出卷另计，单文件最大 16 MiB |
+
+后四项省略时容器使用所列最大值，不满足范围时拒绝派发。必要能力经探测和实际启动配置复核。`ResourcePool` 对明示的物理容量按最坏请求占用做准入，仅监测及未提供强制能力的项目拒绝。已配置的量必须在传入策略中显式固定。停止只释放物理容量，未知写目标的逻辑阻塞仍由恢复流程维持。
+
+SB11 的 `usage.cpuMs` 是采集到的累计 CPU 时间。内存与任务数取样本期间控制组峰值，临时用量仅在宿主可读取隔离挂载信息时报告。采样周期 20 毫秒，短命进程或访问受限时省略对应数据。不得把采样结果作最终账单、精确峰值或强制限制证明。没有为整个执行定义累计 CPU 硬截止，部署方不得把此需求解释成周期带宽。

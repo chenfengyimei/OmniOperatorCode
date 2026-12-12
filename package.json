@@ -51,6 +51,7 @@
     "@omnioperator/sb-providers": "workspace:*",
     "@omnioperator/sb-policy": "workspace:*",
     "@omnioperator/sb-workspace": "workspace:*",
-    "@omnioperator/sb-process": "workspace:*"
+    "@omnioperator/sb-process": "workspace:*",
+    "@omnioperator/sb-resources": "workspace:*"
   }
 }

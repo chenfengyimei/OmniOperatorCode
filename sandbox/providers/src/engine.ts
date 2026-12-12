@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statfsSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import type { Code, Signal } from '@omnioperator/protocols';
 import type { Budget, Program } from '@omnioperator/sb-contracts';
@@ -28,6 +28,8 @@ export function engine(image: string) {
     facts.OSType !== 'linux' ||
     facts.CgroupVersion !== '2' ||
     !facts.MemoryLimit ||
+    !facts.SwapLimit ||
+    facts.CgroupDriver !== 'systemd' ||
     !facts.PidsLimit ||
     !facts.CpuCfsQuota ||
     !facts.SecurityOptions?.some((v: string) => v.startsWith('name=seccomp')) ||
@@ -51,6 +53,8 @@ export function engine(image: string) {
       facts.KernelVersion,
       facts.Architecture,
       sha(readFileSync(cli)),
+      sha(readFileSync(new URL(import.meta.url))),
+      sha(readFileSync(new URL('./container.js', import.meta.url))),
       facts.SecurityOptions,
     ]),
   );
@@ -59,6 +63,7 @@ export const limits = {
   wallMs: 10000,
   outputBytes: 1048576,
   concurrent: 1,
+  cpuMs: 1000,
   processes: 64,
   memoryBytes: 268435456,
   scratchBytes: 16777216,
@@ -94,8 +99,10 @@ export function createArgs(
     '--pids-limit=' + (budget.processes ?? limits.processes),
     '--memory=' + (budget.memoryBytes ?? limits.memoryBytes),
     '--memory-swap=' + (budget.memoryBytes ?? limits.memoryBytes),
-    '--cpus=1',
-    '--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=' + (budget.scratchBytes ?? limits.scratchBytes),
+    '--cpu-period=100000',
+    '--cpu-quota=' + (budget.cpuMs ?? limits.cpuMs) * 100,
+    '--ulimit=fsize=16777216:16777216',
+    '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];
   if (write) args.push('--mount=type=bind,src=' + root + '/out,dst=/work/out,bind-recursive=disabled');
@@ -132,15 +139,64 @@ export function inspect(id: string, label: string) {
       Privileged: boolean;
       PidsLimit: number;
       Memory: number;
+      CpuPeriod: number;
+      CpuQuota: number;
+      MemorySwap: number;
       Tmpfs: Record<string, string>;
     };
   };
 }
 
+export function verifyBudget(c: ReturnType<typeof inspect>['HostConfig'], b: Budget) {
+  return (
+    c.Memory === (b.memoryBytes ?? limits.memoryBytes) &&
+    c.MemorySwap === c.Memory &&
+    c.CpuPeriod === 100000 &&
+    c.CpuQuota === (b.cpuMs ?? limits.cpuMs) * 100 &&
+    c.PidsLimit === (b.processes ?? limits.processes) &&
+    c.Tmpfs['/tmp'] === 'rw,nosuid,nodev,noexec,mode=1777,size=' + (b.scratchBytes ?? limits.scratchBytes)
+  );
+}
+function group(id: string) {
+  return '/sys/fs/cgroup/system.slice/docker-' + id + '.scope';
+}
+function monitor(id: string) {
+  const observed: Partial<Pick<Budget, 'processes' | 'memoryBytes' | 'cpuMs' | 'scratchBytes'>> = {};
+  const path = group(id);
+  const read = (file: string) => readFileSync(path + '/' + file, 'utf8').trim();
+  let pid = 0;
+  const sample = () => {
+    if (!existsSync(path)) return;
+    try {
+      const used = read('cpu.stat').match(/^usage_usec (\d+)$/m);
+      if (used) observed.cpuMs = Math.ceil(Number(used[1]) / 1000);
+      observed.memoryBytes = Number(read('memory.peak'));
+      observed.processes = Number(read('pids.peak'));
+      const members = read('cgroup.procs').split('\n').map(Number);
+      if (!pid) pid = members[0] ?? 0;
+      if (pid && members.includes(pid)) {
+        const stat = statfsSync('/proc/' + pid + '/root/tmp');
+        if (stat.type === 0x01021994)
+          observed.scratchBytes = Math.max(
+            observed.scratchBytes ?? 0,
+            (stat.blocks - stat.bfree) * stat.bsize,
+          );
+      }
+    } catch {
+      /* The group can disappear between samples. An unavailable measurement stays absent. */
+    }
+  };
+  const timer = setInterval(sample, 20);
+  return () => {
+    clearInterval(timer);
+    return observed;
+  };
+}
 export function remove(id: string, label: string) {
   const { State } = inspect(id, label);
   if (State.Running || State.Pid !== 0 || !['created', 'exited', 'dead'].includes(State.Status))
     throw Error('not stopped');
+  if (existsSync(group(id))) throw Error('residual cgroup');
   if (command(['container', 'rm', id]) !== id) throw Error('cleanup unconfirmed');
   if (
     command(['container', 'ls', '--all', '--no-trunc', '--filter', 'id=' + id, '--format', '{{.ID}}']) !== ''
@@ -155,6 +211,7 @@ export function kill(id: string, label: string) {
 export interface Exit {
   code?: Code;
   exitCode?: number;
+  sampled: ReturnType<ReturnType<typeof monitor>>;
   bytes: number;
   wallMs: number;
   digest: string;
@@ -168,6 +225,7 @@ export function start(id: string, label: string, budget: Budget, until: number, 
     stdio: ['ignore', 'pipe', 'pipe'],
     env,
   });
+  const endMeasurement = monitor(id);
   const hash = createHash('sha256');
   let bytes = 0,
     reason: Code | undefined,
@@ -217,6 +275,7 @@ export function start(id: string, label: string, budget: Budget, until: number, 
         reason ??= 'UNAVAILABLE';
       }
       resolve({
+        sampled: endMeasurement(),
         bytes,
         wallMs,
         digest: hash.digest('hex'),

@@ -160,3 +160,83 @@ if(process.argv[2]==='wait')setTimeout(()=>{},20000);`,
   },
   60000,
 );
+
+test.skipIf(!enabled)(
+  'I06 real cgroup v2 bandwidth, memory, task count, scratch and byte boundaries',
+  async () => {
+    const before = containers();
+    const f = await linuxFixture({
+      'limits.mjs': `import fs from 'node:fs';
+ const group=n=>fs.readFileSync('/sys/fs/cgroup/'+n,'utf8').trim();
+ if(group('cpu.max')!=='20000 100000'||group('pids.max')!=='16'||group('memory.max')!=='100663296'||group('memory.swap.max')!=='0')process.exit(2);
+ const tmp=fs.statfsSync('/tmp');
+ if(tmp.blocks*tmp.bsize!==1048576)process.exit(3);
+ fs.writeFileSync('/tmp/full',Buffer.alloc(1048576,1));
+ try{fs.writeFileSync('/tmp/more','x');process.exit(4)}catch(e){if(e.code!=='ENOSPC')throw e}
+ const start=performance.now();
+ while(performance.now()-start<800)Math.sqrt(performance.now());
+ if(Number(group('cpu.stat').split('nr_throttled ')[1].split('\\n')[0])<1)process.exit(5);
+ process.stdout.write('limited');`,
+      'memory.mjs': `const chunks=[];for(let i=0;i<40;i++)chunks.push(Buffer.alloc(4194304,1));`,
+      'workers.mjs': `import {Worker} from 'node:worker_threads'; import fs from 'node:fs';
+ const workers=[];
+ for(let i=0;i<16;i++){
+  try{workers.push(new Worker('setInterval(()=>{},1000)',{eval:true}))}
+  catch{break}
+ }
+ const observed=fs.readFileSync('/sys/fs/cgroup/pids.current','utf8').trim();
+ if(!workers.length||workers.length===16||observed!=='12')process.exit(6);
+ await Promise.all(workers.map(w=>w.terminate()));
+ process.stdout.write('bounded');`,
+      'exact.mjs': "process.stdout.write('a'.repeat(2048));process.stderr.write('a'.repeat(2048));",
+    });
+    try {
+      for (const [key, n] of [
+        ['scratchBytes', 1],
+        ['processes', 2],
+        ['memoryBytes', 4096],
+        ['cpuMs', 1],
+        ['concurrent', 2],
+      ] as const) {
+        const invalid = f.request('limits.mjs');
+        invalid.budget[key] = n;
+        expect((await f.provider.create(f.attempt(invalid), invalid)).ok).toBe(false);
+      }
+      expect(containers()).toEqual(before);
+      for (const name of ['limits', 'memory', 'workers', 'exact']) {
+        const p = f.request(name + '.mjs');
+        if (name === 'limits')
+          Object.assign(p.budget, {
+            cpuMs: 200,
+            memoryBytes: 100663296,
+            processes: 16,
+            scratchBytes: 1048576,
+          });
+        if (name === 'memory') p.budget.memoryBytes = 67108864;
+        if (name === 'workers') p.budget.processes = 12;
+        const h = await f.launch(p);
+        expect((await f.provider.create(f.attempt(p), p)).ok).toBe(false);
+        const report = unwrap(await f.supervisor.execute(h, signal));
+        unwrap(await f.supervisor.destroy(h));
+        expect(containers()).toEqual(before);
+        const { usage, code, resultDigest } = report.evidence;
+        console.log('resource', name, report.exitCode, code, usage);
+        if (name === 'limits') {
+          expect(resultDigest).toBe(sha('limited'));
+          expect(usage?.cpuMs).toBeGreaterThan(0);
+          expect(usage?.memoryBytes).toBeGreaterThan(0);
+          expect(usage?.processes).toBeGreaterThan(0);
+        }
+        if (name === 'workers') expect(resultDigest).toBe(sha('bounded'));
+        if (name === 'memory') expect(code).toBe('LIMIT');
+        if (name === 'exact') {
+          expect(usage?.outputBytes).toBe(4096);
+          expect(resultDigest).toBe(sha('a'.repeat(4096)));
+        }
+      }
+    } finally {
+      f.cleanup();
+    }
+  },
+  90000,
+);

@@ -44,6 +44,9 @@ importers:
       '@omnioperator/sb-providers':
         specifier: workspace:*
         version: link:sandbox/providers
+      '@omnioperator/sb-resources':
+        specifier: workspace:*
+        version: link:sandbox/resources
       '@omnioperator/sb-workspace':
         specifier: workspace:*
         version: link:sandbox/workspace
@@ -202,6 +205,15 @@ importers:
         version: link:../contracts
 
   sandbox/providers:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  sandbox/resources:
     dependencies:
       '@omnioperator/protocols':
         specifier: workspace:*

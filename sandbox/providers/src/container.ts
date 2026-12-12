@@ -40,6 +40,10 @@ const features: S.Feature[] = [
   'wallMs',
   'concurrent',
   'outputBytes',
+  'cpuMs',
+  'memoryBytes',
+  'processes',
+  'scratchBytes',
 ];
 const backendId = 'linux-container';
 const revision = 1;
@@ -116,6 +120,12 @@ for(const path of ['/work/blocked','/blocked']){
  try{fs.writeFileSync(path,'x');process.exit(12)}catch(e){if(e.code!=='EROFS'&&e.code!=='EACCES')throw e}
 }
 if(fs.existsSync('/var/run/docker.sock'))process.exit(13);
+const group=(n)=>fs.readFileSync('/sys/fs/cgroup/'+n,'utf8').trim();
+if(group('cpu.max')!=='100000 100000'||group('memory.max')!=='268435456'||group('memory.swap.max')!=='0'||group('pids.max')!=='64')process.exit(15);
+const tmp=fs.statfsSync('/tmp');
+if(tmp.bsize*tmp.blocks!==16777216||tmp.type!==0x01021994)process.exit(16);
+fs.writeFileSync('/tmp/check','ok',{flag:'wx'});
+if(fs.readFileSync('/tmp/check','utf8')!=='ok')process.exit(17);
 if(spawnSync(process.execPath,['--version']).status!==0)process.exit(14);
 fs.writeFileSync('/work/out/marker','ok');
 process.stdout.write(createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex'));
@@ -125,6 +135,7 @@ process.stdout.write(createHash('sha256').update(fs.readFileSync(process.execPat
     const state = E.inspect(id, label);
     if (
       state.State.Status !== 'created' ||
+      !E.verifyBudget(state.HostConfig, E.limits) ||
       state.HostConfig.Privileged ||
       !state.HostConfig.ReadonlyRootfs ||
       state.HostConfig.NetworkMode !== 'none'
@@ -303,7 +314,14 @@ class ContainerProvider implements S.Provider {
       p.network.mode !== 'offline' ||
       p.requirements.features.some((f) => !features.includes(f)) ||
       budget.concurrent !== 1 ||
-      Object.keys(budget).some((k) => !['wallMs', 'concurrent', 'outputBytes'].includes(k)) ||
+      (budget.cpuMs !== undefined && (budget.cpuMs < 10 || budget.cpuMs > E.limits.cpuMs)) ||
+      (budget.memoryBytes !== undefined &&
+        (budget.memoryBytes < 33554432 ||
+          budget.memoryBytes > E.limits.memoryBytes ||
+          budget.memoryBytes % 4096 !== 0)) ||
+      (budget.processes !== undefined && (budget.processes < 8 || budget.processes > E.limits.processes)) ||
+      (budget.scratchBytes !== undefined &&
+        (budget.scratchBytes > E.limits.scratchBytes || budget.scratchBytes % 4096 !== 0)) ||
       budget.wallMs > E.limits.wallMs ||
       budget.outputBytes > E.limits.outputBytes
     )
@@ -348,6 +366,7 @@ class ContainerProvider implements S.Provider {
       const { State, HostConfig } = E.inspect(run.id, label);
       if (
         State.Status !== 'created' ||
+        !E.verifyBudget(HostConfig, p.budget) ||
         HostConfig.Privileged ||
         !HostConfig.ReadonlyRootfs ||
         HostConfig.NetworkMode !== 'none'
@@ -377,7 +396,7 @@ class ContainerProvider implements S.Provider {
   }
   #finish(run: Run, result: E.Exit): Result<S.Report> {
     const write = run.p.workspace.writable.length > 0;
-    const usage = { wallMs: result.wallMs, outputBytes: result.bytes };
+    const usage = { wallMs: result.wallMs, outputBytes: result.bytes, ...result.sampled };
     run.proof =
       result.code || result.exitCode !== 0
         ? {

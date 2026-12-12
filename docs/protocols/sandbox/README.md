@@ -20,7 +20,7 @@ N06 · 1.0.0 · [架构边界](../../specifications/SANDBOX.md) · [主验用例
 | [SB04 Workspace](../../../sandbox/contracts/src/schemas/1.0.0/sb04.json) | 工作区登记的标识、修订、身份摘要和相对路径 | `.` 表示登记根，读根非空，拒绝优先 | 禁止绝对路径、父目录、空段等。N09 另核实物理身份、别名与访问时变化 |
 | [SB05 Environment](../../../sandbox/contracts/src/schemas/1.0.0/sb05.json) | 核心唯一持有当前状态及递增修订 | 每次合法迁移加一，销毁终态 | 非法边 CONFLICT，旧版本 STALE，溢出 LIMIT，失败不修改原值 |
 | [SB06 Program](../../../sandbox/contracts/src/schemas/1.0.0/sb06.json) | 宿主固定程序引用与摘要，进程监管器解析 | 结构化参数允许空字符串与重复值，环境只传名称清单 | 参数最多 128 项，拒绝 NUL，禁止工作负载指定任意宿主二进制或继承宿主环境 |
-| [SB07 Budget](../../../sandbox/contracts/src/schemas/1.0.0/sb07.json) | 资源控制器的上限 | 必有墙钟时长、并发、输出字节。CPU 毫秒、内存、进程和临时空间按需指定 | 预算必须为正。已指定的项目都需要强制执行，监测不能替代限制 |
+| [SB07 Budget](../../../sandbox/contracts/src/schemas/1.0.0/sb07.json) | 资源控制器的上限 | 必有墙钟时长、并发、输出字节。CPU 配额（每秒毫秒数）、内存字节、进程和临时字节数按需指定。SB11 CPU 用量为累计采样。见[资源口径](../../development/CONTAINER.md) | 预算必须为正。已指定的项目都需要强制执行，监测不能替代限制 |
 | [SB08 NetworkPolicy](../../../sandbox/contracts/src/schemas/1.0.0/sb08.json) | 网关的只读 HTTPS 目标清单 | 断网时零路由，网关 1–16 个独立路由，端口明确，GET 或 HEAD | 路由不能重复，主机与路径分开，禁止用户信息、父路径。解析和重定向每次复核 |
 | [SB09 CredentialRef](../../../sandbox/contracts/src/schemas/1.0.0/sb09.json) | 可信代理的引用与版本 | 绑定单一路由及有效期。轮换必须改变版本 | 无明文字段，失效后拒绝，过期引用不得代用 |
 | [SB10 Observation](../../../sandbox/contracts/src/schemas/1.0.0/sb10.json) | 后端报告平台身份、时间窗和分项结果 | 有效期必须晚于观测，已验证和部分支持需证据摘要 | 不可用或 Mock 不能声称验证，重复项拒绝。平台配置和时效由宿主复核 |
