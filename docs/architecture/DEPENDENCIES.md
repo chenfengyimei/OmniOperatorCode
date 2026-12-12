@@ -1,0 +1,53 @@
+# 系统分层与依赖规则
+
+N00 · 设计版本 1.0 · [运行时协作图](FOUNDATION.md)
+
+## 允许的直接依赖
+
+下表是编译期工程内依赖的唯一清单。每一行的组件可以引用右侧列出的组件的公开出口，依赖不会传递授权。路径表示规划归属，按需要建立目录。组件名称不规定 npm 包名。
+
+| 组件 | 目录 | 允许直接依赖 | 暴露面 |
+| --- | --- | --- | --- |
+| protocols | protocols/ | — | 跨系统数据、校验与公开端口 |
+| contracts | kernel/contracts/ | protocols | 内核内部的窄接口和注入约束 |
+| core | kernel/core/ | protocols, contracts | 生命周期、能力、门禁和执行原语 |
+| services | kernel/services/ | protocols, contracts, core | 任务、消息、资源、恢复等受控服务 |
+| sdk | kernel/sdk/ | protocols, contracts | 绑定权限的公共门面，按接口接收实现 |
+| storage | infrastructure/storage/ | protocols | 内存和 SQLite 存储适配 |
+| diagnostics | infrastructure/diagnostics/ | protocols | 脱敏后的日志、指标输出 |
+| platform | infrastructure/platform/ | protocols | 时钟、标识、路径与操作系统差异 |
+| execution | infrastructure/execution/ | protocols | 未来可信执行适配器，本阶段不实现真实后端 |
+| composition | kernel/composition/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution | K16 唯一装配入口，仅由可信宿主使用 |
+| testing | testing/ | protocols, contracts, sdk, composition | 模拟端口、测试插件、独立驱动器 |
+| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing | 黑盒契约及白盒专项测试，无生产消费者 |
+
+`core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只实现 `protocols` 中的契约。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
+
+## 导入与装配约束
+
+1. 工程依赖按解析后的真实目标归类。相对引用、包别名、类型引用、再导出和动态导入执行同一规则。运行时可变的模块路径不进入可信核心。
+2. 不允许通过共享工具包、聚合出口或类型文件间接暴露数据库、门禁管理器、宿主私钥或执行后端。内部模块可以协作，不得形成循环初始化。
+3. 平台分支归 `platform`，SQLite 驱动及迁移执行归 `storage`，日志输出归 `diagnostics`。核心不直接读文件、环境变量、系统时钟、网络或进程，也不直接打开数据库。
+4. K16 只连接依赖并交给 K01 启动。宿主显式传入后端，未注入时缺少相应能力。生产装配不导入 `testing`。独立驱动器从外部注入模拟后端，不存在“缺少后端就加载模拟器”的生产分支。
+5. 普通调用方和测试插件仅获得授权后的 SDK 接口。只有受信宿主可取得管理入口。第三方进程内插件不在本阶段支持范围。
+6. 工程脚本和文档校验独立于运行时导入图，不作为运行依赖。未来新增组件先更新此表并记录影响，未归类路径不能自动获得跨层权限。
+
+## 如何判断该放在哪一层
+
+| 需求 | 所属位置 | 禁止的捷径 |
+| --- | --- | --- |
+| 增加一种存储方式 | 实现 P12，交由 K16 选择 | 在核心按数据库类型分支 |
+| 保留一次操作的副作用回执 | K06 形成结算，K09 原子落盘，K13 读取恢复 | 通过日志文本判断是否重试 |
+| 验证无隔离后端时拒绝执行 | K05 判定，K06 阻止派发，测试层检查次数 | 平台适配器绕过授权执行 |
+| 测试租约到期 | 测试驱动器注入可控时钟 | 给正式 SDK 增加修改时间的接口 |
+| 未来新增工作流调度 | 上层通过 SDK 组合任务原语 | 在 K10 写入 Agent 角色和任务图 |
+
+## 验证层次
+
+N00 检查这张声明表的标识、允许边、可达性和循环。N02 建立对真实源码和工作区依赖的检查，至少用以下反例证明检查有效。N03 与 N04 在实际模块上复跑。
+
+- 允许 `services → core`、`storage → protocols` 及测试驱动向装配入口注入替身。
+- 拒绝 `core → services`、`core → storage`、`protocols → core`、`sdk → composition`、`composition → testing`。
+- 拒绝通过别名访问私有文件、仅类型引用上层、跨层再导出、核心中导入数据库驱动以及模块内部的循环依赖。
+
+仅凭声明图无环不能证明未来源码合规。

@@ -1,0 +1,34 @@
+# OmniOperatorCode
+
+第一阶段建设通用微内核、公共协议和工程基础。第一个里程碑是 **Microkernel V1.0 技术基线**。届时应能在没有模型、网络服务或上层产品的情况下，独立启动、执行受控任务、重启恢复并运行契约测试。
+
+**[查看当前节点与确认状态](docs/roadmap/PHASE1.md)** · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
+
+## 阅读顺序
+
+| 需要回答的问题 | 权威文档 |
+| --- | --- |
+| 一次调用怎样经过内核，故障时谁负责恢复？ | [总体基础架构规格书](docs/architecture/FOUNDATION.md) |
+| K01 到 K16 各自可以改变哪些事实？ | [微内核职责与边界](docs/specifications/MICROKERNEL.md) |
+| 新组件放在哪一层，能引用哪些实现？ | [系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) |
+| 谁能授权，何时需要拒绝或挂起？ | [基础安全模型](docs/architecture/SECURITY.md) |
+| P01 到 P20 如何分工和演进？ | [协议设计与版本规范](docs/protocols/GOVERNANCE.md) |
+| 哪些决定来自项目所有者，哪些还在评审？ | [架构决策登记表](docs/decisions/README.md) |
+| 哪些旧版经验值得保留，如何复验？ | [旧项目核心机制参考矩阵](docs/legacy/CORE_MATRIX.md) |
+| 当前工作和下一节点的验收条件是什么？ | [第一阶段研发与验收计划](docs/roadmap/PHASE1.md) |
+
+## 复核架构资料
+
+在仓库根目录用 Node.js 运行，脚本只读取文档和本地 Git 对象，无需安装项目依赖。
+
+```sh
+node scripts/check-n00.mjs
+```
+
+有旧工程副本时可额外核验固定提交中的代码与测试位置。
+
+```sh
+node scripts/check-n00.mjs --legacy ../OmniOperator
+```
+
+上述检查仅验证设计资料。协议实现、运行时和三平台测试的实际结果按节点单独记录。参与开发前请读 [AGENTS.md](AGENTS.md)。
