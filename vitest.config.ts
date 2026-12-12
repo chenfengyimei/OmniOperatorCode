@@ -1,11 +1,23 @@
 import { defineConfig } from 'vitest/config';
 
+const measurements = 'tests/performance/**/*.test.ts';
+
 export default defineConfig({
   test: {
     environment: 'node',
     // Preserve the fixed-load measurements in the same test run as the acceptance suite.
     reporters: process.env['GITHUB_ACTIONS'] === 'true' ? ['verbose'] : ['default'],
-    include: ['tests/**/*.test.ts'],
+    // Keep SQLite timing samples separate from one another and from the crash/restart suite.
+    projects: [
+      {
+        extends: true,
+        test: { name: 'checks', include: ['tests/**/*.test.ts'], exclude: [measurements] },
+      },
+      {
+        extends: true,
+        test: { name: 'performance', include: [measurements], sequence: { groupOrder: 1 }, maxWorkers: 1 },
+      },
+    ],
     testTimeout: 15000,
     hookTimeout: 15000,
     passWithNoTests: false,

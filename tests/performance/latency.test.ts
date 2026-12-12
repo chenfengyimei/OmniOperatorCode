@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { it, expect } from 'vitest';
 import { createKernel, type StorageFactory } from '@omnioperator/composition';
 import { SystemClock } from '@omnioperator/platform';
+import type { CloseReport, Result, View } from '@omnioperator/protocols';
 import { openSQLite } from '@omnioperator/storage';
 import {
   TestBackend,
@@ -57,29 +58,40 @@ it(
         instance: { maxActive: 1, maxPerSubject: 1 },
       });
       unwrap(await host.start());
-      const api = unwrap(host.management()),
-        expires = clock.sample().wallMs + 60000;
-      const client = await testClient(api, fixtures().Subject, expires);
-      const grant = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant(false, expires)));
-      const submit = (key: string) =>
-        client.submit(grant.id, { ...fixtures().Request, key, timeoutMs: 10000 });
-      for (let i = 0; i < 20; i++) {
-        const gate = Promise.withResolvers<void>();
-        backend.gate = gate.promise;
-        const first = unwrap(await submit('first' + i));
-        await nextTurn();
-        const second = unwrap(await submit('second' + i));
-        queuedAt = performance.now();
-        await nextTurn();
-        expect(unwrap(await client.get(second.id)).phase).toBe('ready');
-        cancelledAt = performance.now();
-        unwrap(await client.cancel(first.id));
-        gate.resolve();
-        await nextTurn();
-        expect(unwrap(await client.get(second.id)).receipt?.reason).toBe('succeeded');
+      let closed: Result<CloseReport>;
+      try {
+        const api = unwrap(host.management()),
+          expires = clock.sample().wallMs + 60000;
+        const client = await testClient(api, fixtures().Subject, expires);
+        const grant = unwrap(
+          await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant(false, expires)),
+        );
+        const submit = (key: string) =>
+          client.submit(grant.id, { ...fixtures().Request, key, timeoutMs: 10000 });
+        for (let i = 0; i < 20; i++) {
+          const gate = Promise.withResolvers<void>();
+          backend.gate = gate.promise;
+          let second: View;
+          try {
+            const first = unwrap(await submit('first' + i));
+            await nextTurn();
+            second = unwrap(await submit('second' + i));
+            queuedAt = performance.now();
+            await nextTurn();
+            expect(unwrap(await client.get(second.id)).phase).toBe('ready');
+            cancelledAt = performance.now();
+            unwrap(await client.cancel(first.id));
+          } finally {
+            gate.resolve();
+          }
+          await nextTurn();
+          expect(unwrap(await client.get(second.id)).receipt?.reason).toBe('succeeded');
+        }
+        expect(unwrap(host.health())).toMatchObject({ active: 0, blocked: 0 });
+      } finally {
+        closed = await host.close();
       }
-      expect(unwrap(host.health())).toMatchObject({ active: 0, blocked: 0 });
-      expect(unwrap(await host.close()).complete).toBe(true);
+      expect(unwrap(closed).complete).toBe(true);
       expect(backend.calls.execute).toBe(40);
       expect(backend.calls.cancel).toBe(20);
       expect(backend.counter.count).toBe(20);

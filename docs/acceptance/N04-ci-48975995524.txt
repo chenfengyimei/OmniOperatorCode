@@ -1,0 +1,77 @@
+N04 · Engineering checks
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48975995524
+Git 6d2f08ebc3ba1256cb12240820b495efe11e82e6
+GitHub Actions 日志摘录，移除了时间戳和终端颜色。保留测量原值。
+
+Verify (darwin-arm64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48975995524/job/150637481305
+Image: macos-15-arm64
+darwin arm64 24.16.0 3.53.0
+Done in 3.7s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+N04 R12 {"writes":189,"rounds":20,"writeMs":7.7779169999998885,"queueMs":22.985582999999906,"cancelMs":8.92016700000022}
+N04 baseline {"kind":"memory","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":35.350541999999905,"elapsedMs":1210.100875,"perSecond":66.1101910202321,"initial":102318080,"peak":122798080,"rssGrowth":20480000,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":0,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":13.998415999999906,"elapsedMs":1462.6132909999997,"perSecond":54.69661768580224,"initial":122830848,"peak":126500864,"rssGrowth":3670016,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":7,"residual":[]}}
+✓ tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 3122ms
+✓ tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 2279ms
+✓ tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 2056ms
+✓ tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 1774ms
+✓ tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 2276ms
+✓ tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 1919ms
+✓ tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 1530ms
+✓ tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 1529ms
+Test Files  23 passed (23)
+Tests  314 passed (314)
+{"backend":"mock","state":"ready","phase":"settled","effect":"applied","count":1}
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (linux-x64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48975995524/job/150637481234
+Image: ubuntu-24.04
+linux x64 24.16.0 3.53.0
+Done in 1.8s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+N04 R12 {"writes":189,"rounds":20,"writeMs":15.283732999999984,"queueMs":47.213395999999875,"cancelMs":13.033240999999862}
+N04 baseline {"kind":"memory","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":14.01887099999999,"elapsedMs":999.962893,"perSecond":80.00296867015844,"initial":101998592,"peak":124813312,"rssGrowth":22814720,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":2,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":12.433444999999892,"elapsedMs":1000.5979589999997,"perSecond":79.95219186730324,"initial":124813312,"peak":129064960,"rssGrowth":4251648,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":6,"residual":[]}}
+✓ tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 1430ms
+✓ tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 922ms
+✓ tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 844ms
+✓ tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 843ms
+✓ tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 849ms
+✓ tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 837ms
+✓ tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 852ms
+✓ tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 833ms
+Test Files  23 passed (23)
+Tests  314 passed (314)
+{"backend":"mock","state":"ready","phase":"settled","effect":"applied","count":1}
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (win32-x64) · failure
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48975995524/job/150637480919
+Image: windows-2025-vs2026
+win32 x64 24.16.0 3.53.0
+Done in 3.2s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Architecture OK: 12 layers, 10 packages, 71 files
+N04 baseline {"kind":"memory","platform":"win32","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":18.239899999999807,"elapsedMs":1003.3192999999999,"perSecond":79.73533450418029,"initial":92725248,"peak":117387264,"rssGrowth":24662016,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+✓ tests/resilience/recovery.test.ts > SQLite process C01 beforeA and two restarts 3826ms
+✓ tests/resilience/recovery.test.ts > SQLite process C02 afterA and two restarts 3616ms
+N04 R12 {"writes":189,"rounds":20,"writeMs":152.90520000000015,"queueMs":518.9016000000001,"cancelMs":122.23930000000018}
+→ expected 518.9016000000001 to be less than or equal to 500
+✓ tests/resilience/recovery.test.ts > SQLite process C03 afterB and two restarts 2424ms
+✓ tests/resilience/recovery.test.ts > SQLite process C04 afterEffect and two restarts 1938ms
+✓ tests/resilience/recovery.test.ts > SQLite process C05 afterC and two restarts 1912ms
+✓ tests/resilience/recovery.test.ts > SQLite process C06 auditB and two restarts 1925ms
+✓ tests/resilience/recovery.test.ts > SQLite process C07 auditC and two restarts 2026ms
+✓ tests/resilience/recovery.test.ts > SQLite process C08 approval and two restarts 1860ms
+FAIL  tests/performance/latency.test.ts > R12 times writes, queued executions and cancellation in 20 SQLite contention rounds
+Caused by: Error: Worker exited unexpectedly
+Test Files  1 failed | 21 passed (23)
+Tests  1 failed | 312 passed (314)
+Errors  1 error

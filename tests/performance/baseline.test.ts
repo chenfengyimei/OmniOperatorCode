@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { createKernel } from '@omnioperator/composition';
 import { SystemClock } from '@omnioperator/platform';
+import type { CloseReport, Health, Result } from '@omnioperator/protocols';
 import {
   TestBackend,
   fixtures,
@@ -31,34 +32,40 @@ for (const kind of ['memory', 'sqlite'] as const)
         const start = performance.now();
         unwrap(await host.start());
         const startupMs = performance.now() - start;
-        const api = unwrap(host.management()),
-          expires = clock.sample().wallMs + 60000;
-        const f = fixtures(),
-          client = await testClient(api, f.Subject, expires);
-        const grant = unwrap(
-          await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant(false, expires)),
-        );
-        const begin = performance.now();
-        for (let batch = 0; batch < 5; batch++) {
-          const requests = Array.from({ length: 16 }, (_, i) => ({
-            ...f.Request,
-            key: `b${batch}.${i}`,
-            timeoutMs: 10000,
-          }));
-          const views = await Promise.all(requests.map((request) => client.submit(grant.id, request)));
-          await nextTurn();
-          for (const view of views) {
-            const result = unwrap(await client.get(unwrap(view).id));
-            expect(result.receipt?.reason).toBe('succeeded');
-            expect(result.cleanup).toBe('clear');
+        let elapsedMs: number, counts: Health, closed: Result<CloseReport>;
+        try {
+          const api = unwrap(host.management()),
+            expires = clock.sample().wallMs + 60000;
+          const f = fixtures(),
+            client = await testClient(api, f.Subject, expires);
+          const grant = unwrap(
+            await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant(false, expires)),
+          );
+          const begin = performance.now();
+          for (let batch = 0; batch < 5; batch++) {
+            const requests = Array.from({ length: 16 }, (_, i) => ({
+              ...f.Request,
+              key: `b${batch}.${i}`,
+              timeoutMs: 10000,
+            }));
+            const views = await Promise.all(requests.map((request) => client.submit(grant.id, request)));
+            await nextTurn();
+            for (const view of views) {
+              const result = unwrap(await client.get(unwrap(view).id));
+              expect(result.receipt?.reason).toBe('succeeded');
+              expect(result.cleanup).toBe('clear');
+            }
+            sample();
+            await delay(Math.max(0, begin + (batch + 1) * 200 - performance.now()));
           }
+          elapsedMs = performance.now() - begin;
+          counts = unwrap(host.health());
           sample();
-          await delay(Math.max(0, begin + (batch + 1) * 200 - performance.now()));
+        } finally {
+          // Release SQLite before the temporary directory is removed, even on assertion failures.
+          closed = await host.close();
         }
-        const elapsedMs = performance.now() - begin;
-        const counts = unwrap(host.health());
-        sample();
-        const report = unwrap(await host.close());
+        const report = unwrap(closed);
         sample();
         const rssGrowth = peak - initial,
           perSecond = 80000 / elapsedMs;

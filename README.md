@@ -21,7 +21,7 @@ pnpm run verify
 
 安装工作区后执行 `pnpm run kernel:smoke`。驱动通过 SDK 绑定测试主体、授予精确权限并执行一次模拟计数，核对回执和关闭残留。真实隔离请求保持拒绝。
 
-[运行手册](docs/specifications/RUNTIME.md) 给出装配参数、调用边界和恢复操作。[本机验收记录](docs/acceptance/N04.md) 包含内存、SQLite、强制退出和固定负载结果。跨平台证据按节点表跟踪。
+[运行手册](docs/specifications/RUNTIME.md) 给出装配参数、调用边界和恢复操作。[N04 验收记录](docs/acceptance/N04.md) 包含本机及三平台 CI 的内存、SQLite、强制退出和固定负载结果。当前结论见节点表。
 
 ## N03 可执行协议
 
