@@ -8,6 +8,7 @@ const table = 'docs/architecture/DEPENDENCIES.md';
 const config = {
   compilerOptions: {
     module: 'NodeNext',
+    resolveJsonModule: true,
     paths: {
       '@core': ['./kernel/core/src/index.ts'],
       '@services': ['./kernel/services/src/index.ts'],
@@ -42,7 +43,9 @@ function check(files: Record<string, string>) {
 
 test('public entry points work with relative imports, aliases and dynamic imports', async () => {
   const result = await check({
-    'protocols/src/index.ts': 'export type Id = string;',
+    'protocols/src/index.ts':
+      "import schema from './data.json' with {type: 'json'}; export type Id = string;",
+    'protocols/src/data.json': '{}',
     'kernel/core/package.json': manifest('@core'),
     'kernel/core/src/index.ts': "export { value } from './private.js';",
     'kernel/core/src/private.ts': 'export const value=1;',
@@ -67,10 +70,12 @@ test('source violations are found even through type references, aliases and re-e
       'const loaded = import(name);',
       'const wall = Date.now();',
       "const other = import('./missing.js');",
+      "import raw from '../../../protocols/src/data.json' with {type: 'json'};",
     ].join('\n'),
     'kernel/core/src/private.ts': 'export type Secret = number;',
     'kernel/services/src/index.ts': "export type Service = import('@private/private').Secret;",
     'protocols/src/index.ts': "export type Data = typeof import('@core');",
+    'protocols/src/data.json': '{}',
     'kernel/sdk/src/index.ts': "export * from '../../composition/src/index.js';",
     'kernel/composition/src/index.ts': "void import('../../../testing/src/index.js');",
     'testing/src/index.ts': 'export {};',
@@ -92,6 +97,7 @@ test('source violations are found even through type references, aliases and re-e
     '[dynamic] kernel/core/src/index.ts:5',
     '[platform-global] kernel/core/src/index.ts:6 Date',
     '[unresolved] kernel/core/src/index.ts:7 ./missing.js',
+    '[unclassified] kernel/core/src/index.ts:8 -> protocols/src/data.json',
     '[unclassified] misc/unknown.ts',
     '[cycle] kernel/core/src/',
   ])

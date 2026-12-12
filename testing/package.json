@@ -2,6 +2,9 @@
   "name": "@omnioperator/testing",
   "version": "0.0.0",
   "private": true,
+  "dependencies": {
+    "@omnioperator/protocols": "workspace:*"
+  },
   "type": "module",
   "exports": {
     ".": {

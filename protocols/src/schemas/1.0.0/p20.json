@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p20.json",
+  "title": "P20",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/PlatformInfo"
+    }
+  ],
+  "$defs": {
+    "PlatformInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "type": "string",
+          "enum": ["windows", "macOS", "linux"]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["x64", "arm64"]
+        },
+        "processProbe": {
+          "type": "boolean"
+        },
+        "ipc": {
+          "type": "boolean"
+        }
+      },
+      "required": ["os", "arch", "processProbe", "ipc"]
+    }
+  }
+}

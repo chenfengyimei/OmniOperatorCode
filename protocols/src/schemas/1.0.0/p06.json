@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p06.json",
+  "title": "P06",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/CapabilityRef"
+    },
+    {
+      "$ref": "#/$defs/Declaration"
+    },
+    {
+      "$ref": "#/$defs/Capability"
+    }
+  ],
+  "$defs": {
+    "CapabilityName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$",
+      "maxLength": 64
+    },
+    "Isolation": {
+      "type": "string",
+      "enum": ["mock", "isolated"]
+    },
+    "CapabilityRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/CapabilityName"
+        },
+        "version": {
+          "$ref": "p01.json#/$defs/Version"
+        },
+        "generation": {
+          "$ref": "p01.json#/$defs/Pos"
+        }
+      },
+      "required": ["name", "version", "generation"]
+    },
+    "Declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/CapabilityName"
+        },
+        "version": {
+          "$ref": "p01.json#/$defs/Version"
+        },
+        "input": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "output": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "effect": {
+          "type": "string",
+          "enum": ["read", "write"]
+        },
+        "isolation": {
+          "$ref": "#/$defs/Isolation"
+        },
+        "approval": {
+          "type": "boolean"
+        }
+      },
+      "required": ["name", "version", "input", "output", "effect", "isolation", "approval"]
+    },
+    "Capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/CapabilityRef"
+        },
+        "providerId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "definition": {
+          "$ref": "#/$defs/Declaration"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["active", "draining"]
+        }
+      },
+      "required": ["ref", "providerId", "definition", "state"]
+    }
+  }
+}

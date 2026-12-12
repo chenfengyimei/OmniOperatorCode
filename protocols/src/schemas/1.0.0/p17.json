@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p17.json",
+  "title": "P17",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Settings"
+    },
+    {
+      "$ref": "#/$defs/ConfigSnapshot"
+    }
+  ],
+  "$defs": {
+    "Settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxActive": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "default": 16
+        },
+        "maxPerSubject": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "default": 4
+        },
+        "maxPending": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "default": 128
+        },
+        "maxMessages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096,
+          "default": 256
+        },
+        "eventDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "default": 64
+        },
+        "maxSubscriptions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "default": 32
+        },
+        "maxTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "default": 60000
+        },
+        "leaseMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 60000,
+          "default": 15000
+        },
+        "approvalMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000,
+          "default": 30000
+        },
+        "closeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "ackMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000,
+          "default": 5000
+        },
+        "maxDeliveries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 3
+        }
+      },
+      "required": [
+        "maxActive",
+        "maxPerSubject",
+        "maxPending",
+        "maxMessages",
+        "eventDepth",
+        "maxSubscriptions",
+        "maxTimeoutMs",
+        "leaseMs",
+        "approvalMs",
+        "closeMs",
+        "ackMs",
+        "maxDeliveries"
+      ]
+    },
+    "Origin": {
+      "type": "string",
+      "enum": ["default", "host", "instance"]
+    },
+    "Origins": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxActive": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxPerSubject": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxPending": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxMessages": {
+          "$ref": "#/$defs/Origin"
+        },
+        "eventDepth": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxSubscriptions": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxTimeoutMs": {
+          "$ref": "#/$defs/Origin"
+        },
+        "leaseMs": {
+          "$ref": "#/$defs/Origin"
+        },
+        "approvalMs": {
+          "$ref": "#/$defs/Origin"
+        },
+        "closeMs": {
+          "$ref": "#/$defs/Origin"
+        },
+        "ackMs": {
+          "$ref": "#/$defs/Origin"
+        },
+        "maxDeliveries": {
+          "$ref": "#/$defs/Origin"
+        }
+      },
+      "required": [
+        "maxActive",
+        "maxPerSubject",
+        "maxPending",
+        "maxMessages",
+        "eventDepth",
+        "maxSubscriptions",
+        "maxTimeoutMs",
+        "leaseMs",
+        "approvalMs",
+        "closeMs",
+        "ackMs",
+        "maxDeliveries"
+      ]
+    },
+    "ConfigSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "digest": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "values": {
+          "$ref": "#/$defs/Settings"
+        },
+        "origins": {
+          "$ref": "#/$defs/Origins"
+        }
+      },
+      "required": ["revision", "digest", "values", "origins"]
+    }
+  }
+}

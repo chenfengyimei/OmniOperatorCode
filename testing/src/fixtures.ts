@@ -1,0 +1,242 @@
+import { type Records, type Result, defaultSettings } from '@omnioperator/protocols';
+export function unwrap<T>(result: Result<T>): T {
+  if (!result.ok) throw new Error(`Unexpected fault ${result.error.code}`);
+  return result.value;
+}
+
+// A fresh graph each time. F01 and the configuration digest are frozen test vectors.
+export function fixtures(): Records {
+  const subject = { spaceId: 'lab', principalId: 'alice' };
+  const recipient = { ...subject, principalId: 'bob' };
+  const capability = { name: 'test.count', version: '1.0.0', generation: 1 };
+  const request: Records['Request'] = {
+    key: 'k1',
+    capability,
+    targetId: 'counter1',
+    args: { label: 'ok', delta: 1 },
+    isolation: 'mock',
+    timeoutMs: 1000,
+  };
+  const fingerprint = '09ab2b6713aed311952849baf9c051c974bce51c667c32e2cf7ae0c7f3e5c703';
+  const config = '978e61eac54c8d1921a5a1ed1c8a0d53ceaca5696c0898d9c7ece5fb0ddd97ec';
+  const binding = { subject, bootId: 'boot', epoch: 1, expiresAt: 5000 };
+  const declaration: Records['Declaration'] = {
+    name: capability.name,
+    version: capability.version,
+    input: 'a'.repeat(64),
+    output: 'b'.repeat(64),
+    effect: 'write',
+    isolation: 'mock',
+    approval: false,
+  };
+  const receipt: Records['Receipt'] = {
+    operationId: 'op1',
+    reason: 'succeeded',
+    effect: 'applied',
+    at: 1100,
+    result: { count: 1 },
+  };
+  const operation: Records['Operation'] = {
+    id: 'op1',
+    subject,
+    request,
+    fingerprint,
+    grantId: 'g1',
+    epoch: 1,
+    acceptedAt: 1000,
+    deadline: 2000,
+    phase: 'ready',
+    revision: 1,
+  };
+  const message = {
+    id: 'm1',
+    key: 'mk1',
+    sender: subject,
+    recipient,
+    channel: 'c',
+    body: { note: 1 },
+    createdAt: 1000,
+    until: 4000,
+  };
+  const key = { spaceId: 'lab', owner: 'k10', id: 'r1' };
+  const lease: Records['Lease'] = {
+    spaceId: 'lab',
+    targetId: 'counter1',
+    operationId: 'op1',
+    bootId: 'boot',
+    fence: 1,
+    until: 2000,
+    state: 'held',
+  };
+  const bindingInfo = { operationId: 'op1', bootId: 'boot', fence: 1 };
+  const audit: Records['Audit'] = {
+    id: 'au1',
+    sequence: 1,
+    ordinal: 0,
+    at: 1000,
+    bootId: 'boot',
+    traceId: 'tr1',
+    actor: subject,
+    action: 'admit',
+    decision: 'allow',
+    objectId: 'op1',
+    grantId: 'g1',
+    capability,
+  };
+  const cursor = { sequence: 1, ordinal: 0, ceiling: 3 };
+  return {
+    Frame: {
+      protocol: 'p02',
+      version: '1.0.0',
+      kind: 'fault',
+      traceId: 'tr1',
+      body: { code: 'DENIED', traceId: 'tr1' },
+    },
+    Fault: { code: 'NOT_FOUND', traceId: 'tr1' },
+    Subject: subject,
+    Binding: binding,
+    Grant: {
+      id: 'g1',
+      subject,
+      epoch: 1,
+      action: 'invoke',
+      targetId: 'counter1',
+      capability,
+      approval: false,
+      until: 5000,
+      status: 'active',
+    },
+    Approval: {
+      id: 'ap1',
+      operationId: 'op1',
+      grantId: 'g1',
+      epoch: 1,
+      fingerprint,
+      until: 2000,
+      state: 'pending',
+    },
+    Health: { bootId: 'boot', state: 'ready', admitting: true, blocked: 0, active: 0 },
+    CloseReport: { complete: true, residual: [], elapsedMs: 12 },
+    CapabilityRef: capability,
+    Declaration: declaration,
+    Capability: { ref: capability, providerId: 'plugin1', definition: declaration, state: 'active' },
+    Request: request,
+    Operation: operation,
+    Receipt: receipt,
+    View: { id: 'op1', phase: 'settled', revision: 3, cleanup: 'clear', receipt },
+    Event: {
+      id: 'ev1',
+      bootId: 'boot',
+      source: 'k06',
+      spaceId: 'lab',
+      topic: 'status',
+      seq: 1,
+      at: 1100,
+      traceId: 'tr1',
+      data: { ready: true },
+    },
+    Message: message,
+    Delivery: { message, number: 1, ackUntil: 2000 },
+    Ack: { messageId: 'm1', recipient, number: 1 },
+    Task: {
+      id: 'task1',
+      owner: subject,
+      state: 'open',
+      revision: 1,
+      attempts: [],
+      cancelRequested: false,
+      updatedAt: 1000,
+    },
+    RecordKey: key,
+    Snapshot: { key, revision: 1, updatedAt: 1000, value: { n: 1 }, deleted: false },
+    StoreInfo: { storeId: 's1', format: 1, bootId: 'boot', sequence: 0, wallHigh: 1000 },
+    Lease: lease,
+    Checkpoint: {
+      operationId: 'op1',
+      revision: 1,
+      phase: 'ready',
+      fingerprint,
+      config,
+      epoch: 1,
+      grantId: 'g1',
+      capability,
+      deadline: 2000,
+      sequence: 1,
+    },
+    Review: {
+      id: 'review1',
+      operationId: 'op1',
+      reason: 'UNKNOWN',
+      state: 'open',
+      revision: 1,
+      openedAt: 1200,
+    },
+    Evidence: {
+      id: 'e1',
+      reviewId: 'review1',
+      source: 'backend',
+      proof: 'c'.repeat(64),
+      finding: 'applied',
+      at: 1210,
+    },
+    Decision: {
+      reviewId: 'review1',
+      key: 'dk',
+      reviewer: recipient,
+      evidenceIds: ['e1'],
+      finding: 'applied',
+      at: 1220,
+    },
+    RecoveryReport: { resumed: 1, settled: 0, blocked: 0, awaitingApproval: 0 },
+    Probe: { backendId: 'memory', revision: 1, available: true, kind: 'mock' },
+    Attestation: { backendId: 'memory', bootId: 'boot', revision: 1, level: 'mock', until: 2000 },
+    Dispatch: {
+      operationId: 'op1',
+      capability,
+      targetId: 'counter1',
+      fingerprint,
+      args: request.args,
+      deadline: 2000,
+      lease,
+    },
+    Outcome: { ...bindingInfo, status: 'ok', effect: 'applied', result: { count: 1 } },
+    StopProof: { ...bindingInfo, backendId: 'memory', stopped: true },
+    Dependency: { id: 'plugin2', version: '1.0.0' },
+    Manifest: {
+      id: 'plugin1',
+      version: '1.0.0',
+      protocol: '1.0.0',
+      dependencies: [],
+      capabilities: [declaration],
+      requested: [],
+      content: 'c'.repeat(64),
+    },
+    PluginView: { id: 'plugin1', version: '1.0.0', state: 'active', residual: [] },
+    Settings: { ...defaultSettings },
+    ConfigSnapshot: {
+      revision: 1,
+      digest: config,
+      values: { ...defaultSettings },
+      origins: {
+        maxActive: 'default',
+        maxPerSubject: 'default',
+        maxPending: 'default',
+        maxMessages: 'default',
+        maxSubscriptions: 'default',
+        eventDepth: 'default',
+        maxTimeoutMs: 'default',
+        leaseMs: 'default',
+        approvalMs: 'default',
+        closeMs: 'default',
+        ackMs: 'default',
+        maxDeliveries: 'default',
+      },
+    },
+    Diagnostic: { at: 1000, traceId: 'tr1', module: 'k01', level: 'info', event: 'opened' },
+    Sample: { name: 'startup_ms', value: 12, at: 1000 },
+    Audit: audit,
+    Cursor: cursor,
+    AuditPage: { items: [audit], next: cursor },
+    PlatformInfo: { os: 'macOS', arch: 'arm64', processProbe: false, ipc: false },
+  };
+}

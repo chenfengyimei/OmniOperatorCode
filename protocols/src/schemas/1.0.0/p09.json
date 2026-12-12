@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p09.json",
+  "title": "P09",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Message"
+    },
+    {
+      "$ref": "#/$defs/Delivery"
+    },
+    {
+      "$ref": "#/$defs/Ack"
+    }
+  ],
+  "$defs": {
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "key": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "sender": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "recipient": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "channel": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "body": {
+          "$ref": "p01.json#/$defs/Json"
+        },
+        "createdAt": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "until": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["id", "key", "sender", "recipient", "channel", "body", "createdAt", "until"]
+    },
+    "Delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "ackUntil": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["message", "number", "ackUntil"]
+    },
+    "Ack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "messageId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "recipient": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "required": ["messageId", "recipient", "number"]
+    }
+  }
+}

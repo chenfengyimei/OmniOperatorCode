@@ -11,3 +11,5 @@ export async function withTempDirectory<T>(run: (directory: string) => Promise<T
     rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
+export * from './fixtures.js';
+export * from './contracts.js';

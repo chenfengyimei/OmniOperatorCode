@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p14.json",
+  "title": "P14",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Checkpoint"
+    },
+    {
+      "$ref": "#/$defs/Review"
+    },
+    {
+      "$ref": "#/$defs/Evidence"
+    },
+    {
+      "$ref": "#/$defs/Decision"
+    },
+    {
+      "$ref": "#/$defs/RecoveryReport"
+    }
+  ],
+  "$defs": {
+    "Checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "phase": {
+          "$ref": "p07.json#/$defs/ExecutionPhase"
+        },
+        "fingerprint": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "config": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "epoch": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "grantId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "p06.json#/$defs/CapabilityRef"
+        },
+        "deadline": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "sequence": {
+          "$ref": "p01.json#/$defs/Pos"
+        }
+      },
+      "required": [
+        "operationId",
+        "revision",
+        "phase",
+        "fingerprint",
+        "config",
+        "epoch",
+        "grantId",
+        "capability",
+        "deadline",
+        "sequence"
+      ]
+    },
+    "Review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "reason": {
+          "$ref": "p02.json#/$defs/Code"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "openedAt": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["id", "operationId", "reason", "state", "revision", "openedAt"]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "reviewId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["backend", "inspection"]
+        },
+        "proof": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "finding": {
+          "$ref": "p07.json#/$defs/Effect"
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["id", "reviewId", "source", "proof", "finding", "at"]
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reviewId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "key": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "reviewer": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "p01.json#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "finding": {
+          "type": "string",
+          "enum": ["none", "applied"]
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["reviewId", "key", "reviewer", "evidenceIds", "finding", "at"]
+    },
+    "RecoveryReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resumed": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "settled": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "blocked": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "awaitingApproval": {
+          "$ref": "p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["resumed", "settled", "blocked", "awaitingApproval"]
+    }
+  }
+}

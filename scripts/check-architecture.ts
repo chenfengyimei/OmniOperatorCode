@@ -142,6 +142,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     const target = realpathSync(resolved.resolvedFileName);
     if (resolved.isExternalLibraryImport && target.includes(`${sep}node_modules${sep}`)) return;
     const to = owner(target);
+    // JSON data belongs to its source layer. Never follow a private JSON import across layers.
+    if (to === layer && target.endsWith('.json') && local(target).startsWith(`${layer.path}src/`)) return;
     if (!to || !graph.has(target)) {
       failures.add(`[unclassified] ${location} -> ${local(target)}`);
       return;

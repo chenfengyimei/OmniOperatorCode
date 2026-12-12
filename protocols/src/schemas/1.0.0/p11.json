@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p11.json",
+  "title": "P11",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/RecordKey"
+    },
+    {
+      "$ref": "#/$defs/Snapshot"
+    }
+  ],
+  "$defs": {
+    "ModuleId": {
+      "type": "string",
+      "pattern": "^k(?:0[1-9]|1[0-6])$"
+    },
+    "RecordKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spaceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "owner": {
+          "$ref": "#/$defs/ModuleId"
+        },
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        }
+      },
+      "required": ["spaceId", "owner", "id"]
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/RecordKey"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "updatedAt": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "value": {
+          "$ref": "p01.json#/$defs/JsonObject"
+        },
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "required": ["key", "revision", "updatedAt", "deleted"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "deleted": {
+                "const": false
+              }
+            },
+            "required": ["deleted"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {}
+            },
+            "required": ["value"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "value": {}
+              },
+              "required": ["value"]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

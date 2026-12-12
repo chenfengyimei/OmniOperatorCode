@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p13.json",
+  "title": "P13",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Lease"
+    }
+  ],
+  "$defs": {
+    "Lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spaceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "targetId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "fence": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "until": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["held", "fenced", "released"]
+        }
+      },
+      "required": ["spaceId", "targetId", "operationId", "bootId", "fence", "until", "state"]
+    }
+  }
+}

@@ -16,14 +16,17 @@
     "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs",
     "check:arch": "node scripts/check-architecture.ts",
     "check:clean": "node scripts/check-clean.mjs",
+    "generate": "node scripts/generate-protocols.mjs",
+    "check:protocols": "node scripts/generate-protocols.mjs --check && node scripts/check-compatibility.mjs",
     "test": "pnpm run build && vitest run",
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test"
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@omnioperator/protocols": "workspace:*",
     "@omnioperator/testing": "workspace:*",
     "@types/node": "24.13.6",
     "ajv": "8.20.0",

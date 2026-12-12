@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p18.json",
+  "title": "P18",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Diagnostic"
+    },
+    {
+      "$ref": "#/$defs/Sample"
+    }
+  ],
+  "$defs": {
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "traceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "module": {
+          "$ref": "p11.json#/$defs/ModuleId"
+        },
+        "level": {
+          "type": "string",
+          "enum": ["debug", "info", "warn", "error"]
+        },
+        "event": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "code": {
+          "$ref": "p02.json#/$defs/Code"
+        },
+        "durationMs": {
+          "$ref": "p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["at", "traceId", "module", "level", "event"]
+    },
+    "Sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "startup_ms",
+            "active",
+            "blocked",
+            "dispatch_total",
+            "settled_total",
+            "review_open",
+            "residual",
+            "dropped_total",
+            "rss_bytes"
+          ]
+        },
+        "value": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["name", "value", "at"]
+    }
+  }
+}

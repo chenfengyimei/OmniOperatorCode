@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p03.json",
+  "title": "P03",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Subject"
+    },
+    {
+      "$ref": "#/$defs/Binding"
+    }
+  ],
+  "$defs": {
+    "Subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spaceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "principalId": {
+          "$ref": "p01.json#/$defs/Id"
+        }
+      },
+      "required": ["spaceId", "principalId"]
+    },
+    "Binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "epoch": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "expiresAt": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["subject", "bootId", "epoch", "expiresAt"]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p10.json",
+  "title": "P10",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Task"
+    }
+  ],
+  "$defs": {
+    "TaskState": {
+      "type": "string",
+      "enum": ["open", "active", "review", "retryable", "succeeded", "failed", "cancelled"]
+    },
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "owner": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "state": {
+          "$ref": "#/$defs/TaskState"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "p01.json#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "cancelRequested": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["id", "owner", "state", "revision", "attempts", "cancelRequested", "updatedAt"]
+    }
+  }
+}

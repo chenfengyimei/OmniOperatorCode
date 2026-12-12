@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p02.json",
+  "title": "P02",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Fault"
+    }
+  ],
+  "$defs": {
+    "Code": {
+      "type": "string",
+      "enum": [
+        "INVALID",
+        "VERSION",
+        "DENIED",
+        "ISOLATION",
+        "NOT_FOUND",
+        "CONFLICT",
+        "STALE",
+        "LIMIT",
+        "BUSY",
+        "CLOSED",
+        "BLOCKED",
+        "CANCELLED",
+        "TIMEOUT",
+        "UNAVAILABLE",
+        "AUDIT",
+        "UNKNOWN",
+        "INTERNAL"
+      ]
+    },
+    "Fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "traceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        }
+      },
+      "required": ["code", "traceId"]
+    }
+  }
+}

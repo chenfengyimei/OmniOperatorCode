@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p12.json",
+  "title": "P12",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/StoreInfo"
+    }
+  ],
+  "$defs": {
+    "StoreInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storeId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "format": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "sequence": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "wallHigh": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["storeId", "format", "bootId", "sequence", "wallHigh"]
+    }
+  }
+}

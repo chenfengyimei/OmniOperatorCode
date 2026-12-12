@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p04.json",
+  "title": "P04",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Grant"
+    },
+    {
+      "$ref": "#/$defs/Approval"
+    }
+  ],
+  "$defs": {
+    "ApprovalState": {
+      "type": "string",
+      "enum": ["pending", "approved", "consumed", "denied", "invalid"]
+    },
+    "Grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "subject": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "epoch": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["invoke", "observe", "send", "receive"]
+        },
+        "targetId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "p06.json#/$defs/CapabilityRef"
+        },
+        "peer": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "approval": {
+          "type": "boolean"
+        },
+        "until": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        }
+      },
+      "required": ["id", "subject", "epoch", "action", "targetId", "approval", "until", "status"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "invoke"
+              }
+            },
+            "required": ["action"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "capability": {}
+            },
+            "required": ["capability"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "capability": {}
+              },
+              "required": ["capability"]
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "const": "send"
+                  }
+                },
+                "required": ["action"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "const": "receive"
+                  }
+                },
+                "required": ["action"]
+              }
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "peer": {}
+            },
+            "required": ["peer"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "peer": {}
+              },
+              "required": ["peer"]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "approval": {
+                "const": true
+              }
+            },
+            "required": ["approval"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "invoke"
+              }
+            },
+            "required": ["action"]
+          }
+        }
+      ]
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "grantId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "epoch": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "fingerprint": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "until": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "state": {
+          "$ref": "#/$defs/ApprovalState"
+        }
+      },
+      "required": ["id", "operationId", "grantId", "epoch", "fingerprint", "until", "state"]
+    }
+  }
+}

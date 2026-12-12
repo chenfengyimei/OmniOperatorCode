@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p15.json",
+  "title": "P15",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Probe"
+    },
+    {
+      "$ref": "#/$defs/Attestation"
+    },
+    {
+      "$ref": "#/$defs/Dispatch"
+    },
+    {
+      "$ref": "#/$defs/Outcome"
+    },
+    {
+      "$ref": "#/$defs/StopProof"
+    }
+  ],
+  "$defs": {
+    "Probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backendId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "p06.json#/$defs/Isolation"
+        }
+      },
+      "required": ["backendId", "revision", "available", "kind"]
+    },
+    "Attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backendId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "level": {
+          "$ref": "p06.json#/$defs/Isolation"
+        },
+        "until": {
+          "$ref": "p01.json#/$defs/Time"
+        }
+      },
+      "required": ["backendId", "bootId", "revision", "level", "until"]
+    },
+    "Dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "p06.json#/$defs/CapabilityRef"
+        },
+        "targetId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "fingerprint": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "args": {
+          "$ref": "p01.json#/$defs/JsonObject"
+        },
+        "deadline": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "lease": {
+          "$ref": "p13.json#/$defs/Lease"
+        }
+      },
+      "required": ["operationId", "capability", "targetId", "fingerprint", "args", "deadline", "lease"]
+    },
+    "Outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "fence": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "error"]
+        },
+        "effect": {
+          "$ref": "p07.json#/$defs/Effect"
+        },
+        "result": {
+          "$ref": "p01.json#/$defs/Json"
+        },
+        "code": {
+          "$ref": "p02.json#/$defs/Code"
+        }
+      },
+      "required": ["operationId", "bootId", "fence", "status", "effect"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "ok"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "result": {}
+            },
+            "required": ["result"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "result": {}
+              },
+              "required": ["result"]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "error"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "code": {}
+            },
+            "required": ["code"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "code": {}
+              },
+              "required": ["code"]
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "ok"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "effect": {
+                  "const": "unknown"
+                }
+              },
+              "required": ["effect"]
+            }
+          }
+        }
+      ]
+    },
+    "StopProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backendId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "fence": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "stopped": {
+          "type": "boolean"
+        }
+      },
+      "required": ["backendId", "operationId", "bootId", "fence", "stopped"]
+    }
+  }
+}

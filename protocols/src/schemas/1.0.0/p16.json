@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p16.json",
+  "title": "P16",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Dependency"
+    },
+    {
+      "$ref": "#/$defs/Manifest"
+    },
+    {
+      "$ref": "#/$defs/PluginView"
+    }
+  ],
+  "$defs": {
+    "PluginState": {
+      "type": "string",
+      "enum": ["absent", "staging", "active", "draining", "disabled"]
+    },
+    "Dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "p01.json#/$defs/Version"
+        }
+      },
+      "required": ["id", "version"]
+    },
+    "Manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "p01.json#/$defs/Version"
+        },
+        "protocol": {
+          "$ref": "p01.json#/$defs/Version"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "p06.json#/$defs/Declaration"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "requested": {
+          "type": "array",
+          "items": {
+            "$ref": "p06.json#/$defs/CapabilityName"
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "content": {
+          "$ref": "p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["id", "version", "protocol", "dependencies", "capabilities", "requested", "content"]
+    },
+    "PluginView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "p01.json#/$defs/Version"
+        },
+        "state": {
+          "$ref": "#/$defs/PluginState"
+        },
+        "residual": {
+          "type": "array",
+          "items": {
+            "$ref": "p01.json#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "version", "state", "residual"]
+    }
+  }
+}

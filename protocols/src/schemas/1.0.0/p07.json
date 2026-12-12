@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p07.json",
+  "title": "P07",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Request"
+    },
+    {
+      "$ref": "#/$defs/Operation"
+    },
+    {
+      "$ref": "#/$defs/Receipt"
+    },
+    {
+      "$ref": "#/$defs/View"
+    }
+  ],
+  "$defs": {
+    "ExecutionPhase": {
+      "type": "string",
+      "enum": ["waiting", "ready", "intent", "review", "settled"]
+    },
+    "Stop": {
+      "type": "string",
+      "enum": ["cancel", "timeout", "revoked", "shutdown"]
+    },
+    "Reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": ["succeeded", "failed", "denied"]
+        },
+        {
+          "$ref": "#/$defs/Stop"
+        }
+      ]
+    },
+    "Effect": {
+      "type": "string",
+      "enum": ["none", "applied", "unknown"]
+    },
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "p06.json#/$defs/CapabilityRef"
+        },
+        "targetId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "args": {
+          "$ref": "p01.json#/$defs/JsonObject"
+        },
+        "isolation": {
+          "$ref": "p06.json#/$defs/Isolation"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "taskId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "retryOf": {
+          "$ref": "p01.json#/$defs/Id"
+        }
+      },
+      "required": ["key", "capability", "targetId", "args", "isolation", "timeoutMs"]
+    },
+    "Operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "subject": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "request": {
+          "$ref": "#/$defs/Request"
+        },
+        "fingerprint": {
+          "$ref": "p01.json#/$defs/Digest"
+        },
+        "grantId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "epoch": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "acceptedAt": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "deadline": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "phase": {
+          "$ref": "#/$defs/ExecutionPhase"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "approvalId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "stop": {
+          "$ref": "#/$defs/Stop"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "request",
+        "fingerprint",
+        "grantId",
+        "epoch",
+        "acceptedAt",
+        "deadline",
+        "phase",
+        "revision"
+      ]
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "reason": {
+          "$ref": "#/$defs/Reason"
+        },
+        "effect": {
+          "$ref": "#/$defs/Effect"
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "code": {
+          "$ref": "p02.json#/$defs/Code"
+        },
+        "result": {
+          "$ref": "p01.json#/$defs/Json"
+        }
+      },
+      "required": ["operationId", "reason", "effect", "at"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "const": "succeeded"
+              }
+            },
+            "required": ["reason"]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {}
+                  },
+                  "required": ["code"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "effect": {
+                      "const": "unknown"
+                    }
+                  },
+                  "required": ["effect"]
+                }
+              ]
+            }
+          },
+          "else": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {}
+                },
+                "required": ["code"]
+              },
+              {
+                "not": {
+                  "type": "object",
+                  "properties": {
+                    "result": {}
+                  },
+                  "required": ["result"]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "const": "unknown"
+              }
+            },
+            "required": ["effect"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "const": "UNKNOWN"
+              }
+            },
+            "required": ["code"]
+          }
+        }
+      ]
+    },
+    "View": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "phase": {
+          "$ref": "#/$defs/ExecutionPhase"
+        },
+        "revision": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "cleanup": {
+          "type": "string",
+          "enum": ["clear", "held"]
+        },
+        "approvalId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        },
+        "reviewId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "resolution": {
+          "type": "string",
+          "enum": ["none", "applied"]
+        }
+      },
+      "required": ["id", "phase", "revision", "cleanup"]
+    }
+  }
+}

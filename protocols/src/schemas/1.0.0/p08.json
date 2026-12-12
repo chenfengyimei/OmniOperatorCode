@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p08.json",
+  "title": "P08",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Event"
+    }
+  ],
+  "$defs": {
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "source": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "spaceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "topic": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "seq": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "traceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "data": {
+          "$ref": "p01.json#/$defs/JsonObject"
+        }
+      },
+      "required": ["id", "bootId", "source", "spaceId", "topic", "seq", "at", "traceId", "data"]
+    }
+  }
+}

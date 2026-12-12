@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p19.json",
+  "title": "P19",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Audit"
+    },
+    {
+      "$ref": "#/$defs/Cursor"
+    },
+    {
+      "$ref": "#/$defs/AuditPage"
+    }
+  ],
+  "$defs": {
+    "Action": {
+      "type": "string",
+      "enum": [
+        "bind",
+        "grant",
+        "approve",
+        "revoke",
+        "admit",
+        "permit",
+        "cancel",
+        "settle",
+        "fence",
+        "release",
+        "review",
+        "plugin",
+        "config",
+        "migrate",
+        "recover",
+        "access"
+      ]
+    },
+    "Audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "sequence": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "ordinal": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "at": {
+          "$ref": "p01.json#/$defs/Time"
+        },
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "traceId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "p03.json#/$defs/Subject"
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "decision": {
+          "type": "string",
+          "enum": ["allow", "deny", "record"]
+        },
+        "objectId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "grantId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "p06.json#/$defs/CapabilityRef"
+        },
+        "code": {
+          "$ref": "p02.json#/$defs/Code"
+        },
+        "effect": {
+          "$ref": "p07.json#/$defs/Effect"
+        },
+        "proof": {
+          "$ref": "p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["id", "sequence", "ordinal", "at", "bootId", "traceId", "action", "decision"]
+    },
+    "Cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sequence": {
+          "$ref": "p01.json#/$defs/Pos"
+        },
+        "ordinal": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "ceiling": {
+          "$ref": "p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["sequence", "ordinal", "ceiling"]
+    },
+    "AuditPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Audit"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "next": {
+          "$ref": "#/$defs/Cursor"
+        }
+      },
+      "required": ["items"]
+    }
+  }
+}

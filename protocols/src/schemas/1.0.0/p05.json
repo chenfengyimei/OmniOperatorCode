@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/protocols/1.0.0/p05.json",
+  "title": "P05",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Health"
+    },
+    {
+      "$ref": "#/$defs/CloseReport"
+    }
+  ],
+  "$defs": {
+    "LifecycleState": {
+      "type": "string",
+      "enum": ["new", "opening", "recovering", "ready", "draining", "closed"]
+    },
+    "Health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bootId": {
+          "$ref": "p01.json#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        },
+        "admitting": {
+          "type": "boolean"
+        },
+        "blocked": {
+          "$ref": "p01.json#/$defs/Nat"
+        },
+        "active": {
+          "$ref": "p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["bootId", "state", "admitting", "blocked", "active"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "admitting": {
+                "const": true
+              }
+            },
+            "required": ["admitting"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "ready"
+              }
+            },
+            "required": ["state"]
+          }
+        }
+      ]
+    },
+    "CloseReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "residual": {
+          "type": "array",
+          "items": {
+            "$ref": "p01.json#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "elapsedMs": {
+          "$ref": "p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["complete", "residual", "elapsedMs"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "complete": {
+                "const": true
+              }
+            },
+            "required": ["complete"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "residual": {
+                "const": []
+              }
+            },
+            "required": ["residual"]
+          }
+        }
+      ]
+    }
+  }
+}
