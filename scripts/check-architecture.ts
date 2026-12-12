@@ -186,6 +186,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-tools/projection-v2' &&
+        local(target) === 'runtime/tools/src/projection-v2.ts' &&
+        ['rt-adapters', 'rt-loop', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-adapters/coding-v2' &&
+        local(target) === 'runtime/adapters/src/coding-v2.ts' &&
+        ['engineering-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
@@ -194,7 +200,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         layer.name === 'composition') ||
       (spec === '@omnioperator/composition/development-v1' &&
         local(target) === 'kernel/composition/src/development-v1.ts' &&
-        layer.name === 'tests') ||
+        ['engineering-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v2' &&
         local(target) === 'protocols/src/isolation-v2.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||

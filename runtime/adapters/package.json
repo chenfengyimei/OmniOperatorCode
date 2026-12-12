@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./coding-v2": {
+      "types": "./src/coding-v2.ts",
+      "import": "./dist/coding-v2.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

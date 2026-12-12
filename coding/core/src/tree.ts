@@ -1,0 +1,267 @@
+import { validate, type WorkspacePort, type Edit, type Patch, type Search } from '@omnioperator/cp-contracts';
+import { hash, must, pathOf } from './scope.js';
+import { validate as check } from '@omnioperator/protocols';
+
+export type FileEntry = readonly [string, string];
+const bytes = new TextEncoder();
+function valid(text: string) {
+  must(
+    typeof text === 'string' &&
+      text.isWellFormed() &&
+      !text.includes('\0') &&
+      bytes.encode(text).length <= 1048576,
+    'UNSUPPORTED',
+  );
+  return text;
+}
+export function textDigest(input: string) {
+  valid(input);
+  // Chunk on Unicode boundaries. The P01 limit is in encoded bytes.
+  const chunks: string[] = [];
+  let buf = '';
+  for (const char of input) {
+    buf += char;
+    if (buf.length >= 1024) {
+      chunks.push(hash(buf));
+      buf = '';
+    }
+  }
+  if (buf) chunks.push(hash(buf));
+  while (chunks.length > 128) chunks.splice(0, 128, hash(chunks.slice(0, 128)));
+  return hash(chunks);
+}
+function mapOf(raw: readonly FileEntry[]) {
+  const files = new Map<string, string>(),
+    names = new Map<string, string>(),
+    directories = new Set<string>();
+  let size = 0;
+  must(raw.length <= 256, 'LIMIT');
+  for (const [path, value] of raw) {
+    const parts = pathOf(path).split('/');
+    must(!files.has(path), 'ALIAS');
+    for (let i = 1; i <= parts.length; i++) {
+      const part = parts.slice(0, i).join('/'),
+        fold = part.toUpperCase().normalize('NFC');
+      must(!names.has(fold) || names.get(fold) === part, 'ALIAS');
+      names.set(fold, part);
+      if (i < parts.length) {
+        must(!files.has(part), 'ALIAS');
+        directories.add(part);
+      } else must(!directories.has(part), 'ALIAS');
+    }
+    size += bytes.encode(valid(value)).length;
+    must(size <= 4194304, 'LIMIT');
+    files.set(path, value);
+  }
+  return files;
+}
+export function treeDigest(raw: readonly FileEntry[]) {
+  const files = mapOf(raw);
+  return hash([...files.keys()].sort().map((p) => hash([p, textDigest(files.get(p) ?? '')])));
+}
+export function newline(text: string) {
+  const lf = text.includes('\n'),
+    crlf = text.includes('\r\n'),
+    extra = text.replaceAll('\r\n', '');
+  return extra.includes('\r') || (crlf && extra.includes('\n'))
+    ? 'mixed'
+    : crlf
+      ? 'crlf'
+      : lf
+        ? 'lf'
+        : 'none';
+}
+export function replaceExact(text: string, raw: Edit) {
+  const op = validate('cp10', raw);
+  must(op.expected === textDigest(text), 'STALE');
+  const bom = text.startsWith('\uFEFF');
+  const style = newline(text);
+  must(style !== 'mixed', 'MIXED_EOL');
+  const normal = (s: string) => s.replaceAll('\r\n', '\n');
+  const from = normal(op.before),
+    to = normal(op.after);
+  must(!to.includes('\r') && !from.includes('\r') && from !== to, 'INVALID');
+  const body = normal(bom ? text.slice(1) : text);
+  const start = body.indexOf(from);
+  must(start >= 0 && body.indexOf(from, start + 1) === -1, 'AMBIGUOUS');
+  const updated = body.slice(0, start) + to + body.slice(start + from.length);
+  must(!updated.startsWith('\uFEFF'), 'INVALID');
+  return valid((bom ? '\uFEFF' : '') + (style === 'crlf' ? updated.replaceAll('\n', '\r\n') : updated));
+}
+export function patchFor(workspace: string, revision: number, edits: Edit[]): Patch {
+  const changes = edits.map((item) => validate('cp10', item));
+  return validate('cp11', {
+    workspace,
+    revision,
+    edits: changes,
+    digest: hash([workspace, revision, changes]),
+  });
+}
+export type Change =
+  | { kind: 'edit'; value: Edit }
+  | { kind: 'create'; path: string; text: string }
+  | { kind: 'move'; path: string; destination: string; expected: string }
+  | { kind: 'delete'; path: string; expected: string };
+export type Preview = {
+  key: string;
+  revision: number;
+  prior: string;
+  candidate: string;
+  digest: string;
+  files: FileEntry[];
+  paths: string[];
+};
+export function openTree(
+  workspace: string,
+  actor: string,
+  entries: readonly FileEntry[],
+  allow: (path: string, write: boolean) => boolean,
+  initialRevision = 1,
+) {
+  must(check('Id', workspace).ok && check('Id', actor).ok && check('Pos', initialRevision).ok);
+  let revision = initialRevision,
+    files = mapOf(entries);
+  const seen = new Map<string, string>();
+  const done = new Map<string, { digest: string; result: string }>();
+  function guard(path: string, write = false) {
+    must(allow(pathOf(path), write), 'DENIED');
+    return path;
+  }
+  function read(path: string) {
+    const value = files.get(guard(path));
+    must(value !== undefined, 'NOT_FOUND');
+    return value;
+  }
+  function observe(path: string) {
+    const value = read(path),
+      digest = textDigest(value);
+    const o = validate('cp07', {
+      workspace,
+      path,
+      revision,
+      actor,
+      digest,
+      size: bytes.encode(value).length,
+      encoding: 'utf8',
+      newline: newline(value),
+      bom: value.startsWith('\uFEFF'),
+    });
+    seen.set(path, digest);
+    return o;
+  }
+  function preview(key: string, changes: readonly Change[], base = revision): Preview {
+    must(check('Id', key).ok && base === revision, 'STALE');
+    must(changes.length > 0 && changes.length <= 64, 'LIMIT');
+    const next = new Map(files),
+      targets = new Set<string>();
+    function touch(p: string) {
+      guard(p, true);
+      must(!targets.has(p), 'CONFLICT');
+      targets.add(p);
+    }
+    for (const change of changes) {
+      const p = change.kind === 'edit' ? change.value.path : change.path;
+      touch(p);
+      if (change.kind === 'create') {
+        must(!next.has(p), 'CONFLICT');
+        next.set(p, valid(change.text));
+        continue;
+      }
+      const old = read(p);
+      const expected = change.kind === 'edit' ? change.value.expected : change.expected;
+      must(seen.get(p) === expected && textDigest(old) === expected, 'STALE');
+      if (change.kind === 'edit') next.set(p, replaceExact(old, change.value));
+      else if (change.kind === 'move') {
+        touch(change.destination);
+        must(!next.has(change.destination), 'CONFLICT');
+        next.delete(p);
+        next.set(change.destination, old);
+      } else {
+        must(change.kind === 'delete');
+        next.delete(p);
+      }
+    }
+    const prior = treeDigest([...files]),
+      candidate = treeDigest([...next]),
+      paths = [...targets].sort();
+    // Files in the private candidate must all be readable to its caller.
+    for (const p of next.keys()) guard(p);
+    return {
+      key,
+      prior,
+      revision,
+      candidate,
+      digest: hash([actor, workspace, revision, prior, candidate, paths, key]),
+      paths,
+      files: [...next],
+    };
+  }
+  function commit(key: string, changes: readonly Change[], base: number, digest: string) {
+    const intent = hash([actor, workspace, base, changes, digest]);
+    const old = done.get(key);
+    if (old) {
+      must(old.digest === intent, 'CONFLICT');
+      return old.result;
+    }
+    const plan = preview(key, changes, base);
+    must(digest === plan.digest, 'CONFLICT');
+    files = mapOf(plan.files);
+    revision++;
+    seen.clear();
+    done.set(key, { digest: intent, result: plan.candidate });
+    return plan.candidate;
+  }
+  const applied = new Map<string, { digest: string; candidate: string }>();
+  const port: WorkspacePort = {
+    observe,
+    apply(raw, key) {
+      const p = validate('cp11', raw);
+      must(p.workspace === workspace && patchFor(workspace, p.revision, p.edits).digest === p.digest);
+      const old = applied.get(key);
+      if (old) {
+        must(old.digest === p.digest, 'CONFLICT');
+        return old.candidate;
+      }
+      const changes = p.edits.map((value) => ({ kind: 'edit' as const, value }));
+      const plan = preview(key, changes, p.revision);
+      const candidate = commit(key, changes, p.revision, plan.digest);
+      applied.set(key, { digest: p.digest, candidate });
+      return candidate;
+    },
+  };
+  function search(raw: Search) {
+    const q = validate('cp09', raw);
+    must(q.kind === 'text' && q.workspace === workspace && q.limit <= 200 && q.query.length, 'UNSUPPORTED');
+    const token = hash([workspace, actor, revision, treeDigest([...files]), q.query, q.kind]);
+    const start = q.cursor ? Number(q.cursor.split('.')[1]) : 0;
+    if (q.cursor)
+      must(Number.isSafeInteger(start) && start >= 0 && q.cursor === token + '.' + start, 'STALE');
+    const rows: { path: string; line: number; text: string }[] = [];
+    let i = 0;
+    for (const p of [...files.keys()].sort()) {
+      if (!allow(p, false)) continue;
+      for (const [n, s] of read(p).split(/\r?\n/).entries()) {
+        if (!s.includes(q.query)) continue;
+        if (i++ < start) continue;
+        if (rows.length >= q.limit) return { rows, cursor: token + '.' + (i - 1) };
+        rows.push({ path: p, line: n + 1, text: Array.from(s).slice(0, 256).join('') });
+      }
+    }
+    return { rows };
+  }
+  return {
+    ...port,
+    read,
+    preview,
+    commit,
+    search,
+    revision: () => revision,
+    digest: () => treeDigest([...files]),
+    list: () => [...files.keys()].filter((p) => allow(p, false)).sort(),
+  };
+}
+export function recoverPatch(preview: Preview, actual: string) {
+  if (actual === preview.candidate) return 'applied';
+  if (actual === preview.prior) return 'unchanged';
+  return 'waiting-review';
+}

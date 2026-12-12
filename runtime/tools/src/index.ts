@@ -1,3 +1,4 @@
+import { connect } from './projection-v2.js';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { visit } from 'jsonc-parser';
 import {
@@ -94,6 +95,7 @@ export class Catalog {
         ensure(previous.workspace !== b.workspace || previous.identity === b.identity, 'CONFLICT');
       this.#map.set(spec.name, { ...b, spec, allow: schema(spec) });
     }
+    connect(this, bindings);
     this.fingerprint = hash(bindings.map((b) => [b.spec, b.workspace, b.mode, b.identity]));
   }
   describe(names: readonly string[], workspace?: string) {

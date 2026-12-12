@@ -10,6 +10,8 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
+      '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
       '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
       '@omnioperator/composition/development-v1': ['./kernel/composition/src/development-v1.ts'],
       '@omnioperator/execution/development-v1': ['./infrastructure/execution/src/development-v1.ts'],
@@ -305,4 +307,19 @@ test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
     'kernel/core/src/index.ts': "import '@omnioperator/protocols/isolation-v3';",
   });
   expect(bad.stderr).toContain('[private] kernel/core');
+});
+test('coding V2 materialization is limited to trusted consumers', async () => {
+  const tree = {
+    'runtime/tools/src/projection-v2.ts': 'export {};',
+    'runtime/loop/src/index.ts': "import '@omnioperator/rt-tools/projection-v2';",
+    'runtime/adapters/src/coding-v2.ts': "import '@omnioperator/rt-tools/projection-v2';",
+    'coding/host/src/index.ts': "import '@omnioperator/rt-adapters/coding-v2';",
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'runtime/recovery/src/index.ts': "import '@omnioperator/rt-tools/projection-v2';",
+  });
+  expect(bad.stderr).toContain('[private] runtime/recovery');
 });

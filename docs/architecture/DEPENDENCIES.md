@@ -39,8 +39,8 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | rt-providers | runtime/providers/ | rt-contracts, rt-gateway | 模型传输和 SSE |
 | rt-context | runtime/context/ | rt-contracts | 上下文选择及摘要 |
 | rt-budget | runtime/budget/ | rt-contracts | 运行预留与结算 |
-| rt-tools | runtime/tools/ | rt-contracts | 工具目录、校验和有界批次 |
-| rt-adapters | runtime/adapters/ | rt-contracts, rt-tools, sdk, protocols | 绑定 Client 的 P07 桥接 |
+| rt-tools | runtime/tools/ | rt-contracts | 工具目录、校验及有界批次，projection-v2 只供适配与循环使用 |
+| rt-adapters | runtime/adapters/ | rt-contracts, rt-tools, sdk, protocols | 绑定 Client 的 P07 桥接和 coding-v2 受控结果投影 |
 | rt-loop | runtime/loop/ | rt-contracts, rt-tools, rt-context, rt-budget, rt-gateway, rt-session, rt-events | 持久步骤调度与收敛 |
 | rt-recovery | runtime/recovery/ | rt-contracts, rt-tools | 恢复核查 |
 | rt-worker | runtime/worker/ | rt-contracts, rt-sdk | 一层委派、归属与报告 |
@@ -65,7 +65,8 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | cp-core | coding/core/ | cp-contracts, protocols | 工程授权、观察、补丁和候选 |
 | md-core | models/core/ | md-contracts, protocols | 匹配与计价 |
 | md-providers | models/providers/ | md-core, md-contracts, rt-contracts, rt-providers, rt-model, protocols | 模型传输与 RT 适配 |
-| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers | 黑盒契约及白盒专项测试，无生产消费者 |
+| engineering-host | coding/host/ | cp-core, cp-contracts, protocols, composition, sdk, rt-adapters, rt-tools | 工程宿主经 development-v1、coding-v2 绑定单个任务和私有回执投影 |
+| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 

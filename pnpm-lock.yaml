@@ -47,6 +47,9 @@ importers:
       '@omnioperator/diagnostics':
         specifier: workspace:*
         version: link:infrastructure/diagnostics
+      '@omnioperator/engineering-host':
+        specifier: workspace:*
+        version: link:coding/host
       '@omnioperator/ex-contracts':
         specifier: workspace:*
         version: link:extensions/contracts
@@ -260,6 +263,34 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
+
+  coding/host:
+    dependencies:
+      '@omnioperator/composition':
+        specifier: workspace:*
+        version: link:../../kernel/composition
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/rt-adapters':
+        specifier: workspace:*
+        version: link:../../runtime/adapters
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../../runtime/tools
+      '@omnioperator/sdk':
+        specifier: workspace:*
+        version: link:../../kernel/sdk
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.6
+        version: 24.13.6
 
   domains/acceptance-governance:
     dependencies:

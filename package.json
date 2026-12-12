@@ -59,6 +59,7 @@
     "test:communication": "pnpm run build && vitest run tests/owa/communication tests/owa/coordination",
     "test:owa-recovery": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination tests/owa/project tests/owa/intervention tests/owa/recovery tests/owa/autonomy tests/owa/control",
     "owa:baseline": "pnpm --filter \"@omnioperator/owa-composition...\" run build && node scripts/owa-baseline.mjs",
+    "test:engineering-isolation": "pnpm run build && node scripts/test-engineering-isolation.mjs",
     "test:models": "pnpm --filter '@omnioperator/md-providers...' run build && vitest run tests/models",
     "test:engineering": "pnpm run build && vitest run tests/engineering tests/models",
     "check:models": "node scripts/sandbox-contracts.mjs --models",
@@ -131,6 +132,7 @@
     "@omnioperator/ex-core": "workspace:*",
     "@omnioperator/cp-core": "workspace:*",
     "@omnioperator/md-core": "workspace:*",
-    "@omnioperator/md-providers": "workspace:*"
+    "@omnioperator/md-providers": "workspace:*",
+    "@omnioperator/engineering-host": "workspace:*"
   }
 }

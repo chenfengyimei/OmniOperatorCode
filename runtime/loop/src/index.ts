@@ -13,6 +13,7 @@ import {
 } from '@omnioperator/rt-contracts';
 import { get, head, move, enqueue, claim, discard, cleanInput, type Emit } from '@omnioperator/rt-session';
 import type { Feed } from '@omnioperator/rt-events';
+import { project } from '@omnioperator/rt-tools/projection-v2';
 import type { Catalog } from '@omnioperator/rt-tools';
 import { begin, allowBatch } from '@omnioperator/rt-budget';
 import { context, estimate } from '@omnioperator/rt-context';
@@ -192,7 +193,7 @@ export class Runner {
       {
         runId: id,
         step: r.view.step,
-        history: d.history,
+        history: project(catalog, d.history, id, r.intents),
         system: definition.system,
         model: definition.model,
         available: limits.window - limits.output,

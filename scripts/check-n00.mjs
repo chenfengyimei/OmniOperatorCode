@@ -69,6 +69,7 @@ const phaseFour = [
   'owa-composition',
 ];
 const phaseFive = [
+  'engineering-host',
   'md-contracts',
   'ex-contracts',
   'cp-contracts',
