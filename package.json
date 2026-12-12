@@ -33,7 +33,7 @@
     "kernel:smoke": "pnpm run build && node testing/dist/standalone.js",
     "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration",
     "check:runtime": "node scripts/sandbox-contracts.mjs --runtime && node scripts/check-runtime.mjs",
-    "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime",
+    "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run --config scripts/vitest-runtime.mjs",
     "test:model": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/model",
     "test:context": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/context",
     "test:tools": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/tools",

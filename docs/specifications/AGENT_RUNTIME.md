@@ -1,8 +1,8 @@
 # Agent Runtime 1.0 独立运行手册
 
-[边界](../architecture/RUNTIME.md) · [协议与行为](../protocols/runtime/README.md) · [节点登记](../roadmap/PHASE3.md)
+[边界](../architecture/RUNTIME.md) · [协议与行为](../protocols/runtime/README.md) · [节点登记](../roadmap/PHASE3.md) · [接口清单](RUNTIME_API.md) · [短时基线](../development/RUNTIME_BASELINE.md)
 
-用锁定 Node.js 24.16.0 和 pnpm 11.25.0。首次执行 `pnpm install --frozen-lockfile --ignore-scripts`，`pnpm run check:runtime` 核对 RT 数据、状态边、端口和公开声明，`pnpm run test:runtime` 构建工作区依赖并验证，`pnpm run runtime:smoke` 演示独立内存会话。独立驱动禁止加载内核、Sandbox 和业务实现。模型、上下文、工具、Worker、恢复专项分别为 `test:model`、`test:context`、`test:tools`、`test:worker`、`test:runtime-recovery`。CI 只手动启动，运行 verify 包含离线驱动。
+用锁定 Node.js 24.16.0 和 pnpm 11.25.0。首次执行 `pnpm install --frozen-lockfile --ignore-scripts`，`pnpm run check:runtime` 核对 RT 数据、状态边、端口和公开声明，`pnpm run test:runtime` 用独立配置构建并验证运行时。真实隔离的两份套件由 `pnpm run test:runtime-integration` 及全量 `verify` 单独覆盖，`pnpm run runtime:smoke` 演示独立内存会话。独立驱动禁止加载内核、Sandbox 和业务实现。模型、上下文、工具、Worker、恢复专项分别为 `test:model`、`test:context`、`test:tools`、`test:worker`、`test:runtime-recovery`。CI 只手动启动，运行 verify 包含离线驱动。
 
 ## 可信宿主最小示例
 
