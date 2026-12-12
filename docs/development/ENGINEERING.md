@@ -102,3 +102,19 @@ git ls-remote --exit-code gitee refs/heads/main
 RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层表](../architecture/DEPENDENCIES.md)和[RT 协议](../protocols/runtime/README.md)检查边界，先跑相关专项。生成器由 SB 和 RT 共用，分别核对旧类型、状态表与兼容锁。公开入口另由 TypeScript 声明指纹检查。保留原登记，禁止以覆盖基线通过检查。运行时源代码不导入测试驱动或上层业务。真实工具只能使用可信端绑定的 Kernel SDK。
 
 按[手册](../specifications/AGENT_RUNTIME.md)区分离线模拟、回环传输、原生子集、容器全链路与显式模型联测。签发阶段结论须复核两端冻结引用、开发主线提交和手动 CI 记录。第三阶段已由所有者确认，`agent-runtime` 与既有快照同等保护。仓库不保存联测密钥、沙盒目录和会话数据库。
+
+## 第四阶段开发验证
+
+先查[阶段表](../roadmap/PHASE4.md)、[职责与威胁](../architecture/OWA.md)、[协作边界](../architecture/ARCS.md)和[接口清单](../specifications/OWA_API.md)。锁定工具链下运行下表各命令，统一前缀为 `pnpm run`。
+
+| 影响 | 选择命令 |
+| --- | --- |
+| 协议及声明 | check:owa、check:arcs、check:domains、check:arch。Schema 改动先 generate，再核对生成物、合法状态边及历史兼容性 |
+| 调度和治理 | test:planning、test:scheduler、test:governance、test:domains、test:intervention |
+| 协作、通知与恢复 | test:arcs、test:communication、test:owa-recovery |
+| 本机离线整体验证 | test:owa、arcs:smoke、owa:smoke、verify |
+| 开发基线 | owa:baseline。记录环境、分位数和负载，见[短测方法](../acceptance/OWA_BASELINE.md) |
+| 实际隔离 | 在专用 Linux 环境显式执行 test:owa-integration，复核写入计数、原键、停止与容器差集 |
+| 真实模型 | 仅在本地显式执行 owa:live。不得把供应商密钥和联测加入 CI |
+
+接口修改先核对调用者与兼容锁。现有锁只读。变更扩展端时同步检查加载图、跨层拒绝用例与声明差异。故障验证按[切点表](../acceptance/OWA_FAULTS.md)区分模拟、存储重开、实际子进程和物理效果。工程代码、验收记录和归档的提交不同，手动联验只认 GitHub 运行记录内的完整受测 SHA。仅文档差异可复用结果。阶段确认前保留三个历史快照。

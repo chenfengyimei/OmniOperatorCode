@@ -97,6 +97,10 @@ node scripts/check-n00.mjs --legacy ../OmniOperator
 
 `pnpm run test:isolation` 在支持的平台运行[真实候选的固定负载](docs/development/SANDBOX_BASELINE.md)。缺少合格后端时该命令失败。[平台矩阵](docs/architecture/PROVIDERS.md)列出实测范围和未验证项。
 
-## 第四阶段 · 开发中
+## 第四阶段 · OWA V1.0 与 ARCS V1.0
 
 [进度与证据](docs/roadmap/PHASE4.md) · [OWA 架构](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) · [兼容评审](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md)
+
+[OW 协议](docs/protocols/owa/README.md) · [AR 协议](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [运行与恢复](docs/specifications/OWA_RUNTIME.md) · [N64 技术报告](docs/acceptance/N64.md)
+
+冻结安装后，`pnpm run arcs:smoke` 独立验证协作关系，`pnpm run owa:smoke` 离线运行 Main 和两名 Worker，`pnpm run owa:baseline` 复现开发短测。默认验证不调用外部模型。真实隔离和外部模型分别留证。

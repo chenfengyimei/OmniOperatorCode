@@ -10,7 +10,7 @@ pnpm run test:owa
 pnpm run verify
 ```
 
-[最小装配示例](../../scripts/owa-lab.mjs) 中的 scenario 使用一份合成词条验证器和两个互斥的工作区。只读 [SDK](../../owa/sdk/src/index.ts) 与 [可信装配](../../owa/composition/src/index.ts) 分开交付。ARCS 只需 [独立端口](../../arcs/sdk/src/index.ts) 和项目存储，[独立驱动](../../scripts/arcs-smoke.mjs) 限制实际加载图。OWA 的普通客户端已经绑定项目所有者。上层只能把连接交给已经过宿主认证的用户。其他参与者通过绑定其身份的协作端口参与，不向模型交付绑定器。
+[公开接口清单](OWA_API.md)按调用者列出能力边界。[最小装配示例](../../scripts/owa-lab.mjs) 中的 scenario 使用一份合成词条验证器和两个互斥的工作区。只读 [SDK](../../owa/sdk/src/index.ts) 与 [可信装配](../../owa/composition/src/index.ts) 分开交付。ARCS 只需 [独立端口](../../arcs/sdk/src/index.ts) 和项目存储，[独立驱动](../../scripts/arcs-smoke.mjs) 限制实际加载图。OWA 的普通客户端已经绑定项目所有者。上层只能把连接交给已经过宿主认证的用户。其他参与者通过绑定其身份的协作端口参与，不向模型交付绑定器。
 
 ## 建立项目和任务
 
