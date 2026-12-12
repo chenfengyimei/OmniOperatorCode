@@ -36,7 +36,27 @@ const sandbox = [
   'providers',
   'sdk',
 ].map((part) => 'sb-' + part);
+const runtime = [
+  'rt-contracts',
+  'rt-core',
+  'rt-session',
+  'rt-events',
+  'rt-persistence',
+  'rt-model',
+  'rt-gateway',
+  'rt-providers',
+  'rt-context',
+  'rt-budget',
+  'rt-tools',
+  'rt-adapters',
+  'rt-loop',
+  'rt-recovery',
+  'rt-worker',
+  'rt-sdk',
+  'rt-composition',
+];
 const names = [
+  ...runtime,
   'protocols',
   'contracts',
   'core',
@@ -51,7 +71,7 @@ const names = [
   'testing',
   'tests',
 ];
-assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00、N05 不符');
+assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00、N05、N18 不符');
 const split = (value) => (value === '—' ? [] : value.split(/,\s*/));
 const graph = new Map();
 const dirs = new Set();
@@ -61,6 +81,7 @@ for (const [name, [dir, deps]] of components) {
     '目录归属冲突 ' + dir,
   );
   if (sandbox.includes(name)) assert.equal(dir, 'sandbox/' + name.slice(3) + '/', 'Sandbox 目录错误 ' + name);
+  if (runtime.includes(name)) assert.equal(dir, 'runtime/' + name.slice(3) + '/');
   dirs.add(dir);
   const edges = split(deps);
   assert.equal(new Set(edges).size, edges.length, '重复边 ' + name);
@@ -89,6 +110,16 @@ for (const [name, targets] of reachable) {
     assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (runtime.includes(name)) {
+      const sdk = name === 'rt-adapters' && ['sdk', 'contracts'].includes(target);
+      assert(
+        target === 'protocols' || runtime.includes(target) || sdk,
+        'Runtime 越层 ' + name + ' → ' + target,
+      );
+      if (graph.get(name).includes(target)) assert(target !== 'contracts', '禁止直接引用内核契约');
+      continue;
+    }
+    assert(!runtime.includes(target), '底层不能依赖运行时');
     if (sandbox.includes(name)) {
       const service = name === 'sb-sdk' && sandbox.includes(target) && target !== 'sb-providers';
       assert(

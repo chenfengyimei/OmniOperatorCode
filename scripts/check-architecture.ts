@@ -21,6 +21,8 @@ if (layers.length === 0) throw new Error('Missing architecture table');
 const owner = (file: string) => layers.find((layer) => local(file).startsWith(layer.path));
 const pure = new Set(['core', 'services', 'contracts', 'protocols', 'sdk']);
 for (const { name } of layers) {
+  if (name.startsWith('rt-') && !['rt-providers', 'rt-persistence', 'rt-composition'].includes(name))
+    pure.add(name);
   if (name.startsWith('sb-') && name !== 'sb-providers') pure.add(name);
 }
 const platformGlobals = new Set([
@@ -51,7 +53,11 @@ function checkLibrary(layer: Layer, spec: string, location: string) {
       layer.name === 'sb-providers' &&
       spec === 'node:sqlite' &&
       /^sandbox\/providers\/src\/journal\.ts:\d+$/.test(location);
-    if (!isolatedJournal && !['storage', 'tests'].includes(layer.name))
+    const runtimeStore =
+      layer.name === 'rt-persistence' &&
+      spec === 'node:sqlite' &&
+      /^runtime\/persistence\/src\/sqlite\.ts:\d+$/.test(location);
+    if (!runtimeStore && !isolatedJournal && !['storage', 'tests'].includes(layer.name))
       failures.add(`[storage-only] ${location} ${spec}`);
   } else if (pure.has(layer.name) && isBuiltin(spec)) {
     failures.add(`[platform] ${location} ${spec}`);

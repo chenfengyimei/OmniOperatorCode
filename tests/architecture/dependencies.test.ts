@@ -208,3 +208,34 @@ test('N16 only trusted consumers can use the exact public isolation entry points
   ])
     expect(invalid.stderr).toContain('[private] ' + path);
 });
+
+test('N18 runtime isolates the model, storage and bound client adapters', async () => {
+  const good = {
+    'runtime/contracts/src/index.ts': 'export {};',
+    'runtime/loop/src/index.ts': "import '../../contracts/src/index.js';",
+    'runtime/persistence/src/sqlite.ts': "import 'node:sqlite';",
+    'kernel/sdk/src/index.ts': 'export {};',
+    'runtime/adapters/src/index.ts': "import '../../../kernel/sdk/src/index.js';",
+  };
+  const allow = await check(good);
+  expect(allow.status, allow.stderr).toBe(0);
+  const deny = await check({
+    ...good,
+    'runtime/loop/src/raw.ts': "import '../../../kernel/sdk/src/index.js';import 'node:net';fetch('');",
+    'runtime/persistence/src/other.ts': "import 'node:sqlite';",
+    'kernel/core/src/index.ts': "import '../../../runtime/contracts/src/index.js';",
+    'sandbox/sdk/src/index.ts': "import '../../../runtime/loop/src/index.js';",
+    'runtime/sdk/src/index.ts': "import '../../persistence/src/sqlite.js';",
+  });
+  expect(deny.status).toBe(1);
+  for (const pattern of [
+    'rt-loop -> sdk',
+    '[platform]',
+    '[platform-global]',
+    '[storage-only]',
+    'core -> rt-contracts',
+    'sb-sdk -> rt-loop',
+    '[private] runtime/sdk/',
+  ])
+    expect(deny.stderr).toContain(pattern);
+});

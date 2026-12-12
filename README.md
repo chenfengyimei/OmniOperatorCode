@@ -4,6 +4,10 @@
 
 **[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
+## Agent Runtime V1.0
+
+[第三阶段进度](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md)
+
 ## N05 独立基础系统架构
 
 [第二阶段研发与验收计划](docs/roadmap/PHASE2.md) 按节点列出独立交付与验收条件。[N05 复核记录](docs/acceptance/N05.md) 区分设计检查与运行时证据。

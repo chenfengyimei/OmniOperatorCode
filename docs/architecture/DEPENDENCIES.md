@@ -29,8 +29,25 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | sb-recovery | sandbox/recovery/ | protocols, sb-contracts | 执行环境证据与恢复 |
 | sb-providers | sandbox/providers/ | protocols, sb-contracts | 平台隔离、受信 I/O 和观测端口实现 |
 | sb-sdk | sandbox/sdk/ | protocols, sb-contracts, sb-core, sb-policy, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery | 独立可信装配和受限调用面 |
+| rt-contracts | runtime/contracts/ | protocols | RT01–RT15、端口与校验 |
+| rt-core | runtime/core/ | rt-contracts | 实例生命周期 |
+| rt-session | runtime/session/ | rt-contracts | 会话和输入队列 |
+| rt-events | runtime/events/ | rt-contracts | 游标、订阅和背压 |
+| rt-persistence | runtime/persistence/ | rt-contracts | 私有存储、工作单元和检查点 |
+| rt-model | runtime/model/ | rt-contracts | 模型流组装 |
+| rt-gateway | runtime/gateway/ | rt-contracts, rt-model | 受信模型策略与用量来源 |
+| rt-providers | runtime/providers/ | rt-contracts, rt-gateway | 模型传输和 SSE |
+| rt-context | runtime/context/ | rt-contracts | 上下文选择及摘要 |
+| rt-budget | runtime/budget/ | rt-contracts | 运行预留与结算 |
+| rt-tools | runtime/tools/ | rt-contracts | 工具目录、校验和有界批次 |
+| rt-adapters | runtime/adapters/ | rt-contracts, rt-tools, sdk, protocols | 绑定 Client 的 P07 桥接 |
+| rt-loop | runtime/loop/ | rt-contracts, rt-tools, rt-context, rt-budget, rt-gateway, rt-session, rt-events | 持久步骤调度与收敛 |
+| rt-recovery | runtime/recovery/ | rt-contracts, rt-tools | 恢复核查 |
+| rt-worker | runtime/worker/ | rt-contracts, rt-sdk | 一层委派、归属与报告 |
+| rt-sdk | runtime/sdk/ | rt-contracts | 普通会话与运行端口 |
+| rt-composition | runtime/composition/ | rt-contracts, rt-core, rt-session, rt-loop, rt-events, rt-persistence, rt-gateway, rt-budget, rt-tools, rt-worker, rt-sdk, rt-recovery | 可信组装、时钟及资源释放 |
 | testing | testing/ | protocols, contracts, sdk, composition, sb-contracts, sb-sdk, sb-providers | 模拟端口、测试插件、独立驱动器 |
-| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | 黑盒契约及白盒专项测试，无生产消费者 |
+| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 
@@ -42,6 +59,10 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 - `sb-sdk` 由可信宿主交付端口并连接纯逻辑组件。只向请求端交付收窄后的能力。禁止从 SDK 转导出后端、管理权限、存储连接或私有文件。可信独立装配的入口与普通内核 SDK 隔离。
 - [ADR-049](../decisions/README.md) 限定 `execution` 为唯一生产适配器。`@omnioperator/protocols/isolation-v2` 仅供 execution 和 tests 使用，`@omnioperator/composition/isolated` 仅供可信宿主与 tests 使用。[ADR-050](../decisions/README.md) 的 `@omnioperator/sb-recovery/settlement` 仅供 execution 和 tests 核查既有释放记录。上述子入口均须按包名导入。其余私有文件和 K01–K15 的反向引用继续拒绝。
 - 两个系统中的测试包均不能被生产模块直接或间接引用。独立验收驱动还须单独验证其运行图不加载内核实现。声明图与真实源码图分别检查，任何一项通过都不能替代另一项。
+
+## N18 运行时边界
+
+RT 行先声明允许的依赖，模块随节点落地。纯逻辑包只读公开契约。rt-adapters 仅接收已有绑定 SDK，不进入 K16、Sandbox 或内核私有端口。rt-composition 不创建管理身份。模型网络只在 rt-providers，SQLite 只在 rt-persistence 的 sqlite.ts。详见[职责和威胁模型](RUNTIME.md)。
 
 ## 导入与装配约束
 
