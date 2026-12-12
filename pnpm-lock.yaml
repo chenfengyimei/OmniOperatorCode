@@ -38,6 +38,9 @@ importers:
       '@omnioperator/sb-policy':
         specifier: workspace:*
         version: link:sandbox/policy
+      '@omnioperator/sb-process':
+        specifier: workspace:*
+        version: link:sandbox/process
       '@omnioperator/sb-providers':
         specifier: workspace:*
         version: link:sandbox/providers
@@ -181,6 +184,15 @@ importers:
         version: 8.20.0
 
   sandbox/policy:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  sandbox/process:
     dependencies:
       '@omnioperator/protocols':
         specifier: workspace:*

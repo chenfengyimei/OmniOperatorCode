@@ -1,0 +1,453 @@
+import { fail, ok, digest, validate, type Result, type Signal } from '@omnioperator/protocols';
+import * as S from '@omnioperator/sb-contracts';
+import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { directoryIdentity } from './workspace.js';
+import * as E from './engine.js';
+
+export interface ContainerOptions {
+  readonly root: string;
+  readonly inputs: readonly string[];
+  readonly image: string;
+  readonly executableDigest: string;
+  readonly bootId: string;
+  readonly spaceId: string;
+  readonly targetId: string;
+}
+export interface ContainerCandidate {
+  readonly provider: S.Provider;
+  readonly inputDigest: string;
+  readonly workspace: S.Workspace;
+  readonly identity: string;
+}
+const features: S.Feature[] = [
+  'read',
+  'write',
+  'tree',
+  'offline',
+  'stop',
+  'wallMs',
+  'concurrent',
+  'outputBytes',
+];
+const backendId = 'linux-container';
+const revision = 1;
+const filename = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$/;
+function snapshot(o: ContainerOptions) {
+  const ws = directoryIdentity(o.root);
+  const base = lstatSync(o.root);
+  if (
+    base.uid !== process.getuid?.() ||
+    (base.mode & 0o077) !== 0 ||
+    o.inputs.length === 0 ||
+    o.inputs.length > 128
+  )
+    throw Error('unowned workspace');
+  const allowed = new Set(o.inputs);
+  if (allowed.size !== o.inputs.length || allowed.has('out') || o.inputs.some((n) => !filename.test(n)))
+    throw Error('invalid manifest');
+  const files = readdirSync(o.root);
+  if (files.length !== allowed.size + 1 || files.some((n) => n !== 'out' && !allowed.has(n)))
+    throw Error('scope mismatch');
+  const out = join(o.root, 'out'),
+    outId = directoryIdentity(out);
+  if (lstatSync(out).uid !== base.uid || lstatSync(out).dev !== base.dev) throw Error('output binding');
+  let total = 0;
+  function check(parent: string, n: string) {
+    const file = join(parent, n),
+      s = lstatSync(file);
+    if (
+      !filename.test(n) ||
+      !s.isFile() ||
+      s.nlink !== 1 ||
+      s.uid !== base.uid ||
+      s.dev !== base.dev ||
+      s.size > 16777216
+    )
+      throw Error('unsafe input');
+    return file;
+  }
+  const outputs = readdirSync(out);
+  if (outputs.length > 128) throw Error('excess outputs');
+  for (const n of outputs) check(out, n);
+  const entries = o.inputs.toSorted().map((n) => {
+    const path = check(o.root, n);
+    total += lstatSync(path).size;
+    if (total > 33554432) throw Error('manifest too large');
+    return [n, E.sha(readFileSync(path))];
+  });
+  return { identity: ws, inputDigest: E.sha(JSON.stringify([ws, outId, entries])) };
+}
+const always = { aborted: false, onCancel: () => () => {} };
+async function qualify(o: ContainerOptions) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-qualify-')));
+  const label = randomBytes(32).toString('hex');
+  const program: S.Program = {
+    executable: 'node',
+    executableDigest: o.executableDigest,
+    cwd: '.',
+    args: ['probe.mjs'],
+    environment: [],
+  };
+  let id: string | undefined;
+  try {
+    mkdirSync(join(root, 'out'));
+    writeFileSync(
+      join(root, 'probe.mjs'),
+      `
+import fs from 'node:fs';
+import os from 'node:os';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+if (process.getuid()===0 || Object.keys(os.networkInterfaces()).some(name=>name!=='lo')) process.exit(10);
+if (!fs.readFileSync('/proc/self/status','utf8').match(/^NoNewPrivs:\\s+1$/m)) process.exit(11);
+for(const path of ['/work/blocked','/blocked']){
+ try{fs.writeFileSync(path,'x');process.exit(12)}catch(e){if(e.code!=='EROFS'&&e.code!=='EACCES')throw e}
+}
+if(fs.existsSync('/var/run/docker.sock'))process.exit(13);
+if(spawnSync(process.execPath,['--version']).status!==0)process.exit(14);
+fs.writeFileSync('/work/out/marker','ok');
+process.stdout.write(createHash('sha256').update(fs.readFileSync(process.execPath)).digest('hex'));
+`,
+    );
+    id = E.command(E.createArgs(o.image, 'omni-' + label, label, root, program, true, E.limits));
+    const state = E.inspect(id, label);
+    if (
+      state.State.Status !== 'created' ||
+      state.HostConfig.Privileged ||
+      !state.HostConfig.ReadonlyRootfs ||
+      state.HostConfig.NetworkMode !== 'none'
+    )
+      throw Error('invalid config');
+    const result = await E.start(id, label, E.limits, Date.now() + 10000, always).result;
+    if (
+      result.code ||
+      result.exitCode !== 0 ||
+      result.digest !== E.sha(o.executableDigest) ||
+      readFileSync(join(root, 'out', 'marker'), 'utf8') !== 'ok'
+    )
+      throw Error('probe failed');
+    return E.sha(
+      JSON.stringify([
+        o.image,
+        o.executableDigest,
+        result.digest,
+        E.sha(readFileSync(join(root, 'probe.mjs'))),
+      ]),
+    );
+  } finally {
+    if (id) {
+      E.kill(id, label);
+      E.remove(id, label);
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+export async function openContainer(input: ContainerOptions): Promise<Result<ContainerCandidate>> {
+  if (process.platform !== 'linux') return fail('ISOLATION');
+  try {
+    const o = Object.freeze({ ...input, inputs: Object.freeze([...input.inputs]) });
+    if (
+      !validate('Id', o.bootId).ok ||
+      !validate('Id', o.spaceId).ok ||
+      !validate('Id', o.targetId).ok ||
+      !validate('Digest', o.executableDigest).ok
+    )
+      return fail('INVALID');
+    const manifest = snapshot(o);
+    const identity = E.engine(o.image);
+    const proof = await qualify(o);
+    if (identity !== E.engine(o.image)) return fail('STALE');
+    const provider = new ContainerProvider(o, identity, manifest, proof);
+    return ok({
+      provider,
+      inputDigest: manifest.inputDigest,
+      identity,
+      workspace: {
+        targetId: o.targetId,
+        revision: 1,
+        identity: manifest.identity,
+        readable: ['.'],
+        writable: [],
+        denied: [],
+      },
+    });
+  } catch {
+    return fail('UNAVAILABLE');
+  }
+}
+
+type Run = {
+  a: S.Attempt;
+  p: S.Policy;
+  id: string;
+  label: string;
+  proof: S.Evidence;
+  consumed: boolean;
+  aborted: boolean;
+  removed: boolean;
+  process?: ReturnType<typeof E.start>;
+  launched?: Promise<Result<S.Report>>;
+  closing?: Promise<Result<S.Evidence>> | undefined;
+};
+class ContainerProvider implements S.Provider {
+  #o: ContainerOptions;
+  #identity: string;
+  #manifest: ReturnType<typeof snapshot>;
+  #proof: string;
+  #expires = performance.now() + 60000;
+  #active: Run | undefined;
+  #fence = 0;
+  #handles = new WeakMap<S.Handle, Run>();
+  #history = new Map<string, S.Evidence>();
+  #names = new Set<string>();
+  constructor(o: ContainerOptions, identity: string, manifest: ReturnType<typeof snapshot>, proof: string) {
+    this.#o = o;
+    this.#identity = identity;
+    this.#manifest = manifest;
+    this.#proof = proof;
+  }
+  describeCapabilities() {
+    return features.slice();
+  }
+  #current() {
+    try {
+      return (
+        this.#manifest.inputDigest === snapshot(this.#o).inputDigest &&
+        this.#identity === E.engine(this.#o.image)
+      );
+    } catch {
+      return false;
+    }
+  }
+  async health() {
+    return ok(
+      this.#current() && performance.now() < this.#expires ? ('ready' as const) : ('degraded' as const),
+    );
+  }
+  async probe(bootId: string) {
+    if (this.#o.bootId !== bootId || !this.#current()) return fail('UNAVAILABLE');
+    if (performance.now() >= this.#expires) {
+      if (this.#active) return fail('BUSY');
+      try {
+        this.#proof = await qualify(this.#o);
+        this.#expires = performance.now() + 60000;
+      } catch {
+        return fail('UNAVAILABLE');
+      }
+    }
+    const now = Date.now();
+    return S.validate('sb10', {
+      backendId,
+      revision,
+      bootId,
+      platform: 'linux',
+      arch: process.arch,
+      kind: 'container',
+      identity: this.#identity,
+      observedAt: now,
+      until: now + Math.min(2000, Math.floor(this.#expires - performance.now())),
+      available: true,
+      checks: features.map((feature) => ({ feature, level: 'verified', proof: this.#proof })),
+    });
+  }
+  #validate(a: S.Attempt, p: S.Policy): Result<void> {
+    const key = S.policyDigest(p);
+    if (
+      !key.ok ||
+      key.value !== a.policyDigest ||
+      a.bootId !== this.#o.bootId ||
+      a.spaceId !== this.#o.spaceId ||
+      a.targetId !== this.#o.targetId ||
+      p.workspace.targetId !== a.targetId ||
+      p.workspace.identity !== this.#manifest.identity ||
+      p.workspace.revision !== 1 ||
+      p.backendId !== backendId ||
+      a.backendId !== backendId ||
+      p.backendRevision !== revision ||
+      a.backendRevision !== revision ||
+      p.revision !== 1
+    )
+      return fail('DENIED');
+    const { program, workspace, budget } = p;
+    const entry = program.args[0];
+    if (
+      !entry ||
+      !this.#o.inputs.includes(entry) ||
+      !entry.endsWith('.mjs') ||
+      !['node', 'check'].includes(program.executable) ||
+      program.executableDigest !== this.#o.executableDigest ||
+      program.cwd !== '.' ||
+      (program.executable === 'check' && program.args.length !== 1) ||
+      program.environment.some((k) => !['CI', 'TZ', 'LANG'].includes(k))
+    )
+      return fail('DENIED');
+    const write = workspace.writable.length > 0;
+    if (
+      workspace.readable.length !== 1 ||
+      workspace.readable[0] !== '.' ||
+      workspace.denied.length ||
+      (write && (workspace.writable.length !== 1 || workspace.writable[0] !== 'out')) ||
+      p.network.mode !== 'offline' ||
+      p.requirements.features.some((f) => !features.includes(f)) ||
+      budget.concurrent !== 1 ||
+      Object.keys(budget).some((k) => !['wallMs', 'concurrent', 'outputBytes'].includes(k)) ||
+      budget.wallMs > E.limits.wallMs ||
+      budget.outputBytes > E.limits.outputBytes
+    )
+      return fail('ISOLATION');
+    if (performance.now() >= this.#expires || !this.#current()) return fail('STALE');
+    if (a.until <= Date.now()) return fail('TIMEOUT');
+    return ok(undefined);
+  }
+  async create(attempt: S.Attempt, policy: S.Policy): Promise<Result<S.Handle>> {
+    const parsed = S.validate('sb01', attempt),
+      checked = S.validate('sb03', policy);
+    if (!parsed.ok || !checked.ok) return fail('INVALID');
+    const a = parsed.value,
+      p = checked.value;
+    if (this.#active) return fail('BLOCKED');
+    if (this.#history.has(a.operationId) || this.#names.has(a.environmentId)) return fail('CONFLICT');
+    if (a.fence <= this.#fence) return fail('STALE');
+    const live = this.#validate(a, p);
+    if (!live.ok) return live;
+    const key = digest('sb.container.v1', a);
+    if (!key.ok) return key;
+    const label = key.value;
+    const handle = Object.freeze({}) as S.Handle;
+    const proof: S.Evidence = { attempt: a, status: 'pending', effect: 'unknown', stopped: false };
+    const run: Run = { a, p, id: '', label, consumed: false, aborted: false, removed: false, proof };
+    this.#active = run;
+    this.#fence = a.fence;
+    this.#names.add(a.environmentId);
+    this.#history.set(a.operationId, proof);
+    try {
+      run.id = E.command(
+        E.createArgs(
+          this.#o.image,
+          'omni-' + label,
+          label,
+          this.#o.root,
+          p.program,
+          p.workspace.writable.length > 0,
+          p.budget,
+        ),
+      );
+      const { State, HostConfig } = E.inspect(run.id, label);
+      if (
+        State.Status !== 'created' ||
+        HostConfig.Privileged ||
+        !HostConfig.ReadonlyRootfs ||
+        HostConfig.NetworkMode !== 'none'
+      )
+        throw Error('invalid container');
+      this.#handles.set(handle, run);
+      return ok(handle);
+    } catch {
+      return fail('BLOCKED');
+    }
+  }
+  async execute(handle: S.Handle, signal: Signal): Promise<Result<S.Report>> {
+    const run = this.#handles.get(handle);
+    if (!run) return fail('DENIED');
+    if (run.consumed || run.aborted || run.removed) return fail('CONFLICT');
+    const live = this.#validate(run.a, run.p);
+    if (!live.ok) return live;
+    if (signal.aborted) return fail('CANCELLED');
+    run.consumed = true;
+    try {
+      run.process = E.start(run.id, run.label, run.p.budget, run.a.until, signal);
+      run.launched = run.process.result.then((result) => this.#finish(run, result));
+      return await run.launched;
+    } catch {
+      return fail('UNKNOWN');
+    }
+  }
+  #finish(run: Run, result: E.Exit): Result<S.Report> {
+    const write = run.p.workspace.writable.length > 0;
+    const usage = { wallMs: result.wallMs, outputBytes: result.bytes };
+    run.proof =
+      result.code || result.exitCode !== 0
+        ? {
+            attempt: run.a,
+            status: 'error',
+            effect: write ? 'unknown' : 'none',
+            code: write ? 'UNKNOWN' : (result.code ?? 'UNAVAILABLE'),
+            stopped: false,
+            usage,
+          }
+        : {
+            attempt: run.a,
+            status: 'ok',
+            effect: write ? 'applied' : 'none',
+            resultDigest: result.digest,
+            stopped: false,
+            usage,
+          };
+    this.#history.set(run.a.operationId, run.proof);
+    const evidence = S.validate('sb11', run.proof);
+    if (!evidence.ok) return fail('UNKNOWN');
+    return ok({
+      evidence: evidence.value,
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+    });
+  }
+  async cancel(handle: S.Handle) {
+    const run = this.#handles.get(handle);
+    if (!run) return fail('DENIED');
+    run.aborted = true;
+    run.process?.cancel();
+    return ok(undefined);
+  }
+  async destroy(handle: S.Handle): Promise<Result<S.Evidence>> {
+    const run = this.#handles.get(handle);
+    if (!run) return fail('DENIED');
+    if (run.removed) return S.validate('sb11', run.proof);
+    run.closing ??= this.#close(handle, run);
+    const response = await run.closing;
+    if (!response.ok) run.closing = undefined;
+    return response.ok ? S.validate('sb11', response.value) : response;
+  }
+  async #close(handle: S.Handle, run: Run): Promise<Result<S.Evidence>> {
+    await this.cancel(handle);
+    if (run.launched) await run.launched;
+    try {
+      E.kill(run.id, run.label);
+      E.remove(run.id, run.label);
+      run.removed = true;
+      if (run.proof.status === 'pending')
+        run.proof = {
+          attempt: run.a,
+          status: 'error',
+          effect: run.consumed ? 'unknown' : 'none',
+          code: run.consumed ? 'UNKNOWN' : 'CANCELLED',
+          stopped: false,
+        };
+      run.proof = { ...run.proof, stopped: true, stopDigest: E.sha(this.#identity + run.id + run.label) };
+      this.#history.set(run.a.operationId, run.proof);
+      if (run.proof.effect !== 'unknown') this.#active = undefined;
+      return S.validate('sb11', run.proof);
+    } catch {
+      return fail('BLOCKED');
+    }
+  }
+  async inspect(attempt: S.Attempt) {
+    const parsed = S.validate('sb01', attempt);
+    if (!parsed.ok) return parsed;
+    const proof = this.#history.get(parsed.value.operationId);
+    if (!proof) return ok(undefined);
+    return S.sameAttempt(proof.attempt, parsed.value) ? S.validate('sb11', proof) : fail('STALE');
+  }
+}

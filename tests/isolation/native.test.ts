@@ -12,7 +12,7 @@ const native = process.platform === 'darwin';
 test('unavailable native hosts and unbound workspaces reject without execution', async () => {
   const result = await openNative({ root: 'relative', spaceId: 'space', bootId: 'boot', targetId: 'root' });
   expect(result).toMatchObject({ ok: false, error: { code: native ? 'UNAVAILABLE' : 'ISOLATION' } });
-  if (!native && process.env['OMNI_REQUIRE_ISOLATION'] === '1')
+  if (!native && process.platform !== 'linux' && process.env['OMNI_REQUIRE_ISOLATION'] === '1')
     throw Error('No verified native candidate on ' + process.platform);
 });
 

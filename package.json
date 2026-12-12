@@ -50,6 +50,7 @@
     "@omnioperator/sb-contracts": "workspace:*",
     "@omnioperator/sb-providers": "workspace:*",
     "@omnioperator/sb-policy": "workspace:*",
-    "@omnioperator/sb-workspace": "workspace:*"
+    "@omnioperator/sb-workspace": "workspace:*",
+    "@omnioperator/sb-process": "workspace:*"
   }
 }
