@@ -33,3 +33,7 @@ pnpm run verify
 Linux 专用环境按[容器手册](../development/CONTAINER.md)建立测试镜像和清单。仅在该环境运行 `pnpm run test:owa-integration`。缺少环境返回非零。普通回归只运行当前平台可用的用例。
 
 `pnpm run owa:live` 仅限显式本地联测。凭证由 OPENCODE_GO_API_KEY 注入。OMNI_LAB_COST_MICROS 为正数且最多 32000。合成驱动使用每百万 Token 1000000 微单位的固定开发计量价，单次 4000 Token 预留，总上限 32000，最多八次，单次输出不超过 2048。该计量用于约束本次实验，不代表供应商账单。模型无法配置请求头。会话标识参照 [Go 客户端要求](https://opencode.ai/docs/console/go/#where-can-i-use-it)。不输出模型正文和凭证。
+
+## 可信运维扩展评审
+
+N64 复核发现普通 SDK 没有理由读取项目待投递队列或登记知识，而宿主必须能在重启后核对它们。按 ADR-057、070、073 增加仅对可信装配和测试开放的 `@omnioperator/owa-composition/control-v1`。以实际项目宿主句柄查找绑定，拒绝普通连接和关闭后的引用。它提供受限的协商通知、人工决策、可见知识及介入记录。数据库、任意读取、原始密钥和执行授权均不进入接口。既有 OW、AR、RT 及 N62 公开声明不动。新增记录沿用私有工作单元，不更改旧行，回退时先核对未确认通知再撤下扩展。

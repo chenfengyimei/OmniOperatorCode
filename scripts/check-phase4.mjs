@@ -23,10 +23,11 @@ const files = [
   'owa/contracts/src/ports',
   'arcs/contracts/src/ports',
 ];
+const controls = ['owa/composition/src/control-v1', 'owa/composition/src/control-store'];
 const { config } = ts.readConfigFile('tsconfig.base.json', ts.sys.readFile);
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, process.cwd()).options;
 const program = ts.createProgram(
-  files.map((file) => resolve(file + '.ts')),
+  [...files, ...controls].map((file) => resolve(file + '.ts')),
   {
     ...options,
     types: ['node'],
@@ -37,7 +38,7 @@ const program = ts.createProgram(
   },
 );
 const hashes = {};
-for (const file of files) {
+for (const file of [...files, ...controls]) {
   const source = program.getSourceFile(resolve(file + '.ts'));
   assert(source);
   const result = program.emit(
@@ -50,6 +51,12 @@ for (const file of files) {
   );
   assert(!result.emitSkipped && hashes[file], file);
 }
+const extra = Object.fromEntries(controls.map((name) => [name, hashes[name]]));
+for (const file of controls) delete hashes[file];
+const supplement = 'owa/contracts/baselines/control-1.0.0.json';
+if (process.argv.includes('--initialize-control'))
+  writeFileSync(supplement, JSON.stringify(extra, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(extra, JSON.parse(readFileSync(supplement, 'utf8')), 'Control API drift');
 const path = 'owa/contracts/baselines/public-1.0.0.json';
 if (process.argv.includes('--initialize'))
   writeFileSync(path, JSON.stringify(hashes, null, 2) + '\n', { flag: 'wx' });

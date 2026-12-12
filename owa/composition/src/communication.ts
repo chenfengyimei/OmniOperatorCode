@@ -59,7 +59,14 @@ export function communications(
   async function deliver(id: string, port: Transport) {
     const n = db.need<Notice>('notice', id);
     check(n);
-    const message = await port.send(id, n.until - now());
+    const intent = db.command(db.owner, fingerprint(['delivery-intent', id]), ['envelope', id], (emit) => {
+      const ttl = n.until - now();
+      ensure(ttl > 0, 'EXPIRED');
+      db.put('outbox', id, { id, state: 'sending', ttl });
+      emit('DeliveryRequested', id);
+      return ttl;
+    });
+    const message = await port.send(id, intent);
     return db.command(db.owner, fingerprint(['delivery', id]), ['delivery', id, message], (emit) => {
       const current = db.need<Notice>('notice', id);
       check(current);
@@ -96,6 +103,13 @@ export function communications(
         Reflect.get(message.body, 'reference') === n.id,
       'DENIED',
     );
+    ensure(n.to === actor, 'DENIED');
+    const old = db.need<{ message: string }>('outbox', n.id);
+    ensure(old.message === message.id, 'DENIED');
+    if (n.state === 'revoked' || n.until <= now()) {
+      await packet.ack();
+      throw Error('REVOKED');
+    }
     const value = consume(actor, n.id, message.id);
     await packet.ack();
     return value;

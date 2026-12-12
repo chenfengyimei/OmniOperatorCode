@@ -72,3 +72,26 @@ it('malformed Main output gets exactly two bounded corrections', async () => {
     db.close();
   }
 });
+it('a malformed late planning response cannot block an updated goal', async () => {
+  const db = openStore(project);
+  const s = scheduler(db, profiles, budget, gate);
+  try {
+    const g = s.reg.createGoal('old', spec);
+    let n = 0;
+    const planner = mainAgent(db, s, profiles, cap, async () => {
+      if (++n === 3) s.reg.reviseGoal('next', g.id, 1, { ...spec, objective: 'current' });
+      return {
+        state: 'completed',
+        step: 1,
+        answer: '{',
+        usage: { tokens: 1, costMicros: 1, unknown: false },
+        operations: [],
+      };
+    });
+    await expect(planner.plan('plan', g.id)).rejects.toThrow('STALE');
+    expect(s.reg.getGoal(g.id)).toMatchObject({ revision: 2, objective: 'current', state: 'planning' });
+    expect(s.reg.listTasks()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

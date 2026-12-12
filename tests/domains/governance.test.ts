@@ -45,3 +45,29 @@ it('domains drain and re-enable independently, incomplete contract and stale evi
   );
   db.close();
 });
+it('emergency withdrawal keeps the same scope closed until a replacement is independently approved', () => {
+  const db = openStore(project),
+    g = governance(db);
+  try {
+    const task = validate('ow09', ow.ow09);
+    function install(version: string) {
+      let r = g.stage(
+        db.id(),
+        validate('ow15', { ...ow.ow15, version, scope: task.workstream, level: 'workstream' }),
+        'reviewer',
+      );
+      for (const state of ['validating', 'proposed', 'approved', 'active'] as const)
+        r = g.update(db.id(), r.id, version, state, r.state);
+      return r;
+    }
+    const prior = install('1.0.0');
+    g.update(db.id(), prior.id, prior.version, 'deprecated', 'active', true);
+    expect(evaluate(g.rules(task), 'dispatch').decision.decision).toBe('deny');
+    expect(evaluate(g.rules({ ...task, workstream: 'another' }), 'dispatch').decision.decision).toBe('allow');
+    install('1.1.0');
+    expect(evaluate(g.rules(task), 'dispatch').decision.decision).toBe('allow');
+    expect(db.get('revoked', fingerprint(prior))).toBe(true);
+  } finally {
+    db.close();
+  }
+});

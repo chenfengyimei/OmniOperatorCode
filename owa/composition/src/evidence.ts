@@ -135,6 +135,7 @@ export function evidence(
         reviewer: verifier.author,
       });
       db.put('acceptance', t.id, decision);
+      db.put('decision-history', decision.id, decision);
       s.reg.save(move(t, review.accepted ? 'completed' : 'replanning', now()), emit);
       emit('AcceptanceCompleted', t.id);
       const group = s.reg.listTasks(t.goalId).filter((row) => row.planId === t.planId);

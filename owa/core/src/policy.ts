@@ -100,6 +100,12 @@ export function governance(db: Unit) {
   function rules(t: Task) {
     return db
       .list<Policy>('active')
+      .map(
+        (r): Policy =>
+          r.state === 'deprecated' && db.get('revoked', fingerprint({ ...r, state: 'active' }))
+            ? { ...r, state: 'active', allow: [] }
+            : r,
+      )
       .filter(
         (r) =>
           r.state === 'active' &&

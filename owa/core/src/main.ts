@@ -92,14 +92,23 @@ export function mainAgent(
         g.deadline,
         g,
       );
+      ensure(!db.get('control', 'stop'), 'STOPPED');
       try {
         return s.reg.commitPlan(key, goalId, g.revision, prior, strictJson(text) as Proposal[]);
       } catch (e) {
         if (!(e instanceof Error) || ['STALE', 'PLAN_CONFLICT', 'DENIED', 'KEY_CONFLICT'].includes(e.message))
           throw e;
         db.command(db.owner, db.id(), ['repair', key, i], (emit) => {
+          const current = s.reg.getGoal(goalId);
+          ensure(
+            current.revision === g.revision &&
+              ['planning', 'blocked', 'active'].includes(current.state) &&
+              !db.get('control', 'stop') &&
+              (s.reg.getPlan(goalId)?.revision ?? 0) === prior,
+            'STALE',
+          );
           emit('PlanRejected', goalId, i);
-          if (i === 2) db.put('goal', goalId, { ...g, state: 'blocked' });
+          if (i === 2) db.put('goal', goalId, { ...current, state: 'blocked' });
         });
       }
     }

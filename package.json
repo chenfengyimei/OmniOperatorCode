@@ -45,7 +45,7 @@
     "runtime:live": "pnpm --filter \"@omnioperator/rt-providers...\" run build && node scripts/runtime-live.mjs",
     "test:runtime-integration": "pnpm run build && node scripts/test-isolation.mjs --runtime",
     "check:domains": "node scripts/check-phase4.mjs",
-    "test:owa": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa",
+    "test:owa": "pnpm run build && vitest run tests/owa",
     "test:arcs": "pnpm --filter \"@omnioperator/arcs-sdk...\" --filter \"@omnioperator/contract-governance...\" run build && vitest run tests/arcs",
     "test:domains": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/domains",
     "test:owa-integration": "pnpm run build && node scripts/test-owa-isolation.mjs",
@@ -53,11 +53,12 @@
     "arcs:smoke": "pnpm --filter \"@omnioperator/arcs-sdk...\" run build && node scripts/arcs-smoke.mjs",
     "owa:live": "pnpm --filter \"@omnioperator/owa-composition...\" run build && pnpm --filter \"@omnioperator/rt-providers...\" run build && node scripts/owa-live.mjs",
     "test:planning": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/project.test.ts tests/owa/scheduler",
-    "test:scheduler": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/scheduler",
+    "test:scheduler": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/scheduler tests/owa/autonomy",
     "test:governance": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/domains/governance",
     "test:intervention": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/intervention",
-    "test:communication": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination",
-    "test:owa-recovery": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination tests/owa/project tests/owa/intervention"
+    "test:communication": "pnpm run build && vitest run tests/owa/communication tests/owa/coordination",
+    "test:owa-recovery": "pnpm --filter \"@omnioperator/owa-composition...\" run build && vitest run tests/owa/coordination tests/owa/project tests/owa/intervention tests/owa/recovery tests/owa/autonomy tests/owa/control",
+    "owa:baseline": "pnpm --filter \"@omnioperator/owa-composition...\" run build && node scripts/owa-baseline.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

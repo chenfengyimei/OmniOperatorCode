@@ -176,6 +176,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/owa-composition/control-v1' &&
+        local(target) === 'owa/composition/src/control-v1.ts' &&
+        layer.name === 'tests') ||
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||

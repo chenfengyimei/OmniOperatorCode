@@ -91,3 +91,33 @@ it('E F05 independent cancellation while a second workstream verifies', async ()
     await p.close();
   }
 });
+for (const kind of ['assist', 'integration', 'review', 'arbitration', 'recovery', 'human', 'domain'] as const)
+  it('N58 requires task-specific evidence and checks the assignee for ' + kind, async () => {
+    const p = openProject(options());
+    try {
+      const c = p.connect(),
+        g = c.createGoal('goal', spec);
+      p.commitPlan('plan', g.id, 1, 0, [proposal('a'), proposal('b')]);
+      await until(() => c.getGoal(g.id).state === 'completed');
+      const t = c.listTasks().find((t) => t.profile === 'a');
+      if (!t) throw Error();
+      const i = c.requestIntervention('new', t.id, t.revision, kind, 'confirm source');
+      const change = p.intervention.change;
+      change('start', i.id, 'evaluating');
+      change('accept', i.id, 'approved');
+      if (['human', 'domain', 'review'].includes(kind))
+        expect(() => change('invalid', i.id, 'assigned', 'a')).toThrow();
+      const target =
+        kind === 'review' ? 'reviewer' : kind === 'domain' ? 'acceptance' : kind === 'human' ? 'alice' : 'b';
+      change('assign', i.id, 'assigned', target);
+      change('run', i.id, 'running');
+      change('verify', i.id, 'verifying');
+      const own = p.evidence().find((e) => c.getArtifact(e.artifact).taskId === t.id);
+      const other = p.evidence().find((e) => e.id !== own?.id);
+      if (!own || !other) throw Error();
+      expect(() => change('wrong', i.id, 'resolved', undefined, other.id)).toThrow('PROOF');
+      expect(change('done', i.id, 'resolved', undefined, own.id).state).toBe('resolved');
+    } finally {
+      await p.close();
+    }
+  });

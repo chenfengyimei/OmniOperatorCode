@@ -255,13 +255,16 @@ test('N35 separates protocols, pure decision logic, domains, and trusted control
     'owa/core/src/index.ts': "import 'node:fs';Date.now()",
     'arcs/core/src/index.ts': "import '../../../owa/core/src/index.js'",
     'domains/contract-governance/src/index.ts': "import 'node:sqlite'",
-    'owa/sdk/src/index.ts': "export * from '../../composition/src/index.js'",
+    'owa/sdk/src/index.ts':
+      "export * from '../../composition/src/index.js';export * from '../../composition/src/control-v1.js'",
+    'owa/composition/src/control-v1.ts': 'export {};',
     'owa/composition/src/index.ts': 'export {};',
   });
   for (const failure of [
     'rt-core -> ow-contracts',
     'arcs-core -> owa-core',
     'owa-sdk -> owa-composition',
+    'owa/composition/src/control-v1.ts',
     '[platform-global]',
     '[storage-only]',
   ])

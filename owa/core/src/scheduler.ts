@@ -305,11 +305,15 @@ export function scheduler(
       'STALE',
     );
     const done = ['completed', 'cancelled', 'failed'].includes(r.state);
-    const unknown = r.operations.some((o) => o.state !== 'settled' || o.result?.effect === 'unknown');
+    const unknown = r.operations.some(
+      (o) => o.state !== 'settled' || !o.result || o.result.effect === 'unknown',
+    );
     const state = unknown && done ? 'waiting-review' : r.state;
     if (
       !done &&
-      (state === t.state ||
+      ((state === 'waiting-approval' && t.state !== 'running') ||
+        (state === 'paused' && t.state !== 'pausing') ||
+        state === t.state ||
         state === 'queued' ||
         state === 'cancelling' ||
         (state === 'running' && ['pausing', 'cancelling'].includes(t.state)))

@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./control-v1": {
+      "types": "./src/control-v1.ts",
+      "import": "./dist/control-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

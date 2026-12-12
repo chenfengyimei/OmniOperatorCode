@@ -1,3 +1,4 @@
+import { bindControls, controls } from './control-store.js';
 import { bindArcs, type Governance } from '@omnioperator/arcs-sdk';
 import { manifest as contracts, assess } from '@omnioperator/contract-governance';
 import { manifest as acceptance } from '@omnioperator/acceptance-governance';
@@ -18,6 +19,9 @@ import {
 import type { Change, Relationship } from '@omnioperator/ar-contracts';
 import {
   scheduler,
+  processRequests,
+  repair,
+  waitCycle,
   mainAgent,
   governance,
   evaluate,
@@ -63,7 +67,9 @@ export function createOwaHost() {
     },
   });
 }
+const attached = new WeakSet<RuntimeAdapter>();
 export function openProject(options: Options, detach = () => {}) {
+  ensure(!attached.has(options.runtime), 'RUNTIME_OWNED');
   const db = openStore(options);
   try {
     const { owner, projectId, now } = db,
@@ -100,6 +106,7 @@ export function openProject(options: Options, detach = () => {}) {
       busy = false,
       dirty = false;
     const autonomous = options.autonomous !== false;
+    let cyclePath: string[] = [];
     const arc = (actor: string) =>
       bindArcs(db, actor, {
         evaluate: (a, results) => {
@@ -138,6 +145,7 @@ export function openProject(options: Options, detach = () => {}) {
         relations: string[] = [];
       if (!options.authorize(structuredClone(p), structuredClone(t))) reasons.push('capabilities');
       if (db.get('control', 'stop')) reasons.push('stop');
+      if (cyclePath.includes(t.id)) reasons.push('cycle ' + cyclePath.join(' -> '));
       const rules = gov.rules(t);
       const policies = rules.map(fingerprint).sort();
       let tokens = perRun.tokens;
@@ -150,6 +158,12 @@ export function openProject(options: Options, detach = () => {}) {
           (result !== 'allow' && !options.approval?.(structuredClone(t), policies, result))
         )
           reasons.push(result);
+        if (
+          result === 'require-approval' &&
+          rules.some((p) => p.review.includes(action)) &&
+          !options.approval?.(structuredClone(t), policies, 'require-review')
+        )
+          reasons.push('require-review');
         if (r.checks.some((k) => k !== options.validator.id)) reasons.push('validator');
       }
       for (const ref of t.inputs)
@@ -272,7 +286,18 @@ export function openProject(options: Options, detach = () => {}) {
           if (ops.some((op) => op.state !== 'settled')) {
             ensure(options.reconcile && (await options.reconcile(a, ops)) === 'continue', 'REVIEW');
           }
-          ensure(a.state !== 'review' && t.state !== 'cancelling', 'REVIEW');
+          if (a.state === 'review') {
+            ensure(r && ops.length && options.reconcile && t.state === 'waiting-review', 'REVIEW');
+            if (ops.every((op) => op.state === 'settled'))
+              ensure((await options.reconcile(a, ops)) === 'continue', 'REVIEW');
+            ensure(!reg.reasons(t).length && !db.get('frozen', a.id), 'STALE');
+            db.command(owner, db.id(), ['reconciled', a.id], (emit) => {
+              db.put('rechecked', a.id, db.generation);
+              emit('OriginalOperationRechecked', a.id);
+              return true;
+            });
+          }
+          ensure(t.state !== 'cancelling', 'REVIEW');
           if (t.state === 'paused') throw Error('REVIEW');
           start(a, h);
         } catch {
@@ -282,6 +307,7 @@ export function openProject(options: Options, detach = () => {}) {
       recovering = false;
       schedule();
     }
+    attached.add(rt);
     const ready = recover();
     async function tick() {
       await ready;
@@ -292,7 +318,12 @@ export function openProject(options: Options, detach = () => {}) {
         for (const a of s.pending()) {
           const t = reg.getTask(a.taskId),
             h = workers.get(a.id);
-          if (!h || a.state === 'review' || db.get('frozen', a.id)) continue;
+          if (
+            !h ||
+            (a.state === 'review' && db.get('rechecked', a.id) !== db.generation) ||
+            db.get('frozen', a.id)
+          )
+            continue;
           try {
             const r = h.observe();
             if (!r) continue;
@@ -353,11 +384,18 @@ export function openProject(options: Options, detach = () => {}) {
           for (const t of reg.listTasks().filter((t) => t.state === 'verifying')) {
             try {
               if (!db.get('verified', t.assignment ?? '')) proof.verify(t.id);
+              processRequests(db, s, t, profiles, gate);
               proof.accept(t.id);
             } catch {
               alert(t.id, 'validation');
             }
           }
+        const tasks = reg.listTasks();
+        for (const t of tasks) if (t.state === 'replanning') repair(db, s, t);
+        const holds = new Map<string, string>();
+        for (const a of s.pending())
+          for (const p of profiles) if (p.workspace === a.contract.workspace) holds.set(p.id, a.taskId);
+        cyclePath = waitCycle(tasks, db.list('ar.dep'), holds) ?? [];
         for (let i = 0; i < 64 && !closed; i++) {
           const a = s.reserve();
           if (!a) break;
@@ -422,6 +460,22 @@ export function openProject(options: Options, detach = () => {}) {
       }
       ensure(spec && spec.objective === v.text);
       const g = reg.createGoal(key, spec);
+      if (autonomous)
+        db.command(owner, fingerprint(['continuous', key]), ['continuous', g.id, g.revision], (emit) => {
+          db.put(
+            'continuous',
+            g.id,
+            validate('ow27', {
+              goalId: g.id,
+              enabled: true,
+              maxDepth: 5,
+              maxAttempts: 3,
+              deadline: g.deadline,
+            }),
+          );
+          emit('ContinuousEnabled', g.id);
+          return true;
+        });
       void main.plan(fingerprint(['plan', key]), g.id).catch(() => alert(g.id, 'planning'));
       return g.id;
     };
@@ -485,6 +539,11 @@ export function openProject(options: Options, detach = () => {}) {
         r.goal,
       );
       return db.command(owner, fingerprint(['summary', key]), ['summary', goalId], (emit) => {
+        ensure(
+          !db.get('control', 'stop') &&
+            r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
+          'STALE',
+        );
         db.put('summary', goalId, { summary: text });
         emit('GoalSummarized', goalId);
         return text;
@@ -498,6 +557,7 @@ export function openProject(options: Options, detach = () => {}) {
         closing = Promise.allSettled([ready, main.idle()])
           .then(() => rt.close())
           .finally(() => {
+            controls.delete(host);
             workers.clear();
             db.checkpoint();
             db.close();
@@ -506,7 +566,7 @@ export function openProject(options: Options, detach = () => {}) {
       }
       return closing;
     }
-    return Object.freeze({
+    const host = Object.freeze({
       ready,
       connect,
       tick,
@@ -543,6 +603,8 @@ export function openProject(options: Options, detach = () => {}) {
       evidence: () => db.list<Evidence>('evidence'),
       goals: () => db.list<Goal>('goal'),
     });
+    controls.set(host, bindControls(db, proof));
+    return host;
   } catch (e) {
     db.close();
     throw e;

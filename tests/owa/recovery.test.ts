@@ -92,3 +92,75 @@ it('F02 unauthorized last item aborts all tasks and workflow projections', async
     await p.close();
   }
 });
+it('F17 verifies once if authorization disappears after publishing evidence, then resumes acceptance', async () => {
+  const home = disk();
+  let authorized = true,
+    calls = 0,
+    verified = 0;
+  let id = '';
+  for (let i = 0; i < 3; i++) {
+    const base = options(home);
+    const p = openProject({
+      ...base,
+      authorize: () => authorized,
+      runtime: agents(() => {
+        calls++;
+        return JSON.stringify(output);
+      }),
+      validator: {
+        ...base.validator,
+        verify(input) {
+          verified++;
+          if (!i) authorized = false;
+          return base.validator.verify(input);
+        },
+      },
+    });
+    try {
+      await p.ready;
+      const c = p.connect();
+      if (!i) {
+        const g = c.createGoal('g', spec);
+        id = g.id;
+        p.commitPlan('p', id, 1, 0, [proposal('a')]);
+        await until(() => p.evidence().length === 1);
+        expect(c.getReport(id).acceptance).toEqual([]);
+        expect(c.listTasks()[0]?.state).toBe('verifying');
+      } else {
+        await until(() => c.getGoal(id).state === 'completed');
+        expect(c.getReport(id).acceptance).toHaveLength(1);
+      }
+      expect(p.evidence()).toHaveLength(1);
+    } finally {
+      await p.close();
+    }
+    authorized = true;
+  }
+  expect([calls, verified]).toEqual([1, 1]);
+});
+it('F07 does not settle a missing operation result even after the Worker reports completion', () => {
+  const db = openStore(disk());
+  try {
+    const s = scheduler(db, profiles, budget, gate),
+      g = s.reg.createGoal('g', spec);
+    s.reg.commitPlan('p', g.id, 1, 0, [proposal('a')]);
+    const a = s.reserve();
+    if (!a) throw Error();
+    s.start(a.id, 'worker');
+    const report = {
+      runId: 'worker',
+      step: 1,
+      answer: JSON.stringify(output),
+      state: 'completed',
+      usage: { tokens: 5, costMicros: 1, unknown: false },
+      operations: [{ key: 'original', state: 'settled' }],
+    };
+    expect(s.report(a.id, report).state).toEqual('waiting-review');
+    expect(s.accounts.usage()).toEqual(cap);
+    expect(s.pending().map((v) => v.id)).toEqual([a.id]);
+    expect(s.reserve()).toBeUndefined();
+    expect(() => s.report(a.id, { ...report, runId: 'different' })).toThrow('STALE');
+  } finally {
+    db.close();
+  }
+});

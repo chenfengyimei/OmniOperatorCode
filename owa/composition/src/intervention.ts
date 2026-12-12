@@ -1,3 +1,4 @@
+import { proofFor } from './control-store.js';
 import {
   validate,
   transition,
@@ -76,18 +77,27 @@ export function interventions(
       ensure(now() < r.deadline || state === 'cancelled', 'EXPIRED');
       if (state === 'assigned') {
         ensure(target && target !== t.assignment, 'TARGET');
+        if (r.kind === 'human') ensure(target === owner, 'HUMAN');
+        if (r.kind === 'domain')
+          ensure(db.need<{ state: string }>('domain', target).state === 'enabled', 'DOMAIN');
         if (r.kind === 'review') ensure(target !== t.profile, 'SELF_REVIEW');
         r.target = target;
       }
       if (state === 'resolved') {
         ensure(proof, 'PROOF');
         if (r.kind === 'takeover') ensure(db.need<Handoff>('handoff', id).digest === proof, 'PROOF');
-        else
+        else {
+          const verifier = proofFor(db);
+          const entry = verifier.getEvidence(proof),
+            file = verifier.artifact(entry.artifact);
           ensure(
-            db.need<{ state: string; until: number }>('evidence', proof).state === 'verified' &&
-              db.need<{ until: number }>('evidence', proof).until > now(),
+            file.taskId === t.id &&
+              file.assignment === t.assignment &&
+              verifier.valid(t) &&
+              (r.kind !== 'review' || (entry.author === r.target && entry.author !== t.profile)),
             'PROOF',
           );
+        }
         db.put('intervention-proof', id, proof);
       }
       r.state = transition('InterventionState', r.state, state);
