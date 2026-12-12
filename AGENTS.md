@@ -47,3 +47,7 @@
 ## 第四阶段
 
 第四阶段已归档。复核时以[第四阶段表](docs/roadmap/PHASE4.md)为进度依据，先查[架构](docs/architecture/OWA.md)、[协作](docs/architecture/ARCS.md)、[参考矩阵](docs/legacy/OWA_MATRIX.md)和 ADR-057 起的决定。受信恢复只读预检，Main 无开发工具，协作关系不授予权限。旧接口与快照保留。离线、真实隔离和限额模型证据分列，模型实测禁止进入 CI。
+
+## 第五阶段
+
+以[第五阶段表](docs/roadmap/PHASE5.md)为唯一进度，参照[架构和冻结边界](docs/architecture/ENGINEERING.md)与[编程参考矩阵](docs/legacy/CODING_MATRIX.md)。旧锁和快照保持不变，新增可信入口须做兼容回归。实网模型、专用 Linux 环境和双远端测试分别留证。节点独立验证，整阶段一次确认。

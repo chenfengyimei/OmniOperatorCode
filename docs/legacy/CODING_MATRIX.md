@@ -1,0 +1,14 @@
+# 工程能力参考矩阵
+
+按 Git 对象只读复核，禁止执行或导入参考工程。具体测试须随实现节点留证。
+
+| 节点 | 固定版本与源码 | 采纳、限制及对应复验 |
+| --- | --- | --- |
+| N65–76 | dsh bb6cdc38 packages/llm/llm/src/assembler.ts、tests/assembler.spec.ts，codex 640a5d9e codex-rs/models-manager/src/cache_identity_tests.rs | 按索引合并流，账号隔离缓存。拒绝缺少真实调用标识的工具，测试截断及未知费用 |
+| N71–76 | opencode ea5c2690 packages/ai/src/protocols/anthropic-messages.ts、test/error-partial.test.ts | 部分文本只供诊断，工具等待完整响应。验证流中断和版本差异 |
+| N77–88 | dsh bb6cdc38 packages/fs/fs-observation-policy/src/index.ts、shell/tool-bash/src/background.ts | 按会话观察版本，增加持久归属和并发取消测试，不能只依赖内存 |
+| N83–88 | opencode ea5c2690 packages/core/src/file-mutation.ts、test/file-mutation.test.ts，codex 640a5d9e codex-rs/apply-patch/src/file_update_tests.rs | 保留 BOM，冲突拒绝，复验末行、不同宿主并发与部分写恢复 |
+| N89–94 | dsh bb6cdc38 packages/lsp/lsp-stdio/src/host.ts、tests/typescript-server.e2e.ts、packages/mcp/mcp-client/src/generation.ts | 规范工作区、按代次回收，拒绝跨目录或过期服务，验收真实语义定位 |
+| N92–94 | codex 640a5d9e codex-rs/skills/src/loading.rs，opencode ea5c2690 packages/core/src/mcp/stdio.ts | 只读元数据与隔离 stdio，拒绝任意宿主执行 |
+| N95–100 | codex 640a5d9e codex-rs/git-utils/src/trust.rs、baseline_recovery_tests.rs | 区分主库及工作树，只对私有副本应用恢复，测试引用并发与重启 |
+| N101–112 | 旧 OmniOperator 0bd67365 agent/src/omni/adapters/persistence/omniweave_delivery.py、agent/tests/v2/core/test_v2_omniweave_engineering_binding.py | 独立验证者、来源和撤销复核，不迁移旧表。测试失效证据和未核销操作 |
