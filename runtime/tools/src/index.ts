@@ -1,0 +1,183 @@
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
+import { visit } from 'jsonc-parser';
+import {
+  ensure,
+  RuntimeFault,
+  check,
+  hash,
+  assertSafe,
+  validate,
+  type ToolPort,
+  type ToolSpec,
+  type Call,
+  type Operation,
+  type ToolIntent,
+} from '@omnioperator/rt-contracts';
+export interface Binding {
+  spec: ToolSpec;
+  workspace: string;
+  identity: string;
+  mode: 'read' | 'exclusive';
+  port: ToolPort;
+}
+function parse(text: string): Record<string, unknown> {
+  const keys: Set<string>[] = [];
+  visit(
+    text,
+    {
+      onObjectBegin() {
+        keys.push(new Set());
+      },
+      onObjectEnd() {
+        keys.pop();
+      },
+      onObjectProperty(k) {
+        const layer = keys.at(-1);
+        ensure(layer && !layer.has(k) && !['__proto__', 'prototype', 'constructor'].includes(k));
+        layer.add(k);
+      },
+      onError() {
+        throw new RuntimeFault('INVALID');
+      },
+    },
+    { disallowComments: true },
+  );
+  const v: unknown = JSON.parse(text);
+  ensure(v && typeof v === 'object' && !Array.isArray(v));
+  return v as Record<string, unknown>;
+}
+// V1 takes a closed, scalar object schema. No executable formats, references or host selectors.
+function schema(spec: ToolSpec) {
+  const d = parse(spec.parameters);
+  ensure(d['type'] === 'object' && d['additionalProperties'] === false);
+  ensure(Object.keys(d).every((k) => ['type', 'properties', 'additionalProperties', 'required'].includes(k)));
+  const fields = d['properties'];
+  ensure(fields && typeof fields === 'object' && !Array.isArray(fields));
+  for (const [key, v] of Object.entries(fields)) {
+    ensure(
+      /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(key) &&
+        !/(grant|approval|token|secret|credential|backend|path|program|command|target|workspace|auth)/i.test(
+          key,
+        ),
+      'DENIED',
+    );
+    ensure(v && typeof v === 'object' && ['integer', 'boolean', 'string'].includes(v.type));
+    ensure(
+      Object.keys(v).every((k) =>
+        ['type', 'enum', 'minimum', 'maximum', 'maxLength', 'minLength'].includes(k),
+      ),
+    );
+  }
+  try {
+    return new Ajv2020({ strict: true, ownProperties: true }).compile(d);
+  } catch {
+    throw new RuntimeFault('INVALID');
+  }
+}
+interface Entry extends Binding {
+  allow: ValidateFunction;
+}
+export class Catalog {
+  readonly #map = new Map<string, Entry>();
+  readonly fingerprint: string;
+  constructor(bindings: readonly Binding[]) {
+    for (const b of bindings) {
+      const spec = validate('rt08', b.spec);
+      check('Id', b.workspace);
+      assertSafe(spec.description);
+      assertSafe(spec.parameters);
+      ensure(
+        !this.#map.has(spec.name) && b.identity && (b.mode === 'read' || b.mode === 'exclusive'),
+        'CONFLICT',
+      );
+      for (const previous of this.#map.values())
+        ensure(previous.workspace !== b.workspace || previous.identity === b.identity, 'CONFLICT');
+      this.#map.set(spec.name, { ...b, spec, allow: schema(spec) });
+    }
+    this.fingerprint = hash(bindings.map((b) => [b.spec, b.workspace, b.mode, b.identity]));
+  }
+  describe(names: readonly string[], workspace?: string) {
+    return names.map((name) => {
+      const b = this.#map.get(name);
+      ensure(b && (!workspace || b.workspace === workspace), 'DENIED');
+      return structuredClone(b.spec);
+    });
+  }
+  plan(calls: Call[], allowed: readonly string[], runId: string, step: number) {
+    ensure(calls.length > 0 && new Set(calls.map((c) => c.id)).size === calls.length);
+    return calls.map((call, index): ToolIntent => {
+      check('Call', call);
+      const b = this.#map.get(call.name);
+      ensure(b && allowed.includes(call.name), 'DENIED');
+      assertSafe(call.arguments);
+      ensure(b.allow(parse(call.arguments)));
+      return { call: structuredClone(call), key: hash([runId, step, index, call.id]), state: 'planned' };
+    });
+  }
+  /** Persist sent before admission. All later observations are by key, including cancellation. */
+  async advance(
+    intents: ToolIntent[],
+    parallel: number,
+    cancelling: () => boolean,
+    save: (item: ToolIntent) => void,
+  ) {
+    ensure(parallel >= 1 && parallel <= 32 && Number.isInteger(parallel));
+    const execute = async (t: ToolIntent) => {
+      if (t.state === 'settled') return;
+      const b = this.#map.get(t.call.name);
+      ensure(b, 'DENIED');
+      let op: Operation;
+      if (t.state === 'planned' && cancelling()) {
+        op = { state: 'settled', result: { callId: t.call.id, status: 'cancelled', effect: 'none' } };
+      } else {
+        const submit = t.state === 'planned';
+        if (submit) {
+          t.state = 'sent';
+          save(structuredClone(t));
+        }
+        try {
+          op = submit
+            ? await b.port.submit(t.key, t.call.id, parse(t.call.arguments))
+            : await b.port.inspect(t.key, t.call.id, cancelling());
+          if (t.operationId) ensure(t.operationId === op.operationId);
+          if (op.operationId) check('Id', op.operationId);
+          ensure(['waiting', 'review', 'settled'].includes(op.state));
+          if (op.state === 'settled') {
+            check('ToolResult', op.result);
+            ensure(op.result?.callId === t.call.id && op.result.effect !== 'unknown');
+            if (op.result.code) ensure(/^[A-Z0-9_]{1,64}$/.test(op.result.code));
+          } else ensure(!op.result);
+        } catch {
+          op = { state: 'review' };
+        }
+      }
+      t.state = op.state;
+      if (op.operationId) t.operationId = op.operationId;
+      if (op.result) t.result = structuredClone(op.result);
+      save(structuredClone(t));
+    };
+    // A waiting write fences subsequent batches. An earlier parallel group is drained before the next.
+    for (let i = 0; i < intents.length; ) {
+      const group: ToolIntent[] = [];
+      for (; i < intents.length && group.length < parallel; i++) {
+        const t = intents[i];
+        ensure(t);
+        if (this.#map.get(t.call.name)?.mode !== 'read') {
+          if (!group.length) {
+            group.push(t);
+            i++;
+          }
+          break;
+        }
+        group.push(t);
+      }
+      await Promise.all(group.map(execute));
+      if (group.some((t) => t.state !== 'settled') && !cancelling()) break;
+    }
+    return intents.every((t) => t.state === 'settled')
+      ? 'settled'
+      : intents.some((t) => t.state === 'review')
+        ? 'review'
+        : 'waiting';
+  }
+}

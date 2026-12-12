@@ -35,7 +35,8 @@
     "check:runtime": "node scripts/sandbox-contracts.mjs --runtime",
     "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime",
     "test:model": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/model",
-    "test:context": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/context"
+    "test:context": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/context",
+    "test:tools": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/tools"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -77,6 +78,8 @@
     "@omnioperator/rt-gateway": "workspace:*",
     "@omnioperator/rt-providers": "workspace:*",
     "@omnioperator/rt-context": "workspace:*",
-    "@omnioperator/rt-budget": "workspace:*"
+    "@omnioperator/rt-budget": "workspace:*",
+    "@omnioperator/rt-tools": "workspace:*",
+    "@omnioperator/rt-adapters": "workspace:*"
   }
 }

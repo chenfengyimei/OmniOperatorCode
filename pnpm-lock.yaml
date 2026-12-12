@@ -35,6 +35,9 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/rt-adapters':
+        specifier: workspace:*
+        version: link:runtime/adapters
       '@omnioperator/rt-budget':
         specifier: workspace:*
         version: link:runtime/budget
@@ -65,6 +68,9 @@ importers:
       '@omnioperator/rt-session':
         specifier: workspace:*
         version: link:runtime/session
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:runtime/tools
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:sandbox/contracts
@@ -249,6 +255,21 @@ importers:
         specifier: 3.3.1
         version: 3.3.1
 
+  runtime/adapters:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../tools
+      '@omnioperator/sdk':
+        specifier: workspace:*
+        version: link:../../kernel/sdk
+
   runtime/budget:
     dependencies:
       '@omnioperator/rt-contracts':
@@ -317,6 +338,18 @@ importers:
       '@omnioperator/rt-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  runtime/tools:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
 
   sandbox/contracts:
     dependencies:
