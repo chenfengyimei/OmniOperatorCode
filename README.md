@@ -86,3 +86,5 @@ node scripts/check-n00.mjs --legacy ../OmniOperator
 ```
 
 本地已有三份固定参考副本时，可用 `node scripts/check-n05.mjs --references xuexi` 只读核对引用。上述检查仅验证设计资料。协议实现、运行时和三平台测试的实际结果按节点单独记录。参与开发前请读 [AGENTS.md](AGENTS.md)。
+
+`pnpm run test:isolation` 在支持的平台运行[真实候选的固定负载](docs/development/SANDBOX_BASELINE.md)。缺少合格后端时该命令失败。[平台矩阵](docs/architecture/PROVIDERS.md)列出实测范围和未验证项。
