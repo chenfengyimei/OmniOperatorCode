@@ -20,9 +20,18 @@ importers:
       '@omnioperator/core':
         specifier: workspace:*
         version: link:kernel/core
+      '@omnioperator/diagnostics':
+        specifier: workspace:*
+        version: link:infrastructure/diagnostics
+      '@omnioperator/platform':
+        specifier: workspace:*
+        version: link:infrastructure/platform
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/services':
+        specifier: workspace:*
+        version: link:kernel/services
       '@omnioperator/storage':
         specifier: workspace:*
         version: link:infrastructure/storage
@@ -51,6 +60,18 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  infrastructure/diagnostics:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  infrastructure/platform:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
   infrastructure/storage:
     dependencies:
       '@omnioperator/protocols':
@@ -68,6 +89,18 @@ importers:
       '@omnioperator/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  kernel/services:
+    dependencies:
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/core':
+        specifier: workspace:*
+        version: link:../core
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols

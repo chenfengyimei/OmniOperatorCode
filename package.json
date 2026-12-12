@@ -37,6 +37,9 @@
     "yaml": "2.9.1",
     "@omnioperator/contracts": "workspace:*",
     "@omnioperator/core": "workspace:*",
-    "@omnioperator/storage": "workspace:*"
+    "@omnioperator/storage": "workspace:*",
+    "@omnioperator/services": "workspace:*",
+    "@omnioperator/platform": "workspace:*",
+    "@omnioperator/diagnostics": "workspace:*"
   }
 }
