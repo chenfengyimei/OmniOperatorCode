@@ -96,6 +96,7 @@
     "@omnioperator/rt-worker": "workspace:*",
     "@omnioperator/rt-composition": "workspace:*",
     "@omnioperator/project-store": "workspace:*",
-    "@omnioperator/owa-core": "workspace:*"
+    "@omnioperator/owa-core": "workspace:*",
+    "@omnioperator/owa-adapters": "workspace:*"
   }
 }

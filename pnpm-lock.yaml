@@ -35,6 +35,9 @@ importers:
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:owa/contracts
+      '@omnioperator/owa-adapters':
+        specifier: workspace:*
+        version: link:owa/adapters
       '@omnioperator/owa-core':
         specifier: workspace:*
         version: link:owa/core
@@ -284,6 +287,36 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
+
+  owa/adapters:
+    dependencies:
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/rt-adapters':
+        specifier: workspace:*
+        version: link:../../runtime/adapters
+      '@omnioperator/rt-composition':
+        specifier: workspace:*
+        version: link:../../runtime/composition
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../../runtime/contracts
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:../../runtime/gateway
+      '@omnioperator/rt-sdk':
+        specifier: workspace:*
+        version: link:../../runtime/sdk
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../../runtime/tools
+      '@omnioperator/sdk':
+        specifier: workspace:*
+        version: link:../../kernel/sdk
 
   owa/contracts:
     dependencies:

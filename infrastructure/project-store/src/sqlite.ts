@@ -47,7 +47,7 @@ export function privateDir(path: string) {
   );
 }
 export function openStore({ projectId, owner, directory, now = Date.now }: StoreOptions) {
-  const valid = (id: string) => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(id);
+  const valid = (id: string) => typeof id === 'string' && /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(id);
   requireFact(valid(projectId) && valid(owner), 'INVALID');
   const path = directory ? join(directory, 'owa.sqlite') : ':memory:';
   if (directory) {
@@ -179,6 +179,7 @@ export function openStore({ projectId, owner, directory, now = Date.now }: Store
         const before = tail();
         let n = before;
         const value = fn((kind, objectId, revision = 0) => {
+          kind = kind.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
           requireFact(writing && valid(kind) && valid(objectId) && Number.isSafeInteger(revision));
           const body = JSON.stringify({
             projectId,

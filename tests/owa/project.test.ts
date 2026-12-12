@@ -8,7 +8,7 @@ it('F01 F02 rollback projections, command and event together', () => {
     expect(() =>
       store.command('alice', 'one', {}, (emit) => {
         store.put('task', 'bad', { x: 1 });
-        emit('Changed', 'bad');
+        emit('changed', 'bad');
         throw Error('interrupted');
       }),
     ).toThrow('interrupted');
