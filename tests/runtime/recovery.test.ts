@@ -1,0 +1,84 @@
+import { test, expect } from 'vitest';
+import { adopt, checkpoint, reconstruct } from '@omnioperator/rt-recovery';
+import { memory } from '@omnioperator/rt-persistence';
+import { Book, fresh, enqueue, claim, get, move } from '@omnioperator/rt-session';
+import { Catalog } from '@omnioperator/rt-tools';
+import { reserve } from '@omnioperator/rt-budget';
+import { definition, limits, session, price, port, tool } from './fixtures.ts';
+function setup() {
+  const store = memory(),
+    catalog = new Catalog([{ spec: tool, workspace: 'w', mode: 'read', identity: 'a', port }]);
+  store.create(fresh(session, 'bind'));
+  const b = new Book(
+    store,
+    session,
+    () => 1,
+    () => {},
+  );
+  b.change((d, emit) => {
+    enqueue(
+      d,
+      { runId: 'r', key: 'i', text: 'do', state: 'queued', kind: 'turn' },
+      { limits, price, definition },
+      1,
+    );
+    const r = get(d, 'r');
+    move(r, 'running');
+    claim(d, r);
+    r.view.step = 1;
+    emit('r', 'state');
+    checkpoint(d, r, 'c', emit);
+  });
+  return { b, store, catalog, recover: () => adopt(store, session.id, 'bind', catalog, ['read'], 2) };
+}
+test('sent attempts keep unknown cost after two adoptions and invalidate old owner', () => {
+  const { store, b, recover } = setup();
+  b.change((d, emit) => {
+    const r = get(d, 'r');
+    reserve(r, 'a', 100, 100);
+    r.attempts.push({ id: 'a', step: 1, attempt: 0, kind: 'decision', state: 'sent' });
+    emit('r', 'attempt');
+  });
+  recover();
+  expect(recover().generation).toBe(3);
+  expect(() => b.read()).toThrow('CONFLICT');
+  expect(store.read(session.id)?.runs[0]).toMatchObject({
+    view: { state: 'failed', reason: 'INTERRUPTED' },
+    charges: [{ tokens: 200, status: 'unknown' }],
+  });
+  store.close();
+});
+test('stable sent intents inspected after repeated adoption and never resubmitted', async () => {
+  const { store, b, catalog, recover } = setup();
+  b.change((d, emit) => {
+    const r = get(d, 'r'),
+      calls = [{ id: 'c0', name: 'read', arguments: '{}' }];
+    r.pending = { role: 'assistant', content: '', calls };
+    r.intents = catalog.plan(calls, ['read'], 'r', 1).map((t) => ({ ...t, state: 'sent' }));
+    emit('r', 'tool');
+  });
+  recover();
+  recover();
+  const intents = store.read(session.id)?.runs[0]?.intents;
+  if (!intents) throw Error();
+  const saved: string[] = [];
+  await catalog.advance(
+    intents,
+    1,
+    () => false,
+    (i) => saved.push(i.state),
+  );
+  expect(saved).toEqual(['settled']);
+  store.close();
+});
+test('reject corrupted history, binding change or unpaired tail', () => {
+  const { store, b, catalog } = setup();
+  const state = b.read();
+  expect(reconstruct(state).prefix).toHaveLength(1);
+  state.history.push({ runId: 'r', message: { role: 'assistant', content: 'done' } });
+  expect(reconstruct(state).tail).toHaveLength(1);
+  state.history.shift();
+  expect(() => reconstruct(state)).toThrow('CORRUPT');
+  expect(() => adopt(store, session.id, 'other', catalog, [], 2)).toThrow('DENIED');
+  store.close();
+});

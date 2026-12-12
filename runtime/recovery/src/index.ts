@@ -1,0 +1,129 @@
+import {
+  type Journal,
+  type RunRecord,
+  type Checkpoint,
+  type RuntimeEvent,
+  type Store,
+  validate,
+  hash,
+  ensure,
+  transition,
+  terminal,
+} from '@omnioperator/rt-contracts';
+import type { Catalog } from '@omnioperator/rt-tools';
+export function checkpoint(
+  d: Journal,
+  r: RunRecord,
+  id: string,
+  emit: (runId: string, kind: 'checkpoint') => void,
+): Checkpoint {
+  const c = validate('rt13', {
+    id,
+    runId: r.view.id,
+    seq: d.seq + 1,
+    step: r.view.step,
+    generation: d.session.generation,
+    count: d.history.length,
+    digest: hash(d.history),
+  });
+  d.checkpoints.push(c);
+  if (d.checkpoints.length > 16) d.checkpoints.shift();
+  emit(r.view.id, 'checkpoint');
+  return structuredClone(c);
+}
+export function reconstruct(d: Journal) {
+  const last = d.checkpoints.at(-1);
+  const count = last?.count ?? 0;
+  if (last) {
+    ensure(
+      last.seq <= d.seq &&
+        count <= d.history.length &&
+        last.generation <= d.session.generation &&
+        d.runs.some((r) => r.view.id === last.runId && r.view.step >= last.step),
+      'CORRUPT',
+    );
+    ensure(hash(d.history.slice(0, count)) === last.digest, 'CORRUPT');
+  }
+  const prefix = d.history.slice(0, count),
+    tail = d.history.slice(count);
+  const pending: string[] = [];
+  for (const item of [...prefix, ...tail]) {
+    const m = validate('rt04', item.message);
+    if (m.role === 'tool') ensure(pending.shift() === m.callId, 'CORRUPT');
+    else {
+      ensure(!pending.length && m.role !== 'system', 'CORRUPT');
+      if (m.calls) pending.push(...m.calls.map((c) => c.id));
+    }
+  }
+  ensure(!pending.length, 'CORRUPT');
+  return { prefix, tail };
+}
+/** After a crash, adopt a projection only under the same verified host binding.
+ * A sent tool keeps its key; only Catalog.advance may inspect it. */
+export function adopt(
+  store: Store,
+  id: string,
+  binding: string,
+  catalog: Catalog,
+  allowed: string[],
+  now: number,
+) {
+  const d = store.read(id);
+  ensure(d && d.binding === binding, 'DENIED');
+  reconstruct(d);
+  const revision = d.session.revision;
+  const events: RuntimeEvent[] = [];
+  for (const r of d.runs) {
+    if (terminal(r.view.state)) continue;
+    const runId = r.view.id;
+    if (r.pending) {
+      const calls = r.pending.calls;
+      ensure(calls, 'CORRUPT');
+      const planned = catalog.plan(calls, allowed, runId, r.view.step);
+      const batch = r.intents.slice(-planned.length);
+      ensure(
+        batch.length === planned.length &&
+          batch.every(
+            (intent, i) => intent.key === planned[i]?.key && hash(intent.call) === hash(planned[i]?.call),
+          ),
+        'CORRUPT',
+      );
+    } else
+      ensure(
+        r.intents.every((t) => t.state === 'settled'),
+        'CORRUPT',
+      );
+    for (const a of r.attempts) {
+      if (a.state !== 'sent' && a.state !== 'reserved') continue;
+      const charge = r.charges.find((c) => c.id === a.id);
+      ensure(charge?.status === 'reserved' && !r.pending, 'CORRUPT');
+      if (a.state === 'reserved') {
+        a.state = 'settled';
+        charge.status = 'rejected';
+        charge.tokens = 0;
+        charge.costMicros = 0;
+      } else {
+        a.state = 'unknown';
+        charge.status = 'unknown';
+        if (a.kind === 'decision') {
+          r.view = { ...transition(r.view, r.cancel ? 'cancelled' : 'failed'), reason: 'INTERRUPTED' };
+          for (const i of d.inputs) if (i.runId === runId && i.state === 'queued') i.state = 'discarded';
+        }
+      }
+    }
+    d.audit.push({ runId, step: r.view.step, at: now, kind: 'recovery' });
+    events.push({
+      seq: ++d.seq,
+      sessionId: id,
+      runId,
+      at: now,
+      step: r.view.step,
+      state: r.view.state,
+      kind: 'recovered',
+    });
+  }
+  d.session.generation++;
+  d.session.revision++;
+  store.commit(d, revision, events);
+  return d.session;
+}

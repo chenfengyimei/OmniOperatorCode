@@ -36,7 +36,8 @@
     "test:runtime": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime",
     "test:model": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/model",
     "test:context": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/context",
-    "test:tools": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/tools"
+    "test:tools": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/tools",
+    "test:runtime-recovery": "pnpm --filter \"@omnioperator/rt-*...\" run build && vitest run tests/runtime/recovery"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
