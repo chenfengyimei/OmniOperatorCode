@@ -124,3 +124,48 @@ test('manifest-only dependencies and undeclared workspace imports cannot bypass 
   expect(result.stderr).toContain('[package-alias] kernel/services/package.json');
   expect(result.stderr).toContain('[undeclared] kernel/services/src/index.ts:1 @core');
 });
+
+test('sandbox assembly accepts contract ports without linking a kernel or a platform provider', async () => {
+  const result = await check({
+    'protocols/src/index.ts': 'export type Id = string;',
+    'sandbox/contracts/src/index.ts': "export type { Id } from '../../../protocols/src/index.js';",
+    'sandbox/core/src/index.ts': "import type { Id } from '../../contracts/src/index.js';",
+    'sandbox/sdk/src/index.ts': "import '../../core/src/index.js';",
+    'sandbox/providers/src/index.ts': "import 'node:fs'; import '../../contracts/src/index.js';",
+    'testing/src/index.ts':
+      "import '../../sandbox/providers/src/index.js'; import '../../sandbox/sdk/src/index.js';",
+  });
+  expect(result.status, result.stderr).toBe(0);
+});
+
+test('sandbox boundaries also apply to type imports, providers, pure services and mock dependencies', async () => {
+  const result = await check({
+    'kernel/core/src/index.ts': "export * from '../../../sandbox/sdk/src/index.js';",
+    'kernel/composition/src/index.ts': "import '../../../sandbox/providers/src/index.js';",
+    'infrastructure/execution/src/index.ts': "import '../../../sandbox/core/src/index.js';",
+    'sandbox/sdk/src/index.ts': "import '../../providers/src/index.js';",
+    'sandbox/contracts/src/index.ts': "import type { Service } from '../../../kernel/core/src/index.js';",
+    'sandbox/policy/src/index.ts': "import 'node:fs'; import '../../providers/src/index.js';",
+    'sandbox/network/src/index.ts': "import '../../credentials/src/index.js'; void fetch('');",
+    'sandbox/credentials/src/index.ts': 'export {};',
+    'sandbox/core/src/index.ts': "import '../../../testing/src/index.js';",
+    'sandbox/providers/src/index.ts':
+      "import type { Privileged } from '../../../kernel/composition/src/index.js';",
+    'testing/src/index.ts': 'export {};',
+  });
+  expect(result.status).toBe(1);
+  for (const diagnostic of [
+    'core -> sb-sdk',
+    'composition -> sb-providers',
+    'execution -> sb-core',
+    'sb-sdk -> sb-providers',
+    'sb-contracts -> core',
+    'sb-policy -> sb-providers',
+    'sb-network -> sb-credentials',
+    'sb-core -> testing',
+    'sb-providers -> composition',
+    '[platform] sandbox/policy/src/index.ts:1 node:fs',
+    '[platform-global] sandbox/network/src/index.ts:1 fetch',
+  ])
+    expect(result.stderr).toContain(diagnostic);
+});

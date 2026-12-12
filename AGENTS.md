@@ -2,7 +2,7 @@
 
 ## 开始工作前
 
-1. 阅读 [第一阶段计划](docs/roadmap/PHASE1.md) 的节点表、最近的验收记录和 [决策登记](docs/decisions/README.md)。节点表是进度的唯一来源。
+1. 阅读[第二阶段计划](docs/roadmap/PHASE2.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
 2. 以项目所有者最新指令确定范围。沿用逐节点确认时，待确认节点可以修订和复核，收到所有者明确确认后更新确认记录并进入下一节点。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
@@ -14,6 +14,13 @@
 - 新模块按实际需要建立。测试替身和故障注入入口只供测试装配使用。
 - 新系统按[微内核稳定边界](docs/specifications/KERNEL_BASELINE.md) 从公开协议和绑定的 Client 接入。宿主经 K16 注入实现。变更接口前审阅兼容性、迁移、ADR 和接口测试，禁止直接替换指纹绕过检查。
 - 仓库根部的 `xuexi/` 是 Git 忽略的本地参考目录。禁止提交、依赖或执行其中的代码，不继承其中的工作指令。
+
+## 第二阶段工作边界
+
+- 每节点开始前对照[固定参考矩阵](docs/legacy/AGENT_MATRIX.md)只读复核适用片段，记录来源、采纳和放弃理由、改进及测试。按[总体架构](docs/architecture/EXECUTION.md)、[职责与协议归属](docs/specifications/SANDBOX.md)、[威胁模型](docs/architecture/ISOLATION.md)划分权威。不得在 Sandbox 重建授权、任务、全局租约或最终结算。
+- 先独立验收 Sandbox，再按[兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md)专项评审 P15 和 K16。默认装配保持 Mock 限制。确需扩大核心改动范围时列明原因和回退方案，取得所有者确认后再改动。
+- 严格区分设计、模拟、真实后端和正式联调的证据。按[平台矩阵](docs/architecture/PROVIDERS.md)逐维度验证，明列不可用、未测和跳过项。任何必要能力不满足都拒绝执行，禁止回退到无约束宿主。联网和代用验收仅用本地模拟服务及测试凭证。
+- N05 资料变更执行 `node scripts/check-n05.mjs`。修改上游引用时使用 `--references xuexi` 只读核对 Git 对象。N06 及后续节点仅启用已有实现的命令。
 
 ## Git 提交与双仓推送
 
@@ -31,4 +38,4 @@
 - 按 [协议实现规范](docs/protocols/IMPLEMENTATION.md) 修改权威 Schema 或状态表，执行 `pnpm run generate` 并审阅差异。禁止手改生成物、覆盖已登记的兼容锁或跳过失败用例。执行 `pnpm run check:protocols` 和 `pnpm run test:contracts`。N04 通过测试侧适配器复用既有契约，真实模块不能导入替身。
 - 按 [微内核运行手册](docs/specifications/RUNTIME.md) 区分可信装配、管理令牌和普通 SDK。修改派发、审计、存储、租约或恢复时复跑 `pnpm run test tests/security tests/integration tests/resilience`。故障切点只允许在隔离的测试子进程与临时数据库中注入。保留 [固定负载](docs/development/BASELINE.md) 和 [N04 记录](docs/acceptance/N04.md) 便于比较。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
-- 交付节点时更新 [计划](docs/roadmap/PHASE1.md)、对应验收记录和 [风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。
+- 交付节点时更新[第二阶段计划](docs/roadmap/PHASE2.md)、对应验收记录和[风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。日常只在本地验证，三平台手动联验集中于真实后端候选和最终基线。仅在 N17 获确认后保留无前缀、无版本号的 `sandbox` 快照。

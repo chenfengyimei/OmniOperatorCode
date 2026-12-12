@@ -1,4 +1,4 @@
-/** Check source imports and package dependencies against the N00 table. Run from the repo root. */
+/** Check source imports and package dependencies against the N00/N05 table. Run from the repo root. */
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
@@ -14,12 +14,15 @@ type Layer = { name: string; path: string; allowed: Set<string> };
 const layers: Layer[] = [];
 for (const line of read('docs/architecture/DEPENDENCIES.md').split(/\r?\n/)) {
   const [, name, path, deps] = line.split('|').map((field) => field.trim());
-  if (!name || !/^[a-z]+$/.test(name) || !path?.endsWith('/') || !deps) continue;
+  if (!name || !/^[a-z][a-z-]*$/.test(name) || !path?.endsWith('/') || !deps) continue;
   layers.push({ name, path, allowed: new Set(deps === '—' ? [] : deps.split(/,\s*/)) });
 }
 if (layers.length === 0) throw new Error('Missing architecture table');
 const owner = (file: string) => layers.find((layer) => local(file).startsWith(layer.path));
 const pure = new Set(['core', 'services', 'contracts', 'protocols', 'sdk']);
+for (const { name } of layers) {
+  if (name.startsWith('sb-') && name !== 'sb-providers') pure.add(name);
+}
 const platformGlobals = new Set([
   'process',
   'console',

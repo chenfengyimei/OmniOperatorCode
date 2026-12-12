@@ -23,7 +23,7 @@ pnpm run verify
 | `pnpm run typecheck` | 单独检查各包，再检查工程脚本、根测试和 Vitest 配置，不写构建产物 |
 | `pnpm run format` | 用 Biome 改写 JS、TS 与 JSON 系列文件，提交前检查差异。Markdown、YAML 和锁文件保持原格式 |
 | `pnpm run format:check` / `pnpm run lint` | 只读格式检查与静态检查，警告或错误使 lint 失败 |
-| `pnpm run check:docs` | 运行 N00 和 N01 的设计资料检查，固定旧仓符号可另按首页核对 |
+| `pnpm run check:docs` | 运行 N00、N01、N05 设计资料检查。旧仓符号和三个上游快照可按[首页](../../README.md)另行只读核对 |
 | `pnpm run check:arch` | 检查包依赖、源码解析结果、私有路径、平台访问和文件循环 |
 | `pnpm run test:unit` | 临时目录生命周期、CI 工作流结构和临时工程正反例 |
 | `pnpm run generate` | 从本地版本化 Schema 和状态表生成协议类型、路由、默认值及状态边，修改后审阅 Git 差异 |
@@ -45,7 +45,7 @@ pnpm run verify
 2. 每个组件目录最多一个工作区包，声明唯一的 `@omnioperator/…` 包名、`private: true`、`type: module`、`build` 和 `typecheck`。根 [工作区配置](../../pnpm-workspace.yaml) 声明包路径。参考 [测试支持包](../../testing/package.json) 的构建结构，只有平台相关的包才按需启用 Node 类型。
 3. 包内相对导入使用 NodeNext 的 `.js` 后缀。跨包通过包名和 `workspace:*` 声明依赖。源码只经 `src/index.ts` 对外，工作区类型入口指向该文件，ESM 运行入口指向 `dist/index.js`。禁止从生成目录、别名或私有文件旁路访问。需要更多公开入口时先变更规则和正反例。
 4. 继承 [严格配置](../../tsconfig.base.json)。显式区分缺失、undefined 和 null，按类型导入。禁止以 `any`、跳过第三方声明检查或整体关闭规则来掩盖类型错误。生成的数据类型从权威 Schema 产生，业务行为依赖显式端口。
-5. [源码检查器](../../scripts/check-architecture.ts) 读取 N00 表，按最近的 tsconfig 和 TypeScript 模块解析结果追踪真实路径。类型、再导出、动态导入、包清单同受约束。项目文件不允许符号链接。脚本与测试配置在运行图之外，运行图导入它们会失败。未解析的引用、变量模块名、未分类源码及循环都会报错。
+5. [源码检查器](../../scripts/check-architecture.ts) 读取 [N00 与 N05 共用的依赖表](../architecture/DEPENDENCIES.md)，按最近的 tsconfig 和 TypeScript 模块解析结果追踪真实路径。类型、再导出、动态导入、包清单同受约束。项目文件不允许符号链接。脚本与测试配置在运行图之外，运行图导入它们会失败。未解析的引用、变量模块名、未分类源码及循环都会报错。
 6. 检查器对纯逻辑层禁用 Node 内置模块及一组平台全局标识。该检查是语法和路径检查，局部同名可能触发诊断，第三方包内部行为、动态求值和公开类型间接泄漏仍需审阅。任何边界调整都要扩充 [允许及拒绝样例](../../tests/architecture/dependencies.test.ts)。
 
 ## 测试与复核

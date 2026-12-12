@@ -13,7 +13,7 @@
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint --diagnostic-level=warn --error-on-warnings .",
-    "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs",
+    "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs && node scripts/check-n05.mjs",
     "check:arch": "node scripts/check-architecture.ts",
     "check:clean": "node scripts/check-clean.mjs",
     "generate": "node scripts/generate-protocols.mjs",

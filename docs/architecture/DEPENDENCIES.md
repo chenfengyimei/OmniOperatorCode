@@ -1,6 +1,6 @@
 # 系统分层与依赖规则
 
-N00 · 设计版本 1.0 · [运行时协作图](FOUNDATION.md)
+N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTION.md)
 
 ## 允许的直接依赖
 
@@ -16,18 +16,38 @@ N00 · 设计版本 1.0 · [运行时协作图](FOUNDATION.md)
 | storage | infrastructure/storage/ | protocols | 内存和 SQLite 存储适配 |
 | diagnostics | infrastructure/diagnostics/ | protocols | 脱敏后的日志、指标输出 |
 | platform | infrastructure/platform/ | protocols | 时钟、标识、路径与操作系统差异 |
-| execution | infrastructure/execution/ | protocols | 未来可信执行适配器，本阶段不实现真实后端 |
+| execution | infrastructure/execution/ | protocols | 预留 P15 适配器，新增跨系统依赖须经 N16 专项评审 |
 | composition | kernel/composition/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution | K16 唯一装配入口，仅由可信宿主使用 |
-| testing | testing/ | protocols, contracts, sdk, composition | 模拟端口、测试插件、独立驱动器 |
-| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing | 黑盒契约及白盒专项测试，无生产消费者 |
+| sb-contracts | sandbox/contracts/ | protocols | SB01–SB12 公共数据和进程内契约 |
+| sb-policy | sandbox/policy/ | protocols, sb-contracts | 约束计算与策略快照 |
+| sb-core | sandbox/core/ | protocols, sb-contracts | 环境生命周期、单次执行与有界清理 |
+| sb-workspace | sandbox/workspace/ | protocols, sb-contracts | 受控资源登记与访问范围 |
+| sb-process | sandbox/process/ | protocols, sb-contracts | 进程树归属与控制 |
+| sb-resources | sandbox/resources/ | protocols, sb-contracts | 实际预算与占用 |
+| sb-network | sandbox/network/ | protocols, sb-contracts | 目标校验和执行通道 |
+| sb-credentials | sandbox/credentials/ | protocols, sb-contracts | 凭证作用域与代用 |
+| sb-recovery | sandbox/recovery/ | protocols, sb-contracts | 执行环境证据与恢复 |
+| sb-providers | sandbox/providers/ | protocols, sb-contracts | 平台隔离、受信 I/O 和观测端口实现 |
+| sb-sdk | sandbox/sdk/ | protocols, sb-contracts, sb-core, sb-policy, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery | 独立可信装配和受限调用面 |
+| testing | testing/ | protocols, contracts, sdk, composition, sb-contracts, sb-sdk, sb-providers | 模拟端口、测试插件、独立驱动器 |
+| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只实现 `protocols` 中的契约。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
+
+## N05 独立边界
+
+表中的 `sb-` 行是预留的工程边界，N05 仅在临时测试目录验证规则。目录、包、构建和公开端口由[节点表](../roadmap/PHASE2.md)安排，不预建空模块。运行期回调和依赖注入不会反转静态依赖。
+
+- 独立系统只共享 `protocols`，不从内核、K16、K15 或其他基础设施包取得实现。SB 有独立契约包。核心、策略及各服务通过契约协作，不导入平台实现或其他服务。平台机制集中于 `sb-providers`，例如进程操作、网络发送与观测。驱动器和故障注入留在测试侧。
+- `sb-sdk` 由可信宿主交付端口并连接纯逻辑组件。只向请求端交付收窄后的能力。禁止从 SDK 转导出后端、管理权限、存储连接或私有文件。可信独立装配的入口与普通内核 SDK 隔离。
+- N16 前不允许从内核生产代码或执行适配器导入 Sandbox。N16 先评审版本与端口，再按[冻结规范](../specifications/KERNEL_COMPATIBILITY.md)最小扩展适配器依赖、检查器和正反例。保持 K01–K15 对真实后端实现零依赖。
+- 两个系统中的测试包均不能被生产模块直接或间接引用。独立验收驱动还须单独验证其运行图不加载内核实现。声明图与真实源码图分别检查，任何一项通过都不能替代另一项。
 
 ## 导入与装配约束
 
 1. 工程依赖按解析后的真实目标归类。相对引用、包别名、类型引用、再导出和动态导入执行同一规则。运行时可变的模块路径不进入可信核心。
 2. 不允许通过共享工具包、聚合出口或类型文件间接暴露数据库、门禁管理器、宿主私钥或执行后端。内部模块可以协作，不得形成循环初始化。
-3. 平台分支归 `platform`，SQLite 驱动及迁移执行归 `storage`，日志输出归 `diagnostics`。核心不直接读文件、环境变量、系统时钟、网络或进程，也不直接打开数据库。
+3. 微内核的平台分支归 `platform`，SQLite 驱动及迁移执行归 `storage`，日志输出归 `diagnostics`。两个核心均不直接读文件、环境变量、系统时钟、网络或进程，也不直接打开数据库。
 4. K16 只连接依赖并交给 K01 启动。宿主显式传入后端，未注入时缺少相应能力。生产装配不导入 `testing`。独立驱动器从外部注入模拟后端，不存在“缺少后端就加载模拟器”的生产分支。
 5. 普通调用方和测试插件仅获得授权后的 SDK 接口。只有受信宿主可取得管理入口。第三方进程内插件不在本阶段支持范围。
 6. 工程脚本和文档校验独立于运行时导入图，不作为运行依赖。未来新增组件先更新此表并记录影响，未归类路径不能自动获得跨层权限。

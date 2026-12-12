@@ -1,8 +1,22 @@
 # OmniOperatorCode
 
-第一阶段建设通用微内核、公共协议和工程基础。第一个里程碑是 **Microkernel V1.0 技术基线**。届时应能在没有模型、网络服务或上层产品的情况下，独立启动、执行受控任务、重启恢复并运行契约测试。
+**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段建设独立 Sandbox，先验证真实隔离，再通过授权和执行门禁联调。现有内核仍只支持模拟后端。
 
-**[查看当前节点与确认状态](docs/roadmap/PHASE1.md)** · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
+**[查看当前节点与确认状态](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
+
+## N05 独立基础系统架构
+
+[第二阶段研发与验收计划](docs/roadmap/PHASE2.md) 按节点列出独立交付与验收条件。[N05 复核记录](docs/acceptance/N05.md) 区分设计检查与运行时证据。
+
+| 要核对的内容 | 依据 |
+| --- | --- |
+| 请求从受理、执行到清理如何衔接 | [总体架构和时序](docs/architecture/EXECUTION.md) |
+| 谁持有授权、工作区、进程和执行证据 | [Sandbox 职责与协议归属](docs/specifications/SANDBOX.md) |
+| 哪些情况必须停止、拒绝或进入核查 | [执行隔离与威胁模型](docs/architecture/ISOLATION.md) |
+| 包可以导入哪些公开端口 | [系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) |
+| 各平台具备哪些已实测能力 | [跨平台隔离能力矩阵](docs/architecture/PROVIDERS.md) |
+| 借鉴哪些上游机制，如何复验 | [成熟 Agent 项目参考矩阵](docs/legacy/AGENT_MATRIX.md) |
+| 如何保护微内核基线并评审后续接入 | [兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md) |
 
 ## 本地验证
 
@@ -49,7 +63,7 @@ pnpm run test:contracts
 | P01 到 P20 如何分工和演进？ | [协议设计与版本规范](docs/protocols/GOVERNANCE.md) |
 | 哪些决定来自项目所有者，哪些还在评审？ | [架构决策登记表](docs/decisions/README.md) |
 | 哪些旧版经验值得保留，如何复验？ | [旧项目核心机制参考矩阵](docs/legacy/CORE_MATRIX.md) |
-| 当前工作和下一节点的验收条件是什么？ | [第一阶段研发与验收计划](docs/roadmap/PHASE1.md) |
+| 第一阶段各节点的验收条件是什么？ | [第一阶段研发与验收计划](docs/roadmap/PHASE1.md) |
 
 ## 复核架构资料
 
@@ -58,6 +72,7 @@ pnpm run test:contracts
 ```sh
 node scripts/check-n00.mjs
 node scripts/check-n01.mjs
+node scripts/check-n05.mjs
 ```
 
 有旧工程副本时可额外核验固定提交中的代码与测试位置。
@@ -66,4 +81,4 @@ node scripts/check-n01.mjs
 node scripts/check-n00.mjs --legacy ../OmniOperator
 ```
 
-上述检查仅验证设计资料。协议实现、运行时和三平台测试的实际结果按节点单独记录。参与开发前请读 [AGENTS.md](AGENTS.md)。
+本地已有三份固定参考副本时，可用 `node scripts/check-n05.mjs --references xuexi` 只读核对引用。上述检查仅验证设计资料。协议实现、运行时和三平台测试的实际结果按节点单独记录。参与开发前请读 [AGENTS.md](AGENTS.md)。

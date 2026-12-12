@@ -1,12 +1,10 @@
 // N00 checks review documents, not future TypeScript imports or kernel behavior.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+import { checkIndex, doc, rows, series } from './architecture-docs.mjs';
+
 const {
   values: { legacy },
 } = parseArgs({ options: { legacy: { type: 'string' } } });
@@ -22,49 +20,22 @@ const docs = [
   'risks/REGISTER',
   'acceptance/N00',
 ];
-const read = (file) => readFileSync(resolve(root, file), 'utf8');
-const doc = (name) => read('docs/' + name + '.md');
+console.log('首页和本地链接通过，共 %d 个链接', checkIndex(docs, ['README.md', 'AGENTS.md']));
 
-let links = 0;
-const home = read('README.md');
-for (const file of ['README.md', 'AGENTS.md', ...docs.map((name) => 'docs/' + name + '.md')]) {
-  const text = read(file);
-  assert.match(text, /^# \S/);
-  if (file.startsWith('docs/')) assert(home.includes('](' + file + ')'), '首页缺少 ' + file);
-  for (const [, target] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
-    if (/^(?:https?:|#|mailto:)/.test(target)) continue;
-    const path = resolve(root, dirname(file), decodeURIComponent(target.split('#')[0]));
-    assert(path.startsWith(root) && statSync(path).isFile(), file + ' → ' + target);
-    links++;
-  }
-}
-console.log('首页和本地链接通过，共 %d 个链接', links);
-
-// Only read the simple, unescaped rows of the N00 reference tables.
-function rows(name, pattern, width) {
-  const records = new Map();
-  for (const line of doc(name).split(/\r?\n/)) {
-    if (!line.startsWith('|')) continue;
-    const [key, ...fields] = line
-      .split('|')
-      .slice(1, -1)
-      .map((cell) => cell.trim());
-    if (!pattern.test(key)) continue;
-    assert(fields.length === width - 1 && fields.every(Boolean), name + ' 记录不完整 ' + key);
-    assert(!records.has(key), name + ' 重复编号 ' + key);
-    records.set(key, fields);
-  }
-  return records;
-}
-
-function series(name, prefix, count, width, start = 1) {
-  const records = rows(name, new RegExp('^' + prefix + '[0-9]+$'), width);
-  const expected = Array.from({ length: count }, (_, i) => prefix + String(start + i).padStart(2, '0'));
-  assert.deepEqual([...records.keys()].sort(), expected, name + ' 编号缺失或超出基线');
-  return records;
-}
-
-const components = rows('architecture/DEPENDENCIES', /^[a-z]+$/, 4);
+const components = rows('architecture/DEPENDENCIES', /^[a-z][a-z-]*$/, 4);
+const sandbox = [
+  'contracts',
+  'policy',
+  'core',
+  'workspace',
+  'process',
+  'resources',
+  'network',
+  'credentials',
+  'recovery',
+  'providers',
+  'sdk',
+].map((part) => 'sb-' + part);
 const names = [
   'protocols',
   'contracts',
@@ -76,15 +47,20 @@ const names = [
   'platform',
   'execution',
   'composition',
+  ...sandbox,
   'testing',
   'tests',
 ];
-assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00 不符');
+assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00、N05 不符');
 const split = (value) => (value === '—' ? [] : value.split(/,\s*/));
 const graph = new Map();
 const dirs = new Set();
 for (const [name, [dir, deps]] of components) {
-  assert(!dirs.has(dir), '目录归属重复 ' + dir);
+  assert(
+    dir.endsWith('/') && ![...dirs].some((d) => d.startsWith(dir) || dir.startsWith(d)),
+    '目录归属冲突 ' + dir,
+  );
+  if (sandbox.includes(name)) assert.equal(dir, 'sandbox/' + name.slice(3) + '/', 'Sandbox 目录错误 ' + name);
   dirs.add(dir);
   const edges = split(deps);
   assert.equal(new Set(edges).size, edges.length, '重复边 ' + name);
@@ -109,8 +85,19 @@ for (const [name, targets] of reachable) {
   if (name === 'protocols') assert.equal(targets.size, 0, '协议包必须独立');
   else assert(targets.has('protocols'), name + ' 未关联公共协议');
   if (['testing', 'tests'].includes(name)) continue;
+  if (sandbox.includes(name) && name !== 'sb-contracts')
+    assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (sandbox.includes(name)) {
+      const service = name === 'sb-sdk' && sandbox.includes(target) && target !== 'sb-providers';
+      assert(
+        target === 'protocols' || target === 'sb-contracts' || service,
+        'Sandbox 越层 ' + name + ' → ' + target,
+      );
+      continue;
+    }
+    assert(!sandbox.includes(target), '微内核侧越界 ' + name + ' → ' + target);
     if (name === 'composition') continue;
     const allowed = ['protocols'];
     if (['sdk', 'core', 'services'].includes(name)) allowed.push('contracts');

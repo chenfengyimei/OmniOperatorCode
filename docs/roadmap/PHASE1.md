@@ -12,7 +12,7 @@
 | N01 | N00 | [P01–P20 详细规格](../protocols/README.md)、状态机与可验证样例 | 已通过 | [N01 复核记录](../acceptance/N01.md)，2026-12-12 项目所有者确认 |
 | N02 | N01 | [工程框架](../development/ENGINEERING.md)、工具链验证、测试入口与三平台 CI | 已通过 | [N02 复核记录](../acceptance/N02.md)，2026-12-12 项目所有者确认，三平台实跑证据已在 N04 补齐 |
 | N03 | N02 | [Schema、类型、校验器、兼容检查、Mock 与契约套件](../protocols/IMPLEMENTATION.md) | 已通过 | [N03 复核记录](../acceptance/N03.md)，2026-12-12 项目所有者确认 |
-| N04 | N03 | [K01–K16、独立装配、恢复和整体验收](../specifications/RUNTIME.md) | 接口复核与三平台联验通过，待项目所有者确认 | [N04 复核记录](../acceptance/N04.md) 与[接口复核](../specifications/KERNEL_BASELINE.md)，2026-12-12 `9588073` [三平台各 331 项通过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48983453315)，技术快照 `microkernel` |
+| N04 | N03 | [K01–K16、独立装配、恢复和整体验收](../specifications/RUNTIME.md) | 已通过 | [N04 复核记录](../acceptance/N04.md) 与[接口复核](../specifications/KERNEL_BASELINE.md)，2026-12-12 `9588073` [三平台各 331 项通过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48983453315)，技术快照 [`microkernel` · `6566ec3`](https://github.com/chenfengyimei/OmniOperatorCode/commit/6566ec30726bfe1b1a7408dff1d7871fd53a2928)，当日项目所有者确认 |
 
 ## 交付条件
 
@@ -81,9 +81,9 @@
 - [x] 三平台公共契约、集成、故障注入和稳定性证据完整。
 - [x] 模拟能力与真实隔离的差异已经记录，真实隔离需求默认拒绝。
 - [x] 技术文档、验收证据及剩余风险归档。
-- [ ] 项目所有者确认 N04。
+- [x] 项目所有者确认 N04。
 
-到此结束第一阶段。后续系统另行立项。
+2026-12-12，项目所有者确认 N04，第一阶段完成。后续工作按[第二阶段独立基础系统计划](PHASE2.md)推进。
 
 ## 节点记录格式
 
