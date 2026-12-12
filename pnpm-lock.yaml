@@ -14,12 +14,18 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.10
         version: 2.6.10
+      '@omnioperator/acceptance-governance':
+        specifier: workspace:*
+        version: link:domains/acceptance-governance
       '@omnioperator/ar-contracts':
         specifier: workspace:*
         version: link:arcs/contracts
       '@omnioperator/composition':
         specifier: workspace:*
         version: link:kernel/composition
+      '@omnioperator/contract-governance':
+        specifier: workspace:*
+        version: link:domains/contract-governance
       '@omnioperator/contracts':
         specifier: workspace:*
         version: link:kernel/contracts
@@ -176,6 +182,21 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  domains/acceptance-governance:
+    dependencies:
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../../owa/contracts
+
+  domains/contract-governance:
+    dependencies:
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../../arcs/contracts
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../../owa/contracts
 
   infrastructure/diagnostics:
     dependencies:

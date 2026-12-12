@@ -97,6 +97,8 @@
     "@omnioperator/rt-composition": "workspace:*",
     "@omnioperator/project-store": "workspace:*",
     "@omnioperator/owa-core": "workspace:*",
-    "@omnioperator/owa-adapters": "workspace:*"
+    "@omnioperator/owa-adapters": "workspace:*",
+    "@omnioperator/contract-governance": "workspace:*",
+    "@omnioperator/acceptance-governance": "workspace:*"
   }
 }
