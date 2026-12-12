@@ -101,6 +101,8 @@
     "@omnioperator/contract-governance": "workspace:*",
     "@omnioperator/acceptance-governance": "workspace:*",
     "@omnioperator/arcs-core": "workspace:*",
-    "@omnioperator/arcs-sdk": "workspace:*"
+    "@omnioperator/arcs-sdk": "workspace:*",
+    "@omnioperator/owa-sdk": "workspace:*",
+    "@omnioperator/owa-composition": "workspace:*"
   }
 }

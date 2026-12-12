@@ -1,0 +1,93 @@
+import { it, expect } from 'vitest';
+import { openProject } from '@omnioperator/owa-composition';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { gateway } from '@omnioperator/rt-gateway';
+import { price, definition, limits, mock, answer, owner } from '../runtime/fixtures.js';
+import { options, until } from './system.js';
+import { proposal, spec } from './common.js';
+import { output } from './agents.js';
+function worker() {
+  return runtimeAdapter({ memory: true }, (id, profile) => ({
+    id,
+    config: { definition, limits, price },
+    bindings: [],
+    identity: owner,
+    gateway: gateway(
+      mock(async (_, signal) => {
+        if (profile === 'a' && !signal.aborted)
+          await new Promise<void>((r) => signal.addEventListener('abort', () => r(), { once: true }));
+        return answer(JSON.stringify(output));
+      }),
+      { binding: 'transfer', allow: () => true },
+    ),
+  }));
+}
+for (const released of [true, false])
+  it('D F14 F15 takeover requires all proofs, release=' + released, async () => {
+    const p = openProject(
+      options({
+        runtime: worker(),
+        transfer: async (a) => ({
+          assignmentId: a.id,
+          generation: a.generation,
+          revoked: true,
+          stopped: true,
+          effectsSettled: true,
+          workspaceFree: released,
+          replacementGranted: true,
+        }),
+      }),
+    );
+    try {
+      const client = p.connect(),
+        g = client.createGoal('g', spec);
+      p.commitPlan('p', g.id, 1, 0, [proposal('a')]);
+      await until(() => client.listTasks()[0]?.state === 'running');
+      const t = client.listTasks()[0];
+      if (!t) throw Error();
+      const assist = client.requestIntervention('help', t.id, t.revision, 'assist', 'inspect');
+      expect(client.getTask(t.id).assignment).toBe(t.assignment);
+      const i = client.requestIntervention('move', t.id, t.revision, 'takeover', 'replace', assist.id);
+      expect(() => client.requestIntervention('again', t.id, t.revision, 'assist', 'nested', i.id)).toThrow(
+        'DEPTH',
+      );
+      for (const state of ['evaluating', 'approved', 'assigned', 'running'] as const)
+        p.intervention.change(state, i.id, state, 'b');
+      if (!released) {
+        await expect(p.intervention.takeover(i.id, 'b')).rejects.toThrow('HOLD');
+        await p.tick();
+        expect(p.allocations()).toHaveLength(1);
+      } else {
+        const packet = await p.intervention.takeover(i.id, 'b');
+        expect(packet.previous).toBe(t.assignment);
+        p.intervention.change('verify', i.id, 'verifying');
+        p.intervention.change('resolve', i.id, 'resolved', undefined, packet.digest);
+        await until(() => client.getTask(t.id).state === 'completed');
+        expect(client.getTask(t.id)).toMatchObject({ generation: 2, profile: 'b' });
+        expect(
+          p
+            .allocations()
+            .map((x) => x.state)
+            .sort(),
+        ).toEqual(['cancelled', 'settled']);
+      }
+    } finally {
+      await p.close();
+    }
+  });
+it('E F05 independent cancellation while a second workstream verifies', async () => {
+  const p = openProject(options({ runtime: worker() }));
+  try {
+    const c = p.connect(),
+      g = c.createGoal('g', spec);
+    p.commitPlan('p', g.id, 1, 0, [proposal('a'), proposal('b')]);
+    await until(() => c.listTasks().some((t) => t.state === 'completed'));
+    const a = c.listTasks().find((t) => t.profile === 'a');
+    if (!a) throw Error();
+    c.cancel('cancel', a.id, a.revision, 'task');
+    await until(() => c.getTask(a.id).state === 'cancelled');
+    expect(c.listTasks().some((t) => t.state === 'completed')).toBe(true);
+  } finally {
+    await p.close();
+  }
+});

@@ -50,9 +50,15 @@ importers:
       '@omnioperator/owa-adapters':
         specifier: workspace:*
         version: link:owa/adapters
+      '@omnioperator/owa-composition':
+        specifier: workspace:*
+        version: link:owa/composition
       '@omnioperator/owa-core':
         specifier: workspace:*
         version: link:owa/core
+      '@omnioperator/owa-sdk':
+        specifier: workspace:*
+        version: link:owa/sdk
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:infrastructure/platform
@@ -372,6 +378,39 @@ importers:
         specifier: workspace:*
         version: link:../../kernel/sdk
 
+  owa/composition:
+    dependencies:
+      '@omnioperator/acceptance-governance':
+        specifier: workspace:*
+        version: link:../../domains/acceptance-governance
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../../arcs/contracts
+      '@omnioperator/arcs-sdk':
+        specifier: workspace:*
+        version: link:../../arcs/sdk
+      '@omnioperator/contract-governance':
+        specifier: workspace:*
+        version: link:../../domains/contract-governance
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/owa-adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@omnioperator/owa-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/owa-sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@omnioperator/project-store':
+        specifier: workspace:*
+        version: link:../../infrastructure/project-store
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
   owa/contracts:
     dependencies:
       '@omnioperator/protocols':
@@ -395,6 +434,15 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+
+  owa/sdk:
+    dependencies:
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:../../arcs/contracts
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   protocols:
     dependencies:

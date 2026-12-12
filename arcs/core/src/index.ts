@@ -117,8 +117,7 @@ function inspect(raw: string): Shape | undefined {
   const ajv = new Ajv2020({ strict: false, validateFormats: false, addUsedSchema: false });
   assert(ajv.validateSchema(s), 'SCHEMA');
   if (
-    !s ||
-    s.type !== 'object' ||
+    s?.type !== 'object' ||
     !s.properties ||
     Object.keys(s).some((k) => !['type', 'properties', 'additionalProperties', 'required'].includes(k)) ||
     typeof s.additionalProperties === 'object'

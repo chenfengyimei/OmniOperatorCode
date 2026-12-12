@@ -1,0 +1,28 @@
+{
+  "name": "@omnioperator/owa-composition",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@omnioperator/ow-contracts": "workspace:*",
+    "@omnioperator/ar-contracts": "workspace:*",
+    "@omnioperator/owa-core": "workspace:*",
+    "@omnioperator/owa-sdk": "workspace:*",
+    "@omnioperator/owa-adapters": "workspace:*",
+    "@omnioperator/arcs-sdk": "workspace:*",
+    "@omnioperator/project-store": "workspace:*",
+    "@omnioperator/contract-governance": "workspace:*",
+    "@omnioperator/acceptance-governance": "workspace:*",
+    "@omnioperator/protocols": "workspace:*"
+  }
+}

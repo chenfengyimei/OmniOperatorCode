@@ -1,0 +1,519 @@
+import { bindArcs, type Governance } from '@omnioperator/arcs-sdk';
+import { manifest as contracts, assess } from '@omnioperator/contract-governance';
+import { manifest as acceptance } from '@omnioperator/acceptance-governance';
+import { openStore, vault, type StoreOptions } from '@omnioperator/project-store';
+import { bindProject, type ProjectClient, type Report } from '@omnioperator/owa-sdk';
+import {
+  validate,
+  type Profile,
+  type Task,
+  type Budget,
+  type Allocation,
+  type Acceptance,
+  type Goal,
+  type Policy,
+  type Evidence,
+  type Domain,
+} from '@omnioperator/ow-contracts';
+import type { Change, Relationship } from '@omnioperator/ar-contracts';
+import {
+  scheduler,
+  mainAgent,
+  governance,
+  evaluate,
+  watchdog,
+  fingerprint,
+  ensure,
+  move,
+  type Gate,
+} from '@omnioperator/owa-core';
+import type { RuntimeAdapter, Handle } from '@omnioperator/owa-adapters';
+import { evidence, type Validator } from './evidence.js';
+import { communications } from './communication.js';
+import { interventions, type Transfer } from './intervention.js';
+export type { Validator, Transfer };
+export interface Options extends StoreOptions {
+  runtime: RuntimeAdapter;
+  profiles: Profile[];
+  budget: Budget;
+  perRun: Budget;
+  validator: Validator;
+  authorize: (profile: Profile, task: Task) => boolean;
+  transfer?: Transfer;
+  reconcile?: (
+    allocation: Allocation,
+    operations: ReturnType<Handle['inspectOperations']>,
+  ) => Promise<'continue' | 'review'>;
+  integration?: Governance['verify'];
+  approval?: (task: Task, policy: string[], decision: string) => boolean;
+  concurrency?: number;
+  autonomous?: boolean;
+}
+export function createOwaHost() {
+  const projects = new Map<string, ReturnType<typeof openProject>>();
+  return Object.freeze({
+    openProject(options: Options) {
+      ensure(!projects.has(options.projectId), 'BUSY');
+      const p = openProject(options, () => projects.delete(options.projectId));
+      projects.set(options.projectId, p);
+      return p;
+    },
+    async close() {
+      await Promise.all([...projects.values()].map((p) => p.close()));
+    },
+  });
+}
+export function openProject(options: Options, detach = () => {}) {
+  const db = openStore(options);
+  try {
+    const { owner, projectId, now } = db,
+      rt = options.runtime,
+      profiles = options.profiles.map((p) => validate('ow11', p));
+    const perRun = validate('ow24', options.perRun),
+      budget = validate('ow24', options.budget);
+    const files = vault(options.directory),
+      gov = governance(db);
+    const project = validate('ow02', {
+      id: projectId,
+      owner,
+      generation: db.generation,
+      createdAt: db.createdAt,
+      revision: 1,
+    });
+    db.command(owner, 'project-init', ['project', projectId, budget], (emit) => {
+      db.put('project', projectId, project);
+      emit('ProjectCreated', projectId, 1);
+      return true;
+    });
+    for (const m of [contracts, acceptance]) {
+      if (!db.get<Domain>('domain', m.id)) {
+        gov.domain(db.id(), m);
+        gov.domain(db.id(), { ...m, state: 'enabled' });
+      }
+    }
+    const workers = new Map<string, Handle>(),
+      monitor = watchdog(now);
+    let closed = false,
+      recovering = true,
+      closing: Promise<void> | undefined,
+      scheduled = false,
+      busy = false;
+    const autonomous = options.autonomous !== false;
+    const arc = (actor: string) =>
+      bindArcs(db, actor, {
+        evaluate: (a, results) => {
+          ensure(gov.enabled('contracts', 'change'), 'DISABLED');
+          return assess(a, results).result;
+        },
+        canClose: (r) =>
+          !db
+            .list<Allocation>('allocation')
+            .some((a) => a.contract.relations.includes(r.id) && !['settled', 'cancelled'].includes(a.state)),
+        ...(options.integration ? { verify: options.integration } : {}),
+      });
+    const arcs = arc(owner);
+    function authorized(a: Allocation) {
+      const c = a.contract,
+        t = s.reg.getTask(a.taskId),
+        p = profiles.find((p) => p.id === t.profile);
+      if (
+        !p ||
+        p.workspace !== c.workspace ||
+        p.model !== c.model ||
+        p.role !== c.role ||
+        !c.capabilities.every((n) => p.capabilities.includes(n)) ||
+        !options.authorize(p, t)
+      )
+        return false;
+      if (c.policies.some((k) => db.get('revoked', k))) return false;
+      return c.relations.every((id) => {
+        const r = arcs.getRelationship(id);
+        return r.state === 'active' && r.until > now();
+      });
+    }
+    function gate(t: Task, p: Profile): Gate {
+      const reasons: string[] = [],
+        contracts: string[] = [],
+        relations: string[] = [];
+      if (!options.authorize(structuredClone(p), structuredClone(t))) reasons.push('capabilities');
+      if (db.get('control', 'stop')) reasons.push('stop');
+      const rules = gov.rules(t);
+      const policies = rules.map(fingerprint).sort();
+      let tokens = perRun.tokens;
+      for (const action of ['dispatch', ...p.capabilities]) {
+        const r = evaluate(rules, action),
+          result = r.decision.decision;
+        tokens = Math.min(tokens, r.maxTokens);
+        if (
+          result === 'deny' ||
+          (result !== 'allow' && !options.approval?.(structuredClone(t), policies, result))
+        )
+          reasons.push(result);
+        if (r.checks.some((k) => k !== options.validator.id)) reasons.push('validator');
+      }
+      for (const ref of t.inputs)
+        try {
+          proof.artifact(ref, t.workstream);
+        } catch {
+          reasons.push('input');
+        }
+      for (const ref of t.requires) {
+        const dep = s.reg.getTask(ref);
+        if (dep.state === 'completed' && !proof.valid(dep)) reasons.push('evidence');
+      }
+      for (const id of t.contracts) {
+        try {
+          const v = arcs.getContract(id);
+          ensure(v.agreement.participants.includes(t.workstream), 'DENIED');
+          contracts.push(v.digest);
+        } catch {
+          reasons.push('contract');
+        }
+      }
+      for (const r of db.list<Relationship>('ar.relation'))
+        if (
+          [r.source, r.target].includes(t.workstream) &&
+          r.contracts.some((id) => t.contracts.includes(id))
+        ) {
+          if (r.state !== 'active' || r.until <= now()) reasons.push('relationship');
+          else relations.push(r.id);
+        }
+      for (const dep of arcs.getDependencies(t.workstream)) if (!dep.ready) reasons.push('dependency');
+      for (const c of db.list<Change>('ar.change'))
+        if (
+          c.state === 'proposed' &&
+          c.result !== 'compatible' &&
+          c.until <= now() &&
+          c.impact.includes(t.workstream) &&
+          t.contracts.includes(c.candidate.contract)
+        )
+          reasons.push('negotiation');
+      return { policies, relations, contracts, budget: { ...perRun, tokens }, reasons };
+    }
+    const s = scheduler(db, profiles, budget, gate, options.concurrency),
+      reg = s.reg;
+    const proof = evidence(db, s, files, options.validator, authorized);
+    const main = mainAgent(db, s, profiles, { ...perRun, tools: 0, steps: 1 }, rt.main);
+    const transfers = interventions(db, s, workers, (a, b) => {
+      const old = profiles.find((p) => p.id === a),
+        next = profiles.find((p) => p.id === b);
+      return !!old && !!next && next.capabilities.every((n) => old.capabilities.includes(n));
+    });
+    const messages = communications(db, proof, (id, ref) => {
+      const t = reg.getTask(id);
+      if (t.assignment && t.state === 'running' && !reg.reasons(t).length)
+        workers.get(t.assignment)?.notify(ref, ref);
+    });
+    function suspend(a: Allocation, reason: string) {
+      const t = reg.getTask(a.taskId);
+      if (t.state === 'waiting-review' || t.assignment !== a.id) return;
+      db.command(owner, db.id(), ['review', a.id], (emit) => {
+        db.put('allocation', a.id, { ...a, state: 'review' });
+        reg.save(move(t, 'waiting-review', now(), reason), emit);
+        emit('RecoveryRequired', a.id);
+        return true;
+      });
+    }
+    function schedule() {
+      if (!autonomous || recovering || scheduled || closed || busy) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        if (!closed) void tick().catch(() => alert('project', 'coordination'));
+      });
+    }
+    function alert(id: string, reason: string) {
+      if (closed || db.get('alert', id) === reason) return;
+      db.command(owner, db.id(), ['alert', id, reason], (emit) => {
+        db.put('alert', id, reason);
+        emit('AttentionRequired', id);
+        return true;
+      });
+    }
+    function attach(a: Allocation) {
+      const h = rt.open(a.contract, reg.getTask(a.taskId).profile);
+      workers.set(a.id, h);
+      h.subscribe(() => schedule());
+      return h;
+    }
+    function start(a: Allocation, h: Handle) {
+      ensure(authorized(a) && !db.get('frozen', a.id), 'REVOKED');
+      if (a.state === 'reserved') s.start(a.id, h.run);
+      h.activate();
+    }
+    async function recover() {
+      proof.recover();
+      for (const a of s.pending()) {
+        try {
+          const t = reg.getTask(a.taskId),
+            h = attach(a),
+            r = h.observe();
+          ensure(
+            !db.get('frozen', a.id) && t.assignment === a.id && t.generation === a.generation,
+            'TRANSFER',
+          );
+          if (a.state === 'reserved') ensure(!r, 'STATE');
+          if (r && ['completed', 'failed', 'cancelled'].includes(r.state)) {
+            s.report(a.id, { ...r, runId: r.id });
+            await h.release();
+            workers.delete(a.id);
+            continue;
+          }
+          ensure(!reg.reasons(t).length && authorized(a) && !db.get('control', 'stop'), 'STALE');
+          const ops = h.inspectOperations();
+          if (ops.some((op) => op.state !== 'settled')) {
+            ensure(options.reconcile && (await options.reconcile(a, ops)) === 'continue', 'REVIEW');
+          }
+          ensure(a.state !== 'review' && t.state !== 'cancelling', 'REVIEW');
+          if (t.state === 'paused' && r?.state === 'paused') continue;
+          start(a, h);
+        } catch {
+          suspend(a, 'recovery');
+        }
+      }
+      recovering = false;
+      schedule();
+    }
+    const ready = recover();
+    async function tick() {
+      await ready;
+      ensure(!closed, 'CLOSED');
+      if (busy) return;
+      busy = true;
+      try {
+        for (const a of s.pending()) {
+          const t = reg.getTask(a.taskId),
+            h = workers.get(a.id);
+          if (!h || a.state === 'review' || db.get('frozen', a.id)) continue;
+          try {
+            const r = h.observe();
+            if (!r) continue;
+            if (
+              !authorized(a) ||
+              db.get('control', 'stop') ||
+              t.state === 'cancelling' ||
+              a.contract.deadline <= now()
+            ) {
+              if (!['cancelled', 'failed', 'completed', 'cancelling'].includes(r.state)) h.cancel();
+            } else if (t.state === 'pausing' && r.state !== 'paused' && !db.get('pause-request', a.id)) {
+              h.pause();
+              db.command(owner, db.id(), ['pause', a.id], (emit) => {
+                db.put('pause-request', a.id, true);
+                emit('PauseRequested', a.id);
+                return true;
+              });
+            } else if (t.state === 'running' && r.state === 'paused') {
+              h.activate();
+              h.resume();
+              db.command(owner, db.id(), ['resume', a.id], (emit) => {
+                db.put('pause-request', a.id, false);
+                emit('Resumed', a.id);
+                return true;
+              });
+            }
+            if (
+              monitor.check(
+                a.id,
+                fingerprint([r.state, r.revision, r.step]),
+                ['waiting-review', 'waiting-approval', 'paused'].includes(r.state),
+              )
+            )
+              alert(t.id, 'stalled');
+            s.report(a.id, { ...r, runId: r.id });
+            if (['completed', 'failed', 'cancelled'].includes(r.state)) {
+              await h.release();
+              workers.delete(a.id);
+              monitor.release(a.id);
+            }
+          } catch {
+            suspend(a, 'worker');
+          }
+        }
+        if (gov.enabled('acceptance', 'verify'))
+          for (const t of reg.listTasks().filter((t) => t.state === 'verifying')) {
+            try {
+              if (!db.get('verified', t.assignment ?? '')) proof.verify(t.id);
+              proof.accept(t.id);
+            } catch {
+              alert(t.id, 'validation');
+            }
+          }
+        for (let i = 0; i < 64 && !closed; i++) {
+          const a = s.reserve();
+          if (!a) break;
+          try {
+            start(a, attach(a));
+          } catch {
+            suspend(db.need('allocation', a.id), 'launch');
+          }
+        }
+      } finally {
+        busy = false;
+      }
+    }
+    const off = db.subscribe(db.tail(), () => schedule());
+    const timer = autonomous
+      ? setInterval(() => {
+          if (workers.size) schedule();
+        }, 5000)
+      : undefined;
+    timer?.unref();
+    function inspect() {
+      return { pending: s.pending().map((a) => a.id), generation: db.generation, sequence: db.tail() };
+    }
+    function checkpoint() {
+      return validate('ow28', { ...db.checkpoint(), pending: inspect().pending });
+    }
+    function report(id: string): Report {
+      const tasks = reg.listTasks(id);
+      return {
+        goal: reg.getGoal(id),
+        tasks,
+        usage: s.accounts.usage(id),
+        acceptance: db.list<Acceptance>('acceptance').filter((v) => tasks.some((t) => t.id === v.taskId)),
+        ...db.get<{ summary: string }>('summary', id),
+      };
+    }
+    const submit: ProjectClient['submit'] = async (key, input, spec) => {
+      const v = validate('ow05', input);
+      if (v.kind === 'status') {
+        ensure(v.target);
+        return JSON.stringify(report(v.target));
+      }
+      if (v.kind === 'consult') return main.ask(key, v.text, now() + 60000);
+      if (v.kind === 'steer') {
+        ensure(v.target);
+        const t = reg.getTask(v.target);
+        ensure(t.assignment && t.state === 'running' && !reg.reasons(t).length, 'DENIED');
+        const ref = fingerprint([projectId, key]);
+        db.command(owner, key, ['steer', v], (emit) => {
+          db.put('steer', ref, v);
+          emit('SteerQueued', t.id);
+          return ref;
+        });
+        workers.get(t.assignment)?.notify(key, ref);
+        return ref;
+      }
+      ensure(spec && spec.objective === v.text);
+      const g = reg.createGoal(key, spec);
+      void main.plan(fingerprint(['plan', key]), g.id).catch(() => alert(g.id, 'planning'));
+      return g.id;
+    };
+    function connect() {
+      ensure(!closed, 'CLOSED');
+      const control =
+        (action: 'pause' | 'resume' | 'cancel'): ProjectClient['pause'] =>
+        (k, id, n, target) =>
+          reg.control(k, id, n, action, target);
+      return bindProject({
+        openMainSession: () => ({ id: main.id, submit }),
+        submit,
+        createGoal: reg.createGoal,
+        reviseGoal: reg.reviseGoal,
+        getGoal: reg.getGoal,
+        getPlan: reg.getPlan,
+        getPlanHistory: reg.history,
+        getTask: reg.getTask,
+        listTasks: reg.listTasks,
+        explainTask: (id) => {
+          const t = reg.getTask(id);
+          return [t.reason, ...s.inspect(t).reasons, db.get<string>('alert', id)].filter(
+            (x): x is string => !!x,
+          );
+        },
+        pause: control('pause'),
+        resume: control('resume'),
+        cancel: control('cancel'),
+        reprioritize: reg.reprioritize,
+        requestIntervention: transfers.request,
+        getArtifact: (id) => proof.artifact(id),
+        getEvidence: proof.getEvidence,
+        subscribe: db.subscribe,
+        inspect,
+        checkpoint,
+        getReport: report,
+        close: () => {},
+      });
+    }
+    async function summarize(key: string, goalId: string) {
+      const r = report(goalId);
+      ensure(r.goal.state === 'completed' && r.acceptance.length, 'STATE');
+      const text = await main.ask(
+        key,
+        JSON.stringify({
+          kind: 'summary',
+          objective: r.goal.objective,
+          verified: r.tasks
+            .filter((t) => t.planId === reg.getPlan(goalId)?.id && proof.valid(t))
+            .map((t) => ({
+              objective: t.objective,
+              evidence: db.need<Acceptance>('acceptance', t.id).evidence,
+            })),
+        }),
+        r.goal.deadline,
+        r.goal,
+      );
+      return db.command(owner, fingerprint(['summary', key]), ['summary', goalId], (emit) => {
+        db.put('summary', goalId, { summary: text });
+        emit('GoalSummarized', goalId);
+        return text;
+      });
+    }
+    function close() {
+      if (!closing) {
+        closed = true;
+        clearInterval(timer);
+        off();
+        closing = Promise.allSettled([ready, main.idle()])
+          .then(() => rt.close())
+          .finally(() => {
+            workers.clear();
+            db.checkpoint();
+            db.close();
+            detach();
+          });
+      }
+      return closing;
+    }
+    return Object.freeze({
+      ready,
+      connect,
+      tick,
+      close,
+      project,
+      plan: main.plan,
+      summarize,
+      commitPlan: reg.commitPlan,
+      link: reg.link,
+      arcs: arc,
+      governance: gov,
+      messages,
+      observe: (id: string) => workers.get(id)?.observe(),
+      allocations: s.all,
+      usage: s.accounts.usage,
+      valid: proof.valid,
+      revoke: proof.revoke,
+      intervention: {
+        get: transfers.get,
+        change: transfers.change,
+        takeover: (id: string, next: string) => {
+          ensure(options.transfer, 'DENIED');
+          return transfers.takeover(id, next, options.transfer);
+        },
+      },
+      stop: (key: string) =>
+        db.command(owner, key, ['stop'], (emit) => {
+          db.put('control', 'stop', true);
+          emit('EmergencyStop', projectId);
+          return true;
+        }),
+      domains: () => db.list<Domain>('domain'),
+      policies: () => db.list<Policy>('active'),
+      evidence: () => db.list<Evidence>('evidence'),
+      goals: () => db.list<Goal>('goal'),
+    });
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
