@@ -1,6 +1,6 @@
 # OmniOperatorCode
 
-**前三阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
+**前四阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker，`owa` 保留 [OWA V1.0 与 ARCS V1.0](docs/acceptance/N64.md) 及两个领域治理包。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
 **[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
@@ -99,7 +99,7 @@ node scripts/check-n00.mjs --legacy ../OmniOperator
 
 ## 第四阶段 · OWA V1.0 与 ARCS V1.0
 
-[进度与证据](docs/roadmap/PHASE4.md) · [OWA 架构](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) · [兼容评审](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md)
+[第四阶段归档](docs/roadmap/PHASE4.md) · [OWA 架构](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) · [兼容评审](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md)
 
 [OW 协议](docs/protocols/owa/README.md) · [AR 协议](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [运行与恢复](docs/specifications/OWA_RUNTIME.md) · [N64 技术报告](docs/acceptance/N64.md)
 

@@ -3,7 +3,7 @@
 ## 开始工作前
 
 1. 阅读[第四阶段计划](docs/roadmap/PHASE4.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
-2. 以项目所有者最新指令确定范围。第二、第三阶段已获整体验收，见 [N17](docs/acceptance/N17.md) 和 [N32](docs/acceptance/N32.md)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
+2. 以项目所有者最新指令确定范围。前四阶段均已获得所有者确认，见 [N04](docs/acceptance/N04.md)、[N17](docs/acceptance/N17.md)、[N32](docs/acceptance/N32.md) 和 [N64](docs/acceptance/N64.md)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
 ## 变更规则
@@ -28,7 +28,7 @@
 ## Git 提交与双仓推送
 
 - 运行时开发遵照[架构](docs/architecture/RUNTIME.md)，先验证对应单元与短链路。模型实网仅显式运行，不进入 verify 或 CI。禁止提交凭证。复核第三阶段时参照[固定参考矩阵](docs/legacy/RUNTIME_MATRIX.md)及 [N32 模型补测边界](docs/acceptance/N32.md)。
-- `microkernel`、`sandbox` 和 `agent-runtime` 分别为第一、第二、第三阶段永久技术快照，分支名不加前缀或版本号。创建后不在其上提交、合并、重置、重写或删除。后续开发和修复在开发线上进行，保留快照原指向。
+- `microkernel`、`sandbox`、`agent-runtime` 和 `owa` 分别为第一至第四阶段永久技术快照，分支名不加前缀或版本号。创建后不在其上提交、合并、重置、重写或删除。后续开发和修复在开发线上进行，保留快照原指向。
 - 代项目所有者提交时，作者和提交者均固定为「尘风」及所有者确认的两端共同绑定邮箱。使用本仓库的本地 Git 配置，提交前核对两项实际身份。禁止临时覆盖、代填默认身份、绕过校验或自行修改署名。身份缺失或不符时先核实，不改写已有提交。
 - 只创建一次提交，按 [工程规范](docs/development/ENGINEERING.md) 将同一提交一次推送到 GitHub 与 Gitee。推送前检查两个地址和权限，推送后分别读取远端分支，两个提交号均与本地一致才算完成。单端失败时保留成功端，排查后同步原提交，禁止强推。
 
@@ -42,8 +42,8 @@
 - 按 [协议实现规范](docs/protocols/IMPLEMENTATION.md) 修改权威 Schema 或状态表，执行 `pnpm run generate` 并审阅差异。禁止手改生成物、覆盖已登记的兼容锁或跳过失败用例。执行 `pnpm run check:protocols` 和 `pnpm run test:contracts`。N04 通过测试侧适配器复用既有契约，真实模块不能导入替身。
 - 按 [微内核运行手册](docs/specifications/RUNTIME.md) 区分可信装配、管理令牌和普通 SDK。修改派发、审计、存储、租约或恢复时复跑 `pnpm run test tests/security tests/integration tests/resilience`。故障切点只允许在隔离的测试子进程与临时数据库中注入。保留 [固定负载](docs/development/BASELINE.md) 和 [N04 记录](docs/acceptance/N04.md) 便于比较。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
-- 交付节点时更新[第四阶段计划](docs/roadmap/PHASE4.md)、对应验收记录和[风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。日常只在本地验证，三平台手动联验集中于真实后端候选和最终基线。核对已归档成果时遵循[快照规则](docs/development/ENGINEERING.md)。
+- 交付节点时更新所属阶段的计划、对应验收记录和[风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。日常只在本地验证，三平台手动联验集中于真实后端候选和最终基线。核对已归档成果时遵循[快照规则](docs/development/ENGINEERING.md)。
 
 ## 第四阶段
 
-当前以[第四阶段表](docs/roadmap/PHASE4.md)为唯一进度来源。逐节点验证、统一阶段确认。先查[架构](docs/architecture/OWA.md)、[协作](docs/architecture/ARCS.md)、[参考矩阵](docs/legacy/OWA_MATRIX.md)和 ADR-057 起的决定。受信恢复只读预检，Main 无开发工具，协作关系不授予权限。旧接口与快照保留。离线、真实隔离和限额模型证据分列，模型实测禁止进入 CI。
+第四阶段已归档。复核时以[第四阶段表](docs/roadmap/PHASE4.md)为进度依据，先查[架构](docs/architecture/OWA.md)、[协作](docs/architecture/ARCS.md)、[参考矩阵](docs/legacy/OWA_MATRIX.md)和 ADR-057 起的决定。受信恢复只读预检，Main 无开发工具，协作关系不授予权限。旧接口与快照保留。离线、真实隔离和限额模型证据分列，模型实测禁止进入 CI。
