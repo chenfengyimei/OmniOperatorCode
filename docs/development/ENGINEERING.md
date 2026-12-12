@@ -93,12 +93,12 @@ git ls-remote --exit-code gitee refs/heads/main
 
 ## 阶段技术快照
 
-`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。两个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
+`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。三个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
 
-所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel` 和 `refs/heads/sandbox`，不限制 `main`。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
+所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox` 和 `refs/heads/agent-runtime`，不限制 `main`。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
 
 ## 第三阶段交付检查
 
 RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层表](../architecture/DEPENDENCIES.md)和[RT 协议](../protocols/runtime/README.md)检查边界，先跑相关专项。生成器由 SB 和 RT 共用，分别核对旧类型、状态表与兼容锁。公开入口另由 TypeScript 声明指纹检查。保留原登记，禁止以覆盖基线通过检查。运行时源代码不导入测试驱动或上层业务。真实工具只能使用可信端绑定的 Kernel SDK。
 
-按[手册](../specifications/AGENT_RUNTIME.md)区分离线模拟、回环传输、原生子集、容器全链路与显式模型联测。签发阶段结论须复核两端冻结引用、开发主线提交和手动 CI 记录。第三阶段所有者确认后再一次性保留 `agent-runtime`，与既有快照同等保护。仓库不保存联测密钥、沙盒目录和会话数据库。
+按[手册](../specifications/AGENT_RUNTIME.md)区分离线模拟、回环传输、原生子集、容器全链路与显式模型联测。签发阶段结论须复核两端冻结引用、开发主线提交和手动 CI 记录。第三阶段已由所有者确认，`agent-runtime` 与既有快照同等保护。仓库不保存联测密钥、沙盒目录和会话数据库。

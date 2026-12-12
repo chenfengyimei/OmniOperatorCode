@@ -1,12 +1,12 @@
 # OmniOperatorCode
 
-**第一、第二阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，包含独立 Sandbox 和微内核联调。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
+**前三阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
 **[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
 ## Agent Runtime V1.0
 
-[第三阶段进度](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [技术验收报告](docs/acceptance/N32.md)
+[第三阶段归档](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [技术验收报告](docs/acceptance/N32.md)
 
 ## N05 独立基础系统架构
 
