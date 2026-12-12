@@ -4,6 +4,10 @@
 
 **[查看当前节点与确认状态](docs/roadmap/PHASE1.md)** · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
+## N01 基础协议
+
+从 [20 份协议规格](docs/protocols/README.md) 开始，或直接查看 [受控请求的示例、故障切点与状态路径](docs/protocols/SCENARIOS.md)。[N01 复核记录](docs/acceptance/N01.md) 区分已执行的静态检查与后续运行时验收。
+
 ## 阅读顺序
 
 | 需要回答的问题 | 权威文档 |
@@ -23,6 +27,7 @@
 
 ```sh
 node scripts/check-n00.mjs
+node scripts/check-n01.mjs
 ```
 
 有旧工程副本时可额外核验固定提交中的代码与测试位置。

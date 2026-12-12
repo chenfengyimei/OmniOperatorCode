@@ -16,5 +16,6 @@
 ## 验证与交接
 
 - N00 资料变更后运行 `node scripts/check-n00.mjs`。修改历史引用时使用 `--legacy <旧仓路径>` 核对原始提交。后续使用相应节点实际提供的检查命令。
+- 修改 [N01 规格](docs/protocols/README.md) 时复核相关状态表、[跨协议场景](docs/protocols/SCENARIOS.md) 与风险记录，运行 `node scripts/check-n01.mjs`。该命令只核验规格资料，不能计作 N03 或 N04 测试。
 - 按改动影响验证，保留命令、运行环境、提交或内容指纹、结果、未测范围和剩余风险。检查失败或跳过时说明影响。
 - 交付节点时更新 [计划](docs/roadmap/PHASE1.md)、对应验收记录和 [风险登记](docs/risks/REGISTER.md)。仅记录实际发生的验收、确认与发布，不代替所有者签字。
