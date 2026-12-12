@@ -4,6 +4,12 @@
 
 **[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
+## 第五阶段 · 模型与编程能力系统
+
+[阶段进度](docs/roadmap/PHASE5.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [开发验收记录](docs/acceptance/N112.md)
+
+`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。阶段尚未归档，已验证范围见验收记录。
+
 ## Agent Runtime V1.0
 
 [第三阶段归档](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [技术验收报告](docs/acceptance/N32.md)

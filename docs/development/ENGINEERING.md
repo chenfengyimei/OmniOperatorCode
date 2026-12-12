@@ -118,3 +118,11 @@ RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层�
 | 真实模型 | 仅在本地显式执行 owa:live。不得把供应商密钥和联测加入 CI |
 
 接口修改先核对调用者与兼容锁。现有锁只读。变更扩展端时同步检查加载图、跨层拒绝用例与声明差异。故障验证按[切点表](../acceptance/OWA_FAULTS.md)区分模拟、存储重开、实际子进程和物理效果。工程代码、验收记录和归档的提交不同，手动联验只认 GitHub 运行记录内的完整受测 SHA。仅文档差异可复用结果。第四阶段已由所有者确认，后续开发和修复在 `main` 进行。
+
+## 第五阶段开发验证
+
+从[阶段表](../roadmap/PHASE5.md)和[运行手册](../specifications/CODING.md)确认受影响的系统。常规开发先构建受影响的包和依赖，再运行目标 Vitest 文件。模型和工程核心不允许反向访问宿主装配。输入投影、私有候选重开、K16 登记和 RT 结果投影均需正反向架构用例。
+
+- 协议变更运行 `pnpm run generate` 并复核变动，`pnpm run check:engineering` 复算 Schema、类型和声明。新公开入口需要单独的版本和指纹，保持历史锁不变。
+- 当前开发候选包含[工程场景](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。回归保留 `pnpm run verify`。锁定依赖变化时用已提交快照运行 `pnpm run check:clean --fresh-store`。
+- 不把宿主凭证、参考仓库、用户工作目录或 Git 配置作为测试输入。真实模型与真实容器单独报告。只有人工 workflow_dispatch 可以触发三平台 CI。相同源码不因更新验收文字重跑。

@@ -11,15 +11,15 @@
 | N67 | N66 | EX / CP 扩展及编程协议 | 技术通过 | [N67](../acceptance/N67.md) |
 | N68 | N67 | P15、SB、RT、OW 可信入口评审 | 评审通过 | [N68](../acceptance/N68.md) |
 | N69 | N68 | 扩展包注册与生命周期 | 技术通过 | [N69](../acceptance/N69.md) |
-| N70 | N69 | 任务范围及审批 | 部分通过 | [N70](../acceptance/N70.md) |
+| N70 | N69 | 任务范围及审批 | 场景通过 | [N70](../acceptance/N70.md) |
 | N71 | N70 | 模型目录及凭证 | 技术通过 | [N71](../acceptance/N71.md) |
 | N72 | N71 | Chat、Go、本地兼容端点 | 技术通过 | [N72](../acceptance/N72.md) |
 | N73 | N72 | Responses | 技术通过 | [N73](../acceptance/N73.md) |
 | N74 | N73 | Anthropic Messages | 技术通过 | [N74](../acceptance/N74.md) |
-| N75 | N74 | 路由、隐私及计费 | 部分通过 | [N75](../acceptance/N75.md) |
-| N76 | N75 | Runtime 模型联调 | 部分通过 | [N76](../acceptance/N76.md) |
+| N75 | N74 | 路由、隐私及计费 | 场景通过 | [N75](../acceptance/N75.md) |
+| N76 | N75 | Runtime 模型联调 | 场景通过 | [N76](../acceptance/N76.md) |
 | N77 | N76 | P15 V3 描述匹配 | 技术通过 | [N77](../acceptance/N77.md) |
-| N78 | N77 | Linux 开发容器 | 部分通过 | [N78](../acceptance/N78.md) |
+| N78 | N77 | Linux 开发容器 | 场景通过 | [N78](../acceptance/N78.md) |
 | N79 | N78 | macOS 开发桥 | 部分通过 | [N79](../acceptance/N79.md) |
 | N80 | N79 | RT 工具 V2 与结果投影 | 部分通过 | [N80](../acceptance/N80.md) |
 | N81 | N80 | 命令、后台作业与续租 | 部分通过 | [N81](../acceptance/N81.md) |
@@ -44,7 +44,7 @@
 | N100 | N99 | Git 故障恢复 | 部分通过 | [N100](../acceptance/N100.md) |
 | N101 | N100 | TestAgent 与测试发现 | 部分通过 | [N101](../acceptance/N101.md) |
 | N102 | N101 | 影响分析及计划 | 场景通过 | [N102](../acceptance/N102.md) |
-| N103 | N102 | 执行、失败与复验 | 部分通过 | [N103](../acceptance/N103.md) |
+| N103 | N102 | 执行、失败与复验 | 场景通过 | [N103](../acceptance/N103.md) |
 | N104 | N103 | 证据复用与失效 | 场景通过 | [N104](../acceptance/N104.md) |
 | N105 | N104 | 审查、契约与返工 | 场景通过 | [N105](../acceptance/N105.md) |
 | N106 | N105 | 工程 SDK 与宿主 | 部分通过 | [N106](../acceptance/N106.md) |
@@ -53,7 +53,11 @@
 | N109 | N108 | 30 项故障注入 | 场景通过 | [N109](../acceptance/N109.md) |
 | N110 | N109 | 限额模型真实联调 | 未测 | [N110](../acceptance/N110.md) |
 | N111 | N110 | 性能与架构对照 | 短测通过 | [N111](../acceptance/N111.md) |
-| N112 | N111 | 阶段总验收 | 汇总中 | [N112](../acceptance/N112.md) |
+| N112 | N111 | 阶段总验收 | 开发中 | [N112](../acceptance/N112.md) |
+
+## 本轮状态
+
+[88dc995 开发候选](../acceptance/N112.md) 已完成两次手动跨平台联验。复现参见[运行手册](../specifications/CODING.md)、[场景索引](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。部分通过项和未测项逐项保留，正式快照等待全阶段完成和所有者确认。
 
 ## 验收路径
 

@@ -1,0 +1,83 @@
+# 模型与编程能力系统 · 受信装配和恢复手册
+
+2026-12-13 · 开发候选。进度只看[第五阶段表](../roadmap/PHASE5.md)。[架构与威胁](../architecture/ENGINEERING.md)、[分层规则](../architecture/DEPENDENCIES.md)、[声明基线](../../coding/contracts/baselines/public-1.0.0.json)、[工程验收](../acceptance/N112.md)。
+
+## 运行的最小单元
+
+安装和验证使用 Node 24.16.0、pnpm 11.25.0，先在根目录运行 `pnpm install --frozen-lockfile --ignore-scripts`。不需要生产模型、用户代码或用户凭证。
+
+| 入口 | 实际检查 |
+| --- | --- |
+| `pnpm run check:engineering` | [MD](../protocols/models/README.md)、[EX](../protocols/extensions/README.md)、[CP](../protocols/coding/README.md) 的类型、版本与声明指纹，阶段记录链接 |
+| `pnpm run coding:smoke` | 文件观察、单一替换、内存 TypeScript、测试选择、账本开关 |
+| `pnpm run test:models` | 仅回环服务，Chat、Responses、Messages 工具和后续回答、未知预留恢复 |
+| `pnpm run test:extensions` | 受信包、技能、MCP 协议和 HTTP 回环 |
+| `pnpm run test:git-agent` | 临时 Git 仓库、精确目标旧值、两个 file 远端及丢失确认 |
+| `pnpm run test:test-agent` | 选择测试、独立证据、过期、交付摘要与审查 |
+| `pnpm run test:engineering-recovery` | 受控故障与独立 SQLite 重开 |
+| `pnpm run test:engineering` | 本机全部工程及模型测试，缺少专用环境的路径明确跳过 |
+| `pnpm run test:engineering-isolation` | 只在专用 Linux 上显式运行，缺少清单或后端时拒绝 |
+| `pnpm run coding:baseline` | 9 轮[短测与对照](../acceptance/CODING_BASELINE.md) |
+| `pnpm run verify` | 前四阶段回归、工程检查及各离线独立驱动 |
+
+已构建时可直接运行 `pnpm exec vitest run tests/engineering/tree.test.ts` 等相关文件。提交前复跑受影响构建。真实模型和容器始终独立留证。
+
+## 模型侧
+
+1. 由可信宿主创建 `createModelHost(policy, now, usageJournal)`。配置明确指定项目、允许提供方、请求上限、Token、费用与到期时间。纯内存实验可以不传第三个参数。持久项目通过 `ledger.usageJournal(accountId)` 提供同一费用账户，账户 ID 必须跨重启稳定。一个账户只能交给一个模型宿主。
+2. `registerProvider` 同时登记提供方、具体模型和价格。模型能力由受信探测或配置确认，缺失或未验证的能力不能承接要求它的角色。API 密钥仅以引用登记。切换端点要提高修订号并重新绑定。
+3. `resolveProfile` 按受信候选顺序过滤健康、隐私、能力、上下文与价格。用 `createBinding` 固定角色和价格版本。Main 的工具表必须为空，授权配置不得由模型对话更新。
+4. `bindProvider` 接收绑定、项目、执行者、逻辑会话、最终外发检查和取密钥回调。回环只接受明确的本机 HTTP，禁用凭证。外部绑定要求 HTTPS，适配器不追随跳转。OpenCode Go 只有匹配其配置的 Chat 模型才使用独立逻辑会话标识。
+5. `assemble` 处理完整模型结果，增量只供显示。各协议按自身结束条件核对工具与参数。流中断不派发半个工具。每次请求先持久预留，收到用量按价格版本核销。旧进程未结算的预留在重开时记为未知，不补发或归零。收费统计以供应商实际账单校准。
+
+参照[三协议回环用例](../../tests/models/providers.test.ts)及[带预算 OWA 的全链路用例](../../tests/engineering/owa.test.ts)。真实供应商测试只允许可信本机配置 `OPENCODE_GO_API_KEY`、`OMNI_LAB_COST_MICROS` 和 `OMNI_LAB_MAX_RATE_MICROS` 后显式运行 `pnpm run coding:live`。最后一个值为每百万 Token 计的保守计费上界，以美元微单位计，须覆盖输入、输出与缓存。未提供时拒绝，禁止通过写入项目文件来补齐。驱动只校验合成函数的操作符替换和结果反馈，不执行模型生成的任意程序。每轮最多 12 次请求、48000 Token、单次输出 2048 Token、两次修改尝试。该驱动的费用和用量是独立实验数据。
+
+## 工程侧
+
+| 使用者 | 模块与入口 | 持有的权限和数据 |
+| --- | --- | --- |
+| 可信装配 | `@omnioperator/composition/development-v1` 的 `createDevelopmentKernel` | 已探测镜像、受信执行描述、作用域复核、受管 Kernel 入口 |
+| 可信装配 | `@omnioperator/engineering-host` 的 `createCodingHost`、`prepareIsolatedAction` | 绑定 Client、授权引用、工作目标、独立账本、受限投影和操作关联 |
+| 可信装配 | `@omnioperator/engineering-host/inputs-v1` 的 `bindInputs` | 消费可信仓库观察快照、离线锁定依赖及原始回执验证器 |
+| 可信装配 | `@omnioperator/engineering-host/workspace-v1` 的 `openCandidateWorkspace` | 选择性保留候选正文，检查项目、委派、操作、内容和当前读权 |
+| 可信装配 | `@omnioperator/coding-pack` 的 `activateCodingPack`、`assemble` | 包清单、领域清单、OWA 与 RT 绑定、关闭及排空 |
+| 普通调用端 | 预绑定的 `client(assignment)` 返回值 | 仅 `describe`、`inspect`、`report`，禁止把完整包宿主交给调用方 |
+| Worker | 允许范围内的 `read`、`edit`、`test` | 限定路径文件、观察摘要、候选摘要和预登记套件结果 |
+| 受信审查者 | `selectTests`、`fingerprint`、`deliveryBasis`、`reviewDelivery` | 从权威历史重建测试计划、来源和待决操作，独立计算预期依据 |
+
+### 装配顺序
+
+1. 首先恢复 Kernel、Sandbox 和 RT 的现有历史绑定。确认项目私有根与工作目录互不重叠。使用目录真实绝对路径。默认 `openEngineeringLedger` 只保存操作事实、摘要和预算。若宿主授权保留完整候选，改用 `openCandidateWorkspace` 取得同一账本，拒绝重复打开。Windows 的私有目录 ACL 由受信宿主保证。
+2. 由受信观察器生成文件数组，每项为相对路径和文本。使用 `bindInputs.project` 校验来源操作、回执、仓库修订和内容摘要。严禁把任意宿主路径交给模型。当前只处理有限 UTF-8 快照，内存树至多 256 个文件、每个 1 MiB、总计 4 MiB。容器单次封装输入另有限制，小于 24000 字节，结果最多 4000 字节。
+3. 需要离线依赖时通过 `bindInputs.mount` 传入 CP04 环境、CP14 计划、受信的精确清单及解析器。本版支持最多 32 个无脚本、无传递依赖的 JS 模块，检查来源、锁、版本、内容摘要、工具链和读取范围。只展开 JS 与 JSON 数据。拒绝自带 node_modules、任意安装脚本、符号链接和隐式联网。解析器只可读取已核准的投影。
+4. 将受信构建的 `development-guest.js` 固定为容器单一入口。宿主按[登记约束](../protocols/P15-V3.md)注册任务，发起者只取得绑定的 Client。审批人通过独立管理身份核对同一请求指纹。运行时只能追加已核准描述，不能选择程序、网络或挂载。
+5. Worker 在一次分配内先读取再修改，摘要或观察过期即停止。测试目标按名字匹配宿主的受信命令。测试本身失败和实际命令未执行分别记录。受信一次性动作支持预登记命令、明确授权的短时 Shell、隔离 stdio 和私有 Git 工作树。每个动作须单独授权，模型工具表不提供任意命令。
+6. 普通工具通过 coding-v2 绑定，内核使用 K12 独占、K06 结算及 SB 的停止证明。宿主复核私有输出文件身份、长度、回执摘要和结构后，才允许 RT 将有限结果作为不可信数据加入后续模型请求。不能用模型声称的成功生成证据。
+7. 对照 [OWA 驱动](../../tests/engineering/owa.test.ts)复核完整候选。用冻结的任务修订、契约、权限和验证环境计算测试指纹。宿主从自己的事实记录生成 `deliveryBasis`，只允许独立验证者传入可信来源函数。合入、标签、远端发布逐项独立审批。
+
+## 真实开发环境的复验
+
+macOS 本次使用独立 Lima VZ 虚拟机，关闭用户目录挂载、SSH Agent 转发及业务端口转发，仅使用本机管理连接。直接运行在其中的 Ubuntu 24.04 arm64。当前版本不提供自动创建虚拟机、网络桥或跨机恢复服务。已受信的同等 Linux 实验环境可直接运行下列命令。
+
+专用环境需要非 root 用户、可用的本地 Docker Unix 套接字、cgroup v2、锁定版 Node 和 pnpm，并预装 Git、dash、Python 3.12、Go 1.22、Rust 工具链及 GCC。只允许使用测试环境内可信二进制。构建脚本按 Ubuntu 路径取依赖，产出本地镜像及一个新的清单，拒绝覆盖旧清单。镜像内容随受信环境变化，须重新登记镜像和程序摘要。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+lab="$(mktemp -d)"
+bash scripts/build-engineering-fixture.sh "$lab/fixture.json"
+OMNI_CONTAINER_FIXTURE="$lab/fixture.json" pnpm run test:engineering-isolation
+```
+
+真实测试由[隔离驱动](../../scripts/test-engineering-isolation.mjs)限定套件。普通 macOS 和 Windows 缺少容器能力时不执行用户命令。遇到镜像、目录、期限、挂载、停止证据或资源条件不满足时拒绝执行。试验结束检查 `docker ps -aq --filter label=omni.attempt` 并按试验清单核销临时环境。仅清理本次试验的资源。
+
+## 恢复与停机
+
+- 账本在私有根的 `engineering-v1` 子目录独占自己的 SQLite 存储。授权的候选内容写入独立私有工件，先校验再随操作意图登记。未登记的孤立文件在重新装配时清理。内容包含源码，存储没有应用层加密，应按项目数据保护。
+- 重开先查看 `pending(workspace)`。通过 `recover` 的检查端口用原主体和键查内核。只接受最终回执、正确操作归属、清理完成和明确效果。成功仍需受信观察者验证实际结果。缺失、未停止、摘要不符和未知效果继续阻塞同一工作区。
+- `restore` 只返回已结算的同范围候选。工作树提交的候选与主树分开保存，主树版本不随候选生成而改变。内容被篡改、任务修订变化、授权过期或其他写入尚未核销时拒绝恢复。
+- Git 发布由 `preparePublication`、`advancePublication`、`reconcileRemotes` 通过注入端口推进。写前先记录发送意图，返回不明时只核对原操作和目标旧值。多个目标的结果分别保留。公开服务端凭证和真实用户仓库的适配尚未交付。
+- 关闭时停止接单，核查未知状态，等待工作者和连接排空，再关闭包、内核和私有账本。普通工具停用和撤权不能替代底层清理。回滚时先归档未核销状态，切回旧装配入口。旧入口不可写入新项目事实。
+
+## 扩展和语言支持
+
+`cp-intelligence` 从已授权文件构建封闭 TypeScript 服务。只加载传入的 JS/TS 文件，禁用宿主隐式发现。类型库缺失时诊断能力受限。目录规范和技能均作为不可信正文，读取前重新验证作用域与摘要。`ex-core` 的 `httpTransport` 实现 [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 单响应子集，实际传输依赖受信目标网关。仅实测 HTTP 回环，隔离 stdio 通过容器内一次性调用验证。未知结果不能重发，跨宿主或跨代次必须重新握手并重新确认授权。
