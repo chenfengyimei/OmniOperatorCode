@@ -48,7 +48,7 @@ json-schema-to-typescript 保持开发期使用。N03 在临时归档移除 11.9
 
 ## N04 工作区变化
 
-新增 contracts、core、services、sdk、composition、storage、platform、diagnostics 八个本地私有包。包间依赖使用 `workspace:*`，外部依赖版本与补丁不变。SQLite 使用已验证的 `node:sqlite`。运行时只有存储适配包导入驱动。CI 保留冻结安装和全量检查，额外执行独立驱动与有详细输出的短时负载。复现条件见 [N04 复核](../acceptance/N04.md)。
+新增 contracts、core、services、sdk、composition、storage、platform、diagnostics 八个本地私有包。包间依赖使用 `workspace:*`，外部依赖版本与补丁不变。SQLite 使用已验证的 `node:sqlite`。运行时只有存储适配包导入驱动。手动 CI 保留冻结安装和全量检查，随后执行独立驱动。Vitest 在 GitHub Actions 中使用详细报告，直接保留全量检查中的短时负载数据，避免重复采样。复现条件见 [N04 复核](../acceptance/N04.md)。
 
 ## 升级与回退
 

@@ -5,6 +5,14 @@ import { parse } from 'yaml';
 const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
 const job = workflow.jobs.verify;
 
+test('remote CI is manual only and serializes acceptance runs', () => {
+  expect(workflow.on).toEqual(['workflow_dispatch']);
+  expect(workflow.concurrency).toEqual({
+    group: 'engineering-checks',
+    'cancel-in-progress': false,
+  });
+});
+
 test('each promised runner builds and tests the same frozen workspace', () => {
   expect(job.strategy['fail-fast']).toBe(false);
   expect(job.strategy.matrix.include).toEqual([
@@ -16,10 +24,7 @@ test('each promised runner builds and tests the same frozen workspace', () => {
   expect(job.steps.slice(-3)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
-    {
-      name: 'Standalone kernel and recorded fixed load',
-      run: 'node testing/dist/standalone.js\npnpm exec vitest run tests/performance --reporter=verbose\n',
-    },
+    { name: 'Standalone kernel', run: 'node testing/dist/standalone.js' },
   ]);
 });
 

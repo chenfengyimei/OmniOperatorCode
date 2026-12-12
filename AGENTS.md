@@ -15,6 +15,7 @@
 
 ## 验证与交接
 
+- GitHub Actions 只按需手动启动。日常提交和推送运行本地检查，不自动触发、轮询触发或反复重跑远程 CI。正式验收前核对目标提交和已有运行记录，复用可用结果。见 [工程规范](docs/development/ENGINEERING.md)。
 - 按 [工程规范](docs/development/ENGINEERING.md) 使用锁定的 Node.js 与 pnpm。首次安装运行 `pnpm install --frozen-lockfile --ignore-scripts`，交付前运行 `pnpm run verify`。更换依赖时核对 [选型与补丁记录](docs/development/TOOLCHAIN.md)，在已提交快照上运行 `pnpm run check:clean --fresh-store`。
 - 新包继承严格 TypeScript 配置，只依赖允许的公开入口。架构约束变更须同时更新权威表、源码检查和允许、拒绝两类测试。不要将工具链试验当作正式协议、内核或其他平台的验收。
 - N00 资料变更后运行 `node scripts/check-n00.mjs`。修改历史引用时使用 `--legacy <旧仓路径>` 核对原始提交。后续使用相应节点实际提供的检查命令。

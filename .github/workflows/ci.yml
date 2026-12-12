@@ -1,6 +1,10 @@
 name: Engineering checks
 
-on: [push, pull_request, workflow_dispatch]
+on: [workflow_dispatch]
+
+concurrency:
+  group: engineering-checks
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -45,7 +49,5 @@ jobs:
           versions.node !== require('node:fs').readFileSync('.node-version','utf8').trim()) process.exit(1)"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run verify
-      - name: Standalone kernel and recorded fixed load
-        run: |
-          node testing/dist/standalone.js
-          pnpm exec vitest run tests/performance --reporter=verbose
+      - name: Standalone kernel
+        run: node testing/dist/standalone.js

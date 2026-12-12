@@ -13,6 +13,8 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm run verify
 ```
 
+日常验证在本地完成。需要三平台联验时，先检查目标提交的运行记录，再到 [GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 手动启动。推送和拉取请求不会触发 CI。
+
 查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。
 
 ## N04 独立运行

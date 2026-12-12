@@ -53,5 +53,7 @@ pnpm run verify
 - 测试文件按职责放入 `tests/<类别>/*.test.ts`。每次先构建工作区包，拒绝没有用例的空运行。测试支持包只供测试使用，测试不得依赖旧仓、开发者主目录、模型或远程业务服务。
 - 对外行为至少包含正常、拒绝、边界断言。副作用额外记录派发次数、结果证据、占用和清理。故障注入必须限定在测试进程或临时数据上，使用明确切点，避免依赖固定等待时长。
 - 提交前查看 Git 差异，排除本地配置、密钥、数据库、依赖和构建产物。按 `类型(节点): 变更目的` 组织可独立复核的提交。保留失败原因、复现命令和修复后的证据。
-- [CI](../../.github/workflows/ci.yml) 在推送、拉取请求或手动触发时运行同一套安装与 `verify`。矩阵保留各平台独立结果，固定 Action 提交并只读检出。按 [托管运行器清单](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 选择标签，作业会核对实际系统、架构及 Node 版本。三平台验收要求同一提交的全部作业有结果并通过。
+- [CI](../../.github/workflows/ci.yml) 仅按需手动触发。日常提交在本地运行检查。推送、拉取请求和定时任务均不会启动此工作流。准备节点验收或确需跨平台复核时，先核对目标提交是否已有可用结果、正在运行或排队，避免重复启动。
+- 在 [GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 选择 Engineering checks → Run workflow，确认分支后手动启动一次。也可在仓库根目录使用 `gh workflow run ci.yml --ref main`。工作流使用一个并发组，保留正在执行的验收。失败时先检查日志并在本地排查，再决定是否只重跑失败作业。
+- 一个工作流包含三个独立的平台作业，固定 Action 提交并只读检出。按 [托管运行器清单](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 选择标签，核对实际系统、架构和 Node 版本。每个平台执行一次冻结安装、`pnpm run verify` 和独立驱动。全量验证直接记录固定负载数据。验收要求同一提交的三个作业全部通过。
 - 记录验收时关联不可变提交、环境、命令、断言、未验证部分、风险编号和确认依据。复验已确认节点时追加记录。里程碑、包、协议、存储格式独立编号，私有测试包的 `0.0.0` 不产生兼容承诺。正式发布须经过对应节点确认、[版本治理](../protocols/GOVERNANCE.md) 与证据归档。
