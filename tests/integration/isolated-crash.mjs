@@ -69,7 +69,10 @@ const request = {
 const op = runtime
   ? take(
       await client.get(
-        await (await import('../runtime/crash-start.mjs')).begin(runtime, client, grant.id, request, subject),
+        await (runtime.owa
+          ? await import('../owa/crash-start.mjs')
+          : await import('../runtime/crash-start.mjs')
+        ).begin(runtime, client, grant.id, request, subject),
       ),
     )
   : take(await client.submit(grant.id, request));
