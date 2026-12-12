@@ -1,0 +1,8 @@
+{
+  "creating": ["ready", "stopping", "held"],
+  "ready": ["running", "stopping", "held"],
+  "running": ["stopping", "held"],
+  "stopping": ["held", "destroyed"],
+  "held": ["stopping", "destroyed"],
+  "destroyed": []
+}

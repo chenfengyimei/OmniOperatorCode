@@ -2,6 +2,7 @@ packages:
   - testing
   - protocols
   - kernel/*
+  - sandbox/*
   - infrastructure/*
 
 engineStrict: true

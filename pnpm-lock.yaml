@@ -32,6 +32,9 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:sandbox/contracts
       '@omnioperator/sdk':
         specifier: workspace:*
         version: link:kernel/sdk
@@ -158,6 +161,15 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+
+  sandbox/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
 
   testing:
     dependencies:

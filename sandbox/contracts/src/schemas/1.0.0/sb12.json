@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb12.json",
+  "title": "SB12",
+  "$ref": "#/$defs/Registration",
+  "$defs": {
+    "Registration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "$ref": "sb05.json#/$defs/Environment"
+        },
+        "recordedAt": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "providerIdentity": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "evidence": {
+          "$ref": "sb11.json#/$defs/Evidence"
+        },
+        "resourceId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        }
+      },
+      "required": ["environment", "recordedAt", "providerIdentity"]
+    }
+  }
+}

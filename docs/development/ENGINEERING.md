@@ -24,6 +24,7 @@ pnpm run verify
 | `pnpm run format` | 用 Biome 改写 JS、TS 与 JSON 系列文件，提交前检查差异。Markdown、YAML 和锁文件保持原格式 |
 | `pnpm run format:check` / `pnpm run lint` | 只读格式检查与静态检查，警告或错误使 lint 失败 |
 | `pnpm run check:docs` | 运行 N00、N01、N05 设计资料检查。旧仓符号和三个上游快照可按[首页](../../README.md)另行只读核对 |
+| `pnpm run check:sandbox` / `pnpm run test:sandbox` | 检查 SB01–SB12 的本地引用、类型生成与独立兼容锁，独立验证沙盒契约与拒绝用例 |
 | `pnpm run check:arch` | 检查包依赖、源码解析结果、私有路径、平台访问和文件循环 |
 | `pnpm run test:unit` | 临时目录生命周期、CI 工作流结构和临时工程正反例 |
 | `pnpm run generate` | 从本地版本化 Schema 和状态表生成协议类型、路由、默认值及状态边，修改后审阅 Git 差异 |

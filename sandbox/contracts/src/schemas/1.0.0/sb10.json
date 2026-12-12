@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb10.json",
+  "title": "SB10",
+  "$ref": "#/$defs/Observation",
+  "$defs": {
+    "FeatureCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feature": {
+          "$ref": "sb02.json#/$defs/Feature"
+        },
+        "level": {
+          "type": "string",
+          "enum": ["verified", "partial", "unavailable", "untested"]
+        },
+        "proof": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["feature", "level"]
+    },
+    "Observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backendId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "bootId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["mock", "native", "container", "vm"]
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["darwin", "linux", "win32"]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["arm64", "x64"]
+        },
+        "identity": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "observedAt": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "until": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 15,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/FeatureCheck"
+          }
+        }
+      },
+      "required": [
+        "backendId",
+        "revision",
+        "bootId",
+        "kind",
+        "platform",
+        "arch",
+        "identity",
+        "observedAt",
+        "until",
+        "available",
+        "checks"
+      ]
+    }
+  }
+}

@@ -18,6 +18,10 @@
 | 借鉴哪些上游机制，如何复验 | [成熟 Agent 项目参考矩阵](docs/legacy/AGENT_MATRIX.md) |
 | 如何保护微内核基线并评审后续接入 | [兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md) |
 
+## 独立沙盒协议
+
+[SB01–SB12 规格与示例](docs/protocols/sandbox/README.md) · [N06 技术验收](docs/acceptance/N06.md)。`pnpm run check:sandbox` 检查生成物及独立兼容锁，`pnpm run test:sandbox` 单独构建公共协议与沙盒契约并运行测试。Mock 没有任何真实隔离能力。
+
 ## 本地验证
 
 使用 Node.js 24.16.0 和 pnpm 11.25.0，在仓库根目录运行。

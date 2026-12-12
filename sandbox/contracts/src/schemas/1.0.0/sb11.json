@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb11.json",
+  "title": "SB11",
+  "$ref": "#/$defs/Evidence",
+  "$defs": {
+    "Usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wallMs": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "outputBytes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "cpuMs": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "memoryBytes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "processes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "scratchBytes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["wallMs", "outputBytes"]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "$ref": "sb01.json#/$defs/Attempt"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "error", "pending"]
+        },
+        "effect": {
+          "type": "string",
+          "enum": ["none", "applied", "unknown"]
+        },
+        "stopped": {
+          "type": "boolean"
+        },
+        "stopDigest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "resultDigest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "code": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p02.json#/$defs/Code"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        }
+      },
+      "required": ["attempt", "status", "effect", "stopped"]
+    }
+  }
+}

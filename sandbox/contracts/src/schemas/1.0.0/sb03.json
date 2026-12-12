@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb03.json",
+  "title": "SB03",
+  "$ref": "#/$defs/Policy",
+  "$defs": {
+    "Policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "backendId": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "backendRevision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["read-only", "workspace-write", "custom-scope"]
+        },
+        "requirements": {
+          "$ref": "sb02.json#/$defs/Requirements"
+        },
+        "workspace": {
+          "$ref": "sb04.json#/$defs/Workspace"
+        },
+        "program": {
+          "$ref": "sb06.json#/$defs/Program"
+        },
+        "budget": {
+          "$ref": "sb07.json#/$defs/Budget"
+        },
+        "network": {
+          "$ref": "sb08.json#/$defs/NetworkPolicy"
+        },
+        "credentials": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "sb09.json#/$defs/CredentialRef"
+          }
+        }
+      },
+      "required": [
+        "revision",
+        "backendId",
+        "backendRevision",
+        "mode",
+        "requirements",
+        "workspace",
+        "program",
+        "budget",
+        "network",
+        "credentials"
+      ]
+    }
+  }
+}

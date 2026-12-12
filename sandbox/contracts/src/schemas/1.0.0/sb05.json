@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb05.json",
+  "title": "SB05",
+  "$ref": "#/$defs/Environment",
+  "$defs": {
+    "EnvironmentState": {
+      "type": "string",
+      "enum": ["creating", "ready", "running", "stopping", "held", "destroyed"]
+    },
+    "Environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "$ref": "sb01.json#/$defs/Attempt"
+        },
+        "state": {
+          "$ref": "#/$defs/EnvironmentState"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        }
+      },
+      "required": ["attempt", "state", "revision"]
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/sandbox/1.0.0/sb07.json",
+  "title": "SB07",
+  "$ref": "#/$defs/Budget",
+  "$defs": {
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wallMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "concurrent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "outputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "cpuMs": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "memoryBytes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "processes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "scratchBytes": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        }
+      },
+      "required": ["wallMs", "concurrent", "outputBytes"]
+    }
+  }
+}
