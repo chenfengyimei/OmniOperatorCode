@@ -18,8 +18,8 @@
     "check:clean": "node scripts/check-clean.mjs",
     "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate",
     "check:sandbox": "node scripts/sandbox-contracts.mjs",
-    "test:isolation": "pnpm --filter @omnioperator/sb-providers... run build && node scripts/test-isolation.mjs",
-    "test:sandbox": "pnpm --filter @omnioperator/sb-contracts... run build && vitest run tests/sandbox",
+    "test:isolation": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/test-isolation.mjs",
+    "test:sandbox": "pnpm --filter \"@omnioperator/sb-*...\" run build && vitest run tests/sandbox",
     "check:protocols": "node scripts/generate-protocols.mjs --check && node scripts/check-compatibility.mjs",
     "test": "pnpm run build && vitest run",
     "test:unit": "pnpm run test tests/unit tests/architecture",
@@ -48,6 +48,7 @@
     "@omnioperator/sdk": "workspace:*",
     "@omnioperator/composition": "workspace:*",
     "@omnioperator/sb-contracts": "workspace:*",
-    "@omnioperator/sb-providers": "workspace:*"
+    "@omnioperator/sb-providers": "workspace:*",
+    "@omnioperator/sb-policy": "workspace:*"
   }
 }

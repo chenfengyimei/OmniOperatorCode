@@ -3,6 +3,7 @@ import { existsSync, linkSync, readFileSync, symlinkSync, unlinkSync } from 'nod
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type * as S from '@omnioperator/sb-contracts';
+import { compilePolicy, recheck, type Authority } from '@omnioperator/sb-policy';
 import { openNative } from '@omnioperator/sb-providers';
 import { signal, unwrap } from '../sandbox/fixtures.js';
 import { data, nativeFixture } from './native-fixture.js';
@@ -192,4 +193,47 @@ test.skipIf(!native)(
     }
   },
   60000,
+);
+
+test.skipIf(!native)(
+  'I02 rejects changed input before native creation and uses one authorized snapshot',
+  async () => {
+    const { provider, request, attempt, root, cleanup } = await nativeFixture();
+    try {
+      const p = request('write');
+      const obs = unwrap(await provider.probe('boot'));
+      const issuer: Authority = {
+        host: structuredClone(p),
+        grant: structuredClone(p),
+        registration: structuredClone(p.workspace),
+        inputDigest: createHash('sha256').update(data).digest('hex'),
+        providerIdentity: obs.identity,
+        spaceId: 'space',
+        bootId: 'boot',
+        validUntil: Date.now() + 10000,
+      };
+      const approved = unwrap(compilePolicy(issuer, p, Date.now()));
+      const a = attempt(approved.policy);
+      async function create(live: Authority) {
+        const checked = recheck(
+          approved.fingerprint,
+          live,
+          p,
+          unwrap(await provider.probe('boot')),
+          Date.now(),
+        );
+        return checked.ok ? provider.create(a, checked.value.policy) : checked;
+      }
+      expect((await create({ ...issuer, inputDigest: 'd'.repeat(64) })).ok).toBe(false);
+      expect(unwrap(await provider.inspect(a))).toBeUndefined();
+      expect(existsSync(join(root, 'report'))).toBe(false);
+      const h = unwrap(await create(issuer));
+      expect(unwrap(await provider.execute(h, signal)).evidence.attempt.policyDigest).toBe(approved.digest);
+      expect(unwrap(await provider.destroy(h)).stopped).toBe(true);
+      expect(existsSync(join(root, 'report'))).toBe(true);
+    } finally {
+      cleanup();
+    }
+  },
+  30000,
 );
