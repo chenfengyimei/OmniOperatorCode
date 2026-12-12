@@ -126,6 +126,8 @@ export function inspect(id: string, label: string) {
   const record = JSON.parse(command(['container', 'inspect', '--format', '{{json .}}', id]));
   if (record.Id !== id || record.Config.Labels?.['omni.attempt'] !== label) throw Error('wrong owner');
   return record as {
+    Name: string;
+    Image: string;
     State: {
       Status: string;
       Running: boolean;
@@ -365,4 +367,12 @@ export function start(
     }
   });
   return { result, cancel };
+}
+
+export function absent(id: string) {
+  return (
+    hex(id) &&
+    !existsSync(group(id)) &&
+    command(['container', 'ls', '--all', '--no-trunc', '--filter', 'id=' + id, '--format', '{{.ID}}']) === ''
+  );
 }

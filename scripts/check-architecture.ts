@@ -47,7 +47,12 @@ function checkEdge(from: Layer, to: Layer, location: string) {
 
 function checkLibrary(layer: Layer, spec: string, location: string) {
   if (/^(?:node:sqlite|sqlite3?|better-sqlite3|@libsql\/client)(?:\/|$)/.test(spec)) {
-    if (!['storage', 'tests'].includes(layer.name)) failures.add(`[storage-only] ${location} ${spec}`);
+    const isolatedJournal =
+      layer.name === 'sb-providers' &&
+      spec === 'node:sqlite' &&
+      /^sandbox\/providers\/src\/journal\.ts:\d+$/.test(location);
+    if (!isolatedJournal && !['storage', 'tests'].includes(layer.name))
+      failures.add(`[storage-only] ${location} ${spec}`);
   } else if (pure.has(layer.name) && isBuiltin(spec)) {
     failures.add(`[platform] ${location} ${spec}`);
   }

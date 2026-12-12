@@ -33,6 +33,7 @@ export interface ContainerOptions {
   readonly targetId: string;
 }
 export interface ContainerCandidate {
+  resourceId(handle: S.Handle): Result<string>;
   readonly provider: S.Provider;
   readonly inputDigest: string;
   readonly workspace: S.Workspace;
@@ -207,6 +208,7 @@ export async function openContainer(input: ContainerOptions): Promise<Result<Con
     const provider = new ContainerProvider(o, identity, manifest, proof);
     return ok({
       provider,
+      resourceId: (handle) => provider.resourceId(handle),
       inputDigest: manifest.inputDigest,
       identity,
       workspace: {
@@ -252,6 +254,10 @@ class ContainerProvider implements S.Provider {
     this.#identity = identity;
     this.#manifest = manifest;
     this.#proof = proof;
+  }
+  resourceId(handle: S.Handle): Result<string> {
+    const run = this.#handles.get(handle);
+    return run && !run.removed && E.hex(run.id) ? ok(run.id) : fail('STALE');
   }
   describeCapabilities() {
     const verified = features.slice();
@@ -511,4 +517,58 @@ class ContainerProvider implements S.Provider {
     if (!proof) return ok(undefined);
     return S.sameAttempt(proof.attempt, parsed.value) ? S.validate('sb11', proof) : fail('STALE');
   }
+}
+
+/** Recovery-only port, issued to an exclusive host after a boot change. */
+export function containerInspector(options: ContainerOptions) {
+  const o = Object.freeze({ ...options });
+  return {
+    async stop(record: S.Registration) {
+      const checked = S.validate('sb12', record);
+      if (!checked.ok) return checked;
+      const { environment, resourceId, providerIdentity } = checked.value;
+      const a = environment.attempt;
+      if (
+        a.bootId === o.bootId ||
+        a.backendId !== backendId ||
+        a.backendRevision !== revision ||
+        a.spaceId !== o.spaceId ||
+        a.targetId !== o.targetId ||
+        (resourceId && !E.hex(resourceId))
+      )
+        return fail('STALE');
+      const key = digest('sb.container.v1', a);
+      if (!key.ok) return key;
+      try {
+        if (identityOf(o) !== providerIdentity) return fail('STALE');
+        const label = key.value;
+        const list = () =>
+          E.command([
+            'container',
+            'ls',
+            '--all',
+            '--no-trunc',
+            '--filter',
+            'label=omni.attempt=' + label,
+            '--format',
+            '{{.ID}}',
+          ]);
+        const id = list();
+        if (id) {
+          if (!E.hex(id) || (resourceId && resourceId !== id)) return fail('STALE');
+          const { Name, Image } = E.inspect(id, label);
+          if (Name !== '/omni-' + label || Image !== o.image) return fail('STALE');
+          E.kill(id, label);
+          E.remove(id, label);
+        } else if (resourceId && !E.absent(resourceId)) return fail('BLOCKED');
+        if (list() !== '' || identityOf(o) !== providerIdentity) return fail('BLOCKED');
+        return ok({
+          attempt: a,
+          stopDigest: E.sha(providerIdentity + label + (resourceId ?? id) + 'removed'),
+        });
+      } catch {
+        return fail('BLOCKED');
+      }
+    },
+  };
 }

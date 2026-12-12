@@ -132,6 +132,7 @@ test('sandbox assembly accepts contract ports without linking a kernel or a plat
     'sandbox/core/src/index.ts': "import type { Id } from '../../contracts/src/index.js';",
     'sandbox/sdk/src/index.ts': "import '../../core/src/index.js';",
     'sandbox/providers/src/index.ts': "import 'node:fs'; import '../../contracts/src/index.js';",
+    'sandbox/providers/src/journal.ts': "import 'node:sqlite';",
     'testing/src/index.ts':
       "import '../../sandbox/providers/src/index.js'; import '../../sandbox/sdk/src/index.js';",
   });
@@ -147,6 +148,9 @@ test('sandbox boundaries also apply to type imports, providers, pure services an
     'sandbox/contracts/src/index.ts': "import type { Service } from '../../../kernel/core/src/index.js';",
     'sandbox/policy/src/index.ts': "import 'node:fs'; import '../../providers/src/index.js';",
     'sandbox/network/src/index.ts': "import '../../credentials/src/index.js'; void fetch('');",
+    'sandbox/providers/src/other.ts': "import 'node:sqlite';",
+    'sandbox/providers/src/journal.ts': "import 'sqlite3';",
+    'sandbox/recovery/src/index.ts': "import 'node:sqlite';",
     'sandbox/credentials/src/index.ts': 'export {};',
     'sandbox/core/src/index.ts': "import '../../../testing/src/index.js';",
     'sandbox/providers/src/index.ts':
@@ -166,6 +170,9 @@ test('sandbox boundaries also apply to type imports, providers, pure services an
     'sb-providers -> composition',
     '[platform] sandbox/policy/src/index.ts:1 node:fs',
     '[platform-global] sandbox/network/src/index.ts:1 fetch',
+    '[storage-only] sandbox/providers/src/other.ts:1 node:sqlite',
+    '[storage-only] sandbox/providers/src/journal.ts:1 sqlite3',
+    '[storage-only] sandbox/recovery/src/index.ts:1 node:sqlite',
   ])
     expect(result.stderr).toContain(diagnostic);
 });

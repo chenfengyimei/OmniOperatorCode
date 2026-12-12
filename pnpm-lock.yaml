@@ -50,6 +50,9 @@ importers:
       '@omnioperator/sb-providers':
         specifier: workspace:*
         version: link:sandbox/providers
+      '@omnioperator/sb-recovery':
+        specifier: workspace:*
+        version: link:sandbox/recovery
       '@omnioperator/sb-resources':
         specifier: workspace:*
         version: link:sandbox/resources
@@ -229,6 +232,15 @@ importers:
         version: link:../contracts
 
   sandbox/providers:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  sandbox/recovery:
     dependencies:
       '@omnioperator/protocols':
         specifier: workspace:*

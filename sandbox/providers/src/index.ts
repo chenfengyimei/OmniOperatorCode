@@ -340,8 +340,10 @@ class NativeProvider implements S.Provider {
 }
 export {
   openContainer,
+  containerInspector,
   type GatewayBinding,
   type ContainerOptions,
   type ContainerCandidate,
 } from './container.js';
 export { httpsTransport, substitutionPort, type SecretStore, type TlsOptions } from './https.js';
+export { openJournal, type JournalDriver } from './journal.js';
