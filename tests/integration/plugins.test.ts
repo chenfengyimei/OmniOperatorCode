@@ -91,3 +91,28 @@ it('K14 activation failure rolls back all declarations, unrolls ownership in rev
   unwrap(await host.close());
   expect(log).toHaveLength(2);
 });
+
+it('K14 plugin SDK is scoped by the manifest and loses subscriptions and handle on unload', async () => {
+  const { api, admin, source, host, activate } = await installed();
+  const id = source.manifest.id;
+  unwrap(await activate());
+  const session = unwrap(api.pluginClient(admin, id));
+  const role = unwrap(api.admin('grants', 'lab'));
+  expect(status(await api.grant(role, { ...invokeGrant(), subject: session.subject }))).toBe('DENIED');
+  const observe = unwrap(
+    await api.grant(role, {
+      subject: session.subject,
+      action: 'observe',
+      targetId: 'execution',
+      approval: false,
+      until: 5000,
+    }),
+  );
+  const sub = unwrap(session.client.subscribe(observe.id, 'execution', () => {}));
+  expect(sub.state).toBe('active');
+  unwrap(await api.unload(admin, id));
+  expect(sub.state).toBe('closed');
+  expect(status(await session.client.createTask('orphan'))).toBe('DENIED');
+  expect(status(api.pluginClient(admin, id))).toBe('DENIED');
+  unwrap(await host.close());
+});

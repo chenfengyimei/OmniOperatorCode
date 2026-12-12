@@ -102,7 +102,7 @@ it('K13 contradictory evidence stays blocked even if the reviewer selects only o
   unwrap(await host.close());
 });
 it('K06 timed out execution cancels a stalled backend, records uncertainty and frees running quota only on proof', async () => {
-  const { clock, backend, host, client, submit } = await setup();
+  const { clock, backend, host, client, submit, api, admin } = await setup();
   const gate = Promise.withResolvers<void>();
   backend.gate = gate.promise;
   const op = unwrap(await submit());
@@ -121,6 +121,11 @@ it('K06 timed out execution cancels a stalled backend, records uncertainty and f
   expect(backend.calls.destroy).toBe(1);
   expect(backend.counter.count).toBe(0);
   expect(unwrap(host.health())).toMatchObject({ active: 0, blocked: 1 });
+  const late = unwrap(await client.get(op.id));
+  expect(late.receipt?.code).toBe('UNKNOWN');
+  expect(unwrap(api.review(admin, late.reviewId ?? '')).evidence).toMatchObject([
+    { source: 'backend', finding: 'none' },
+  ]);
   expect(unwrap(await host.close()).complete).toBe(true);
 });
 it('K01 shares cleanup across close callers and does not report a blocked backend as stopped', async () => {

@@ -28,16 +28,17 @@ export class Registry {
     actor: P.Subject,
     provider: string,
     defs: readonly Definition[],
-    content: string,
+    providerDigest: string,
     restoring = false,
   ) {
-    checked('Digest', content);
+    checked('Digest', providerDigest);
     checked('Id', provider);
     requireThat(defs.length > 0 && defs.length <= 64);
     const entries = t.list<Registration>('registry').filter((r) => !r.removed);
     const seen = new Set<string>();
     return defs.map(({ declaration, validator }) => {
       const d = checked('Declaration', declaration);
+      const content = provider === 'kernel' ? hash('builtin.v1', d) : providerDigest;
       requireThat(provider === 'kernel' || !d.name.startsWith('kernel.'), 'DENIED');
       requireThat(
         validator &&

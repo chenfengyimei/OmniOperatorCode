@@ -13,9 +13,13 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
   expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
-  expect(job.steps.slice(-2)).toEqual([
+  expect(job.steps.slice(-3)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
+    {
+      name: 'Standalone kernel and recorded fixed load',
+      run: 'node testing/dist/standalone.js\npnpm exec vitest run tests/performance --reporter=verbose\n',
+    },
   ]);
 });
 

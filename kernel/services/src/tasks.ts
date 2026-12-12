@@ -26,7 +26,7 @@ export class Tasks implements P.Tasks {
       const id = t.get<string>('task-key', k);
       if (id) return this.#read(t, b.subject, id);
       const task = checked('Task', {
-        id: this.e.c.id(),
+        id: this.e.c.unique(t),
         owner: b.subject,
         state: 'open',
         revision: 1,

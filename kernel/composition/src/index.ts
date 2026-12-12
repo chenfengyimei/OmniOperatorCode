@@ -77,6 +77,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
     settle: (t, op, resolution) => tasks.settle(t, op, resolution),
     checkpoint: (t, p) => recovery.checkpoint(t, p),
     openReview: (t, p) => recovery.openReview(t, p),
+    late: (t, p, outcome) => recovery.late(t, p, outcome),
     blocked: (t, space, target) => resources.blocked(t, space, target),
     claim: (t, p) => resources.claim(t, p),
     renew: (t, p) => resources.renew(t, p),
@@ -91,7 +92,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
         module,
         event,
         at,
-        traceId: c.id(),
+        traceId: c.boot,
         level: code ? 'warn' : 'info',
         ...(code ? { code } : {}),
       });
@@ -135,6 +136,8 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
       ...(result.ok ? result.value : { blocked: 0, active: 0 }),
     };
   };
+  const sdk = (handle: P.Handle) =>
+    bindClient(handle, { execution: e, registry: e.registry, events: e.events, tasks, messages });
   const control = Object.freeze({
     admin<R extends AdminRole>(role: R, space: string): P.Result<AdminMap[R]> {
       const token = authority.get(key(role, space));
@@ -142,17 +145,11 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
     },
     async connect(admin: P.Admin<'identity'>, subject: P.Subject, expiresAt: number): P.Reply<Client> {
       const binding = await e.auth.bind(admin, subject, expiresAt);
-      return binding.ok
-        ? P.ok(
-            bindClient(binding.value, {
-              execution: e,
-              registry: e.registry,
-              events: e.events,
-              tasks,
-              messages,
-            }),
-          )
-        : binding;
+      return binding.ok ? P.ok(sdk(binding.value)) : binding;
+    },
+    pluginClient(admin: P.Admin<'plugin'>, id: string) {
+      const ref = plugins.binding(admin, id);
+      return ref.ok ? P.ok({ subject: ref.value.subject, client: sdk(ref.value.handle) }) : ref;
     },
     invalidate: e.auth.invalidate.bind(e.auth),
     grant: e.auth.grant.bind(e.auth),
@@ -247,6 +244,7 @@ export function createKernel(options: Options) {
         const k = wire(options, clock, ids, db, config);
         kernel = k;
         take(l.own('diagnostics', () => k.diagnostics.close()));
+        take(k.recovery.preflight());
         take(k.persistence.begin(options.reconcile));
         if (options.definitions?.length) {
           const defs = options.definitions;
@@ -274,7 +272,7 @@ export function createKernel(options: Options) {
       const recovered = await k.recovery.recover(k.c.db);
       if (!recovered.ok) return recovered;
       report = recovered.value;
-      const inactive = await k.plugins.shutdown();
+      const inactive = await k.plugins.shutdown(true);
       if (!inactive.ok) return inactive;
       const swept = k.c.run(true, (t) => {
         k.messages.sweep(t);

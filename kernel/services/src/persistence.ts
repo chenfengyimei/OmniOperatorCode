@@ -1,4 +1,4 @@
-import type * as P from '@omnioperator/protocols';
+import * as P from '@omnioperator/protocols';
 import { type Context, checked, requireThat, safe } from '@omnioperator/core';
 export const system: P.Subject = Object.freeze({ spaceId: 'system', principalId: 'kernel' });
 type Marker = { bootId: string; clean: boolean };
@@ -13,6 +13,13 @@ export class Persistence {
     const dirty = this.c.run(true, (t) => {
       requireThat(!this.c.timeLost, 'BLOCKED');
       const previous = t.get<Marker>('meta', 'run');
+      if (previous)
+        requireThat(
+          typeof previous.clean === 'boolean' &&
+            P.validate('Id', previous.bootId).ok &&
+            t.get('boot', previous.bootId) === true,
+          'BLOCKED',
+        );
       requireThat(previous || t.rows.sequence === 1, 'BLOCKED');
       requireThat(!previous || previous.bootId !== this.c.boot, 'CONFLICT');
       t.insert('boot', this.c.boot, true);

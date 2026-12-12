@@ -2,6 +2,7 @@ import * as P from '@omnioperator/protocols';
 import type { Pending } from '@omnioperator/contracts';
 import {
   type Engine,
+  Signal,
   type Unit,
   checked,
   hash,
@@ -45,7 +46,7 @@ export class Recovery implements P.Recovery {
     t.set('checkpoint', p.op.id, checkpoint(p, t.rows.sequence));
   }
   openReview(t: Unit, p: Pending) {
-    const id = this.e.c.id();
+    const id = this.e.c.unique(t);
     const review = checked('Review', {
       id,
       operationId: p.op.id,
@@ -199,6 +200,15 @@ export class Recovery implements P.Recovery {
       report.awaitingApproval++;
     } else report.resumed++;
   }
+  preflight() {
+    return this.e.c.run(false, (t) => {
+      this.#check(t);
+      for (const g of t.list<P.Grant>('grant')) checked('Grant', g);
+      for (const a of t.list<P.Approval>('approval')) checked('Approval', a);
+      for (const task of t.list<P.Task>('task')) checked('Task', task);
+      for (const item of t.list<{ message: P.Message }>('message')) checked('Message', item.message);
+    });
+  }
   async recover(store: P.Store): P.Reply<P.RecoveryReport> {
     const { c } = this.e;
     if (store !== c.db || c.admitting) return P.fail('DENIED');
@@ -230,12 +240,18 @@ export class Recovery implements P.Recovery {
     if (!item || !backend || item.backendId !== backend.backendId || item.revision !== backend.revision)
       return P.ok(undefined);
     let proof: P.StopProof | undefined;
+    const timer = new Signal();
     try {
-      const raw = await backend.adapter.inspect(id);
+      const raw = await Promise.race([
+        backend.adapter.inspect(id),
+        c.clock.waitUntil(c.sample().monoMs + c.settings.closeMs, timer).then(() => P.fail('TIMEOUT')),
+      ]);
       if (raw.ok && raw.value && P.stopped(item.lease, backend.backendId, checked('StopProof', raw.value)))
         proof = raw.value;
     } catch {
       c.hooks.diagnostic('k13', 'cleanup', 'UNAVAILABLE');
+    } finally {
+      timer.abort();
     }
     if (!proof) return P.ok(undefined);
     const cleared = c.run(true, (t) => this.r.clear(t, t.need<Pending>('operation', id), proof));
@@ -268,48 +284,75 @@ export class Recovery implements P.Recovery {
       requireThat(this.verify, 'DENIED');
       const input = take(this.verify(proof));
       const { actor, review, p, evidence } = this.#load(t, admin, input.reviewId);
-      const item = this.r.inspect(t, p.op.id) ?? t.need<Occupancy>('released', p.op.id);
-      const l = item.lease;
-      requireThat(
-        input.operationId === l.operationId &&
-          input.spaceId === l.spaceId &&
-          input.targetId === l.targetId &&
-          input.bootId === l.bootId &&
-          input.fence === l.fence,
-        'DENIED',
-      );
-      const existing = evidence.find((x) => x.proof === input.proof);
-      if (existing) {
-        requireThat(existing.finding === input.finding && existing.source === input.source, 'CONFLICT');
-        return existing;
-      }
-      const e = checked('Evidence', {
-        id: this.e.c.id(),
-        reviewId: review.id,
-        source: input.source,
-        proof: input.proof,
-        finding: input.finding,
-        at: t.now,
-      });
-      t.insert('evidence', e.id, e);
-      if (review.state === 'resolved' && e.finding !== 'unknown' && e.finding !== p.resolution) {
-        t.set('suspended', key(l.spaceId, l.targetId), review.id);
-        for (const active of this.e.journal.pending(t))
-          if (active.op.subject.spaceId === l.spaceId && active.op.request.targetId === l.targetId)
-            this.e.journal.stop(t, active, 'revoked');
-      }
-      review.revision++;
-      t.set('review', review.id, checked('Review', review));
-      this.e.c.hooks.audit(t, actor.spaceId, {
-        actor,
-        action: 'review',
-        objectId: review.id,
-        proof: e.proof,
-        decision: 'record',
-        effect: e.finding,
-      });
-      return e;
+      return this.#append(t, input, actor, review, p, evidence);
     });
+  }
+  late(t: Unit, p: Pending, outcome: P.Outcome) {
+    const id = p.reviewId;
+    requireThat(id, 'CONFLICT');
+    const review = t.need<P.Review>('review', id);
+    const evidence = t.list<P.Evidence>('evidence').filter((x) => x.reviewId === id);
+    this.#append(
+      t,
+      {
+        reviewId: id,
+        source: 'backend',
+        proof: hash('outcome.v1', outcome),
+        finding: outcome.effect,
+        operationId: outcome.operationId,
+        bootId: outcome.bootId,
+        fence: outcome.fence,
+        targetId: p.op.request.targetId,
+        spaceId: p.op.subject.spaceId,
+      },
+      p.op.subject,
+      review,
+      p,
+      evidence,
+    );
+  }
+  #append(t: Unit, input: Finding, actor: P.Subject, review: P.Review, p: Pending, evidence: P.Evidence[]) {
+    const item = this.r.inspect(t, p.op.id) ?? t.need<Occupancy>('released', p.op.id);
+    const l = item.lease;
+    requireThat(
+      input.operationId === l.operationId &&
+        input.spaceId === l.spaceId &&
+        input.targetId === l.targetId &&
+        input.bootId === l.bootId &&
+        input.fence === l.fence,
+      'DENIED',
+    );
+    const existing = evidence.find((x) => x.proof === input.proof);
+    if (existing) {
+      requireThat(existing.finding === input.finding && existing.source === input.source, 'CONFLICT');
+      return existing;
+    }
+    const e = checked('Evidence', {
+      id: this.e.c.unique(t),
+      reviewId: review.id,
+      source: input.source,
+      proof: input.proof,
+      finding: input.finding,
+      at: t.now,
+    });
+    t.insert('evidence', e.id, e);
+    if (review.state === 'resolved' && e.finding !== 'unknown' && e.finding !== p.resolution) {
+      t.set('suspended', key(l.spaceId, l.targetId), review.id);
+      for (const active of this.e.journal.pending(t))
+        if (active.op.subject.spaceId === l.spaceId && active.op.request.targetId === l.targetId)
+          this.e.journal.stop(t, active, 'revoked');
+    }
+    review.revision++;
+    t.set('review', review.id, checked('Review', review));
+    this.e.c.hooks.audit(t, actor.spaceId, {
+      actor,
+      action: 'review',
+      objectId: review.id,
+      proof: e.proof,
+      decision: 'record',
+      effect: e.finding,
+    });
+    return e;
   }
   async resolveReview(
     admin: P.Admin<'review'>,

@@ -34,6 +34,7 @@ export class Engine implements P.Execution {
   readonly journal: Journal;
   readonly running = new Map<string, Attempt>();
   #alarms = new Map<string, Signal>();
+  #probes = new Set<Signal>();
   #pumping = false;
   #again = false;
   #closed = false;
@@ -58,6 +59,7 @@ export class Engine implements P.Execution {
     if (!b) return;
     const start = this.c.sample();
     const alarm = new Signal();
+    this.#probes.add(alarm);
     try {
       const result = await Promise.race([
         b.adapter.probe(),
@@ -81,6 +83,7 @@ export class Engine implements P.Execution {
       return;
     } finally {
       alarm.abort();
+      this.#probes.delete(alarm);
     }
   }
   #verify(t: Unit, r: P.Request, status?: Probe) {
@@ -100,7 +103,7 @@ export class Engine implements P.Execution {
     if (!check.ok) return check;
     if (check.value.duplicate) return P.ok(check.value.duplicate);
     const { r } = check.value;
-    const probe = await this.#probe();
+    const probe = await this.#freshProbe();
     return this.auth.withUser(h, true, (t, b) => {
       const g = this.auth.check(t, b, grantId, invoke(r));
       const existing = this.journal.existing(t, b, r);
@@ -204,7 +207,8 @@ export class Engine implements P.Execution {
           }
           for (const { op } of ready.value) {
             if (!this.c.admitting || this.c.locked) break;
-            const probe = await this.#probe();
+            const probe = await this.#freshProbe();
+            if (!this.c.admitting || this.c.locked || this.#closed) break;
             const grant = this.c.run(true, (t) => this.#permit(t, op.id, probe));
             if (!grant.ok) {
               if (grant.error.code !== 'CLOSED') this.c.block();
@@ -228,6 +232,18 @@ export class Engine implements P.Execution {
     run.stopAt ??= this.c.sample().monoMs + this.c.settings.closeMs;
     run.signal.abort();
     if (run.env) void this.c.ports.backend?.adapter.cancel(run.env).catch(() => {});
+  }
+  async #freshProbe() {
+    const probe = await this.#probe();
+    const sample = this.c.sample();
+    if (
+      probe &&
+      this.c.admitting &&
+      !this.c.locked &&
+      (sample.wallMs >= probe.proof.until || sample.monoMs >= probe.expiry)
+    )
+      return this.#probe();
+    return probe;
   }
   changed(id: string) {
     if (this.#closed) return;
@@ -362,7 +378,10 @@ export class Engine implements P.Execution {
     const c = this.c.run(true, (t) => {
       const p = t.need<Pending>('operation', id);
       if (!p.op.receipt) this.journal.finish(t, p, undefined, run.outcome, proof);
-      else if (proof) this.c.hooks.clear(t, p, proof);
+      else {
+        if (p.reviewId && run.outcome) this.c.hooks.late?.(t, p, run.outcome);
+        if (proof) this.c.hooks.clear(t, p, proof);
+      }
     });
     this.running.delete(id);
     if (!this.running.size) {
@@ -382,6 +401,7 @@ export class Engine implements P.Execution {
   }
   close() {
     this.#closed = true;
+    for (const probe of this.#probes) probe.abort();
     this.events.drop();
     for (const alarm of this.#alarms.values()) alarm.abort();
     this.#alarms.clear();

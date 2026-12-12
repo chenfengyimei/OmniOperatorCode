@@ -111,7 +111,7 @@ export class Journal {
     const { subject, epoch } = b;
     requireThat(!this.c.hooks.blocked(t, subject.spaceId, r.targetId), 'BLOCKED');
     requireThat(t.rows.all('queue').length < this.c.settings.maxPending, 'BUSY');
-    const id = this.c.id();
+    const id = this.c.unique(t);
     const op: P.Operation = {
       id,
       subject,

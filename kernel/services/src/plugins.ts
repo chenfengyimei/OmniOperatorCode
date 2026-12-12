@@ -26,7 +26,7 @@ type RecordEntry = {
   state: Exclude<P.PluginState, 'absent'>;
   published: boolean;
 };
-type Session = { stack: CleanupStack; initializing: boolean; busy?: Promise<P.Result<P.PluginView>> };
+type Session = { stack: CleanupStack; initializing: boolean; handle: P.Handle };
 export class Plugins implements P.Plugins {
   readonly e: Engine;
   readonly sources: Map<string, TrustedPlugin>;
@@ -104,7 +104,7 @@ export class Plugins implements P.Plugins {
       const conflict = t.get<{ removed: boolean }>('registry', JSON.stringify([cap.name, cap.version]));
       requireThat(!conflict || conflict.removed, 'CONFLICT');
     }
-    const subject = { spaceId: actor.spaceId, principalId: this.e.c.id() };
+    const subject = { spaceId: actor.spaceId, principalId: this.e.c.unique(t) };
     t.insert('plugin-user', owner(subject), id);
     const handle = this.e.auth.create(t, actor, subject, t.now + 86400000);
     const record: RecordEntry = { manifest, actor, subject, state: 'staging', published: false };
@@ -120,7 +120,7 @@ export class Plugins implements P.Plugins {
     if (!stage.ok) return stage;
     const { handle, record, source } = stage.value,
       id = record.manifest.id;
-    const session: Session = { stack: new CleanupStack(), initializing: true };
+    const session: Session = { stack: new CleanupStack(), initializing: true, handle };
     this.#sessions.set(id, session);
     const declarations: P.Declaration[] = [];
     let invalid = false;
@@ -231,6 +231,17 @@ export class Plugins implements P.Plugins {
     if (!actor.ok) return actor;
     return this.#disable(id, actor.value);
   }
+  binding(admin: P.Admin<'plugin'>, id: string) {
+    return this.e.c.access(true, (t) => {
+      const actor = this.e.c.admin('plugin', admin);
+      const entry = t.need<RecordEntry>('plugin', checked('Id', id), 'DENIED');
+      const session = this.#sessions.get(id);
+      requireThat(entry.actor.spaceId === actor.spaceId && entry.state === 'active' && session, 'DENIED');
+      const { subject } = this.e.auth.identity(t, session.handle);
+      this.e.c.hooks.audit(t, actor.spaceId, { actor, action: 'access', decision: 'allow', objectId: id });
+      return { subject, handle: session.handle };
+    });
+  }
   async unload(admin: P.Admin<'plugin'>, id: string) {
     const result = await this.disable(admin, id);
     if (!result.ok || result.value.state !== 'disabled') return result;
@@ -241,7 +252,7 @@ export class Plugins implements P.Plugins {
       return this.#view(entry, [], 'absent');
     });
   }
-  async shutdown(): P.Reply<void> {
+  async shutdown(recovering = false): P.Reply<void> {
     const entries = this.e.c.run(false, (t) => t.list<RecordEntry>('plugin'));
     if (!entries.ok) return entries;
     const active = entries.value.filter((p) => p.state !== 'disabled');
@@ -253,7 +264,7 @@ export class Plugins implements P.Plugins {
       if (i < 0 || !item) return P.fail('BLOCKED');
       const result = await this.#disable(item.manifest.id, item.actor);
       if (!result.ok) return result;
-      if (result.value.state !== 'disabled') return P.fail('BUSY');
+      if (result.value.state !== 'disabled' && !recovering) return P.fail('BUSY');
     }
     return P.ok(undefined);
   }

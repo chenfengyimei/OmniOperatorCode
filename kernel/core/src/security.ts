@@ -93,7 +93,7 @@ export class Gateway implements P.Identity {
       requireThat(actor.spaceId === subject.spaceId, 'DENIED');
       const g = checked('Grant', {
         ...input,
-        id: this.c.id(),
+        id: this.c.unique(t),
         epoch: this.epoch(t, subject),
         status: 'active',
       });
@@ -152,7 +152,7 @@ export class Gateway implements P.Identity {
   }
   requestApproval(t: Unit, op: P.Operation, prior?: number) {
     const a = checked('Approval', {
-      id: this.c.id(),
+      id: this.c.unique(t),
       operationId: op.id,
       grantId: op.grantId,
       epoch: op.epoch,

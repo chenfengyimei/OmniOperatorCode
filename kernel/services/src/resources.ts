@@ -16,9 +16,12 @@ export class Resources {
   }
   stats(t: Unit) {
     const occupied = t.list<Occupancy>('occupied');
+    const blocked = new Set(t.rows.all('suspended').map(([id]) => id));
+    for (const { lease } of occupied)
+      if (lease.state === 'fenced') blocked.add(target(lease.spaceId, lease.targetId));
     return {
       active: occupied.filter((v) => !v.proof).length,
-      blocked: occupied.filter((v) => v.lease.state === 'fenced').length,
+      blocked: blocked.size,
     };
   }
   blocked(t: Unit, space: string, id: string) {

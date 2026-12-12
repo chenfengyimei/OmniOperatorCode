@@ -103,7 +103,7 @@ export class Messages implements P.Messaging {
         'BUSY',
       );
       const message = checked('Message', {
-        id: this.e.c.id(),
+        id: this.e.c.unique(t),
         key,
         sender: b.subject,
         recipient: peer,

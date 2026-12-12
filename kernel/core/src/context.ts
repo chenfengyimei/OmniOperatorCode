@@ -109,6 +109,7 @@ export interface Hooks {
   settle(t: Unit, op: P.Operation, resolution?: P.Decision['finding']): void;
   checkpoint(t: Unit, p: Pending): void;
   openReview(t: Unit, p: Pending): string;
+  late?(t: Unit, p: Pending, outcome: P.Outcome): void;
   blocked(t: Unit, space: string, target: string): boolean;
   claim(t: Unit, p: Pending): P.Lease | undefined;
   renew(t: Unit, p: Pending): P.Lease;
@@ -150,6 +151,16 @@ export class Context {
   }
   id() {
     return checked('Id', take(this.ports.ids.newId()));
+  }
+  unique(t: Unit) {
+    for (let i = 0; i <= 3; i++) {
+      const id = this.id();
+      if (!t.get('allocated', id)) {
+        t.insert('allocated', id, true);
+        return id;
+      }
+    }
+    return take(P.fail('CONFLICT'));
   }
   issue<R extends AdminRole>(role: R, who: P.Subject): AdminMap[R] {
     const token = reference<AdminMap[R]>();

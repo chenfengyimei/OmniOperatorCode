@@ -45,3 +45,7 @@ jobs:
           versions.node !== require('node:fs').readFileSync('.node-version','utf8').trim()) process.exit(1)"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run verify
+      - name: Standalone kernel and recorded fixed load
+        run: |
+          node testing/dist/standalone.js
+          pnpm exec vitest run tests/performance --reporter=verbose

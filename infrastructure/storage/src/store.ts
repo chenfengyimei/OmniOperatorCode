@@ -173,8 +173,12 @@ export class LocalStore implements P.Store {
       if (after !== undefined && id <= after) continue;
       const item = copy(raw);
       if (!item.ok) return item;
-      if (items.length === limit) return P.ok({ items, next: items[limit - 1]?.key.id ?? id });
-      if (item.value) items.push(item.value);
+      if (!item.value) continue;
+      if (items.length === limit || !P.canonicalize({ items: [...items, item.value], next: id }).ok) {
+        const next = items.at(-1)?.key.id;
+        return next ? P.ok({ items, next }) : P.fail('LIMIT');
+      }
+      items.push(item.value);
     }
     return P.ok({ items });
   }

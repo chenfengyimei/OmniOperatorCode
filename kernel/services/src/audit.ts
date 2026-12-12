@@ -11,7 +11,7 @@ export class AuditLog {
     const result = safe(() => {
       const audit = checked('Audit', {
         ...entry,
-        id: this.c.id(),
+        id: this.c.unique(t),
         bootId: this.c.boot,
         sequence: t.rows.sequence,
         ordinal: t.ordinal++,
