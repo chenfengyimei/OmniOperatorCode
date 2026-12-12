@@ -49,5 +49,6 @@ N00 检查这张声明表的标识、允许边、可达性和循环。N02 建立
 - 允许 `services → core`、`storage → protocols` 及测试驱动向装配入口注入替身。
 - 拒绝 `core → services`、`core → storage`、`protocols → core`、`sdk → composition`、`composition → testing`。
 - 拒绝通过别名访问私有文件、仅类型引用上层、跨层再导出、核心中导入数据库驱动以及模块内部的循环依赖。
+- 仓库根部的 `xuexi/` 仅供本地只读对照，不属于工作区包或构建输入。依赖检查只跳过该目录的枚举，仍拒绝解析到其中的引用。其他位置的同名目录照常检查。
 
 N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `src/` 内的 JSON，跨层访问必须经公开代码端口，禁止直接读取其他组件的内部数据文件。允许和拒绝样例见 [源码依赖测试](../../tests/architecture/dependencies.test.ts)。工程生成脚本在运行图之外读取源文件。仅凭声明图无环不能证明未来源码合规。

@@ -57,6 +57,7 @@ const packages = new Map<string, Layer>();
 const ignored = new Set(['.git', 'node_modules', 'dist', 'coverage', '.pnpm-store', '.vitest']);
 function collect(dir: string) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (dir === root && entry.isDirectory() && entry.name === 'xuexi') continue;
     const file = resolve(dir, entry.name);
     if (ignored.has(entry.name) || ['scripts', 'vitest.config.ts', 'package.json'].includes(local(file)))
       continue;
@@ -140,6 +141,10 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       return;
     }
     const target = realpathSync(resolved.resolvedFileName);
+    if (local(target).startsWith('xuexi/')) {
+      failures.add(`[reference-only] ${location} -> ${local(target)}`);
+      return;
+    }
     if (resolved.isExternalLibraryImport && target.includes(`${sep}node_modules${sep}`)) return;
     const to = owner(target);
     // JSON data belongs to its source layer. Never follow a private JSON import across layers.

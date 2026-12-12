@@ -17,6 +17,8 @@ pnpm run verify
 
 查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。
 
+[微内核接口与可扩展性复核](docs/specifications/KERNEL_BASELINE.md) 说明稳定接口、三份上游参考和验证结果。新增能力可参考[独立接入用例](tests/integration/extension.test.ts)。
+
 ## N04 独立运行
 
 安装工作区后执行 `pnpm run kernel:smoke`。驱动通过 SDK 绑定测试主体、授予精确权限并执行一次模拟计数，核对回执和关闭残留。真实隔离请求保持拒绝。

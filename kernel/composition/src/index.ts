@@ -7,6 +7,10 @@ import type {
   Definition,
   Pending,
   Principal,
+  Reconcile,
+  TrustedPlugin,
+  Validator,
+  Verification,
 } from '@omnioperator/contracts';
 import {
   Context,
@@ -31,15 +35,29 @@ import {
   configuration,
   system,
   type Occupancy,
-  type Reconcile,
-  type TrustedPlugin,
-  type Verification,
 } from '@omnioperator/services';
 import { bindClient, type Client } from '@omnioperator/sdk';
 import { LocalPaths, SystemClock, residentBytes, systemIds } from '@omnioperator/platform';
 import { openMemory, openSQLite } from '@omnioperator/storage';
-import { Diagnostics, type Sink } from '@omnioperator/diagnostics';
+import { Diagnostics } from '@omnioperator/diagnostics';
 
+export type { Client, MessageStatus } from '@omnioperator/sdk';
+export type {
+  AdminMap,
+  AdminRole,
+  BackendBinding,
+  Database,
+  Definition,
+  Finding,
+  Principal,
+  Reconcile,
+  Rows,
+  TrustedPlugin,
+  Validator,
+  Verification,
+} from '@omnioperator/contracts';
+
+export type Sink = (record: Readonly<P.Diagnostic>) => void | Promise<void>;
 export type StorageFactory = (clock: P.Clock, bootId: string, storeId: string) => P.Result<Database>;
 export type Options = {
   storage:
@@ -58,6 +76,74 @@ export type Options = {
   verify?: Verification;
   sink?: Sink;
 };
+export type Management = Readonly<
+  Pick<P.Identity, 'invalidate'> &
+    Pick<P.Authorization, 'grant' | 'revoke' | 'decide'> &
+    Pick<P.Plugins, 'activate' | 'disable' | 'unload'> &
+    Pick<P.Auditing, 'listAudit'> &
+    Pick<P.Recovery, 'appendEvidence' | 'resolveReview'> & {
+      admin<R extends AdminRole>(role: R, space: string): P.Result<AdminMap[R]>;
+      connect(admin: P.Admin<'identity'>, subject: P.Subject, expiresAt: number): P.Reply<Client>;
+      pluginClient(admin: P.Admin<'plugin'>, id: string): P.Result<{ subject: P.Subject; client: Client }>;
+      approval(admin: P.Admin<'approval'>, id: string): P.Result<P.Approval>;
+      review(
+        admin: P.Admin<'review'>,
+        id: string,
+      ): P.Result<{
+        review: P.Review;
+        evidence: P.Evidence[];
+        lease: P.Lease | undefined;
+        decision: P.Decision | undefined;
+      }>;
+      inspect(admin: P.Admin<'review'>, id: string): P.Reply<void>;
+      metrics(admin: P.Admin<'diagnostics'>): P.Result<P.Sample[]>;
+    }
+>;
+export type Kernel = Readonly<
+  Pick<P.Lifecycle, 'start' | 'health' | 'close'> & {
+    management(): P.Result<Management>;
+    recovery(): P.Result<P.RecoveryReport>;
+  }
+>;
+
+function captureValidator(v: Validator): Validator {
+  requireThat(v && typeof v.accepts === 'function' && typeof v.returns === 'function');
+  return { input: v.input, output: v.output, accepts: v.accepts.bind(v), returns: v.returns.bind(v) };
+}
+
+// Snapshot policy data. Keep live services (clocks, factories and adapters) by identity.
+function capture(input: Options): Options {
+  const { storage, backend, definitions, plugins } = input;
+  const options: Options = {
+    ...input,
+    storage:
+      storage.kind === 'adapter' ? { kind: 'adapter', open: storage.open.bind(storage) } : { ...storage },
+    principals: input.principals.map(({ role, actor }) => ({ role, actor: checked('Subject', actor) })),
+  };
+  if (input.host !== undefined) options.host = checked('JsonObject', input.host);
+  if (input.instance !== undefined) options.instance = checked('JsonObject', input.instance);
+  if (backend)
+    options.backend = {
+      backendId: backend.backendId,
+      revision: backend.revision,
+      adapter: backend.adapter,
+      issue: backend.issue.bind(backend),
+    };
+  if (definitions)
+    options.definitions = definitions.map(({ declaration, validator }) => ({
+      declaration: checked('Declaration', declaration),
+      validator: captureValidator(validator),
+    }));
+  if (plugins)
+    options.plugins = plugins.map(({ manifest, factory, validators, spaceId }) => ({
+      manifest: checked('Manifest', manifest),
+      factory,
+      spaceId,
+      validators: validators.map(captureValidator),
+    }));
+  return options;
+}
+
 function open(options: Options, clock: P.Clock, bootId: string, storeId: string): P.Result<Database> {
   const storage = options.storage;
   if (storage.kind === 'memory') return openMemory(clock, bootId, storeId);
@@ -105,7 +191,8 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
     ids,
     config,
     hooks,
-    ...(options.backend ? { backend: options.backend } : {}),
+    // Only the trusted host selects the proof ceiling. The adapter's probe cannot upgrade it.
+    ...(options.backend ? { backend: { ...options.backend, level: 'mock' as const } } : {}),
   });
   const e = new Engine(c),
     log = new AuditLog(c),
@@ -139,7 +226,7 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
   };
   const sdk = (handle: P.Handle) =>
     bindClient(handle, { execution: e, registry: e.registry, events: e.events, tasks, messages });
-  const control = Object.freeze({
+  const control: Management = Object.freeze({
     admin<R extends AdminRole>(role: R, space: string): P.Result<AdminMap[R]> {
       const token = authority.get(key(role, space));
       return token ? P.ok(token as AdminMap[R]) : P.fail('DENIED');
@@ -198,18 +285,20 @@ function wire(options: Options, clock: P.Clock, ids: P.IdSource, db: Database, c
       sample('settled_total', settled);
       return diagnostics.snapshot(admin);
     },
-  });
+  } satisfies Management);
   return { c, e, control, stats, plugins, recovery, persistence, messages, sample, diagnostics };
 }
-export type Management = ReturnType<typeof wire>['control'];
 
 // This factory belongs to the trusted host. Hand out only the client produced by connect().
-export function createKernel(options: Options) {
-  const clock = options.clock ?? new SystemClock(),
-    ids = options.ids ?? systemIds;
+export function createKernel(input: Options): Kernel {
+  const captured = safe(() => capture(input));
+  const clock = input.clock ?? new SystemClock(),
+    ids = input.ids ?? systemIds;
   const boot = ids.newId();
   const bootId = boot.ok ? boot.value : 'unavailable';
-  const requested = configuration.resolveConfig(options.host, options.instance);
+  const requested = captured.ok
+    ? configuration.resolveConfig(captured.value.host, captured.value.instance)
+    : captured;
   let kernel: ReturnType<typeof wire> | undefined;
   let ready = false,
     startedAt = 0,
@@ -221,7 +310,9 @@ export function createKernel(options: Options) {
     async open(l) {
       startedAt = clock.sample().monoMs;
       if (!boot.ok) return boot;
+      if (!captured.ok) return captured;
       if (!requested.ok) return requested;
+      const options = captured.value;
       const storeId = ids.newId();
       if (!storeId.ok) return storeId;
       const opened = open(options, clock, bootId, storeId.value);
@@ -336,5 +427,5 @@ export function createKernel(options: Options) {
     management: (): P.Result<Management> =>
       ready && kernel?.c.admitting ? P.ok(kernel.control) : P.fail('CLOSED'),
     recovery: (): P.Result<P.RecoveryReport> => (report ? P.ok({ ...report }) : P.fail('CLOSED')),
-  });
+  } satisfies Kernel);
 }

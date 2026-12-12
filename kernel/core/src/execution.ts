@@ -75,7 +75,7 @@ export class Engine implements P.Execution {
           backendId: b.backendId,
           bootId: this.c.boot,
           revision: b.revision,
-          level: 'mock',
+          level: b.level,
           until: start.wallMs + 1000,
         },
       };
@@ -89,7 +89,7 @@ export class Engine implements P.Execution {
   #verify(t: Unit, r: P.Request, status?: Probe) {
     const { cap, validator } = this.registry.resolve(t, r.capability);
     requireThat(r.timeoutMs <= this.c.settings.maxTimeoutMs, 'LIMIT');
-    requireThat(validator.accepts(immutable(checked('JsonObject', r.args))));
+    requireThat(validator.accepts(immutable(checked('JsonObject', r.args))) === true);
     take(P.backendCheck(cap.definition.isolation, r, status?.probe, status?.proof, this.c.boot, t.now));
     requireThat(status && t.mono < status.expiry, 'UNAVAILABLE');
     return { cap, validator };
@@ -360,7 +360,7 @@ export class Engine implements P.Execution {
         if (outcome.status === 'ok')
           requireThat(
             outcome.effect === (take(read) ? 'none' : 'applied') &&
-              run.validator.returns(immutable(outcome.result ?? null)),
+              run.validator.returns(immutable(outcome.result ?? null)) === true,
           );
         if (take(read)) requireThat(outcome.effect === 'none');
         run.outcome = outcome;

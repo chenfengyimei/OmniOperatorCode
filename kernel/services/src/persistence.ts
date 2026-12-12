@@ -1,8 +1,9 @@
+import type { Reconcile } from '@omnioperator/contracts';
 import * as P from '@omnioperator/protocols';
 import { type Context, checked, requireThat, safe } from '@omnioperator/core';
 export const system: P.Subject = Object.freeze({ spaceId: 'system', principalId: 'kernel' });
 type Marker = { bootId: string; clean: boolean };
-export type Reconcile = (grant: Readonly<P.Grant>) => boolean;
+export type { Reconcile } from '@omnioperator/contracts';
 export class Persistence {
   readonly c: Context;
   #begun = false;

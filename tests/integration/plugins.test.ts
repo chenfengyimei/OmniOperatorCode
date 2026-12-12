@@ -22,7 +22,16 @@ async function installed(factory?: P.PluginFactory) {
     spaceId: 'lab',
     validators: [backend.counter.validator],
   };
-  const host = createKernel({ ...testOptions(backend), definitions: [], plugins: [source] });
+  const options = testOptions(backend);
+  const host = createKernel({
+    ...options,
+    definitions: [],
+    plugins: [source],
+    principals: [
+      ...options.principals,
+      { role: 'plugin', actor: { spaceId: 'other', principalId: 'operator' } },
+    ],
+  });
   unwrap(await host.start());
   const api = unwrap(host.management()),
     admin = unwrap(api.admin('plugin', 'lab')),
@@ -115,4 +124,63 @@ it('K14 plugin SDK is scoped by the manifest and loses subscriptions and handle 
   expect(status(await session.client.createTask('orphan'))).toBe('DENIED');
   expect(status(api.pluginClient(admin, id))).toBe('DENIED');
   unwrap(await host.close());
+});
+
+it('K14 concurrent and repeated unload share one cleanup and cannot remove the next activation', async () => {
+  const { api, admin, source, host, activate } = await installed();
+  const id = source.manifest.id;
+  try {
+    expect(status(await api.unload(admin, id))).toBe('NOT_FOUND');
+    unwrap(await activate());
+    const other = unwrap(api.admin('plugin', 'other'));
+    const results = Promise.all([api.unload(admin, id), api.unload(admin, id)]);
+    expect(status(await api.unload(other, id))).toBe('DENIED');
+    for (const result of await results) {
+      const view = unwrap(result);
+      expect(view.state).toBe('absent');
+      view.state = 'active';
+    }
+    expect(status(await api.unload(other, id))).toBe('DENIED');
+    expect(unwrap(await api.unload(admin, id)).state).toBe('absent');
+    expect(status(await api.unload({} as P.Admin<'plugin'>, id))).toBe('DENIED');
+    expect(source.calls.cleanup).toBe(1);
+    unwrap(await activate());
+    expect(unwrap(api.pluginClient(admin, id)).subject.spaceId).toBe('lab');
+    expect(unwrap(await api.unload(admin, id)).state).toBe('absent');
+    expect(source.calls.cleanup).toBe(2);
+  } finally {
+    unwrap(await host.close());
+  }
+});
+
+it('K14 resumes only unfinished disposers after a failed concurrent unload', async () => {
+  const steps: string[] = [];
+  const { api, admin, source, host, activate } = await installed(async (scope) => {
+    unwrap(
+      scope.own('retry', async () => {
+        steps.push('retry');
+        return steps.length === 2 ? P.fail('BUSY') : P.ok(undefined);
+      }),
+    );
+    unwrap(
+      scope.own('once', async () => {
+        steps.push('once');
+        return P.ok(undefined);
+      }),
+    );
+    return scope.declare(source.manifest.capabilities[0] ?? f.Declaration);
+  });
+  const id = source.manifest.id;
+  try {
+    unwrap(await activate());
+    const pending = await Promise.all([api.unload(admin, id), api.unload(admin, id)]);
+    for (const result of pending)
+      expect(unwrap(result)).toMatchObject({ state: 'draining', residual: ['retry'] });
+    expect(steps).toEqual(['once', 'retry']);
+    expect(status(await activate())).toBe('CONFLICT');
+    expect(unwrap(await api.unload(admin, id)).state).toBe('absent');
+    expect(steps).toEqual(['once', 'retry', 'retry']);
+  } finally {
+    unwrap(await host.close());
+  }
 });

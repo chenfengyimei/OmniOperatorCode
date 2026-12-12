@@ -47,6 +47,7 @@ async function start(approval = false) {
     config: f.ConfigSnapshot,
     backend: {
       adapter: backend,
+      level: 'mock',
       backendId: backend.observation.backendId,
       revision: 1,
       issue: (d) => backend.issue(d),

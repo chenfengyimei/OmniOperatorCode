@@ -157,3 +157,70 @@ it('K12 serializes competing writers, renews and holds a slot until a matching p
   expect(unwrap(host.health()).active).toBe(0);
   expect(unwrap(await host.close()).complete).toBe(true);
 });
+
+it('K03 frees silent subscriptions at either identity or grant expiry without waiting for an event', async () => {
+  const clock = new ManualClock();
+  const host = createKernel({ ...testOptions(new TestBackend(), clock), instance: { maxSubscriptions: 1 } });
+  unwrap(await host.start());
+  try {
+    const api = unwrap(host.management());
+    const admin = unwrap(api.admin('grants', 'lab'));
+    const client = await testClient(api);
+    const short = await testClient(api, f.Subject, 1020);
+    const observe = async (until: number) =>
+      unwrap(
+        await api.grant(admin, {
+          action: 'observe',
+          subject: f.Subject,
+          targetId: 'execution',
+          until,
+          approval: false,
+        }),
+      ).id;
+    const a = await observe(1010);
+    const b = await observe(5000);
+    const listen = () => {};
+    const first = unwrap(client.subscribe(a, 'execution', listen));
+    expect(status(short.subscribe(b, 'execution', listen))).toBe('LIMIT');
+    clock.advance(10);
+    const second = unwrap(short.subscribe(b, 'execution', listen));
+    expect(first.state).toBe('closed');
+    clock.advance(10);
+    await nextTurn();
+    expect(second.state).toBe('closed');
+    const third = unwrap(client.subscribe(b, 'execution', listen));
+    unwrap(client.unsubscribe(first));
+    unwrap(client.unsubscribe(third));
+    unwrap(client.unsubscribe(third));
+    expect(status(short.unsubscribe(third))).toBe('DENIED');
+  } finally {
+    unwrap(await host.close());
+  }
+});
+
+it('K16 captures host choices once while leaving the supplied objects mutable', async () => {
+  const backend = new TestBackend();
+  const options = testOptions(backend);
+  const instance = { maxSubscriptions: 1 };
+  const binding = options.backend;
+  if (!binding) throw new Error();
+  const config = { ...options, backend: { ...binding }, instance };
+  const host = createKernel(config);
+  for (const { actor } of config.principals) actor.spaceId = 'other';
+  config.backend.adapter = new TestBackend();
+  config.definitions = [];
+  instance.maxSubscriptions = 0;
+  unwrap(await host.start());
+  try {
+    const api = unwrap(host.management());
+    expect(status(api.admin('identity', 'other'))).toBe('DENIED');
+    const client = await testClient(api);
+    const grant = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+    const op = unwrap(await client.submit(grant.id, f.Request));
+    await nextTurn();
+    expect(unwrap(await client.get(op.id)).receipt?.effect).toBe('applied');
+    expect(backend.calls.execute).toBe(1);
+  } finally {
+    unwrap(await host.close());
+  }
+});

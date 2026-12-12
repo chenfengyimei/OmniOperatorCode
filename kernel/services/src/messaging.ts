@@ -1,4 +1,5 @@
 import * as P from '@omnioperator/protocols';
+import type { MessageStatus } from '@omnioperator/contracts';
 import {
   type Engine,
   type Unit,
@@ -19,7 +20,7 @@ type Envelope = {
   limit: number;
   order: number;
   number: number;
-  state: 'pending' | 'inflight' | 'acked' | 'failed';
+  state: MessageStatus['state'];
   failure?: P.Code;
   delivery?: P.Delivery;
   receiverGrant?: string;

@@ -1,5 +1,5 @@
 import * as P from '@omnioperator/protocols';
-import type { Pending, Validator } from '@omnioperator/contracts';
+import type { Pending, TrustedPlugin } from '@omnioperator/contracts';
 import {
   CleanupStack,
   type Engine,
@@ -13,12 +13,7 @@ import {
 } from '@omnioperator/core';
 import type { Occupancy } from './resources.js';
 
-export type TrustedPlugin = {
-  manifest: P.Manifest;
-  factory: P.PluginFactory;
-  validators: readonly Validator[];
-  spaceId: string;
-};
+export type { TrustedPlugin } from '@omnioperator/contracts';
 type RecordEntry = {
   manifest: P.Manifest;
   actor: P.Subject;
@@ -31,6 +26,7 @@ export class Plugins implements P.Plugins {
   readonly e: Engine;
   readonly sources: Map<string, TrustedPlugin>;
   #sessions = new Map<string, Session>();
+  #unloads = new Map<string, { spaceId: string; result: P.Reply<P.PluginView> }>();
   constructor(e: Engine, sources: readonly TrustedPlugin[]) {
     this.e = e;
     this.sources = new Map();
@@ -109,6 +105,7 @@ export class Plugins implements P.Plugins {
     const handle = this.e.auth.create(t, actor, subject, t.now + 86400000);
     const record: RecordEntry = { manifest, actor, subject, state: 'staging', published: false };
     this.#record(t, record, 'staging');
+    t.after.push(() => this.#unloads.delete(id));
     return { handle, record, source };
   }
   async activate(
@@ -219,7 +216,9 @@ export class Plugins implements P.Plugins {
     }
     return this.e.c.run(true, (t) => {
       const current = t.need<RecordEntry>('plugin', id);
+      requireThat(P.sameSubject(entry.subject, current.subject), 'STALE');
       if (current.state !== 'disabled') {
+        requireThat(current.state === 'draining', 'STALE');
         if (current.published) this.e.registry.change(t, actor, id, true);
         this.#record(t, current, 'disabled');
       }
@@ -242,14 +241,40 @@ export class Plugins implements P.Plugins {
       return { subject, handle: session.handle };
     });
   }
-  async unload(admin: P.Admin<'plugin'>, id: string) {
-    const result = await this.disable(admin, id);
+  async unload(admin: P.Admin<'plugin'>, id: string): P.Reply<P.PluginView> {
+    // Authorize each caller independently, including callers joining an existing cleanup.
+    const allowed = this.e.c.access(false, (t) => {
+      const actor = this.e.c.admin('plugin', admin);
+      const pending = this.#unloads.get(checked('Id', id));
+      if (pending) {
+        requireThat(pending.spaceId === actor.spaceId, 'DENIED');
+        return { pending };
+      }
+      const entry = t.need<RecordEntry>('plugin', id);
+      requireThat(entry.actor.spaceId === actor.spaceId, 'DENIED');
+      return { entry, actor };
+    });
+    if (!allowed.ok) return allowed;
+    const { pending, entry, actor } = allowed.value;
+    const job = pending ?? { spaceId: actor.spaceId, result: this.#remove(id, actor, entry.subject) };
+    if (!pending) this.#unloads.set(id, job);
+    const result = await job.result;
+    // Retain only completed removals until the next generation, never failures or residuals.
+    if ((!result.ok || result.value.state !== 'absent') && this.#unloads.get(id) === job)
+      this.#unloads.delete(id);
+    return result.ok
+      ? P.validate('PluginView', result.value)
+      : P.fail(result.error.code, result.error.traceId);
+  }
+  async #remove(id: string, actor: P.Subject, subject: P.Subject): P.Reply<P.PluginView> {
+    const result = await this.#disable(id, actor);
     if (!result.ok || result.value.state !== 'disabled') return result;
     return this.e.c.run(true, (t) => {
-      const entry = t.need<RecordEntry>('plugin', id);
-      this.#record(t, entry, 'absent');
+      const current = t.need<RecordEntry>('plugin', id);
+      requireThat(P.sameSubject(subject, current.subject) && current.state === 'disabled', 'STALE');
+      this.#record(t, current, 'absent');
       t.after.push(() => this.#sessions.delete(id));
-      return this.#view(entry, [], 'absent');
+      return this.#view(current, [], 'absent');
     });
   }
   async shutdown(recovering = false): P.Reply<void> {

@@ -60,6 +60,13 @@ export class Gateway implements P.Identity {
     );
     return checked('Binding', ref.binding);
   }
+  expiry(t: Unit, handle: P.Handle, grant: P.Grant) {
+    const ref = this.#bindings.get(handle);
+    requireThat(ref && P.sameSubject(ref.binding.subject, grant.subject), 'DENIED');
+    const wall = Math.min(ref.binding.expiresAt, grant.until);
+    const mono = Math.min(ref.end, this.c.limit(t, grant.id, grant.until), t.mono + (wall - t.now));
+    return { wall, mono };
+  }
   resolve(h: P.Handle) {
     return this.withUser(h, false, (_, b) => b);
   }

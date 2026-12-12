@@ -39,6 +39,16 @@ export interface AdminMap {
   diagnostics: P.Admin<'diagnostics'>;
 }
 export type Principal = { role: AdminRole; actor: P.Subject };
+export type TrustedPlugin = {
+  manifest: P.Manifest;
+  factory: P.PluginFactory;
+  validators: readonly Validator[];
+  spaceId: string;
+};
+export type Reconcile = (grant: Readonly<P.Grant>) => boolean;
+export type Finding = Pick<P.Evidence, 'source' | 'proof' | 'finding' | 'reviewId'> &
+  Pick<P.Lease, 'operationId' | 'bootId' | 'targetId' | 'fence' | 'spaceId'>;
+export type Verification = (handle: P.ProofHandle) => P.Result<Finding>;
 export type Entry = Omit<P.Audit, 'id' | 'sequence' | 'ordinal' | 'at' | 'traceId' | 'bootId'>;
 export type Pending = {
   op: P.Operation;
@@ -51,6 +61,12 @@ export type Pending = {
   reviewId?: string;
   resolution?: P.Decision['finding'];
 };
+type DeliveryTransitions = (typeof P.machines)['p09'];
+export type MessageStatus = {
+  state: DeliveryTransitions[keyof DeliveryTransitions][number];
+  number: number;
+  code?: P.Code;
+};
 export type ClientPorts = {
   execution: P.Execution;
   events: Pick<P.Events, 'subscribe' | 'unsubscribe'>;
@@ -58,6 +74,6 @@ export type ClientPorts = {
   tasks: P.Tasks;
   messages: Omit<P.Messaging, 'consume'> & {
     consume(handle: P.Handle, delivery: P.Delivery): P.Reply<P.Ack>;
-    status(handle: P.Handle, id: string): P.Reply<{ state: string; number: number; code?: P.Code }>;
+    status(handle: P.Handle, id: string): P.Reply<MessageStatus>;
   };
 };

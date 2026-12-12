@@ -43,6 +43,8 @@ function check(files: Record<string, string>) {
 
 test('public entry points work with relative imports, aliases and dynamic imports', async () => {
   const result = await check({
+    'xuexi/reference/package.json': manifest('reference'),
+    'xuexi/reference/index.ts': 'export const sample = 1;',
     'protocols/src/index.ts':
       "import schema from './data.json' with {type: 'json'}; export type Id = string;",
     'protocols/src/data.json': '{}',
@@ -83,6 +85,9 @@ test('source violations are found even through type references, aliases and re-e
     'kernel/core/src/a.ts': "import './b.js';",
     'kernel/core/src/b.ts': "import './a.js';",
     'misc/unknown.ts': 'export {};',
+    'misc/xuexi/unknown.ts': 'export {};',
+    'xuexi/reference/index.ts': 'export type Example = string;',
+    'kernel/core/src/reference.ts': "import type { Example } from '../../../xuexi/reference/index.js';",
   });
   expect(result.status).toBe(1);
   for (const diagnostic of [
@@ -99,6 +104,8 @@ test('source violations are found even through type references, aliases and re-e
     '[unresolved] kernel/core/src/index.ts:7 ./missing.js',
     '[unclassified] kernel/core/src/index.ts:8 -> protocols/src/data.json',
     '[unclassified] misc/unknown.ts',
+    '[unclassified] misc/xuexi/unknown.ts',
+    '[reference-only] kernel/core/src/reference.ts:1 -> xuexi/reference/index.ts',
     '[cycle] kernel/core/src/',
   ])
     expect(result.stderr).toContain(diagnostic);

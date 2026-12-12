@@ -12,7 +12,7 @@
 | N01 | N00 | [P01–P20 详细规格](../protocols/README.md)、状态机与可验证样例 | 已通过 | [N01 复核记录](../acceptance/N01.md)，2026-12-12 项目所有者确认 |
 | N02 | N01 | [工程框架](../development/ENGINEERING.md)、工具链验证、测试入口与三平台 CI | 已通过 | [N02 复核记录](../acceptance/N02.md)，2026-12-12 项目所有者确认，三平台实跑证据已在 N04 补齐 |
 | N03 | N02 | [Schema、类型、校验器、兼容检查、Mock 与契约套件](../protocols/IMPLEMENTATION.md) | 已通过 | [N03 复核记录](../acceptance/N03.md)，2026-12-12 项目所有者确认 |
-| N04 | N03 | [K01–K16、独立装配、恢复和整体验收](../specifications/RUNTIME.md) | 三平台联验通过，待项目所有者确认 | [N04 复核记录](../acceptance/N04.md)，2026-12-12 候选 `c35a819` [三平台通过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692)，R08 关闭，R12 持续跟踪 |
+| N04 | N03 | [K01–K16、独立装配、恢复和整体验收](../specifications/RUNTIME.md) | 接口复核中，待项目所有者确认 | [N04 复核记录](../acceptance/N04.md) 与[接口复核](../specifications/KERNEL_BASELINE.md)，2026-12-12 前一候选 `c35a819` [三平台通过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/48977052692)，R08 关闭，R12 持续跟踪 |
 
 ## 交付条件
 

@@ -1,5 +1,5 @@
 import * as P from '@omnioperator/protocols';
-import type { Pending } from '@omnioperator/contracts';
+import type { Pending, Finding, Verification } from '@omnioperator/contracts';
 import {
   type Engine,
   Signal,
@@ -15,9 +15,7 @@ import {
 import type { Resources, Occupancy } from './resources.js';
 import { system } from './persistence.js';
 
-export type Finding = Pick<P.Evidence, 'source' | 'proof' | 'finding' | 'reviewId'> &
-  Pick<P.Lease, 'operationId' | 'bootId' | 'targetId' | 'fence' | 'spaceId'>;
-export type Verification = (handle: P.ProofHandle) => P.Result<Finding>;
+export type { Finding, Verification } from '@omnioperator/contracts';
 function checkpoint(p: Pending, sequence: number) {
   const { op } = p;
   return checked('Checkpoint', {

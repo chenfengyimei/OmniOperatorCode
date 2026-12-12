@@ -203,3 +203,53 @@ it('K12 counts pending work per subject separately from actual execution slots',
   expect(unwrap(await bob.cancel(other.id)).receipt?.effect).toBe('none');
   unwrap(await host.close());
 });
+
+it('K06 refuses a non-boolean input verdict from a JavaScript validator', async () => {
+  const backend = new TestBackend();
+  const declaration = backend.counter.declaration;
+  const validator = { ...backend.counter.validator, accepts: () => 'yes' as unknown as boolean };
+  const host = createKernel({ ...testOptions(backend), definitions: [{ declaration, validator }] });
+  unwrap(await host.start());
+  try {
+    const api = unwrap(host.management());
+    const client = await testClient(api);
+    const g = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+    expect(status(await client.submit(g.id, f.Request))).toBe('INVALID');
+    expect(backend.calls.create).toBe(0);
+  } finally {
+    unwrap(await host.close());
+  }
+});
+
+it('K06 quarantines a write with a non-boolean result verdict instead of publishing its output', async () => {
+  const backend = new TestBackend();
+  const declaration = backend.counter.declaration;
+  const validator = { ...backend.counter.validator, returns: () => 1 as unknown as boolean };
+  const host = createKernel({ ...testOptions(backend), definitions: [{ declaration, validator }] });
+  unwrap(await host.start());
+  try {
+    const api = unwrap(host.management());
+    const client = await testClient(api);
+    const g = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+    const op = unwrap(await client.submit(g.id, f.Request));
+    await nextTurn();
+    const view = unwrap(await client.get(op.id));
+    expect(view.phase).toBe('review');
+    expect(view.receipt).not.toHaveProperty('result');
+    expect(unwrap(await client.submit(g.id, f.Request)).id).toBe(op.id);
+    expect(backend.calls.execute).toBe(1);
+  } finally {
+    unwrap(await host.close());
+  }
+});
+
+it('K16 never treats a mock adapter’s own isolation claim as authorization', async () => {
+  const { host, client, backend, grant } = await setup();
+  try {
+    backend.observation.kind = 'isolated';
+    expect(status(await client.submit(grant.id, f.Request))).toBe('ISOLATION');
+    expect(backend.calls.create).toBe(0);
+  } finally {
+    unwrap(await host.close());
+  }
+});

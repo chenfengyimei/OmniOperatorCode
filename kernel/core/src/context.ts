@@ -125,7 +125,7 @@ export interface Ports {
   clock: P.Clock;
   config: P.ConfigSnapshot;
   hooks: Hooks;
-  backend?: BackendBinding;
+  backend?: BackendBinding & { readonly level: P.Attestation['level'] };
 }
 export class Context {
   readonly ports: Ports;
