@@ -1,0 +1,56 @@
+N17 · Engineering checks
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49005535163
+Git 0830f1489d161f3007a5c44414a574f15c4f0cfb
+GitHub Actions 手动联验摘录，去除时间戳和终端颜色。样本仅代表对应平台与该提交。专用容器试验在本地 Linux 单列。
+
+Verify (darwin-arm64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49005535163/job/150732119631
+Image: macos-15-arm64
+darwin arm64 24.16.0 3.53.0
+Done in 3.3s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Sandbox 1.0.0: 12 schemas, 18 types, types and compatibility baseline verified
+Architecture OK: 23 layers, 22 packages, 127 files
+N07 native {"openMs":103.49487499999987,"created":{"n":30,"ms":[0.802,4.816,5.555]},"executed":{"n":30,"ms":[17.611,33.13,70.045]},"destroyed":{"n":30,"ms":[0.306,0.838,2.622]},"cancelled":{"n":10,"ms":[0.511,1.129,1.129]},"perSecond":44.4268904256817,"rssDelta":11173888,"pending":0}
+N04 R12 {"writes":189,"rounds":20,"writeMs":1.9588750000000346,"queueMs":8.965541999999914,"cancelMs":1.562832999999955}
+N04 baseline {"kind":"memory","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":6.543874999999957,"elapsedMs":1000.8533329999999,"perSecond":79.93179156450888,"initial":105824256,"peak":124796928,"rssGrowth":18972672,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"darwin","arch":"arm64","node":"v24.16.0","sqlite":"3.53.0","startupMs":10.648833000000195,"elapsedMs":1000.4817920000003,"perSecond":79.96147520093997,"initial":124813312,"peak":127827968,"rssGrowth":3014656,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+Test Files  44 passed | 1 skipped (45)
+Tests  414 passed | 11 skipped (425)
+Duration  27.14s (transform 2.80s, setup 0ms, import 26.82s, tests 44.73s, environment 3ms)
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (linux-x64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49005535163/job/150732119836
+Image: ubuntu-24.04
+linux x64 24.16.0 3.53.0
+Done in 1.8s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Sandbox 1.0.0: 12 schemas, 18 types, types and compatibility baseline verified
+Architecture OK: 23 layers, 22 packages, 127 files
+N04 R12 {"writes":189,"rounds":20,"writeMs":1.4861569999999347,"queueMs":6.596409999999992,"cancelMs":1.5153900000000249}
+N04 baseline {"kind":"memory","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":6.317818000000045,"elapsedMs":999.056437,"perSecond":80.07555633215945,"initial":105689088,"peak":126906368,"rssGrowth":21217280,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":0,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"linux","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":7.705564999999979,"elapsedMs":999.7823229999999,"perSecond":80.01741795148743,"initial":126906368,"peak":130834432,"rssGrowth":3928064,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":3,"residual":[]}}
+Test Files  42 passed | 3 skipped (45)
+Tests  399 passed | 26 skipped (425)
+Duration  23.91s (transform 2.15s, setup 0ms, import 25.42s, tests 34.44s, environment 4ms)
+{"complete":true,"elapsedMs":0,"residual":[]}
+
+Verify (win32-x64) · success
+https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49005535163/job/150732119878
+Image: windows-2025-vs2026
+win32 x64 24.16.0 3.53.0
+Done in 3.4s using pnpm v11.25.0
+Verified 20 schemas, 69 types, 45 records, 10 state machines
+Compatibility 1.0.0: 101 entries, bidirectional samples passed
+Sandbox 1.0.0: 12 schemas, 18 types, types and compatibility baseline verified
+Architecture OK: 23 layers, 22 packages, 127 files
+N04 R12 {"writes":189,"rounds":20,"writeMs":8.009000000000015,"queueMs":30.02559999999994,"cancelMs":7.319999999999936}
+N04 baseline {"kind":"memory","platform":"win32","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":11.882799999999975,"elapsedMs":1001.062,"perSecond":79.91513013180003,"initial":99282944,"peak":119402496,"rssGrowth":20119552,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":1,"residual":[]}}
+N04 baseline {"kind":"sqlite","platform":"win32","arch":"x64","node":"v24.16.0","sqlite":"3.53.0","startupMs":70.2838999999999,"elapsedMs":1684.1806000000001,"perSecond":47.50084403062237,"initial":115994624,"peak":121069568,"rssGrowth":5074944,"executes":80,"effects":80,"active":0,"blocked":0,"report":{"complete":true,"elapsedMs":53,"residual":[]}}
+Test Files  42 passed | 3 skipped (45)
+Tests  399 passed | 26 skipped (425)
+Duration  42.89s (transform 3.25s, setup 0ms, import 37.20s, tests 64.13s, environment 10ms)
+{"complete":true,"elapsedMs":0,"residual":[]}

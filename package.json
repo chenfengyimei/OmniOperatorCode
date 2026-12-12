@@ -28,7 +28,8 @@
     "test:platform": "pnpm run test tests/platform",
     "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
-    "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --stability",
+    "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
+    "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
     "kernel:smoke": "pnpm run build && node testing/dist/standalone.js",
     "test:integration": "pnpm run build && node scripts/test-isolation.mjs --integration"
   },

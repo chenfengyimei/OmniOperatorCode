@@ -7,6 +7,7 @@ import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 
 registerHooks({
   resolve(name, context, next) {
@@ -30,8 +31,13 @@ function unwrap(r) {
 function sha(s) {
   return createHash('sha256').update(s).digest('hex');
 }
-const linux = process.platform === 'linux',
-  long = process.argv.includes('--stability');
+const { values } = parseArgs({
+  options: { brief: { type: 'boolean' }, 'release-stability': { type: 'boolean' } },
+});
+const linux = process.platform === 'linux';
+const long = values['release-stability'] === true;
+if (long && values.brief) throw Error('Choose one workload');
+const cycles = long ? 1000 : values.brief ? 3 : 1;
 if (!linux && process.platform !== 'darwin') throw Error('No verified backend for this platform');
 if (long && !linux) throw Error('Formal stability requires the full candidate');
 if (linux && !process.env.OMNI_CONTAINER_FIXTURE) throw Error('Missing OMNI_CONTAINER_FIXTURE');
@@ -252,7 +258,7 @@ try {
   };
   const duration = 8 * 60 * 60 * 1000;
   const t0 = performance.now();
-  for (let i = 0; i < (long ? 1000 : 1); i++) {
+  for (let i = 0; i < cycles; i++) {
     await run();
     if (completed % 100 === 0) json('cycles', summary());
   }

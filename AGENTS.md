@@ -21,7 +21,8 @@
 - 先独立验收 Sandbox，再按[兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md)专项评审 P15 和 K16。默认装配保持 Mock 限制。确需扩大核心改动范围时列明原因和回退方案，取得所有者确认后再改动。
 - [K16 可信联调](docs/specifications/ISOLATED_RUNTIME.md) 使用独立子入口，保留 P15 V1 和 `createKernel` 的默认限制。修改隔离证明、K16 或执行适配器后实跑 `pnpm run test:integration`。K12/K13 已核销事实仅在下一启动查证，原始未知结果、停止证据和核查决议分开留存。
 - 严格区分设计、模拟、真实后端和正式联调的证据。按[平台矩阵](docs/architecture/PROVIDERS.md)逐维度验证，明列不可用、未测和跳过项。任何必要能力不满足都拒绝执行，禁止回退到无约束宿主。联网和代用验收仅用本地模拟服务及测试凭证。
-- 修改独立执行路径时按 [Sandbox 运行手册](docs/specifications/SANDBOX_RUNTIME.md)复核装配、九个执行端口和拒绝路径，运行 `pnpm run check:sandbox`、`pnpm run test:sandbox` 和 `pnpm run test:recovery`。真实候选另跑 `pnpm run test:isolation`、`pnpm run sandbox:smoke`。容器清单检查需要专用引擎，运行长稳时禁止其他试验共享引擎。
+- 开发优先。只跑改动对应的单元测试和必要的短集成验证。`pnpm run sandbox:smoke` 跑一轮，`pnpm run sandbox:stability` 跑三轮。禁止在开发、阶段验收或日常 CI 启动耗时长测。千轮压力与 8 小时稳定性专项推迟至正式上线前，见[开发验证与上线专项](docs/development/SANDBOX_BASELINE.md)。
+- 修改独立执行路径时按 [Sandbox 运行手册](docs/specifications/SANDBOX_RUNTIME.md)复核装配、九个执行端口和拒绝路径，按影响选择 `pnpm run check:sandbox`、`pnpm run test:sandbox` 和 `pnpm run test:recovery`。真实候选按需另跑 `pnpm run test:isolation`、`pnpm run sandbox:smoke`。容器清单检查需要专用引擎，不得与其他试验共享引擎。
 - N05 资料变更执行 `node scripts/check-n05.mjs`。修改上游引用时使用 `--references xuexi` 只读核对 Git 对象。N06 及后续节点仅启用已有实现的命令。
 
 ## Git 提交与双仓推送
@@ -33,7 +34,7 @@
 ## 验证与交接
 
 - GitHub Actions 只按需手动启动。日常提交和推送运行本地检查，不自动触发、轮询触发或反复重跑远程 CI。正式验收前核对目标提交和已有运行记录，复用可用结果。见 [工程规范](docs/development/ENGINEERING.md)。
-- 按 [工程规范](docs/development/ENGINEERING.md) 使用锁定的 Node.js 与 pnpm。首次安装运行 `pnpm install --frozen-lockfile --ignore-scripts`，交付前运行 `pnpm run verify`。更换依赖时核对 [选型与补丁记录](docs/development/TOOLCHAIN.md)，在已提交快照上运行 `pnpm run check:clean --fresh-store`。
+- 按 [工程规范](docs/development/ENGINEERING.md) 使用锁定的 Node.js 与 pnpm。首次安装运行 `pnpm install --frozen-lockfile --ignore-scripts`，阶段交付前运行 `pnpm run verify`，已有全量结果后的局部修复只复跑受影响用例，分别留存版本和覆盖范围。更换依赖时核对 [选型与补丁记录](docs/development/TOOLCHAIN.md)，在已提交快照上运行 `pnpm run check:clean --fresh-store`。
 - 新包继承严格 TypeScript 配置，只依赖允许的公开入口。架构约束变更须同时更新权威表、源码检查和允许、拒绝两类测试。不要将工具链试验当作正式协议、内核或其他平台的验收。
 - N00 资料变更后运行 `node scripts/check-n00.mjs`。修改历史引用时使用 `--legacy <旧仓路径>` 核对原始提交。后续使用相应节点实际提供的检查命令。
 - 修改 [N01 规格](docs/protocols/README.md) 时复核相关状态表、[跨协议场景](docs/protocols/SCENARIOS.md) 与风险记录，运行 `node scripts/check-n01.mjs`。该命令只核验规格资料，不能计作 N03 或 N04 测试。

@@ -2,6 +2,10 @@
 
 N02 · 1.0 · [进度与确认](../roadmap/PHASE1.md) · [工具链选择](TOOLCHAIN.md) · [验收记录](../acceptance/N02.md)
 
+## 日常验证
+
+开发以改动对应的单元测试为主。涉及真实执行时按需补短时集成测试，比较操作效果与停止证明。耗时压力和长稳只在正式上线前按[专项规程](SANDBOX_BASELINE.md)手动执行，不纳入开发阶段或日常 CI。
+
 ## 启动工作区
 
 在仓库根目录使用 [锁定的 Node.js](../../.node-version) 与 [根清单](../../package.json) 指定的 pnpm。复现实验采用 Node.js 24.16.0 和 pnpm 11.25.0。`engines.node` 给同一 LTS 线保留后续补丁空间，正式验收按精确版本复跑。

@@ -1,6 +1,6 @@
 # OmniOperatorCode
 
-**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段建设独立 Sandbox，先验证真实隔离，再通过授权和执行门禁联调。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
+**Microkernel V1.0 技术基线已验收。** 第一阶段的微内核、公共协议和工程基础保留在 `microkernel` 快照。第二阶段的独立 Sandbox 和微内核联调见 [N17 技术验收](docs/acceptance/N17.md)。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
 **[查看节点进度与阶段验收条件](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
@@ -24,7 +24,7 @@
 
 ## 独立 Sandbox
 
-查看[接口清单](docs/specifications/FOUNDATION_API.md)，从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。长期试验见[固定负载](docs/development/SANDBOX_BASELINE.md)。
+查看[接口清单](docs/specifications/FOUNDATION_API.md)，从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。开发时优先运行相关单元测试，必要时用 `pnpm run sandbox:stability` 连跑三轮。长稳留到[正式上线验证](docs/development/SANDBOX_BASELINE.md)。
 
 ## 本地验证
 

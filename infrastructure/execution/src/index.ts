@@ -118,9 +118,15 @@ function connect(
     output: output.value,
   });
   if (!declaration.ok) return declaration;
+  // Concurrent submissions may share one in-flight observation for this binding.
+  // Never cache it after settlement or reuse a signed probe across requests.
+  let observing: P.Reply<S.Observation> | undefined;
   const adapter: P.Backend = {
     async probe() {
-      const current = await sandbox.probe(s.bootId);
+      observing ??= sandbox.probe(s.bootId).finally(() => {
+        observing = undefined;
+      });
+      const current = await observing;
       if (!current.ok) return current;
       const o = current.value;
       const time = now(),
