@@ -1,0 +1,14 @@
+{
+  "owa/sdk/src/index": "21c8cc9a5a1a47285df86e7b998909fe732b534e25f42d91684b8aef7a9e73da",
+  "owa/composition/src/index": "28bf6f8bdb48d58f70de7b4d54f15b591033037ddd2ff6a34dae733bcf37f1a5",
+  "owa/composition/src/evidence": "f789080ff5a70dd273dcdb7a2386b6ebb074ebca448e8c107e6dbfdab8dfe5f0",
+  "owa/composition/src/intervention": "d9a2932119c8ba164a15176e18d28a253374643d25f24d1ac0ee6ce1886b38db",
+  "owa/adapters/src/index": "5dd302859ee550d76d149164b974f1ad9b74f117bb9536facdbaa07c97702032",
+  "arcs/sdk/src/index": "ba4d9687f6a09033c360889285f740bd6bed4ea69e5dbf479c2b49c199f04e46",
+  "domains/contract-governance/src/index": "6e36e14896fe61a5d5202d2a5098c08d17bd86da6d60b541c560f1ed08607bd5",
+  "domains/acceptance-governance/src/index": "dad313d5d5179cac2f55050e9073c9ed8ab971caaa19507b854bb7b322b79010",
+  "runtime/composition/src/managed-v1": "fc61a4f742ec5cb9018a382dc1e55397f9ea7ee36d2d355550a0e9657c0ed111",
+  "runtime/providers/src/go-v1": "da60f41120aa4a2d144aec4406688d8bbe03e683eb0de60231d1e599596cf454",
+  "owa/contracts/src/ports": "d50b8e59eff61f861a67de4a250ded1f5282ecc24dd51c45281d4913e62e4a32",
+  "arcs/contracts/src/ports": "d50b8e59eff61f861a67de4a250ded1f5282ecc24dd51c45281d4913e62e4a32"
+}
