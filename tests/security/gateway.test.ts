@@ -1,0 +1,176 @@
+import { expect, it } from 'vitest';
+import * as P from '@omnioperator/protocols';
+import { createKernel, type Options } from '@omnioperator/composition';
+import {
+  fixtures,
+  ManualClock,
+  TestBackend,
+  invokeGrant,
+  nextTurn,
+  status,
+  testClient,
+  testOptions,
+  unwrap,
+} from '@omnioperator/testing';
+const f = fixtures();
+async function setup(changes: Partial<Options> = {}) {
+  const backend = new TestBackend(),
+    clock = new ManualClock();
+  const host = createKernel({ ...testOptions(backend, clock), ...changes });
+  unwrap(await host.start());
+  const api = unwrap(host.management()),
+    client = await testClient(api);
+  const grants = unwrap(api.admin('grants', 'lab')),
+    approval = unwrap(api.admin('approval', 'lab'));
+  const grant = unwrap(await api.grant(grants, invokeGrant(true)));
+  const waiting = async () => {
+    const op = unwrap(await client.submit(grant.id, f.Request));
+    if (!op.approvalId) throw new Error('missing approval');
+    return unwrap(api.approval(approval, op.approvalId));
+  };
+  return { clock, backend, host, api, client, grants, approval, grant, waiting };
+}
+it('K05 requires a live role, isolated identity and exact approval, even for repeated decisions', async () => {
+  const { api, host, waiting, backend, approval, client } = await setup();
+  const a = await waiting();
+  expect(status(await api.decide({ ...approval }, a.id, a.fingerprint, true))).toBe('DENIED');
+  expect(status(await api.decide(approval, a.id, '0'.repeat(64), true))).toBe('CONFLICT');
+  expect(status(api.admin('grants', 'other'))).toBe('DENIED');
+  expect(status(await api.grant(approval as unknown as P.Admin<'grants'>, invokeGrant()))).toBe('DENIED');
+  expect(
+    status(
+      await api.grant(unwrap(api.admin('grants', 'lab')), {
+        ...invokeGrant(),
+        subject: { ...f.Subject, spaceId: 'other' },
+      }),
+    ),
+  ).toBe('DENIED');
+  expect(backend.calls.execute).toBe(0);
+  unwrap(await api.decide(approval, a.id, a.fingerprint, true));
+  await nextTurn();
+  expect(unwrap(await api.decide(approval, a.id, a.fingerprint, true)).state).toBe('consumed');
+  expect(status(await api.decide(approval, a.id, a.fingerprint, false))).toBe('CONFLICT');
+  expect(backend.calls.execute).toBe(1);
+  expect(unwrap(await client.get(a.operationId)).receipt?.reason).toBe('succeeded');
+  const bob = await testClient(api, f.Message.recipient);
+  expect(status(await bob.get(a.operationId))).toBe('NOT_FOUND');
+  const identity = unwrap(api.admin('identity', 'lab'));
+  expect(unwrap(await api.invalidate(identity, f.Subject, 1))).toBe(2);
+  expect(status(await api.invalidate(identity, f.Subject, 1))).toBe('STALE');
+  expect(status(await client.get(a.operationId))).toBe('DENIED');
+  const rebound = await testClient(api);
+  expect(unwrap(await rebound.get(a.operationId)).receipt).not.toHaveProperty('result');
+  unwrap(await host.close());
+});
+it('K05 invalidates the original approval on deadline and blocks self approval', async () => {
+  const { host, backend, waiting, clock, api, approval, client } = await setup();
+  const a = await waiting();
+  clock.advance(0, 1000);
+  await nextTurn();
+  expect(unwrap(await client.get(a.operationId)).receipt?.code).toBe('TIMEOUT');
+  expect(status(await api.decide(approval, a.id, a.fingerprint, true))).toBe('STALE');
+  expect(backend.calls.execute).toBe(0);
+  unwrap(await host.close());
+  const options = testOptions();
+  const self = await setup({
+    principals: options.principals.map((p) => (p.role === 'approval' ? { ...p, actor: f.Subject } : p)),
+  });
+  const view = unwrap(await self.client.submit(self.grant.id, f.Request));
+  expect(
+    status(await self.api.decide(self.approval, view.approvalId ?? '', f.Operation.fingerprint, true)),
+  ).toBe('DENIED');
+  unwrap(await self.host.close());
+});
+it('K05 revocation after approval wins while B is probing, with no consumed permit', async () => {
+  const { api, approval, waiting, backend, host, client, grants, grant } = await setup();
+  const a = await waiting(),
+    gate = Promise.withResolvers<void>();
+  backend.probe = async () => {
+    await gate.promise;
+    return P.ok(backend.observation);
+  };
+  unwrap(await api.decide(approval, a.id, a.fingerprint, true));
+  await nextTurn();
+  unwrap(await api.revoke(grants, grant.id));
+  gate.resolve();
+  await nextTurn();
+  expect(unwrap(await client.get(a.operationId)).receipt).toMatchObject({ code: 'DENIED', effect: 'none' });
+  expect(backend.calls.create).toBe(0);
+  expect(unwrap(api.approval(approval, a.id)).state).toBe('invalid');
+  unwrap(await host.close());
+});
+it('K08 denies isolated execution, retains only audit metadata and bounds searches by a snapshot', async () => {
+  const { host, api, client, backend, grant } = await setup();
+  for (let i = 0; i < 3; i++)
+    expect(status(await client.submit(grant.id, { ...f.Request, isolation: 'isolated' }))).toBe('ISOLATION');
+  expect(backend.calls.create).toBe(0);
+  const admin = unwrap(api.admin('audit', 'lab'));
+  let page = unwrap(await api.listAudit(admin, 'lab', 2)),
+    count = 0;
+  const ceiling = page.next?.ceiling;
+  expect(ceiling).toBeDefined();
+  for (;;) {
+    for (const row of page.items) {
+      expect(row.sequence).toBeLessThanOrEqual(ceiling ?? 0);
+      if (row.code === 'ISOLATION') count++;
+      expect(row).not.toHaveProperty('args');
+    }
+    if (!page.next) break;
+    page = unwrap(await api.listAudit(admin, 'lab', 2, page.next));
+  }
+  expect(count).toBe(3);
+  expect(status(await api.listAudit(admin, 'other', 1))).toBe('DENIED');
+  unwrap(await host.close());
+});
+it('K03 serializes observers independently, gaps a stalled listener and drops revoked queues', async () => {
+  const { api, grants, client, host, waiting } = await setup({ instance: { eventDepth: 1 } });
+  const g = unwrap(
+    await api.grant(grants, {
+      subject: f.Subject,
+      action: 'observe',
+      targetId: 'execution',
+      approval: false,
+      until: 5000,
+    }),
+  );
+  const latch = Promise.withResolvers<void>(),
+    seen: [number, P.Json | undefined][] = [];
+  const slow = unwrap(client.subscribe(g.id, 'execution', () => latch.promise));
+  const fast = unwrap(
+    client.subscribe(g.id, 'execution', (ev) => {
+      seen.push([ev.seq, ev.data['phase']]);
+      throw new Error('private');
+    }),
+  );
+  const a = await waiting();
+  await nextTurn();
+  unwrap(await api.decide(unwrap(api.admin('approval', 'lab')), a.id, a.fingerprint, true));
+  await nextTurn();
+  expect(slow.state).toBe('gap');
+  expect(fast.state).toBe('active');
+  expect(seen).toEqual([
+    [1, 'waiting'],
+    [2, 'ready'],
+    [3, 'intent'],
+    [4, 'settled'],
+  ]);
+  unwrap(await api.revoke(grants, g.id));
+  expect(fast.state).toBe('closed');
+  latch.resolve();
+  unwrap(client.unsubscribe(slow));
+  expect(slow.state).toBe('gap');
+  unwrap(await host.close());
+});
+it('P15 does not install a backend by default and rejects unsupported isolation', async () => {
+  const options = testOptions();
+  delete options.backend;
+  const host = createKernel(options);
+  unwrap(await host.start());
+  const api = unwrap(host.management()),
+    client = await testClient(api);
+  const g = unwrap(await api.grant(unwrap(api.admin('grants', 'lab')), invokeGrant()));
+  expect(status(await client.submit(g.id, f.Request))).toBe('UNAVAILABLE');
+  expect(status(await client.submit(g.id, { ...f.Request, isolation: 'isolated' }))).toBe('ISOLATION');
+  expect(status(await client.byKey('k1'))).toBe('NOT_FOUND');
+  unwrap(await host.close());
+});

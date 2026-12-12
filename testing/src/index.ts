@@ -22,3 +22,4 @@ export * from './delivery.js';
 export * from './lifecycle.js';
 export * from './invocation.js';
 export * from './backend-contracts.js';
+export * from './kernel.js';

@@ -13,6 +13,7 @@ export class Gateway implements P.Identity {
   onRevoked: (t: Unit, g: P.Grant) => void = () => {};
   onDecision: (t: Unit, p: Pending, allow: boolean) => void = () => {};
   active: (t: Unit, ref: P.CapabilityRef) => boolean = () => false;
+  restrict: (t: Unit, grant: P.Grant) => void = () => {};
   constructor(c: Context) {
     this.c = c;
   }
@@ -98,6 +99,7 @@ export class Gateway implements P.Identity {
       });
       requireThat(g.until > t.now, 'DENIED');
       if (g.capability) requireThat(this.active(t, g.capability), 'STALE');
+      this.restrict(t, g);
       t.insert('grant', g.id, g);
       this.c.limit(t, g.id, g.until);
       this.c.hooks.audit(t, actor.spaceId, {

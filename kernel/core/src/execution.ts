@@ -22,6 +22,7 @@ type Attempt = {
   signal: Signal;
   env?: P.Environment;
   stopAt?: number;
+  outcome?: P.Outcome;
   renewAt: number;
 };
 type Probe = { probe: P.Probe; proof: P.Attestation; expiry: number };
@@ -43,7 +44,14 @@ export class Engine implements P.Execution {
     this.events = new Events(c, this.auth);
     this.journal = new Journal(c, this.auth, this.events, this.registry);
     this.journal.onChange = (id) => this.changed(id);
-    c.onBlock = () => this.stopAll('shutdown');
+    c.onBlock = () => {
+      if (c.timeLost) this.stopAll('shutdown');
+      for (const run of this.running.values()) this.#cancel(run);
+    };
+  }
+  #drained = new Set<() => void>();
+  async idle() {
+    if (this.running.size) await new Promise<void>((done) => this.#drained.add(done));
   }
   async #probe(): Promise<Probe | undefined> {
     const b = this.c.ports.backend;
@@ -204,7 +212,6 @@ export class Engine implements P.Execution {
             }
             if (!grant.value) continue;
             this.running.set(op.id, grant.value);
-            this.c.hooks.diagnostic('k06', 'dispatch');
             this.#schedule(op.id);
             void this.#run(grant.value).catch(() => this.c.block());
           }
@@ -218,7 +225,7 @@ export class Engine implements P.Execution {
   }
   #cancel(run: Attempt) {
     if (run.signal.aborted) return;
-    run.stopAt = this.c.sample().monoMs + this.c.settings.closeMs;
+    run.stopAt ??= this.c.sample().monoMs + this.c.settings.closeMs;
     run.signal.abort();
     if (run.env) void this.c.ports.backend?.adapter.cancel(run.env).catch(() => {});
   }
@@ -240,7 +247,10 @@ export class Engine implements P.Execution {
         due = Math.min(due, this.c.limit(t, a.id, a.until));
       }
       if (run) {
-        if (op.stop) this.#cancel(run);
+        if (op.stop) {
+          run.stopAt ??= t.mono + this.c.settings.closeMs;
+          t.after.push(() => this.#cancel(run));
+        }
         due = Math.min(due, run.stopAt ?? run.renewAt);
       }
       return due;
@@ -270,7 +280,9 @@ export class Engine implements P.Execution {
         this.journal.stop(t, p, this.c.locked ? 'shutdown' : 'timeout');
       if (op.receipt || !run) return;
       if (op.stop) {
-        if (this.journal.timeout(t, op) || t.mono >= (run.stopAt ?? Infinity)) this.journal.finish(t, p);
+        t.after.push(() => this.#cancel(run));
+        if (this.c.timeLost || this.journal.timeout(t, op) || t.mono >= (run.stopAt ?? Infinity))
+          this.journal.finish(t, p, undefined, run.outcome);
         return;
       }
       const renewed = safe(() => {
@@ -294,12 +306,35 @@ export class Engine implements P.Execution {
     if (!backend) return;
     const { dispatch } = run,
       id = dispatch.operationId;
-    let result: P.Outcome | undefined, proof: P.StopProof | undefined;
+    let proof: P.StopProof | undefined;
     try {
       const env = take(await backend.adapter.create(dispatch, backend.issue(dispatch)));
       run.env = env;
-      if (run.signal.aborted) await backend.adapter.cancel(env);
-      else {
+      const gate = this.c.run(false, (t) => {
+        const p = t.need<Pending>('operation', id);
+        if (
+          !this.c.admitting ||
+          this.c.locked ||
+          p.op.phase !== 'intent' ||
+          p.op.stop ||
+          this.journal.timeout(t, p.op)
+        )
+          return false;
+        this.auth.recheck(t, p.op);
+        return true;
+      });
+      if (run.signal.aborted || !gate.ok || !gate.value) {
+        run.outcome = {
+          operationId: id,
+          bootId: dispatch.lease.bootId,
+          fence: dispatch.lease.fence,
+          status: 'error',
+          effect: 'none',
+          code: 'DENIED',
+        };
+        await backend.adapter.cancel(env);
+      } else {
+        this.c.hooks.diagnostic('k06', 'dispatch');
         const outcome = checked('Outcome', take(await backend.adapter.execute(env, run.signal)));
         requireThat(P.matchesAttempt(dispatch, outcome), 'STALE');
         const read = this.c.run(false, (t) => t.need<Pending>('operation', id).effect === 'read');
@@ -309,7 +344,7 @@ export class Engine implements P.Execution {
               run.validator.returns(immutable(outcome.result ?? null)),
           );
         if (take(read)) requireThat(outcome.effect === 'none');
-        result = outcome;
+        run.outcome = outcome;
       }
     } catch {
       this.c.hooks.diagnostic('k06', 'backend', 'UNKNOWN');
@@ -326,10 +361,14 @@ export class Engine implements P.Execution {
     if (this.#closed) return;
     const c = this.c.run(true, (t) => {
       const p = t.need<Pending>('operation', id);
-      if (!p.op.receipt) this.journal.finish(t, p, undefined, result, proof);
+      if (!p.op.receipt) this.journal.finish(t, p, undefined, run.outcome, proof);
       else if (proof) this.c.hooks.clear(t, p, proof);
     });
     this.running.delete(id);
+    if (!this.running.size) {
+      for (const done of this.#drained) done();
+      this.#drained.clear();
+    }
     if (!c.ok) this.c.block();
     this.wake();
   }

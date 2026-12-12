@@ -14,6 +14,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.10
         version: 2.6.10
+      '@omnioperator/composition':
+        specifier: workspace:*
+        version: link:kernel/composition
       '@omnioperator/contracts':
         specifier: workspace:*
         version: link:kernel/contracts
@@ -29,6 +32,9 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:protocols
+      '@omnioperator/sdk':
+        specifier: workspace:*
+        version: link:kernel/sdk
       '@omnioperator/services':
         specifier: workspace:*
         version: link:kernel/services
@@ -78,6 +84,33 @@ importers:
         specifier: workspace:*
         version: link:../../protocols
 
+  kernel/composition:
+    dependencies:
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/diagnostics':
+        specifier: workspace:*
+        version: link:../../infrastructure/diagnostics
+      '@omnioperator/platform':
+        specifier: workspace:*
+        version: link:../../infrastructure/platform
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@omnioperator/services':
+        specifier: workspace:*
+        version: link:../services
+      '@omnioperator/storage':
+        specifier: workspace:*
+        version: link:../../infrastructure/storage
+
   kernel/contracts:
     dependencies:
       '@omnioperator/protocols':
@@ -85,6 +118,15 @@ importers:
         version: link:../../protocols
 
   kernel/core:
+    dependencies:
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+
+  kernel/sdk:
     dependencies:
       '@omnioperator/contracts':
         specifier: workspace:*
@@ -119,6 +161,12 @@ importers:
 
   testing:
     dependencies:
+      '@omnioperator/composition':
+        specifier: workspace:*
+        version: link:../kernel/composition
+      '@omnioperator/contracts':
+        specifier: workspace:*
+        version: link:../kernel/contracts
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../protocols

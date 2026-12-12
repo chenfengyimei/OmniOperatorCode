@@ -22,7 +22,8 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test"
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test",
+    "kernel:smoke": "pnpm run build && node testing/dist/standalone.js"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -40,6 +41,8 @@
     "@omnioperator/storage": "workspace:*",
     "@omnioperator/services": "workspace:*",
     "@omnioperator/platform": "workspace:*",
-    "@omnioperator/diagnostics": "workspace:*"
+    "@omnioperator/diagnostics": "workspace:*",
+    "@omnioperator/sdk": "workspace:*",
+    "@omnioperator/composition": "workspace:*"
   }
 }

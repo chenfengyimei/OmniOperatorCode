@@ -58,5 +58,6 @@ export type ClientPorts = {
   tasks: P.Tasks;
   messages: Omit<P.Messaging, 'consume'> & {
     consume(handle: P.Handle, delivery: P.Delivery): P.Reply<P.Ack>;
+    status(handle: P.Handle, id: string): P.Reply<{ state: string; number: number; code?: P.Code }>;
   };
 };

@@ -49,11 +49,12 @@ export class Journal {
     if (!old) t.insert('queue', op.id, { id: op.id, order: p.order });
     if (op.receipt) t.rows.remove('queue', op.id);
     this.c.hooks.checkpoint(t, p);
+    const revision = op.revision;
     t.after.push(() => {
       this.events.publishAfterCommit('k06', op.subject.spaceId, 'execution', {
         id: op.id,
         phase,
-        revision: op.revision,
+        revision,
       });
       this.onChange(op.id);
     });

@@ -4,7 +4,9 @@
   "private": true,
   "dependencies": {
     "ajv": "8.20.0",
-    "@omnioperator/protocols": "workspace:*"
+    "@omnioperator/protocols": "workspace:*",
+    "@omnioperator/composition": "workspace:*",
+    "@omnioperator/contracts": "workspace:*"
   },
   "type": "module",
   "exports": {

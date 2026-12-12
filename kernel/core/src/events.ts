@@ -113,7 +113,8 @@ export class Events implements P.Events {
         break;
       }
       try {
-        await s.listener(next);
+        const deliver = s.listener;
+        await deliver(next);
       } catch {
         this.c.hooks.diagnostic('k03', 'listener', 'INTERNAL');
       }
