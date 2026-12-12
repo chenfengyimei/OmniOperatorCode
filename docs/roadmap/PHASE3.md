@@ -17,8 +17,8 @@ Agent Runtime V1.0 · 2026-12-13 · [前置 N17](../acceptance/N17.md) · [架�
 | N26 | N25 | 工具调度与内核适配 | 技术通过 | [N26](../acceptance/N26.md) |
 | N27 | N26 | 推理与工具循环 | 技术通过 | [N27](../acceptance/N27.md) |
 | N28 | N27 | 检查点、核查及恢复 | 技术通过 | [N28](../acceptance/N28.md) |
-| N29 | N28 | 独立 Worker | 进行中 | — |
-| N30 | N29 | Runtime SDK 与独立装配 | 未启动 | — |
+| N29 | N28 | 独立 Worker | 技术通过 | [N29](../acceptance/N29.md) |
+| N30 | N29 | Runtime SDK 与独立装配 | 进行中 | — |
 | N31 | N30 | 真实执行联调 | 未启动 | — |
 | N32 | N31 | 技术基线与阶段验收 | 未启动 | — |
 

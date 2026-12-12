@@ -71,12 +71,18 @@ importers:
       '@omnioperator/rt-recovery':
         specifier: workspace:*
         version: link:runtime/recovery
+      '@omnioperator/rt-sdk':
+        specifier: workspace:*
+        version: link:runtime/sdk
       '@omnioperator/rt-session':
         specifier: workspace:*
         version: link:runtime/session
       '@omnioperator/rt-tools':
         specifier: workspace:*
         version: link:runtime/tools
+      '@omnioperator/rt-worker':
+        specifier: workspace:*
+        version: link:runtime/worker
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:sandbox/contracts
@@ -372,6 +378,12 @@ importers:
         specifier: workspace:*
         version: link:../tools
 
+  runtime/sdk:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   runtime/session:
     dependencies:
       '@omnioperator/rt-contracts':
@@ -389,6 +401,15 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+
+  runtime/worker:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-sdk':
+        specifier: workspace:*
+        version: link:../sdk
 
   sandbox/contracts:
     dependencies:

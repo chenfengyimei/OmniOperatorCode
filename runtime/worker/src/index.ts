@@ -1,0 +1,161 @@
+import {
+  type Assignment,
+  type WorkerReport,
+  type AgentConfig,
+  ensure,
+  screen,
+  validate,
+  hash,
+  terminal,
+  check,
+  assertSafe,
+} from '@omnioperator/rt-contracts';
+import type { SessionClient } from '@omnioperator/rt-sdk';
+export interface Worker {
+  readonly id: string;
+  assign(input: Assignment): Promise<string>;
+  report(): WorkerReport;
+  inspect(): Promise<WorkerReport>;
+  cancel(): Promise<void>;
+  close(): Promise<void>;
+}
+export interface WorkerSetup {
+  id: string;
+  workspace: string;
+  config: AgentConfig;
+  start(assignment: Assignment): Promise<SessionClient>;
+}
+interface Slot {
+  worker: Worker;
+  busy(): boolean;
+  workspace: string;
+}
+export class WorkerHost {
+  readonly #slots = new Map<string, Slot>();
+  readonly #claims = new Map<string, string>();
+  readonly #max: number;
+  readonly #now: () => number;
+  #closed = false;
+  constructor(now: () => number, max = 2) {
+    ensure(Number.isSafeInteger(max) && max > 0 && max <= 64);
+    this.#now = now;
+    this.#max = max;
+  }
+  createWorker(setup: WorkerSetup): Worker {
+    ensure(!this.#closed, 'CLOSED');
+    const { id, workspace, start } = setup,
+      config = structuredClone(setup.config);
+    check('Id', id);
+    check('Id', workspace);
+    ensure(!this.#slots.has(id), 'CONFLICT');
+    let allocation: Promise<string> | undefined,
+      assigned: Assignment | undefined,
+      session: SessionClient | undefined,
+      runId: string | undefined,
+      closed = false,
+      cancelled = false,
+      failed = false;
+    const report = (): WorkerReport => {
+      ensure(session && runId && assigned, 'NOT_FOUND');
+      const run = session.getRun(runId);
+      let state = run.state;
+      if (state === 'completed' && assigned.outputContract === 'json') {
+        try {
+          const v = JSON.parse(run.answer ?? '');
+          ensure(v && typeof v === 'object' && !Array.isArray(v));
+        } catch {
+          state = 'failed';
+        }
+      }
+      const out: WorkerReport = {
+        assignmentId: assigned.assignmentId,
+        runId,
+        state,
+        ...run.usage,
+        ...(state === 'completed' && run.answer ? { output: screen(run.answer) } : {}),
+      };
+      check('WorkerReport', out);
+      return out;
+    };
+    const busy = () => !!allocation && !failed && !closed && (!runId || !terminal(report().state));
+    const assign = (input: Assignment) => {
+      ensure(!closed && !this.#closed && !cancelled, 'CLOSED');
+      const a = validate('rt14', input);
+      if (allocation) {
+        ensure(hash(assigned) === hash(a), 'CONFLICT');
+        return allocation;
+      }
+      assertSafe(a.objective);
+      assertSafe(a.acceptanceCriteria);
+      validate('rt10', a.budget);
+      ensure(
+        a.agentDefinitionId === config.definition.id &&
+          a.modelBinding === config.definition.model &&
+          a.workspaceBinding === workspace,
+        'DENIED',
+      );
+      ensure(
+        a.allowedCapabilities.every((t) => config.definition.tools.includes(t)),
+        'DENIED',
+      );
+      for (const key of Object.keys(config.limits) as (keyof Assignment['budget'])[])
+        ensure(a.budget[key] <= config.limits[key], 'DENIED');
+      ensure(a.deadline > this.#now(), 'TIMEOUT');
+      const active = [...this.#slots.values()].filter((s) => s.busy());
+      ensure(active.length < this.#max, 'LIMIT');
+      ensure(!active.some((s) => s.workspace === workspace) && !this.#claims.has(a.assignmentId), 'CONFLICT');
+      this.#claims.set(a.assignmentId, id);
+      assigned = a;
+      allocation = Promise.resolve()
+        .then(async () => {
+          ensure(!cancelled && !this.#closed, 'ABORTED');
+          session = await start(structuredClone(a));
+          const text = JSON.stringify({
+            objective: a.objective,
+            inputs: a.inputReferences,
+            criteria: a.acceptanceCriteria,
+            format: a.outputContract,
+          });
+          runId = session.submit(text, a.assignmentId);
+          if (cancelled || this.#closed) session.cancel(runId);
+          return runId;
+        })
+        .catch(async (error) => {
+          failed = true;
+          if (!runId) this.#claims.delete(a.assignmentId);
+          await session?.close();
+          throw error;
+        });
+      return allocation;
+    };
+    const cancel = async () => {
+      cancelled = true;
+      await allocation?.catch(() => undefined);
+      if (runId) session?.cancel(runId);
+    };
+    const worker: Worker = {
+      id,
+      assign,
+      report,
+      async inspect() {
+        ensure(session && runId, 'NOT_FOUND');
+        await session.inspect(runId);
+        return report();
+      },
+      cancel,
+      async close() {
+        if (closed) return;
+        await cancel();
+        if (session && runId) ensure(terminal((await session.inspect(runId)).state), 'CONFLICT');
+        await session?.close();
+        closed = true;
+      },
+    };
+    this.#slots.set(id, { worker, busy, workspace });
+    return Object.freeze(worker);
+  }
+  /** Stop new assignments before the runtime drains the sessions it owns. */
+  seal() {
+    this.#closed = true;
+  }
+}
