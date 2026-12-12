@@ -1,11 +1,14 @@
 // Explicit synthetic compatibility check. Never include the credential or model text in output.
-import { chat, go } from '@omnioperator/rt-providers';
+import { randomUUID } from 'node:crypto';
+import { goSession } from '@omnioperator/rt-providers/go-v1';
+import { go } from '@omnioperator/rt-providers';
 import { gateway } from '@omnioperator/rt-gateway';
 import { codeOf, ensure } from '@omnioperator/rt-contracts';
 if (process.env.CI || !process.env.OPENCODE_GO_API_KEY) {
   console.log('UNTESTED: requires a replacement OPENCODE_GO_API_KEY outside CI');
   process.exitCode = 2;
 } else {
+  const id = randomUUID();
   const usage = [];
   let requests = 0;
   const tool = {
@@ -16,7 +19,11 @@ if (process.env.CI || !process.env.OPENCODE_GO_API_KEY) {
   async function send(stream, messages, tools = []) {
     ensure(++requests <= 4 && JSON.stringify(messages).length < 4096, 'BUDGET');
     const m = gateway(
-      chat({ ...go, stream, credential: () => process.env.OPENCODE_GO_API_KEY, timeoutMs: 25000 }),
+      goSession(
+        { project: 'synthetic', agent: 'runtime', session: tools.length ? id : randomUUID() },
+        () => process.env.OPENCODE_GO_API_KEY,
+        stream,
+      ),
       { binding: 'go-test', allow: (r) => r.model === go.model },
     );
     const d = await m.decide(

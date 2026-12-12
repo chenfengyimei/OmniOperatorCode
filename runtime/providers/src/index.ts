@@ -1,3 +1,4 @@
+import { sessions } from './session.js';
 import {
   ensure,
   RuntimeFault,
@@ -135,6 +136,7 @@ async function* decode(response: Response, stream: boolean): AsyncGenerator<Fram
 }
 export function chat(config: ChatConfig): ModelSource {
   const { base, model, credential, stream = true, timeoutMs = 30000, local = false } = config;
+  const session = sessions.get(config);
   const url = new URL(base);
   ensure(!url.username && !url.password && !url.search && !url.hash, 'DENIED');
   ensure(
@@ -177,7 +179,11 @@ export function chat(config: ChatConfig): ModelSource {
           method: 'POST',
           redirect: 'manual',
           signal: AbortSignal.any([timeout, signal]),
-          headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) },
+          headers: {
+            ...(session ? { 'User-Agent': 'OmniOperatorCode/1.0', 'x-opencode-session': session } : {}),
+            'content-type': 'application/json',
+            ...(key ? { authorization: 'Bearer ' + key } : {}),
+          },
           body,
         });
         if (response.status === 429) throw new RuntimeFault('RATE_LIMIT');

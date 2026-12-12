@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./managed-v1": {
+      "types": "./src/managed-v1.ts",
+      "import": "./dist/managed-v1.js"
     }
   },
   "scripts": {

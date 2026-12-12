@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./go-v1": {
+      "types": "./src/go-v1.ts",
+      "import": "./dist/go-v1.js"
     }
   },
   "scripts": {

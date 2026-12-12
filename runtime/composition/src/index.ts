@@ -1,11 +1,10 @@
+import { wall, mark, status } from './shared.js';
 import { randomUUID } from 'node:crypto';
 import {
   type Clock,
   type Assignment,
   type AgentConfig,
   type Identity,
-  type Journal,
-  type RunRecord,
   check,
   ensure,
   hash,
@@ -13,15 +12,14 @@ import {
   validate,
 } from '@omnioperator/rt-contracts';
 import { Instances, configure, type Instance } from '@omnioperator/rt-core';
-import { Book, clearSession, fresh, get, type Emit } from '@omnioperator/rt-session';
+import { Book, clearSession, fresh, get } from '@omnioperator/rt-session';
 import { Feed } from '@omnioperator/rt-events';
 import { memory, sqlite } from '@omnioperator/rt-persistence';
 import { Runner } from '@omnioperator/rt-loop';
 import type { Gateway } from '@omnioperator/rt-gateway';
 import { Catalog, type Binding } from '@omnioperator/rt-tools';
-import { totals } from '@omnioperator/rt-budget';
-import { bindSession, type AgentClient, type SessionClient, type RunStatus } from '@omnioperator/rt-sdk';
-import { checkpoint, adopt } from '@omnioperator/rt-recovery';
+import { bindSession, type AgentClient, type SessionClient } from '@omnioperator/rt-sdk';
+import { adopt } from '@omnioperator/rt-recovery';
 import { WorkerHost, type Worker } from '@omnioperator/rt-worker';
 
 export interface HostConfig {
@@ -40,29 +38,6 @@ export interface RuntimeHost {
   createAgent(config: HostConfig): Promise<AgentClient>;
   createWorker(config: HostConfig, workspace: string): Worker;
   close(): Promise<void>;
-}
-const wall: Clock = {
-  now: Date.now,
-  after(ms, fn) {
-    const timer = setTimeout(fn, ms);
-    return () => clearTimeout(timer);
-  },
-};
-function mark(d: Journal, r: RunRecord, emit: Emit) {
-  return checkpoint(d, r, randomUUID(), emit);
-}
-function status(d: Journal, id: string): RunStatus {
-  const r = get(d, id);
-  return {
-    ...r.view,
-    usage: totals(r.charges),
-    operations: r.intents.map((t) => ({
-      key: t.key,
-      state: t.state,
-      ...(t.operationId ? { operationId: t.operationId } : {}),
-      ...(t.result ? { result: t.result } : {}),
-    })),
-  };
 }
 export function createRuntime(options: RuntimeConfig): RuntimeHost {
   const clock = options.clock ?? wall,
