@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow28.json",
+  "title": "OW28",
+  "$ref": "#/$defs/Checkpoint",
+  "$defs": {
+    "Checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "seq": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "pending": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": ["projectId", "seq", "generation", "digest", "pending"]
+    }
+  }
+}

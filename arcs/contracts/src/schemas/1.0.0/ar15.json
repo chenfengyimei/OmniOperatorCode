@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar15.json",
+  "title": "AR15",
+  "$ref": "#/$defs/Template",
+  "$defs": {
+    "Template": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "level": { "type": "string", "enum": ["L0", "L1", "L2", "L3", "L4", "L5"] },
+        "types": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "ar01.json#/$defs/RelationType" }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": ["id", "level", "types", "checks"]
+    }
+  }
+}

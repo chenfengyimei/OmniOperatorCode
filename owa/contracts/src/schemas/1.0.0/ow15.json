@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow15.json",
+  "title": "OW15",
+  "$ref": "#/$defs/Policy",
+  "$defs": {
+    "Policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "level": {
+          "type": "string",
+          "enum": ["system", "global", "organization", "project", "workstream", "task"]
+        },
+        "scope": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "state": { "$ref": "ow01.json#/$defs/PolicyState" },
+        "allow": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "deny": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "approval": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "review": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "maxTokens": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "preference": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "override": { "type": "boolean" }
+      },
+      "required": [
+        "id",
+        "version",
+        "level",
+        "scope",
+        "state",
+        "deny",
+        "approval",
+        "review",
+        "checks",
+        "maxTokens"
+      ]
+    }
+  }
+}

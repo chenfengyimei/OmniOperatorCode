@@ -4,6 +4,9 @@ packages:
   - kernel/*
   - sandbox/*
   - runtime/*
+  - owa/*
+  - arcs/*
+  - domains/*
   - infrastructure/*
 
 engineStrict: true

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow07.json",
+  "title": "OW07",
+  "$ref": "#/$defs/Workflow",
+  "$defs": {
+    "Workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "goalId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "milestones": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": ["id", "goalId", "milestones", "tasks"]
+    }
+  }
+}

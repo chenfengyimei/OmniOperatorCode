@@ -47,7 +47,18 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | rt-sdk | runtime/sdk/ | rt-contracts | 普通会话与运行端口 |
 | rt-composition | runtime/composition/ | rt-contracts, rt-core, rt-session, rt-loop, rt-events, rt-persistence, rt-gateway, rt-budget, rt-tools, rt-worker, rt-sdk, rt-recovery | 可信组装、时钟及资源释放 |
 | testing | testing/ | protocols, contracts, sdk, composition, sb-contracts, sb-sdk, sb-providers | 模拟端口、测试插件、独立驱动器 |
-| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition | 黑盒契约及白盒专项测试，无生产消费者 |
+| ow-contracts | owa/contracts/ | protocols | OW 公共协议 |
+| ar-contracts | arcs/contracts/ | protocols | AR 公共协议 |
+| project-store | infrastructure/project-store/ | protocols | 项目私有工作单元与工件目录 |
+| owa-core | owa/core/ | ow-contracts, ar-contracts, protocols | 纯规划、调度、规则与状态机 |
+| arcs-core | arcs/core/ | ar-contracts, protocols | 关系图、影响分析与验证 |
+| arcs-sdk | arcs/sdk/ | ar-contracts, arcs-core, project-store | 项目关系与协商端口 |
+| contract-governance | domains/contract-governance/ | ar-contracts, ow-contracts | 契约治理 |
+| acceptance-governance | domains/acceptance-governance/ | ow-contracts | 验收治理 |
+| owa-adapters | owa/adapters/ | ow-contracts, rt-contracts, rt-composition, rt-sdk, rt-gateway, rt-tools, rt-adapters, sdk, protocols | 绑定 Runtime 与受限 Client |
+| owa-sdk | owa/sdk/ | ow-contracts, ar-contracts | 只读及受限命令面 |
+| owa-composition | owa/composition/ | ow-contracts, ar-contracts, owa-core, owa-sdk, owa-adapters, arcs-sdk, project-store, contract-governance, acceptance-governance, protocols | 可信项目装配与协调 |
+| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 

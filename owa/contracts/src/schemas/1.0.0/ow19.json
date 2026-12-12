@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow19.json",
+  "title": "OW19",
+  "$ref": "#/$defs/Handoff",
+  "$defs": {
+    "Handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "generation": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "checkpoint": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "previous": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "artifacts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "completed": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "remaining": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "risks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "next": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" }
+      },
+      "required": [
+        "taskId",
+        "generation",
+        "previous",
+        "artifacts",
+        "operations",
+        "completed",
+        "remaining",
+        "risks",
+        "next",
+        "digest"
+      ]
+    }
+  }
+}

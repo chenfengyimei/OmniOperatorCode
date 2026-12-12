@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow08.json",
+  "title": "OW08",
+  "$ref": "#/$defs/Workstream",
+  "$defs": {
+    "Workstream": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "projectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" }
+      },
+      "required": ["id", "projectId", "name", "revision"]
+    }
+  }
+}

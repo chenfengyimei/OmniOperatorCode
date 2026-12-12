@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar01.json",
+  "title": "AR01",
+  "$ref": "#/$defs/Subject",
+  "$defs": {
+    "Subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "projectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "workstream",
+            "module",
+            "role",
+            "domain",
+            "group",
+            "workflow",
+            "task",
+            "assignment",
+            "session"
+          ]
+        },
+        "owner": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+      },
+      "required": ["id", "projectId", "kind", "owner"]
+    },
+    "RelationType": {
+      "type": "string",
+      "enum": [
+        "contract",
+        "dependency",
+        "synchronization",
+        "integration",
+        "review",
+        "collaboration",
+        "delegation",
+        "capability"
+      ]
+    },
+    "Readiness": {
+      "type": "string",
+      "enum": ["proposed", "specified", "mock-ready", "implemented", "verified", "accepted"]
+    },
+    "RelationState": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "negotiating",
+        "active",
+        "renegotiating",
+        "suspended",
+        "closing",
+        "closed",
+        "rejected"
+      ]
+    },
+    "ChangeState": { "type": "string", "enum": ["proposed", "published", "rejected", "expired"] }
+  }
+}

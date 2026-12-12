@@ -239,3 +239,31 @@ test('N18 runtime isolates the model, storage and bound client adapters', async 
   ])
     expect(deny.stderr).toContain(pattern);
 });
+
+test('N35 separates protocols, pure decision logic, domains, and trusted control ports', async () => {
+  const base = {
+    'owa/contracts/src/index.ts': 'export {};',
+    'owa/core/src/index.ts': "import '../../contracts/src/index.js'",
+    'arcs/contracts/src/index.ts': 'export {};',
+    'arcs/core/src/index.ts': "import '../../contracts/src/index.js'",
+    'infrastructure/project-store/src/sqlite.ts': "import 'node:sqlite'",
+  };
+  expect((await check(base)).status).toBe(0);
+  const bad = await check({
+    ...base,
+    'runtime/core/src/index.ts': "import '../../../owa/contracts/src/index.js'",
+    'owa/core/src/index.ts': "import 'node:fs';Date.now()",
+    'arcs/core/src/index.ts': "import '../../../owa/core/src/index.js'",
+    'domains/contract-governance/src/index.ts': "import 'node:sqlite'",
+    'owa/sdk/src/index.ts': "export * from '../../composition/src/index.js'",
+    'owa/composition/src/index.ts': 'export {};',
+  });
+  for (const failure of [
+    'rt-core -> ow-contracts',
+    'arcs-core -> owa-core',
+    'owa-sdk -> owa-composition',
+    '[platform-global]',
+    '[storage-only]',
+  ])
+    expect(bad.stderr).toContain(failure);
+});

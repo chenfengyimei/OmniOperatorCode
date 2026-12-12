@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow05.json",
+  "title": "OW05",
+  "$ref": "#/$defs/MainInput",
+  "$defs": {
+    "MainInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["consult", "status", "goal", "steer"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "target": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+      },
+      "required": ["kind", "text"]
+    }
+  }
+}

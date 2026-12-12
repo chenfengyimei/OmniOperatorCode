@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow01.json",
+  "title": "OW01",
+  "$ref": "#/$defs/Command",
+  "$defs": {
+    "Command": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "key": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "expected": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" }
+      },
+      "required": ["projectId", "key", "expected"]
+    },
+    "Priority": { "type": "string", "enum": ["critical", "high", "normal", "low"] },
+    "Proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "profile": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "criteria": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "requires": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "parent": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "inputs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "contracts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": ["local", "profile", "objective", "criteria", "requires"]
+    },
+    "Stage": {
+      "type": "string",
+      "enum": ["proposed", "specified", "mock-ready", "implemented", "verified", "accepted"]
+    },
+    "WorkerOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "artifacts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "risks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "requests": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "remaining": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        }
+      },
+      "required": ["summary", "artifacts", "risks", "requests", "remaining"]
+    },
+    "GoalState": {
+      "type": "string",
+      "enum": ["planning", "active", "paused", "blocked", "completed", "cancelled", "failed"]
+    },
+    "TaskState": {
+      "type": "string",
+      "enum": [
+        "created",
+        "planned",
+        "waiting-dependency",
+        "ready",
+        "assigned",
+        "running",
+        "verifying",
+        "waiting-approval",
+        "waiting-review",
+        "pausing",
+        "paused",
+        "blocked",
+        "replanning",
+        "cancelling",
+        "completed",
+        "cancelled",
+        "failed"
+      ]
+    },
+    "AllocationState": {
+      "type": "string",
+      "enum": ["reserved", "running", "review", "settled", "cancelled"]
+    },
+    "PolicyState": {
+      "type": "string",
+      "enum": ["draft", "validating", "proposed", "approved", "active", "deprecated", "retired"]
+    },
+    "DomainState": {
+      "type": "string",
+      "enum": ["registered", "enabled", "paused", "draining", "disabled", "removed"]
+    },
+    "InterventionState": {
+      "type": "string",
+      "enum": [
+        "requested",
+        "evaluating",
+        "approved",
+        "assigned",
+        "running",
+        "verifying",
+        "failed",
+        "escalated",
+        "cancelled",
+        "resolved",
+        "rejected"
+      ]
+    }
+  }
+}

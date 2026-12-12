@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar13.json",
+  "title": "AR13",
+  "$ref": "#/$defs/Validation",
+  "$defs": {
+    "Validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "validator": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "result": { "type": "string", "enum": ["compatible", "breaking", "unknown"] },
+        "reasons": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        }
+      },
+      "required": ["contract", "version", "validator", "result", "reasons"]
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "GoalState": {
+    "planning": ["active", "paused", "cancelled", "blocked", "failed"],
+    "active": ["completed", "paused", "cancelled", "blocked", "failed", "planning"],
+    "paused": ["active", "planning", "cancelled"],
+    "blocked": ["planning", "active", "paused", "cancelled", "failed"],
+    "completed": [],
+    "cancelled": [],
+    "failed": []
+  },
+  "TaskState": {
+    "created": ["planned", "cancelled"],
+    "planned": ["waiting-dependency", "ready", "blocked", "paused", "cancelled"],
+    "waiting-dependency": ["ready", "paused", "blocked", "cancelled"],
+    "ready": ["assigned", "blocked", "paused", "cancelled", "waiting-dependency"],
+    "assigned": ["running", "blocked", "cancelling", "failed", "waiting-review"],
+    "running": [
+      "verifying",
+      "waiting-approval",
+      "waiting-review",
+      "pausing",
+      "cancelling",
+      "blocked",
+      "replanning",
+      "failed"
+    ],
+    "verifying": ["completed", "replanning", "failed", "blocked", "waiting-review", "cancelling"],
+    "waiting-approval": ["running", "cancelling", "waiting-review", "failed", "pausing"],
+    "waiting-review": ["verifying", "cancelling", "failed", "cancelled", "running"],
+    "pausing": ["paused", "cancelling", "waiting-review", "running", "failed"],
+    "paused": ["ready", "running", "cancelled", "cancelling"],
+    "blocked": ["ready", "paused", "cancelled", "replanning", "failed", "waiting-review"],
+    "replanning": ["planned", "cancelled", "failed"],
+    "cancelling": ["cancelled", "waiting-review", "failed"],
+    "completed": [],
+    "cancelled": [],
+    "failed": []
+  },
+  "AllocationState": {
+    "reserved": ["running", "cancelled", "review"],
+    "running": ["review", "settled", "cancelled"],
+    "review": ["settled", "cancelled"],
+    "settled": [],
+    "cancelled": []
+  },
+  "PolicyState": {
+    "draft": ["validating"],
+    "validating": ["proposed"],
+    "proposed": ["approved"],
+    "approved": ["active"],
+    "active": ["deprecated"],
+    "deprecated": ["retired"],
+    "retired": []
+  },
+  "DomainState": {
+    "registered": ["enabled", "disabled"],
+    "enabled": ["paused", "draining"],
+    "paused": ["enabled", "draining"],
+    "draining": ["disabled"],
+    "disabled": ["enabled", "removed"],
+    "removed": []
+  },
+  "InterventionState": {
+    "requested": ["evaluating", "cancelled"],
+    "evaluating": ["approved", "rejected", "cancelled"],
+    "approved": ["assigned", "cancelled"],
+    "assigned": ["running", "cancelled"],
+    "running": ["verifying", "failed", "cancelled"],
+    "verifying": ["resolved", "failed", "cancelled"],
+    "failed": ["escalated"],
+    "escalated": ["requested"],
+    "cancelled": [],
+    "resolved": [],
+    "rejected": []
+  }
+}

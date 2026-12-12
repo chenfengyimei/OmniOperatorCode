@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow25.json",
+  "title": "OW25",
+  "$ref": "#/$defs/ProjectEvent",
+  "$defs": {
+    "ProjectEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "seq": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "kind": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "objectId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "revision": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "source": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "cause": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "at": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["projectId", "seq", "kind", "objectId", "revision", "source", "cause", "at"]
+    }
+  }
+}

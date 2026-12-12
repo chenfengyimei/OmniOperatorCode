@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow03.json",
+  "title": "OW03",
+  "$ref": "#/$defs/Requirement",
+  "$defs": {
+    "Requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "goalId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "author": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "at": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["id", "goalId", "text", "author", "at"]
+    }
+  }
+}

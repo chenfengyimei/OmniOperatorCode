@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow20.json",
+  "title": "OW20",
+  "$ref": "#/$defs/Context",
+  "$defs": {
+    "Context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "sources": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "constraints": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" }
+      },
+      "required": ["taskId", "sources", "constraints", "objective", "digest"]
+    }
+  }
+}

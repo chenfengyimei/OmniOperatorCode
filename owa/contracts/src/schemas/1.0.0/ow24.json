@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow24.json",
+  "title": "OW24",
+  "$ref": "#/$defs/Budget",
+  "$defs": {
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tokens": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "costMicros": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "tools": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" },
+        "steps": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" }
+      },
+      "required": ["tokens", "costMicros", "tools", "steps"]
+    }
+  }
+}

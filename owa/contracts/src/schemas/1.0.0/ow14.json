@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow14.json",
+  "title": "OW14",
+  "$ref": "#/$defs/Schedule",
+  "$defs": {
+    "Schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "action": { "type": "string", "enum": ["start", "wait", "review", "stop"] },
+        "reasons": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        },
+        "at": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["taskId", "action", "reasons", "at"]
+    }
+  }
+}

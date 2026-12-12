@@ -21,6 +21,7 @@ if (layers.length === 0) throw new Error('Missing architecture table');
 const owner = (file: string) => layers.find((layer) => local(file).startsWith(layer.path));
 const pure = new Set(['core', 'services', 'contracts', 'protocols', 'sdk']);
 for (const { name } of layers) {
+  if (/^(?:owa-|arcs-|ow-|ar-)|-governance$/.test(name) && name !== 'owa-composition') pure.add(name);
   if (name.startsWith('rt-') && !['rt-providers', 'rt-persistence', 'rt-composition'].includes(name))
     pure.add(name);
   if (name.startsWith('sb-') && name !== 'sb-providers') pure.add(name);
@@ -57,7 +58,11 @@ function checkLibrary(layer: Layer, spec: string, location: string) {
       layer.name === 'rt-persistence' &&
       spec === 'node:sqlite' &&
       /^runtime\/persistence\/src\/sqlite\.ts:\d+$/.test(location);
-    if (!runtimeStore && !isolatedJournal && !['storage', 'tests'].includes(layer.name))
+    const projectStore =
+      layer.name === 'project-store' &&
+      spec === 'node:sqlite' &&
+      /^infrastructure\/project-store\/src\/sqlite\.ts:\d+$/.test(location);
+    if (!projectStore && !runtimeStore && !isolatedJournal && !['storage', 'tests'].includes(layer.name))
       failures.add(`[storage-only] ${location} ${spec}`);
   } else if (pure.has(layer.name) && isBuiltin(spec)) {
     failures.add(`[platform] ${location} ${spec}`);
@@ -171,6 +176,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/rt-composition/managed-v1' &&
+        local(target) === 'runtime/composition/src/managed-v1.ts' &&
+        ['owa-adapters', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-providers/go-v1' &&
+        local(target) === 'runtime/providers/src/go-v1.ts' &&
+        layer.name === 'tests') ||
       (spec === '@omnioperator/protocols/isolation-v2' &&
         local(target) === 'protocols/src/isolation-v2.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||

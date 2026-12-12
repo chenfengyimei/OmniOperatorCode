@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar07.json",
+  "title": "AR07",
+  "$ref": "#/$defs/Dependency",
+  "$defs": {
+    "Dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "relationship": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "provider": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "consumer": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "object": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "readiness": { "$ref": "ar01.json#/$defs/Readiness" },
+        "required": { "$ref": "ar01.json#/$defs/Readiness" },
+        "mode": { "type": "string", "enum": ["hard", "soft", "stage", "alternative"] },
+        "alternatives": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": [
+        "relationship",
+        "provider",
+        "consumer",
+        "object",
+        "version",
+        "readiness",
+        "required",
+        "mode",
+        "alternatives"
+      ]
+    }
+  }
+}

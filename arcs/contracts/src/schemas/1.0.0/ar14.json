@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar14.json",
+  "title": "AR14",
+  "$ref": "#/$defs/Obligation",
+  "$defs": {
+    "Obligation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "relationship": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "subject": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "reference": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "state": { "type": "string", "enum": ["open", "fulfilled", "transferred", "revoked"] }
+      },
+      "required": ["relationship", "subject", "reference", "state"]
+    }
+  }
+}

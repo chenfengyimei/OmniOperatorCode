@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar03.json",
+  "title": "AR03",
+  "$ref": "#/$defs/RelationSpec",
+  "$defs": {
+    "RelationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "$ref": "ar01.json#/$defs/RelationType" },
+        "obligations": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        }
+      },
+      "required": ["kind", "obligations"]
+    }
+  }
+}

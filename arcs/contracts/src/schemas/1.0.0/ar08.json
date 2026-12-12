@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar08.json",
+  "title": "AR08",
+  "$ref": "#/$defs/Sync",
+  "$defs": {
+    "Sync": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "relationship": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "topic": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "recipient": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "reference": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "deadline": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "state": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] }
+      },
+      "required": ["id", "relationship", "topic", "recipient", "reference", "deadline", "state"]
+    }
+  }
+}

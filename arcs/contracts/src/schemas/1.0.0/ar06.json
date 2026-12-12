@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar06.json",
+  "title": "AR06",
+  "$ref": "#/$defs/ContractVersion",
+  "$defs": {
+    "ContractVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "version": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version" },
+        "digest": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "agreement": { "$ref": "ar05.json#/$defs/Agreement" }
+      },
+      "required": ["contract", "version", "digest", "agreement"]
+    }
+  }
+}

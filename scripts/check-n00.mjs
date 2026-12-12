@@ -55,7 +55,21 @@ const runtime = [
   'rt-sdk',
   'rt-composition',
 ];
+const phaseFour = [
+  'ow-contracts',
+  'ar-contracts',
+  'project-store',
+  'owa-core',
+  'arcs-core',
+  'arcs-sdk',
+  'contract-governance',
+  'acceptance-governance',
+  'owa-adapters',
+  'owa-sdk',
+  'owa-composition',
+];
 const names = [
+  ...phaseFour,
   ...runtime,
   'protocols',
   'contracts',
@@ -110,6 +124,19 @@ for (const [name, targets] of reachable) {
     assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (phaseFour.includes(name)) {
+      const base = ['protocols', 'project-store', 'ow-contracts', 'ar-contracts'];
+      const permitted = name.startsWith('ar')
+        ? [...base, 'arcs-core']
+        : name.endsWith('governance')
+          ? ['ow-contracts', 'ar-contracts', 'protocols']
+          : name === 'owa-adapters' || name === 'owa-composition'
+            ? [...phaseFour, ...runtime, 'sdk', 'contracts', 'protocols']
+            : base;
+      assert(permitted.includes(target), '第四阶段越层 ' + name + ' → ' + target);
+      continue;
+    }
+    assert(!phaseFour.includes(target), '基础层不得依赖第四阶段');
     if (runtime.includes(name)) {
       const sdk = name === 'rt-adapters' && ['sdk', 'contracts'].includes(target);
       assert(

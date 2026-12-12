@@ -1,0 +1,18 @@
+{
+  "RelationState": {
+    "proposed": ["negotiating"],
+    "negotiating": ["active", "rejected"],
+    "active": ["renegotiating", "suspended", "closing"],
+    "renegotiating": ["active", "suspended", "closing"],
+    "suspended": ["active", "closing"],
+    "closing": ["closed"],
+    "closed": [],
+    "rejected": []
+  },
+  "ChangeState": {
+    "proposed": ["published", "rejected", "expired"],
+    "published": [],
+    "rejected": [],
+    "expired": []
+  }
+}

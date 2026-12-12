@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow18.json",
+  "title": "OW18",
+  "$ref": "#/$defs/Intervention",
+  "$defs": {
+    "Intervention": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "taskId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "assist",
+            "takeover",
+            "integration",
+            "review",
+            "arbitration",
+            "recovery",
+            "human",
+            "domain"
+          ]
+        },
+        "initiator": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "state": { "$ref": "ow01.json#/$defs/InterventionState" },
+        "depth": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "deadline": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "target": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+      },
+      "required": ["id", "taskId", "kind", "initiator", "state", "depth", "deadline", "reason"]
+    }
+  }
+}

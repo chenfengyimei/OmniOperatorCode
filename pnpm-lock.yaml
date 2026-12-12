@@ -14,6 +14,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.10
         version: 2.6.10
+      '@omnioperator/ar-contracts':
+        specifier: workspace:*
+        version: link:arcs/contracts
       '@omnioperator/composition':
         specifier: workspace:*
         version: link:kernel/composition
@@ -29,6 +32,9 @@ importers:
       '@omnioperator/execution':
         specifier: workspace:*
         version: link:infrastructure/execution
+      '@omnioperator/ow-contracts':
+        specifier: workspace:*
+        version: link:owa/contracts
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:infrastructure/platform
@@ -153,6 +159,15 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  arcs/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   infrastructure/diagnostics:
     dependencies:
       '@omnioperator/protocols':
@@ -257,6 +272,15 @@ importers:
       '@omnioperator/protocols':
         specifier: workspace:*
         version: link:../../protocols
+
+  owa/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
 
   protocols:
     dependencies:

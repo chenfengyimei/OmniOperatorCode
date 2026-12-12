@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar04.json",
+  "title": "AR04",
+  "$ref": "#/$defs/Query",
+  "$defs": {
+    "Query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subject": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "direction": { "type": "string", "enum": ["up", "down", "both"] },
+        "depth": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "limit": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "offset": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat" }
+      },
+      "required": ["subject", "direction", "depth", "limit", "offset"]
+    }
+  }
+}

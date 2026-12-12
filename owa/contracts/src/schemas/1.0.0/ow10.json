@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow10.json",
+  "title": "OW10",
+  "$ref": "#/$defs/Dependency",
+  "$defs": {
+    "Dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "consumer": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "provider": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "mode": { "type": "string", "enum": ["hard", "soft", "stage", "alternative"] },
+        "required": { "$ref": "ow01.json#/$defs/Stage" },
+        "alternatives": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        }
+      },
+      "required": ["consumer", "provider", "mode", "required", "alternatives"]
+    }
+  }
+}

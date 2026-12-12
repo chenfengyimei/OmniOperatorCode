@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar09.json",
+  "title": "AR09",
+  "$ref": "#/$defs/Change",
+  "$defs": {
+    "Change": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "candidate": { "$ref": "ar06.json#/$defs/ContractVersion" },
+        "base": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "impact": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "fingerprint": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "result": { "type": "string", "enum": ["compatible", "breaking", "unknown"] },
+        "state": { "$ref": "ar01.json#/$defs/ChangeState" },
+        "until": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["id", "candidate", "impact", "fingerprint", "result", "state", "until"]
+    }
+  }
+}

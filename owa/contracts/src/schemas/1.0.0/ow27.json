@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow27.json",
+  "title": "OW27",
+  "$ref": "#/$defs/Autonomy",
+  "$defs": {
+    "Autonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goalId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "enabled": { "type": "boolean" },
+        "maxDepth": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "maxAttempts": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos" },
+        "deadline": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" }
+      },
+      "required": ["goalId", "enabled", "maxDepth", "maxAttempts", "deadline"]
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/owa/1.0.0/ow26.json",
+  "title": "OW26",
+  "$ref": "#/$defs/Notice",
+  "$defs": {
+    "Notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "taskId": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "relationship": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "from": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "to": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "references": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" }
+        },
+        "until": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time" },
+        "mode": { "type": "string", "enum": ["queue-only", "wake", "request-work"] },
+        "state": { "type": "string", "enum": ["queued", "delivered", "consumed", "revoked"] }
+      },
+      "required": [
+        "id",
+        "taskId",
+        "relationship",
+        "from",
+        "to",
+        "body",
+        "references",
+        "until",
+        "mode",
+        "state"
+      ]
+    }
+  }
+}

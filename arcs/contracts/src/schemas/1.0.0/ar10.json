@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/arcs/1.0.0/ar10.json",
+  "title": "AR10",
+  "$ref": "#/$defs/Opinion",
+  "$defs": {
+    "Opinion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "change": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "subject": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "author": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id" },
+        "fingerprint": { "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest" },
+        "decision": { "type": "string", "enum": ["agree", "reject"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2048 }
+      },
+      "required": ["change", "subject", "author", "fingerprint", "decision", "reason"]
+    }
+  }
+}
