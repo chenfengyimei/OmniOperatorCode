@@ -69,6 +69,7 @@
     "@omnioperator/rt-contracts": "workspace:*",
     "@omnioperator/rt-core": "workspace:*",
     "@omnioperator/rt-session": "workspace:*",
-    "@omnioperator/rt-events": "workspace:*"
+    "@omnioperator/rt-events": "workspace:*",
+    "@omnioperator/rt-persistence": "workspace:*"
   }
 }

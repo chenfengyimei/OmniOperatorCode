@@ -44,6 +44,9 @@ importers:
       '@omnioperator/rt-events':
         specifier: workspace:*
         version: link:runtime/events
+      '@omnioperator/rt-persistence':
+        specifier: workspace:*
+        version: link:runtime/persistence
       '@omnioperator/rt-session':
         specifier: workspace:*
         version: link:runtime/session
@@ -247,6 +250,12 @@ importers:
         version: link:../contracts
 
   runtime/events:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  runtime/persistence:
     dependencies:
       '@omnioperator/rt-contracts':
         specifier: workspace:*

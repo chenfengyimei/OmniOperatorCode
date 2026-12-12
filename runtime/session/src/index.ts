@@ -138,3 +138,29 @@ export class Book {
     return result;
   }
 }
+
+/** Keep metering, stable operation keys and receipt facts, remove all conversation content. */
+export function clearSession(book: Book) {
+  book.change((d, emit) => {
+    ensure(
+      !head(d) && d.runs.every((r) => !r.pending && r.intents.every((i) => i.state === 'settled')),
+      'CONFLICT',
+    );
+    const last = d.runs.at(-1);
+    if (!last) return;
+    d.history = [];
+    d.inputs = [];
+    d.checkpoints = [];
+    delete d.summary;
+    if (d.assignment) {
+      d.assignment.objective = '[cleared]';
+      d.assignment.acceptanceCriteria = '[cleared]';
+      d.assignment.inputReferences = [];
+    }
+    for (const r of d.runs) {
+      delete r.view.answer;
+      for (const t of r.intents) t.call.arguments = '{}';
+    }
+    emit(last.view.id, 'clear');
+  });
+}
