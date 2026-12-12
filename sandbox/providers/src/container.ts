@@ -19,6 +19,7 @@ import * as E from './engine.js';
 export interface GatewayBinding {
   readonly identity: string;
   check(): Promise<Result<string>>;
+  checkBroker?(): Promise<Result<string>>;
   open(attempt: S.Attempt, policy: S.Policy, signal: Signal): Result<E.Channel>;
 }
 export interface ContainerOptions {
@@ -101,7 +102,7 @@ function snapshot(o: ContainerOptions) {
 }
 const always = { aborted: false, onCancel: () => () => {} };
 function identityOf(o: ContainerOptions) {
-  return E.sha(JSON.stringify([E.engine(o.image), o.gateway?.identity ?? null]));
+  return E.sha(JSON.stringify([E.engine(o.image), o.gateway?.identity ?? null, !!o.gateway?.checkBroker]));
 }
 async function qualify(o: ContainerOptions) {
   let gatewayProof: string | null = null;
@@ -110,6 +111,11 @@ async function qualify(o: ContainerOptions) {
     if (!check.ok || !validate('Digest', check.value).ok || !validate('Digest', o.gateway.identity).ok)
       throw Error('unverified gateway');
     gatewayProof = check.value;
+    if (o.gateway.checkBroker) {
+      const verified = await o.gateway.checkBroker();
+      if (!verified.ok || !validate('Digest', verified.value).ok) throw Error('unverified broker');
+      gatewayProof = E.sha(check.value + verified.value);
+    }
   }
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-qualify-')));
   const label = randomBytes(32).toString('hex');
@@ -248,7 +254,10 @@ class ContainerProvider implements S.Provider {
     this.#proof = proof;
   }
   describeCapabilities() {
-    return this.#o.gateway ? [...features, 'gateway' as const] : features.slice();
+    const verified = features.slice();
+    if (this.#o.gateway) verified.push('gateway');
+    if (this.#o.gateway?.checkBroker) verified.push('broker');
+    return verified;
   }
   #current() {
     try {
@@ -332,7 +341,7 @@ class ContainerProvider implements S.Provider {
       workspace.denied.length ||
       (write && (workspace.writable.length !== 1 || workspace.writable[0] !== 'out')) ||
       (p.network.mode !== 'offline' && !this.#o.gateway) ||
-      p.credentials.length > 0 ||
+      (p.credentials.length > 0 && !this.#o.gateway?.checkBroker) ||
       p.requirements.features.some((f) => !this.describeCapabilities().includes(f)) ||
       budget.concurrent !== 1 ||
       (budget.cpuMs !== undefined && (budget.cpuMs < 10 || budget.cpuMs > E.limits.cpuMs)) ||

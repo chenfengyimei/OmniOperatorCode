@@ -53,6 +53,7 @@
     "@omnioperator/sb-workspace": "workspace:*",
     "@omnioperator/sb-process": "workspace:*",
     "@omnioperator/sb-resources": "workspace:*",
-    "@omnioperator/sb-network": "workspace:*"
+    "@omnioperator/sb-network": "workspace:*",
+    "@omnioperator/sb-credentials": "workspace:*"
   }
 }

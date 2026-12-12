@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import { isIPv4 } from 'node:net';
 import { checkServerIdentity, type TLSSocket } from 'node:tls';
-import type { Route } from '@omnioperator/sb-contracts';
+import type { Route, CredentialRef } from '@omnioperator/sb-contracts';
 
 export interface TlsOptions {
   readonly fixture?: { readonly host: string; readonly ca: string };
@@ -14,7 +14,23 @@ function deadline(until: number, signal: AbortSignal) {
   if (signal.aborted || !Number.isSafeInteger(remaining) || remaining <= 0) throw Error('expired');
   return AbortSignal.any([signal, AbortSignal.timeout(Math.min(5000, remaining))]);
 }
+export interface SecretStore {
+  read(id: string, revision: number): string | undefined;
+}
 export function httpsTransport(options: TlsOptions = {}) {
+  return client(options);
+}
+export function substitutionPort(store: SecretStore, options: TlsOptions = {}) {
+  return {
+    async transmit(ref: CredentialRef, route: Route, address: string, signal: AbortSignal, until: number) {
+      if (route.credential !== ref.id || route.id !== ref.routeId) throw Error('Credential binding');
+      const scoped = client(options, () => store.read(ref.id, ref.revision));
+      const response = await scoped.send(route, address, signal, Math.min(until, ref.until));
+      return response.status;
+    },
+  };
+}
+function client(options: TlsOptions, secret?: () => string | undefined) {
   const fixture = options.fixture ? { ...options.fixture } : undefined;
   if (fixture && (!fixture.host.endsWith('.test') || !fixture.ca)) throw Error('Invalid fixture');
   return {
@@ -37,6 +53,7 @@ export function httpsTransport(options: TlsOptions = {}) {
       });
     },
     async send(route: Route, address: string, signal: AbortSignal, until: number): Promise<Reply> {
+      if (!!route.credential !== !!secret) throw Error('No credential authority');
       const active = deadline(until, signal);
       if (!isIPv4(address) || (fixture && (fixture.host !== route.host || address !== '127.0.0.1')))
         throw Error('Invalid destination');
@@ -84,11 +101,15 @@ export function httpsTransport(options: TlsOptions = {}) {
                 invalid();
                 return;
               }
-              parts.push(chunk);
+              if (!secret) parts.push(chunk);
             });
             res.on('end', () => {
               try {
                 if (!res.complete || bytes > 16384 || active.aborted || Date.now() >= until) return invalid();
+                if (secret) {
+                  resolve({ status, body: '' });
+                  return;
+                }
                 const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts));
                 const redirect = res.headers.location;
                 resolve({ status, body, ...(redirect ? { redirect } : {}) });
@@ -117,7 +138,27 @@ export function httpsTransport(options: TlsOptions = {}) {
               invalid();
               return;
             }
-            req.end();
+            try {
+              if (secret) {
+                const value = secret();
+                if (
+                  !value ||
+                  value.length > 4096 ||
+                  !/^[A-Za-z0-9._~+\/-]+=*$/.test(value) ||
+                  active.aborted ||
+                  Date.now() >= until
+                ) {
+                  req.destroy();
+                  invalid();
+                  return;
+                }
+                req.setHeader('Authorization', 'Bearer ' + value);
+              }
+              req.end();
+            } catch {
+              req.destroy();
+              invalid();
+            }
           });
         });
       });

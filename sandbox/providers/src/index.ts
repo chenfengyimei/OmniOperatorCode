@@ -344,4 +344,4 @@ export {
   type ContainerOptions,
   type ContainerCandidate,
 } from './container.js';
-export { httpsTransport, type TlsOptions } from './https.js';
+export { httpsTransport, substitutionPort, type SecretStore, type TlsOptions } from './https.js';

@@ -6,7 +6,9 @@ import { expect, test } from 'vitest';
 import { ok, fail } from '@omnioperator/protocols';
 import { openGateway, type GatewayOptions, type Event } from '@omnioperator/sb-network';
 import { connection, localService } from '../sandbox/https-fixture.js';
-import { openContainer } from '@omnioperator/sb-providers';
+import { randomBytes } from 'node:crypto';
+import { CredentialBroker } from '@omnioperator/sb-credentials';
+import { substitutionPort, openContainer } from '@omnioperator/sb-providers';
 import { signal, unwrap } from '../sandbox/fixtures.js';
 import { containers, enabled, linuxFixture, sha } from './container-fixture.js';
 
@@ -306,6 +308,103 @@ process.stdout.write('received');`,
       }
       expect(visits).toEqual(['/probe', '/public']);
       expect(events.at(-1)?.outcome).toBe('DENIED');
+    } finally {
+      f.cleanup();
+      await api.close();
+    }
+  },
+  60000,
+);
+
+test.skipIf(!enabled)(
+  'I08 broker substitutes only in trusted TLS sender and drops reflected headers and body',
+  async () => {
+    const token = randomBytes(24).toString('hex'),
+      probe = randomBytes(24).toString('hex');
+    const matched: boolean[] = [],
+      events: Event[] = [];
+    const api = await localService((req, res) => {
+      const header = req.headers.authorization;
+      if (header) matched.push(header === 'Bearer ' + (req.url === '/health' ? probe : token));
+      res.setHeader('x-test-value', header ?? '');
+      res.end(header ?? 'ok');
+    });
+    const until = Date.now() + 30000;
+    const broker = new CredentialBroker(
+      substitutionPort(
+        {
+          read(id, rev) {
+            if (rev !== 1) return undefined;
+            return id === 'testkey' ? token : id === 'probe' ? probe : undefined;
+          },
+        },
+        { fixture: api.fixture },
+      ),
+      Date.now,
+    );
+    const options: GatewayOptions = {
+      targets: [api.target],
+      transport: api.transport,
+      now: Date.now,
+      record: (e) => events.push(e),
+      broker,
+    };
+    const route = { ...api.route('service'), credential: 'testkey' };
+    const health = { ...api.route('health'), credential: 'probe' };
+    const ref = { id: 'testkey', revision: 1, routeId: 'service', until },
+      healthRef = { ...ref, id: 'probe', routeId: 'health' };
+    unwrap(broker.bind(ref, route, 'space', 'root'));
+    unwrap(broker.bind(healthRef, health, 'space', 'root'));
+    const identity = sha(JSON.stringify([api.port, api.fixture, ref]));
+    const f = await linuxFixture(
+      {
+        'read.mjs': `import fs from 'node:fs';
+ if(Object.keys(process.env).some(k=>/TOKEN|KEY|AUTH/.test(k))||process.argv.length!==2)process.exit(3);
+ process.stdout.write('OMNI-HTTPS service\\n');
+ let text='';for await(const b of process.stdin)text+=b;
+ const response=JSON.parse(text);
+ if(response.status!==200||response.body!=='')process.exit(4);
+ fs.writeFileSync('out/visible',JSON.stringify([process.env,process.argv,text]));
+ process.stdout.write('accepted');`,
+      },
+      {
+        identity,
+        open: (a, p, s) => openGateway(options, a, p, s),
+        async check() {
+          const { a, p } = connection([api.route('public')]);
+          const ch = unwrap(openGateway(options, a, p, signal));
+          try {
+            return (await ch.request('public')).ok ? ok(identity) : fail('ISOLATION');
+          } finally {
+            ch.close();
+          }
+        },
+        async checkBroker() {
+          const { a, p } = connection([health], until, [healthRef]);
+          const ch = unwrap(openGateway(options, a, p, signal));
+          try {
+            const report = unwrap(await ch.request('health'));
+            return report.body === '' && matched[0] ? ok(identity) : fail('ISOLATION');
+          } finally {
+            ch.close();
+          }
+        },
+      },
+    );
+    try {
+      const p = f.request('read.mjs', true);
+      p.mode = 'custom-scope';
+      p.network = { mode: 'gateway', routes: [route] };
+      p.credentials = [ref];
+      p.requirements.features.push('gateway', 'broker');
+      const h = await f.launch(p);
+      const result = unwrap(await f.supervisor.execute(h, signal));
+      const proof = unwrap(await f.supervisor.destroy(h));
+      expect(result.evidence.resultDigest).toBe(sha('OMNI-HTTPS service\naccepted'));
+      const visible = readFileSync(join(f.root, 'out', 'visible'), 'utf8');
+      const exposed = JSON.stringify([p, visible, events, result, proof]);
+      for (const secret of [token, probe]) expect(exposed.includes(secret)).toBe(false);
+      expect(matched).toEqual([true, true]);
     } finally {
       f.cleanup();
       await api.close();

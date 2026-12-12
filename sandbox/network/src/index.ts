@@ -22,7 +22,17 @@ export interface Event {
   readonly routeId?: string;
   readonly outcome: 'allow' | 'received' | Code;
 }
+export interface BrokerPort {
+  substitute(
+    attempt: S.Attempt,
+    policy: S.Policy,
+    routeId: string,
+    address: string,
+    signal: AbortSignal,
+  ): Promise<Result<number>>;
+}
 export interface GatewayOptions {
+  readonly broker?: BrokerPort;
   readonly targets: readonly Destination[];
   readonly transport: Transport;
   now(): number;
@@ -80,7 +90,7 @@ export function openGateway(
     session.backendRevision !== snapshot.backendRevision ||
     session.targetId !== snapshot.workspace.targetId ||
     snapshot.network.mode !== 'gateway' ||
-    snapshot.credentials.length > 0
+    (snapshot.credentials.length > 0 && !options.broker)
   )
     return fail('DENIED');
   const targets = new Map(options.targets.map((t) => [t.host, { ...t, addresses: t.addresses.slice() }]));
@@ -92,7 +102,8 @@ export function openGateway(
     return fail('INVALID');
   const controller = new AbortController();
   const { operationId, environmentId, until } = session;
-  let unlink = () => {},
+  let latest = 0,
+    unlink = () => {},
     busy = false,
     count = 0;
   function close() {
@@ -104,7 +115,11 @@ export function openGateway(
   const closed = (): Code | undefined => {
     if (signal.aborted || controller.signal.aborted) return 'CANCELLED';
     const now = options.now();
-    if (!Number.isSafeInteger(now) || now < 0 || now >= until) return 'TIMEOUT';
+    if (!Number.isSafeInteger(now) || now < latest || now >= until) {
+      close();
+      return 'TIMEOUT';
+    }
+    latest = now;
     return undefined;
   };
   const prior = closed();
@@ -144,6 +159,15 @@ export function openGateway(
         if (!record('allow', route)) return fail('AUDIT');
         const sending = closed();
         if (sending) return reject(sending, route);
+        if (route.credential) {
+          if (!options.broker) return reject('DENIED', route);
+          const result = await options.broker.substitute(session, snapshot, route.id, ip, controller.signal);
+          if (!result.ok) return reject(result.error.code, route);
+          const ended = closed();
+          if (ended) return reject(ended, route);
+          if (!record('received', route)) return fail('AUDIT');
+          return ok({ status: result.value, body: '' });
+        }
         const response = await options.transport.send({ ...route }, ip, controller.signal, until);
         const done = closed();
         if (done) return reject(done, route);

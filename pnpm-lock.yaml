@@ -35,6 +35,9 @@ importers:
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:sandbox/contracts
+      '@omnioperator/sb-credentials':
+        specifier: workspace:*
+        version: link:sandbox/credentials
       '@omnioperator/sb-network':
         specifier: workspace:*
         version: link:sandbox/network
@@ -188,6 +191,15 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  sandbox/credentials:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   sandbox/network:
     dependencies:
