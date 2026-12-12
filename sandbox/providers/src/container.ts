@@ -281,7 +281,7 @@ class ContainerProvider implements S.Provider {
   }
   async probe(bootId: string) {
     if (this.#o.bootId !== bootId || !this.#current()) return fail('UNAVAILABLE');
-    if (performance.now() >= this.#expires) {
+    if (performance.now() >= this.#expires - (this.#active ? 0 : 5000)) {
       if (this.#active) return fail('BUSY');
       try {
         this.#proof = await qualify(this.#o);

@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
+import { createSandbox } from '@omnioperator/sb-sdk';
+import { sameAttempt, type Policy } from '@omnioperator/sb-contracts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 import { ok, fail } from '@omnioperator/protocols';
@@ -8,7 +13,15 @@ import { openGateway, type GatewayOptions, type Event } from '@omnioperator/sb-n
 import { connection, localService } from '../sandbox/https-fixture.js';
 import { randomBytes } from 'node:crypto';
 import { CredentialBroker } from '@omnioperator/sb-credentials';
-import { substitutionPort, openContainer } from '@omnioperator/sb-providers';
+import {
+  substitutionPort,
+  openContainer,
+  containerInspector,
+  openJournal,
+  bounded,
+  directoryPort,
+  type JournalDriver,
+} from '@omnioperator/sb-providers';
 import { signal, unwrap } from '../sandbox/fixtures.js';
 import { containers, enabled, linuxFixture, sha } from './container-fixture.js';
 
@@ -316,9 +329,10 @@ process.stdout.write('received');`,
   60000,
 );
 
-test.skipIf(!enabled)(
-  'I08 broker substitutes only in trusted TLS sender and drops reflected headers and body',
-  async () => {
+test.skipIf(!enabled).each(['provider', 'standalone'])(
+  'I08 broker substitutes only in trusted TLS sender and drops reflected headers and body | %s',
+  async (mode) => {
+    let journal: JournalDriver | undefined;
     const token = randomBytes(24).toString('hex'),
       probe = randomBytes(24).toString('hex');
     const matched: boolean[] = [],
@@ -346,7 +360,10 @@ test.skipIf(!enabled)(
       targets: [api.target],
       transport: api.transport,
       now: Date.now,
-      record: (e) => events.push(e),
+      record: (e) => {
+        events.push(e);
+        if (e.routeId === 'service') journal?.record(e);
+      },
       broker,
     };
     const route = { ...api.route('service'), credential: 'testkey' };
@@ -397,9 +414,22 @@ test.skipIf(!enabled)(
       p.network = { mode: 'gateway', routes: [route] };
       p.credentials = [ref];
       p.requirements.features.push('gateway', 'broker');
-      const h = await f.launch(p);
-      const result = unwrap(await f.supervisor.execute(h, signal));
-      const proof = unwrap(await f.supervisor.destroy(h));
+      const runDirect = async () => {
+        const h = await f.launch(p);
+        const result = unwrap(await f.supervisor.execute(h, signal));
+        return { result, proof: unwrap(await f.supervisor.destroy(h)) };
+      };
+      const { result, proof } =
+        mode === 'provider'
+          ? await runDirect()
+          : await runStandalone(
+              f,
+              p,
+              (db) => {
+                journal = db;
+              },
+              [token, probe],
+            );
       expect(result.evidence.resultDigest).toBe(sha('OMNI-HTTPS service\naccepted'));
       const visible = readFileSync(join(f.root, 'out', 'visible'), 'utf8');
       const exposed = JSON.stringify([p, visible, events, result, proof]);
@@ -412,3 +442,118 @@ test.skipIf(!enabled)(
   },
   60000,
 );
+
+async function runStandalone(
+  f: Awaited<ReturnType<typeof linuxFixture>>,
+  p: Policy,
+  onOpen: (journal: JournalDriver) => void,
+  forbidden: string[],
+) {
+  const before = containers();
+  const scratch = mkdtempSync(join(tmpdir(), 'omni-sdk-scratch-'));
+  const dbDir = mkdtempSync(join(tmpdir(), 'omni-sdk-journal-'));
+  const journal = unwrap(openJournal(dbDir));
+  try {
+    onOpen(journal);
+    const registry = new WorkspaceRegistry(
+      unwrap(directoryPort({ pool: f.pool, scratch, protectedPaths: [dbDir] })),
+    );
+    const registration = unwrap(
+      registry.register('work', {
+        targetId: 'root',
+        revision: 1,
+        readable: ['.'],
+        writable: ['out'],
+        denied: [],
+      }),
+    );
+    const { identity, provider, resourceId, inputDigest, options } = f;
+    const { bootId, spaceId } = options;
+    const authority = {
+      registration,
+      providerIdentity: identity,
+      inputDigest,
+      bootId,
+      spaceId,
+      host: structuredClone(p),
+      grant: structuredClone(p),
+      validUntil: Date.now() + 60000,
+    };
+    const stages = ['create', 'execute'];
+    let approval: { attempt: ReturnType<typeof f.attempt>; fingerprint: string } | undefined;
+    const host = unwrap(
+      await createSandbox({
+        bootId,
+        identity,
+        provider,
+        resourceId,
+        registry,
+        journal,
+        now: Date.now,
+        bound: bounded,
+        inspector: containerInspector(options),
+        capacity: p.budget,
+        enforcement: { wallMs: 'enforced', concurrent: 'enforced', outputBytes: 'enforced' },
+        authority: () => ok(authority),
+        permit: (a, fp, stage) =>
+          approval &&
+          sameAttempt(approval.attempt, a) &&
+          approval.fingerprint === fp &&
+          stages.shift() === stage
+            ? ok(undefined)
+            : fail('DENIED'),
+      }),
+    );
+    const s = host.sandbox;
+    try {
+      const prepared = unwrap(s.prepare(p));
+      const attempt = { ...f.attempt(p), policyDigest: prepared.digest };
+      approval = { attempt, fingerprint: unwrap(host.fingerprint(prepared)) };
+      const h = unwrap(await s.create(attempt, prepared));
+      expect((await s.create(attempt, prepared)).ok).toBe(false);
+      expect((await s.execute(Object.freeze({}) as typeof h, signal)).ok).toBe(false);
+      const result = unwrap(await s.execute(h, signal));
+      const proof = unwrap(await s.destroy(h));
+      expect(unwrap(await s.inspect(attempt))).toEqual(proof);
+      expect(unwrap(await s.destroy(h))).toEqual(proof);
+      expect(proof).toMatchObject({ stopped: true, status: 'ok', effect: 'applied' });
+      expect(stages).toEqual([]);
+      expect(host.occupancy().concurrent).toBe(0);
+      expect(host.pending()).toEqual([]);
+      expect(containers()).toEqual(before);
+      expect(unwrap(journal.load()).map((r) => r.environment.state)).toEqual([
+        'creating',
+        'ready',
+        'running',
+        'stopping',
+        'destroyed',
+      ]);
+      unwrap(await host.close());
+      journal.close();
+      const path = join(dbDir, 'sandbox-journal.sqlite');
+      const bytes = readFileSync(path);
+      for (const key of forbidden) expect(bytes.includes(key)).toBe(false);
+      const db = new DatabaseSync(path, { readOnly: true });
+      try {
+        const evidence = db.prepare('SELECT op,env,route,outcome FROM traffic ORDER BY seq').all();
+        expect(evidence).toEqual(
+          ['allow', 'received'].map((outcome) => ({
+            op: attempt.operationId,
+            env: attempt.environmentId,
+            route: 'service',
+            outcome,
+          })),
+        );
+      } finally {
+        db.close();
+      }
+      return { result, proof };
+    } finally {
+      unwrap(await host.close());
+    }
+  } finally {
+    journal.close();
+    rmSync(dbDir, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}

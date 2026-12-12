@@ -35,6 +35,9 @@ importers:
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:sandbox/contracts
+      '@omnioperator/sb-core':
+        specifier: workspace:*
+        version: link:sandbox/core
       '@omnioperator/sb-credentials':
         specifier: workspace:*
         version: link:sandbox/credentials
@@ -56,6 +59,9 @@ importers:
       '@omnioperator/sb-resources':
         specifier: workspace:*
         version: link:sandbox/resources
+      '@omnioperator/sb-sdk':
+        specifier: workspace:*
+        version: link:sandbox/sdk
       '@omnioperator/sb-workspace':
         specifier: workspace:*
         version: link:sandbox/workspace
@@ -195,6 +201,15 @@ importers:
         specifier: 8.20.0
         version: 8.20.0
 
+  sandbox/core:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   sandbox/credentials:
     dependencies:
       '@omnioperator/protocols':
@@ -257,6 +272,39 @@ importers:
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  sandbox/sdk:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/sb-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/sb-credentials':
+        specifier: workspace:*
+        version: link:../credentials
+      '@omnioperator/sb-network':
+        specifier: workspace:*
+        version: link:../network
+      '@omnioperator/sb-policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@omnioperator/sb-process':
+        specifier: workspace:*
+        version: link:../process
+      '@omnioperator/sb-recovery':
+        specifier: workspace:*
+        version: link:../recovery
+      '@omnioperator/sb-resources':
+        specifier: workspace:*
+        version: link:../resources
+      '@omnioperator/sb-workspace':
+        specifier: workspace:*
+        version: link:../workspace
 
   sandbox/workspace:
     dependencies:

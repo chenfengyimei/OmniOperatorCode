@@ -347,3 +347,11 @@ export {
 } from './container.js';
 export { httpsTransport, substitutionPort, type SecretStore, type TlsOptions } from './https.js';
 export { openJournal, type JournalDriver } from './journal.js';
+
+/** Bound a trusted port call without claiming its work has stopped on timeout. */
+export function bounded<T>(pending: Promise<Result<T>>, ms: number): Promise<Result<T>> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fail('TIMEOUT')), Math.max(1, Math.min(60000, ms)));
+    pending.then(resolve, () => resolve(fail('UNAVAILABLE'))).finally(() => clearTimeout(timer));
+  });
+}

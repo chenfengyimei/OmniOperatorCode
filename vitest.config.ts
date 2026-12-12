@@ -21,6 +21,7 @@ export default defineConfig({
     testTimeout: 15000,
     hookTimeout: 15000,
     passWithNoTests: false,
-    maxWorkers: 4,
+    // The real Docker suites independently compare before/after engine inventories.
+    maxWorkers: process.env['OMNI_CONTAINER_FIXTURE'] ? 1 : 4,
   },
 });

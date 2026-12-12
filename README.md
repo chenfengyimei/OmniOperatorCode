@@ -22,6 +22,10 @@
 
 [SB01–SB12 规格与示例](docs/protocols/sandbox/README.md) · [N06 技术验收](docs/acceptance/N06.md)。`pnpm run check:sandbox` 检查生成物及独立兼容锁，`pnpm run test:sandbox` 单独构建公共协议与沙盒契约并运行测试。Mock 没有任何真实隔离能力。
 
+## 独立 Sandbox
+
+从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。长期试验见[固定负载](docs/development/SANDBOX_BASELINE.md)。
+
 ## 本地验证
 
 使用 Node.js 24.16.0 和 pnpm 11.25.0，在仓库根目录运行。
