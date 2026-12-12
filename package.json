@@ -80,6 +80,8 @@
     "@omnioperator/rt-context": "workspace:*",
     "@omnioperator/rt-budget": "workspace:*",
     "@omnioperator/rt-tools": "workspace:*",
-    "@omnioperator/rt-adapters": "workspace:*"
+    "@omnioperator/rt-adapters": "workspace:*",
+    "@omnioperator/rt-loop": "workspace:*",
+    "@omnioperator/rt-recovery": "workspace:*"
   }
 }

@@ -1,0 +1,120 @@
+import { test, expect } from 'vitest';
+import { RuntimeFault, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
+import { mock, answer, calls, port, settled } from './fixtures.ts';
+import { fixture } from './runner.ts';
+test('serialized turns, tool feedback in order, duplicate submit, safe pause and steer', async () => {
+  const requests: ModelRequest[] = [];
+  const f = fixture(
+    mock((req) => {
+      requests.push(req);
+      return requests.length === 1 ? calls('read', 'read') : answer();
+    }),
+  );
+  const r = f.runner;
+  try {
+    const first = r.submit('first', 'one');
+    expect(r.submit('first', 'one')).toBe(first);
+    const second = r.submit('second');
+    r.control(first, 'pause');
+    await r.idle();
+    expect(f.run(first).view.state).toBe('paused');
+    expect(f.run(second).view.state).toBe('queued');
+    r.submit('steered', 'key', first);
+    r.control(first, 'resume');
+    await r.idle();
+    expect(f.run(first).view.answer).toBe('ok');
+    expect(f.run(second).view.state).toBe('completed');
+    expect(requests[1]?.messages.map((m) => m.role)).toEqual([
+      'system',
+      'user',
+      'user',
+      'assistant',
+      'tool',
+      'tool',
+    ]);
+    expect(requests[1]?.messages.slice(-2).map((m) => m.callId)).toEqual(['c0', 'c1']);
+    expect(requests).toHaveLength(3);
+  } finally {
+    await f.close();
+  }
+});
+test('cancel interrupt, no send from partial output', async () => {
+  const started = Promise.withResolvers<void>();
+  let sent = 0;
+  const f = fixture(
+    mock(async (_, signal) => {
+      started.resolve();
+      return new Promise<Frame[]>((resolve) =>
+        signal.addEventListener('abort', () => resolve(calls('read'))),
+      );
+    }),
+    {
+      ...port,
+      async submit(_, id) {
+        sent++;
+        return settled(id);
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('do');
+    await started.promise;
+    f.runner.control(id, 'cancel');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('cancelled');
+    expect(f.run(id).charges[0]?.status).toBe('unknown');
+    expect(sent).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+test('waiting approval releases loop, cancellation checks the existing operation', async () => {
+  let cancelled = false;
+  const f = fixture(
+    mock(() => calls('read')),
+    {
+      async submit() {
+        return { state: 'waiting', operationId: 'op' };
+      },
+      async inspect(_, id, cancel) {
+        cancelled = cancel;
+        return settled(id);
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('do');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-approval');
+    f.runner.control(id, 'cancel');
+    await f.runner.idle();
+    expect(cancelled).toBe(true);
+    expect(f.run(id).view.state).toBe('cancelled');
+  } finally {
+    await f.close();
+  }
+});
+test.each(['NO_PROGRESS', 'BUDGET', 'INTERRUPTED', 'RATE_LIMIT', 'TIMEOUT'])(
+  'bounded stop %s',
+  async (reason) => {
+    let tries = 0;
+    const f = fixture(
+      mock(() => {
+        tries++;
+        if (reason === 'TIMEOUT') return new Promise<Frame[]>(() => {});
+        if (reason === 'RATE_LIMIT') throw new RuntimeFault('RATE_LIMIT');
+        return reason === 'INTERRUPTED' ? calls('read').slice(0, -1) : calls('read');
+      }),
+      port,
+      { steps: reason === 'BUDGET' ? 1 : 4, retries: 1, requestMs: reason === 'TIMEOUT' ? 20 : 10000 },
+    );
+    try {
+      const id = f.runner.submit('go');
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({ state: 'failed', reason });
+      expect(tries).toBe(['NO_PROGRESS', 'RATE_LIMIT'].includes(reason) ? 2 : 1);
+    } finally {
+      await f.close();
+    }
+  },
+);

@@ -56,6 +56,9 @@ importers:
       '@omnioperator/rt-gateway':
         specifier: workspace:*
         version: link:runtime/gateway
+      '@omnioperator/rt-loop':
+        specifier: workspace:*
+        version: link:runtime/loop
       '@omnioperator/rt-model':
         specifier: workspace:*
         version: link:runtime/model
@@ -65,6 +68,9 @@ importers:
       '@omnioperator/rt-providers':
         specifier: workspace:*
         version: link:runtime/providers
+      '@omnioperator/rt-recovery':
+        specifier: workspace:*
+        version: link:runtime/recovery
       '@omnioperator/rt-session':
         specifier: workspace:*
         version: link:runtime/session
@@ -312,6 +318,30 @@ importers:
         specifier: workspace:*
         version: link:../model
 
+  runtime/loop:
+    dependencies:
+      '@omnioperator/rt-budget':
+        specifier: workspace:*
+        version: link:../budget
+      '@omnioperator/rt-context':
+        specifier: workspace:*
+        version: link:../context
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-events':
+        specifier: workspace:*
+        version: link:../events
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      '@omnioperator/rt-session':
+        specifier: workspace:*
+        version: link:../session
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../tools
+
   runtime/model:
     dependencies:
       '@omnioperator/rt-contracts':
@@ -332,6 +362,15 @@ importers:
       '@omnioperator/rt-gateway':
         specifier: workspace:*
         version: link:../gateway
+
+  runtime/recovery:
+    dependencies:
+      '@omnioperator/rt-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/rt-tools':
+        specifier: workspace:*
+        version: link:../tools
 
   runtime/session:
     dependencies:
