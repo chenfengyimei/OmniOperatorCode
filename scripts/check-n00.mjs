@@ -82,7 +82,20 @@ const phaseFive = [
   'md-core',
   'md-providers',
 ];
+const phaseSix = [
+  'product-delivery',
+  'pd-contracts',
+  'product-core',
+  'product-store',
+  'product-host',
+  'product-transport',
+  'product-api',
+  'product-daemon',
+  'product-sdk',
+  'omnicode',
+];
 const names = [
+  ...phaseSix,
   ...phaseFive,
   ...phaseFour,
   ...runtime,
@@ -139,6 +152,48 @@ for (const [name, targets] of reachable) {
     assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (phaseSix.includes(name)) {
+      if (name === 'pd-contracts') assert.equal(target, 'protocols');
+      if (
+        [
+          'product-core',
+          'product-store',
+          'product-api',
+          'product-transport',
+          'product-sdk',
+          'omnicode',
+        ].includes(name)
+      )
+        assert(
+          ['protocols', 'pd-contracts', 'product-core', 'product-sdk', 'product-transport'].includes(target),
+          '产品客户端或纯逻辑不得跨层 ' + name + ' → ' + target,
+        );
+      if (graph.get(name).includes(target) && !phaseSix.includes(target))
+        assert(
+          target === 'protocols' ||
+            (name === 'product-delivery' && target === 'git-governance') ||
+            (name === 'product-host' &&
+              [
+                'owa-composition',
+                'owa-adapters',
+                'rt-budget',
+                'rt-gateway',
+                'rt-providers',
+                'cp-core',
+                'protocols',
+                'sb-contracts',
+                'sb-providers',
+                'sb-workspace',
+                'composition',
+                'engineering-host',
+                'coding-pack',
+                'cp-contracts',
+              ].includes(target)),
+          '未经评审的产品装配 ' + target,
+        );
+      continue;
+    }
+    assert(!phaseSix.includes(target), '底层不能引用产品');
     if (phaseFive.includes(name)) {
       if (name.endsWith('-governance'))
         assert(

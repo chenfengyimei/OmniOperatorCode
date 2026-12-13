@@ -1,0 +1,239 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, randomUUID } from 'node:crypto';
+import { lstatSync } from 'node:fs';
+import { validate, type EventPage, type ProductEvent } from '@omnioperator/pd-contracts';
+import { pageLimit, requireThat } from '@omnioperator/product-core';
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  return value;
+}
+export function digest(value: unknown) {
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(value)))
+    .digest('hex');
+}
+function database(file: string) {
+  if (file !== ':memory:')
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      const s = lstatSync(file + suffix, { throwIfNoEntry: false });
+      requireThat(
+        !s || (s.isFile() && s.nlink === 1 && (process.platform === 'win32' || s.uid === process.getuid?.())),
+        'DENIED',
+      );
+    }
+  return new DatabaseSync(file, { allowExtension: false });
+}
+// The OS releases the reserved SQLite writer lock even after a hard process exit.
+export function exclusive(path: string) {
+  const lock = database(path);
+  try {
+    lock.exec('BEGIN IMMEDIATE');
+    return () => lock.close();
+  } catch {
+    lock.close();
+    throw Error('CONFLICT');
+  }
+}
+export type Journal = ReturnType<typeof openJournal>;
+export function openJournal(path: string, project: string, clock = Date.now) {
+  const unlock = path === ':memory:' ? () => {} : exclusive(path + '.lock');
+  let db: DatabaseSync;
+  try {
+    db = database(path);
+  } catch (e) {
+    unlock();
+    throw e;
+  }
+  const row = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args);
+  const get = <T>(kind: string, id: string): T | undefined => {
+    const r = row('SELECT body FROM records WHERE kind=? AND id=?', kind, id);
+    return r ? (JSON.parse(String(r['body'])) as T) : undefined;
+  };
+  function need<T>(kind: string, id: string): T {
+    const item = get<T>(kind, id);
+    requireThat(item !== undefined, 'DENIED');
+    return item;
+  }
+  function list<T>(kind: string): T[] {
+    return db
+      .prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
+      .all(kind)
+      .map((r) => JSON.parse(String(r['body'])) as T);
+  }
+  function atomic<T>(fn: () => T): T {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      requireThat(!(result instanceof Promise));
+      db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  function put(kind: string, id: string, value: unknown) {
+    requireThat(db.isTransaction, 'CONFLICT');
+    if (kind !== 'system' && kind !== 'checkpoint' && get<boolean>('system', 'current'))
+      put('system', 'current', false);
+    db.prepare(
+      'INSERT INTO records(kind,id,body) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',
+    ).run(kind, id, JSON.stringify(value));
+  }
+  function remove(kind: string, id: string) {
+    requireThat(db.isTransaction, 'CONFLICT');
+    put('system', 'current', false);
+    db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+  }
+  const cursor = () => Number(row('SELECT coalesce(max(seq),0) AS seq FROM events')?.['seq']);
+  function event(data: Omit<ProductEvent, 'sequence' | 'at' | 'project'>) {
+    requireThat(db.isTransaction, 'CONFLICT');
+    if (get<boolean>('system', 'current')) put('system', 'current', false);
+    const record = validate('pd11', { ...data, project, sequence: cursor() + 1, at: clock() });
+    db.prepare('INSERT INTO events(seq,session,body) VALUES(?,?,?)').run(
+      record.sequence,
+      record.session ?? '',
+      JSON.stringify(record),
+    );
+    return record;
+  }
+  function redact(session: string) {
+    requireThat(db.isTransaction, 'CONFLICT');
+    put('system', 'current', false);
+    db.prepare(
+      "UPDATE events SET body=json_remove(body,'$.text') WHERE session=? AND json_type(body,'$.text') IS NOT NULL",
+    ).run(session);
+  }
+  function page(after: number, limit = 64, session?: string): EventPage {
+    requireThat(Number.isSafeInteger(after) && after >= 0 && limit > 0 && limit <= pageLimit);
+    requireThat(after <= cursor(), 'CONFLICT');
+    const batch = db
+      .prepare("SELECT body FROM events WHERE seq>? AND (?='' OR session=?) ORDER BY seq LIMIT ?")
+      .all(after, session ?? '', session ?? '', limit + 1);
+    const events = batch.slice(0, limit).map((r) => validate('pd11', JSON.parse(String(r['body']))));
+    return {
+      events,
+      more: batch.length > limit,
+      cursor: batch.length > limit ? (events.at(-1)?.sequence ?? after) : cursor(),
+    };
+  }
+  function command<T>(key: string, input: unknown, change: () => T): T {
+    return atomic(() => {
+      const hash = digest(input);
+      const prior = row('SELECT hash,result FROM commands WHERE key=?', key);
+      if (prior) {
+        requireThat(prior['hash'] === hash, 'CONFLICT');
+        return JSON.parse(String(prior['result'])) as T;
+      }
+      put('system', 'current', false);
+      const result = change();
+      requireThat(!(result instanceof Promise) && result !== undefined);
+      db.prepare('INSERT INTO commands(key,hash,result) VALUES(?,?,?)').run(
+        key,
+        hash,
+        JSON.stringify(result),
+      );
+      return result;
+    });
+  }
+  function stateDigest() {
+    const h = createHash('sha256');
+    for (const sql of [
+      "SELECT kind,id,body FROM records WHERE kind NOT IN ('checkpoint','system') ORDER BY kind,id",
+      'SELECT seq,body FROM events ORDER BY seq',
+      'SELECT key,hash,result FROM commands ORDER BY key',
+    ]) {
+      for (const record of db.prepare(sql).iterate()) h.update(JSON.stringify(record)).update('\n');
+    }
+    return h.digest('hex');
+  }
+  let generation: number;
+  try {
+    const v = Number(row('PRAGMA user_version')?.['user_version']);
+    requireThat(v === 0 || v === 1, 'VERSION');
+    requireThat(row('PRAGMA quick_check')?.['quick_check'] === 'ok', 'REVIEW');
+    db.exec(
+      'PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL',
+    );
+    generation = atomic(() => {
+      if (v === 0)
+        db.exec(`CREATE TABLE records(kind TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(kind,id));
+ CREATE TABLE events(seq INTEGER PRIMARY KEY,session TEXT NOT NULL,body TEXT NOT NULL);
+ CREATE INDEX session_cursor ON events(session,seq);
+ CREATE TABLE commands(key TEXT PRIMARY KEY,hash TEXT NOT NULL,result TEXT NOT NULL);
+ PRAGMA user_version=1`);
+      const old = get<{ project: string; generation: number }>('system', 'identity');
+      requireThat(v === 0 || old?.project === project, 'DENIED');
+      requireThat(row('SELECT count(*) AS total FROM events')?.['total'] === cursor(), 'REVIEW');
+      const seal = get<string>('system', 'seal');
+      if (seal) {
+        const point = validate('pd25', need('checkpoint', 'latest'));
+        requireThat(
+          seal === digest(point) && point.project === project && point.cursor <= cursor(),
+          'REVIEW',
+        );
+        if (get<boolean>('system', 'current')) requireThat(point.digest === stateDigest(), 'REVIEW');
+      }
+      const next = (old?.generation ?? 0) + 1;
+      put('system', 'identity', { project, generation: next });
+      return next;
+    });
+  } catch (e) {
+    db.close();
+    unlock();
+    throw e;
+  }
+  let closed = false;
+  function checkpoint() {
+    return atomic(() => {
+      const point = validate('pd25', {
+        project,
+        generation,
+        cursor: cursor(),
+        digest: stateDigest(),
+        unresolved: list<{ id: string; state: string }>('run')
+          .filter((r) => ['running', 'review'].includes(r.state))
+          .map((r) => r.id),
+      });
+      put('checkpoint', 'latest', point);
+      put('system', 'seal', digest(point));
+      put('system', 'current', true);
+      return point;
+    });
+  }
+  return {
+    project,
+    generation,
+    now: clock,
+    id: randomUUID,
+    atomic,
+    command,
+    get,
+    need,
+    list,
+    put,
+    remove,
+    redact,
+    event,
+    page,
+    cursor,
+    checkpoint,
+    close() {
+      if (!closed) {
+        closed = true;
+        try {
+          db.close();
+        } finally {
+          unlock();
+        }
+      }
+    },
+  };
+}

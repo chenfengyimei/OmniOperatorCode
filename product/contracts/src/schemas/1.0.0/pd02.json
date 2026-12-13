@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd02.json",
+  "title": "PD02",
+  "$ref": "#/$defs/Installation",
+  "$defs": {
+    "Installation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["darwin", "linux", "win32"]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["arm64", "x64"]
+        },
+        "digest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["version", "platform", "arch", "digest"]
+    }
+  }
+}

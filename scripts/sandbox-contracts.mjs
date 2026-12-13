@@ -10,6 +10,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 
 const { values: options } = parseArgs({
   options: {
+    product: { type: 'boolean' },
     models: { type: 'boolean' },
     extensions: { type: 'boolean' },
     coding: { type: 'boolean' },
@@ -22,13 +23,15 @@ const { values: options } = parseArgs({
 });
 const read = (path) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 const json = (path) => JSON.parse(read(path));
-const phase5 = options.models
-  ? ['models', 'md', 12]
-  : options.extensions
-    ? ['extensions', 'ex', 8]
-    : options.coding
-      ? ['coding', 'cp', 24]
-      : undefined;
+const phase5 = options.product
+  ? ['product', 'pd', 26]
+  : options.models
+    ? ['models', 'md', 12]
+    : options.extensions
+      ? ['extensions', 'ex', 8]
+      : options.coding
+        ? ['coding', 'cp', 24]
+        : undefined;
 const upper = phase5 || options.owa || options.arcs;
 const prefix = phase5 ? phase5[1] : options.owa ? 'ow' : options.arcs ? 'ar' : options.runtime ? 'rt' : 'sb';
 const system = phase5

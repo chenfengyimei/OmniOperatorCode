@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd06.json",
+  "title": "PD06",
+  "$ref": "#/$defs/DaemonStatus",
+  "$defs": {
+    "DaemonStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "pid": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "started": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "version": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version"
+        },
+        "hosts": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["id", "pid", "started", "version", "hosts"]
+    }
+  }
+}

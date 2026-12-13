@@ -1,0 +1,250 @@
+// Invoked only by the pinned launcher in a dedicated Linux guest.
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { existsSync, lstatSync, readFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+import { requireThat } from '@omnioperator/product-core';
+import { validate } from '@omnioperator/pd-contracts';
+import { digest, openJournal } from '@omnioperator/product-store';
+import type { ModelSource } from '@omnioperator/rt-gateway';
+import { channel, checksum, restricted } from './link.js';
+import { receiveSnapshot } from './snapshot.js';
+import { build, type Plan } from './engineering.js';
+
+const base = join(homedir(), 'omnicode-v2');
+const state = join(homedir(), '.omnicode-v2');
+function identify() {
+  requireThat(
+    process.platform === 'linux' && process.getuid?.() !== 0 && realpathSync(base) === base,
+    'DENIED',
+  );
+  const wsl = /microsoft/i.test(readFileSync('/proc/sys/kernel/osrelease', 'utf8'));
+  const mounts = readFileSync('/proc/self/mountinfo', 'utf8');
+  requireThat(!/ - (?:9p|virtiofs|drvfs|fuse.sshfs) |aname=drvfs/.test(mounts), 'DENIED');
+  if (wsl)
+    requireThat(
+      !existsSync('/proc/sys/fs/binfmt_misc/WSLInterop') &&
+        !process.env['WSL_INTEROP'] &&
+        !process.env['PATH']?.includes('/mnt/'),
+      'DENIED',
+    );
+  const manifest = readFileSync(join(base, 'manifest.json'));
+  const { files, platform, node } = JSON.parse(manifest.toString('utf8')) as {
+    files: Record<string, string>;
+    platform: string;
+    node: string;
+  };
+  requireThat(node === process.versions.node && platform === 'linux-' + process.arch, 'DENIED');
+  for (const [file, sha] of Object.entries(files)) {
+    const path = join(base, file);
+    requireThat(
+      path.startsWith(base + '/') &&
+        realpathSync(path) === path &&
+        lstatSync(path).isFile() &&
+        checksum(readFileSync(path)) === sha,
+      'DENIED',
+    );
+  }
+  const st = lstatSync(state);
+  requireThat(
+    realpathSync(state) === state && st.isDirectory() && st.uid === process.getuid?.() && !(st.mode & 0o077),
+    'DENIED',
+  );
+  return {
+    version: 2,
+    platform: wsl ? 'wsl2' : 'vz',
+    machine: checksum(readFileSync('/etc/machine-id')),
+    boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+    packageDigest: checksum(manifest),
+  };
+}
+async function run() {
+  const info = identify();
+  const secret = restricted(join(state, 'bridge.key'), 32);
+  const wire = await channel(process.stdin, process.stdout, secret, 'guest');
+  wire.send(info);
+  const request = await wire.read();
+  const { id, project, action, binding } = request;
+  requireThat(
+    request['version'] === 2 &&
+      request['boot'] === info.boot &&
+      typeof id === 'string' &&
+      /^[a-f0-9-]{36}$/.test(id) &&
+      typeof project === 'string' &&
+      /^[a-f0-9-]{36}$/.test(project) &&
+      typeof binding === 'string' &&
+      /^[a-f0-9]{64}$/.test(binding),
+    'DENIED',
+  );
+  const dir = join(state, project, id),
+    receipt = join(dir, 'receipt.json');
+  const seal = (result: unknown) =>
+    createHmac('sha256', secret)
+      .update(digest([project, id, binding, info, result]))
+      .digest('hex');
+  if (action === 'inspect') {
+    requireThat(realpathSync(dir) === dir, 'REVIEW');
+    const saved = JSON.parse(restricted(receipt, 524288).toString('utf8')) as Record<string, unknown>;
+    requireThat(saved['seal'] === seal(saved['result']), 'REVIEW');
+    wire.send({ type: 'receipt', id, binding, result: saved['result'] });
+    return;
+  }
+  requireThat(action === 'execute', 'DENIED');
+  const ticket = validate('pd12', request['approval']),
+    settings = validate('pd13', request['settings']),
+    record = validate('pd10', request['run']);
+  const { trust, objective } = request;
+  const spec = request['spec'] as Plan['spec'],
+    content = request['content'] as Plan['content'];
+  requireThat(
+    record.id === id &&
+      record.project === project &&
+      record.state === 'running' &&
+      record.mode === 'build' &&
+      spec.project === project &&
+      settings.provider === 'local' &&
+      spec.bridge?.platform === info.platform &&
+      Number.isSafeInteger(trust) &&
+      typeof trust === 'number' &&
+      trust > 0 &&
+      typeof objective === 'string' &&
+      ticket.digest === digest([id, record.session, objective, settings, trust, spec]) &&
+      ticket.action === 'execute' &&
+      ticket.state === 'approved' &&
+      ticket.expires > Date.now() &&
+      ticket.run === id &&
+      ticket.project === project &&
+      binding === digest([ticket.digest, info, request['generation']]) &&
+      Array.isArray(content) &&
+      content.length === spec.files.length &&
+      content.length <= 128,
+    'DENIED',
+  );
+  mkdirSync(join(state, project), { mode: 0o700, recursive: true });
+  requireThat(realpathSync(join(state, project)) === join(state, project), 'DENIED');
+  // A job key is a single-use claim, including after a crash before the reply.
+  mkdirSync(dir, { mode: 0o700 });
+  const chunks = new Map<string, Uint8Array>();
+  if (spec.mirror)
+    await receiveSnapshot(
+      wire,
+      join(state, project, 'snapshots', String(trust)),
+      id,
+      spec.mirror,
+      () => Date.now() < Math.min(ticket.expires, spec.expires),
+    );
+  const cache = join(state, project, 'cache', String(trust));
+  mkdirSync(cache, { mode: 0o700, recursive: true });
+  requireThat(realpathSync(cache) === cache, 'DENIED');
+  for (const entry of content) {
+    requireThat(entry.size >= 0 && entry.size < 3600 && entry.parts.length <= 1, 'DENIED');
+    const part = entry.parts[0];
+    if (!part) {
+      requireThat(entry.size === 0);
+      continue;
+    }
+    requireThat(/^[0-9a-f]{64}$/.test(part));
+    const path = join(cache, part);
+    if (!existsSync(path)) {
+      wire.send({ type: 'need', part });
+      const reply = await wire.read();
+      requireThat(reply['part'] === part && typeof reply['data'] === 'string');
+      const value = Buffer.from(reply['data'], 'base64');
+      requireThat(value.length === entry.size && checksum(value) === part, 'DENIED');
+      writeFileSync(path, value, { flag: 'wx', mode: 0o600, flush: true });
+    }
+    const value = restricted(path, entry.size);
+    requireThat(checksum(value) === part, 'DENIED');
+    chunks.set(entry.name, value);
+  }
+  const db = openJournal(join(dir, 'ledger.sqlite'), project);
+  const abort = new AbortController();
+  let deadline = Date.now() + 5000;
+  let response: ReturnType<typeof Promise.withResolvers<unknown>> | undefined;
+  const stop = () => {
+    abort.abort();
+    response?.reject(Error('REVIEW'));
+  };
+  const clock = setInterval(() => {
+    if (Date.now() >= deadline) stop();
+  }, 250);
+  const live = () => !abort.signal.aborted && Date.now() < Math.min(ticket.expires, deadline);
+  async function receive() {
+    while (live()) {
+      const m = await wire.read();
+      if (m['type'] === 'renew') {
+        deadline = Date.now() + 5000;
+        continue;
+      }
+      requireThat(m['type'] === 'frames' && response);
+      response.resolve(m['frames']);
+    }
+  }
+  void receive().catch(stop);
+  const source: ModelSource = {
+    model: settings.model,
+    async *stream(req, signal) {
+      requireThat(live() && !response, 'DENIED');
+      response = Promise.withResolvers();
+      signal.throwIfAborted();
+      signal.addEventListener('abort', stop, { once: true });
+      try {
+        wire.send({ type: 'model', req });
+        const frames = await response.promise;
+        requireThat(live() && Array.isArray(frames), 'REVIEW');
+        for (const f of frames) yield f;
+      } finally {
+        signal.removeEventListener('abort', stop);
+        response = undefined;
+      }
+    },
+  };
+  try {
+    db.atomic(() => {
+      db.put('approval', id, ticket);
+      db.put('run', id, record);
+      db.put('workspace', 'revision', spec.workspaceRevision);
+    });
+    const answer = await build(
+      dir,
+      db,
+      id,
+      objective,
+      settings,
+      { spec, content, chunks },
+      { valid: live, started: () => {}, usage: () => {} },
+      abort.signal,
+      source,
+    );
+    requireThat(live(), 'REVIEW');
+    const result = {
+      answer,
+      ref: db.need('execution-ref', id),
+      evidence: db.need('execution-evidence', id),
+      candidate: db.need('candidate', id),
+      review: db.need('review', id),
+      workers: db.list('worker-view'),
+      tasks: db.list('task-view'),
+      operations: db.list('operation'),
+    };
+    const saved = JSON.stringify({ result, seal: seal(result) });
+    requireThat(Buffer.byteLength(saved) <= 524288, 'BUDGET');
+    writeFileSync(receipt, saved, { flag: 'wx', mode: 0o600, flush: true });
+    wire.send({ type: 'committed', id, binding });
+  } finally {
+    clearInterval(clock);
+    db.close();
+  }
+}
+process.stdout.on('error', () => process.exit(3));
+const timeout = setTimeout(() => process.exit(4), 135000);
+try {
+  await run();
+  process.stdin.destroy();
+  process.stdout.end();
+} catch {
+  process.exitCode = 3;
+  process.stdin.destroy();
+} finally {
+  clearTimeout(timeout);
+}

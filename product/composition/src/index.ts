@@ -1,0 +1,247 @@
+import { join } from 'node:path';
+import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
+import {
+  validate,
+  type Conversation,
+  type ProductProject,
+  type RpcRequest,
+  type WorkspaceItem,
+} from '@omnioperator/pd-contracts';
+import { openJournal } from '@omnioperator/product-store';
+import { recentReviews } from './review.js';
+import { inventory, readItem, verifyRoot } from './workspace.js';
+import { coordinator } from './runs.js';
+import { modelCheck } from './main.js';
+export { identify, verifyRoot } from './workspace.js';
+export function projectHost(root: string, directory: string, initial: ProductProject) {
+  verifyRoot(initial, root);
+  const id = initial.id;
+  const db = openJournal(join(directory, 'product.sqlite'), id);
+  if (!db.get('project', id))
+    db.atomic(() => db.put('project', id, validate('pd07', { ...initial, trusted: false })));
+  const project = () => {
+    const p = validate('pd07', db.need('project', id));
+    requireThat(p.id === id && p.identity === initial.identity && p.path === initial.path, 'DENIED');
+    verifyRoot(p, root);
+    return p;
+  };
+  const runs = coordinator(db, project, directory);
+  const sessions = () => db.list<Conversation>('conversation');
+  const session = (s: string) => db.need<Conversation>('conversation', s);
+  function handle(r: RpcRequest): unknown {
+    const m = r.method;
+    const p = project();
+    requireThat(r.params['project'] === id, 'DENIED');
+    function command<T>(key: string, fn: () => T) {
+      const value = db.command(key, [m, r.params], fn);
+      runs.wake();
+      return value;
+    }
+    if (m === 'projects.status') return p;
+    if (m === 'projects.trust') {
+      const a = params(r, m);
+      return command(a.key, () => {
+        requireThat(a.revision === p.revision, 'CONFLICT');
+        const value = { ...p, trusted: a.trusted, revision: p.revision + 1 };
+        if (!a.trusted) {
+          runs.revoke();
+          db.remove('workspace', 'index');
+          db.remove('workspace', 'identities');
+          db.remove('workspace', 'chunks');
+        }
+        db.put('project', id, value);
+        db.event({
+          kind: a.trusted ? 'trust.granted' : 'trust.revoked',
+          subject: id,
+          revision: value.revision,
+        });
+        return value;
+      });
+    }
+    if (m === 'conversations.list') return sessions();
+    if (m === 'conversations.get') {
+      const a = params(r, m);
+      const c = session(a.session);
+      return { ...c, history: runs.history(c.id) };
+    }
+    if (m === 'conversations.create') {
+      const a = params(r, m);
+      const sid = command(a.key, () => {
+        const c = validate('pd08', {
+          project: id,
+          id: db.id(),
+          title: cleanText(a.title),
+          revision: 1,
+          state: 'open',
+          created: db.now(),
+          ...(a.parent ? { parent: a.parent } : {}),
+        });
+        if (a.parent) {
+          requireThat(session(a.parent).state !== 'cleared', 'CONFLICT');
+          db.put('branch', c.id, runs.history(a.parent).slice(-12));
+        }
+        db.put('conversation', c.id, c);
+        db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
+        return c.id;
+      });
+      return session(sid);
+    }
+    if (m === 'conversations.change') {
+      const a = params(r, m);
+      const sid = command(a.key, () => {
+        const c = session(a.session);
+        requireThat(c.state !== 'cleared' && c.revision === a.revision, 'CONFLICT');
+        const all = runs.all().filter((r) => r.session === c.id);
+        requireThat(!all.some(pending), 'CONFLICT');
+        if (a.action === 'clear') {
+          requireThat(!all.some((run) => run.state === 'review'), 'REVIEW');
+          db.remove('branch', c.id);
+          db.redact(c.id);
+          for (const run of all) {
+            db.remove('input', run.id);
+            db.remove('disclosure', run.id);
+            db.remove('review', run.id);
+            const { answer: _, ...rest } = run;
+            db.put('run', run.id, rest);
+          }
+        }
+        const state = a.action === 'archive' ? 'archived' : a.action === 'resume' ? 'open' : 'cleared';
+        db.put('conversation', c.id, {
+          ...c,
+          state,
+          title: state === 'cleared' ? 'cleared' : c.title,
+          revision: c.revision + 1,
+        });
+        db.event({ kind: 'conversation.' + state, subject: c.id, session: c.id, revision: c.revision + 1 });
+        return c.id;
+      });
+      return session(sid);
+    }
+    if (m === 'runs.list') {
+      const a = params(r, m);
+      return runs.all().filter((v) => !a.session || a.session === v.session);
+    }
+    if (m === 'runs.get') return runs.get(params(r, m).run);
+    if (m === 'runs.submit') {
+      requireThat(p.trusted, 'DENIED');
+      const a = validate('pd09', r.params);
+      return runs.get(command(a.key, () => runs.submit(a)));
+    }
+    if (m === 'runs.control') {
+      const a = params(r, m);
+      return runs.get(command(a.key, () => runs.control(a.run, a.revision, a.action)));
+    }
+    if (m === 'approvals.list')
+      return runs
+        .approvals()
+        .filter((a) => a.state === 'pending')
+        .map((a) => ({ ...a, scope: db.get('disclosure', a.id) }));
+    if (m === 'approvals.decide') {
+      const a = params(r, m);
+      requireThat(p.trusted, 'DENIED');
+      return runs.get(command(a.key, () => runs.decide(a.approval, a.revision, a.decision === 'approve')));
+    }
+    if (m === 'events.list') {
+      const a = params(r, m);
+      return db.page(a.after, a.limit, a.session);
+    }
+    if (m === 'model.get') return runs.settings() ?? null;
+    if (m === 'model.set') {
+      const { key, ...a } = params(r, m);
+      requireThat(p.trusted, 'DENIED');
+      return command(key, () => {
+        requireThat(!runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision, 'CONFLICT');
+        const s = validate('pd13', { ...a, revision: a.revision + 1 });
+        modelCheck(s);
+        db.put('settings', 'model', s);
+        db.event({ kind: 'model.configured', subject: id, revision: s.revision });
+        return s;
+      });
+    }
+    if (m === 'usage.get') return runs.usage();
+    if (m === 'workspace.scan') {
+      requireThat(p.trusted, 'DENIED');
+      const { entries, summary, identities, chunks } = inventory(p.path);
+      project();
+      db.atomic(() => {
+        db.put('workspace', 'revision', (db.get<number>('workspace', 'revision') ?? 0) + 1);
+        db.put('workspace', 'index', entries);
+        db.put('workspace', 'identities', identities);
+        db.put('workspace', 'chunks', chunks);
+        db.event({ kind: 'workspace.indexed', revision: p.revision, subject: id });
+      });
+      return summary;
+    }
+    if (m === 'workspace.list' || m === 'workspace.read') {
+      requireThat(p.trusted, 'DENIED');
+      const items = db.need<WorkspaceItem[]>('workspace', 'index');
+      if (m === 'workspace.list') {
+        const a = params(r, m);
+        return items.slice(a.after, a.after + 100);
+      }
+      const a = params(r, m),
+        item = items.find((v) => v.file === a.file);
+      requireThat(item?.digest === a.digest, 'DENIED');
+      return readItem(p.path, item, db.get<string[]>('workspace', 'identities')?.[items.indexOf(item)]);
+    }
+    if (m === 'project.export')
+      return {
+        project: p.id,
+        conversations: sessions().map((c) => ({ ...c, history: runs.history(c.id) })),
+        usage: runs.usage(),
+      };
+    if (m === 'project.inspect')
+      return {
+        reviews: p.trusted ? recentReviews(db, p.revision) : [],
+        operations: p.trusted ? db.list('operation') : [],
+        snapshots: p.trusted
+          ? db
+              .list<{ trust: number }>('materialized')
+              .filter((v) => v.trust === p.revision)
+              .slice(-16)
+          : [],
+        bridges: p.trusted
+          ? runs
+              .all()
+              .filter(
+                (r) =>
+                  r.mode === 'build' &&
+                  db.get<{ trust: number }>('binding', r.id)?.trust === p.revision &&
+                  db.get('bridge-intent', r.id),
+              )
+              .slice(-16)
+              .map((r) => ({
+                run: r.id,
+                reconnected: !!db.get('bridge-lost', r.id),
+                verified: !!db.get('bridge-stop', r.id),
+              }))
+          : [],
+        generation: db.generation,
+        cursor: db.cursor(),
+        unresolved: runs
+          .all()
+          .filter((r) => r.state === 'review')
+          .map((r) => r.id),
+        checkpoint: db.get('checkpoint', 'latest') ?? null,
+      };
+    if (m === 'project.checkpoint') return db.checkpoint();
+    if (m === 'tasks.list') return runs.tasks();
+    if (m === 'workers.list') return runs.workers();
+    throw Error('DENIED');
+  }
+  const timer = setInterval(() => runs.expire(), 5000);
+  timer.unref();
+  runs.wake();
+  return {
+    handle,
+    async close() {
+      clearInterval(timer);
+      try {
+        await runs.close();
+        db.checkpoint();
+      } finally {
+        db.close();
+      }
+    },
+  };
+}

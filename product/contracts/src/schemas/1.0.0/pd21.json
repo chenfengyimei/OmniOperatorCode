@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd21.json",
+  "title": "PD21",
+  "$ref": "#/$defs/Publication",
+  "$defs": {
+    "Publication": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "remote": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "previous": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "review", "failed"]
+        }
+      },
+      "required": ["id", "project", "remote", "commit", "previous", "state"]
+    }
+  }
+}

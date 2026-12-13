@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd24.json",
+  "title": "PD24",
+  "$ref": "#/$defs/Diagnostic",
+  "$defs": {
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "missing", "unverified", "denied"]
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": ["component", "status", "detail"]
+    }
+  }
+}

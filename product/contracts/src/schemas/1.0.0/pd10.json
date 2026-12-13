@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd10.json",
+  "title": "PD10",
+  "$ref": "#/$defs/ProductRun",
+  "$defs": {
+    "ProductRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "session": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ask", "plan", "build"]
+        },
+        "state": {
+          "$ref": "#/$defs/RunStatus"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "created": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "key": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        }
+      },
+      "required": ["id", "project", "session", "mode", "state", "revision", "created", "key"]
+    },
+    "RunStatus": {
+      "type": "string",
+      "enum": ["queued", "approval", "paused", "running", "completed", "cancelled", "failed", "review"]
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd19.json",
+  "title": "PD19",
+  "$ref": "#/$defs/ChangeReview",
+  "$defs": {
+    "ChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "base": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "candidate": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+          },
+          "maxItems": 512,
+          "uniqueItems": true
+        },
+        "state": {
+          "type": "string",
+          "enum": ["requested", "approved", "rejected", "expired"]
+        }
+      },
+      "required": ["id", "project", "base", "candidate", "evidence", "state"]
+    }
+  }
+}

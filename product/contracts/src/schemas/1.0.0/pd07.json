@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd07.json",
+  "title": "PD07",
+  "$ref": "#/$defs/ProductProject",
+  "$defs": {
+    "ProductProject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "identity": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "trusted": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "path", "identity", "revision", "trusted"]
+    }
+  }
+}

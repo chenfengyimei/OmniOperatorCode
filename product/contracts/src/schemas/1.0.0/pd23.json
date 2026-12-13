@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd23.json",
+  "title": "PD23",
+  "$ref": "#/$defs/ProductUsage",
+  "$defs": {
+    "ProductUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "tokens": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "cost": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "requests": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "reserved": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "unknown": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        }
+      },
+      "required": ["project", "tokens", "cost", "requests", "reserved", "unknown"]
+    }
+  }
+}

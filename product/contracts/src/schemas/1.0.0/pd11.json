@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd11.json",
+  "title": "PD11",
+  "$ref": "#/$defs/ProductEvent",
+  "$defs": {
+    "ProductEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sequence": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "session": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "run": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "at": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "subject": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        }
+      },
+      "required": ["sequence", "project", "kind", "at", "revision", "subject"]
+    }
+  }
+}

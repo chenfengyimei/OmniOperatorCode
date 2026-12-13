@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd12.json",
+  "title": "PD12",
+  "$ref": "#/$defs/ProductApproval",
+  "$defs": {
+    "ProductApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "run": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["disclose", "execute", "apply", "commit", "publish"]
+        },
+        "digest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "expires": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "state": {
+          "$ref": "#/$defs/DecisionStatus"
+        }
+      },
+      "required": ["id", "project", "run", "action", "digest", "expires", "revision", "state"]
+    },
+    "DecisionStatus": {
+      "type": "string",
+      "enum": ["pending", "approved", "rejected", "expired"]
+    }
+  }
+}

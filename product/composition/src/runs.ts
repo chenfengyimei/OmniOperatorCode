@@ -1,0 +1,355 @@
+import { digest, type Journal } from '@omnioperator/product-store';
+import {
+  validate,
+  transition,
+  type ProductApproval,
+  type ProductRun,
+  type ModelSettings,
+  type ProductUsage,
+  type ProductProject,
+  type Conversation,
+  type ProductInput,
+} from '@omnioperator/pd-contracts';
+import { fault, cleanText, pending, requireThat, privateText } from '@omnioperator/product-core';
+import { remoteBuild } from './bridge.js';
+import { build, prepareBuild } from './engineering.js';
+import { consult, modelCheck } from './main.js';
+type Charge = {
+  id: string;
+  requests: number;
+  tokens: number;
+  cost: number;
+  state: 'reserved' | 'unknown' | 'settled';
+};
+export function coordinator(db: Journal, project: () => ProductProject, directory: string) {
+  const all = () => db.list<ProductRun>('run');
+  const approvals = () => db.list<ProductApproval>('approval');
+  const settings = () => db.get<ModelSettings>('settings', 'model');
+  const get = (id: string) => db.need<ProductRun>('run', id);
+  const history = (session: string) => [
+    ...(db.get<{ input: string; answer: string }[]>('branch', session) ?? []),
+    ...all()
+      .filter((r) => r.session === session && r.state === 'completed' && r.answer !== undefined)
+      .map((r) => ({ input: db.need<ProductInput>('input', r.id).text, answer: r.answer ?? '' })),
+  ];
+  function usage(): ProductUsage {
+    const total: ProductUsage = {
+      project: db.project,
+      tokens: 0,
+      requests: 0,
+      reserved: 0,
+      unknown: 0,
+      cost: 0,
+    };
+    for (const row of db.list<Charge>('charge')) {
+      total.requests += row.requests;
+      total.cost += row.cost;
+      if (row.state === 'settled') total.tokens += row.tokens;
+      else total[row.state] += row.tokens;
+    }
+    return total;
+  }
+  function save(run: ProductRun) {
+    db.put('run', run.id, validate('pd10', run));
+    db.event({
+      kind: 'run.' + run.state,
+      subject: run.id,
+      session: run.session,
+      run: run.id,
+      revision: run.revision,
+    });
+    return run;
+  }
+  function change(
+    old: ProductRun,
+    state: ProductRun['state'],
+    extra: { answer?: string; reason?: string } = {},
+  ) {
+    requireThat(get(old.id).revision === old.revision, 'CONFLICT');
+    transition('RunStatus', old.state, state);
+    return save({ ...old, ...extra, state, revision: old.revision + 1 });
+  }
+  function submit(input: ProductInput) {
+    cleanText(input.text);
+    requireThat(input.text.length <= 8000);
+    requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
+    requireThat(all().filter(pending).length < 64, 'BUDGET');
+    const id = db.id();
+    db.put('input', id, input);
+    db.put('binding', id, { model: settings()?.revision ?? 0, trust: project().revision });
+    save({
+      id,
+      state: 'queued',
+      project: db.project,
+      revision: 1,
+      key: input.key,
+      created: db.now(),
+      mode: input.mode,
+      session: input.session,
+    });
+    return id;
+  }
+  function disclosure(
+    run: ProductRun,
+    text: string,
+    s: ModelSettings,
+    work?: ReturnType<typeof prepareBuild>,
+  ) {
+    const hash = digest([run.id, run.session, text, s, project().revision, work?.spec ?? null]);
+    const existing = db.get<ProductApproval>('approval', run.id);
+    if (existing) {
+      requireThat(
+        existing.state === 'approved' && existing.digest === hash && existing.expires > db.now(),
+        'DENIED',
+      );
+      return true;
+    }
+    db.atomic(() => {
+      const a = validate('pd12', {
+        id: run.id,
+        project: db.project,
+        run: run.id,
+        revision: 1,
+        state: 'pending',
+        action: work ? 'execute' : 'disclose',
+        digest: hash,
+        expires: db.now() + 300000,
+      });
+      db.put('approval', run.id, a);
+      db.put('disclosure', run.id, {
+        prompt: text,
+        model: s.model,
+        endpoint: s.endpoint,
+        ...(work ? { spec: work.spec } : {}),
+      });
+      change(run, 'approval');
+    });
+    return false;
+  }
+  function decide(id: string, revision: number, ok: boolean) {
+    const a = db.need<ProductApproval>('approval', id);
+    requireThat(a.state === 'pending' && a.revision === revision, 'CONFLICT');
+    const state = a.expires <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
+    transition('DecisionStatus', a.state, state);
+    db.put('approval', id, { ...a, state, revision: revision + 1 });
+    db.event({ kind: 'approval.' + state, subject: id, run: a.run, revision: revision + 1 });
+    change(get(a.run), state === 'approved' ? 'queued' : 'cancelled');
+    return id;
+  }
+  const slots = new Map<
+    string,
+    { session: string; build: boolean; abort: AbortController; done: Promise<void> }
+  >();
+  let scheduled = false;
+  let closed = false;
+  function cancel(run: ProductRun) {
+    if (run.state === 'approval') return decide(run.id, 1, false);
+    slots.get(run.id)?.abort.abort();
+    if (run.mode === 'build' && run.state === 'running') change(run, 'review', { reason: 'REVIEW' });
+    else change(run, 'cancelled');
+    return run.id;
+  }
+  function control(id: string, revision: number, action: 'pause' | 'resume' | 'cancel') {
+    const r = get(id);
+    requireThat(r.revision === revision, 'CONFLICT');
+    if (action === 'cancel') return cancel(r);
+    requireThat(action === 'pause' ? r.state === 'queued' : r.state === 'paused', 'CONFLICT');
+    return change(r, action === 'pause' ? 'paused' : 'queued').id;
+  }
+  function revoke() {
+    for (const r of all().filter(pending)) cancel(r);
+  }
+  db.atomic(() => {
+    for (const r of all()) {
+      if (r.state === 'running') change(r, 'review', { reason: 'REVIEW' });
+      const charge = db.get<Charge>('charge', r.id);
+      if (charge?.state === 'reserved') db.put('charge', r.id, { ...charge, state: 'unknown' });
+    }
+  });
+  async function execute(run: ProductRun, abort: AbortController) {
+    const p = project();
+    const binding = db.need<{ model: number; trust: number }>('binding', run.id);
+    requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
+    if (run.mode === 'build')
+      requireThat(!all().some((v) => v.mode === 'build' && v.state === 'review'), 'REVIEW');
+    const s = settings();
+    requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
+    modelCheck(s);
+    const input = db.need<ProductInput>('input', run.id);
+    let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
+    for (const h of history(run.session).slice(-12).reverse()) {
+      const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
+      if (past.length + text.length > 8192) break;
+      text = past + text;
+    }
+    const work =
+      run.mode === 'build'
+        ? prepareBuild(
+            directory,
+            p,
+            db.get('workspace', 'index') ?? [],
+            s,
+            db.get<number>('workspace', 'revision') ?? 0,
+            db.get<string[]>('workspace', 'identities') ?? [],
+            db.get<string[][]>('workspace', 'chunks') ?? [],
+          )
+        : undefined;
+    if (work && !disclosure(run, text, s, work)) return;
+    if (s.provider === 'go') {
+      if (!disclosure(run, text, s)) return;
+      requireThat(process.env['OPENCODE_GO_API_KEY'], 'UNAVAILABLE');
+    }
+    const reserved = work ? 262144 : 16384;
+    const cost = Math.ceil((reserved * s.rate) / 1000000) + (work ? 64 : 0);
+    const spent = usage();
+    requireThat(
+      spent.tokens + spent.reserved + spent.unknown + reserved <= s.tokens && spent.cost + cost <= s.cost,
+      'BUDGET',
+    );
+    let tokens = 0,
+      started = 0,
+      known = 0,
+      draft = '';
+    const charge: Charge = { id: run.id, requests: 0, tokens: reserved, cost, state: 'reserved' };
+    db.atomic(() => {
+      db.put('charge', run.id, charge);
+      change(run, 'running');
+    });
+    const finish = (answer?: string, error?: unknown) =>
+      db.atomic(() => {
+        const r = get(run.id);
+        if (!started) db.remove('charge', run.id);
+        else if (known === started)
+          db.put('charge', run.id, {
+            ...charge,
+            state: 'settled',
+            tokens,
+            cost: Math.ceil((tokens * s.rate) / 1000000),
+          });
+        else db.put('charge', run.id, { ...charge, state: 'unknown' });
+        if (r.state !== 'running') return;
+        if (answer !== undefined) change(r, 'completed', { answer });
+        else if (db.get('bridge-intent', run.id) || (started && (known !== started || work)))
+          change(r, 'review', { reason: 'REVIEW' });
+        else change(r, 'failed', { reason: fault(error) });
+      });
+    try {
+      const meter = {
+        valid: () =>
+          !closed &&
+          project().trusted &&
+          project().revision === p.revision &&
+          get(run.id).state === 'running',
+        started: () => {
+          requireThat(started === known && started < (work ? 12 : 1), 'BUDGET');
+          charge.requests = ++started;
+          db.atomic(() => db.put('charge', run.id, charge));
+        },
+        usage: (n: number) => {
+          known++;
+          tokens += n;
+          requireThat(known === started && tokens <= reserved, 'BUDGET');
+        },
+      };
+      const answer = work
+        ? await (work.spec.bridge ? remoteBuild : build)(
+            directory,
+            db,
+            run.id,
+            text,
+            s,
+            work,
+            meter,
+            abort.signal,
+          )
+        : await consult(db.project, run.id, text, {
+            settings: s,
+            session: run.session,
+            signal: abort.signal,
+            ...meter,
+            delta: (chunk) => {
+              draft += chunk;
+              if (privateText(draft) || draft.length > 32768) abort.abort();
+              else if (!abort.signal.aborted && chunk.trim())
+                db.atomic(() =>
+                  db.event({
+                    kind: 'run.text',
+                    subject: run.id,
+                    session: run.session,
+                    run: run.id,
+                    revision: run.revision + 1,
+                    text: cleanText(chunk),
+                  }),
+                );
+            },
+          });
+      requireThat(!abort.signal.aborted, 'DENIED');
+      finish(answer);
+    } catch (e) {
+      finish(undefined, e);
+    }
+  }
+  function wake() {
+    if (closed || scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      if (closed || slots.size >= 2) return;
+      const active = [...slots.values()];
+      const seen = new Set(active.map((slot) => slot.session));
+      let building = active.some((slot) => slot.build);
+      for (const run of all()) {
+        if (slots.size >= 2) break;
+        if (!pending(run) || seen.has(run.session)) continue;
+        // A paused or unapproved head fences only its own conversation.
+        seen.add(run.session);
+        const build = run.mode === 'build';
+        if (run.state !== 'queued' || (build && building)) continue;
+        building ||= build;
+        const abort = new AbortController();
+        const done = execute(run, abort)
+          .catch((e) => {
+            db.atomic(() => {
+              const r = get(run.id);
+              if (r.state === 'queued') change(r, 'failed', { reason: fault(e) });
+              else if (r.state === 'running') change(r, 'review', { reason: 'REVIEW' });
+            });
+          })
+          .finally(() => {
+            slots.delete(run.id);
+            wake();
+          });
+        slots.set(run.id, { abort, session: run.session, build, done });
+      }
+    });
+  }
+  function expire() {
+    for (const a of approvals())
+      if (a.state === 'pending' && a.expires <= db.now()) {
+        db.atomic(() => decide(a.id, a.revision, false));
+        wake();
+      }
+  }
+  return {
+    submit,
+    get,
+    history,
+    all,
+    usage,
+    approvals,
+    settings,
+    decide,
+    control,
+    revoke,
+    wake,
+    expire,
+    tasks: () => db.list('task-view'),
+    workers: () => db.list('worker-view'),
+    async close() {
+      closed = true;
+      const draining = [...slots.values()];
+      for (const slot of draining) slot.abort.abort();
+      await Promise.all(draining.map((slot) => slot.done));
+    },
+  };
+}

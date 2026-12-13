@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd01.json",
+  "title": "PD01",
+  "$ref": "#/$defs/ProductError",
+  "$defs": {
+    "ProductError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "FAILED",
+            "INVALID",
+            "UNAVAILABLE",
+            "DENIED",
+            "APPROVAL",
+            "REVIEW",
+            "BUDGET",
+            "VERSION",
+            "CONFLICT",
+            "INTERRUPTED"
+          ]
+        },
+        "request": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        }
+      },
+      "required": ["code", "request"]
+    }
+  }
+}

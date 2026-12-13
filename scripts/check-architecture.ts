@@ -29,6 +29,9 @@ for (const { name } of layers) {
 }
 pure.add('cp-intelligence');
 pure.add('coding-pack');
+pure.add('pd-contracts');
+pure.add('product-core');
+pure.add('product-delivery');
 const platformGlobals = new Set([
   'process',
   'console',
@@ -65,7 +68,17 @@ function checkLibrary(layer: Layer, spec: string, location: string) {
       layer.name === 'project-store' &&
       spec === 'node:sqlite' &&
       /^infrastructure\/project-store\/src\/sqlite\.ts:\d+$/.test(location);
-    if (!projectStore && !runtimeStore && !isolatedJournal && !['storage', 'tests'].includes(layer.name))
+    const productStore =
+      layer.name === 'product-store' &&
+      spec === 'node:sqlite' &&
+      /^product\/persistence\/src\/sqlite\.ts:\d+$/.test(location);
+    if (
+      !productStore &&
+      !projectStore &&
+      !runtimeStore &&
+      !isolatedJournal &&
+      !['storage', 'tests'].includes(layer.name)
+    )
       failures.add(`[storage-only] ${location} ${spec}`);
   } else if (pure.has(layer.name) && isBuiltin(spec)) {
     failures.add(`[platform] ${location} ${spec}`);
@@ -223,7 +236,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['coding-pack', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/engineering-host/workspace-v1' &&
         local(target) === 'coding/host/src/workspace-v1.ts' &&
-        ['coding-pack', 'tests'].includes(layer.name)) ||
+        (['coding-pack', 'tests'].includes(layer.name) ||
+          local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/owa-composition/control-v1' &&
         local(target) === 'owa/composition/src/control-v1.ts' &&
         layer.name === 'tests') ||
@@ -232,13 +246,16 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['owa-adapters', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
-        ['md-providers', 'tests'].includes(layer.name)) ||
+        ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-tools/projection-v2' &&
         local(target) === 'runtime/tools/src/projection-v2.ts' &&
         ['rt-adapters', 'rt-loop', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-adapters/coding-v2' &&
         local(target) === 'runtime/adapters/src/coding-v2.ts' &&
         ['engineering-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/protocols/isolation-v4' &&
+        local(target) === 'protocols/src/isolation-v4.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
@@ -247,7 +264,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         layer.name === 'composition') ||
       (spec === '@omnioperator/composition/development-v1' &&
         local(target) === 'kernel/composition/src/development-v1.ts' &&
-        ['engineering-host', 'tests'].includes(layer.name)) ||
+        (['engineering-host', 'tests'].includes(layer.name) ||
+          local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/protocols/isolation-v2' &&
         local(target) === 'protocols/src/isolation-v2.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||

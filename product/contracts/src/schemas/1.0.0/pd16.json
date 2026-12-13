@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd16.json",
+  "title": "PD16",
+  "$ref": "#/$defs/ExecutionEnvironment",
+  "$defs": {
+    "ExecutionEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["linux", "vz", "wsl2"]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["absent", "unverified", "verified", "revoked"]
+        },
+        "proof": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["id", "platform", "state"]
+    }
+  }
+}

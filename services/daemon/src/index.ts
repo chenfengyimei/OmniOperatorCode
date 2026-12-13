@@ -1,0 +1,235 @@
+import { fork } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { lstatSync, unlinkSync } from 'node:fs';
+import { identify, verifyRoot } from '@omnioperator/product-host';
+import { openJournal } from '@omnioperator/product-store';
+import { fault, params, requireThat } from '@omnioperator/product-core';
+import {
+  version,
+  validate,
+  type ProductConfig,
+  type ProductProject,
+  type RpcRequest,
+} from '@omnioperator/pd-contracts';
+import { listen, home, address, key, privateDirectory, request } from '@omnioperator/product-transport';
+import { startApi } from '@omnioperator/product-api';
+
+function launch(root: string, project: ProductProject, onExit: () => void) {
+  const child = fork(new URL('./child.js', import.meta.url), [root, JSON.stringify(project)], {
+    execArgv: [],
+    silent: true,
+    cwd: root,
+    env: {
+      ...(process.env['OPENCODE_GO_API_KEY']
+        ? { OPENCODE_GO_API_KEY: process.env['OPENCODE_GO_API_KEY'] }
+        : {}),
+      ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
+    },
+  });
+  child.stdout?.resume();
+  child.stderr?.resume();
+  const pending = new Map<string, { ok: (v: unknown) => void; no: (e: Error) => void }>();
+  let done = false;
+  const ended = new Promise<void>((resolve) => {
+    function exit() {
+      if (done) return;
+      done = true;
+      for (const p of pending.values()) p.no(Error('REVIEW'));
+      pending.clear();
+      onExit();
+      resolve();
+    }
+    child.once('exit', exit);
+    child.once('error', exit);
+  });
+  child.on('message', (response: { id: string; error?: string; result?: unknown }) => {
+    const p = pending.get(response.id);
+    if (!p) return;
+    pending.delete(response.id);
+    if (response.error) p.no(Error(fault(Error(response.error))));
+    else p.ok(response.result);
+  });
+  return {
+    ask(r: RpcRequest) {
+      requireThat(!done && pending.size < 64, 'UNAVAILABLE');
+      const id = randomUUID();
+      return new Promise<unknown>((ok, no) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          no(Error('REVIEW'));
+        }, 12500);
+        pending.set(id, {
+          ok: (v) => {
+            clearTimeout(timer);
+            ok(v);
+          },
+          no: (e) => {
+            clearTimeout(timer);
+            no(e);
+          },
+        });
+        child.send({ ...r, id });
+      });
+    },
+    async close() {
+      if (done) return;
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 4000);
+      try {
+        if (child.connected) child.send('close');
+        await ended;
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+  };
+}
+export async function startDaemon(root = home()) {
+  privateDirectory(root);
+  const db = openJournal(join(root, 'registry.sqlite'), 'daemon');
+  const hosts = new Map<string, ReturnType<typeof launch>>();
+  let api: Awaited<ReturnType<typeof startApi>> | undefined;
+  let closing: Promise<void> | undefined, stop: (() => Promise<void>) | undefined;
+  let finish: () => void = () => {};
+  const ended = new Promise<void>((ok) => {
+    finish = ok;
+  });
+  const started = Date.now(),
+    id = randomUUID();
+  const config = () =>
+    db.get<ProductConfig>('config', 'settings') ?? { revision: 0, locale: 'zh', schema: version };
+  function route(project: string) {
+    const p = db.need<ProductProject>('project', project);
+    verifyRoot(p, root);
+    let h = hosts.get(project);
+    if (!h) {
+      requireThat(hosts.size < 12, 'BUDGET');
+      h = launch(root, p, () => hosts.delete(project));
+      hosts.set(project, h);
+    }
+    return h;
+  }
+  async function dispatch(r: RpcRequest): Promise<unknown> {
+    requireThat(!closing, 'UNAVAILABLE');
+    const m = r.method;
+    if (m === 'daemon.status')
+      return validate('pd06', { id, pid: process.pid, started, version, hosts: hosts.size });
+    if (m === 'daemon.stop') {
+      setTimeout(() => void close(), 60);
+      return { stopping: true };
+    }
+    if (m === 'daemon.doctor')
+      return [
+        { component: 'daemon', status: 'ok', detail: version },
+        {
+          component: 'node',
+          status: process.versions.node === '24.16.0' ? 'ok' : 'unverified',
+          detail: process.versions.node,
+        },
+        { component: 'platform', status: 'ok', detail: process.platform + '-' + process.arch },
+        {
+          component: 'go',
+          status: process.env['OPENCODE_GO_API_KEY'] ? 'unverified' : 'missing',
+          detail: 'ephemeral',
+        },
+        {
+          component: 'sandbox',
+          status: 'unverified',
+          detail: 'Execution disabled until provider verification',
+        },
+      ].map((d) => validate('pd24', d));
+    if (m === 'config.get') return config();
+    if (m === 'config.set') {
+      const a = params(r, m);
+      return db.command(a.key, [m, a], () => {
+        requireThat(config().revision === a.revision, 'CONFLICT');
+        const next = validate('pd03', { revision: a.revision + 1, locale: a.locale, schema: version });
+        db.put('config', 'settings', next);
+        return next;
+      });
+    }
+    if (m === 'api.start') {
+      const a = params(r, m);
+      requireThat(!api?.valid() && !opening, 'CONFLICT');
+      opening = true;
+      const expected = epoch;
+      try {
+        const status = (await route(a.project).ask(
+          request('projects.status', { project: a.project }),
+        )) as ProductProject;
+        requireThat(expected === epoch && status.trusted && !closing, 'DENIED');
+        const listener = await startApi(a.project, a.ttl, dispatch);
+        if (expected !== epoch || closing) {
+          listener.close();
+          throw Error('DENIED');
+        }
+        api = listener;
+        return { ...api.info, token: api.token };
+      } finally {
+        opening = false;
+      }
+    }
+    if (m === 'api.stop') {
+      epoch++;
+      api?.close();
+      return { active: false };
+    }
+    if (m === 'api.status') return api?.valid() ? api.info : { active: false };
+    if (m === 'projects.open') {
+      const location = identify(params(r, m).path, root);
+      const project = db.atomic(() => {
+        const known = db.list<ProductProject>('project');
+        const prior = known.find((p) => p.identity === location.identity);
+        if (prior) {
+          requireThat(prior.path === location.path, 'CONFLICT');
+          return prior;
+        }
+        requireThat(!known.some((p) => p.path === location.path), 'CONFLICT');
+        const p = validate('pd07', { id: randomUUID(), ...location, revision: 1, trusted: false });
+        db.put('project', p.id, p);
+        return p;
+      });
+      return route(project.id).ask(request('projects.status', { project: project.id }));
+    }
+    if (m === 'projects.list')
+      return db.list<ProductProject>('project').map(({ id, path }) => ({ id, path }));
+    const project = r.params['project'];
+    requireThat(typeof project === 'string', 'DENIED');
+    if (m === 'projects.trust') {
+      epoch++;
+      if (api?.info.project === project) api.close();
+    }
+    return route(project).ask(r);
+  }
+  let opening = false,
+    epoch = 0;
+  function close() {
+    if (!closing)
+      closing = (async () => {
+        try {
+          api?.close();
+          await stop?.();
+          await Promise.all([...hosts.values()].map((h) => h.close()));
+        } finally {
+          db.close();
+          finish();
+        }
+      })();
+    return closing;
+  }
+  try {
+    if (process.platform !== 'win32') {
+      const name = address(root);
+      const old = lstatSync(name, { throwIfNoEntry: false });
+      if (old) {
+        requireThat(old.isSocket() && old.uid === process.getuid?.(), 'DENIED');
+        unlinkSync(name);
+      }
+    }
+    stop = await listen(root, key(root, true), dispatch);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+  return { close, ended };
+}

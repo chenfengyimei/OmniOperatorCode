@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd18.json",
+  "title": "PD18",
+  "$ref": "#/$defs/DevelopmentService",
+  "$defs": {
+    "DevelopmentService": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "lease": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "ready", "stopped", "review"]
+        }
+      },
+      "required": ["id", "project", "port", "lease", "state"]
+    }
+  }
+}

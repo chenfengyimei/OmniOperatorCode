@@ -70,7 +70,17 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | git-governance | domains/git-agent/ | cp-contracts, cp-core, ow-contracts | Git 引用与发布治理，merge-v1 只向 coding-pack 与测试提供三方候选计算，禁止直接执行宿主 Git |
 | test-governance | domains/test-agent/ | cp-contracts, cp-core, ow-contracts | 验证计划、证据及独立验收条件。catalog-v1 只向 coding-pack 与测试提供静态发现 |
 | coding-pack | coding/pack/ | engineering-host, git-governance, test-governance, cp-contracts, cp-core, ex-core, ex-contracts, ow-contracts, owa-adapters | 受信装配、工程 SDK 和 OWA 执行契约绑定。governance-v1 与 context-v1 仅限受信组装，仓内只允许测试驱动引用 |
-| tests | tests/ | protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | 黑盒契约及白盒专项测试，无生产消费者 |
+| pd-contracts | product/contracts/ | protocols | 产品边界协议 |
+| product-core | product/core/ | pd-contracts | 请求校验、审批与事件约束 |
+| product-delivery | product/delivery/ | product-core, pd-contracts, git-governance | 交付、撤销与双端发布核查，实际写入仅通过已绑定的受信端口 |
+| product-store | product/persistence/ | product-core, pd-contracts | 产品事务、事件与恢复 |
+| product-host | product/composition/ | product-core, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts | 项目宿主、模型和受控工程装配 |
+| product-transport | services/transport/ | product-core, pd-contracts | 私有目录及双向认证帧 |
+| product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
+| product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |
+| product-sdk | interfaces/sdk/ | product-transport, product-core, pd-contracts | 本机用户 SDK |
+| omnicode | interfaces/cli/ | product-core, pd-contracts, product-sdk | 命令与终端视图 |
+| tests | tests/ | product-delivery, pd-contracts, product-core, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode, protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。
 
@@ -118,3 +128,5 @@ N00 检查这张声明表的标识、允许边、可达性和循环。N02 建立
 N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `src/` 内的 JSON，跨层访问必须经公开代码端口，禁止直接读取其他组件的内部数据文件。允许和拒绝样例见 [源码依赖测试](../../tests/architecture/dependencies.test.ts)。工程生成脚本在运行图之外读取源文件。仅凭声明图无环不能证明未来源码合规。
 
 第五阶段增量入口限定在原有依赖方向内。execution/lease-v1 只由 K16 的 development-v1 绑定，sb-providers/lease-v1 只由 execution 接入。工程宿主的受信增量端口只提供给 coding-pack 及测试，coding-pack 增量装配只对测试与显式受信入口开放。普通 SDK、模型和领域包不能获得底层写端口。
+
+第六阶段允许 product-host 通过 go-v1 装配受信模型。仅 product/composition/src/engineering.ts 增加 protocols/isolation-v4、development-v1 与 engineering-host/workspace-v1 的组合权限。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。

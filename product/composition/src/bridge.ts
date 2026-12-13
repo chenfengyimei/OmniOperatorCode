@@ -1,0 +1,309 @@
+import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { join, basename, dirname, isAbsolute } from 'node:path';
+import { validate, type ModelSettings } from '@omnioperator/pd-contracts';
+import { requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+import { chat } from '@omnioperator/rt-providers';
+import { treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import { channel, checksum, pins } from './link.js';
+import { checkReference, type Instrument, type Plan } from './engineering.js';
+import { sendSnapshot } from './snapshot.js';
+import { recordReview } from './review.js';
+
+type Config = ReturnType<typeof pins>;
+type Wire = Awaited<ReturnType<typeof channel>>;
+function launch(cfg: Config) {
+  const { program, home, instance, profile } = cfg;
+  requireThat(
+    typeof program === 'string' &&
+      isAbsolute(program) &&
+      realpathSync(program) === program &&
+      lstatSync(program).isFile() &&
+      checksum(readFileSync(program)) === cfg.launcher,
+    'DENIED',
+  );
+  // This constant has no interpolation. All project data travels on the sealed pipe.
+  const enter =
+    'exec "$HOME/omnicode-v2/bin/node" "$HOME/omnicode-v2/lib/node_modules/@omnioperator/product-host/dist/guest.js"';
+  const args = ['/usr/bin/sg', 'docker', '-c', enter];
+  const env: NodeJS.ProcessEnv = {};
+  if (cfg.environment.platform === 'vz') {
+    requireThat(
+      basename(program) === 'limactl' &&
+        typeof home === 'string' &&
+        isAbsolute(home) &&
+        realpathSync(home) === home,
+      'DENIED',
+    );
+    const meta = join(home, instance, 'lima.yaml');
+    requireThat(
+      realpathSync(meta) === meta &&
+        lstatSync(home).uid === process.getuid?.() &&
+        !(lstatSync(home).mode & 0o022),
+      'DENIED',
+    );
+    const raw = readFileSync(meta);
+    const yaml = raw.toString('utf8');
+    requireThat(
+      checksum(raw) === profile &&
+        /^vmType: vz$/m.test(yaml) &&
+        /^mounts: \[\]$/m.test(yaml) &&
+        /^ {2}forwardAgent: false$/m.test(yaml) &&
+        /^ {2}ignore: true$/m.test(yaml),
+      'DENIED',
+    );
+    env['HOME'] = homedir();
+    env['LIMA_HOME'] = home;
+    env['PATH'] = [dirname(program), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':');
+    args.unshift('shell', '--workdir', '/tmp', instance, '--');
+  } else {
+    const root = process.env['SystemRoot'];
+    requireThat(root && program.toLowerCase() === join(root, 'System32', 'wsl.exe').toLowerCase(), 'DENIED');
+    env['SystemRoot'] = root;
+    args.unshift('--distribution', instance, '--user', 'omnicode', '--cd', '/tmp', '--exec');
+  }
+  return spawn(program, args, { env, windowsHide: true, cwd: dirname(program), stdio: 'pipe' });
+}
+async function exchange<T>(
+  cfg: Config,
+  signal: AbortSignal,
+  run: (wire: Wire, info: Record<string, unknown>) => Promise<T>,
+) {
+  signal.throwIfAborted();
+  const child = launch(cfg);
+  const stop = () => {
+    child.stdin.destroy();
+    child.stdout.destroy();
+    child.kill();
+  };
+  const exit = new Promise<number | null>((resolve) => {
+    child.once('error', () => resolve(null));
+    child.once('close', resolve);
+  });
+  const timeout = setTimeout(stop, 125000);
+  child.stderr.resume();
+  child.stdin.on('error', stop);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    const wire = await channel(child.stdout, child.stdin, cfg.secret, 'host');
+    const info = await wire.read();
+    requireThat(
+      info['version'] === 2 &&
+        info['platform'] === cfg.environment.platform &&
+        info['machine'] === cfg.machine &&
+        info['boot'] === cfg.boot &&
+        info['packageDigest'] === cfg.packageDigest,
+      'DENIED',
+    );
+    const result = await run(wire, info);
+    child.stdin.end();
+    requireThat((await exit) === 0, 'REVIEW');
+    return result;
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', stop);
+    if (child.exitCode === null) stop();
+  }
+}
+type Outcome = {
+  answer: string;
+  candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
+  ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
+  evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
+  review: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
+  tasks: { id: string; run: string }[];
+  workers: { id: string; run: string }[];
+  operations: { key: string; id: string; operation: string }[];
+};
+function accept(db: Journal, id: string, plan: Plan, approval: string, result: Outcome) {
+  const { candidate, ref, evidence, review, answer, workers, tasks, operations } = result;
+  const version = ref.ref;
+  const { spec } = plan;
+  requireThat(
+    checkReference(version) === ref.binding &&
+      evidence.binding === ref.binding &&
+      version.project === db.project &&
+      version.job === id &&
+      version.snapshot === spec.base &&
+      version.manifest === spec.manifest &&
+      version.workspaceRevision === spec.workspaceRevision &&
+      version.approval === approval &&
+      candidate.base === spec.base &&
+      treeDigest(candidate.files) === candidate.report.candidate &&
+      answer === 'Verified isolated candidate ' + candidate.report.candidate &&
+      evidence.proofs.length === operations.length &&
+      operations.length > 0 &&
+      new Set(evidence.proofs.map((p) => p.operation)).size === operations.length &&
+      evidence.proofs.every(
+        (p) =>
+          operations.some((op) => op.operation === p.operation && op.id === id) &&
+          [p.stop, p.result].every((s) => /^[a-f0-9]{64}$/.test(s)),
+      ),
+    'REVIEW',
+  );
+  const source: FileEntry[] = plan.content.map((entry, i) => {
+    const name = spec.files[i],
+      bytes = plan.chunks.get(entry.name);
+    requireThat(name && bytes, 'REVIEW');
+    return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
+  });
+  requireThat(treeDigest(source) === spec.base, 'REVIEW');
+  const tests = review.payload.tests;
+  requireThat(
+    tests.every((t) => evidence.proofs.some((p) => p.operation === t.operation)),
+    'REVIEW',
+  );
+  db.atomic(() => {
+    db.put('execution-ref', id, ref);
+    db.put('execution-evidence', id, evidence);
+    db.put('candidate', id, candidate);
+    for (const op of operations) db.put('operation', op.key, op);
+    for (const task of tasks) {
+      requireThat(task.run === id, 'REVIEW');
+      db.put('task-view', task.id, task);
+    }
+    for (const worker of workers) {
+      requireThat(worker.run === id, 'REVIEW');
+      db.put('worker-view', worker.id, worker);
+    }
+    recordReview(
+      db,
+      id,
+      source,
+      candidate.files,
+      spec.writable,
+      candidate.report.candidate,
+      evidence.proofs.map((p) => p.operation),
+      tests,
+    );
+    db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
+  });
+  return answer;
+}
+
+export async function remoteBuild(
+  directory: string,
+  db: Journal,
+  id: string,
+  objective: string,
+  s: ModelSettings,
+  plan: Plan,
+  meter: Instrument,
+  signal: AbortSignal,
+) {
+  const cfg = pins(directory);
+  const { spec, content } = plan;
+  requireThat(spec.bridge?.proof === cfg.environment.proof && s.provider === 'local', 'DENIED');
+  const run = validate('pd10', db.need('run', id));
+  const ticket = validate('pd12', db.need('approval', id));
+  const trust = db.need<{ trust: number }>('binding', id).trust;
+  const live = () =>
+    !signal.aborted &&
+    meter.valid() &&
+    Date.now() < Math.min(spec.expires, ticket.expires) &&
+    db.get('workspace', 'revision') === spec.workspaceRevision;
+  const started = Date.now();
+  const source = chat({ model: s.model, base: s.endpoint, local: true });
+  const binding = await exchange(cfg, signal, async (wire, info) => {
+    requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
+    const binding = digest([ticket.digest, info, db.generation]);
+    db.atomic(() => {
+      requireThat(!db.get('bridge-intent', id), 'CONFLICT');
+      db.put('bridge-intent', id, { binding, info, started, proof: spec.bridge?.proof });
+    });
+    wire.send({
+      version: 2,
+      action: 'execute',
+      project: db.project,
+      id,
+      binding,
+      boot: cfg.boot,
+      generation: db.generation,
+      run,
+      approval: ticket,
+      settings: s,
+      trust,
+      spec,
+      content,
+      objective,
+    });
+    if (spec.mirror) {
+      const stats = await sendSnapshot(wire, db, spec.mirror, live);
+      db.atomic(() => db.put('materialized', id, { ...stats, trust, run: id }));
+    }
+    const pending = new Set(content.flatMap((c) => c.parts));
+    let renewed: ReturnType<typeof setInterval> | undefined;
+    try {
+      for (let count = 0; count <= content.length + 12; count++) {
+        const m = await wire.read();
+        requireThat(live(), 'DENIED');
+        if (m['type'] === 'committed') {
+          requireThat(m['id'] === id && m['binding'] === binding, 'REVIEW');
+          return binding;
+        }
+        if (m['type'] === 'need') {
+          const part = m['part'];
+          requireThat(!renewed && typeof part === 'string' && pending.delete(part), 'DENIED');
+          const name = content.find((c) => c.parts.includes(part))?.name;
+          const bytes = name && plan.chunks.get(name);
+          requireThat(bytes && checksum(bytes) === part, 'DENIED');
+          wire.send({ part, data: Buffer.from(bytes).toString('base64') });
+          continue;
+        }
+        requireThat(m['type'] === 'model', 'DENIED');
+        if (!renewed)
+          renewed = setInterval(() => {
+            try {
+              if (live()) wire.send({ type: 'renew' });
+              else clearInterval(renewed);
+            } catch {
+              clearInterval(renewed);
+            }
+          }, 800);
+        const req = m['req'] as Parameters<typeof source.stream>[0];
+        requireThat(
+          req.model === s.model &&
+            req.maxTokens > 0 &&
+            req.maxTokens <= 8192 &&
+            req.tools.every((t) => ['read', 'edit', 'test'].includes(t.name)),
+          'DENIED',
+        );
+        const frames = [];
+        meter.started();
+        for await (const frame of source.stream(req, signal)) {
+          requireThat(live(), 'DENIED');
+          if (frame.kind === 'usage' && frame.usage) meter.usage(frame.usage.input + frame.usage.output);
+          frames.push(frame);
+        }
+        wire.send({ type: 'frames', frames });
+      }
+      throw Error('BUDGET');
+    } finally {
+      clearInterval(renewed);
+      pending.clear();
+    }
+  }).catch((reason: unknown) => {
+    // Never resubmit, even when the transport failed before a reply. Only
+    // reconcile the previously journaled key if the environment is still bound.
+    const intent = db.get<{ binding: string; proof: string }>('bridge-intent', id);
+    if (!intent || intent.proof !== cfg.environment.proof || !live()) throw reason;
+    db.atomic(() => db.put('bridge-lost', id, { binding: intent.binding, at: db.now() }));
+    return intent.binding;
+  });
+  requireThat(live() && pins(directory).environment.proof === cfg.environment.proof, 'DENIED');
+  // Reconnect with a fresh nonce. This second endpoint can only inspect the
+  // durable result, never send another execution or call the model.
+  const result = await exchange(cfg, signal, async (wire) => {
+    wire.send({ version: 2, action: 'inspect', project: db.project, id, binding, boot: cfg.boot });
+    const response = await wire.read();
+    requireThat(
+      response['type'] === 'receipt' && response['id'] === id && response['binding'] === binding,
+      'REVIEW',
+    );
+    return response['result'] as Outcome;
+  });
+  requireThat(live(), 'DENIED');
+  return accept(db, id, plan, ticket.digest, result);
+}

@@ -27,6 +27,7 @@ const config = {
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
+      '@omnioperator/protocols/isolation-v4': ['./protocols/src/isolation-v4.ts'],
       '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
       '@omnioperator/composition/development-v1': ['./kernel/composition/src/development-v1.ts'],
       '@omnioperator/execution/development-v1': ['./infrastructure/execution/src/development-v1.ts'],
@@ -405,4 +406,34 @@ test('reference facts and pure proposal ports are scoped to the trusted assembly
       "import '@omnioperator/engineering-host/references-v1';import '@omnioperator/coding-pack/context-v1';",
   });
   expect(bad.stderr).toContain('[private] domains/git-agent');
+});
+
+test('product clients cannot acquire a host or private kernel, lower layers cannot load a client', async () => {
+  const files = {
+    'product/contracts/src/index.ts': 'export {}',
+    'product/core/src/index.ts': "import '../../contracts/src/index.js'",
+    'interfaces/sdk/src/index.ts': "import '../../../product/core/src/index.js'",
+    'product/composition/src/index.ts': 'export {}',
+    'protocols/src/isolation-v4.ts': 'export {}',
+    'product/composition/src/engineering.ts': "import '@omnioperator/protocols/isolation-v4';",
+  };
+  const good = await check(files);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...files,
+    'product/composition/src/untrusted.ts': "import '@omnioperator/protocols/isolation-v4';",
+    'product/core/src/clock.ts': "import 'node:fs'; Date.now()",
+    'interfaces/sdk/src/escape.ts': "import '../../../product/composition/src/index.js';import 'node:sqlite'",
+    'owa/core/src/back.ts': "import '../../../interfaces/sdk/src/index.js'",
+  });
+  expect(bad.status).toBe(1);
+  for (const marker of [
+    'product-sdk -> product-host',
+    'owa-core -> product-sdk',
+    '[storage-only] interfaces/sdk',
+    '[platform] product/core',
+    '[platform-global] product/core',
+    '[private] product/composition/src/untrusted',
+  ])
+    expect(bad.stderr).toContain(marker);
 });

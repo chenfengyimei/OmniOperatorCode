@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd20.json",
+  "title": "PD20",
+  "$ref": "#/$defs/Delivery",
+  "$defs": {
+    "Delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "base": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "candidate": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "approval": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "state": {
+          "$ref": "#/$defs/DeliveryStatus"
+        }
+      },
+      "required": ["id", "project", "base", "candidate", "approval", "state"]
+    },
+    "DeliveryStatus": {
+      "type": "string",
+      "enum": ["prepared", "applying", "applied", "restoring", "restored", "review", "aborted"]
+    }
+  }
+}

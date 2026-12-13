@@ -1,0 +1,27 @@
+{
+  "RunStatus": {
+    "queued": ["approval", "running", "paused", "cancelled", "failed"],
+    "approval": ["queued", "cancelled", "failed"],
+    "paused": ["queued", "cancelled"],
+    "running": ["completed", "failed", "review", "cancelled"],
+    "completed": [],
+    "cancelled": [],
+    "failed": [],
+    "review": []
+  },
+  "DecisionStatus": {
+    "pending": ["approved", "rejected", "expired"],
+    "approved": [],
+    "rejected": [],
+    "expired": []
+  },
+  "DeliveryStatus": {
+    "prepared": ["applying", "aborted"],
+    "applying": ["applied", "review"],
+    "applied": ["restoring"],
+    "restoring": ["restored", "review"],
+    "restored": [],
+    "review": [],
+    "aborted": []
+  }
+}

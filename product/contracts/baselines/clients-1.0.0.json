@@ -1,0 +1,7 @@
+{
+  "interfaces/sdk/dist/index.d.ts": "982dd0674b3e4196e044034d40e6f21d0617b22ec4fe2adb4562fc730e5c7667",
+  "product/contracts/dist/ports.d.ts": "7551df6d65e0a69855662819007ebc8ddf0660202787e5b6007a1ca1c24f6d75",
+  "product/contracts/dist/generated.d.ts": "9230961d0003a38ef431df362e6d33f40cadae85b1aae0e3b9d9618560d8cb24",
+  "services/daemon/dist/index.d.ts": "0f576cee7d6486c37959925af6be1864782be9e64ee16d3596fdf8e96f3902fa",
+  "interfaces/api/dist/index.d.ts": "d8422b00c3be89f4d17ef037d8f84fa9426cd26533e8d1bba4f3b9b97213f806"
+}

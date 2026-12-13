@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd04.json",
+  "title": "PD04",
+  "$ref": "#/$defs/ClientIdentity",
+  "$defs": {
+    "ClientIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["read", "submit", "owner"]
+        },
+        "expires": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Time"
+        }
+      },
+      "required": ["id", "project", "scope", "expires"]
+    }
+  }
+}

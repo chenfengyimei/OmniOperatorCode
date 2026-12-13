@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd22.json",
+  "title": "PD22",
+  "$ref": "#/$defs/ExtensionSettings",
+  "$defs": {
+    "ExtensionSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["skill", "stdio", "https"]
+        },
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "digest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        }
+      },
+      "required": ["id", "project", "kind", "revision", "enabled", "digest"]
+    }
+  }
+}

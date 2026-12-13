@@ -1,0 +1,198 @@
+import { createHmac, createHash, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
+import {
+  rmdirSync,
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve, isAbsolute } from 'node:path';
+import { connect, createServer, type Socket } from 'node:net';
+import { fault, frameLimit, parseRequest, requireThat, type Dispatch } from '@omnioperator/product-core';
+import type { RpcRequest } from '@omnioperator/pd-contracts';
+
+export function privateDirectory(path: string) {
+  requireThat(isAbsolute(path), 'DENIED');
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const st = lstatSync(path);
+  requireThat(
+    st.isDirectory() &&
+      (process.platform === 'win32' || (st.uid === process.getuid?.() && !(st.mode & 0o077))),
+    'DENIED',
+  );
+  return realpathSync(path);
+}
+export function home() {
+  const explicit = process.env['OMNICODE_HOME'];
+  const base =
+    process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Application Support')
+      : process.platform === 'win32'
+        ? (process.env['LOCALAPPDATA'] ?? homedir())
+        : (process.env['XDG_STATE_HOME'] ?? join(homedir(), '.local', 'state'));
+  return privateDirectory(explicit ?? join(base, 'OmniOperatorCode'));
+}
+export function address(root: string) {
+  const tag = createHash('sha256').update(resolve(root)).digest('hex').slice(0, 32);
+  if (process.platform === 'win32') return '\\\\.\\pipe\\omnicode-' + tag;
+  const path = join(root, 'control.sock');
+  if (Buffer.byteLength(path) < 100) return path;
+  return join(privateDirectory('/tmp/omnicode-' + tag), 'control.sock');
+}
+export function key(root: string, create = false) {
+  const file = join(root, 'identity');
+  if (create && !lstatSync(file, { throwIfNoEntry: false }))
+    writeFileSync(file, randomBytes(32), { mode: 0o600, flag: 'wx' });
+  const s = lstatSync(file, { throwIfNoEntry: false });
+  requireThat(s, 'UNAVAILABLE');
+  requireThat(
+    s.isFile() &&
+      s.nlink === 1 &&
+      s.size === 32 &&
+      (process.platform === 'win32' || (s.uid === process.getuid?.() && !(s.mode & 0o077))),
+    'DENIED',
+  );
+  return readFileSync(file);
+}
+export function frame(value: unknown) {
+  const data = Buffer.from(JSON.stringify(value));
+  requireThat(data.length > 0 && data.length <= frameLimit);
+  const header = Buffer.alloc(4);
+  header.writeUInt32BE(data.length);
+  return Buffer.concat([header, data]);
+}
+export function decoder(accept: (value: unknown) => void) {
+  let buf = Buffer.alloc(0);
+  return (data: Buffer) => {
+    requireThat(buf.length + data.length <= frameLimit + 4);
+    buf = buf.length === 0 ? Buffer.from(data) : Buffer.concat([buf, data]);
+    while (buf.length >= 4) {
+      const len = buf.readUInt32BE();
+      requireThat(len > 0 && len <= frameLimit);
+      if (buf.length < len + 4) break;
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(4, 4 + len));
+      buf = buf.subarray(4 + len);
+      const v: unknown = JSON.parse(text);
+      requireThat(text === JSON.stringify(v));
+      accept(v);
+    }
+  };
+}
+function reader(socket: Socket, accept: (v: unknown) => void) {
+  const decode = decoder(accept);
+  socket.setTimeout(15000, () => socket.destroy());
+  socket.on('data', (data) => {
+    try {
+      decode(data);
+    } catch {
+      socket.destroy();
+    }
+  });
+}
+const nonce = () => randomBytes(24).toString('hex');
+function mac(secret: Buffer, ...parts: unknown[]) {
+  return createHmac('sha256', secret).update(JSON.stringify(parts)).digest('hex');
+}
+function authentic(signature: unknown, expected: string) {
+  return (
+    typeof signature === 'string' &&
+    /^[a-f0-9]{64}$/.test(signature) &&
+    timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  );
+}
+function fields(v: unknown) {
+  requireThat(v !== null && typeof v === 'object' && !Array.isArray(v));
+  return v as Record<string, unknown>;
+}
+export async function listen(root: string, secret: Buffer, dispatch: Dispatch) {
+  const peers = new Set<Socket>();
+  const server = createServer((socket) => {
+    if (peers.size >= 64) {
+      socket.destroy();
+      return;
+    }
+    peers.add(socket);
+    socket.on('close', () => peers.delete(socket)).on('error', () => socket.destroy());
+    const challenge = nonce();
+    let used = false;
+    let hello = false;
+    reader(socket, (v) => {
+      requireThat(!used, 'DENIED');
+      const msg = fields(v);
+      if (!hello) {
+        const client = msg['nonce'];
+        requireThat(typeof client === 'string' && /^[0-9a-f]{48}$/.test(client), 'DENIED');
+        hello = true;
+        socket.write(frame({ challenge, proof: mac(secret, 'hello', client, challenge) }));
+        return;
+      }
+      used = true;
+      const request = msg['request'];
+      requireThat(authentic(msg['proof'], mac(secret, 'request', challenge, request)), 'DENIED');
+      const send = (payload: unknown) => {
+        const encoded = frame({ payload, proof: mac(secret, 'result', challenge, request, payload) });
+        if (!socket.destroyed) socket.end(encoded);
+      };
+      const id = fields(request)['id'];
+      void Promise.resolve()
+        .then(() => dispatch(parseRequest(request)))
+        .then((result) => send({ jsonrpc: '2.0', id, result }))
+        .catch((e) => send({ jsonrpc: '2.0', id, error: { code: -32000, message: fault(e) } }));
+    });
+  });
+  const socketPath = address(root);
+  await new Promise<void>((ok, no) => {
+    server.once('error', no);
+    server.listen(socketPath, ok);
+  });
+  if (process.platform !== 'win32') chmodSync(socketPath, 0o600);
+  return async () => {
+    for (const socket of peers) socket.destroy();
+    await new Promise<void>((done) => server.close(() => done()));
+    if (process.platform !== 'win32' && socketPath !== join(root, 'control.sock')) {
+      // Remove only an empty long-path socket directory. Never follow a replacement.
+      try {
+        rmdirSync(dirname(socketPath));
+      } catch {
+        /* A concurrent client may still be using it. */
+      }
+    }
+  };
+}
+export function exchange(root: string, request: RpcRequest, secret = key(root)): Promise<unknown> {
+  return new Promise((ok, no) => {
+    const socket = connect(address(root));
+    const client = nonce();
+    socket.write(frame({ nonce: client }));
+    let challenge = '';
+    socket.on('error', () => no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE')));
+    socket.once('close', () => no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE')));
+    reader(socket, (v) => {
+      const msg = fields(v);
+      if (!challenge) {
+        const c = msg['challenge'];
+        requireThat(typeof c === 'string' && /^[0-9a-f]{48}$/.test(c), 'DENIED');
+        requireThat(authentic(msg['proof'], mac(secret, 'hello', client, c)), 'DENIED');
+        challenge = c;
+        socket.write(frame({ request, proof: mac(secret, 'request', challenge, request) }));
+        return;
+      }
+      const res = fields(msg['payload']);
+      requireThat(
+        authentic(msg['proof'], mac(secret, 'result', challenge, request, res)) &&
+          res['id'] === request.id &&
+          res['jsonrpc'] === '2.0',
+        'DENIED',
+      );
+      socket.end();
+      if (res['error']) no(Error(fault(Error(String(fields(res['error'])['message'])))));
+      else ok(res['result']);
+    });
+  });
+}
+export function request(method: RpcRequest['method'], params: unknown) {
+  return parseRequest({ jsonrpc: '2.0', id: randomUUID(), method, params });
+}

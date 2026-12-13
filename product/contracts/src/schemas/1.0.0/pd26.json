@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd26.json",
+  "title": "PD26",
+  "$ref": "#/$defs/ClientPresentation",
+  "$defs": {
+    "ClientPresentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locale": {
+          "type": "string",
+          "enum": ["zh", "en"]
+        },
+        "width": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "height": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "sessions",
+            "tasks",
+            "workers",
+            "approvals",
+            "changes",
+            "tests",
+            "terminal",
+            "settings",
+            "usage",
+            "diagnostics"
+          ]
+        }
+      },
+      "required": ["locale", "width", "height", "view"]
+    }
+  }
+}

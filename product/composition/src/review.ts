@@ -1,0 +1,109 @@
+import { treeDigest, textDigest, type FileEntry } from '@omnioperator/cp-core';
+import { validate, type ProductRun, type ChangeReview } from '@omnioperator/pd-contracts';
+import { cleanText, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+
+type Suite = { operation: string; status: string; exit: number | null };
+type Review = {
+  decision: ChangeReview;
+  tests: Suite[];
+  changes: { file: string; from: string; to: string; patch: string }[];
+};
+
+// One minimal changed line range per edited file. This is a display projection only.
+function hunk(left: string, right: string) {
+  const lines = (s: string) => s.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const a = lines(left),
+    b = lines(right);
+  let first = 0,
+    last = 0;
+  while (first < a.length && a[first] === b[first]) first++;
+  while (last < Math.min(a.length, b.length) - first && a[a.length - last - 1] === b[b.length - last - 1])
+    last++;
+  const old = a.slice(first, a.length - last),
+    next = b.slice(first, b.length - last);
+  const side = (prefix: string, v: string[]) =>
+    v.map((s) => prefix + (s.endsWith('\n') ? s : s + '\n\\ No newline at end of file\n')).join('');
+  return (
+    '@@ -' +
+    (first + Number(old.length > 0)) +
+    ',' +
+    old.length +
+    ' +' +
+    (first + Number(next.length > 0)) +
+    ',' +
+    next.length +
+    ' @@\n' +
+    side('-', old) +
+    side('+', next)
+  );
+}
+
+export function recordReview(
+  db: Journal,
+  id: string,
+  source: FileEntry[],
+  result: readonly FileEntry[],
+  writable: string[],
+  candidate: string,
+  evidence: string[],
+  tests: Suite[],
+) {
+  const run = db.need<ProductRun>('run', id);
+  requireThat(
+    run.project === db.project &&
+      run.state === 'running' &&
+      run.mode === 'build' &&
+      treeDigest(result) === candidate,
+    'REVIEW',
+  );
+  const files = new Map(result);
+  requireThat(
+    files.size === source.length && tests.at(-1)?.status === 'passed' && tests.at(-1)?.exit === 0,
+    'REVIEW',
+  );
+  const changes = source.flatMap(([file, old]) => {
+    const updated = files.get(file);
+    requireThat(updated !== undefined, 'REVIEW');
+    if (updated === old) return [];
+    requireThat(writable.includes(file), 'DENIED');
+    if (updated.length) cleanText(updated);
+    return [{ file, from: textDigest(old), to: textDigest(updated), patch: hunk(old, updated) }];
+  });
+  const decision = validate('pd19', {
+    id,
+    project: db.project,
+    base: treeDigest(source),
+    candidate,
+    evidence,
+    state: 'requested',
+  });
+  const payload: Review = { decision, tests, changes };
+  requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
+  db.put('review', id, { payload, seal: digest(payload) });
+}
+
+export function recentReviews(db: Journal, revision: number) {
+  const visible: Review[] = [];
+  for (const run of db.list<ProductRun>('run').reverse()) {
+    if (
+      run.mode !== 'build' ||
+      run.state !== 'completed' ||
+      db.get<{ trust: number }>('binding', run.id)?.trust !== revision
+    )
+      continue;
+    const entry = db.get<{ payload: Review; seal: string }>('review', run.id);
+    if (!entry) continue;
+    const d = validate('pd19', entry.payload.decision);
+    requireThat(
+      entry.seal === digest(entry.payload) &&
+        d.id === run.id &&
+        d.project === db.project &&
+        run.answer === 'Verified isolated candidate ' + d.candidate,
+      'REVIEW',
+    );
+    visible.push(entry.payload);
+    if (visible.length === 4) break;
+  }
+  return visible;
+}

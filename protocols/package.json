@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./isolation-v4": {
+      "types": "./src/isolation-v4.ts",
+      "import": "./dist/isolation-v4.js"
+    },
     "./isolation-v3": {
       "types": "./src/isolation-v3.ts",
       "import": "./dist/isolation-v3.js"

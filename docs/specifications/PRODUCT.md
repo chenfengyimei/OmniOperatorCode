@@ -1,0 +1,139 @@
+# OmniOperatorCode · 本地开发预览
+
+按系统架构选择发布包，核对旁附 sha256 后，将整个包解压到用户私有目录。将其中 bin 加入 PATH。保留 lib 与 bin 的相对位置。预览版使用随包 Node，数据目录由系统用户决定。首次使用可以先设置专用的绝对路径 OMNICODE_HOME，放在项目之外，仅允许当前用户访问。
+
+```sh
+omnicode version
+omnicode doctor
+omnicode init .
+omnicode project status
+omnicode project trust
+omnicode project scan
+omnicode project files
+```
+
+只有在确认项目物理目录后才信任它。扫描保存相对路径、大小和摘要，跳过隐藏目录、依赖、链接及常见敏感文件。目录身份变化后停止使用旧项目。
+
+## 先验包，再配置真实项目
+
+从空目录解压。macOS、Linux 运行 `./verify --record`，Windows x64 双击 `Verify.cmd`。Windows 上解压到本地 NTFS 短路径。无人值守可执行 `cmd.exe /d /c Verify.cmd --unattended`，或用 `bin\node.exe verify.mjs --record`。报告 `acceptance.json` 记录平台、版本、时间、清单摘要、文件数量、检查名和结果。Windows 额外标注 WSL 启动器是否存在，不启动发行环境。再次运行时保留旧记录。验证器在临时用户目录内验证清单、临时安装和卸载、守护进程独占、SDK、命令行、中文路径、硬链接拒绝、回环 API、模拟模型和两次重启。失败时按 `failedCheck` 定位，保持第一份结果。它不会访问外部模型、远端 Git 或用户容器。需要看到 `status` 为 `passed`，其他专项的 `not-run` 保持原义。
+
+开发端可在仓库根运行 `pnpm run product:check-report /可信解压目录/manifest.json /接收目录/acceptance.json`。取自本机已确认校验和的原始包清单与回传报告独立保存。退出码 0 表示自检记录完整且通过，1 表示设备报告失败，2 表示报告不完整、无效或属于不同构建。原始报告应原样传回。该命令核对清单和记录一致性，不能鉴定报告来源，也不会把回环验证提升为真机、真实模型或真实隔离验收。
+
+可直接从解压目录启动 `./bin/omnicode` 或 `.\bin\omnicode.cmd`。若要固定安装路径，选择一个新的绝对路径，父目录必须存在且仅由当前用户管理。安装、升级、回滚和卸载前请先停止当前用户的 Daemon。若使用独立用户目录，请在同一个终端中设置同一份 `OMNICODE_HOME`，避免选择错误的用户档案。以下操作在要使用的已核验分发包根目录执行。Windows 用随包的 `.\bin\node.exe` 并将路径参数替换为本机绝对路径。
+
+```sh
+./bin/node manage.mjs install "$HOME/OmniCode"
+"$HOME/OmniCode/bin/omnicode" version
+# 后续在新版解压目录执行升级
+./bin/node manage.mjs upgrade "$HOME/OmniCode"
+# 有旧版本时可以切回
+./bin/node manage.mjs rollback "$HOME/OmniCode"
+# 移出启动位置并显示保留位置
+./bin/node manage.mjs uninstall "$HOME/OmniCode"
+```
+
+管理程序持有当前档案的 Daemon 独占锁。若另有档案共用程序目录，操作者须一并停机。锁冲突时拒绝变更。相同清单重复升级不切换版本。新内容先复制到私有临时目录，逐文件核验后实际运行候选的 `--version`，成功才原子替换 installation.json。候选损坏或协议不兼容时保留原指针。预览版只接受现有数据格式，不执行跨版本数据迁移。程序卸载保留改名后的程序目录和独立用户状态，确认无保留需要后再清理。校验和用于发现损坏，分发来源仍需可信。本版没有签名更新通道，不会自动修改登录项或 shell 配置。
+
+## 用户状态与首次打开
+
+默认使用当前用户的 `Library/Application Support/OmniOperatorCode`、`%LOCALAPPDATA%\OmniOperatorCode` 或 `$XDG_STATE_HOME/OmniOperatorCode`。Linux 未配置 XDG 时使用 `~/.local/state` 作为父目录。设置 `OMNICODE_HOME` 可独立运行另一个用户目录。它必须与项目目录、程序安装目录分离。在 Unix 上用 0700，Windows 上选仅本人可访问的本地目录。禁止放在共享盘中。
+
+`omnicode setup` 引导确认目录。进程按需启动，`daemon status` 只读探测。更换凭证或程序前用 `daemon stop`，重新启动时核对 `doctor` 和 `project inspect`。用户状态含本机身份、项目登记、会话和候选内容，注意保密。不要将整个状态目录作为诊断附件。
+
+## 模型与对话
+
+先在**自己的回环服务**上确认模型标识，提供流式 Chat Completions 和用量。以下端口、模型标识和费率仅作演示，须按实际服务调整。不要将本机代理指向未核准的外发服务。
+
+```sh
+omnicode model local http://127.0.0.1:8080/v1 local --tokens 50000 --cost 100000 --rate 1000000
+omnicode ask "请解释这个合成示例" --key example-one --json
+omnicode plan "为一个加法函数设计测试" --background
+omnicode task list
+omnicode session list
+omnicode budget
+```
+
+配置中的 cost 为项目微美元上限，rate 是每百万 Token 的微美元估算费率，需选择能覆盖输入与输出的保守值。以实际供应商账单核对。咨询或规划先预留 16,384 Token，工程先预留 262,144 Token。未知消耗持续占用预算。模型设置变化不会重置已发生用量。Main 不可使用开发工具。
+
+外部联测由可信宿主在启动时提供 OPENCODE_GO_API_KEY。不要把凭证填进命令、配置或会话。使用 `omnicode model go --tokens 32768 --cost 32768 --rate 1000000` 选择预绑定模型。执行前查看 `omnicode approval list` 核对确切的提示、历史、目标、模型、时限及修订。用 `omnicode approval approve <id> --revision <N>` 或 `reject` 决定。提示数据只应来自获准外发的内容，敏感串筛查不能替代人工确认。工程执行审批还要核对允许的文件、可写范围和测试配置。
+
+交互入口用 `omnicode`，继续会话用 `omnicode resume <session>`。输入 `/help` 查看按功能分组的命令。Tab 补全命令，`/follow <run>` 重新连接当前会话的工作，`/exit` 只关闭当前视图。命令行的 `--stdin` 接受短文本，`--json` 输出单个值，`--jsonl` 依次输出事件和最终状态。固定请求键可查询同一输入的原结果。状态命令使用操作前的 revision。对等待中的请求用 `task pause` 和 `task resume`，运行中的任务用 `task cancel`。断开并不表示远端调用被取消。
+
+| 退出码 | 解释 |
+| --- | --- |
+| 0 | 命令已完成或后台请求已登记 |
+| 1 / 2 / 3 | 执行错误、输入错误、配置或能力缺失 |
+| 4 / 5 / 6 | 未授权、等待审批、需要核查 |
+| 7 / 8 / 9 | 预算不足、版本不支持、修订冲突 |
+| 130 | 用户中断或任务取消 |
+
+## SDK 与回环 API
+
+```ts
+import { connect } from '@omnioperator/product-sdk'
+
+const client = await connect()
+try {
+  const project = await client.projects.open({path: process.cwd()})
+  if (!project.info.trusted) throw new Error('请先在本机核验项目并授信')
+  const session = await project.conversations.create({title: '示例', requestKey: 'example-session'})
+  const run = await session.submit({mode: 'plan', text: '核对合成数据', requestKey: 'example-run'})
+  for await (const event of run.events()) console.log(event.sequence, event.kind)
+  console.log((await run.result()).state)
+} finally {
+  client.close()
+}
+```
+
+`omnicode api start --ttl 300` 为当前已信任项目签发短期状态读取权限。一次性输出含明文令牌，禁止录屏、转贴或写日志。只绑定 127.0.0.1，最多一小时。通过 HTTP Authorization Bearer 认证，按随包 openapi.json 访问 POST /v1/rpc 及 GET /v1/events。接口仅提供状态，不能提交任务或读取审批正文。SSE 断开后以 Last-Event-ID 恢复。`api stop`、撤销项目信任或关闭 Daemon 均会关闭监听。
+
+## 受控工程
+
+当前可使用专用 Linux Docker 引擎、经验证的固定工具链镜像和独立的回环模型。以非 root 账号运行。模型和用户项目不能指定执行程序或引擎。可信宿主按 tests/product/platform.test.ts 的示例，以 0600 权限写入用户状态的 projects/项目编号/environment.json。必需的 project、image、executableDigest、files、writable、expires 和 suite 绑定项目、镜像、程序摘要、相对路径、写入子集、毫秒期限和无 Shell 的 CP12 测试。已在专用环境用合成项目验证 Node、TypeScript、Python、Go、Rust 和 C。Go、Rust 和 C 的样例仅验证编译阶段，TypeScript 使用 Node 类型擦除。
+
+`project scan` 先索引。当前清单最多 128 个文件，每项小于 3,600 字节，编码后总量小于 20,000 字节。未登记时 `run` 明确拒绝。为项目配置预算后用 `omnicode run "修复加法函数" --background` 登记，核对并批准后查看 `task list`、`diff`、`tests` 和 `project inspect`。最近四个通过验证的候选可按运行编号查阅。差异仅供检查，未经独立交付审批不会写入原文件、提交或推送。当前未开放任意终端或服务端口。macOS 需要独占 VZ 环境及密钥配对。Windows 工程执行的 WSL2 路径待真机验证。缺少登记或信任时拒绝运行。
+
+### 工作区镜像与受信桥
+
+默认只投影获准的小文件集合。需要物化工程时，由受信操作者核对扫描结果，选择性地将本次 `project scan` 返回的完整摘要填入环境清单的 `inventoryDigest`。这会在批准后复制全部已索引的文件，包括非工具目标。将含有机密的材料移出索引范围，检查清单及目标客户机后再批准。项目内容不可决定该配置。
+
+每份镜像独立于工作树和工具可写目录。文件限额为 50,000 项、合计 512 MiB，按 1 MiB 块校验并同步。跨信任修订不复用缓存。身份或摘要变化时重新扫描，重新核对批准范围。通过 `project inspect` 查看最近作业的 `snapshots` 和 `bridges` 统计。大副本暂不扩大 read、edit、test 的工作负载限制。缓存和独立副本保留在受限目录，项目长期使用前应检查空间。
+
+受管客户机预览要求现有独占环境，关闭主机目录共享、SSH 代理及自动端口转发。将核验后的 Linux 包解压到客户机用户的 `~/omnicode-v2`。在客户机用户的私有 `~/.omnicode-v2` 和宿主项目私有状态目录中各部署一份专用的 32 字节随机 `bridge.key`。Unix 私有目录使用 0700，配置和密钥使用 0600。密钥不放入原始项目、模型或远端。
+
+宿主的 `bridge.json` 由可信操作者登记以下内容，审批后任何改动均须重新绑定。
+
+| 字段 | 可信来源 |
+| --- | --- |
+| instance | macOS 专用实例名，或专用 WSL2 发行环境名 |
+| program、launcher | limactl 或系统 wsl.exe 的真实绝对路径及文件 SHA-256 |
+| home、profile | macOS 的专用 LIMA_HOME 与该实例 lima.yaml 原始字节的 SHA-256 |
+| machine、boot | 客户机 /etc/machine-id 的文件 SHA-256 和 /proc/sys/kernel/random/boot_id 的值 |
+| packageDigest | 客户机分发包 manifest.json 的文件 SHA-256 |
+
+客户机中使用独立非 root 账号和该隔离环境的 Docker 组，控制通道只启动随包入口。环境管理员属于信任边界。核查旧作业前不得删除旧环境或替换配对材料。项目宿主丢失首次返回时只在原绑定有效期间重连读取回执。仍不确定时保留待核查状态。
+
+## 故障处置
+
+使用 `project checkpoint` 建立当前投影摘要，`logs <cursor>` 重读事件。`export` 输出当前会话和用量，需当作敏感数据保管。清除会话不连带清除已经分出的独立会话。项目目录替换、未决副作用或检查点异常时停止新增工程派发。保留原状态、操作编号和证据，不改库、不按新键重试，不把未知状态计作失败。检查关联的内核回执、环境停止证明及原目标后再决定处置。不可通过克隆旧状态重新取得预算或授权。
+
+### 会话加密备份与隔离恢复
+
+包内 archive.mjs 通过已启动的 Daemon 导出当前已信任项目的会话和已结算用量。拒绝在途、待审批、待核查或费用未知的项目。备份文件和新用户目录必须使用绝对路径并位于项目之外，父目录必须私有，目标不得已存在。两次操作均需从标准输入管道传入同一份随机口令，至少 16 字节。不要把口令放在参数、仓库或终端历史中。
+
+```sh
+./bin/node archive.mjs backup "$PROJECT" "$PRIVATE/history.bin" < "$PROTECTED_PASSPHRASE_FILE"
+./bin/node archive.mjs restore "$PROJECT" "$PRIVATE/history.bin" "$PRIVATE/new-profile" < "$PROTECTED_PASSPHRASE_FILE"
+OMNICODE_HOME="$PRIVATE/new-profile" ./bin/omnicode --project "$PROJECT" session list
+```
+
+仅恢复到原物理项目对应的新档案。当前恢复策略保留对话顺序及已结算用量，使用新项目号和会话号，所有会话默认归档，项目重新核验信任。原始凭证、任务、审批、候选文件、运行环境和模型设置均不复制。档案使用 scrypt 派生密钥和 AES-256-GCM 认证加密，无法找回遗失的口令。恢复不能用于恢复未完成的外部执行。大于单次 IPC 上限的会话导出需后续分块支持。
+
+## 仅供开发联验
+
+普通用户可以直接使用包内自检。以下命令需要源码及锁定的工具链。不要在 CI 中设置联验凭据。
+
+- `pnpm run product:platform-lab` 只用于已配置的独占 Linux 引擎。用 `OMNI_CONTAINER_FIXTURE` 指定私有 JSON 文件，其 `image` 和 `executableDigest` 分别绑定预装的离线工具链镜像和执行程序摘要。先核对容器清单为空，结束后重新核对。
+- macOS 或 Windows 通过受管客户机执行时另设 `OMNI_PRODUCT_BRIDGE=1`，并在上述 JSON 的 `directory` 字段指定含 `bridge.json` 和 `bridge.key` 的私有目录。测试在独立临时项目中复制配对材料。启动加法例子后，设 `OMNI_ENGINEERING_MATRIX=1` 可复验六种语言。macOS 的断线专项另设 `OMNI_PRODUCT_DISCONNECT=1`。仅在对应环境通过探测后计入实测。
+- `pnpm run product:model-live` 通过合成项目显式验证模型外发。只从受信进程注入 `OPENCODE_GO_API_KEY`。将 `OMNI_PRODUCT_ACCOUNT` 指向同一个长期保留的规范绝对目录，Unix 仅本人可访问，权限 0700。该目录独立于临时项目与源码，保留 `product-phase6.sqlite`。账本包含首次规划并在每次请求前预留额度。退出中断的预留先核查，禁止删除、切换账本或并行使用多份副本重置额度。

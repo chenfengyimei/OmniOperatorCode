@@ -77,6 +77,9 @@ importers:
       '@omnioperator/md-providers':
         specifier: workspace:*
         version: link:models/providers
+      '@omnioperator/omnicode':
+        specifier: workspace:*
+        version: link:interfaces/cli
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:owa/contracts
@@ -92,9 +95,36 @@ importers:
       '@omnioperator/owa-sdk':
         specifier: workspace:*
         version: link:owa/sdk
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:product/contracts
       '@omnioperator/platform':
         specifier: workspace:*
         version: link:infrastructure/platform
+      '@omnioperator/product-api':
+        specifier: workspace:*
+        version: link:interfaces/api
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:product/core
+      '@omnioperator/product-daemon':
+        specifier: workspace:*
+        version: link:services/daemon
+      '@omnioperator/product-delivery':
+        specifier: workspace:*
+        version: link:product/delivery
+      '@omnioperator/product-host':
+        specifier: workspace:*
+        version: link:product/composition
+      '@omnioperator/product-sdk':
+        specifier: workspace:*
+        version: link:interfaces/sdk
+      '@omnioperator/product-store':
+        specifier: workspace:*
+        version: link:product/persistence
+      '@omnioperator/product-transport':
+        specifier: workspace:*
+        version: link:services/transport
       '@omnioperator/project-store':
         specifier: workspace:*
         version: link:infrastructure/project-store
@@ -459,6 +489,39 @@ importers:
         specifier: workspace:*
         version: link:../../protocols
 
+  interfaces/api:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../../product/contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../../product/core
+
+  interfaces/cli:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../../product/contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../../product/core
+      '@omnioperator/product-sdk':
+        specifier: workspace:*
+        version: link:../sdk
+
+  interfaces/sdk:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../../product/contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../../product/core
+      '@omnioperator/product-transport':
+        specifier: workspace:*
+        version: link:../../services/transport
+
   kernel/composition:
     dependencies:
       '@omnioperator/contracts':
@@ -663,6 +726,96 @@ importers:
       '@omnioperator/ow-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  product/composition:
+    dependencies:
+      '@omnioperator/coding-pack':
+        specifier: workspace:*
+        version: link:../../coding/pack
+      '@omnioperator/composition':
+        specifier: workspace:*
+        version: link:../../kernel/composition
+      '@omnioperator/cp-contracts':
+        specifier: workspace:*
+        version: link:../../coding/contracts
+      '@omnioperator/cp-core':
+        specifier: workspace:*
+        version: link:../../coding/core
+      '@omnioperator/engineering-host':
+        specifier: workspace:*
+        version: link:../../coding/host
+      '@omnioperator/owa-adapters':
+        specifier: workspace:*
+        version: link:../../owa/adapters
+      '@omnioperator/owa-composition':
+        specifier: workspace:*
+        version: link:../../owa/composition
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../core
+      '@omnioperator/product-store':
+        specifier: workspace:*
+        version: link:../persistence
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      '@omnioperator/rt-budget':
+        specifier: workspace:*
+        version: link:../../runtime/budget
+      '@omnioperator/rt-gateway':
+        specifier: workspace:*
+        version: link:../../runtime/gateway
+      '@omnioperator/rt-providers':
+        specifier: workspace:*
+        version: link:../../runtime/providers
+      '@omnioperator/sb-contracts':
+        specifier: workspace:*
+        version: link:../../sandbox/contracts
+      '@omnioperator/sb-providers':
+        specifier: workspace:*
+        version: link:../../sandbox/providers
+      '@omnioperator/sb-workspace':
+        specifier: workspace:*
+        version: link:../../sandbox/workspace
+
+  product/contracts:
+    dependencies:
+      '@omnioperator/protocols':
+        specifier: workspace:*
+        version: link:../../protocols
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
+  product/core:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  product/delivery:
+    dependencies:
+      '@omnioperator/git-governance':
+        specifier: workspace:*
+        version: link:../../domains/git-agent
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../core
+
+  product/persistence:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../core
 
   protocols:
     dependencies:
@@ -981,6 +1134,36 @@ importers:
       '@omnioperator/sb-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  services/daemon:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../../product/contracts
+      '@omnioperator/product-api':
+        specifier: workspace:*
+        version: link:../../interfaces/api
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../../product/core
+      '@omnioperator/product-host':
+        specifier: workspace:*
+        version: link:../../product/composition
+      '@omnioperator/product-store':
+        specifier: workspace:*
+        version: link:../../product/persistence
+      '@omnioperator/product-transport':
+        specifier: workspace:*
+        version: link:../transport
+
+  services/transport:
+    dependencies:
+      '@omnioperator/pd-contracts':
+        specifier: workspace:*
+        version: link:../../product/contracts
+      '@omnioperator/product-core':
+        specifier: workspace:*
+        version: link:../../product/core
 
   testing:
     dependencies:

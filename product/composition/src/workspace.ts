@@ -1,0 +1,169 @@
+import { createHash } from 'node:crypto';
+import {
+  constants,
+  closeSync,
+  openSync,
+  readSync,
+  fstatSync,
+  lstatSync,
+  realpathSync,
+  readdirSync,
+} from 'node:fs';
+import { join, isAbsolute, relative, sep } from 'node:path';
+import { validate, type ProductProject, type WorkspaceItem } from '@omnioperator/pd-contracts';
+import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-core';
+import { digest } from '@omnioperator/product-store';
+import { textDigest } from '@omnioperator/cp-core';
+
+function outside(root: string, path: string) {
+  const r = relative(root, path);
+  return r === '..' || r.startsWith('..' + sep) || isAbsolute(r);
+}
+export function identify(input: string, privateRoot: string) {
+  requireThat(isAbsolute(input));
+  const path = realpathSync(input);
+  cleanText(path);
+  const st = lstatSync(path, { bigint: true });
+  requireThat(
+    st.isDirectory() && st.ino !== 0n && outside(privateRoot, path) && outside(path, privateRoot),
+    'DENIED',
+  );
+  return { path, identity: digest([String(st.dev), String(st.ino), String(st.birthtimeNs)]) };
+}
+export function verifyRoot(p: ProductProject, root: string) {
+  const actual = identify(p.path, root);
+  requireThat(actual.path === p.path && actual.identity === p.identity, 'CONFLICT');
+}
+const stamp = (v: import('node:fs').BigIntStats) =>
+  digest([v.dev, v.ino, v.ctimeNs, v.birthtimeNs, v.mtimeNs, v.size, v.nlink].map(String));
+function read(root: string, file: string, collect: boolean, available: number) {
+  requireThat(publicPath(file), 'DENIED');
+  const full = join(root, file);
+  requireThat(realpathSync(full) === full && !outside(root, full), 'DENIED');
+  const before = lstatSync(full, { bigint: true });
+  const identity = stamp(before);
+  requireThat(before.isFile() && before.nlink === 1n && before.size <= available, 'DENIED');
+  const fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const same = () => {
+      const f = fstatSync(fd, { bigint: true });
+      requireThat(
+        f.isFile() &&
+          f.ino !== 0n &&
+          stamp(f) === identity &&
+          stamp(lstatSync(full, { bigint: true })) === identity &&
+          f.nlink === 1n &&
+          realpathSync(full) === full,
+        'CONFLICT',
+      );
+    };
+    same();
+    const size = Number(before.size);
+    const chunk = Buffer.alloc(Math.min(size, caps.chunk)),
+      hash = createHash('sha256'),
+      parts: Buffer[] = [],
+      blocks: string[] = [];
+    let pos = 0;
+    while (pos < size) {
+      const n = Math.min(chunk.length, size - pos);
+      let read = 0;
+      while (read < n) {
+        const count = readSync(fd, chunk, read, n - read, pos + read);
+        requireThat(count > 0, 'CONFLICT');
+        read += count;
+      }
+      if (!collect) blocks.push(createHash('sha256').update(chunk.subarray(0, n)).digest('hex'));
+      pos += n;
+      hash.update(chunk.subarray(0, n));
+      if (collect) parts.push(Buffer.from(chunk.subarray(0, n)));
+    }
+    same();
+    const item = validate('pd15', { file, size, digest: hash.digest('hex') });
+    return { item, parts, identity, blocks };
+  } finally {
+    closeSync(fd);
+  }
+}
+export function inventory(path: string) {
+  const entries: WorkspaceItem[] = [],
+    identities: string[] = [],
+    chunks: string[][] = [],
+    seen = new Set<string>();
+  let bytes = 0,
+    skipped = 0,
+    visited = 0;
+  function walk(dir: string, depth: number) {
+    requireThat(depth <= 64, 'BUDGET');
+    const full = join(path, dir);
+    requireThat(realpathSync(full) === full, 'CONFLICT');
+    for (const d of readdirSync(full, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name, 'en'),
+    )) {
+      requireThat(++visited <= caps.files * 3, 'BUDGET');
+      const file = dir ? dir + '/' + d.name : d.name;
+      if (!publicPath(file) || (!d.isFile() && !d.isDirectory())) {
+        skipped++;
+        continue;
+      }
+      const key = file.toUpperCase().normalize('NFC');
+      requireThat(!seen.has(key), 'CONFLICT');
+      seen.add(key);
+      if (d.isDirectory()) walk(file, depth + 1);
+      else {
+        requireThat(entries.length < caps.files, 'BUDGET');
+        const { item, identity, blocks } = read(path, file, false, caps.bytes - bytes);
+        bytes += item.size;
+        entries.push(item);
+        identities.push(identity);
+        chunks.push(blocks);
+      }
+    }
+  }
+  walk('', 0);
+  return {
+    entries,
+    identities,
+    chunks,
+    summary: { files: entries.length, bytes, skipped, digest: digest(entries) },
+  };
+}
+export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
+  requireThat(old.size <= caps.text, 'BUDGET');
+  const { item, parts, identity } = read(root, old.file, true, caps.text);
+  requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
+  const text = cleanText(
+    new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts)).replaceAll('\r\n', '\n'),
+  );
+  requireThat(Buffer.byteLength(text) <= caps.chunk, 'BUDGET');
+  return { ...item, text, content: textDigest(text) };
+}
+
+// Chunk reads also check physical identity when the receiving end already owns
+// every block. A digest match alone cannot renew an obsolete observation.
+export function observeBlock(root: string, item: WorkspaceItem, expected: string, part?: number) {
+  const full = join(root, item.file);
+  const current = () =>
+    publicPath(item.file) &&
+    !outside(root, full) &&
+    realpathSync(full) === full &&
+    stamp(lstatSync(full, { bigint: true })) === expected;
+  requireThat(current(), 'CONFLICT');
+  if (part === undefined) return;
+  const offset = part * caps.chunk;
+  requireThat(Number.isSafeInteger(part) && part >= 0 && offset < item.size, 'CONFLICT');
+  const data = Buffer.alloc(Math.min(caps.chunk, item.size - offset));
+  const fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    requireThat(stamp(fstatSync(fd, { bigint: true })) === expected, 'CONFLICT');
+    let position = 0;
+    while (position < data.length) {
+      const n = readSync(fd, data, position, data.length - position, offset + position);
+      requireThat(n > 0, 'CONFLICT');
+      position += n;
+    }
+    requireThat(stamp(fstatSync(fd, { bigint: true })) === expected && current(), 'CONFLICT');
+    return data;
+  } finally {
+    closeSync(fd);
+  }
+}

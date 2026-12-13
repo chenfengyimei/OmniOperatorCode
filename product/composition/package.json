@@ -1,0 +1,35 @@
+{
+  "name": "@omnioperator/product-host",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@omnioperator/product-core": "workspace:*",
+    "@omnioperator/pd-contracts": "workspace:*",
+    "@omnioperator/product-store": "workspace:*",
+    "@omnioperator/owa-composition": "workspace:*",
+    "@omnioperator/owa-adapters": "workspace:*",
+    "@omnioperator/rt-budget": "workspace:*",
+    "@omnioperator/rt-gateway": "workspace:*",
+    "@omnioperator/rt-providers": "workspace:*",
+    "@omnioperator/cp-core": "workspace:*",
+    "@omnioperator/protocols": "workspace:*",
+    "@omnioperator/sb-contracts": "workspace:*",
+    "@omnioperator/sb-providers": "workspace:*",
+    "@omnioperator/sb-workspace": "workspace:*",
+    "@omnioperator/composition": "workspace:*",
+    "@omnioperator/engineering-host": "workspace:*",
+    "@omnioperator/coding-pack": "workspace:*",
+    "@omnioperator/cp-contracts": "workspace:*"
+  }
+}

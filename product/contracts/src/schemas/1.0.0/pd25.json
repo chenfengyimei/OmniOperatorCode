@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd25.json",
+  "title": "PD25",
+  "$ref": "#/$defs/RecoveryPoint",
+  "$defs": {
+    "RecoveryPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+        },
+        "cursor": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Nat"
+        },
+        "generation": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "digest": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
+        },
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Id"
+          },
+          "maxItems": 512,
+          "uniqueItems": true
+        }
+      },
+      "required": ["project", "cursor", "generation", "digest", "unresolved"]
+    }
+  }
+}

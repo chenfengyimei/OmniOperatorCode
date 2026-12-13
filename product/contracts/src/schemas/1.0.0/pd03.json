@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnioperator.invalid/product/1.0.0/pd03.json",
+  "title": "PD03",
+  "$ref": "#/$defs/ProductConfig",
+  "$defs": {
+    "ProductConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Pos"
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["zh", "en"]
+        },
+        "schema": {
+          "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Version"
+        }
+      },
+      "required": ["revision", "locale", "schema"]
+    }
+  }
+}

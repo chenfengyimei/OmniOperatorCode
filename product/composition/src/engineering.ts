@@ -1,0 +1,589 @@
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  bindingOf,
+  describeContent,
+  manifestDigest,
+  openContent,
+  type ExecutionRef,
+} from '@omnioperator/protocols/isolation-v4';
+import { validate as checkRecord } from '@omnioperator/pd-contracts';
+import { ok, type Result } from '@omnioperator/protocols';
+import { openContainer, directoryPort, openJournal } from '@omnioperator/sb-providers';
+import type { Policy } from '@omnioperator/sb-contracts';
+import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
+import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { openProject } from '@omnioperator/owa-composition';
+import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
+import { hash, pathOf, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
+import { validate as command } from '@omnioperator/cp-contracts';
+import { defaults } from '@omnioperator/rt-budget';
+import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import { chat } from '@omnioperator/rt-providers';
+import { requireThat, cleanText } from '@omnioperator/product-core';
+import type { ModelSettings, ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
+import type { Journal } from '@omnioperator/product-store';
+import { recordReview } from './review.js';
+import { pins, restricted } from './link.js';
+import { scope as snapshotScope, openSource, materialize } from './snapshot.js';
+import { readItem } from './workspace.js';
+
+function take<T>(r: Result<T>): T {
+  if (!r.ok) throw Error('REVIEW');
+  return r.value;
+}
+export function checkReference(ref: ExecutionRef) {
+  return take(bindingOf(ref));
+}
+export function prepareBuild(
+  directory: string,
+  p: ProductProject,
+  index: WorkspaceItem[],
+  model: ModelSettings,
+  workspaceRevision: number,
+  identities: string[],
+  blocks: string[][],
+) {
+  requireThat(model.provider === 'local', 'UNAVAILABLE');
+  const file = join(directory, 'environment.json');
+  const cfg = JSON.parse(restricted(file, 8192).toString('utf8')) as Record<string, unknown>;
+  const bridge = process.platform === 'linux' ? undefined : pins(directory).environment;
+  const { image, executableDigest, files, writable, project, expires } = cfg;
+  requireThat(
+    typeof image === 'string' &&
+      /^sha256:[0-9a-f]{64}$/.test(image) &&
+      typeof executableDigest === 'string' &&
+      /^[0-9a-f]{64}$/.test(executableDigest),
+  );
+  requireThat(
+    project === p.id &&
+      typeof expires === 'number' &&
+      Number.isSafeInteger(expires) &&
+      expires > Date.now() + 15000,
+    'DENIED',
+  );
+  requireThat(
+    Array.isArray(files) &&
+      files.length > 0 &&
+      files.length <= 128 &&
+      Array.isArray(writable) &&
+      writable.length > 0 &&
+      writable.every((f) => files.includes(f)) &&
+      new Set(files).size === files.length,
+  );
+  const suite = command('cp12', cfg['suite']);
+  requireThat(
+    ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
+      suite.cwd === '.' &&
+      !suite.shell &&
+      !suite.environmentRefs.length &&
+      suite.timeoutMs <= 3500,
+    'DENIED',
+  );
+  const entries: FileEntry[] = files.map((f: unknown) => {
+    requireThat(typeof f === 'string' && pathOf(f) === f);
+    const old = index.find((v) => v.file === f);
+    requireThat(old && old.size < 3600, 'CONFLICT');
+    return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
+  });
+  requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
+  requireThat(workspaceRevision > 0, 'CONFLICT');
+  const chunks = new Map<string, Uint8Array>();
+  const content = entries.map(([name, text]) => {
+    const key = hash(['content', name]);
+    const bytes = new TextEncoder().encode(text);
+    chunks.set(key, bytes);
+    return take(describeContent(key, bytes));
+  });
+  const spec = {
+    ...(bridge ? { bridge } : {}),
+    ...(cfg['inventoryDigest'] !== undefined
+      ? { mirror: snapshotScope(cfg['inventoryDigest'], index, blocks) }
+      : {}),
+    project,
+    workspaceRevision,
+    manifest: take(manifestDigest(content)),
+    image,
+    executableDigest,
+    files: entries.map(([name]) => name),
+    writable: writable as string[],
+    base: treeDigest(entries),
+    suite,
+    expires,
+  };
+  return { spec, content, chunks };
+}
+export type Plan = ReturnType<typeof prepareBuild>;
+export type Instrument = { started: () => void; usage: (n: number) => void; valid: () => boolean };
+export async function build(
+  directory: string,
+  db: Journal,
+  id: string,
+  objective: string,
+  s: ModelSettings,
+  plan: Plan,
+  instrument: Instrument,
+  signal: AbortSignal,
+  upstream?: ModelSource,
+) {
+  requireThat(process.platform === 'linux', 'UNAVAILABLE');
+  const { spec, content, chunks } = plan;
+  const { image, executableDigest } = spec;
+  const expires = Math.min(spec.expires, Date.now() + 120000);
+  const live = () =>
+    Date.now() < expires &&
+    !signal.aborted &&
+    instrument.valid() &&
+    db.get<number>('workspace', 'revision') === spec.workspaceRevision;
+  requireThat(live(), 'DENIED');
+  if (spec.mirror && !upstream) {
+    const trust = db.need<{ trust: number }>('binding', id).trust;
+    const src = openSource(db, spec.mirror, live);
+    const summary = await materialize(
+      join(directory, 'snapshots', String(trust)),
+      id,
+      spec.mirror,
+      src.entries,
+      live,
+      async (keys) => src.read(keys),
+    );
+    src.verify();
+    db.atomic(() => db.put('materialized', id, { ...summary, run: id, trust }));
+  }
+  const dir = join(directory, 'jobs', id),
+    pool = join(dir, 'pool'),
+    root = join(pool, 'work'),
+    scratch = join(dir, 'scratch'),
+    storage = join(dir, 'kernel'),
+    database = join(dir, 'isolation'),
+    output = join(root, 'out');
+  mkdirSync(join(directory, 'jobs'), { recursive: true, mode: 0o700 });
+  for (const path of [dir, pool, root, output, scratch, storage, database]) mkdirSync(path, { mode: 0o700 });
+  // The fixed guest is loaded as data for the container and never executed by the host.
+  const guest = readFileSync(
+    new URL('./development-guest.js', import.meta.resolve('@omnioperator/sb-providers')),
+  );
+  writeFileSync(join(root, 'start.mjs'), guest, { flag: 'wx', mode: 0o600 });
+  const options = {
+    root,
+    inputs: ['start.mjs'],
+    image,
+    executableDigest,
+    spaceId: id,
+    targetId: 'root',
+    bootId: randomUUID(),
+  };
+  const probe = await openContainer(options);
+  requireThat(probe.ok, 'UNAVAILABLE');
+  const { workspace, identity, inputDigest } = probe.value;
+  const ticket = checkRecord('pd12', db.need('approval', id));
+  requireThat(
+    ticket.run === id &&
+      ticket.project === db.project &&
+      ticket.action === 'execute' &&
+      ticket.state === 'approved' &&
+      ticket.expires > Date.now(),
+    'DENIED',
+  );
+  const ref: ExecutionRef = {
+    version: '4.0.0',
+    project: db.project,
+    job: id,
+    snapshot: spec.base,
+    manifest: spec.manifest,
+    workspaceRevision: spec.workspaceRevision,
+    guest: hash(identity),
+    bootId: options.bootId,
+    generation: db.generation,
+    toolchain: hash([image, executableDigest, spec.suite]),
+    inputs: hash([spec.files, spec.mirror ?? null]),
+    outputs: hash(spec.writable),
+    delivery: hash(['candidate-only', id]),
+    approval: ticket.digest,
+    until: expires,
+  };
+  const binding = take(bindingOf(ref));
+  db.atomic(() => db.put('execution-ref', id, { ref, binding }));
+  const channel = take(
+    openContent(ref, content, {
+      now: Date.now,
+      current: (value) =>
+        value === binding && live() && db.get<number>('workspace', 'revision') === spec.workspaceRevision,
+      read: (name, start, length) => {
+        const bytes = chunks.get(name);
+        requireThat(bytes, 'DENIED');
+        return bytes.subarray(start, start + length);
+      },
+    }),
+  );
+  let entries: FileEntry[];
+  try {
+    entries = content.map((file, i) => {
+      const name = spec.files[i];
+      requireThat(name && hash(['content', name]) === file.name, 'CONFLICT');
+      return [
+        name,
+        new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(
+          Buffer.concat(file.parts.map((part) => take(channel.read(part)))),
+        ),
+      ];
+    });
+    requireThat(treeDigest(entries) === ref.snapshot, 'CONFLICT');
+  } finally {
+    channel.close();
+    chunks.clear();
+  }
+  const registry = new WorkspaceRegistry(
+    take(directoryPort({ pool, scratch, protectedPaths: [storage, database] })),
+  );
+  const registration = take(
+    registry.register('work', {
+      targetId: 'root',
+      revision: 1,
+      readable: ['.'],
+      writable: ['out'],
+      denied: [],
+    }),
+  );
+  const policy: Policy = {
+    revision: 1,
+    backendId: 'linux-container',
+    backendRevision: 1,
+    mode: 'workspace-write',
+    requirements: {
+      features: ['read', 'tree', 'stop', 'offline', 'wallMs', 'outputBytes', 'concurrent', 'write'],
+    },
+    workspace: { ...workspace, writable: ['out'] },
+    program: { executable: 'node', executableDigest, cwd: '.', args: ['start.mjs'], environment: [] },
+    budget: { wallMs: 5000, outputBytes: 4096, concurrent: 1 },
+    network: { mode: 'offline', routes: [] },
+    credentials: [],
+  };
+  const journal = take(openJournal(database));
+  const subject = { spaceId: id, principalId: 'worker' };
+  const principals = (['identity', 'approval', 'audit', 'grants', 'review'] as const).map((role) => ({
+    role,
+    actor: { spaceId: id, principalId: 'owner' },
+  }));
+  let active = '',
+    assigned = '',
+    scope: Scope | undefined;
+  const tools = ['read', 'edit', 'test'];
+  const pack = activateCodingPack(
+    { project: id, revision: 1, expires, packages: ['coding'], permissions: tools },
+    Date.now,
+    (h) => live() && h === hash(codingManifest()),
+    async () => {},
+  );
+  const candidate = openCandidateWorkspace(id, 'owner', scratch, {
+    allow: (d) => d === active && live(),
+    now: Date.now,
+  });
+  const kernel = take(
+    createDevelopmentKernel(
+      { principals, storage: { kind: 'sqlite', directory: storage } },
+      {
+        version: '2.0.0',
+        source: { kind: 'linux-container', options },
+        policy,
+        inputDigest,
+        identity,
+        journal,
+        registry,
+        capacity: policy.budget,
+        limits: () =>
+          ok({
+            host: structuredClone(policy),
+            grant: structuredClone(policy),
+            registration,
+            validUntil: expires,
+          }),
+      },
+      (r) => live() && r.scope === active && r.assignment === assigned && r.generation === db.generation,
+    ),
+  );
+  try {
+    take(await kernel.kernel.start());
+    const api = take(kernel.kernel.management()),
+      admin = take(api.admin('approval', id));
+    const client = take(await api.connect(take(api.admin('identity', id)), subject, expires));
+    const grant = take(
+      await api.grant(take(api.admin('grants', id)), {
+        subject,
+        action: 'invoke',
+        capability: { name: 'sandbox.run', version: '3.0.0', generation: 1 },
+        approval: true,
+        targetId: 'root',
+        until: expires,
+      }),
+    );
+    const perRun = {
+      tokens: 65536,
+      costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
+      steps: 8,
+      tools: 6,
+    };
+    const budget = { tokens: 262144, costMicros: 4 * perRun.costMicros, steps: 32, tools: 6 };
+    const actual = upstream ?? chat({ model: s.model, base: s.endpoint, local: true });
+    const source: ModelSource = {
+      model: s.model,
+      async *stream(req, inner) {
+        requireThat(live(), 'DENIED');
+        instrument.started();
+        for await (const f of actual.stream(req, AbortSignal.any([inner, signal]))) {
+          if (f.kind === 'usage' && f.usage) instrument.usage(f.usage.input + f.usage.output);
+          yield f;
+        }
+      },
+    };
+    const runtime = pack.assemble({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
+      const main = profile === 'main';
+      const system = main
+        ? 'Return exactly one JSON task for profile developer. No Markdown.'
+        : 'Work inside the candidate only. Read the file before editing, preserve unrelated work, and run test with suite unit. Only finish once unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+      const agent = {
+        id: assignment,
+        identity: subject,
+        bindings: [],
+        config: {
+          definition: { id: 'coding', revision: 1, model: s.model, system, tools: [] },
+          limits: { ...defaults, ...perRun, parallel: 1, batch: 1, retries: 0 },
+          price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
+        },
+        gateway: gateway(source, {
+          binding: assignment,
+          allow: (r) => live() && (main ? !r.tools.length : r.tools.every((t) => tools.includes(t.name))),
+        }),
+      };
+      if (main) return { agent };
+      requireThat(!assigned && profile === 'developer', 'DENIED');
+      assigned = assignment;
+      scope = {
+        actor: subject.principalId,
+        assignment,
+        project: id,
+        revision: 1,
+        workspace: ws,
+        generation: db.generation,
+        tools,
+        expires,
+        policy: hash([spec, binding]),
+        read: spec.files,
+        write: spec.writable,
+      };
+      active = hash(scope);
+      return {
+        agent,
+        engineering: {
+          ledger: candidate.ledger,
+          scope,
+          host: kernel,
+          client,
+          subject,
+          now: Date.now,
+          current: () => (live() ? active : ''),
+          grantId: grant.id,
+          targetId: 'root',
+          outputs: output,
+          entries,
+          suites: { unit: spec.suite },
+        },
+      };
+    });
+    let verified: string | undefined;
+    const host = openProject({
+      projectId: id,
+      owner: 'owner',
+      runtime,
+      budget,
+      perRun,
+      concurrency: 1,
+      profiles: [
+        {
+          id: 'developer',
+          role: 'developer',
+          model: s.model,
+          capabilities: tools,
+          workspace: 'candidate',
+          window: 32768,
+          cost: 1,
+          concurrency: 1,
+          canPropose: false,
+        },
+      ],
+      authorize: () => live(),
+      validator: {
+        id: 'receipts',
+        author: 'validator',
+        environment: 'linux-container',
+        version: '1.0.0',
+        verify: ({ operations, allocation }) => {
+          const report = pack.client(assigned).report();
+          const last = report.operations.at(-1),
+            edit = report.operations.findLast((o) => o.kind === 'edit');
+          const evidence = take(journal.load()).map((e) => e.evidence);
+          requireThat(
+            scope &&
+              allocation.id === assigned &&
+              last?.test?.status === 'passed' &&
+              last.test.exit === 0 &&
+              last.test.candidate === report.candidate &&
+              report.operations.length === operations.length &&
+              report.operations.every((f) =>
+                operations.some(
+                  (op) =>
+                    op.state === 'settled' &&
+                    op.operationId === f.operationId &&
+                    op.result?.digest === f.digest &&
+                    evidence.some(
+                      (e) =>
+                        e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === f.digest,
+                    ),
+                ),
+              ),
+            'REVIEW',
+          );
+          const restored = edit ? candidate.restore(edit.key, scope) : undefined;
+          if (edit)
+            requireThat(
+              restored?.digest === report.candidate &&
+                restored.operation === edit.operationId &&
+                restored.receipt === edit.digest,
+              'REVIEW',
+            );
+          else requireThat(report.candidate === spec.base, 'REVIEW');
+          verified = report.candidate;
+          db.atomic(() => {
+            const files = restored?.files ?? entries;
+            db.put('candidate', id, { report, files, base: spec.base });
+            const proofs = report.operations.map((op) => {
+              const stop = evidence.find(
+                (e) => e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === op.digest,
+              );
+              requireThat(stop?.stopped, 'REVIEW');
+              return { operation: op.operationId, result: op.digest, stop: hash(stop) };
+            });
+            db.put('execution-evidence', id, { binding, proofs });
+            recordReview(
+              db,
+              id,
+              entries,
+              files,
+              spec.writable,
+              report.candidate,
+              report.operations.map((o) => o.operationId),
+              report.operations.flatMap((o) =>
+                o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
+              ),
+            );
+          });
+          return { content: verified, valid: true, ttl: 60000, visibility: [] };
+        },
+      },
+    });
+    try {
+      await host.ready;
+      const c = host.connect();
+      // Persist a status projection only. Goals, contracts, prompts and tool input
+      // remain in their owning systems and never reach the HTTP read scope.
+      let cursor = '';
+      function observe() {
+        const tasks = c.listTasks().map(({ id: task, goalId, state, generation, revision, profile }) => ({
+          run: id,
+          id: task,
+          goalId,
+          state,
+          generation,
+          revision,
+          profile,
+        }));
+        const workers = host.allocations().map(({ id: assignment, taskId, state, generation, attempt }) => ({
+          run: id,
+          id: assignment,
+          taskId,
+          state,
+          generation,
+          attempt,
+        }));
+        const next = JSON.stringify([tasks, workers]);
+        if (next === cursor) return;
+        db.atomic(() => {
+          for (const t of tasks) db.put('task-view', t.id, t);
+          for (const w of workers) db.put('worker-view', w.id, w);
+        });
+        cursor = next;
+      }
+      const goal = c.createGoal(id, {
+        objective:
+          cleanText(objective) +
+          '\\nScope: ' +
+          JSON.stringify(spec.files) +
+          '; editable: ' +
+          JSON.stringify(spec.writable),
+        criteria: 'Verified unit suite on the final candidate.',
+        deadline: expires,
+        priority: 'normal',
+        budget,
+      });
+      const result = await host.plan(randomUUID(), goal.id);
+      requireThat(result.tasks.length === 1, 'REVIEW');
+      const seen = new Set<string>();
+      while (live()) {
+        observe();
+        const state = c.getGoal(goal.id).state;
+        if (state === 'completed') break;
+        requireThat(!['cancelled', 'failed', 'blocked'].includes(state), 'REVIEW');
+        const tasks = c.listTasks();
+        requireThat(
+          !tasks.some((t) => ['failed', 'waiting-review', 'replanning', 'blocked'].includes(t.state)),
+          'REVIEW',
+        );
+        if (assigned) {
+          const key = pack.client(assigned).inspect().pending[0];
+          if (key && !seen.has(key)) {
+            const op = await client.byKey(key);
+            if (op.ok && op.value.phase === 'waiting' && op.value.approvalId) {
+              const a = take(api.approval(admin, op.value.approvalId));
+              requireThat(live(), 'DENIED');
+              db.atomic(() =>
+                db.put('operation', key, {
+                  id,
+                  key,
+                  assignment: assigned,
+                  operation: op.value.id,
+                  approval: a.id,
+                  digest: a.fingerprint,
+                }),
+              );
+              seen.add(key);
+              take(await api.decide(admin, a.id, a.fingerprint, true));
+            }
+          }
+        }
+        await delay(40);
+      }
+      requireThat(
+        live() &&
+          verified &&
+          c.getGoal(goal.id).state === 'completed' &&
+          c.getReport(goal.id).acceptance.length === 1 &&
+          !candidate.ledger.pending('candidate').length,
+        'REVIEW',
+      );
+      return 'Verified isolated candidate ' + verified;
+    } finally {
+      await host.close();
+    }
+  } finally {
+    try {
+      await kernel.kernel.close();
+    } finally {
+      journal.close();
+      candidate.close();
+      await pack.close();
+    }
+  }
+}

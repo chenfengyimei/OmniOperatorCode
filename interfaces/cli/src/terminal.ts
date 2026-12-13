@@ -1,0 +1,302 @@
+import { createInterface } from 'node:readline/promises';
+import { randomUUID } from 'node:crypto';
+import { fault, safeText, requireThat } from '@omnioperator/product-core';
+import type { Client, Project, Run } from '@omnioperator/product-sdk';
+const write = (text: string) => process.stdout.write(text);
+const show = (x: unknown) => write(safeText(typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
+const commands = [
+  '/ask',
+  '/plan',
+  '/run',
+  '/sessions',
+  '/use',
+  '/new',
+  '/fork',
+  '/history',
+  '/tasks',
+  '/follow',
+  '/workers',
+  '/approvals',
+  '/approve',
+  '/reject',
+  '/cancel',
+  '/pause',
+  '/resume',
+  '/usage',
+  '/settings',
+  '/doctor',
+  '/scan',
+  '/files',
+  '/diff',
+  '/tests',
+  '/check',
+  '/logs',
+  '/help',
+  '/exit',
+];
+function reader() {
+  return createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    terminal: true,
+    historySize: 64,
+    removeHistoryDuplicates: true,
+    completer: (s: string): [string[], string] => [commands.filter((k) => k.startsWith(s)), s],
+  });
+}
+export async function setup(c: Client, p: Project) {
+  const rl = reader();
+  try {
+    show('OmniOperatorCode · ' + p.info.path);
+    if (!p.info.trusted) {
+      const answer = await rl.question('信任此项目并允许本机索引？输入 trust 确认 › ');
+      requireThat(answer === 'trust', 'DENIED');
+      await p.trust(true);
+    }
+    const project = p.id;
+    const model = await c.call('model.get', { project });
+    if (model) show(model.provider + ' · ' + model.model);
+    else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型及额度。');
+  } finally {
+    rl.close();
+  }
+}
+export function fit(text: string, width: number) {
+  const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  let line = '',
+    used = 0;
+  for (const { segment } of seg.segment(safeText(text).replaceAll('\n', ' '))) {
+    const n =
+      /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}\p{Extended_Pictographic}\uFF01-\uFF60]/u.test(
+        segment,
+      )
+        ? 2
+        : 1;
+    if (used + n > width - 1) return line + '…';
+    line += segment;
+    used += n;
+  }
+  return line;
+}
+export async function reviews(p: Project, kind: 'diff' | 'tests', id?: string, machine = false) {
+  const info = (await p.inspect()) as {
+    reviews: {
+      decision: { id: string; candidate: string; evidence: string[] };
+      tests: { operation: string; status: string; exit: number | null }[];
+      changes: { file: string; patch: string }[];
+    }[];
+  };
+  const review = id ? info.reviews.find((r) => r.decision.id === id) : info.reviews[0];
+  if (!review) {
+    requireThat(!id, 'UNAVAILABLE');
+    return machine ? [] : '暂无可见的已验证候选';
+  }
+  const { decision, tests, changes } = review;
+  if (machine) return { decision, ...(kind === 'diff' ? { changes } : { tests }) };
+  const details =
+    kind === 'diff'
+      ? changes.map((row) => '--- a/' + row.file + '\n+++ b/' + row.file + '\n' + row.patch)
+      : tests.map((row) => [row.status, 'exit ' + (row.exit ?? '?'), row.operation].join(' · '));
+  return [decision.id + ' · ' + decision.candidate, ...details].join('\n');
+}
+export async function tui(c: Client, p: Project, id?: string) {
+  requireThat(process.stdin.isTTY && process.stdout.isTTY);
+  const project = p.id;
+  const en = (await c.call('config.get', {})).locale === 'en';
+  if (!p.info.trusted) await setup(c, p);
+  let session = id
+    ? await p.conversations.open(id)
+    : await p.conversations.create({ title: en ? 'Conversation' : '会话' });
+  const rl = reader();
+  let closing = false;
+  const abort = new AbortController();
+  const banner = () =>
+    write(
+      '\n\x1b[1;36m' +
+        fit('  OmniOperatorCode    /    ' + p.info.path, process.stdout.columns - 2) +
+        '\x1b[0m\n',
+    );
+  banner();
+  const width = () => Math.max(25, (process.stdout.columns || 80) - 2);
+  const empty = () => show(en ? '  No records yet.' : '  暂无记录');
+  function showModel(s: Awaited<ReturnType<typeof modelSettings>>) {
+    if (s)
+      show(
+        fit(
+          '  ' + s.provider + '  ·  ' + s.model + '  ·  ' + s.tokens + ' tokens  ·  ' + s.cost + ' μUSD',
+          width(),
+        ),
+      );
+    else show(en ? '  No model configured · omnicode help' : '  模型未配置 · omnicode help');
+  }
+  const modelSettings = () => c.call('model.get', { project });
+  showModel(await modelSettings());
+  show(
+    en
+      ? 'Ask a question or use /plan · /help · /exit'
+      : '直接输入问题，或使用 /plan 制定计划 · /help · /exit',
+  );
+  const prompt = () => {
+    if (!closing) {
+      rl.setPrompt('\x1b[36m' + session.id.slice(0, 7) + ' › \x1b[0m');
+      rl.prompt(true);
+    }
+  };
+  function update(text: string) {
+    if (closing) return;
+    write('\r\x1b[2K');
+    show(text);
+    prompt();
+  }
+  async function follow(run: Run, source: string) {
+    let streamed = false;
+    try {
+      for await (const event of run.events(0, abort.signal)) {
+        if (event.text && source === session.id) {
+          streamed = true;
+          update('  ' + event.text);
+        }
+      }
+      const r = await run.status();
+      update(
+        '  ' +
+          r.id.slice(0, 7) +
+          ' · ' +
+          r.state +
+          (r.reason ? ' · ' + r.reason : '') +
+          (source === session.id && !streamed && r.answer ? '\n' + r.answer : ''),
+      );
+    } catch (error) {
+      if (!closing) update(fault(error));
+    }
+  }
+  const stop = () => {
+    closing = true;
+    abort.abort();
+    rl.close();
+  };
+  rl.once('SIGINT', stop);
+  rl.once('close', () => {
+    closing = true;
+    abort.abort();
+  });
+  process.stdout.on('resize', banner);
+  prompt();
+  try {
+    for await (const line of rl) {
+      try {
+        const raw = line.trim();
+        if (!raw) {
+          prompt();
+          continue;
+        }
+        const [op, arg, revision] = raw.split(/\s+/);
+        if (op === '/exit') break;
+        if (op === '/help') {
+          const labels = en
+            ? ['Chat', 'Sessions', 'Work', 'Approval', 'Evidence', 'Project']
+            : ['对话', '会话', '任务', '审批', '验证', '项目'];
+          const groups = [
+            '/ask  /plan  /run  /history',
+            '/new  /fork  /sessions  /use <id>',
+            '/tasks  /workers  /follow <id>  /pause  /resume  /cancel',
+            '/approvals  /approve <id> <rev>  /reject <id> <rev>',
+            '/scan  /files  /diff  /tests  /check  /logs',
+            '/usage  /settings  /doctor  /help  /exit',
+          ];
+          for (const [i, row] of groups.entries()) show('  ' + labels[i] + '    ' + row);
+        } else if (op === '/new' || op === '/fork')
+          session = await p.conversations.create({
+            title: arg ?? 'Conversation',
+            ...(op === '/fork' ? { parent: session.id } : {}),
+          });
+        else if (op === '/sessions') {
+          const rows = await p.conversations.list();
+          for (const row of rows)
+            show(
+              fit(
+                (row.id === session.id ? '› ' : '  ') + row.id + '  ' + row.state + '  ' + row.title,
+                width(),
+              ),
+            );
+          if (!rows.length) empty();
+        } else if (op === '/history') {
+          const { history } = await session.get();
+          if (!history.length) empty();
+          for (const item of history)
+            show('  ' + (en ? 'You' : '你') + '   ' + item.input + '\n  Main   ' + item.answer + '\n');
+        } else if (op === '/use' && arg) session = await p.conversations.open(arg);
+        else if (op === '/tasks') {
+          const rows = await c.call('runs.list', { project });
+          if (!rows.length) empty();
+          for (const row of rows)
+            show(
+              fit(
+                '  ' + row.id + '  ' + row.mode + '  ' + row.state + (row.reason ? '  ' + row.reason : ''),
+                width(),
+              ),
+            );
+        } else if (op === '/follow' && arg) {
+          const r = p.run(arg);
+          const current = await r.status();
+          requireThat(current.session === session.id, 'DENIED');
+          void follow(r, current.session);
+        } else if (op === '/workers') show(await c.call('workers.list', { project }));
+        else if (op === '/usage') {
+          const u = await c.call('usage.get', { project });
+          show(
+            '  ' +
+              u.requests +
+              (en ? ' requests · ' : ' 次请求 · ') +
+              u.tokens +
+              ' tokens · ' +
+              u.cost +
+              ' μUSD\n  ' +
+              (en ? 'Reserved ' : '预留 ') +
+              u.reserved +
+              ' · ' +
+              (en ? 'Unknown ' : '待核销 ') +
+              u.unknown,
+          );
+        } else if (op === '/settings') showModel(await modelSettings());
+        else if (op === '/doctor') show(await c.call('daemon.doctor', {}));
+        else if (op === '/scan') show(await c.call('workspace.scan', { project }));
+        else if (op === '/files') show(await c.call('workspace.list', { project, after: Number(arg ?? 0) }));
+        else if (op === '/diff' || op === '/tests')
+          show(await reviews(p, op === '/diff' ? 'diff' : 'tests', arg));
+        else if (op === '/check') show(await p.checkpoint());
+        else if (op === '/logs') show(await c.call('events.list', { project, after: Number(arg ?? 0) }));
+        else if (op === '/approvals') show(await p.approvals());
+        else if ((op === '/approve' || op === '/reject') && arg && revision) {
+          const r = await p.decide(arg, Number(revision), op === '/approve' ? 'approve' : 'reject');
+          void follow(p.run(r.id), r.session);
+        } else if ((op === '/cancel' || op === '/pause' || op === '/resume') && arg) {
+          const run = p.run(arg),
+            status = await run.status();
+          show(
+            await run.control(
+              op === '/cancel' ? 'cancel' : op === '/pause' ? 'pause' : 'resume',
+              status.revision,
+            ),
+          );
+        } else {
+          const slash = raw.startsWith('/');
+          requireThat(!slash || op === '/ask' || op === '/plan' || op === '/run');
+          const run = await session.submit({
+            mode: op === '/plan' ? 'plan' : op === '/run' ? 'build' : 'ask',
+            text: slash ? raw.slice(op?.length).trim() : raw,
+            requestKey: randomUUID(),
+          });
+          show('  ↳ ' + run.id);
+          void follow(run, session.id);
+        }
+      } catch (e) {
+        show(fault(e));
+      }
+      prompt();
+    }
+  } finally {
+    process.stdout.off('resize', banner);
+    stop();
+  }
+}

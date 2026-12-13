@@ -2,7 +2,7 @@
 
 ## 开始工作前
 
-1. 阅读[第五阶段计划](docs/roadmap/PHASE5.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
+1. 阅读[第六阶段计划](docs/roadmap/PHASE6.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
 2. 以项目所有者最新指令确定范围。前五阶段均已获得所有者确认，见 [N04](docs/acceptance/N04.md)、[N17](docs/acceptance/N17.md)、[N32](docs/acceptance/N32.md)、[N64](docs/acceptance/N64.md) 和 [N112](docs/acceptance/N112.md)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
@@ -51,3 +51,7 @@
 ## 第五阶段
 
 第五阶段已归档。复核时以[第五阶段表](docs/roadmap/PHASE5.md)为唯一进度来源，参照[架构和冻结边界](docs/architecture/ENGINEERING.md)与[编程参考矩阵](docs/legacy/CODING_MATRIX.md)。旧锁和快照保持不变，新增可信入口须做兼容回归。实网模型、专用 Linux 环境和双远端测试分别留证。节点独立验证，整阶段一次确认。
+
+## 第六阶段
+
+以[阶段表](docs/roadmap/PHASE6.md)为唯一进度，先看[产品架构](docs/architecture/PRODUCT.md)、[入口参考](docs/legacy/PRODUCT_MATRIX.md)、[协议](docs/protocols/product/README.md)及[验收记录](docs/acceptance/PRODUCT.md)。客户端经 SDK 进入认证通道，产品层不能直接执行项目程序。所有测试在独立临时用户目录中运行。离线检查不得调用外部模型、写入任何远端、启动用户登录项或复用用户容器引擎。产品实测和第五阶段历史证据分列。阶段确认前不创建 omnicode 快照。
