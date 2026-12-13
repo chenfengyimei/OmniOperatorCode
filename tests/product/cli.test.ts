@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test, expect } from 'vitest';
 import { lab } from './fixture.js';
 
@@ -39,3 +40,49 @@ test('CLI keeps stdout machine readable and idempotent across independent client
     expect(bad.status).toBe(2);
     expect(JSON.parse(bad.err).error).toBe('INVALID');
   }));
+
+test.each([
+  { action: 'trust', answer: 'trust\r', status: 0, error: '' },
+  { action: 'decline', answer: 'no\r', status: 4, error: 'DENIED' },
+  { action: 'interrupt', answer: '\x03', status: 130, error: 'INTERRUPTED' },
+])('first terminal visit owns stdin once and restores it after $action', ({ answer, status, error }) =>
+  lab(async ({ root, path, client }) => {
+    const cwd = path + '-terminal';
+    mkdirSync(cwd);
+    const fixture = pathToFileURL(resolve('tests/product/tty-fixture.mjs')).href;
+    const proc = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
+      cwd,
+      env: { ...process.env, OMNICODE_HOME: root },
+      timeout: 5000,
+    });
+    let out = '';
+    let err = '';
+    let answered = false;
+    let exited = false;
+    proc.stderr.setEncoding('utf8').on('data', (text) => {
+      err += text;
+    });
+    proc.stdout.setEncoding('utf8').on('data', (text) => {
+      out += text;
+      if (!answered && out.includes('输入 trust 确认')) {
+        answered = true;
+        proc.stdin.write(answer);
+      }
+      if (!exited && out.includes('/help · /exit')) {
+        exited = true;
+        // Leave stdin open. EOF must not be needed to finish the first session.
+        proc.stdin.write('/exit\r');
+      }
+    });
+    const code = await new Promise<number | null>((done, fail) => {
+      proc.once('error', fail);
+      proc.once('close', done);
+    });
+    expect(code, err).toBe(status);
+    expect(answered).toBe(true);
+    expect(exited).toBe(status === 0);
+    expect(err.match(/raw-(?:on|off)/g)).toEqual(['raw-on', 'raw-off']);
+    if (error) expect(err).toContain(error);
+    expect((await client.projects.open({ path: cwd })).info.trusted).toBe(status === 0);
+  }),
+);

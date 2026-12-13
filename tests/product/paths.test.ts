@@ -1,0 +1,62 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { expect, test } from 'vitest';
+import { lab } from './fixture.js';
+
+const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+const sha = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+
+test('workspace reads bind the exact scanned path and raw bytes before UTF-8 display conversion', () =>
+  lab(async ({ client, p, path }) => {
+    const project = p.id;
+    const file = '中文 目录/Sample.ts';
+    const source = '\uFEFFconst 示例 = 42;\r\n';
+    const digest = sha(source);
+    mkdirSync(join(path, '中文 目录'));
+    writeFileSync(join(path, file), source);
+    expect(await client.call('workspace.scan', { project })).toMatchObject({
+      files: 1,
+      bytes: Buffer.byteLength(source),
+    });
+    expect(await client.call('workspace.list', { project, after: 0 })).toEqual([
+      { file, digest, size: Buffer.byteLength(source) },
+    ]);
+    const read = (name: string) => client.call('workspace.read', { project, file: name, digest });
+    expect(await read(file)).toMatchObject({ digest, text: 'const 示例 = 42;\n' });
+    await expect(read('中文 目录/sample.ts')).rejects.toThrow('DENIED');
+    await expect(read('中文 目录/Sample.ts:stream')).rejects.toThrow('DENIED');
+  }));
+
+test('a directory link cannot substitute an indexed parent, even if the target bytes match', () =>
+  lab(async ({ client, p, path }) => {
+    const project = p.id;
+    const parent = join(path, 'module');
+    const other = join(dirname(path), 'other');
+    const file = 'module/sample.txt';
+    const digest = sha('same');
+    for (const dir of [parent, other]) {
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'sample.txt'), 'same');
+    }
+    writeFileSync(join(other, 'not-for-this-project.txt'), 'private synthetic fixture');
+    const scan = () => client.call('workspace.scan', { project });
+    const read = () => client.call('workspace.read', { project, file, digest });
+    expect(await scan()).toMatchObject({ files: 1, skipped: 0 });
+    expect(await read()).toMatchObject({ text: 'same' });
+    const original = join(dirname(path), 'original');
+    renameSync(parent, original);
+    symlinkSync(other, parent, linkType);
+    try {
+      await expect(read()).rejects.toThrow('DENIED');
+      expect(await scan()).toMatchObject({ files: 0, skipped: 1 });
+      expect(await client.call('workspace.list', { project, after: 0 })).toEqual([]);
+      await expect(read()).rejects.toThrow('DENIED');
+    } finally {
+      unlinkSync(parent);
+      renameSync(original, parent);
+    }
+    await expect(read()).rejects.toThrow('DENIED');
+    expect(await scan()).toMatchObject({ files: 1, skipped: 0 });
+    expect(await read()).toMatchObject({ text: 'same' });
+  }));

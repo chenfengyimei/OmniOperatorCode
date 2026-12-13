@@ -44,22 +44,46 @@ function reader() {
     completer: (s: string): [string[], string] => [commands.filter((k) => k.startsWith(s)), s],
   });
 }
-export async function setup(c: Client, p: Project) {
+type Reader = ReturnType<typeof reader>;
+async function withReader(use: (rl: Reader) => Promise<void>) {
   const rl = reader();
   try {
-    show('OmniOperatorCode · ' + p.info.path);
-    if (!p.info.trusted) {
-      const answer = await rl.question('信任此项目并允许本机索引？输入 trust 确认 › ');
-      requireThat(answer === 'trust', 'DENIED');
-      await p.trust(true);
-    }
-    const project = p.id;
-    const model = await c.call('model.get', { project });
-    if (model) show(model.provider + ' · ' + model.model);
-    else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型及额度。');
+    await use(rl);
   } finally {
     rl.close();
   }
+}
+async function configure(rl: Reader, c: Client, p: Project) {
+  show('OmniOperatorCode · ' + p.info.path);
+  if (!p.info.trusted) {
+    // Keep the trust response out of the conversation's command history.
+    rl.once('history', (history) => {
+      history.length = 0;
+    });
+    const pending = new AbortController();
+    const cancel = () => pending.abort();
+    rl.once('SIGINT', cancel);
+    rl.once('close', cancel);
+    try {
+      const answer = await rl.question('信任此项目并允许本机索引？输入 trust 确认 › ', {
+        signal: pending.signal,
+      });
+      requireThat(answer === 'trust', 'DENIED');
+    } catch (error) {
+      if (pending.signal.aborted) throw Error('INTERRUPTED');
+      throw error;
+    } finally {
+      rl.off('SIGINT', cancel);
+      rl.off('close', cancel);
+    }
+    await p.trust(true);
+  }
+  const model = await c.call('model.get', { project: p.id });
+  if (model) show(model.provider + ' · ' + model.model);
+  else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型及额度。');
+}
+export async function setup(c: Client, p: Project) {
+  await withReader((rl) => configure(rl, c, p));
 }
 export function fit(text: string, width: number) {
   const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -101,13 +125,17 @@ export async function reviews(p: Project, kind: 'diff' | 'tests', id?: string, m
 }
 export async function tui(c: Client, p: Project, id?: string) {
   requireThat(process.stdin.isTTY && process.stdout.isTTY);
-  const project = p.id;
   const en = (await c.call('config.get', {})).locale === 'en';
-  if (!p.info.trusted) await setup(c, p);
-  let session = id
-    ? await p.conversations.open(id)
-    : await p.conversations.create({ title: en ? 'Conversation' : '会话' });
-  const rl = reader();
+  // Reopening stdin between trust and chat can leave Windows waiting for a key on exit.
+  await withReader(async (rl) => {
+    if (!p.info.trusted) await configure(rl, c, p);
+    await converse(rl, c, p, en, id);
+  });
+}
+async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: string) {
+  const project = p.id;
+  const defaultTitle = en ? 'Conversation' : '会话';
+  let session = id ? await p.conversations.open(id) : await p.conversations.create({ title: defaultTitle });
   let closing = false;
   const abort = new AbortController();
   const banner = () =>
@@ -207,7 +235,7 @@ export async function tui(c: Client, p: Project, id?: string) {
           for (const [i, row] of groups.entries()) show('  ' + labels[i] + '    ' + row);
         } else if (op === '/new' || op === '/fork')
           session = await p.conversations.create({
-            title: arg ?? 'Conversation',
+            title: arg ?? defaultTitle,
             ...(op === '/fork' ? { parent: session.id } : {}),
           });
         else if (op === '/sessions') {

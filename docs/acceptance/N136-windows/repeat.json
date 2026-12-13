@@ -1,0 +1,27 @@
+{
+  "platform": "win32-x64",
+  "node": "24.16.0",
+  "schema": 1,
+  "os": "10.0.26300",
+  "manifest": "763cac8a706f410ca4bd6452b6bb6042264e5143267490b430e1c44a7083ee57",
+  "started": "2026-12-13T12:07:21.684Z",
+  "wslLauncherPresent": true,
+  "wsl2": "not-run",
+  "checks": [
+    "manifest",
+    "install",
+    "daemon-ipc",
+    "cli",
+    "workspace",
+    "local-api",
+    "model-via-loopback",
+    "two-restarts"
+  ],
+  "externalModel": "not-run",
+  "isolation": "not-run",
+  "remoteGit": "not-run",
+  "files": 1130,
+  "status": "passed",
+  "cleanup": "passed",
+  "finished": "2026-12-13T12:07:30.294Z"
+}
