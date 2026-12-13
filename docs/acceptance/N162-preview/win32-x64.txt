@@ -3,8 +3,8 @@
   "node": "24.16.0",
   "schema": 1,
   "os": "10.0.26300",
-  "manifest": "fa49057da15dcfaf1b7de2c8987f543f33c2c7e3d81f1f5df8c0949fd21ce6f5",
-  "started": "2026-12-13T16:15:20.442Z",
+  "manifest": "0f4e6a5bb9d4f2f83d8f1f9b0b2d76b47582c93c46cde2bd9a738a9c34c53e5c",
+  "started": "2026-12-13T16:38:10.561Z",
   "wslLauncherPresent": true,
   "wsl2": "not-run",
   "checks": [
@@ -23,5 +23,5 @@
   "files": 1144,
   "status": "passed",
   "cleanup": "passed",
-  "finished": "2026-12-13T16:15:31.266Z"
+  "finished": "2026-12-13T16:38:22.511Z"
 }

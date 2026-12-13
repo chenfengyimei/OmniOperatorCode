@@ -1,0 +1,24 @@
+{
+  "platform": "win32-x64",
+  "node": "24.16.0",
+  "schema": 1,
+  "os": "10.0.26300",
+  "manifest": "61dba1d39667526478ca4405852cf3c3a46445f817e52b92e1b3865abbef5df5",
+  "started": "2026-12-13T16:35:58.265Z",
+  "wslLauncherPresent": true,
+  "wsl2": "not-run",
+  "checks": [
+    "manifest"
+  ],
+  "externalModel": "not-run",
+  "isolation": "not-run",
+  "remoteGit": "not-run",
+  "files": 1144,
+  "status": "failed",
+  "failedCheck": "install",
+  "installationStep": "install",
+  "failureClass": "exit",
+  "error": "verification",
+  "cleanup": "passed",
+  "finished": "2026-12-13T16:36:02.857Z"
+}

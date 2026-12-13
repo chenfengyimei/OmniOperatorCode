@@ -198,10 +198,16 @@ try {
   result.failedCheck = step;
   if (step === 'install') {
     result.installationStep = installationStep;
+    // A child process exit code alone loses the OS error. Only allow the
+    // installer's closed set of codes through, never paths or stderr.
+    const installerCode =
+      /^INSTALL_ERROR=(EACCES|EPERM|EBUSY|ENOSPC|ENOENT|ETIMEDOUT|ERR_ASSERTION)\r?$/m.exec(
+        e.stderr ?? '',
+      )?.[1];
     result.failureClass = e.killed
       ? 'timeout'
       : Number.isInteger(e.code)
-        ? 'exit'
+        ? (installerCode ?? 'exit')
         : ['EACCES', 'EPERM', 'EBUSY', 'ENOSPC', 'ENOENT', 'ETIMEDOUT', 'ERR_ASSERTION'].includes(e.code)
           ? e.code
           : 'verification';

@@ -3,8 +3,8 @@
   "node": "24.16.0",
   "schema": 1,
   "os": "27.2.0",
-  "manifest": "47db735d23ab3f034c056d6d6cb9d8ad1c5e7ded947d87a03ac180b3260cacc6",
-  "started": "2026-12-13T16:14:50.921Z",
+  "manifest": "0a973adffb3ec1430cfecee41faa20c3c27f44b1ab27d10aea977614d10964c9",
+  "started": "2026-12-13T16:38:01.553Z",
   "checks": [
     "manifest",
     "install",
@@ -21,5 +21,5 @@
   "files": 1143,
   "status": "passed",
   "cleanup": "passed",
-  "finished": "2026-12-13T16:14:56.312Z"
+  "finished": "2026-12-13T16:38:07.064Z"
 }

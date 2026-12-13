@@ -1,6 +1,7 @@
 // Explicit disposable engineering test. Requires the published kit and a dedicated guest.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -23,6 +24,11 @@ const multi = !live && !process.argv.includes('--single-file');
 const secondFile = 'packages/net/total.cjs';
 const secondOriginal = "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)-1;\r\n";
 const dual = !process.argv.includes('--single');
+const interruptDelivery = process.argv.includes('--interrupt-delivery');
+if (interruptDelivery) {
+  assert(multi && !live && process.env.OMNI_GIT_PROFILE, 'Requires a synthetic multi-file Git fixture');
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 if (live && !process.env.OPENCODE_GO_API_KEY) throw Error('UNTESTED: missing credential');
 const ledger = live
   ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT)
@@ -284,6 +290,88 @@ async function lab(seq) {
     const decide = (ticket, op = 'approve', key = randomUUID()) =>
       action({ action: op, ticket: ticket.id, digest: ticket.digest, key });
     const inspect = (ticket) => action({ action: 'inspect', ticket: ticket.id });
+    // Only the disposable, package-owned project child receives this test module.
+    // Stop after the real rename, before the project can acknowledge the change.
+    async function interrupt(ticket, key) {
+      const committing = ticket.kind === 'commit';
+      const undoing = ticket.kind === 'undo';
+      const target = join(path, committing ? '.git/index' : file);
+      const preload = join(tmp, randomUUID() + '.mjs');
+      writeFileSync(
+        preload,
+        [
+          "import fs from 'node:fs';",
+          "import { syncBuiltinESMExports } from 'node:module';",
+          'const rename = fs.renameSync;',
+          'fs.renameSync = (from, to) => {',
+          '  rename(from, to);',
+          '  if (to === ' + JSON.stringify(target) + ') process.exit(86);',
+          '};',
+          'syncBuiltinESMExports();',
+        ].join('\n'),
+        { flag: 'wx', mode: 0o600 },
+      );
+      const restart = async () => {
+        client.close();
+        await daemon.close();
+        daemon = await startDaemon(root);
+        client = await connect({ root, start: false });
+      };
+      await restart();
+      let exited;
+      const normal = childProcess.fork;
+      childProcess.fork = (url, args, options) => {
+        assert.equal(
+          url.href,
+          pathToFileURL(
+            join(kit, 'lib', 'node_modules', '@omnioperator', 'product-daemon', 'dist', 'child.js'),
+          ).href,
+        );
+        assert.equal(args[0], root);
+        assert.equal(JSON.parse(args[1]).path, path);
+        assert(!exited);
+        const child = normal(url, args, { ...options, execArgv: ['--import', pathToFileURL(preload).href] });
+        exited = once(child, 'exit');
+        return child;
+      };
+      try {
+        syncBuiltinESMExports();
+        await assert.rejects(() => decide(ticket, 'approve', key), /REVIEW/);
+        assert(exited);
+        assert.equal((await exited)[0], 86);
+      } finally {
+        childProcess.fork = normal;
+        syncBuiltinESMExports();
+      }
+      const after = original.replace('a-b', 'a+b');
+      const other = secondOriginal.replace('add(a,b)-1', 'add(a,b)');
+      const tip = git('rev-parse', 'HEAD');
+      for (let i = 0; i < 2; i++) {
+        await restart();
+        const held = await inspect(ticket);
+        assert.equal(held.state, 'review');
+        assert.equal(held.gitVerified, committing);
+        assert.equal((await decide(ticket, 'approve', key)).state, 'writing');
+        await assert.rejects(() => prepare('apply'));
+        assert.equal(git('rev-parse', 'HEAD'), tip);
+        assert.equal(readFileSync(join(path, file), 'utf8'), undoing ? original : after);
+        assert.equal(
+          readFileSync(join(path, secondFile), 'utf8'),
+          undoing || committing ? other : secondOriginal,
+        );
+        if (!committing) await assert.rejects(() => decide(ticket, 'resolve'));
+      }
+      // Simulate an owner's independent manual repair only after proving the
+      // partial tree cannot be accepted. No repair logic enters the product.
+      if (!committing) writeFileSync(join(path, secondFile), undoing ? secondOriginal : other);
+      const resolution = randomUUID();
+      const value = await decide(ticket, 'resolve', resolution);
+      assert.deepEqual(await decide(ticket, 'resolve', resolution), value);
+      console.log(
+        JSON.stringify({ cut: ticket.kind, restarts: 2, settled: value.state, manual: !committing }),
+      );
+      return value;
+    }
     assert.equal((await action({ action: 'search', query: 'a-b', after: 0 })).matches.length, 1);
     const rejected = await prepare('apply');
     await assert.rejects(() => decide({ ...rejected, digest: 'a'.repeat(64) }));
@@ -307,7 +395,8 @@ async function lab(seq) {
     await decide(changed, 'reject');
     const first = await prepare('apply');
     const key = randomUUID();
-    assert.equal((await decide(first, 'approve', key)).state, 'applied');
+    if (interruptDelivery) assert.equal((await interrupt(first, key)).state, 'applied');
+    else assert.equal((await decide(first, 'approve', key)).state, 'applied');
     assert.equal((await decide(first, 'approve', key)).state, 'applied');
     assert.equal(readFileSync(join(path, file), 'utf8'), original.replace('a-b', 'a+b'));
     if (multi)
@@ -321,7 +410,10 @@ async function lab(seq) {
     daemon = await startDaemon(root);
     client = await connect({ root, start: false });
     assert.equal((await inspect(first)).state, 'applied');
-    assert.equal((await decide(undo)).state, 'restored');
+    assert.equal(
+      (interruptDelivery ? await interrupt(undo, randomUUID()) : await decide(undo)).state,
+      'restored',
+    );
     assert.equal(readFileSync(join(path, file), 'utf8'), original);
     if (multi) assert.equal(readFileSync(join(path, secondFile), 'utf8'), secondOriginal);
     const again = await prepare('apply');
@@ -366,7 +458,7 @@ async function lab(seq) {
       const request = await prepare('commit');
       assert.equal(request.parent, parent);
       assert.equal(request.branch, 'development');
-      const sent = await decide(request);
+      const sent = interruptDelivery ? await interrupt(request, randomUUID()) : await decide(request);
       assert.equal(sent.state, 'committed');
       assert.equal(git('rev-parse', 'HEAD'), sent.commit);
       assert.equal(git('rev-parse', 'HEAD^'), parent);

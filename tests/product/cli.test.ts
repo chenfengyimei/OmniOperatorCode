@@ -71,7 +71,9 @@ test.each([
       if (!exited && out.includes('/help · /exit')) {
         exited = true;
         // Leave stdin open. EOF must not be needed to finish the first session.
-        proc.stdin.write('/exit\r');
+        // With a single pasted chunk, readline can return a literal tab.
+        // An unambiguous view can complete. Ambiguous or mutating input cannot.
+        proc.stdin.write('/hel\t\r/s\t\r/ne\t\r/exit\r');
       }
     });
     const code = await new Promise<number | null>((done, fail) => {
@@ -83,6 +85,12 @@ test.each([
     expect(exited).toBe(status === 0);
     expect(err.match(/raw-(?:on|off)/g)).toEqual(['raw-on', 'raw-off']);
     if (error) expect(err).toContain(error);
+    else {
+      expect(out).toContain('/delivery apply|undo|commit');
+      expect(out.match(/INVALID/g)).toHaveLength(2);
+      const opened = await client.projects.open({ path: cwd });
+      expect(await opened.conversations.list()).toHaveLength(1);
+    }
     expect((await client.projects.open({ path: cwd })).info.trusted).toBe(status === 0);
   }),
 );

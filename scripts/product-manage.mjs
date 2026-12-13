@@ -96,6 +96,37 @@ function probe(directory, expected) {
   }).trim();
   assert.equal(version, expected);
 }
+// Windows can return EPERM at the last directory rename after the version
+// probe has already exited. Retry only a provably unmoved private staging
+// directory. Never repeat a probe, upgrade, rollback or an uncertain effect.
+function publishInstall(stage, destination, record) {
+  const fingerprint = () => {
+    const s = lstatSync(stage, { bigint: true });
+    assert(s.isDirectory() && realpathSync(stage) === stage);
+    return [s.dev, s.ino, s.birthtimeNs];
+  };
+  const before = fingerprint();
+  const pauses = [50, 150, 400, 800];
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) {
+      assert.deepEqual(fingerprint(), before);
+      assert.equal(regular(join(stage, 'installation.json')).toString(), JSON.stringify(record));
+      assert.equal(privateFolder(join(stage, '.changing')), join(stage, '.changing'));
+      verify(join(stage, 'versions', record.current), record.current);
+      assert.equal(hash(regular(join(stage, 'bin', node))), record.bootstrap);
+      assert.equal(hash(regular(join(stage, 'bin', 'start.mjs'))), hash(start));
+      assert.equal(hash(regular(join(stage, 'bin', cmd))), hash(launch));
+    }
+    assert(!lstatSync(destination, { throwIfNoEntry: false }));
+    try {
+      renameSync(stage, destination);
+      return;
+    } catch (error) {
+      if (!windows || !['EPERM', 'EBUSY'].includes(error.code) || attempt >= pauses.length) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pauses[attempt]);
+    }
+  }
+}
 function install(action, raw, state, source) {
   assert(raw && isAbsolute(raw));
   const path = resolve(raw);
@@ -172,8 +203,7 @@ function install(action, raw, state, source) {
     writeFileSync(temp, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });
     renameSync(temp, file);
     if (initial) {
-      assert(!existsSync(dir));
-      renameSync(next, dir);
+      publishInstall(next, dir, record);
       moved = true;
       rmSync(join(dir, '.changing'), { recursive: true });
     }
@@ -204,7 +234,9 @@ try {
   } finally {
     release();
   }
-} catch {
+} catch (error) {
+  if (['EACCES', 'EPERM', 'EBUSY', 'ENOSPC', 'ENOENT', 'ETIMEDOUT', 'ERR_ASSERTION'].includes(error.code))
+    console.error('INSTALL_ERROR=' + error.code);
   console.error(
     'Refused. Stop the daemon for this profile and check platform, file hashes, permissions, version history and destination. Usage: manage.mjs <install|upgrade|rollback|uninstall> <absolute-directory>',
   );

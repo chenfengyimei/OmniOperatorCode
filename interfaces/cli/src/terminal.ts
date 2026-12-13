@@ -41,6 +41,33 @@ const commands = [
   '/help',
   '/exit',
 ];
+const matchingCommands = (prefix: string) => commands.filter((command) => command.startsWith(prefix));
+// A terminal may send Tab and Enter in the same read. In a pasted chunk
+// readline can leave a literal tab instead of calling its completer.
+// Never infer a mutation, confirmation, free text or an argument from it.
+const views = new Set([
+  '/help',
+  '/doctor',
+  '/draft',
+  '/sessions',
+  '/history',
+  '/tasks',
+  '/workers',
+  '/approvals',
+  '/usage',
+  '/settings',
+  '/files',
+  '/diff',
+  '/tests',
+  '/logs',
+]);
+function commandLine(line: string) {
+  const raw = line.trim();
+  if (!/^\/[a-z]+\t$/.test(line)) return raw;
+  const matches = matchingCommands(raw);
+  const [only] = matches;
+  return only && matches.length === 1 && views.has(only) ? only : raw;
+}
 function reader() {
   return createInterface({
     input: process.stdin,
@@ -48,7 +75,7 @@ function reader() {
     terminal: true,
     historySize: 64,
     removeHistoryDuplicates: true,
-    completer: (s: string): [string[], string] => [commands.filter((k) => k.startsWith(s)), s],
+    completer: (s: string): [string[], string] => [matchingCommands(s), s],
   });
 }
 type Reader = ReturnType<typeof reader>;
@@ -220,7 +247,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
   try {
     for await (const line of rl) {
       try {
-        const raw = line.trim();
+        const raw = commandLine(line);
         if (!raw) {
           prompt();
           continue;

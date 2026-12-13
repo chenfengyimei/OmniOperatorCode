@@ -3,11 +3,22 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-assert.equal(process.argv.length, 3, 'Expected a trusted unpacked kit directory');
+const faults = process.argv[3] === '--interrupt-upgrade';
+assert.equal(process.argv.length, faults ? 4 : 3, 'Expected a trusted unpacked kit directory');
 const kit = realpathSync(process.argv[2]);
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'omni-install-')));
 const binary = process.platform === 'win32' ? 'node.exe' : 'node';
@@ -39,7 +50,47 @@ const check = (id) => {
 const manifest = join(candidate, 'manifest.json');
 const original = JSON.parse(readFileSync(join(kit, 'manifest.json')));
 try {
-  const first = manage(kit, 'install').current;
+  let first;
+  if (faults && process.platform === 'win32') {
+    const preload = join(temp, 'rename-cut.mjs');
+    writeFileSync(
+      preload,
+      [
+        "import fs from 'node:fs';",
+        "import { syncBuiltinESMExports } from 'node:module';",
+        'const rename = fs.renameSync;',
+        'const target = ' + JSON.stringify(target) + ';',
+        'let hits = 0;',
+        'fs.renameSync = (from,to) => {',
+        '  if (to === target && !hits++) {',
+        "    if (process.env.OMNI_TEST_RACE === '1') {",
+        "      fs.mkdirSync(to);fs.writeFileSync(to + '/sentinel','owner',{flag:'wx'});",
+        '    }',
+        "    throw Object.assign(Error('sharing'), {code:'EPERM'});",
+        '  }',
+        '  return rename(from,to);',
+        '};',
+        'syncBuiltinESMExports();',
+      ].join('\n'),
+      { flag: 'wx', mode: 0o600 },
+    );
+    const attempt = (race) =>
+      execFileSync(
+        join(kit, 'bin', binary),
+        ['--import', pathToFileURL(preload).href, join(kit, 'manage.mjs'), 'install', target],
+        { ...opts, env: { ...opts.env, OMNI_TEST_RACE: race ? '1' : '0' } },
+      );
+    assert.throws(
+      () => attempt(true),
+      (error) => error.status === 1 && error.stderr.includes('Refused.'),
+    );
+    assert.equal(readFileSync(join(target, 'sentinel'), 'utf8'), 'owner');
+    assert(!existsSync(join(target, 'installation.json')));
+    rmSync(join(target, 'sentinel'));
+    rmdirSync(target);
+    first = JSON.parse(attempt(false)).current;
+    console.log('Windows initial switch · concurrent destination preserved, transient EPERM recovered');
+  } else first = manage(kit, 'install').current;
   check(first);
   cpSync(kit, candidate, { recursive: true });
   function tryRejected(m) {
@@ -67,6 +118,58 @@ try {
     files: { ...original.files, 'README.md': createHash('sha256').update(contents).digest('hex') },
   };
   writeFileSync(manifest, JSON.stringify(updated));
+  if (faults) {
+    // Test-only preload scoped to this installation pointer. Never patch a
+    // running product or an installation outside the disposable test root.
+    const pointer = join(target, 'installation.json');
+    const marker = join(target, '.changing');
+    for (const cut of ['no-space', 'before', 'after']) {
+      const preload = join(temp, cut + '.mjs');
+      writeFileSync(
+        preload,
+        [
+          "import fs from 'node:fs';",
+          "import { syncBuiltinESMExports } from 'node:module';",
+          'const rename = fs.renameSync;',
+          'const cut = ' + JSON.stringify(cut) + ';',
+          'fs.renameSync = (from, to) => {',
+          '  if (to !== ' + JSON.stringify(pointer) + ') return rename(from,to);',
+          "  if (cut === 'no-space') throw Object.assign(Error('fixture'), { code:'ENOSPC' });",
+          "  if (cut === 'after') rename(from,to);",
+          '  process.exit(87);',
+          '};',
+          'syncBuiltinESMExports();',
+        ].join('\n'),
+        { flag: 'wx', mode: 0o600 },
+      );
+      assert.throws(
+        () =>
+          execFileSync(
+            join(kit, 'bin', binary),
+            ['--import', pathToFileURL(preload).href, join(candidate, 'manage.mjs'), 'upgrade', target],
+            opts,
+          ),
+        (e) => e.status === (cut === 'no-space' ? 1 : 87),
+      );
+      if (cut === 'after') {
+        assert.notEqual(read().current, first);
+        assert.equal(read().previous, first);
+        check(read().current);
+      } else check(first);
+      if (cut === 'no-space') assert(!existsSync(marker));
+      else {
+        assert(existsSync(marker));
+        assert.throws(() => manage(candidate, 'upgrade'));
+        // execFileSync has collected the only installer. Simulate the owner
+        // clearing its empty marker after checking the active version.
+        assert.equal(existsSync(marker), true);
+        rmdirSync(marker);
+      }
+    }
+    console.log(
+      'Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused',
+    );
+  }
   const next = manage(candidate, 'upgrade').current;
   assert.notEqual(next, first);
   check(next);
