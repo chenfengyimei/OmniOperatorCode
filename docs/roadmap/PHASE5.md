@@ -2,6 +2,8 @@
 
 2026-12-13 · 从 [N64](../acceptance/N64.md) 的归档提交 be8b21b 启动。[总体架构](../architecture/ENGINEERING.md) · [参考矩阵](../legacy/CODING_MATRIX.md) · [决策](../decisions/README.md) · [风险](../risks/REGISTER.md)。
 
+**2026-12-13，项目所有者确认第五阶段通过。** N65–N112 的实现、技术证据与[确认记录](../acceptance/N112.md)归档至双仓永久快照 `coding-pack`。前四个快照保持原指向。
+
 按节点独立实施留证，整阶段统一确认。此表是唯一进度来源。每项登记受测提交或内容摘要、复现入口、结果、历史失败和未覆盖范围。技术通过不能代替所有者确认。
 
 | 节点 | 前置 | 验收对象 | 进度 | 证据 |
@@ -53,14 +55,14 @@
 | N109 | N108 | 30 项故障注入 | 场景通过 | [N109](../acceptance/N109.md) |
 | N110 | N109 | 限额模型真实联调 | 实测通过 | [N110](../acceptance/N110.md) |
 | N111 | N110 | 性能与架构对照 | 短测通过 | [N111](../acceptance/N111.md) |
-| N112 | N111 | 阶段总验收 | 技术通过 | [N112](../acceptance/N112.md) |
+| N112 | N111 | 阶段总验收 | 所有者已确认 | [N112](../acceptance/N112.md) |
 
-## 本轮状态
+## 归档基线
 
-[N112 技术验收](../acceptance/N112.md) 已通过。N65–N112 共 48 个节点均有独立记录。提交 [9074015](https://github.com/chenfengyimei/OmniOperatorCode/commit/9074015c025a20390d72d87b9d043838316e952b) 的[一次手动联验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49079313163)覆盖三个平台，均通过。本机 verify 通过 714 项，条件跳过 31 项。专用 Linux 工程隔离套件通过 157 项。另见[真实模型复验](../acceptance/N110.md)、[运行手册](../specifications/CODING.md)、[场景与故障记录](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。待所有者统一确认第五阶段，尚未创建 coding-pack 快照。
+[N112 技术验收](../acceptance/N112.md) 已通过。N65–N112 共 48 个节点均有独立记录。提交 [9074015](https://github.com/chenfengyimei/OmniOperatorCode/commit/9074015c025a20390d72d87b9d043838316e952b) 的[一次手动联验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49079313163)覆盖三个平台，均通过。本机 verify 通过 714 项，条件跳过 31 项。专用 Linux 工程隔离套件通过 157 项。另见[真实模型复验](../acceptance/N110.md)、[运行手册](../specifications/CODING.md)、[场景与故障记录](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。归档沿用受测版本的验证结果，未重复触发 CI。
 
 ## 验收路径
 
 N70 完成可执行协议、包治理与授权边界。N76 三协议独立接入。N82 两种宿主真实执行和撤权。N88 本地模型驱动 Worker 读改测。N94 多语言、Skills 和 MCP。N100 在临时仓库完成双远端治理。N106 通过工程 SDK 联合验证。N112 汇总 A–O 工程场景、故障恢复、模型用量、架构对照和三平台结果。
 
-Linux 及 macOS 专用 Linux 环境必须各有实测。Windows 需要公共契约及拒绝路径。仅在 N107、N112 按需手动联验，源码一致复用。模型联测限制为合成仓库、最多 12 次请求、48000 Token、单次输出 2048 Token、最多两轮修复和可信费用上限，严禁进入 CI。开发按 ADR-052 跑短测。所有者确认后再创建 coding-pack 永久快照。
+Linux 及 macOS 专用 Linux 环境必须各有实测。Windows 需要公共契约及拒绝路径。仅在 N107、N112 按需手动联验，源码一致复用。模型联测限制为合成仓库、最多 12 次请求、48000 Token、单次输出 2048 Token、最多两轮修复和可信费用上限，严禁进入 CI。开发按 ADR-052 跑短测。后续维护在 `main` 进行。

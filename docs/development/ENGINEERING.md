@@ -93,9 +93,9 @@ git ls-remote --exit-code gitee refs/heads/main
 
 ## 阶段技术快照
 
-`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。四个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
+`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。`coding-pack` 固定[第五阶段模型与编程能力系统](../acceptance/N112.md)。五个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
 
-所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox`、`refs/heads/agent-runtime` 和 `refs/heads/owa`，不限制 `main`。`sandbox` 和 `owa` 也用作目录名，核对分支请使用完整引用。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
+所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox`、`refs/heads/agent-runtime`、`refs/heads/owa` 和 `refs/heads/coding-pack`，不限制 `main`。`sandbox` 和 `owa` 也用作目录名，核对分支请使用完整引用。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
 
 ## 第三阶段交付检查
 
@@ -124,5 +124,5 @@ RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层�
 从[阶段表](../roadmap/PHASE5.md)和[运行手册](../specifications/CODING.md)确认受影响的系统。常规开发先构建受影响的包和依赖，再运行目标 Vitest 文件。模型和工程核心不允许反向访问宿主装配。输入投影、私有候选重开、K16 登记和 RT 结果投影均需正反向架构用例。
 
 - 协议变更运行 `pnpm run generate` 并复核变动，`pnpm run check:engineering` 复算 Schema、类型和声明。新公开入口需要单独的版本和指纹，保持历史锁不变。
-- 当前开发候选包含[工程场景](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。回归保留 `pnpm run verify`。锁定依赖变化时用已提交快照运行 `pnpm run check:clean --fresh-store`。
+- 第五阶段归档基线包含[工程场景](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。回归保留 `pnpm run verify`。锁定依赖变化时用已提交快照运行 `pnpm run check:clean --fresh-store`。
 - 不把宿主凭证、参考仓库、用户工作目录或 Git 配置作为测试输入。真实模型与真实容器单独报告。只有人工 workflow_dispatch 可以触发三平台 CI。相同源码不因更新验收文字重跑。

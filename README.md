@@ -1,14 +1,14 @@
 # OmniOperatorCode
 
-**前四阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker，`owa` 保留 [OWA V1.0 与 ARCS V1.0](docs/acceptance/N64.md) 及两个领域治理包。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
+**前五阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker，`owa` 保留 [OWA V1.0 与 ARCS V1.0](docs/acceptance/N64.md) 及两个领域治理包，`coding-pack` 保留[模型与编程能力系统 V1.0](docs/acceptance/N112.md)。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
 
 **[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
 
 ## 第五阶段 · 模型与编程能力系统
 
-[阶段进度](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [开发验收记录](docs/acceptance/N112.md)
+[第五阶段归档](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [阶段验收记录](docs/acceptance/N112.md)
 
-`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。第五阶段已完成受管开发范围的技术验收，待项目所有者确认后归档。
+`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。
 
 ## Agent Runtime V1.0
 
