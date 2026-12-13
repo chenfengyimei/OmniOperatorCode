@@ -21,3 +21,10 @@
 | N85 | OpenCode ea5c2690，packages/core/src/tool/plugin/grep.ts 和 packages/util/test/glob.test.ts | 分开字面值和模式、限制输出。相对路径按分段匹配，拒绝复杂回溯。tree.test.ts 验证权限收缩和计算上限 |
 | N89、N92 | Codex 640a5d9e，codex-rs/skills/src/loading.rs | 先验证元数据，再按需读取正文和允许的资源。技能不附带可执行能力。project-context.test.ts 验证跨主体隔离、撤销及历史复核 |
 | N97–100 | Codex 640a5d9e，codex-rs/git-utils/src/baseline_recovery_tests.rs | 采用工作区互斥和可重查事实。对未确认写入只检查，不重放。git.test.ts 使用临时 Git 双端和 SQLite 两次重开 |
+
+## 最终候选增量复核
+
+- N79–82、N87 对照 DSH bb6cdc38 的 `packages/shell/tool-bash/src/background.ts`。分开记录运行结果和后台状态，实际期限由 K12 提交及容器监督决定。验收见 bridge、lease 和 download 测试。
+- N83–86 对照 OpenCode ea5c2690 的 `packages/core/src/file-mutation.ts`。保留 UTF-8 及 BOM，再加物理文件身份、跨页别名和版本重检。仓库在提交目录间切换，不向模型交付用户路径。
+- N90、N91、N94 对照 DSH bb6cdc38 的 `packages/lsp/lsp-stdio/src/host.ts`。沿用工作区正规化与受控文本读取，服务每次重握手，原进程不跨代共享，见 workbench 测试。
+- N95、N97、N98、N106 对照 Codex 640a5d9e 的 `codex-rs/git-utils/src/trust.rs`。区分受管库与任务工作区。不继承原始主库的钩子、对象目录和远端配置。repository 测试独立验证合成、归档、物理篡改、确认丢失和双端核查。

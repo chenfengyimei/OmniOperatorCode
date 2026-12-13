@@ -1,3 +1,4 @@
+import type { Controller } from './lease-v1.js';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statfsSync, watch, type FSWatcher } from 'node:fs';
@@ -55,6 +56,7 @@ export function engine(image: string) {
       sha(readFileSync(cli)),
       sha(readFileSync(new URL(import.meta.url))),
       sha(readFileSync(new URL('./container.js', import.meta.url))),
+      sha(readFileSync(new URL('./lease-v1.js', import.meta.url))),
       facts.SecurityOptions,
     ]),
   );
@@ -77,6 +79,7 @@ export function createArgs(
   write: boolean,
   budget: Budget,
   interactive = false,
+  supervision?: Controller,
 ) {
   if (/[\r\n,]/.test(root) || !hex(label) || !/^omni-[a-f0-9]{64}$/.test(name)) throw Error('unbound path');
   const args = [
@@ -106,7 +109,7 @@ export function createArgs(
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,mode=1777,size=' + (budget.scratchBytes ?? limits.scratchBytes),
     '--mount=type=bind,src=' + root + ',dst=/work,readonly,bind-recursive=disabled',
   ];
-  if (interactive) args.push('--interactive');
+  if (interactive || supervision) args.push('--interactive');
   if (write) args.push('--mount=type=bind,src=' + root + '/out,dst=/work/out,bind-recursive=disabled');
   const known = new Map([
     ['LANG', 'C'],
@@ -118,7 +121,12 @@ export function createArgs(
     if (!value) throw Error('unknown environment');
     args.push('--env=' + key + '=' + value);
   }
-  args.push(image, program.executable === 'check' ? '--check' : '--', ...program.args);
+  if (supervision) {
+    if (interactive || program.executable !== 'node') throw Error('incompatible supervision');
+    const [code, ...pins] = supervision.args;
+    if (!code) throw Error('missing supervisor');
+    args.push(image, '-e', code, '--', ...pins, ...program.args);
+  } else args.push(image, program.executable === 'check' ? '--check' : '--', ...program.args);
   return args;
 }
 export function inspect(id: string, label: string) {
@@ -253,13 +261,14 @@ export function start(
   until: number,
   signal: Signal,
   channel?: Channel,
+  supervision?: Controller,
 ) {
   const t0 = performance.now();
   const timeout = Math.min(until - Date.now(), budget.wallMs);
   if (timeout <= 0 || signal.aborted) throw Error('expired');
   const child = spawn(
     cli,
-    [endpoint, 'container', 'start', '--attach', ...(channel ? ['--interactive'] : []), id],
+    [endpoint, 'container', 'start', '--attach', ...(channel || supervision ? ['--interactive'] : []), id],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
       env,
@@ -289,7 +298,15 @@ export function start(
   const result = new Promise<Exit>((resolve) => {
     const timer = setTimeout(() => stop('TIMEOUT'), timeout);
     child.stdin.on('error', () => stop('UNAVAILABLE'));
-    if (!channel) child.stdin.end();
+    if (supervision) {
+      try {
+        supervision.start((line) => {
+          if (!child.stdin.write(line)) stop('BLOCKED');
+        });
+      } catch {
+        stop('TIMEOUT');
+      }
+    } else if (!channel) child.stdin.end();
     let first = '',
       consumed = false;
     function receive(chunk: Buffer) {

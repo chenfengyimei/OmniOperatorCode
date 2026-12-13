@@ -42,7 +42,16 @@ const additional = [
   'domains/test-agent/src/catalog-v1',
 ];
 const mirror = 'coding/host/src/mirror-v1';
-const group = [...files, workspace, inputs, ...additional, mirror];
+const acceptance = [
+  'sandbox/providers/src/lease-v1',
+  'infrastructure/execution/src/lease-v1',
+  'coding/host/src/bridge-v1',
+  'coding/host/src/repository-v1',
+  'coding/host/src/services-v1',
+  'coding/pack/src/workbench-v1',
+  'coding/host/src/task-tools-v1',
+];
+const group = [...files, workspace, inputs, ...additional, mirror, ...acceptance];
 const program = ts.createProgram(
   group.map((f) => resolve(f + '.ts')),
   {
@@ -73,6 +82,12 @@ for (const file of group) {
   );
   assert(!result.emitSkipped && hashes[file], file);
 }
+const extensionPath = 'coding/contracts/baselines/workbench-1.0.0.json';
+const extensionApi = Object.fromEntries(acceptance.map((file) => [file, hashes[file]]));
+for (const file of acceptance) delete hashes[file];
+if (process.argv.includes('--initialize-workbench'))
+  writeFileSync(extensionPath, JSON.stringify(extensionApi, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(extensionApi, JSON.parse(readFileSync(extensionPath, 'utf8')), 'Workbench API drift');
 const mirrorPath = 'coding/contracts/baselines/mirror-1.0.0.json';
 const mirrorApi = { [mirror]: hashes[mirror] };
 delete hashes[mirror];

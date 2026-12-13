@@ -179,6 +179,27 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/engineering-host/task-tools-v1' &&
+        local(target) === 'coding/host/src/task-tools-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/engineering-host/bridge-v1' &&
+        local(target) === 'coding/host/src/bridge-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/engineering-host/repository-v1' &&
+        local(target) === 'coding/host/src/repository-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/engineering-host/services-v1' &&
+        local(target) === 'coding/host/src/services-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/coding-pack/workbench-v1' &&
+        local(target) === 'coding/pack/src/workbench-v1.ts' &&
+        ['tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/sb-providers/lease-v1' &&
+        local(target) === 'sandbox/providers/src/lease-v1.ts' &&
+        ['execution', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/execution/lease-v1' &&
+        local(target) === 'infrastructure/execution/src/lease-v1.ts' &&
+        ['composition', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/engineering-host/mirror-v1' &&
         local(target) === 'coding/host/src/mirror-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||

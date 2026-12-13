@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./workbench-v1": {
+      "types": "./src/workbench-v1.ts",
+      "import": "./dist/workbench-v1.js"
+    },
     "./context-v1": {
       "types": "./src/context-v1.ts",
       "import": "./dist/context-v1.js"

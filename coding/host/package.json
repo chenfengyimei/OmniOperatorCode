@@ -4,6 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./task-tools-v1": {
+      "types": "./src/task-tools-v1.ts",
+      "import": "./dist/task-tools-v1.js"
+    },
+    "./services-v1": {
+      "types": "./src/services-v1.ts",
+      "import": "./dist/services-v1.js"
+    },
+    "./repository-v1": {
+      "types": "./src/repository-v1.ts",
+      "import": "./dist/repository-v1.js"
+    },
+    "./bridge-v1": {
+      "types": "./src/bridge-v1.ts",
+      "import": "./dist/bridge-v1.js"
+    },
     "./mirror-v1": {
       "types": "./src/mirror-v1.ts",
       "import": "./dist/mirror-v1.js"

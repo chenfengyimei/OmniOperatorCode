@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync } from 
 import { join, dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
 function localCandidate(root: string, files: [string, string][]) {
@@ -115,6 +116,110 @@ async function stdio(root: string, server: string, config: { schema: unknown; to
     child.kill('SIGKILL');
   }
 }
+
+// Fresh clangd process per request. Only the pinned source view is visible.
+// Ignore notifications and project compilation databases. No workspace commands.
+async function language(
+  root: string,
+  request: { file: string; line: number; character: number; method: string },
+  paths: string[],
+) {
+  const child = spawn(
+    '/usr/bin/clangd-18',
+    [
+      '--background-index=0',
+      '--clang-tidy=0',
+      '--enable-config=0',
+      '--log=error',
+      '--pch-storage=memory',
+      '--compile-commands-dir=/tmp',
+      '-j=1',
+    ],
+    { cwd: root, env: { HOME: '/tmp', PATH: '/usr/bin:/bin', LANG: 'C' }, stdio: ['pipe', 'pipe', 'ignore'] },
+  );
+  const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
+  child.on('error', () => child.stdout.destroy());
+  child.stdin.on('error', () => child.kill('SIGKILL'));
+  const stream = child.stdout[Symbol.asyncIterator]();
+  let carry: Buffer = Buffer.alloc(0),
+    total = 0;
+  async function more() {
+    const chunk = await stream.next();
+    if (chunk.done) throw Error('eof');
+    total += chunk.value.length;
+    if (total > 131072) throw Error('limit');
+    carry = Buffer.concat([carry, chunk.value]);
+  }
+  async function send(method: string, params: unknown, id?: number) {
+    const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    child.stdin.write('Content-Length: ' + Buffer.byteLength(payload) + '\r\n\r\n' + payload);
+    if (!id) return;
+    for (;;) {
+      while (!carry.includes('\r\n\r\n')) await more();
+      const start = carry.indexOf('\r\n\r\n'),
+        header = carry.subarray(0, start).toString('ascii');
+      const length = Number(/^Content-Length: (\d+)$/im.exec(header)?.[1]);
+      if (!Number.isSafeInteger(length) || length < 1 || length > 65536) throw Error('length');
+      carry = carry.subarray(start + 4);
+      while (carry.length < length) await more();
+      const frame = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(carry.subarray(0, length)));
+      carry = carry.subarray(length);
+      if (
+        frame.jsonrpc !== '2.0' ||
+        frame.error ||
+        (frame.id !== undefined && (frame.id !== id || frame.method))
+      )
+        throw Error('rpc');
+      if (frame.id === id) return frame.result;
+    }
+  }
+  const uri = (p: string) => pathToFileURL(join(root, p)).href;
+  const visible = new Map(paths.map((p) => [uri(p), p]));
+  const document = { uri: uri(request.file) };
+  try {
+    const ready = await send(
+      'initialize',
+      { processId: null, rootUri: pathToFileURL(root).href, capabilities: {} },
+      1,
+    );
+    if (!ready?.capabilities?.definitionProvider || !ready.capabilities.documentSymbolProvider)
+      throw Error('capabilities');
+    await send('initialized', {});
+    await send('textDocument/didOpen', {
+      textDocument: {
+        ...document,
+        text: readFileSync(join(root, request.file), 'utf8'),
+        version: 1,
+        languageId: request.file.endsWith('.c') ? 'c' : 'cpp',
+      },
+    });
+    const symbols = request.method === 'symbols';
+    const result = await send(
+      symbols ? 'textDocument/documentSymbol' : 'textDocument/definition',
+      {
+        textDocument: document,
+        ...(symbols ? {} : { position: { line: request.line, character: request.character } }),
+      },
+      2,
+    );
+    const items = [];
+    for (const item of (Array.isArray(result) ? result : result ? [result] : []).slice(0, 24)) {
+      const location = symbols ? item.location : item;
+      const path = visible.get(location.uri);
+      if (!path) throw Error('external location');
+      const { line, character } = location.range.start;
+      if (![line, character].every((v) => Number.isSafeInteger(v) && v >= 0)) throw Error();
+      items.push({ path, line, character, ...(symbols ? { name: String(item.name).slice(0, 100) } : {}) });
+    }
+    await send('shutdown', null, 3);
+    await send('exit', null);
+    return { text: JSON.stringify(items), trust: 'untrusted' };
+  } finally {
+    clearTimeout(timer);
+    child.stdin.end();
+    child.kill('SIGKILL');
+  }
+}
 async function execute() {
   if (
     process.platform !== 'linux' ||
@@ -143,6 +248,12 @@ async function execute() {
   }
   let result: unknown;
   if (plan.kind === 'worktree') result = localCandidate(root, plan.candidate);
+  else if (plan.kind === 'language')
+    result = await language(
+      root,
+      plan.query,
+      plan.files.map((item: string[]) => item[0]),
+    );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
     const { program, args, timeoutMs, cwd } = plan.command;

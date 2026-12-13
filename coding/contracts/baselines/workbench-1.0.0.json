@@ -1,0 +1,9 @@
+{
+  "sandbox/providers/src/lease-v1": "c93d98e0fe34a9bb8d309fe518a20775a00d2a605d5ac48ba4eb4fece392d698",
+  "infrastructure/execution/src/lease-v1": "eea815e63ffb8b62f1ca62bc7254b85005455fdde03e478adeca43e6770220c2",
+  "coding/host/src/bridge-v1": "7216ac6f8655560afe94f739288062ea84d4bc3823f1b0092640f4125779be23",
+  "coding/host/src/repository-v1": "c5759bf164c5be5a1681565379c8ad49e9a535f48cefd88b84af168b83454fa0",
+  "coding/host/src/services-v1": "76072f20beb6f7f5e72652520be291633293edc00e58327c42510a2bd8d63d08",
+  "coding/pack/src/workbench-v1": "1878e7d60dae9aae8945e2870b1e1df425570515ffc33a753b157f75732fa974",
+  "coding/host/src/task-tools-v1": "b899e7bbf4d08512ceba52ffac1375fc8b662f825254dc957f7047a2bbf6fbd6"
+}

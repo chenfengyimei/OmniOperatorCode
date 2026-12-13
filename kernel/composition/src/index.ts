@@ -198,6 +198,7 @@ function wire(
   db: Database,
   config: P.ConfigSnapshot,
   level: P.Isolation,
+  renewed?: (lease: P.Lease) => void,
 ) {
   const hooks: Hooks = {
     audit: (t, space, entry) => log.append(t, space, entry),
@@ -209,7 +210,14 @@ function wire(
     blocked: (t, space, target) => resources.blocked(t, space, target),
     claim: (t, p) => resources.claim(t, p),
     validLease: (t, lease) => resources.validLease(t, lease),
-    renew: (t, p) => resources.renew(t, p),
+    renew: (t, p) => {
+      const lease = resources.renew(t, p);
+      if (renewed) {
+        const committed = { ...lease };
+        t.after.push(() => renewed(committed));
+      }
+      return lease;
+    },
     fence: (t, p) => resources.fence(t, p),
     clear: (t, p, proof) => resources.clear(t, p, proof),
     held: (t, id) => resources.held(t, id),
@@ -404,7 +412,15 @@ export function createKernel(input: Options): Kernel {
         selected.ready(execution.descriptor);
       }
       return safe(() => {
-        const k = wire(options, clock, ids, db, resolved.value, selected ? 'isolated' : 'mock');
+        const k = wire(
+          options,
+          clock,
+          ids,
+          db,
+          resolved.value,
+          selected ? 'isolated' : 'mock',
+          selected?.renewed,
+        );
         kernel = k;
         take(l.own('diagnostics', () => k.diagnostics.close()));
         take(k.recovery.preflight());

@@ -77,15 +77,26 @@ export function bindInputs(raw: Scope, ports: InputAuthority) {
     const manifest = new Map(files).get('package.json');
     must(manifest);
     const deps = JSON.parse(manifest).dependencies;
-    must(
-      deps && typeof deps === 'object' && !Array.isArray(deps) && Object.keys(deps).length === modules.length,
-    );
+    // A flat exact-version installation is accepted only if every package is reachable.
+    // No arbitrary version resolution, registry scripts or ambient packages.
+    const graph = new Map<string, string[]>();
+    function edges(value: unknown) {
+      must(value && typeof value === 'object' && !Array.isArray(value));
+      return Object.entries(value).map(([name, version]) => {
+        must(
+          typeof version === 'string' && modules.some((m) => m.name === name && m.version === version),
+          'UNVERIFIED',
+        );
+        return name;
+      });
+    }
+    const roots = edges(deps);
     for (const m of modules) {
       must(
         /^[a-z][a-z0-9_-]{0,63}$/.test(m.name) &&
           /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(m.version),
       );
-      must(Object.hasOwn(deps, m.name) && deps[m.name] === m.version);
+
       const prefix = 'node_modules/' + m.name + '/';
       const stamp = hash([base.digest, approved.digest, m]);
       allow('dependencies', [prefix + 'package.json'], stamp);
@@ -104,10 +115,11 @@ export function bindInputs(raw: Scope, ports: InputAuthority) {
           info.version === m.version &&
           !info.scripts &&
           !info.bin &&
-          !info.dependencies &&
+          !info.devDependencies &&
           !info.optionalDependencies &&
           !info.peerDependencies,
       );
+      graph.set(m.name, edges(info.dependencies === undefined ? {} : info.dependencies));
       const paths = s.files.map(([p]) => {
         must(!/(^|\/)node_modules(\/|$)/i.test(p) && /\.(?:[cm]?js|json)$/.test(p));
         return pathOf(prefix + p);
@@ -115,6 +127,20 @@ export function bindInputs(raw: Scope, ports: InputAuthority) {
       allow('dependencies', paths, stamp);
       for (const [p, content] of s.files) files.push([prefix + p, content]);
     }
+    const ready = new Set<string>(),
+      visiting = new Set<string>();
+    function walk(name: string) {
+      if (ready.has(name)) return;
+      must(!visiting.has(name), 'CONFLICT');
+      visiting.add(name);
+      const children = graph.get(name);
+      must(children);
+      for (const v of children) walk(v);
+      visiting.delete(name);
+      ready.add(name);
+    }
+    for (const name of roots) walk(name);
+    must(ready.size === modules.length, 'UNVERIFIED');
     const digest = treeDigest(files);
     must(e.expires > ports.now(), 'STALE');
     allow(

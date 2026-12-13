@@ -1,3 +1,5 @@
+import { subscription } from './lease-v1.js';
+import { offer, type Controller } from '@omnioperator/sb-providers/lease-v1';
 import * as P from '@omnioperator/protocols';
 import { sealSet } from '@omnioperator/protocols/isolation-v3';
 import { catalog, takeConfiguration, type Catalog } from './development-v1.js';
@@ -77,6 +79,7 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
   });
 }
 type Ticket = {
+  supervision?: Controller;
   attempt: S.Attempt;
   fingerprint: string;
   binding: string;
@@ -99,6 +102,7 @@ function connect(
   now: () => number,
   active: Map<string, Ticket>,
   development?: Catalog,
+  provider?: object,
 ): P.Result<Execution> {
   const { backendId, backendRevision: revision } = s.policy;
   const {
@@ -199,7 +203,10 @@ function connect(
         return P.fail('DENIED');
       const item = development?.resolve(d.args['binding']);
       if (development && (!item || item.fingerprint !== d.fingerprint)) return P.fail('DENIED');
-      const until = Math.min(lease.until, d.deadline, s.until, item?.intent.expires ?? s.until);
+      const hard = Math.min(d.deadline, s.until, item?.intent.expires ?? s.until);
+      const watch = provider && item?.policy.network.mode === 'offline' && lease.until < hard;
+      const until = watch ? hard : Math.min(lease.until, hard);
+      if (!(now() < lease.until)) return P.fail('TIMEOUT');
       if (now() >= until) return P.fail('TIMEOUT');
       const prepared = sandbox.prepare(item?.policy ?? plan.policy);
       if (!prepared.ok) return prepared;
@@ -224,6 +231,7 @@ function connect(
         fingerprint: fingerprint.value,
         binding: String(d.args['binding']),
       };
+      if (watch && provider) ticket.supervision = offer(provider, attempt, lease);
       active.set(operationId, ticket);
       const created = await sandbox.create(attempt, prepared.value);
       if (!created.ok) {
@@ -463,7 +471,29 @@ export async function openExecution(
       args: Object.freeze({ binding: profile.value }),
       isolation: 'isolated',
     });
-    const wired = connect(host, p, snapshot, descriptor, now, active, development);
+    const link = development ? subscription(plan) : undefined;
+    if (link)
+      link.receive = (lease) => {
+        const ticket = active.get(lease.operationId);
+        if (
+          !ticket?.supervision ||
+          ticket.step === 'closed' ||
+          ticket.signal?.aborted ||
+          !development?.resolve(ticket.binding)
+        )
+          return;
+        ticket.supervision.update(lease);
+      };
+    const wired = connect(
+      host,
+      p,
+      snapshot,
+      descriptor,
+      now,
+      active,
+      development,
+      link ? candidate.value.provider : undefined,
+    );
     if (wired.ok && development && configuration) configuration.ready(development.port);
     connected = wired.ok;
     return wired;

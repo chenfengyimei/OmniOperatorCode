@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./lease-v1": {
+      "types": "./src/lease-v1.ts",
+      "import": "./dist/lease-v1.js"
+    },
     "./development-v1": {
       "types": "./src/development-v1.ts",
       "import": "./dist/development-v1.js"

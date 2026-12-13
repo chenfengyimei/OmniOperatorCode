@@ -17,6 +17,7 @@
 | `pnpm run test:engineering-recovery` | 受控故障与独立 SQLite 重开 |
 | `pnpm run test:engineering` | 本机全部工程及模型测试，缺少专用环境的路径明确跳过 |
 | `pnpm run test:engineering-isolation` | 只在专用 Linux 上显式运行，缺少清单或后端时拒绝 |
+| `pnpm run coding:bridge` | 仅显式启动，在预置 VZ 客户机完成一次合成写入和两次重连核查 |
 | `pnpm run coding:baseline` | 9 轮[短测与对照](../acceptance/CODING_BASELINE.md) |
 | `pnpm run verify` | 前四阶段回归、工程检查及各离线独立驱动 |
 
@@ -57,9 +58,9 @@
 
 ## 真实开发环境的复验
 
-macOS 本次使用独立 Lima VZ 虚拟机，关闭用户目录挂载、SSH Agent 转发及业务端口转发，仅使用本机管理连接。直接运行在其中的 Ubuntu 24.04 arm64。当前版本不提供自动创建虚拟机、网络桥或跨机恢复服务。已受信的同等 Linux 实验环境可直接运行下列命令。
+macOS 本次使用独立 Lima VZ 虚拟机，关闭用户目录挂载、SSH Agent 转发及业务端口转发，仅使用本机管理连接。直接运行在其中的 Ubuntu 24.04 arm64。虚拟机由受信宿主预置，断线核查走下方的开发桥。已受信的同等 Linux 实验环境可直接运行下列命令。
 
-专用环境需要非 root 用户、可用的本地 Docker Unix 套接字、cgroup v2、锁定版 Node 和 pnpm，并预装 Git、dash、Python 3.12、Go 1.22、Rust 工具链及 GCC。只允许使用测试环境内可信二进制。构建脚本按 Ubuntu 路径取依赖，产出本地镜像及一个新的清单，拒绝覆盖旧清单。镜像内容随受信环境变化，须重新登记镜像和程序摘要。
+专用环境需要非 root 用户、可用的本地 Docker Unix 套接字、cgroup v2、锁定版 Node 和 pnpm，并预装 Git、dash、Python 3.12、Go 1.22、Rust 工具链、GCC 及 clangd-18。只允许使用测试环境内可信二进制。构建脚本按 Ubuntu 路径取依赖，产出本地镜像及一个新的清单，拒绝覆盖旧清单。镜像内容随受信环境变化，须重新登记镜像和程序摘要。
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -75,12 +76,12 @@ OMNI_CONTAINER_FIXTURE="$lab/fixture.json" pnpm run test:engineering-isolation
 - 账本在私有根的 `engineering-v1` 子目录独占自己的 SQLite 存储。授权的候选内容写入独立私有工件，先校验再随操作意图登记。未登记的孤立文件在重新装配时清理。内容包含源码，存储没有应用层加密，应按项目数据保护。
 - 重开先查看 `pending(workspace)`。通过 `recover` 的检查端口用原主体和键查内核。只接受最终回执、正确操作归属、清理完成和明确效果。成功仍需受信观察者验证实际结果。缺失、未停止、摘要不符和未知效果继续阻塞同一工作区。
 - `restore` 只返回已结算的同范围候选。工作树提交的候选与主树分开保存，主树版本不随候选生成而改变。内容被篡改、任务修订变化、授权过期或其他写入尚未核销时拒绝恢复。
-- Git 发布由 `preparePublication`、`advancePublication`、`reconcileRemotes` 通过注入端口推进。写前先记录发送意图，返回不明时只核对原操作和目标旧值。多个目标的结果分别保留。公开服务端凭证和真实用户仓库的适配尚未交付。
+- Git 发布由 `preparePublication`、`advancePublication`、`reconcileRemotes` 通过注入端口推进。写前先记录发送意图，返回不明时只核对原操作和目标旧值。多个目标的结果分别保留。持久受管仓库另见下方 Git 工作台。公开服务端凭证不进入容器。
 - 关闭时停止接单，核查未知状态，等待工作者和连接排空，再关闭包、内核和私有账本。普通工具停用和撤权不能替代底层清理。回滚时先归档未核销状态，切回旧装配入口。旧入口不可写入新项目事实。
 
 ## 扩展和语言支持
 
-`cp-intelligence` 从已授权文件构建封闭 TypeScript 服务。只加载传入的 JS/TS 文件，禁用宿主隐式发现。类型库缺失时诊断能力受限。目录规范和技能均作为不可信正文，读取前重新验证作用域与摘要。`ex-core` 的 `httpTransport` 实现 [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 单响应子集，实际传输依赖受信目标网关。仅实测 HTTP 回环，隔离 stdio 通过容器内一次性调用验证。未知结果不能重发，跨宿主或跨代次必须重新握手并重新确认授权。
+`cp-intelligence` 从已授权文件构建封闭 TypeScript 服务。只加载传入的 JS/TS 文件，禁用宿主隐式发现。类型库缺失时诊断能力受限。目录规范和技能均作为不可信正文，读取前重新验证作用域与摘要。`ex-core` 的 `httpTransport` 实现 [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 单响应子集，实际传输依赖受信目标网关。HTTP 使用回环测试，另在受控容器实际启动 stdio 服务。未知结果不能重发，跨宿主或跨代次必须重新握手并重新确认授权。
 
 ## 补充入口与操作步骤
 
@@ -109,3 +110,26 @@ OMNI_CONTAINER_FIXTURE="$lab/fixture.json" pnpm run test:engineering-isolation
 1. proposeIntegration 输入基线、当前和候选快照。只有同一基线下不相交的保守行区间才自动合成。删除和修改冲突、同名新增、重叠修改均返回冲突清单。解决意见须绑定三个摘要、相对路径及所选正文，输入变化后重新批准。合成的候选须独立复验，不能自行更改 Git 引用。
 2. bindReferences 绑定工程账本、项目、仓库、原执行者、分配、代次、规则、期限和远端目录。prepare 只记录提议。独立授权通过后 advance 在发送前以条件更新登记目标占用。中断后重建同一绑定，用 inspect 取回原键，advance 只对 sent、review 进行权威查询。没有清理或结果证据时保持占用，其他远端独立推进。标签必须从零值创建。真实端口必须受微内核许可约束，禁止把测试的本机 Git 驱动用于用户仓库。
 3. discoverSuites 在指定快照上识别 JS/TS、Python、Go、Rust、Java 及 CMake 框架线索。只有已登记且匹配工作目录的 CP20 套件可供选择。unresolved 保留无对应套件的线索，需进一步核查。禁止执行仓库声明的脚本或直接导入配置。共享锁文件和未归类改动要求全模块覆盖。
+
+## Workbench V1 可信装配
+
+由受信宿主通过 `@omnioperator/coding-pack/workbench-v1` 选择下列端口。普通客户端只消费已绑定的投影。一次受理固定项目、主体、任务、代次、策略、目标、截止时间及工作区。改变任一项都要新建装配。新增表在独立工程账本内按需创建。
+
+| 入口 | 受信宿主步骤与恢复 |
+| --- | --- |
+| `observeDirectory` | 传入已批准的绝对物理根、相对文件清单和逐项读权限。只允许本主体所有的普通单链接 UTF-8 文件。每 64 个文件一个检索分块，上限 8,192 文件、总计 32 MiB。索引只保留身份和摘要。消费时按原路径重新核实，对外投影仍受原有快照限额约束 |
+| `exchange` 和 `openPeer` | 由已认证连接提供双向通道。双方独立登记客户机、快照、程序、策略摘要和启动代次，每次交互只消耗一个挑战。断线后只用原键 inspect。收到 review、missing 或清理未知时不建立替代写入 |
+| `prepareDownload` | 分开批准网络目标和代用。固定程序只输出请求行和返回的内容摘要。宿主在 GatewayBinding.open 内对实际操作和网络策略调用 connect。用户许可通过后 SB09 先核查身份，SB08 再从无凭证路径取包。inspect 确认 K06 结果和清理后才返回精确锁定的输入 |
+| `openTaskWorkbench` | 固定调用方的 read、edit、test 与按范围筛选的 symbols、definition、skill、mcp_query 一起交给 Runtime Catalog。LSP 使用独立 clangd-18，每次调用重新 initialize，仅接受已给定的源文件和 UTF-16 坐标。技能仅以数据交付。MCP 的服务器、工具名和 Schema 全部由宿主预置。关闭先停止受理再排空原键，尚有在途工作时保持阻塞 |
+| `openRepository` | 绑定专用容器入口、独占目标、合规署名和预先登记的两个本地远端。stage 只创建当前分配所属任务引用。refs.prepare 和 refs.advance 联合 CP19 意图、业务批准、内核许可及 Git 精确旧值检查。重开先对原 publication 调用 advance，禁止重新生成键或改绑目标 |
+
+### 可重现的 macOS 开发桥
+
+使用无共享挂载及端口转发的专属 Lima VZ 实例 `lab`。将同一提交导入客户机 `~/code`，冻结安装后在两端构建。只在客户机通过上述脚本构建镜像。客户机 `~/lab.json` 与本机 `OMNI_BRIDGE_FIXTURE` 指向的私有 JSON 需包含相同的 image、executableDigest、generation 正整数和 expires 毫秒截止时间。使用本次验证新分配的代次，预留足够的单轮时间。运行 `pnpm run coding:bridge`。驱动固定使用 Lima 管理连接及受控合成程序，不接收用户命令。在确认丢失后两次独立检查应得到同一回执，写出内容长度保持 1 字节。客户机内保留未核销目录直到查明效果，测试完成后按实例归属回收。
+
+### 持久仓库和依赖
+
+1. 使用 [repository-guest](../../sandbox/providers/src/repository-guest.ts) 编译后的文件作为专用工作区唯一 start.mjs。普通任务和开发程序不得复用它的 out 目录。Provider 只在入口逐字节匹配时接受 managed 子树，递归拒绝链接、越设备、异常属主及超额内容。上限为 16,384 项和 128 MiB。所有输出还受外层 128 文件上限约束，配额不足时先排空并核查历史。
+2. 仓库采用独立裸库与按提交号命名的版本目录。多文件先建私有候选，完整同步后再移动引用。读取前验证 Git 树与实际文件，文件不一致阻止切换。只有持有整个受管快照读写权的宿主可以提交全量替换。旧值或祖先不匹配时保留原成果。归档和清理当前任务分支用同一引用事务，归档引用不可覆盖。永久技术快照拒绝修改。
+3. 双远端验收用两个独立本地 Git 对象库。每端均独立审批、推送和观察。只有目标提交一致才可接受联合交付。此入口不携带公网凭证，不对任意用户脏工作树就地覆盖。现有用户仓库以明确清单导入，提交在上述独立库内完成。
+4. 镜像传输只接受受信单包。离线安装按完整锁递归核对最多 32 个平铺的精确版本 JS 模块，拒绝缺失、环、游离项、脚本、同名多版本和未知来源。禁止隧道、任意 URL、执行安装脚本及解析浮动版本。

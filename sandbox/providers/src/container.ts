@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { directoryIdentity } from './workspace.js';
+import { claim, type Controller } from './lease-v1.js';
 import * as E from './engine.js';
 
 export interface GatewayBinding {
@@ -92,7 +93,43 @@ function snapshot(o: ContainerOptions) {
   }
   const outputs = readdirSync(out);
   if (outputs.length > 128) throw Error('excess outputs');
-  for (const n of outputs) check(out, n);
+  // Only the pinned repository workload can have a managed subtree. A normal
+  // developer command never mounts a persistent Git database.
+  for (const n of outputs) {
+    if (n !== 'managed') {
+      check(out, n);
+      continue;
+    }
+    if (
+      o.inputs.length !== 1 ||
+      !allowed.has('start.mjs') ||
+      !readFileSync(check(o.root, 'start.mjs')).equals(
+        readFileSync(new URL('./repository-guest.js', import.meta.url)),
+      )
+    )
+      throw Error('wrong repository entry');
+    let count = 0,
+      size = 0;
+    function verify(path: string, depth: number) {
+      const stat = lstatSync(path);
+      if (
+        ++count > 16384 ||
+        depth > 60 ||
+        stat.dev !== base.dev ||
+        stat.uid !== base.uid ||
+        stat.isSymbolicLink()
+      )
+        throw Error('unsafe repository');
+      if (stat.isDirectory()) {
+        for (const child of readdirSync(path)) verify(join(path, child), depth + 1);
+      } else {
+        size += stat.size;
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16777216 || size > 134217728)
+          throw Error('unsafe object');
+      }
+    }
+    verify(join(out, n), 0);
+  }
   const entries = o.inputs.toSorted().map((n) => {
     const path = check(o.root, n);
     total += lstatSync(path).size;
@@ -226,6 +263,7 @@ export async function openContainer(input: ContainerOptions): Promise<Result<Con
 }
 
 type Run = {
+  supervision?: Controller;
   a: S.Attempt;
   p: S.Policy;
   id: string;
@@ -388,6 +426,8 @@ class ContainerProvider implements S.Provider {
     this.#names.add(a.environmentId);
     this.#history.set(a.operationId, proof);
     try {
+      const supervision = claim(this, a);
+      if (supervision) run.supervision = supervision;
       run.id = E.command(
         E.createArgs(
           this.#o.image,
@@ -398,6 +438,7 @@ class ContainerProvider implements S.Provider {
           p.workspace.writable.length > 0,
           p.budget,
           p.network.mode === 'gateway',
+          supervision,
         ),
       );
       const { State, HostConfig } = E.inspect(run.id, label);
@@ -431,7 +472,15 @@ class ContainerProvider implements S.Provider {
       if (channel && !channel.ok) return channel;
       if (!channel && run.p.network.mode === 'gateway') return fail('DENIED');
       try {
-        run.process = E.start(run.id, run.label, run.p.budget, run.a.until, signal, channel?.value);
+        run.process = E.start(
+          run.id,
+          run.label,
+          run.p.budget,
+          run.a.until,
+          signal,
+          channel?.value,
+          run.supervision,
+        );
       } catch {
         channel?.value.close();
         return fail('UNKNOWN');

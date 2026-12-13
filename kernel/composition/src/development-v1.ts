@@ -1,3 +1,4 @@
+import { supervise } from '@omnioperator/execution/lease-v1';
 import { capture, type ExecutionPlan } from '@omnioperator/execution';
 import {
   configure,
@@ -39,7 +40,7 @@ export function createDevelopmentKernel(
     configure(p.value, allowed, (r) => {
       port = r;
     });
-    select(options, { plan: p.value, ready() {} });
+    select(options, { plan: p.value, renewed: supervise(p.value), ready() {} });
     const kernel = createKernel(options);
     return ok(
       Object.freeze({

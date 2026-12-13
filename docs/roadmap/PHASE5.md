@@ -20,26 +20,26 @@
 | N76 | N75 | Runtime 模型联调 | 场景通过 | [N76](../acceptance/N76.md) |
 | N77 | N76 | P15 V3 描述匹配 | 技术通过 | [N77](../acceptance/N77.md) |
 | N78 | N77 | Linux 开发容器 | 场景通过 | [N78](../acceptance/N78.md) |
-| N79 | N78 | macOS 开发桥 | 部分通过 | [N79](../acceptance/N79.md) |
+| N79 | N78 | macOS 开发桥 | 场景通过 | [N79](../acceptance/N79.md) |
 | N80 | N79 | RT 工具 V2 与结果投影 | 场景通过 | [N80](../acceptance/N80.md) |
-| N81 | N80 | 命令、后台作业与续租 | 部分通过 | [N81](../acceptance/N81.md) |
-| N82 | N81 | 工程网络及密钥代用 | 部分通过 | [N82](../acceptance/N82.md) |
-| N83 | N82 | 仓库与独立工作区 | 部分通过 | [N83](../acceptance/N83.md) |
-| N84 | N83 | 文件观察与冲突 | 部分通过 | [N84](../acceptance/N84.md) |
-| N85 | N84 | 文件、文本和仓库索引 | 部分通过 | [N85](../acceptance/N85.md) |
-| N86 | N85 | 多文件补丁与恢复 | 部分通过 | [N86](../acceptance/N86.md) |
-| N87 | N86 | 工具链与锁定依赖 | 部分通过 | [N87](../acceptance/N87.md) |
+| N81 | N80 | 命令、后台作业与续租 | 场景通过 | [N81](../acceptance/N81.md) |
+| N82 | N81 | 工程网络及密钥代用 | 场景通过 | [N82](../acceptance/N82.md) |
+| N83 | N82 | 仓库与独立工作区 | 场景通过 | [N83](../acceptance/N83.md) |
+| N84 | N83 | 文件观察与冲突 | 场景通过 | [N84](../acceptance/N84.md) |
+| N85 | N84 | 文件、文本和仓库索引 | 场景通过 | [N85](../acceptance/N85.md) |
+| N86 | N85 | 多文件补丁与恢复 | 场景通过 | [N86](../acceptance/N86.md) |
+| N87 | N86 | 工具链与锁定依赖 | 场景通过 | [N87](../acceptance/N87.md) |
 | N88 | N87 | 真实单 Worker 读改测 | 场景通过 | [N88](../acceptance/N88.md) |
 | N89 | N88 | 工程规范和项目记忆 | 场景通过 | [N89](../acceptance/N89.md) |
-| N90 | N89 | 语法树和符号目录 | 部分通过 | [N90](../acceptance/N90.md) |
-| N91 | N90 | 受控语言服务 | 部分通过 | [N91](../acceptance/N91.md) |
+| N90 | N89 | 语法树和符号目录 | 场景通过 | [N90](../acceptance/N90.md) |
+| N91 | N90 | 受控语言服务 | 场景通过 | [N91](../acceptance/N91.md) |
 | N92 | N91 | 本地技能 | 场景通过 | [N92](../acceptance/N92.md) |
 | N93 | N92 | 隔离及远端 MCP | 场景通过 | [N93](../acceptance/N93.md) |
-| N94 | N93 | Coding Pack 装配 | 部分通过 | [N94](../acceptance/N94.md) |
-| N95 | N94 | GitAgent 领域治理 | 部分通过 | [N95](../acceptance/N95.md) |
+| N94 | N93 | Coding Pack 装配 | 场景通过 | [N94](../acceptance/N94.md) |
+| N95 | N94 | GitAgent 领域治理 | 场景通过 | [N95](../acceptance/N95.md) |
 | N96 | N95 | 任务分支及提交 | 场景通过 | [N96](../acceptance/N96.md) |
-| N97 | N96 | 候选集成与冲突 | 部分通过 | [N97](../acceptance/N97.md) |
-| N98 | N97 | 目标引用与归档 | 部分通过 | [N98](../acceptance/N98.md) |
+| N97 | N96 | 候选集成与冲突 | 场景通过 | [N97](../acceptance/N97.md) |
+| N98 | N97 | 目标引用与归档 | 场景通过 | [N98](../acceptance/N98.md) |
 | N99 | N98 | 双远端发布核查 | 场景通过 | [N99](../acceptance/N99.md) |
 | N100 | N99 | Git 故障恢复 | 场景通过 | [N100](../acceptance/N100.md) |
 | N101 | N100 | TestAgent 与测试发现 | 场景通过 | [N101](../acceptance/N101.md) |
@@ -47,17 +47,17 @@
 | N103 | N102 | 执行、失败与复验 | 场景通过 | [N103](../acceptance/N103.md) |
 | N104 | N103 | 证据复用与失效 | 场景通过 | [N104](../acceptance/N104.md) |
 | N105 | N104 | 审查、契约与返工 | 场景通过 | [N105](../acceptance/N105.md) |
-| N106 | N105 | 工程 SDK 与宿主 | 部分通过 | [N106](../acceptance/N106.md) |
+| N106 | N105 | 工程 SDK 与宿主 | 场景通过 | [N106](../acceptance/N106.md) |
 | N107 | N106 | 独立候选及三平台联验 | 候选通过 | [N107](../acceptance/N107.md) |
 | N108 | N107 | 真实多语言工程闭环 | 场景通过 | [N108](../acceptance/N108.md) |
 | N109 | N108 | 30 项故障注入 | 场景通过 | [N109](../acceptance/N109.md) |
-| N110 | N109 | 限额模型真实联调 | 未测 | [N110](../acceptance/N110.md) |
+| N110 | N109 | 限额模型真实联调 | 实测通过 | [N110](../acceptance/N110.md) |
 | N111 | N110 | 性能与架构对照 | 短测通过 | [N111](../acceptance/N111.md) |
-| N112 | N111 | 阶段总验收 | 开发中 | [N112](../acceptance/N112.md) |
+| N112 | N111 | 阶段总验收 | 待三平台联验 | [N112](../acceptance/N112.md) |
 
 ## 本轮状态
 
-[本地开发候选 c609a85](../acceptance/N112.md) 的 verify 通过 709 项，跳过 26 项。N65–111 有 31 项按各自记录范围通过，15 项部分通过，1 项未测。两次手动跨平台联验分别对应 55ac570、88dc995，后续补验没有追加 CI。复现参见[运行手册](../specifications/CODING.md)、[场景索引](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。部分通过项和未测项逐项保留，正式快照等待全阶段完成和所有者确认。
+[最终候选](../acceptance/N112.md) 已完成 N65–111 各自规定的设计、契约、场景或短测验证，N112 待手动三平台联验。本机 verify 通过 714 项，条件跳过 31 项。专用 Linux 工程隔离套件通过 157 项。另见[真实模型复验](../acceptance/N110.md)、[运行手册](../specifications/CODING.md)、[场景与故障记录](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。技术验收和所有者确认分别留证。
 
 ## 验收路径
 

@@ -10,6 +10,13 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/sb-providers/lease-v1': ['./sandbox/providers/src/lease-v1.ts'],
+      '@omnioperator/execution/lease-v1': ['./infrastructure/execution/src/lease-v1.ts'],
+      '@omnioperator/engineering-host/bridge-v1': ['./coding/host/src/bridge-v1.ts'],
+      '@omnioperator/engineering-host/repository-v1': ['./coding/host/src/repository-v1.ts'],
+      '@omnioperator/engineering-host/services-v1': ['./coding/host/src/services-v1.ts'],
+      '@omnioperator/coding-pack/workbench-v1': ['./coding/pack/src/workbench-v1.ts'],
+      '@omnioperator/engineering-host/task-tools-v1': ['./coding/host/src/task-tools-v1.ts'],
       '@omnioperator/engineering-host/mirror-v1': ['./coding/host/src/mirror-v1.ts'],
       '@omnioperator/engineering-host/references-v1': ['./coding/host/src/references-v1.ts'],
       '@omnioperator/coding-pack/governance-v1': ['./coding/pack/src/governance-v1.ts'],
@@ -313,15 +320,19 @@ test('engineering protocol boundaries allow contracts but exclude host and rever
 test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
   const tree = {
     'protocols/src/isolation-v3.ts': 'export {};',
+    'sandbox/providers/src/lease-v1.ts': 'export {};',
+    'infrastructure/execution/src/lease-v1.ts': "import '@omnioperator/sb-providers/lease-v1';",
     'infrastructure/execution/src/development-v1.ts': "import '@omnioperator/protocols/isolation-v3';",
-    'kernel/composition/src/development-v1.ts': "import '@omnioperator/execution/development-v1';",
+    'kernel/composition/src/development-v1.ts':
+      "import '@omnioperator/execution/development-v1';import '@omnioperator/execution/lease-v1';",
     'tests/real.ts': "import '@omnioperator/composition/development-v1';",
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({
     ...tree,
-    'kernel/core/src/index.ts': "import '@omnioperator/protocols/isolation-v3';",
+    'kernel/core/src/index.ts':
+      "import '@omnioperator/protocols/isolation-v3';import '@omnioperator/execution/lease-v1';import '@omnioperator/sb-providers/lease-v1';",
   });
   expect(bad.stderr).toContain('[private] kernel/core');
 });
@@ -341,6 +352,24 @@ test('coding V2 materialization is limited to trusted consumers', async () => {
   expect(bad.stderr).toContain('[private] runtime/recovery');
 });
 
+test('exclusive Workbench ports remain unavailable to models and domain agents', async () => {
+  const refs = ['bridge', 'task-tools', 'services', 'repository'];
+  const use = refs.map((k) => "import '@omnioperator/engineering-host/" + k + "-v1';").join('');
+  const tree = {
+    ...Object.fromEntries(refs.map((k) => ['coding/host/src/' + k + '-v1.ts', 'export {};'])),
+    'coding/pack/src/workbench-v1.ts': use,
+    'tests/assembly.ts': "import '@omnioperator/coding-pack/workbench-v1';",
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'domains/git-agent/src/index.ts': use,
+    'runtime/model/src/index.ts': "import '@omnioperator/coding-pack/workbench-v1';",
+  });
+  expect(bad.stderr).toContain('[private] domains/git-agent');
+  expect(bad.stderr).toContain('[private] runtime/model');
+});
 test('private candidate reopening is scoped to the pack assembly', async () => {
   const tree = {
     'coding/host/src/inputs-v1.ts': 'export {};',

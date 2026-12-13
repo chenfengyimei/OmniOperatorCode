@@ -48,3 +48,15 @@
 | H、I | [项目上下文](../../tests/engineering/project-context.test.ts) 真实 OWA 项目 SQLite 及受信技能快照 |
 | L | [临时双端](../../tests/engineering/git.test.ts) 工程账本持久核查，真实 file 双端、真实标签，三方合成独立测，操作回执使用替身 |
 | M | [发现](../../tests/engineering/catalog.test.ts) 和[选测](../../tests/engineering/evidence.test.ts) 跨语言标志、目录约束、共享锁变化、全模块覆盖 |
+
+## 最终候选增量
+
+下表补充前述 A–O 的历史覆盖。与 [N112](N112.md) 共同记录受测版本。需要真实后端的断言在专用 Linux 下运行，默认 CI 继续显式跳过。
+
+| 组 | 新增证据 | 断言 |
+| --- | --- | --- |
+| D、E | [开发桥](../../tests/engineering/bridge.test.ts)、[客户机重连](../../scripts/engineering-bridge.mjs)、[续租](../../tests/engineering/lease.test.ts) | 拒绝旧代、票据重放和无效续期。原键重连只读核查。操作长于首租期时，对照成功续期与授权失效终止 |
+| F、K、L | [实体仓库和集成](../../tests/engineering/repository.test.ts) | 521 个文件，9 个分块。校验物理别名、过期观察和撤权。两个任务按精确旧值合成受管版本，拒绝冲突覆盖。两次账本重开核对已生效目标。验证标签与归档 |
+| G | [受信下载](../../tests/engineering/download.test.ts)、[挂载运行](../../tests/engineering/actions.test.ts) | 真实回环 HTTPS 和凭证代用，未批准时零下载。核查内容、授权、操作及停止证据后按锁挂入。拒绝不完整、循环和多余的依赖 |
+| H、I | [任务目录](../../tests/engineering/workbench.test.ts) | 受控 clangd 实际解析 C 和 C++。语言服务、固定技能、MCP 在同一 Runtime 目录下逐次通过正式门禁，撤销和关闭后不可读取 |
+| 模型实测 | [N110](N110.md) | 只统计真实模型的合成输入、修复和反馈。原始仓库和底层执行权限不外发 |

@@ -13,7 +13,7 @@ buildroot(){
  mkdir -p usr/bin usr/lib tmp work
  ln -s usr/bin bin
  chmod 1777 tmp
- tools=( "$binary" /usr/bin/{dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" )
+ tools=( "$binary" /usr/bin/{dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
