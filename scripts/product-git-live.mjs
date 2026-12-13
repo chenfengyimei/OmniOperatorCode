@@ -192,8 +192,32 @@ try {
     scope: target,
     deadline: Date.now() + 300000,
   };
+  // An older proposal must lose to the already visible remote parent.
+  // No branch is moved for the rejected attempts below.
+  const stale = publication({ ...spec, expected: git(root, 'rev-parse', 'HEAD^^') }, port, slot);
+  for (const row of stale.propose()) approvals.add(row.approval);
+  await assert.rejects(stale.publish(), /CONFLICT/);
   const pub = publication(spec, port, slot);
-  for (const row of pub.propose()) approvals.add(row.approval);
+  const approvers = pub.propose().map((row) => row.approval);
+  for (const id of approvers) approvals.add(id);
+  approvals.delete(approvers[1]);
+  await assert.rejects(pub.publish(), /DENIED/);
+  approvals.add(approvers[1]);
+  const isolated = publication(
+    spec,
+    {
+      ...port,
+      read: async (remote, ref) => {
+        if (remote === 'gitee') throw Error('OFFLINE');
+        return port.read(remote, ref);
+      },
+    },
+    slot,
+  );
+  await assert.rejects(isolated.publish(), /OFFLINE/);
+  assert.equal(calls, 0);
+  assert.equal(slot.read(), undefined);
+  console.log('Preflight rejected stale base, revoked approval and injected offline read; zero submissions');
   const failed = await pub.publish();
   console.log('After local pre-push refusal', failed);
   assert.equal(failed.state, 'partial');

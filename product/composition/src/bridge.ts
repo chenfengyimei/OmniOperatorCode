@@ -5,7 +5,7 @@ import { join, basename, dirname, isAbsolute } from 'node:path';
 import { validate, type ModelSettings } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { chat } from '@omnioperator/rt-providers';
+import { engineeringSource } from './main.js';
 import { treeDigest, type FileEntry } from '@omnioperator/cp-core';
 import { channel, checksum, pins } from './link.js';
 import { checkReference, type Instrument, type Plan } from './engineering.js';
@@ -62,7 +62,79 @@ function launch(cfg: Config) {
     const root = process.env['SystemRoot'];
     requireThat(root && program.toLowerCase() === join(root, 'System32', 'wsl.exe').toLowerCase(), 'DENIED');
     env['SystemRoot'] = root;
-    args.unshift('--distribution', instance, '--user', 'omnicode', '--cd', '/tmp', '--exec');
+    // WSL can expose read-only Windows driver mounts even with automount disabled.
+    // Build a private root from explicit Linux directories. The guest repeats its
+    // mount, interop and identity checks before accepting the first frame.
+    args.splice(
+      0,
+      args.length,
+      '--distribution',
+      instance,
+      '--user',
+      'omnicode',
+      '--cd',
+      '/tmp',
+      '--exec',
+      '/usr/bin/bwrap',
+      '--die-with-parent',
+      '--unshare-pid',
+      '--unshare-ipc',
+      '--unshare-net',
+      '--new-session',
+      '--clearenv',
+      '--setenv',
+      'HOME',
+      '/home/omnicode',
+      '--setenv',
+      'PATH',
+      '/usr/bin:/bin',
+      '--setenv',
+      'LANG',
+      'C',
+      '--setenv',
+      'TMPDIR',
+      '/home/omnicode/.omnicode-v2',
+      '--ro-bind',
+      '/usr/bin',
+      '/usr/bin',
+      '--ro-bind',
+      '/usr/lib/x86_64-linux-gnu',
+      '/usr/lib/x86_64-linux-gnu',
+      '--ro-bind',
+      '/usr/lib64',
+      '/usr/lib64',
+      '--symlink',
+      'usr/bin',
+      '/bin',
+      '--symlink',
+      'usr/lib',
+      '/lib',
+      '--symlink',
+      'usr/lib64',
+      '/lib64',
+      '--ro-bind',
+      '/etc',
+      '/etc',
+      '--dev',
+      '/dev',
+      '--proc',
+      '/proc',
+      '--tmpfs',
+      '/tmp',
+      '--bind',
+      '/home/omnicode',
+      '/home/omnicode',
+      '--bind',
+      '/run/docker.sock',
+      '/run/docker.sock',
+      '--symlink',
+      '/run',
+      '/var/run',
+      '--chdir',
+      '/tmp',
+      '/home/omnicode/omnicode-v2/bin/node',
+      '/home/omnicode/omnicode-v2/lib/node_modules/@omnioperator/product-host/dist/guest.js',
+    );
   }
   return spawn(program, args, { env, windowsHide: true, cwd: dirname(program), stdio: 'pipe' });
 }
@@ -113,8 +185,8 @@ type Outcome = {
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
   evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
   review: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
-  tasks: { id: string; run: string }[];
-  workers: { id: string; run: string }[];
+  tasks: { id: string; run: string; profile: string; state: string }[];
+  workers: { id: string; run: string; taskId: string; state: string }[];
   operations: { key: string; id: string; operation: string }[];
 };
 function accept(db: Journal, id: string, plan: Plan, approval: string, result: Outcome) {
@@ -122,7 +194,15 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
   const version = ref.ref;
   const { spec } = plan;
   requireThat(
-    checkReference(version) === ref.binding &&
+    tasks.length === (spec.independentReview ? 2 : 1) &&
+      workers.length === tasks.length &&
+      tasks.every(
+        (task) =>
+          task.state === 'completed' && workers.some((w) => w.state === 'settled' && w.taskId === task.id),
+      ) &&
+      tasks.some((t) => t.profile === 'developer') &&
+      (!spec.independentReview || tasks.some((t) => t.profile === 'reviewer')) &&
+      checkReference(version) === ref.binding &&
       evidence.binding === ref.binding &&
       version.project === db.project &&
       version.job === id &&
@@ -195,7 +275,10 @@ export async function remoteBuild(
 ) {
   const cfg = pins(directory);
   const { spec, content } = plan;
-  requireThat(spec.bridge?.proof === cfg.environment.proof && s.provider === 'local', 'DENIED');
+  requireThat(
+    spec.bridge?.proof === cfg.environment.proof && (s.provider === 'local' || spec.disclose === 'go'),
+    'DENIED',
+  );
   const run = validate('pd10', db.need('run', id));
   const ticket = validate('pd12', db.need('approval', id));
   const trust = db.need<{ trust: number }>('binding', id).trust;
@@ -205,7 +288,7 @@ export async function remoteBuild(
     Date.now() < Math.min(spec.expires, ticket.expires) &&
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
-  const source = chat({ model: s.model, base: s.endpoint, local: true });
+  const source = engineeringSource(s, db.project, id, spec.extras);
   const binding = await exchange(cfg, signal, async (wire, info) => {
     requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
     const binding = digest([ticket.digest, info, db.generation]);
@@ -266,8 +349,8 @@ export async function remoteBuild(
         requireThat(
           req.model === s.model &&
             req.maxTokens > 0 &&
-            req.maxTokens <= 8192 &&
-            req.tools.every((t) => ['read', 'edit', 'test'].includes(t.name)),
+            req.maxTokens <= (s.provider === 'go' ? 2048 : 8192) &&
+            req.tools.every((t) => ['read', 'edit', 'test', ...spec.extras].includes(t.name)),
           'DENIED',
         );
         const frames = [];
@@ -277,6 +360,24 @@ export async function remoteBuild(
           if (frame.kind === 'usage' && frame.usage) meter.usage(frame.usage.input + frame.usage.output);
           frames.push(frame);
         }
+        const calls = frames.filter((f) => f.kind === 'call');
+        const name = calls.map((f) => f.name ?? '').join('');
+        const step = ['edit', 'read', 'test', ...spec.extras].includes(name)
+          ? name
+          : calls.length
+            ? 'other'
+            : req.tools.length
+              ? 'response'
+              : 'plan';
+        db.atomic(() =>
+          db.event({
+            kind: 'model.' + step,
+            subject: id,
+            run: id,
+            session: run.session,
+            revision: run.revision,
+          }),
+        );
         wire.send({ type: 'frames', frames });
       }
       throw Error('BUDGET');

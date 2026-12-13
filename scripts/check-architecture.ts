@@ -206,7 +206,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['coding-pack', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/coding-pack/workbench-v1' &&
         local(target) === 'coding/pack/src/workbench-v1.ts' &&
-        ['tests'].includes(layer.name)) ||
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/sb-providers/lease-v1' &&
         local(target) === 'sandbox/providers/src/lease-v1.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
@@ -221,7 +221,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['coding-pack', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/coding-pack/governance-v1' &&
         local(target) === 'coding/pack/src/governance-v1.ts' &&
-        layer.name === 'tests') ||
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/coding-pack/context-v1' &&
         local(target) === 'coding/pack/src/context-v1.ts' &&
         layer.name === 'tests') ||
@@ -253,6 +253,15 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-adapters/coding-v2' &&
         local(target) === 'runtime/adapters/src/coding-v2.ts' &&
         ['engineering-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/pd-contracts/operator-v1' &&
+        local(target) === 'product/contracts/src/operator.ts' &&
+        (['product-core', 'product-host', 'product-daemon', 'product-transport', 'tests'].includes(
+          layer.name,
+        ) ||
+          local(file) === 'interfaces/sdk/src/operator-v1.ts')) ||
+      (spec === '@omnioperator/product-sdk/operator-v1' &&
+        local(target) === 'interfaces/sdk/src/operator-v1.ts' &&
+        ['tests', 'omnicode'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v4' &&
         local(target) === 'protocols/src/isolation-v4.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||

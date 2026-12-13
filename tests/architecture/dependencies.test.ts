@@ -27,6 +27,8 @@ const config = {
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
+      '@omnioperator/pd-contracts/operator-v1': ['./product/contracts/src/operator.ts'],
+      '@omnioperator/product-sdk/operator-v1': ['./interfaces/sdk/src/operator-v1.ts'],
       '@omnioperator/protocols/isolation-v4': ['./protocols/src/isolation-v4.ts'],
       '@omnioperator/protocols/isolation-v3': ['./protocols/src/isolation-v3.ts'],
       '@omnioperator/composition/development-v1': ['./kernel/composition/src/development-v1.ts'],
@@ -415,7 +417,13 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'interfaces/sdk/src/index.ts': "import '../../../product/core/src/index.js'",
     'product/composition/src/index.ts': 'export {}',
     'protocols/src/isolation-v4.ts': 'export {}',
-    'product/composition/src/engineering.ts': "import '@omnioperator/protocols/isolation-v4';",
+    'coding/pack/src/workbench-v1.ts': 'export {}',
+    'coding/pack/src/governance-v1.ts': 'export {}',
+    'product/composition/src/engineering.ts':
+      "import '@omnioperator/protocols/isolation-v4';import '@omnioperator/coding-pack/workbench-v1';import '@omnioperator/coding-pack/governance-v1';",
+    'product/contracts/src/operator.ts': 'export {}',
+    'interfaces/sdk/src/operator-v1.ts': "import '@omnioperator/pd-contracts/operator-v1';",
+    'interfaces/cli/src/owner.ts': "import '@omnioperator/product-sdk/operator-v1';",
   };
   const good = await check(files);
   expect(good.status, good.stderr).toBe(0);
@@ -424,6 +432,9 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'product/composition/src/untrusted.ts': "import '@omnioperator/protocols/isolation-v4';",
     'product/core/src/clock.ts': "import 'node:fs'; Date.now()",
     'interfaces/sdk/src/escape.ts': "import '../../../product/composition/src/index.js';import 'node:sqlite'",
+    'interfaces/api/src/unsafe-contract.ts': "import '@omnioperator/pd-contracts/operator-v1';",
+    'interfaces/api/src/operator.ts': "import '@omnioperator/product-sdk/operator-v1';",
+    'product/composition/src/extension.ts': "import '@omnioperator/coding-pack/workbench-v1';",
     'owa/core/src/back.ts': "import '../../../interfaces/sdk/src/index.js'",
   });
   expect(bad.status).toBe(1);
@@ -434,6 +445,9 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     '[platform] product/core',
     '[platform-global] product/core',
     '[private] product/composition/src/untrusted',
+    '[private] interfaces/api/src/operator',
+    '[private] interfaces/api/src/unsafe-contract',
+    '[private] product/composition/src/extension',
   ])
     expect(bad.stderr).toContain(marker);
 });

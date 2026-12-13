@@ -21,6 +21,120 @@ export function modelCheck(s: ModelSettings) {
     );
   else requireThat(s.endpoint === go.base && s.model === go.model, 'DENIED');
 }
+// The guest never receives the Go credential. A job owns one planner and one developer.
+export function engineeringSource(
+  s: ModelSettings,
+  project: string,
+  session: string,
+  extras: string[] = [],
+): ModelSource {
+  modelCheck(s);
+  const local = s.provider === 'local' ? chat({ model: s.model, base: s.endpoint, local: true }) : undefined;
+  const agent = (role: string) =>
+    local ?? goSession({ project, session, agent: role }, () => process.env['OPENCODE_GO_API_KEY'] ?? '');
+  const main = agent('main'),
+    developer = agent('developer'),
+    reviewer = agent('reviewer');
+  return {
+    model: s.model,
+    async *stream(req, signal) {
+      requireThat(
+        req.model === s.model &&
+          req.maxTokens <= 2048 &&
+          req.tools.every((t) => ['read', 'edit', 'test', ...(local ? extras : [])].includes(t.name)),
+        'DENIED',
+      );
+      if (!req.tools.length) {
+        const consult = req.messages.some(
+          (m) => m.role === 'system' && m.content.includes('Independent reviewer.'),
+        );
+        yield* (consult ? reviewer : main).stream(req, signal);
+        return;
+      }
+      const view = structuredClone(req);
+      const observed = lastObservation(view);
+      const tool = view.tools.find((t) => t.name === 'edit');
+      if (tool && observed && !local) {
+        tool.description =
+          'Replace unique text in the file just read. Use the literal "observed" for expected. It binds the exact preceding read.';
+        const parameters = JSON.parse(tool.parameters);
+        parameters.properties.expected = { type: 'string', enum: ['observed'] };
+        parameters.properties.file = { type: 'string', enum: [observed.file] };
+        tool.parameters = JSON.stringify(parameters);
+        const last = view.messages.at(-1);
+        requireThat(last, 'DENIED');
+        const data = JSON.parse(JSON.parse(last.content).untrustedData);
+        last.content = JSON.stringify({
+          untrustedData: JSON.stringify({ file: data.file, text: data.text, expected: 'observed' }),
+        });
+      }
+      const frames = [];
+      for await (const frame of developer.stream(view, signal)) {
+        frames.push(frame);
+        requireThat(frames.length < 8192, 'BUDGET');
+      }
+      const calls = frames.filter((f) => f.kind === 'call');
+      if (
+        observed &&
+        calls.length &&
+        calls.every((f) => f.index === 0) &&
+        calls.map((f) => f.name ?? '').join('') === 'edit' &&
+        frames.some((f) => f.kind === 'end' && f.finish === 'tool_calls') &&
+        frames.at(-1)?.kind === 'done'
+      ) {
+        const raw = calls.map((f) => f.arguments ?? '').join('');
+        const expanded = expandObservation(raw, observed);
+        if (expanded !== raw) {
+          // RT07 requires at least one payload field on each call frame.
+          for (const f of calls) f.arguments = '';
+          const first = calls[0];
+          requireThat(first);
+          first.arguments = expanded;
+        }
+      }
+      yield* frames;
+    },
+  };
+}
+// A receipt digest identifies a tool operation. Only the nested file digest
+// can authorize an edit. Resolve this one-step reference before K06 validation.
+type Request = Parameters<ModelSource['stream']>[0];
+function lastObservation(req: Request) {
+  const result = req.messages.at(-1),
+    previous = req.messages.at(-2);
+  if (result?.role !== 'tool' || previous?.role !== 'assistant' || previous.calls?.length !== 1) return;
+  const read = previous.calls[0];
+  if (read?.name !== 'read' || !read.id || read.id !== result.callId) return;
+  try {
+    const data = JSON.parse(JSON.parse(result.content).untrustedData);
+    if (
+      typeof data.file === 'string' &&
+      typeof data.text === 'string' &&
+      typeof data.digest === 'string' &&
+      /^[a-f0-9]{64}$/.test(data.digest) &&
+      JSON.parse(read.arguments).file === data.file
+    ) {
+      return { file: data.file as string, digest: data.digest as string };
+    }
+  } catch {
+    return;
+  }
+  return undefined;
+}
+function expandObservation(raw: string, observed: { file: string; digest: string }) {
+  try {
+    const args = JSON.parse(raw);
+    if (
+      args.file === observed.file &&
+      args.expected === 'observed' &&
+      (raw.match(/"expected"\s*:/g) ?? []).length === 1
+    )
+      return raw.replace(/("expected"\s*:\s*)"observed"/, '$1"' + observed.digest + '"');
+  } catch {
+    /* The ordinary validator rejects malformed arguments. */
+  }
+  return raw;
+}
 function createMain(projectId: string) {
   type Invocation = {
     settings: ModelSettings;

@@ -1,5 +1,5 @@
 import { projectHost } from '@omnioperator/product-host';
-import { fault, parseRequest } from '@omnioperator/product-core';
+import { fault, parseLocal } from '@omnioperator/product-core';
 import { validate } from '@omnioperator/pd-contracts';
 import { join } from 'node:path';
 import { privateDirectory } from '@omnioperator/product-transport';
@@ -21,9 +21,15 @@ process.on('SIGTERM', close);
 process.on('message', (msg: unknown) => {
   if (msg === 'close') return close();
   if (closing) return;
-  const r = parseRequest(msg);
+  const r = parseLocal(msg);
   try {
-    process.send?.({ id: r.id, result: host.handle(r) });
+    const response = host.handle(r);
+    if (response instanceof Promise)
+      void response.then(
+        (result) => process.send?.({ id: r.id, result }),
+        (e) => process.send?.({ id: r.id, error: fault(e) }),
+      );
+    else process.send?.({ id: r.id, result: response });
   } catch (e) {
     process.send?.({ id: r.id, error: fault(e) });
   }

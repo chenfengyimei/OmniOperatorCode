@@ -5,43 +5,94 @@ import { join } from 'node:path';
 import { serve, sse } from '../runtime/http.js';
 import { answer, calls } from '../runtime/fixtures.js';
 import { containers } from '../isolation/container-fixture.js';
+import { operate } from '@omnioperator/product-sdk/operator-v1';
+import { source as stdio } from '../engineering/stdio-fixture.js';
+import { skillDigest } from '@omnioperator/ex-core';
+import { hash } from '@omnioperator/cp-core';
 import { lab } from './fixture.js';
 
 const bridge = process.env['OMNI_PRODUCT_LAB'] === 'bridge' && ['darwin', 'win32'].includes(process.platform);
+// Each argv is a constant in the trusted fixture. The compiler and the
+// executable both run under CP12 in the same offline guest, never on the host.
+// Temporary products live under the exclusive test output mount, not /tmp.
+const native = (...compiler: string[]) => [
+  '-I',
+  '-c',
+  `import os,subprocess,sys,tempfile,shutil
+with tempfile.TemporaryDirectory(dir='/work/out') as dest:
+ program=dest+'/fixture'
+ env=dict(os.environ,GOMAXPROCS='2',GOCACHE=dest+'/cache',GOTMPDIR=dest,GOTOOLCHAIN='local',CGO_ENABLED='0')
+ if sys.argv[1]=='/usr/bin/go':shutil.copytree('/usr/share/go-cache',env['GOCACHE'])
+ if subprocess.run([program if a=='@out' else a for a in sys.argv[1:]],env=env).returncode:sys.exit(86)
+ sys.exit(subprocess.run([program]).returncode)`,
+  ...compiler,
+];
 const fixtures = [
-  ['node', 'src/add.cjs', 'module.exports=(a,b)=>a-b;', 'a-b', 'a+b', ['check.cjs']],
+  ['node', 'src/service.cjs', 'module.exports=(a,b)=>a-b;', 'a-b', 'a+b', ['check.cjs']],
   [
-    'node',
-    'src/add.mts',
-    'const add=(a:number,b:number)=>a-b;\nif(add(9,4)!==13) process.exit(1);',
+    'python',
+    'src/add.cpp',
+    'constexpr int add(int a,int b){return a-b;}\nint main(){return add(2,3)!=5;}',
     'a-b',
     'a+b',
-    ['src/add.mts'],
+    native('/usr/bin/gcc', '-std=c++20', '-fno-use-linker-plugin', 'src/add.cpp', '-o', '@out'),
+  ],
+  [
+    'python',
+    'src/preview.sh',
+    'set -eu\ntest -t 0 && test -t 1 || exit 1\nprintf invalid > index.html\nexec /usr/bin/python3 -I -m http.server 17892 --bind 127.0.0.1',
+    'invalid',
+    'verified',
+    [],
+  ],
+  ['node', 'src/add.cjs', 'module.exports=(a,b)=>a-b;', 'a-b', 'a+b', ['check.cjs']],
+  [
+    'python',
+    'src/add.mts',
+    'const add=(a:number,b:number)=>a-b;\nif(add(9,4)!==13) throw Error("add");',
+    'a-b',
+    'a+b',
+    [
+      '-I',
+      '-c',
+      `import subprocess,sys
+if subprocess.run(['/usr/bin/node','/usr/share/typescript/lib/tsc.js','--ignoreConfig','--strict','--noEmitOnError','--skipLibCheck','--module','nodenext','--outDir','build','src/add.mts']).returncode:sys.exit(86)
+sys.exit(subprocess.run(['/usr/bin/node','build/add.mjs']).returncode)
+`,
+    ],
   ],
   ['python', 'src/add.py', 'def add(x,y): return x-y\nassert add(9,4)==13', 'x-y', 'x+y', ['src/add.py']],
   [
-    'go',
+    'python',
     'src/add.go',
-    'package calc\nfunc add(x,y int) int { return x+unknown }',
-    'unknown',
-    'y',
-    ['tool', 'compile', 'src/add.go'],
+    'package main\nfunc add(x,y int) int { return x-y }\nfunc main(){if add(2,3)!=5 { panic("add") }}',
+    'x-y',
+    'x+y',
+    native('/usr/bin/go', 'build', '-o', '@out', 'src/add.go'),
   ],
   [
-    'rustc',
+    'python',
     'src/add.rs',
-    'pub fn add(x:i32,y:i32)->i32{x+unknown}',
-    'unknown',
-    'y',
-    ['--sysroot=/usr', '--crate-type=lib', '--emit=metadata', 'src/add.rs'],
+    'fn add(x:i32,y:i32)->i32{x-y}\nfn main(){std::process::exit((add(2,3)!=5) as i32);}',
+    'x-y',
+    'x+y',
+    native(
+      '/usr/bin/rustc',
+      '--sysroot=/usr',
+      '-C',
+      'link-arg=-fno-use-linker-plugin',
+      'src/add.rs',
+      '-o',
+      '@out',
+    ),
   ],
   [
-    'gcc',
+    'python',
     'src/add.c',
-    'int add(int x,int y){return x+unknown;}',
-    'unknown',
-    'y',
-    ['-fno-use-linker-plugin', '-ffreestanding', '-fsyntax-only', 'src/add.c'],
+    'int add(int x,int y){return x-y;}\nint main(void){return add(2,3)!=5;}',
+    'x-y',
+    'x+y',
+    native('/usr/bin/gcc', '-fno-use-linker-plugin', 'src/add.c', '-o', '@out'),
   ],
 ] as const;
 for (const [program, file, original, from, to, args] of fixtures)
@@ -62,6 +113,31 @@ for (const [program, file, original, from, to, args] of fixtures)
         writeFileSync(join(path, file), original);
         writeFileSync(join(path, 'check.cjs'), "if(require('./src/add.cjs')(1,2)!==3)process.exit(1)");
         const project = p.id;
+        const external = file === 'src/service.cjs';
+        const language = file === 'src/add.cpp';
+        const body = 'Discuss the selected interface.';
+        const skillEntries = [
+          [
+            'skills/sample/SKILL.json',
+            JSON.stringify({
+              name: 'sample',
+              description: 'notes',
+              version: '1.0.0',
+              content: skillDigest(body),
+              capabilities: ['read'],
+              resources: [],
+            }),
+          ],
+          ['skills/sample/SKILL.md', body],
+        ] as const;
+        const mcpEntries = [['services/echo.mjs', stdio]] as const;
+        if (external) {
+          mkdirSync(join(path, 'skills', 'sample'), { recursive: true });
+          mkdirSync(join(path, 'services'));
+          for (const [key, value] of [...skillEntries, ...mcpEntries]) writeFileSync(join(path, key), value);
+          writeFileSync(join(path, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+          writeFileSync(join(path, 'check.cjs'), "if(require('./src/service.cjs')(1,2)!==3)process.exit(1)");
+        }
         const mirror = file === 'src/add.cjs';
         const part = 1024 * 1024;
         const large = Buffer.alloc(2 * part + 9, 42);
@@ -128,17 +204,72 @@ for (const [program, file, original, from, to, args] of fixtures)
             ...(mirror ? { inventoryDigest: first.digest } : {}),
             image: config.image,
             executableDigest: config.executableDigest,
-            files: file === 'src/add.cjs' ? [file, 'check.cjs'] : [file],
+            files: external
+              ? [file, 'check.cjs', 'package.json', ...[...skillEntries, ...mcpEntries].map(([key]) => key)]
+              : file === 'src/add.cjs'
+                ? [file, 'check.cjs']
+                : [file],
+            ...(language ? { language: 'clangd' } : {}),
+            ...(external
+              ? {
+                  extensions: [
+                    {
+                      id: 'sample',
+                      project,
+                      kind: 'skill',
+                      revision: 1,
+                      enabled: true,
+                      digest: hash(skillEntries),
+                    },
+                    {
+                      id: 'echo',
+                      project,
+                      kind: 'stdio',
+                      revision: 1,
+                      enabled: true,
+                      digest: hash(mcpEntries),
+                    },
+                  ],
+                }
+              : {}),
             writable: [file],
             expires: Date.now() + 120000,
-            suite: {
-              program,
-              args,
-              cwd: '.',
-              timeoutMs: 1800,
-              shell: false,
-              environmentRefs: [],
-            },
+            ...(external
+              ? {
+                  catalog: [
+                    {
+                      id: 'unit',
+                      framework: 'node',
+                      modules: [],
+                      command: {
+                        program,
+                        args,
+                        cwd: '.',
+                        timeoutMs: 1800,
+                        shell: false,
+                        environmentRefs: [],
+                      },
+                    },
+                  ],
+                }
+              : file.endsWith('.sh')
+                ? {
+                    terminal: {
+                      entry: file,
+                      port: 17892,
+                      body: createHash('sha256').update('verified').digest('hex'),
+                    },
+                  }
+                : {
+                    suite: {
+                      program,
+                      args,
+                      cwd: '.',
+                      timeoutMs: 3500,
+                      shell: false,
+                      environmentRefs: [],
+                    },
+                  }),
           }),
           { mode: 0o600 },
         );
@@ -160,11 +291,20 @@ for (const [program, file, original, from, to, args] of fixtures)
                 ]),
               ),
             );
-          const action = ['test', 'read', 'edit', 'test'][index++];
+          const extra = external ? ['skill', 'mcp_query'] : language ? ['symbols'] : [];
+          const action = [...extra, 'test', 'read', 'edit', 'test'][index++];
           const last = req.messages.at(-1);
           const view =
-            last?.role === 'tool' ? JSON.parse(JSON.parse(last.content).untrustedData ?? 'null') : null;
-          if (index === 2) failed = view?.status === 'failed' && view?.exit === 1;
+            last?.role === 'tool'
+              ? external && index <= 3
+                ? JSON.parse(last.content).untrustedData
+                : JSON.parse(JSON.parse(last.content).untrustedData ?? 'null')
+              : null;
+          if (external && index === 2) expect(JSON.stringify(view)).toContain(body);
+          if (external && index === 3) expect(JSON.stringify(view)).toContain('hello');
+          if (language && index === 2) expect(JSON.stringify(view)).toContain('add');
+          if (index === 2 + extra.length)
+            failed = view?.status === 'failed' && view?.exit === (file.endsWith('.go') ? 2 : 1);
           if (!action)
             return sse(
               res,
@@ -179,11 +319,17 @@ for (const [program, file, original, from, to, args] of fixtures)
             name: action,
             id: 'c' + index,
             arguments: JSON.stringify(
-              action === 'test'
-                ? { suite: 'unit' }
-                : action === 'read'
-                  ? { file }
-                  : { file, expected: view?.digest, before: from, after: to },
+              action === 'symbols'
+                ? { file }
+                : action === 'skill'
+                  ? { name: 'sample' }
+                  : action === 'mcp_query'
+                    ? { value: 'hello' }
+                    : action === 'test'
+                      ? { suite: 'unit' }
+                      : action === 'read'
+                        ? { file }
+                        : { file, expected: view?.digest, before: from, after: to },
             ),
           };
           return sse(res, frames);
@@ -205,10 +351,30 @@ for (const [program, file, original, from, to, args] of fixtures)
           expect((await r.result()).state).toBe('approval');
           expect(server.seen).toHaveLength(0);
           await p.decide(r.id, 1, 'approve');
-          expect(await r.result()).toMatchObject({
+          if (file.endsWith('.sh')) {
+            const claim = {
+              action: 'take',
+              run: r.id,
+              owner: 'client2',
+              generation: 1,
+              key: 'attach',
+            } as const;
+            expect(await operate(project, claim, root)).toMatchObject({ owner: 'client2', generation: 2 });
+            await expect(operate(project, { ...claim, key: 'stale' }, root)).rejects.toThrow('CONFLICT');
+          }
+          const settled = await r.result();
+          expect(settled, 'requests=' + server.seen.length + ', worker=' + index).toMatchObject({
             state: 'completed',
             answer: expect.stringMatching(/^Verified isolated candidate [0-9a-f]{64}$/),
           });
+          if (file.endsWith('.sh')) {
+            expect(await operate(project, { action: 'terminal', run: r.id }, root)).toMatchObject({
+              lease: { generation: 2 },
+              state: 'completed',
+              service: { port: 17892, state: 'stopped' },
+              verified: true,
+            });
+          }
           const final = (await p.inspect()) as {
             reviews: {
               changes: { patch: string }[];
@@ -221,7 +387,7 @@ for (const [program, file, original, from, to, args] of fixtures)
               bridges: [{ run: r.id, verified: true, reconnected: inject }],
             });
           expect(final.reviews[0]?.tests.map((t) => t.status)).toEqual(['failed', 'passed']);
-          expect(final.reviews[0]?.decision.evidence).toHaveLength(4);
+          expect(final.reviews[0]?.decision.evidence).toHaveLength(external ? 6 : language ? 5 : 4);
           const tasks = await client.call('tasks.list', { project });
           const workers = await client.call('workers.list', { project });
           expect(tasks).toMatchObject([{ run: r.id, state: 'completed', profile: 'developer' }]);
@@ -311,7 +477,7 @@ for (const [program, file, original, from, to, args] of fixtures)
             key: 'revoke',
           });
           expect(await p.inspect()).toMatchObject({ reviews: [], snapshots: [] });
-          expect(server.seen).toHaveLength(mirror ? 12 : 6);
+          expect(server.seen).toHaveLength(mirror ? 12 : external ? 8 : language ? 7 : 6);
           expect(failed).toBe(true);
           expect(readFileSync(join(path, file), 'utf8')).toBe(original);
           if (!bridge) expect(containers().sort()).toEqual(before.sort());

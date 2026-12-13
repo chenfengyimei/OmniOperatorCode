@@ -1,17 +1,12 @@
+import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { lstatSync, unlinkSync } from 'node:fs';
-import { identify, verifyRoot } from '@omnioperator/product-host';
+import { disjointRoots, identify, verifyRoot } from '@omnioperator/product-host';
 import { openJournal } from '@omnioperator/product-store';
 import { fault, params, requireThat } from '@omnioperator/product-core';
-import {
-  version,
-  validate,
-  type ProductConfig,
-  type ProductProject,
-  type RpcRequest,
-} from '@omnioperator/pd-contracts';
+import { version, validate, type ProductConfig, type ProductProject } from '@omnioperator/pd-contracts';
 import { listen, home, address, key, privateDirectory, request } from '@omnioperator/product-transport';
 import { startApi } from '@omnioperator/product-api';
 
@@ -51,7 +46,7 @@ function launch(root: string, project: ProductProject, onExit: () => void) {
     else p.ok(response.result);
   });
   return {
-    ask(r: RpcRequest) {
+    ask(r: LocalRequest) {
       requireThat(!done && pending.size < 64, 'UNAVAILABLE');
       const id = randomUUID();
       return new Promise<unknown>((ok, no) => {
@@ -101,6 +96,13 @@ export async function startDaemon(root = home()) {
   function route(project: string) {
     const p = db.need<ProductProject>('project', project);
     verifyRoot(p, root);
+    // Refuse overlapping roots even when opening an older registry.
+    requireThat(
+      db
+        .list<ProductProject>('project')
+        .every((other) => other.id === project || disjointRoots(other.path, p.path)),
+      'CONFLICT',
+    );
     let h = hosts.get(project);
     if (!h) {
       requireThat(hosts.size < 12, 'BUDGET');
@@ -109,8 +111,9 @@ export async function startDaemon(root = home()) {
     }
     return h;
   }
-  async function dispatch(r: RpcRequest): Promise<unknown> {
+  async function dispatch(r: LocalRequest): Promise<unknown> {
     requireThat(!closing, 'UNAVAILABLE');
+    if (r.method === 'operator.v1') return route(r.params.project).ask(r);
     const m = r.method;
     if (m === 'daemon.status')
       return validate('pd06', { id, pid: process.pid, started, version, hosts: hosts.size });
@@ -184,7 +187,10 @@ export async function startDaemon(root = home()) {
           requireThat(prior.path === location.path, 'CONFLICT');
           return prior;
         }
-        requireThat(!known.some((p) => p.path === location.path), 'CONFLICT');
+        requireThat(
+          known.every((p) => disjointRoots(location.path, p.path)),
+          'CONFLICT',
+        );
         const p = validate('pd07', { id: randomUUID(), ...location, revision: 1, trusted: false });
         db.put('project', p.id, p);
         return p;

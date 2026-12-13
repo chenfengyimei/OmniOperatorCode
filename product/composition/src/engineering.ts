@@ -17,16 +17,22 @@ import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { openProject } from '@omnioperator/owa-composition';
+import { createCodingHost } from '@omnioperator/engineering-host';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
+import { discoverSuites } from '@omnioperator/coding-pack/governance-v1';
+import { checksum } from './link.js';
 import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
 import { hash, pathOf, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
 import { validate as command } from '@omnioperator/cp-contracts';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
-import { chat } from '@omnioperator/rt-providers';
+import { engineeringSource } from './main.js';
 import { requireThat, cleanText } from '@omnioperator/product-core';
 import type { ModelSettings, ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import type { Journal } from '@omnioperator/product-store';
 import { recordReview } from './review.js';
+import { terminalSuite } from './terminal.js';
 import { pins, restricted } from './link.js';
 import { scope as snapshotScope, openSource, materialize } from './snapshot.js';
 import { readItem } from './workspace.js';
@@ -47,9 +53,14 @@ export function prepareBuild(
   identities: string[],
   blocks: string[][],
 ) {
-  requireThat(model.provider === 'local', 'UNAVAILABLE');
   const file = join(directory, 'environment.json');
-  const cfg = JSON.parse(restricted(file, 8192).toString('utf8')) as Record<string, unknown>;
+  const raw = restricted(file, 8192);
+  const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
+  requireThat(
+    model.provider === 'local' ||
+      (cfg['disclose'] === 'go' && cfg['model'] === model.model && !cfg['inventoryDigest']),
+    'DENIED',
+  );
   const bridge = process.platform === 'linux' ? undefined : pins(directory).environment;
   const { image, executableDigest, files, writable, project, expires } = cfg;
   requireThat(
@@ -74,7 +85,26 @@ export function prepareBuild(
       writable.every((f) => files.includes(f)) &&
       new Set(files).size === files.length,
   );
-  const suite = command('cp12', cfg['suite']);
+  const term = cfg['terminal'] === undefined ? undefined : terminalSuite(cfg['terminal'], files);
+  requireThat(!term || cfg['suite'] === undefined, 'CONFLICT');
+  const catalog = cfg['catalog'];
+  const entries: FileEntry[] = files.map((f: unknown) => {
+    requireThat(typeof f === 'string' && pathOf(f) === f);
+    const old = index.find((v) => v.file === f);
+    requireThat(old && old.size < 3600, 'CONFLICT');
+    return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
+  });
+  const catalogRows = Array.isArray(catalog) ? catalog.map((s) => command('cp20', s)) : [];
+  const chosen =
+    catalog === undefined ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
+  if (chosen)
+    requireThat(
+      !term && cfg['suite'] === undefined && chosen.unresolved.length === 0 && chosen.suites.length === 1,
+      'CONFLICT',
+    );
+  const suite =
+    term?.suite ??
+    command('cp12', chosen ? catalogRows.find((r) => r.id === chosen.suites[0])?.command : cfg['suite']);
   requireThat(
     ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
       suite.cwd === '.' &&
@@ -83,12 +113,31 @@ export function prepareBuild(
       suite.timeoutMs <= 3500,
     'DENIED',
   );
-  const entries: FileEntry[] = files.map((f: unknown) => {
-    requireThat(typeof f === 'string' && pathOf(f) === f);
-    const old = index.find((v) => v.file === f);
-    requireThat(old && old.size < 3600, 'CONFLICT');
-    return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
-  });
+  const ext = cfg['extensions'] ?? [];
+  requireThat(Array.isArray(ext) && ext.length <= 2);
+  const extensions = ext.map((item) => checkRecord('pd22', item));
+  requireThat(new Set(extensions.map((e) => e.kind)).size === extensions.length, 'CONFLICT');
+  const extras: string[] = [];
+  for (const e of extensions) {
+    requireThat(
+      e.project === p.id && e.enabled && /^[a-z0-9_-]{1,63}$/.test(e.id) && e.kind !== 'https',
+      'DENIED',
+    );
+    const names =
+      e.kind === 'stdio'
+        ? ['services/' + e.id + '.mjs']
+        : ['skills/' + e.id + '/SKILL.json', 'skills/' + e.id + '/SKILL.md'];
+    const approved = names.map((name) => entries.find(([f]) => f === name));
+    requireThat(
+      approved.every((v) => v && !writable.includes(v[0])) && hash(approved) === e.digest,
+      'DENIED',
+    );
+    if (e.kind === 'skill')
+      requireThat(entries.filter(([f]) => f.startsWith('skills/')).length === 2, 'DENIED');
+    extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
+  }
+  if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
+  requireThat(!extras.length || model.provider === 'local', 'DENIED');
   requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
   const chunks = new Map<string, Uint8Array>();
@@ -99,6 +148,13 @@ export function prepareBuild(
     return take(describeContent(key, bytes));
   });
   const spec = {
+    configDigest: checksum(raw),
+    ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
+    extras,
+    extensions,
+    ...(term ? { terminal: term.binding } : {}),
+    ...(cfg['independentReview'] === true ? { independentReview: true as const } : {}),
+    ...(model.provider === 'go' ? { disclose: 'go' as const } : {}),
     ...(bridge ? { bridge } : {}),
     ...(cfg['inventoryDigest'] !== undefined
       ? { mirror: snapshotScope(cfg['inventoryDigest'], index, blocks) }
@@ -268,12 +324,16 @@ export async function build(
     role,
     actor: { spaceId: id, principalId: 'owner' },
   }));
+  let primary: ReturnType<typeof createCodingHost> | undefined;
+  let workbench: ReturnType<typeof openTaskWorkbench> | undefined;
+  const auxKeys = new Set<string>();
   let active = '',
     assigned = '',
     scope: Scope | undefined;
-  const tools = ['read', 'edit', 'test'];
+  const baseTools = ['read', 'edit', 'test'];
+  const tools = [...baseTools, ...spec.extras];
   const pack = activateCodingPack(
-    { project: id, revision: 1, expires, packages: ['coding'], permissions: tools },
+    { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
     Date.now,
     (h) => live() && h === hash(codingManifest()),
     async () => {},
@@ -323,27 +383,49 @@ export async function build(
     const perRun = {
       tokens: 65536,
       costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
-      steps: 8,
-      tools: 6,
+      steps: spec.extras.length ? 10 : 8,
+      tools: spec.extras.length ? 8 : 6,
     };
-    const budget = { tokens: 262144, costMicros: 4 * perRun.costMicros, steps: 32, tools: 6 };
-    const actual = upstream ?? chat({ model: s.model, base: s.endpoint, local: true });
+    const budget = {
+      tokens: 262144,
+      costMicros: 4 * perRun.costMicros,
+      steps: 32,
+      tools: perRun.tools * (spec.independentReview ? 2 : 1),
+    };
+    const actual = upstream ?? engineeringSource(s, db.project, id, spec.extras);
+    // A bridge has a single authenticated model lane. Workers may overlap
+    // computation, but metering and stream replies must stay paired.
+    let lane = Promise.resolve();
     const source: ModelSource = {
       model: s.model,
       async *stream(req, inner) {
-        requireThat(live(), 'DENIED');
-        instrument.started();
-        for await (const f of actual.stream(req, AbortSignal.any([inner, signal]))) {
-          if (f.kind === 'usage' && f.usage) instrument.usage(f.usage.input + f.usage.output);
-          yield f;
+        const turn = Promise.withResolvers<void>();
+        const previous = lane;
+        lane = turn.promise;
+        await previous;
+        try {
+          requireThat(live() && !inner.aborted, 'DENIED');
+          instrument.started();
+          for await (const f of actual.stream(req, AbortSignal.any([inner, signal]))) {
+            if (f.kind === 'usage' && f.usage) instrument.usage(f.usage.input + f.usage.output);
+            yield f;
+          }
+        } finally {
+          turn.resolve();
         }
       },
     };
-    const runtime = pack.assemble({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
+    let reviewerId = '';
+    const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
       const main = profile === 'main';
-      const system = main
-        ? 'Return exactly one JSON task for profile developer. No Markdown.'
-        : 'Work inside the candidate only. Read the file before editing, preserve unrelated work, and run test with suite unit. Only finish once unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+      const reviewer = spec.independentReview && profile === 'reviewer';
+      const system = reviewer
+        ? 'Independent reviewer. Inspect the acceptance criteria only. Do not claim to have run code. Give a concrete regression check and its expected result. Return only JSON {"summary":"a concrete check with expected behavior","remaining":[],"artifacts":[],"requests":[],"risks":[]}.'
+        : main && spec.independentReview
+          ? 'Plan exactly TWO independent parallel tasks. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"restate all steps with paths, before and after","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
+          : main
+            ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"restate the complete objective with paths and required steps","criteria":"pass unit","requires":[]}]. No Markdown.'
+            : 'Work inside the candidate only. Use exactly one tool per step. Run test with suite unit first. Read the file before editing, preserve unrelated work, and rerun test with suite unit. Only finish once unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
       const agent = {
         id: assignment,
         identity: subject,
@@ -358,7 +440,14 @@ export async function build(
           allow: (r) => live() && (main ? !r.tools.length : r.tools.every((t) => tools.includes(t.name))),
         }),
       };
-      if (main) return { agent };
+      if (main) return agent;
+      if (reviewer) {
+        requireThat(!reviewerId && ws === 'analysis', 'DENIED');
+        reviewerId = assignment;
+
+        const actor = { spaceId: id, principalId: 'reviewer' };
+        return { ...agent, identity: actor };
+      }
       requireThat(!assigned && profile === 'developer', 'DENIED');
       assigned = assignment;
       scope = {
@@ -375,33 +464,84 @@ export async function build(
         write: spec.writable,
       };
       active = hash(scope);
+      const options = {
+        ledger: candidate.ledger,
+        scope,
+        host: kernel,
+        client,
+        subject,
+        now: Date.now,
+        current: () => (live() ? active : ''),
+        grantId: grant.id,
+        targetId: 'root',
+        outputs: output,
+        entries,
+        suites: { unit: spec.suite },
+      };
+      const base = spec.extras.length ? createCodingHost(options) : pack.attach(options);
+      primary = base;
+      const bindings = [...base.bindings];
+      if (spec.extras.length) {
+        const service = spec.extensions.find((e) => e.kind === 'stdio');
+        const file = 'services/' + service?.id + '.mjs';
+        workbench = openTaskWorkbench(options, {
+          activeTree: () =>
+            base.inspect().pending.length
+              ? ''
+              : candidate.ledger.pending(ws).length
+                ? spec.base
+                : base.candidate().digest,
+          allowed: (name) => live() && spec.extras.includes(name),
+          ...(service
+            ? {
+                mcp: {
+                  server: file,
+                  program: new Map(entries).get(file) ?? '',
+                  tool: service.id,
+                  schema: { type: 'object' },
+                },
+              }
+            : {}),
+        });
+        bindings.push(...workbench.bindings.filter((b) => spec.extras.includes(b.spec.name)));
+        requireThat(bindings.length === tools.length, 'DENIED');
+      }
       return {
-        agent,
-        engineering: {
-          ledger: candidate.ledger,
-          scope,
-          host: kernel,
-          client,
-          subject,
-          now: Date.now,
-          current: () => (live() ? active : ''),
-          grantId: grant.id,
-          targetId: 'root',
-          outputs: output,
-          entries,
-          suites: { unit: spec.suite },
+        ...agent,
+        bindings,
+        config: {
+          ...agent.config,
+          definition: { ...agent.config.definition, tools: bindings.map((b) => b.spec.name) },
         },
       };
     });
     let verified: string | undefined;
+    // A deterministic proof failure requires review. Waiting on a completed
+    // worker until the entire host deadline cannot change its receipts.
+    let validationFailed = false;
     const host = openProject({
       projectId: id,
       owner: 'owner',
       runtime,
       budget,
       perRun,
-      concurrency: 1,
+      concurrency: spec.independentReview ? 2 : 1,
       profiles: [
+        ...(spec.independentReview
+          ? [
+              {
+                id: 'reviewer',
+                role: 'reviewer',
+                model: s.model,
+                capabilities: [],
+                workspace: 'analysis',
+                window: 32768,
+                cost: 1,
+                concurrency: 1,
+                canPropose: false,
+              },
+            ]
+          : []),
         {
           id: 'developer',
           role: 'developer',
@@ -420,67 +560,96 @@ export async function build(
         author: 'validator',
         environment: 'linux-container',
         version: '1.0.0',
-        verify: ({ operations, allocation }) => {
-          const report = pack.client(assigned).report();
-          const last = report.operations.at(-1),
-            edit = report.operations.findLast((o) => o.kind === 'edit');
-          const evidence = take(journal.load()).map((e) => e.evidence);
-          requireThat(
-            scope &&
-              allocation.id === assigned &&
-              last?.test?.status === 'passed' &&
-              last.test.exit === 0 &&
-              last.test.candidate === report.candidate &&
-              report.operations.length === operations.length &&
-              report.operations.every((f) =>
-                operations.some(
-                  (op) =>
-                    op.state === 'settled' &&
-                    op.operationId === f.operationId &&
-                    op.result?.digest === f.digest &&
-                    evidence.some(
-                      (e) =>
-                        e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === f.digest,
-                    ),
-                ),
-              ),
-            'REVIEW',
-          );
-          const restored = edit ? candidate.restore(edit.key, scope) : undefined;
-          if (edit)
+        verify: ({ operations, allocation, task, output: result }) => {
+          try {
+            if (spec.independentReview && task.profile === 'reviewer') {
+              requireThat(
+                allocation.id === reviewerId &&
+                  operations.length === 0 &&
+                  result.summary.trim().length >= 12 &&
+                  !result.remaining.length &&
+                  !result.requests.length,
+                'REVIEW',
+              );
+              return { content: hash(['advisory', result.summary]), valid: true, ttl: 60000, visibility: [] };
+            }
+            requireThat(primary, 'REVIEW');
+            const head = primary.candidate();
+            const report = { candidate: head.digest, revision: head.revision, operations: primary.facts() };
+            const extraProofs = operations.flatMap((op) => {
+              const key = op.key;
+              if (!auxKeys.has(key)) return [];
+              requireThat(op.state === 'settled' && op.operationId && op.result?.digest, 'REVIEW');
+              return [{ operationId: op.operationId, digest: op.result.digest }];
+            });
+            const proofsAll = [...extraProofs, ...report.operations];
+            const last = report.operations.at(-1),
+              edit = report.operations.findLast((o) => o.kind === 'edit');
+            const evidence = take(journal.load()).map((e) => e.evidence);
             requireThat(
-              restored?.digest === report.candidate &&
-                restored.operation === edit.operationId &&
-                restored.receipt === edit.digest,
+              scope &&
+                allocation.id === assigned &&
+                last?.test?.status === 'passed' &&
+                last.test.exit === 0 &&
+                last.test.candidate === report.candidate &&
+                proofsAll.length === operations.length &&
+                extraProofs.length === auxKeys.size &&
+                proofsAll.every((f) =>
+                  operations.some(
+                    (op) =>
+                      op.state === 'settled' &&
+                      op.operationId === f.operationId &&
+                      op.result?.digest === f.digest &&
+                      evidence.some(
+                        (e) =>
+                          e?.stopped &&
+                          e.attempt.operationId === op.operationId &&
+                          e.resultDigest === f.digest,
+                      ),
+                  ),
+                ),
               'REVIEW',
             );
-          else requireThat(report.candidate === spec.base, 'REVIEW');
-          verified = report.candidate;
-          db.atomic(() => {
-            const files = restored?.files ?? entries;
-            db.put('candidate', id, { report, files, base: spec.base });
-            const proofs = report.operations.map((op) => {
-              const stop = evidence.find(
-                (e) => e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === op.digest,
+            const restored = edit ? candidate.restore(edit.key, scope) : undefined;
+            if (edit)
+              requireThat(
+                restored?.digest === report.candidate &&
+                  restored.operation === edit.operationId &&
+                  restored.receipt === edit.digest,
+                'REVIEW',
               );
-              requireThat(stop?.stopped, 'REVIEW');
-              return { operation: op.operationId, result: op.digest, stop: hash(stop) };
+            else requireThat(report.candidate === spec.base, 'REVIEW');
+            verified = report.candidate;
+            db.atomic(() => {
+              const files = restored?.files ?? entries;
+              db.put('candidate', id, { report, files, base: spec.base });
+              const proofs = proofsAll.map((op) => {
+                const stop = evidence.find(
+                  (e) =>
+                    e?.stopped && e.attempt.operationId === op.operationId && e.resultDigest === op.digest,
+                );
+                requireThat(stop?.stopped, 'REVIEW');
+                return { operation: op.operationId, result: op.digest, stop: hash(stop) };
+              });
+              db.put('execution-evidence', id, { binding, proofs });
+              recordReview(
+                db,
+                id,
+                entries,
+                files,
+                spec.writable,
+                report.candidate,
+                proofsAll.map((o) => o.operationId),
+                report.operations.flatMap((o) =>
+                  o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
+                ),
+              );
             });
-            db.put('execution-evidence', id, { binding, proofs });
-            recordReview(
-              db,
-              id,
-              entries,
-              files,
-              spec.writable,
-              report.candidate,
-              report.operations.map((o) => o.operationId),
-              report.operations.flatMap((o) =>
-                o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
-              ),
-            );
-          });
-          return { content: verified, valid: true, ttl: 60000, visibility: [] };
+            return { content: verified, valid: true, ttl: 60000, visibility: [] };
+          } catch (error) {
+            validationFailed = true;
+            throw error;
+          }
         },
       },
     });
@@ -529,10 +698,15 @@ export async function build(
         budget,
       });
       const result = await host.plan(randomUUID(), goal.id);
-      requireThat(result.tasks.length === 1, 'REVIEW');
+      const required = spec.independentReview ? 2 : 1;
+      requireThat(
+        result.tasks.length === required && new Set(c.listTasks().map((t) => t.profile)).size === required,
+        'REVIEW',
+      );
       const seen = new Set<string>();
       while (live()) {
         observe();
+        requireThat(!validationFailed, 'REVIEW');
         const state = c.getGoal(goal.id).state;
         if (state === 'completed') break;
         requireThat(!['cancelled', 'failed', 'blocked'].includes(state), 'REVIEW');
@@ -542,7 +716,9 @@ export async function build(
           'REVIEW',
         );
         if (assigned) {
-          const key = pack.client(assigned).inspect().pending[0];
+          const item = candidate.ledger.pending('candidate')[0];
+          const key = item?.key;
+          if (item && primary && !primary.inspect().pending.includes(item.key)) auxKeys.add(item.key);
           if (key && !seen.has(key)) {
             const op = await client.byKey(key);
             if (op.ok && op.value.phase === 'waiting' && op.value.approvalId) {
@@ -569,7 +745,7 @@ export async function build(
         live() &&
           verified &&
           c.getGoal(goal.id).state === 'completed' &&
-          c.getReport(goal.id).acceptance.length === 1 &&
+          c.getReport(goal.id).acceptance.length === required &&
           !candidate.ledger.pending('candidate').length,
         'REVIEW',
       );
@@ -581,6 +757,7 @@ export async function build(
     try {
       await kernel.kernel.close();
     } finally {
+      await workbench?.close();
       journal.close();
       candidate.close();
       await pack.close();

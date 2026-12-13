@@ -70,16 +70,16 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | git-governance | domains/git-agent/ | cp-contracts, cp-core, ow-contracts | Git 引用与发布治理，merge-v1 只向 coding-pack 与测试提供三方候选计算，禁止直接执行宿主 Git |
 | test-governance | domains/test-agent/ | cp-contracts, cp-core, ow-contracts | 验证计划、证据及独立验收条件。catalog-v1 只向 coding-pack 与测试提供静态发现 |
 | coding-pack | coding/pack/ | engineering-host, git-governance, test-governance, cp-contracts, cp-core, ex-core, ex-contracts, ow-contracts, owa-adapters | 受信装配、工程 SDK 和 OWA 执行契约绑定。governance-v1 与 context-v1 仅限受信组装，仓内只允许测试驱动引用 |
-| pd-contracts | product/contracts/ | protocols | 产品边界协议 |
+| pd-contracts | product/contracts/ | protocols | 产品边界协议，operator-v1 子入口只允许 product-core、product-host、product-daemon、product-transport、SDK 的 operator-v1 和测试 |
 | product-core | product/core/ | pd-contracts | 请求校验、审批与事件约束 |
 | product-delivery | product/delivery/ | product-core, pd-contracts, git-governance | 交付、撤销与双端发布核查，实际写入仅通过已绑定的受信端口 |
 | product-store | product/persistence/ | product-core, pd-contracts | 产品事务、事件与恢复 |
-| product-host | product/composition/ | product-core, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts | 项目宿主、模型和受控工程装配 |
+| product-host | product/composition/ | product-core, product-delivery, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts | 项目宿主、模型和受控工程装配，仅 engineering.ts 可消费 coding-pack 的 workbench-v1 与 governance-v1 子入口 |
 | product-transport | services/transport/ | product-core, pd-contracts | 私有目录及双向认证帧 |
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
 | product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |
 | product-sdk | interfaces/sdk/ | product-transport, product-core, pd-contracts | 本机用户 SDK |
-| omnicode | interfaces/cli/ | product-core, pd-contracts, product-sdk | 命令与终端视图 |
+| omnicode | interfaces/cli/ | product-core, pd-contracts, product-sdk | 命令与终端视图，本机 operator-v1 子入口只允许该层和测试使用，HTTP 不能访问 |
 | tests | tests/ | product-delivery, pd-contracts, product-core, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode, protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | 黑盒契约及白盒专项测试，无生产消费者 |
 
 `core` 所需的持久化、计时、授权事实查询及审计能力由构造时注入。外部适配器只向微内核提供 `protocols` 中的契约。K16 仅经 execution 间接到达 Sandbox，不能直接依赖任何 sb 包。`contracts` 将公开端口组合成仅供内核使用的局部接口，不重新定义公开数据。SDK 接收已绑定调用方的接口，实际调用服务的箭头不构成源代码依赖。

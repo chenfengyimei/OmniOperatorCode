@@ -6,7 +6,12 @@ const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
 const job = workflow.jobs.verify;
 
 test('remote CI is manual only and serializes acceptance runs', () => {
-  expect(workflow.on).toEqual(['workflow_dispatch']);
+  expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+  expect(workflow.on.workflow_dispatch.inputs.product_linux).toMatchObject({
+    type: 'boolean',
+    required: false,
+    default: false,
+  });
   expect(workflow.concurrency).toEqual({
     group: 'engineering-checks',
     'cancel-in-progress': false,
@@ -21,10 +26,19 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
   expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
-  expect(job.steps.slice(-3)).toEqual([
+  expect(job.steps.slice(-4)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
     { name: 'Standalone kernel', run: 'node testing/dist/standalone.js' },
+    {
+      name: 'Dedicated Linux x64 product acceptance',
+      if: "inputs.product_linux && matrix.platform == 'linux' && github.ref == 'refs/heads/main'",
+      env: {
+        OMNI_PRODUCT_ACCEPTANCE: 'hosted-ubuntu-x64',
+        OMNI_RUNNER_KIND: expect.stringMatching(/^\$\{\{ runner\.environment \}\}$/),
+      },
+      run: 'bash scripts/product-ubuntu.sh',
+    },
   ]);
 });
 

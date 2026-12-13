@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@omnioperator/product-core": "workspace:*",
+    "@omnioperator/product-delivery": "workspace:*",
     "@omnioperator/pd-contracts": "workspace:*",
     "@omnioperator/product-store": "workspace:*",
     "@omnioperator/owa-composition": "workspace:*",

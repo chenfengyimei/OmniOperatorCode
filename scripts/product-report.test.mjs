@@ -43,7 +43,19 @@ assert.equal(
   'failed',
 );
 assert.equal(inspect({ status: 'failed', failedCheck: 'cleanup', cleanup: 'failed' }).failedCheck, 'cleanup');
+const failed = {
+  checks: ['manifest'],
+  status: 'failed',
+  failedCheck: 'install',
+  error: 'verification',
+  installationStep: 'launch',
+  failureClass: 'EPERM',
+};
+assert.equal(inspect(failed).failureClass, 'EPERM');
 for (const changes of [
+  { ...failed, installationStep: 'unknown' },
+  { ...failed, failureClass: '/private/path' },
+  { failureClass: 'exit', installationStep: 'launch' },
   { manifest: 'a'.repeat(64) },
   { files: 2 },
   { node: '0.0.1' },

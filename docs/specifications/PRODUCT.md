@@ -90,9 +90,9 @@ try {
 
 ## 受控工程
 
-当前可使用专用 Linux Docker 引擎、经验证的固定工具链镜像和独立的回环模型。以非 root 账号运行。模型和用户项目不能指定执行程序或引擎。可信宿主按 tests/product/platform.test.ts 的示例，以 0600 权限写入用户状态的 projects/项目编号/environment.json。必需的 project、image、executableDigest、files、writable、expires 和 suite 绑定项目、镜像、程序摘要、相对路径、写入子集、毫秒期限和无 Shell 的 CP12 测试。已在专用环境用合成项目验证 Node、TypeScript、Python、Go、Rust 和 C。Go、Rust 和 C 的样例仅验证编译阶段，TypeScript 使用 Node 类型擦除。
+当前可使用专用 Linux Docker 引擎、经验证的固定工具链镜像和独立的回环模型。以非 root 账号运行。模型和用户项目不能指定执行程序或引擎。可信宿主按 tests/product/platform.test.ts 的示例，以 0600 权限写入用户状态的 projects/项目编号/environment.json。必需的 project、image、executableDigest、files、writable、expires 和 suite 绑定项目、镜像、程序摘要、相对路径、写入子集、毫秒期限和无 Shell 的 CP12 测试。合成工程覆盖 Node、TypeScript 6.0.3、Python、Go、Rust、C 和 C++。本机编译器、链接器和运行样例均在隔离镜像内执行。测试程序由宿主绑定，禁止现场下载依赖。
 
-`project scan` 先索引。当前清单最多 128 个文件，每项小于 3,600 字节，编码后总量小于 20,000 字节。未登记时 `run` 明确拒绝。为项目配置预算后用 `omnicode run "修复加法函数" --background` 登记，核对并批准后查看 `task list`、`diff`、`tests` 和 `project inspect`。最近四个通过验证的候选可按运行编号查阅。差异仅供检查，未经独立交付审批不会写入原文件、提交或推送。当前未开放任意终端或服务端口。macOS 需要独占 VZ 环境及密钥配对。Windows 工程执行的 WSL2 路径待真机验证。缺少登记或信任时拒绝运行。
+`project scan` 先索引。当前清单最多 128 个文件，每项小于 3,600 字节，编码后总量小于 20,000 字节。未登记时 `run` 明确拒绝。为项目配置预算后用 `omnicode run "修复加法函数" --background` 登记，核对并批准后查看 `task list`、`diff`、`tests` 和 `project inspect`。最近四个通过验证的候选可按运行编号查阅。差异仅供检查，未经独立交付审批不会写入原文件、提交或推送。当前未开放任意终端或服务端口。macOS 需要独占 VZ 环境及密钥配对。Windows x64 使用单独登记的 WSL2 发行环境。禁止复用个人环境和 Docker Desktop 引擎。缺少登记或信任时拒绝运行。
 
 ### 工作区镜像与受信桥
 
@@ -113,6 +113,26 @@ try {
 | packageDigest | 客户机分发包 manifest.json 的文件 SHA-256 |
 
 客户机中使用独立非 root 账号和该隔离环境的 Docker 组，控制通道只启动随包入口。环境管理员属于信任边界。核查旧作业前不得删除旧环境或替换配对材料。项目宿主丢失首次返回时只在原绑定有效期间重连读取回执。仍不确定时保留待核查状态。
+
+## 本机交付与核查
+
+CLI、TUI 的 `/delivery` 和 SDK 的 `product-sdk/operator-v1` 使用同一个本机通道。HTTP 和模型均没有这些操作。先查 `diff` 与 `tests`。每次独立核对，从上一步结果取得尖括号中的值。写回、还原和提交申请只有 120 秒有效期。
+
+```sh
+omnicode delivery apply <run>
+omnicode delivery approve <ticket> <digest>
+omnicode delivery inspect <ticket>
+omnicode delivery undo <run>
+omnicode delivery commit <run>
+```
+
+`undo` 和 `commit` 二选一，各自需要新的 approve。用 reject 拒绝尚未执行的申请。工作区、暂存、信任或候选变化会阻止过期请求。写回仅替换清单中已有的单链接文件，保留换行和 BOM。原始字节留在私有数据库，撤销、提交或显式清除会话会删除对应撤销记录。多个文件分别重命名，无法保证跨文件原子写入。出现 review 时先 inspect，核对原请求和现场。只有实际清单与意图完全一致才可用 `delivery resolve <ticket> <digest>` 结算。此操作不会再写文件或执行 Git 提交。部分写入和未确认的索引继续阻塞，切勿替换档案或重新派发。
+
+正式提交须在私有项目目录放置只允许本人读写的 git.json，字段为 project、program、sha256、name、email。填写项目编号、已安装 Git 的规范绝对路径、二进制 SHA-256 和本仓库已配置的作者、提交者共同身份。程序不会更改 Git 署名。预览支持普通 SHA-1 工作树、独立本地分支引用、无暂存变更和受限配置，不接受含活动钩子、受保护快照或需要自定义过滤器的仓库。
+
+双端发布另需私有 publish.json，字段为 project、branch、github、gitee。后两项仅接受对应站点的 HTTPS 仓库地址，禁止内嵌凭证。依赖系统已配置的凭证助手。先用 `delivery publish <run>` 预览，确认两个目标、父提交、候选和五分钟期限后用 `delivery send <ticket> <digest>` 单独批准，发送前可用 withdraw 撤销。丢失确认只用 reconcile 核验，只有能证明一端已达目标且另一端未提交，才可在原范围内手动 repair。所有决定均需原编号和摘要。双端发布不能保证原子性。
+
+`search <文本> [游标]` 只返回相对路径、行号和内容摘要。草稿用 `draft <会话>` 读取，加 `--stdin --revision <版本>` 写入。受信工程配置可以启用 independentReview，审查者使用独立会话且没有开发工具。language 可选择 clangd，extensions 绑定已核准的 PD22 Skill 或 stdio MCP。terminal 只接收清单内的 entry 脚本及可选的 port 和 body 摘要。PTY 和本地预览仅在禁网隔离环境中运行。`terminal <run> [代次]` 连接或接管观察权，无任意输入和宿主端口转发。
 
 ## 故障处置
 
@@ -135,5 +155,8 @@ OMNICODE_HOME="$PRIVATE/new-profile" ./bin/omnicode --project "$PROJECT" session
 普通用户可以直接使用包内自检。以下命令需要源码及锁定的工具链。不要在 CI 中设置联验凭据。
 
 - `pnpm run product:platform-lab` 只用于已配置的独占 Linux 引擎。用 `OMNI_CONTAINER_FIXTURE` 指定私有 JSON 文件，其 `image` 和 `executableDigest` 分别绑定预装的离线工具链镜像和执行程序摘要。先核对容器清单为空，结束后重新核对。
-- macOS 或 Windows 通过受管客户机执行时另设 `OMNI_PRODUCT_BRIDGE=1`，并在上述 JSON 的 `directory` 字段指定含 `bridge.json` 和 `bridge.key` 的私有目录。测试在独立临时项目中复制配对材料。启动加法例子后，设 `OMNI_ENGINEERING_MATRIX=1` 可复验六种语言。macOS 的断线专项另设 `OMNI_PRODUCT_DISCONNECT=1`。仅在对应环境通过探测后计入实测。
+- macOS 或 Windows 通过受管客户机执行时另设 `OMNI_PRODUCT_BRIDGE=1`，并在上述 JSON 的 `directory` 字段指定含 `bridge.json` 和 `bridge.key` 的私有目录。测试在独立临时项目中复制配对材料。启动加法例子后，设 `OMNI_ENGINEERING_MATRIX=1` 可复验七种语言、扩展和预览服务。构建镜像时将 OMNI_FIXTURE_TYPESCRIPT 指向当前锁定的 TypeScript 包目录，按需准备 Ubuntu 24.04 的系统工具链、Go 1.22 和 clangd-18。macOS 的断线专项另设 `OMNI_PRODUCT_DISCONNECT=1`。仅在对应环境通过探测后计入实测。
 - `pnpm run product:model-live` 通过合成项目显式验证模型外发。只从受信进程注入 `OPENCODE_GO_API_KEY`。将 `OMNI_PRODUCT_ACCOUNT` 指向同一个长期保留的规范绝对目录，Unix 仅本人可访问，权限 0700。该目录独立于临时项目与源码，保留 `product-phase6.sqlite`。账本包含首次规划并在每次请求前预留额度。退出中断的预留先核查，禁止删除、切换账本或并行使用多份副本重置额度。
+
+- 自包含候选联验使用 `pnpm run product:candidate <解压目录>`，需指定受信的 OMNI_CONTAINER_FIXTURE。通过 OMNI_GIT_PROFILE 提供不含项目编号的私有 Git 档案后才验证临时库的提交与发布撤回。默认使用双 Worker、两个写入文件和本机 SSE。故障注入只针对驱动创建的临时项目，离线运行不访问远端。只有显式追加 `--live` 时才向 Go 供应商提交合成输入，需使用同一份阶段账本。只在原始记录核实后处理未知用量。
+- 安装自检未通过时保留原始报告。installationStep 区分首次安装、重复升级和版本启动。failureClass 仅列受限错误类别，不输出用户名、路径、子进程正文或凭证。

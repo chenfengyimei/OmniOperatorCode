@@ -126,3 +126,9 @@ RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层�
 - 协议变更运行 `pnpm run generate` 并复核变动，`pnpm run check:engineering` 复算 Schema、类型和声明。新公开入口需要单独的版本和指纹，保持历史锁不变。
 - 第五阶段归档基线包含[工程场景](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。回归保留 `pnpm run verify`。锁定依赖变化时用已提交快照运行 `pnpm run check:clean --fresh-store`。
 - 不把宿主凭证、参考仓库、用户工作目录或 Git 配置作为测试输入。真实模型与真实容器单独报告。只有人工 workflow_dispatch 可以触发三平台 CI。相同源码不因更新验收文字重跑。
+
+## 第六阶段复验
+
+- 默认 `pnpm run verify` 包含本机操作协议锁及独立子进程退出测试。先运行 `pnpm run product:build`，使用 `pnpm run test:product-host-fault` 可单独重现。临时档案独立，不使用用户进程或登录项。
+- 手动三平台联验保留默认关闭的 product_linux 选项。仅在需要原生 Linux x64 证据时在 main 显式启用。Ubuntu 步骤独立报告安装、自检及离线容器矩阵。普通 CI 不传入专用环境，任何 CI 都不运行远端发布、外发模型和凭证实验。
+- 专用环境按[产品手册](../specifications/PRODUCT.md)准备后，分别使用 `pnpm run product:platform-lab` 与 `pnpm run product:candidate <解压目录>`。复验范围、指纹和未测场景保留在[验收记录](../acceptance/PRODUCT.md)。

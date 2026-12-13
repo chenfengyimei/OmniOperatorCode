@@ -50,3 +50,11 @@
 PD12 的工程批准绑定任务、项目、模型配置和待执行描述。描述含工作区修订、清单、工具链、可写子集、基础内容、测试命令及期限。跨机时附带桥接环境，显式申请镜像时还锁定清单摘要、块布局、数量及字节数。扫描在项目私有状态保存物理标识和块摘要，发送前按原身份重读。扩大范围、来源被替换或过期都须重新检查，已经批准的摘要不会随操作改变。
 
 [P15 V4](../../../protocols/src/isolation-v4.ts) 是新增的受信描述和内容读取契约，产品侧由 [engineering.ts](../../../product/composition/src/engineering.ts) 对接。[独立兼容锁](../../../product/contracts/baselines/execution-4.0.0.json) 固定公开声明指纹。运行行为另由[引用契约测试](../../../tests/product/reference.test.ts)验证。执行沿用 K16 与 P15 V3 正式门禁。旧协议、微内核和公开 SDK 无数据迁移。未获准的镜像文件不能经由小文件操作列表访问。
+
+## 本机操作扩展 V1
+
+[权威定义](../../../product/contracts/src/operator.ts)与[声明及 Schema 指纹](../../../product/contracts/baselines/operator-1.0.0.json)由 `node scripts/check-product.mjs` 复核。仅有受信本机连接可以向 `operator.v1` 发送闭合对象，由项目宿主重新检查登记与信任。PD05、旧版 SDK 和只读 HTTP 仍按原锁运行。测试覆盖额外字段、越权转发和伪造对象。
+
+- draft、save 按会话和版本读取与条件保存，search 按已授权索引读取。terminal、take 仅读取或按代次领取终端观察权。
+- prepare 返回申请及摘要。approve、reject 和 resolve 绑定原申请、摘要和请求键。inspect 只读。pending 可以被拒绝或进入 writing，完成后按动作进入 applied、restored、committed。丢失确认转 review，有完整证据才允许 resolve 核销。超时不能代替停止证明。
+- publish 创建独立双端意图，withdraw 后不可发送，新申请获得新编号和摘要。send 首次提交，reconcile 只读回远端。repair 需重新审批，并且只能针对有证据证明未送达的一端。复用旧键不得新增副作用。未知结果维持 review。

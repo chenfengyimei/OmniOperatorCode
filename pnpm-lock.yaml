@@ -756,6 +756,9 @@ importers:
       '@omnioperator/product-core':
         specifier: workspace:*
         version: link:../core
+      '@omnioperator/product-delivery':
+        specifier: workspace:*
+        version: link:../delivery
       '@omnioperator/product-store':
         specifier: workspace:*
         version: link:../persistence

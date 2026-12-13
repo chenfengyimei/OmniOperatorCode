@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { restricted, checksum } from './link.js';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
   validate,
@@ -11,6 +13,7 @@ import {
   type ProductInput,
 } from '@omnioperator/pd-contracts';
 import { fault, cleanText, pending, requireThat, privateText } from '@omnioperator/product-core';
+import { issueLease } from './terminal.js';
 import { remoteBuild } from './bridge.js';
 import { build, prepareBuild } from './engineering.js';
 import { consult, modelCheck } from './main.js';
@@ -133,6 +136,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     transition('DecisionStatus', a.state, state);
     db.put('approval', id, { ...a, state, revision: revision + 1 });
     db.event({ kind: 'approval.' + state, subject: id, run: a.run, revision: revision + 1 });
+    if (state === 'approved') issueLease(db, get(a.run), a.expires);
     change(get(a.run), state === 'approved' ? 'queued' : 'cancelled');
     return id;
   }
@@ -196,7 +200,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
         : undefined;
     if (work && !disclosure(run, text, s, work)) return;
     if (s.provider === 'go') {
-      if (!disclosure(run, text, s)) return;
+      if (!work && !disclosure(run, text, s)) return;
       requireThat(process.env['OPENCODE_GO_API_KEY'], 'UNAVAILABLE');
     }
     const reserved = work ? 262144 : 16384;
@@ -233,10 +237,19 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           change(r, 'review', { reason: 'REVIEW' });
         else change(r, 'failed', { reason: fault(error) });
       });
+    function configured() {
+      if (!work) return true;
+      try {
+        return checksum(restricted(join(directory, 'environment.json'), 8192)) === work.spec.configDigest;
+      } catch {
+        return false;
+      }
+    }
     try {
       const meter = {
         valid: () =>
           !closed &&
+          configured() &&
           project().trusted &&
           project().revision === p.revision &&
           get(run.id).state === 'running',
@@ -283,7 +296,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
                 );
             },
           });
-      requireThat(!abort.signal.aborted, 'DENIED');
+      requireThat(!abort.signal.aborted && configured(), 'DENIED');
       finish(answer);
     } catch (e) {
       finish(undefined, e);

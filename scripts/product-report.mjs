@@ -73,6 +73,24 @@ export function checkReport(manifestBytes, reportBytes) {
   } else {
     assert.equal(r.status, 'failed');
     allowed.push('failedCheck', 'error');
+    if (r.failedCheck === 'install' && ('installationStep' in r || 'failureClass' in r)) {
+      assert(['install', 'upgrade', 'launch'].includes(r.installationStep));
+      assert(
+        [
+          'timeout',
+          'exit',
+          'EACCES',
+          'EPERM',
+          'EBUSY',
+          'ENOSPC',
+          'ENOENT',
+          'ETIMEDOUT',
+          'ERR_ASSERTION',
+          'verification',
+        ].includes(r.failureClass),
+      );
+      allowed.push('installationStep', 'failureClass');
+    }
     assert.equal(r.failedCheck, ordered[r.checks.length] ?? 'cleanup');
     if (r.failedCheck === 'cleanup') assert.equal(r.cleanup, 'failed');
     else
@@ -97,6 +115,7 @@ export function checkReport(manifestBytes, reportBytes) {
     checks: r.checks.length,
     status: r.status,
     failedCheck: r.failedCheck,
+    ...(r.installationStep ? { installationStep: r.installationStep, failureClass: r.failureClass } : {}),
     cleanup: r.cleanup,
   };
 }

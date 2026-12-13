@@ -1,0 +1,462 @@
+// Explicit disposable engineering test. Requires the published kit and a dedicated guest.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+if (process.env.CI || !process.env.OMNI_CONTAINER_FIXTURE || !process.argv[2])
+  throw Error('Dedicated fixture and unpacked kit required');
+const kit = realpathSync(resolve(process.argv[2]));
+const pkg = (name, file = 'index') =>
+  import(pathToFileURL(join(kit, 'lib', 'node_modules', '@omnioperator', name, 'dist', file + '.js')).href);
+const { connect } = await pkg('product-sdk');
+const { startDaemon } = await pkg('product-daemon');
+const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
+const live = process.argv.includes('--live');
+const multi = !live && !process.argv.includes('--single-file');
+const secondFile = 'packages/net/total.cjs';
+const secondOriginal = "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)-1;\r\n";
+const dual = !process.argv.includes('--single');
+if (live && !process.env.OPENCODE_GO_API_KEY) throw Error('UNTESTED: missing credential');
+const ledger = live
+  ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT)
+  : undefined;
+const objective = multi
+  ? 'Fix addition in packages/math/add.cjs and remove the extra decrement in packages/net/total.cjs. Verify unit before and after.'
+  : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
+const file = 'packages/math/add.cjs';
+const original = 'module.exports=(a,b)=>a-b;';
+async function lab(seq) {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'oc-engine-')));
+  const root = join(tmp, 'profile'),
+    path = join(tmp, 'project');
+  let daemon,
+    client,
+    seen = 0,
+    index = 0;
+  const server = createServer(async (req, res) => {
+    assert.equal(req.url, '/v1/chat/completions');
+    assert(!req.headers.authorization);
+    let text = '';
+    for await (const part of req) text += part;
+    const body = JSON.parse(text);
+    const action = body.tools
+      ? ['test', 'read', 'edit', ...(multi ? ['read', 'edit'] : []), 'test'][index++]
+      : null;
+    const other = multi && index > 3;
+    const reviewer =
+      dual &&
+      !body.tools &&
+      body.messages.some((m) => m.role === 'system' && m.content.includes('Independent reviewer.'));
+    const result = reviewer
+      ? {
+          summary: 'Expect add(2,3) to return 5 instead of -1.',
+          requests: [],
+          risks: [],
+          remaining: [],
+          artifacts: [],
+        }
+      : body.tools
+        ? { summary: 'checked', requests: [], risks: [], remaining: [], artifacts: [] }
+        : [
+            { local: 'repair', profile: 'developer', objective, criteria: 'pass unit', requires: [] },
+            ...(dual
+              ? [
+                  {
+                    local: 'review',
+                    profile: 'reviewer',
+                    objective: 'Propose addition regression check',
+                    criteria: 'independent regression',
+                    requires: [],
+                  },
+                ]
+              : []),
+          ];
+    const args =
+      action === 'read'
+        ? { file: other ? secondFile : file }
+        : action === 'edit'
+          ? {
+              file: other ? secondFile : file,
+              before: other ? 'add(a,b)-1' : 'a-b',
+              after: other ? 'add(a,b)' : 'a+b',
+              expected: 'observed',
+            }
+          : { suite: 'unit' };
+    const delta = action
+      ? {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'c' + index,
+              type: 'function',
+              function: { name: action, arguments: JSON.stringify(args) },
+            },
+          ],
+        }
+      : { content: JSON.stringify(result) };
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const frames = [
+      { choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: action ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+    ];
+    if (action === 'edit') {
+      const call = delta.tool_calls[0];
+      const text = call.function.arguments;
+      call.function.arguments = '';
+      frames.splice(
+        1,
+        0,
+        ...[text.slice(0, 20), text.slice(20, 40), text.slice(40)].map((part) => ({
+          choices: [
+            {
+              index: 0,
+              delta: { tool_calls: [{ index: 0, function: { arguments: part } }] },
+              finish_reason: null,
+            },
+          ],
+        })),
+      );
+    }
+    seen++;
+    for (const fr of frames) res.write('data: ' + JSON.stringify(fr) + '\n\n');
+    res.end('data: [DONE]\n\n');
+  });
+  try {
+    const files = {
+      [file]: original,
+      ...(multi ? { [secondFile]: secondOriginal } : {}),
+      'packages/check/check.cjs':
+        "if(require('../math/add.cjs')(2,3)!==5)process.exit(1);" +
+        (multi ? "if(require('../net/total.cjs')(2,3)!==5)process.exit(1);" : ''),
+    };
+    for (const [name, src] of Object.entries(files)) {
+      mkdirSync(dirname(join(path, name)), { recursive: true });
+      writeFileSync(join(path, name), src);
+    }
+    const gitProfile = process.env.OMNI_GIT_PROFILE;
+    const pin = gitProfile ? JSON.parse(readFileSync(gitProfile)) : null;
+    const git = (...args) =>
+      execFileSync(pin.program, args, {
+        encoding: 'utf8',
+        cwd: path,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          PATH: dirname(pin.program),
+          LANG: 'C',
+          HOME: tmp,
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+          ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
+        },
+      }).trim();
+    let parent;
+    if (pin) {
+      assert.equal(pin.name, '尘风');
+      assert.equal(createHash('sha256').update(readFileSync(pin.program)).digest('hex'), pin.sha256);
+      git('init', '-q', '-b', 'development');
+      git('config', '--local', 'user.name', pin.name);
+      git('config', '--local', 'user.email', pin.email);
+      for (const who of ['AUTHOR', 'COMMITTER'])
+        assert(git('var', 'GIT_' + who + '_IDENT').startsWith(pin.name + ' <' + pin.email + '> '));
+      git('add', '--', ...Object.keys(files));
+      git('commit', '-q', '-m', 'Synthetic engineering baseline');
+      parent = git('rev-parse', 'HEAD');
+    }
+    daemon = await startDaemon(root);
+    client = await connect({ root, start: false });
+    const p = await client.projects.open({ path }),
+      project = p.id,
+      dir = join(root, 'projects', project);
+    await p.trust(true);
+    if (pin) writeFileSync(join(dir, 'git.json'), JSON.stringify({ ...pin, project }), { mode: 0o600 });
+    await client.call('workspace.scan', { project });
+    if (config.directory)
+      for (const key of ['bridge.key', 'bridge.json'])
+        writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
+    const go = live ? (await pkg('rt-providers')).go : undefined;
+    if (!live) {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+    }
+    writeFileSync(
+      join(dir, 'environment.json'),
+      JSON.stringify({
+        project,
+        independentReview: dual,
+        image: config.image,
+        executableDigest: config.executableDigest,
+        files: Object.keys(files),
+        writable: multi ? [file, secondFile] : [file],
+        expires: Date.now() + 180000,
+        ...(live ? { disclose: 'go', model: go.model } : {}),
+        suite: {
+          program: 'node',
+          args: ['packages/check/check.cjs'],
+          cwd: '.',
+          shell: false,
+          environmentRefs: [],
+          timeoutMs: 2200,
+        },
+      }),
+      { mode: 0o600 },
+    );
+    await client.call('model.set', {
+      project,
+      revision: 0,
+      model: live ? go.model : 'local',
+      provider: live ? 'go' : 'local',
+      endpoint: live ? go.base : 'http://127.0.0.1:' + server.address().port + '/v1',
+      tokens: 400000,
+      cost: 480000,
+      rate: 1000000,
+      key: 'model',
+    });
+    const session = await p.conversations.create({ title: 'Synthetic ' + seq });
+    const run = await session.submit({ mode: 'build', text: objective, requestKey: 'repair' });
+    assert.equal((await run.result()).state, 'approval');
+    assert.equal(seen, 0);
+    const [ticket] = await p.approvals();
+    assert.equal(ticket.scope.prompt, objective);
+    assert.deepEqual(ticket.scope.spec.files, Object.keys(files));
+    const hold = ledger?.reserve({ requests: 12, tokens: 262144, cost: 262208 });
+    await p.decide(run.id, ticket.revision, 'approve');
+    const result = await run.result(AbortSignal.timeout(141000));
+    const usage = await client.call('usage.get', { project });
+    if (hold && usage.requests) ledger.settle(hold, usage);
+    if (live) {
+      const rows = await client.call('events.list', { project, after: 0, limit: 100 });
+      const steps = (Array.isArray(rows) ? rows : (rows.events ?? rows.items ?? []))
+        .map((x) => x.kind)
+        .filter((k) => k.startsWith('model.'));
+      console.log(JSON.stringify({ steps }));
+    }
+    const info = await p.inspect(),
+      review = info.reviews[0];
+    console.log(
+      JSON.stringify({
+        seq,
+        os: process.platform,
+        arch: process.arch,
+        live,
+        state: result.state,
+        reason: result.reason,
+        seen,
+        usage,
+        verified: info.bridges[0]?.verified,
+        tests: review?.tests.map((t) => t.status),
+        receipts: review?.decision.evidence.length,
+        phase: ledger?.totals(),
+      }),
+    );
+    assert.equal(result.state, 'completed');
+    assert.equal(readFileSync(join(path, file), 'utf8'), original);
+    assert.deepEqual(
+      review.tests.map((row) => row.status),
+      ['failed', 'passed'],
+    );
+    assert.equal(review.changes.length, multi ? 2 : 1);
+    if (multi) assert.equal(review.changes[1].file, secondFile);
+    assert.equal(review.changes[0].file, file);
+    if (config.directory) assert.equal(info.bridges[0].verified, true);
+    if (!live) assert.equal(seen, (dual ? 7 : 6) + (multi ? 2 : 0));
+    const workers = await client.call('workers.list', { project });
+    assert.equal(workers.length, dual ? 2 : 1);
+    assert(workers.every((w) => w.state === 'settled'));
+    console.log(JSON.stringify({ workers: workers.length, completed: true }));
+    const { operate } = await pkg('product-sdk', 'operator-v1');
+    const action = async (command) => {
+      try {
+        return await operate(project, command, root);
+      } catch (e) {
+        throw Error(command.action + ' ' + (command.kind || '') + ' ' + e.message);
+      }
+    };
+    const prepare = (kind) => action({ action: 'prepare', run: run.id, kind, key: randomUUID() });
+    const decide = (ticket, op = 'approve', key = randomUUID()) =>
+      action({ action: op, ticket: ticket.id, digest: ticket.digest, key });
+    const inspect = (ticket) => action({ action: 'inspect', ticket: ticket.id });
+    assert.equal((await action({ action: 'search', query: 'a-b', after: 0 })).matches.length, 1);
+    const rejected = await prepare('apply');
+    await assert.rejects(() => decide({ ...rejected, digest: 'a'.repeat(64) }));
+    assert.equal((await decide(rejected, 'reject')).state, 'rejected');
+    await assert.rejects(() => decide(rejected));
+    const stale = await prepare('apply');
+    const extra = join(path, 'user-note.txt');
+    writeFileSync(extra, 'retain', { flag: 'wx' });
+    await assert.rejects(() => decide(stale));
+    assert.equal(readFileSync(extra, 'utf8'), 'retain');
+    assert.equal(readFileSync(join(path, file), 'utf8'), original);
+    rmSync(extra);
+    await decide(stale, 'reject');
+    const envFile = join(dir, 'environment.json');
+    const sourceConfig = readFileSync(envFile);
+    const changed = await prepare('apply');
+    writeFileSync(envFile, Buffer.concat([sourceConfig, Buffer.from('\n')]));
+    await assert.rejects(() => decide(changed));
+    assert.equal(readFileSync(join(path, file), 'utf8'), original);
+    writeFileSync(envFile, sourceConfig);
+    await decide(changed, 'reject');
+    const first = await prepare('apply');
+    const key = randomUUID();
+    assert.equal((await decide(first, 'approve', key)).state, 'applied');
+    assert.equal((await decide(first, 'approve', key)).state, 'applied');
+    assert.equal(readFileSync(join(path, file), 'utf8'), original.replace('a-b', 'a+b'));
+    if (multi)
+      assert.equal(
+        readFileSync(join(path, secondFile), 'utf8'),
+        secondOriginal.replace('add(a,b)-1', 'add(a,b)'),
+      );
+    const undo = await prepare('undo');
+    client.close();
+    await daemon.close();
+    daemon = await startDaemon(root);
+    client = await connect({ root, start: false });
+    assert.equal((await inspect(first)).state, 'applied');
+    assert.equal((await decide(undo)).state, 'restored');
+    assert.equal(readFileSync(join(path, file), 'utf8'), original);
+    if (multi) assert.equal(readFileSync(join(path, secondFile), 'utf8'), secondOriginal);
+    const again = await prepare('apply');
+    if (live) assert.equal((await decide(again)).state, 'applied');
+    else {
+      // Only this isolated, disposable product directory gets a one-shot failure in the settlement.
+      const reopen = async (sql) => {
+        client.close();
+        await daemon.close();
+        const db = new DatabaseSync(join(dir, 'product.sqlite'));
+        try {
+          db.exec(sql);
+        } finally {
+          db.close();
+        }
+        daemon = await startDaemon(root);
+        client = await connect({ root, start: false });
+      };
+      await reopen(
+        "CREATE TRIGGER fail_settle BEFORE INSERT ON records WHEN NEW.kind='applied' BEGIN SELECT RAISE(ABORT,'cut'); END",
+      );
+      assert.equal((await decide(again)).state, 'review');
+      assert.equal(readFileSync(join(path, file), 'utf8'), original.replace('a-b', 'a+b'));
+      await reopen('DROP TRIGGER fail_settle');
+      assert.equal((await inspect(again)).state, 'review');
+      await assert.rejects(() => prepare('commit'));
+      writeFileSync(extra, 'changed', { flag: 'wx' });
+      await assert.rejects(() => decide(again, 'resolve'));
+      rmSync(extra);
+      const resolution = randomUUID();
+      assert.equal((await decide(again, 'resolve', resolution)).state, 'applied');
+      assert.equal((await decide(again, 'resolve', resolution)).state, 'applied');
+    }
+    let commit = false;
+    if (pin) {
+      const index = join(path, '.git', 'index');
+      const priorIndex = readFileSync(index);
+      git('add', '--', file);
+      await assert.rejects(() => prepare('commit'));
+      assert.equal(git('diff', '--cached', '--name-only'), file);
+      writeFileSync(index, priorIndex);
+      const request = await prepare('commit');
+      assert.equal(request.parent, parent);
+      assert.equal(request.branch, 'development');
+      const sent = await decide(request);
+      assert.equal(sent.state, 'committed');
+      assert.equal(git('rev-parse', 'HEAD'), sent.commit);
+      assert.equal(git('rev-parse', 'HEAD^'), parent);
+      assert.equal(git('status', '--porcelain'), '');
+      for (const f of ['%an <%ae>', '%cn <%ce>'])
+        assert(git('show', '-s', '--format=' + f, 'HEAD') === pin.name + ' <' + pin.email + '>');
+      git('fsck', '--no-dangling');
+      await assert.rejects(() => prepare('undo'));
+      const propose = () => action({ action: 'publish', run: run.id, key: randomUUID() });
+      await assert.rejects(propose);
+      writeFileSync(
+        join(dir, 'publish.json'),
+        JSON.stringify({
+          project,
+          branch: 'development',
+          github: 'https://github.com/synthetic/fixture.git',
+          gitee: 'https://gitee.com/synthetic/fixture.git',
+        }),
+        { mode: 0o600 },
+      );
+      const intent = await propose();
+      assert.equal(intent.spec.expected, parent);
+      assert.equal(intent.spec.candidate, sent.commit);
+      assert.equal((await decide(intent, 'withdraw')).state, 'withdrawn');
+      const reissued = await propose();
+      assert.notEqual(reissued.id, intent.id);
+      assert.notEqual(reissued.digest, intent.digest);
+      await assert.rejects(() => decide(intent, 'send'));
+      assert.equal((await decide(reissued, 'withdraw')).state, 'withdrawn');
+      commit = true;
+    }
+    console.log(
+      JSON.stringify({
+        os: process.platform,
+        filesChanged: review.changes.length,
+        delivery: 'apply-restart-undo-reapply',
+        lostSettlementRecovered: !live,
+        unrelatedChangeRejected: true,
+        stagedIndexRejected: !!pin,
+        publication: pin ? 'withdrawn' : 'disabled',
+        commit,
+        isolated: true,
+      }),
+    );
+    if (live) {
+      const current = await client.projects.open({ path });
+      const summary = await current.conversations.create({ title: 'Synthetic evidence' });
+      const facts = JSON.stringify({
+        workers: workers.length,
+        tests: review.tests.map((t) => t.status),
+        delivery: 'applied',
+        commit,
+      });
+      const request = await summary.submit({
+        mode: 'ask',
+        text:
+          'Summarize in one English sentence, mention both failed and passed tests. Synthetic facts: ' +
+          facts,
+        requestKey: 'summary',
+      });
+      assert.equal((await request.result()).state, 'approval');
+      const [ask] = await current.approvals();
+      assert.equal(ask.run, request.id);
+      assert.equal(ask.scope.endpoint, go.base);
+      assert(ask.scope.prompt.includes(facts));
+      const reservation = ledger.reserve({ requests: 1, tokens: 16384, cost: 16384 });
+      await current.decide(request.id, ask.revision, 'approve');
+      const answer = await request.result(AbortSignal.timeout(45000));
+      const total = await client.call('usage.get', { project });
+      const delta = Object.fromEntries(
+        ['tokens', 'cost', 'requests', 'reserved', 'unknown'].map((k) => [k, total[k] - usage[k]]),
+      );
+      if (delta.requests) ledger.settle(reservation, delta);
+      assert.equal(answer.state, 'completed');
+      assert(/fail/i.test(answer.answer) && /pass/i.test(answer.answer));
+      console.log(JSON.stringify({ summary: 'verified', delta, phase: ledger.totals() }));
+    }
+  } finally {
+    client?.close();
+    await daemon?.close();
+    if (server.listening) {
+      server.closeAllConnections();
+      server.close();
+    }
+    if (daemon) await delay(30);
+    rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
+  }
+}
+try {
+  await lab(1);
+} finally {
+  ledger?.close();
+}

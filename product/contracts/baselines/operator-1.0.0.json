@@ -1,0 +1,5 @@
+{
+  "schema": "aba28b82e4ed7f407965dae22ad85d25b55e00df551638e8bf9fe31d8c63355e",
+  "product/contracts/dist/operator.d.ts": "d1a612e89b7983df4928c6aa922dc136793cba262621779f17725aed2666a00b",
+  "interfaces/sdk/dist/operator-v1.d.ts": "9e65eaca71938f670d6578b1fe2f6084d42c76b1d8d47a08912d76e3b4453d44"
+}

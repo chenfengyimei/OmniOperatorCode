@@ -132,7 +132,10 @@ test('project scope, physical replacement and workspace digest protect reads', (
   lab(async ({ client, p, path }) => {
     const project = p.id;
     const child = await p.conversations.create({ title: 'A' });
-    const other = join(path, 'sub');
+    const nested = join(path, 'sub');
+    mkdirSync(nested);
+    await expect(client.projects.open({ path: nested })).rejects.toThrow('CONFLICT');
+    const other = join(path, '..', 'sibling');
     mkdirSync(other);
     const b = await client.projects.open({ path: other });
     await expect(b.conversations.open(child.id)).rejects.toThrow('DENIED');

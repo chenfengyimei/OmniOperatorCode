@@ -4,7 +4,14 @@ import { fault, safeText, requireThat } from '@omnioperator/product-core';
 import type { Client, Project, Run } from '@omnioperator/product-sdk';
 const write = (text: string) => process.stdout.write(text);
 const show = (x: unknown) => write(safeText(typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
+import { owner } from './owner.js';
+import { operate } from '@omnioperator/product-sdk/operator-v1';
 const commands = [
+  '/terminal',
+  '/delivery',
+  '/search',
+  '/draft',
+  '/save',
   '/ask',
   '/plan',
   '/run',
@@ -229,7 +236,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
             '/new  /fork  /sessions  /use <id>',
             '/tasks  /workers  /follow <id>  /pause  /resume  /cancel',
             '/approvals  /approve <id> <rev>  /reject <id> <rev>',
-            '/scan  /files  /diff  /tests  /check  /logs',
+            '/scan  /files  /diff  /tests  /check  /logs  /terminal <run> [generation]  /search  /draft  /save <rev> <text>\n/delivery apply|undo|commit <run>  /delivery approve|reject|resolve <ticket> <digest>  /delivery inspect <ticket>\n/delivery publish <run>  /delivery send|withdraw|reconcile|repair <ticket> <digest>',
             '/usage  /settings  /doctor  /help  /exit',
           ];
           for (const [i, row] of groups.entries()) show('  ' + labels[i] + '    ' + row);
@@ -254,6 +261,35 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
           for (const item of history)
             show('  ' + (en ? 'You' : '你') + '   ' + item.input + '\n  Main   ' + item.answer + '\n');
         } else if (op === '/use' && arg) session = await p.conversations.open(arg);
+        else if (op === '/terminal' && arg)
+          show(
+            await operate(
+              project,
+              revision
+                ? {
+                    action: 'take',
+                    run: arg,
+                    owner: session.id,
+                    generation: Number(revision),
+                    key: randomUUID(),
+                  }
+                : { action: 'terminal', run: arg },
+            ),
+          );
+        else if (op === '/delivery') show(await owner(project, raw.split(/\s+/).slice(1), randomUUID()));
+        else if (op === '/draft') show(await operate(project, { action: 'draft', session: session.id }));
+        else if (op === '/save' && arg)
+          show(
+            await operate(project, {
+              action: 'save',
+              session: session.id,
+              key: randomUUID(),
+              text: raw.split(/\s+/).slice(2).join(' '),
+              revision: Number(arg),
+            }),
+          );
+        else if (op === '/search' && arg)
+          show(await operate(project, { action: 'search', query: raw.slice(8).trim(), after: 0 }));
         else if (op === '/tasks') {
           const rows = await c.call('runs.list', { project });
           if (!rows.length) empty();

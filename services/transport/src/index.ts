@@ -1,3 +1,4 @@
+import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { createHmac, createHash, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
 import {
   rmdirSync,
@@ -11,7 +12,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join, resolve, isAbsolute } from 'node:path';
 import { connect, createServer, type Socket } from 'node:net';
-import { fault, frameLimit, parseRequest, requireThat, type Dispatch } from '@omnioperator/product-core';
+import { fault, frameLimit, parseRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import type { RpcRequest } from '@omnioperator/pd-contracts';
 
 export function privateDirectory(path: string) {
@@ -107,7 +108,7 @@ function fields(v: unknown) {
   requireThat(v !== null && typeof v === 'object' && !Array.isArray(v));
   return v as Record<string, unknown>;
 }
-export async function listen(root: string, secret: Buffer, dispatch: Dispatch) {
+export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRequest) => Promise<unknown>) {
   const peers = new Set<Socket>();
   const server = createServer((socket) => {
     if (peers.size >= 64) {
@@ -138,7 +139,7 @@ export async function listen(root: string, secret: Buffer, dispatch: Dispatch) {
       };
       const id = fields(request)['id'];
       void Promise.resolve()
-        .then(() => dispatch(parseRequest(request)))
+        .then(() => dispatch(parseLocal(request)))
         .then((result) => send({ jsonrpc: '2.0', id, result }))
         .catch((e) => send({ jsonrpc: '2.0', id, error: { code: -32000, message: fault(e) } }));
     });
@@ -162,7 +163,7 @@ export async function listen(root: string, secret: Buffer, dispatch: Dispatch) {
     }
   };
 }
-export function exchange(root: string, request: RpcRequest, secret = key(root)): Promise<unknown> {
+export function exchange(root: string, request: LocalRequest, secret = key(root)): Promise<unknown> {
   return new Promise((ok, no) => {
     const socket = connect(address(root));
     const client = nonce();

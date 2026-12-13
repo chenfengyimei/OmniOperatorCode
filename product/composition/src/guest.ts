@@ -102,7 +102,7 @@ async function run() {
       record.state === 'running' &&
       record.mode === 'build' &&
       spec.project === project &&
-      settings.provider === 'local' &&
+      (settings.provider === 'local' || (settings.provider === 'go' && spec.disclose === 'go')) &&
       spec.bridge?.platform === info.platform &&
       Number.isSafeInteger(trust) &&
       typeof trust === 'number' &&

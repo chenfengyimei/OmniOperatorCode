@@ -1,6 +1,13 @@
 name: Engineering checks
 
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+    inputs:
+      product_linux:
+        description: Run the dedicated Ubuntu x64 product fixture after offline checks
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: engineering-checks
@@ -51,3 +58,9 @@ jobs:
       - run: pnpm run verify
       - name: Standalone kernel
         run: node testing/dist/standalone.js
+      - name: Dedicated Linux x64 product acceptance
+        if: inputs.product_linux && matrix.platform == 'linux' && github.ref == 'refs/heads/main'
+        env:
+          OMNI_PRODUCT_ACCEPTANCE: hosted-ubuntu-x64
+          OMNI_RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/product-ubuntu.sh

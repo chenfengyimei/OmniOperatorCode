@@ -48,7 +48,8 @@ const result = {
   isolation: 'not-run',
   remoteGit: 'not-run',
 };
-let step = 'manifest';
+let step = 'manifest',
+  installationStep = 'install';
 function mark(name, next) {
   result.checks.push(name);
   step = next;
@@ -95,7 +96,9 @@ try {
       (await execute(process.execPath, [join(base, 'manage.mjs'), action, program], options)).stdout,
     );
   assert.equal((await manage('install')).current, result.manifest);
+  installationStep = 'upgrade';
   assert.equal((await manage('upgrade')).unchanged, true);
+  installationStep = 'launch';
   const installed = await execute(
     join(program, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
     [join(program, 'bin', 'start.mjs'), 'version'],
@@ -193,6 +196,16 @@ try {
 } catch (e) {
   result.status = 'failed';
   result.failedCheck = step;
+  if (step === 'install') {
+    result.installationStep = installationStep;
+    result.failureClass = e.killed
+      ? 'timeout'
+      : Number.isInteger(e.code)
+        ? 'exit'
+        : ['EACCES', 'EPERM', 'EBUSY', 'ENOSPC', 'ENOENT', 'ETIMEDOUT', 'ERR_ASSERTION'].includes(e.code)
+          ? e.code
+          : 'verification';
+  }
   result.error = ['FAILED', 'CONFLICT', 'DENIED', 'UNAVAILABLE', 'VERSION', 'REVIEW', 'INVALID'].includes(
     e.message,
   )

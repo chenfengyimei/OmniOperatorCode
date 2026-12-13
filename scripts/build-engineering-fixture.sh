@@ -8,12 +8,16 @@ out="$1"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 binary="$(command -v node)"
+typescript="${OMNI_FIXTURE_TYPESCRIPT:-$PWD/node_modules/typescript}"
+typescript="$(realpath "$typescript")"
+test "$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).version' "$typescript/package.json")" = 6.0.3
+test -r "$typescript/lib/tsc.js"
 buildroot(){
  cd "$root"
  mkdir -p usr/bin usr/lib tmp work
  ln -s usr/bin bin
  chmod 1777 tmp
- tools=( "$binary" /usr/bin/{dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" )
+ tools=( "$binary" /usr/bin/{dash,ls,cat,grep,find,sort,sleep,timeout,wc,env,mkdir,printf,rm,mv,cp,diff,head,tail,sed,git,python3,go,rustc,gcc,g++,as,ld,script,clangd-18} /usr/lib/git-core/git-{receive,upload}-pack "$(gcc -print-prog-name=cc1)" "$(g++ -print-prog-name=cc1plus)" "$(gcc -print-prog-name=collect2)" )
  for tool in "${tools[@]}"; do
    test -x "$tool"
    cp -L --parents "$tool" .
@@ -22,6 +26,27 @@ buildroot(){
  cp -L "$binary" usr/bin/node.tmp
  mv usr/bin/node.tmp usr/bin/node
  ln -s dash usr/bin/sh
+ ln -s gcc usr/bin/cc
+ ln -s g++ usr/bin/c++
+ arch="$(gcc -dumpmachine)"
+ cp -RL /usr/include usr/
+ cp -RL /usr/lib/gcc usr/lib/
+ cp -L --parents /usr/lib/"$arch"/{crt*.o,Scrt1.o,libc.so,libc_nonshared.a,libm.so,libm.so.6,libstdc++.so.6,libgcc_s.so.1} .
+ # Debian-style split packages use a relative go/src symlink and absolute
+ # paths in the libc/libm linker scripts. Preserve those aliases offline.
+ cp -L --parents /usr/lib/"$arch"/lib{util,rt,pthread,dl}.a .
+ cp -L --parents /lib/"$arch"/lib{m,mvec}.so.* .
+ cp -L --parents /usr/lib/"$arch"/libmvec.so.1 .
+ mkdir -p usr/share/typescript
+ cp -R "$typescript"/{lib,package.json,LICENSE.txt} usr/share/typescript/
+ cp -R /usr/share/go-1.22 usr/share/
+ # Pin the Go standard runtime cache inside the image. The test makes
+ # a private writable copy for the one offline compiler invocation.
+ env -i HOME="$root" PATH=/usr/bin:/bin GOROOT=/usr/lib/go-1.22 CGO_ENABLED=0 \
+   GOCACHE="$root/usr/share/go-cache" GOENV=off GO111MODULE=off GOPROXY=off \
+   GOTOOLCHAIN=local /usr/bin/go list -deps -export runtime >/dev/null
+ cp -L --parents /usr/lib/python3.12/lib-dynload/*.so .
+ for so in /usr/lib/python3.12/lib-dynload/*.so;do ldd "$so" 2>/dev/null || true; done | awk '{for(i=1;i<=NF;i++)if($i ~ /^\//)print $i}'|sort -u|xargs -r cp -L --parents -t .
  cp -R /usr/lib/{python3.12,rustlib,go-1.22} usr/lib/
  tar cf - . | /usr/bin/docker --host=unix:///var/run/docker.sock import -
 }

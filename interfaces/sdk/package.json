@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./operator-v1": {
+      "types": "./src/operator-v1.ts",
+      "import": "./dist/operator-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

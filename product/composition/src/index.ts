@@ -1,18 +1,19 @@
+import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { join } from 'node:path';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import {
   validate,
   type Conversation,
   type ProductProject,
-  type RpcRequest,
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import { openJournal } from '@omnioperator/product-store';
+import { operate, ensureSettled } from './control.js';
 import { recentReviews } from './review.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 import { coordinator } from './runs.js';
 import { modelCheck } from './main.js';
-export { identify, verifyRoot } from './workspace.js';
+export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject) {
   verifyRoot(initial, root);
   const id = initial.id;
@@ -28,7 +29,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   const runs = coordinator(db, project, directory);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
-  function handle(r: RpcRequest): unknown {
+  function handle(r: LocalRequest): unknown {
+    if (r.method === 'operator.v1') return operate(db, project(), directory, r.params);
     const m = r.method;
     const p = project();
     requireThat(r.params['project'] === id, 'DENIED');
@@ -45,6 +47,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         const value = { ...p, trusted: a.trusted, revision: p.revision + 1 };
         if (!a.trusted) {
           runs.revoke();
+          for (const c of sessions()) db.remove('draft', c.id);
           db.remove('workspace', 'index');
           db.remove('workspace', 'identities');
           db.remove('workspace', 'chunks');
@@ -95,12 +98,16 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         requireThat(!all.some(pending), 'CONFLICT');
         if (a.action === 'clear') {
           requireThat(!all.some((run) => run.state === 'review'), 'REVIEW');
+          for (const v of all) ensureSettled(db, v.id);
+          db.remove('draft', c.id);
           db.remove('branch', c.id);
           db.redact(c.id);
           for (const run of all) {
             db.remove('input', run.id);
             db.remove('disclosure', run.id);
             db.remove('review', run.id);
+            db.remove('candidate', run.id);
+            db.remove('undo', run.id);
             const { answer: _, ...rest } = run;
             db.put('run', run.id, rest);
           }

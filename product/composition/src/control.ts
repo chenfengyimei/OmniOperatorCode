@@ -1,0 +1,423 @@
+import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { treeDigest, textDigest, type FileEntry } from '@omnioperator/cp-core';
+import {
+  validate,
+  transition,
+  type ProductProject,
+  type ProductRun,
+  type Conversation,
+  type WorkspaceItem,
+} from '@omnioperator/pd-contracts';
+import { cleanText, pending, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+import { recentReviews } from './review.js';
+import { publish, publicationOpen } from './publication.js';
+import { terminalStatus } from './terminal.js';
+import { repository } from './repository.js';
+import { inventory, readItem } from './workspace.js';
+import { checksum, restricted } from './link.js';
+import type { Plan } from './engineering.js';
+
+type Params = OperatorRequest['params'];
+type Kind = 'apply' | 'undo' | 'commit';
+type Ticket = {
+  id: string;
+  run: string;
+  kind: Kind;
+  project: string;
+  trust: number;
+  expires: number;
+  candidate: string;
+  base: string;
+  scope: string;
+  files: string[];
+  branch: string | null;
+  parent: string | null;
+  digest: string;
+  state: 'pending' | 'rejected' | 'writing' | 'review' | 'applied' | 'restored' | 'committed';
+  commit?: string;
+};
+type Undo = { original: [string, string][]; after: string; repository: string; candidate: string };
+type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate'> & {
+  ticket: string;
+  projected: string;
+  modes: [string, number][];
+};
+type Applied = { id: string; run: string; state: 'applied' | 'restored' | 'committed'; commit?: string };
+const busy = (t: Ticket) => t.state === 'writing' || t.state === 'review';
+export function ensureSettled(db: Journal, run?: string) {
+  requireThat(!publicationOpen(db, run), 'REVIEW');
+  requireThat(!db.list<Ticket>('ticket').some((t) => (!run || t.run === run) && busy(t)), 'REVIEW');
+}
+function event(db: Journal, t: Ticket) {
+  db.put('ticket', t.id, t);
+  db.event({ kind: 'delivery.' + t.state, subject: t.id, run: t.run, revision: t.trust });
+}
+function search(db: Journal, p: ProductProject, query: string, after: number) {
+  cleanText(query);
+  const entries = db.need<WorkspaceItem[]>('workspace', 'index'),
+    ids = db.need<string[]>('workspace', 'identities');
+  requireThat(after <= entries.length);
+  const matches: { file: string; line: number; digest: string }[] = [];
+  let cursor = after,
+    bytes = 0;
+  while (cursor < entries.length && cursor < after + 200 && matches.length < 50 && bytes < 1048576) {
+    const e = entries[cursor++];
+    requireThat(e, 'REVIEW');
+    if (e.file.includes(query)) {
+      matches.push({ file: e.file, line: 0, digest: e.digest });
+      continue;
+    }
+    if (!e.size || e.size > 65536) continue;
+    bytes += e.size;
+    let text: string;
+    try {
+      text = readItem(p.path, e, ids[cursor - 1]).text;
+    } catch (error) {
+      if (error instanceof Error && error.message === 'DENIED') continue;
+      throw error;
+    }
+    const at = text.indexOf(query);
+    if (at >= 0) matches.push({ file: e.file, line: text.slice(0, at).split('\n').length, digest: e.digest });
+  }
+  return { matches, next: cursor < entries.length ? cursor : null };
+}
+function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
+  const review = recentReviews(db, p.revision).find((r) => r.decision.id === run);
+  requireThat(
+    review?.changes.length && review.decision.evidence.length && review.tests.at(-1)?.status === 'passed',
+    'DENIED',
+  );
+  const d = review.decision;
+  const files = db.need<{ files: FileEntry[] }>('candidate', run).files;
+  const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
+  requireThat(
+    spec.project === p.id &&
+      spec.base === d.base &&
+      treeDigest(files) === d.candidate &&
+      (!spec.bridge || db.get('bridge-stop', run)),
+    'REVIEW',
+  );
+  if (kind !== 'undo')
+    requireThat(
+      checksum(restricted(join(directory, 'environment.json'), 8192)) === spec.configDigest,
+      'CONFLICT',
+    );
+  const undo = db.get<Undo>('undo', run);
+  const last = db.get<Applied>('applied', run);
+  requireThat(
+    kind === 'apply'
+      ? !last || last.state === 'restored'
+      : last?.state === 'applied' && undo?.candidate === d.candidate,
+    'CONFLICT',
+  );
+  const original = new Map(undo?.original ?? []);
+  const repo = repository(p.path, directory, p.id);
+  const writer = kind === 'commit' ? repo?.writer() : undefined;
+  if (kind === 'commit') requireThat(writer, 'DENIED');
+  const git = digest(repo?.initial ?? null);
+  const { entries, identities, summary } = inventory(p.path);
+  if (kind !== 'apply')
+    requireThat(undo && git === undo.repository && undo.after === digest([entries, identities]), 'CONFLICT');
+  if (kind === 'apply' && last)
+    requireThat(db.need<string>('restored', run) === digest([entries, identities, git]), 'CONFLICT');
+  if (kind === 'apply' && !last) {
+    const indexed = db.need<WorkspaceItem[]>('workspace', 'index');
+    requireThat(
+      spec.workspaceRevision === db.need<number>('workspace', 'revision') &&
+        digest(entries) === digest(indexed) &&
+        digest(identities) === digest(db.need('workspace', 'identities')),
+      'CONFLICT',
+    );
+  }
+  const selected: FileEntry[] = spec.files.map((file) => {
+    const i = entries.findIndex((e) => e.file === file);
+    const item = entries[i];
+    requireThat(item, 'CONFLICT');
+    return [file, readItem(p.path, item, identities[i]).text];
+  });
+  requireThat(treeDigest(selected) === (kind === 'apply' ? d.base : d.candidate), 'CONFLICT');
+  const changes = review.changes.map((change) => {
+    const { file } = change;
+    requireThat(spec.writable.includes(file) && spec.files.includes(file), 'DENIED');
+    const path = join(p.path, file);
+    const st = lstatSync(path);
+    requireThat(
+      realpathSync(path) === path &&
+        st.isFile() &&
+        st.nlink === 1 &&
+        st.size <= 65536 &&
+        (st.mode & 0o7000) === 0,
+      'DENIED',
+    );
+    const current = readFileSync(path);
+    const raw = kind === 'apply' ? current : Buffer.from(original.get(file) ?? '', 'base64');
+    const text = raw.toString('utf8'),
+      next = new Map(files).get(file);
+    requireThat(
+      next !== undefined &&
+        textDigest(next) === change.to &&
+        textDigest(text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')) === change.from,
+      'REVIEW',
+    );
+    const crlf = text.includes('\r\n');
+    requireThat(!crlf || !text.replaceAll('\r\n', '').includes('\n'), 'DENIED');
+    const bytes = Buffer.from(
+      (text.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
+    );
+    requireThat(current.equals(kind === 'apply' ? raw : bytes), 'CONFLICT');
+    return { file, path, mode: st.mode & 0o777, current, original: raw, bytes };
+  });
+  const projected = entries.map((e) => {
+    const patch = changes.find((f) => f.file === e.file);
+    if (!patch) return e;
+    const b = kind === 'undo' ? patch.original : patch.bytes;
+    return { ...e, digest: checksum(b), size: b.length };
+  });
+  const scope = digest([
+    p,
+    run,
+    kind,
+    summary.digest,
+    identities,
+    d,
+    repo?.initial ?? null,
+    writer?.facts ?? null,
+    last ?? null,
+    changes.map((x) => [x.file, checksum(x.original), checksum(x.bytes)]),
+  ]);
+  return { scope, d, repo, git, writer, changes, entries, identities, projected };
+}
+function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: ReturnType<typeof snapshot>) {
+  const guard = () => {
+    requireThat(
+      t.expires > db.now() && p.revision === db.need<ProductProject>('project', p.id).revision,
+      'DENIED',
+    );
+    requireThat(s.git === digest(repository(p.path, directory, p.id)?.initial ?? null), 'CONFLICT');
+  };
+  const baseline = () => {
+    guard();
+    const inv = inventory(p.path);
+    requireThat(digest([inv.entries, inv.identities]) === digest([s.entries, s.identities]), 'CONFLICT');
+  };
+  baseline();
+  let commit: string | undefined;
+  if (t.kind === 'commit') {
+    requireThat(s.writer, 'DENIED');
+    commit = s.writer.commit(s.changes, baseline, (oid, index) =>
+      db.atomic(() => db.put('git-intent', t.id, { oid, index })),
+    );
+  } else {
+    const raw = validate('pd20', {
+      project: p.id,
+      id: t.id,
+      approval: t.id,
+      base: t.base,
+      candidate: t.candidate,
+      state: t.kind === 'apply' ? 'prepared' : 'applied',
+    });
+    db.atomic(() =>
+      db.put('delivery', t.id, {
+        ...raw,
+        state: transition('DeliveryStatus', raw.state, t.kind === 'apply' ? 'applying' : 'restoring'),
+      }),
+    );
+    for (const [i, c] of s.changes.entries()) {
+      guard();
+      const tmp = join(dirname(c.path), '.omni-' + t.id + '-' + i);
+      writeFileSync(tmp, t.kind === 'apply' ? c.bytes : c.original, {
+        mode: c.mode,
+        flag: 'wx',
+        flush: true,
+      });
+      try {
+        if (process.platform !== 'win32') chmodSync(tmp, c.mode);
+        const st = lstatSync(c.path);
+        requireThat(
+          realpathSync(c.path) === c.path &&
+            st.isFile() &&
+            st.nlink === 1 &&
+            readFileSync(c.path).equals(c.current),
+          'CONFLICT',
+        );
+        renameSync(tmp, c.path);
+      } finally {
+        if (existsSync(tmp)) unlinkSync(tmp);
+      }
+    }
+    guard();
+  }
+  return db.atomic(() => settle(db, p, directory, t, commit));
+}
+// Acknowledging an already visible effect never repeats a rename or a Git write.
+function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, expectedCommit?: string) {
+  const proof = db.need<Recovery>('delivery-intent', t.id);
+  requireThat(proof.ticket === t.digest && proof.candidate === t.candidate, 'REVIEW');
+  const actual = inventory(p.path);
+  requireThat(digest(actual.entries) === proof.projected, 'REVIEW');
+  for (const [file, mode] of proof.modes) {
+    const st = lstatSync(join(p.path, file));
+    requireThat(st.isFile() && st.nlink === 1 && (st.mode & 0o777) === mode, 'REVIEW');
+  }
+  const repo = repository(p.path, directory, p.id);
+  let commit: string | undefined;
+  if (t.kind === 'commit') {
+    const intent = db.need<{ oid: string; index: string }>('git-intent', t.id);
+    requireThat(
+      repo &&
+        repo.initial.parent === intent.oid &&
+        repo.initial.index === intent.index &&
+        repo.initial.branch === t.branch &&
+        (!expectedCommit || expectedCommit === intent.oid),
+      'REVIEW',
+    );
+    repo.writer();
+    commit = intent.oid;
+  } else requireThat(proof.repository === digest(repo?.initial ?? null), 'REVIEW');
+  const state = t.kind === 'apply' ? 'applied' : t.kind === 'commit' ? 'committed' : 'restored';
+  const result: Ticket = { ...t, state, ...(commit ? { commit } : {}) };
+  if (t.kind === 'apply')
+    db.put('undo', t.run, {
+      original: proof.original,
+      after: digest([actual.entries, actual.identities]),
+      repository: proof.repository,
+      candidate: t.candidate,
+    });
+  else db.remove('undo', t.run);
+  if (state !== 'committed') {
+    const record = validate('pd20', db.need('delivery', t.id));
+    db.put('delivery', t.id, { ...record, state: transition('DeliveryStatus', record.state, state) });
+  }
+  db.put('applied', t.run, { run: t.run, id: t.id, state, ...(commit ? { commit } : {}) });
+  if (state === 'restored')
+    db.put('restored', t.run, digest([actual.entries, actual.identities, proof.repository]));
+  db.remove('delivery-intent', t.id);
+  event(db, result);
+  return result;
+}
+export function operate(db: Journal, p: ProductProject, directory: string, a: Params) {
+  requireThat(p.trusted && p.id === a.project && db.project === p.id, 'DENIED');
+  if (
+    a.action === 'publish' ||
+    a.action === 'send' ||
+    a.action === 'reconcile' ||
+    a.action === 'withdraw' ||
+    a.action === 'repair'
+  )
+    return publish(db, p, directory, a);
+  if (a.action === 'terminal' || a.action === 'take')
+    return terminalStatus(db, a.run, p.revision, a.action === 'take' ? a : undefined);
+  if (a.action === 'search') return search(db, p, a.query, a.after);
+  if (a.action === 'draft' || a.action === 'save') {
+    requireThat(db.need<Conversation>('conversation', a.session).state === 'open', 'DENIED');
+    const current = db.get<{ text: string; revision: number; trust: number }>('draft', a.session);
+    const row = current?.trust === p.revision ? current : { text: '', revision: 0, trust: p.revision };
+    if (a.action === 'draft') return row;
+    return db.command(a.key, a, () => {
+      requireThat(a.revision === row.revision, 'CONFLICT');
+      const revision = row.revision + 1;
+      db.put('draft', a.session, { revision, text: a.text ? cleanText(a.text) : '', trust: p.revision });
+      return { revision };
+    });
+  }
+  if (a.action === 'prepare') {
+    const id = db.command(a.key, a, () => {
+      ensureSettled(db);
+      const s = snapshot(db, p, directory, a.run, a.kind);
+      const proposal = {
+        id: db.id(),
+        run: a.run,
+        kind: a.kind,
+        project: p.id,
+        trust: p.revision,
+        expires: db.now() + 120000,
+        candidate: s.d.candidate,
+        base: s.d.base,
+        scope: s.scope,
+        files: s.changes.map((c) => c.file),
+        branch: s.repo?.initial.branch ?? null,
+        parent: s.repo?.initial.parent ?? null,
+      };
+      const ticket: Ticket = { ...proposal, digest: digest(proposal), state: 'pending' };
+      event(db, ticket);
+      return ticket.id;
+    });
+    return db.need<Ticket>('ticket', id);
+  }
+  const t = db.need<Ticket>('ticket', a.ticket);
+  requireThat(t.project === p.id && t.trust === p.revision, 'DENIED');
+  const { state: _, digest: approval, commit: _commit, ...proposal } = t;
+  requireThat(approval === digest(proposal), 'REVIEW');
+  if (a.action === 'inspect') {
+    if (!busy(t)) return t;
+    const inv = inventory(p.path);
+    const git = db.get<{ oid: string; index: string }>('git-intent', t.id);
+    const current = repository(p.path, directory, p.id)?.initial;
+    return {
+      ...t,
+      state: 'review',
+      gitVerified: !!git && git.oid === current?.parent && git.index === current.index,
+      observed: t.files.map((f) => ({
+        file: f,
+        digest: inv.entries.find((e) => e.file === f)?.digest ?? null,
+      })),
+    };
+  }
+  requireThat(approval === a.digest, 'DENIED');
+  if (a.action === 'resolve') {
+    const id = db.command(a.key, a, () => {
+      requireThat(busy(t), 'CONFLICT');
+      return settle(db, p, directory, t).id;
+    });
+    return db.need<Ticket>('ticket', id);
+  }
+  const key = db.command(a.key, a, () => {
+    requireThat(t.state === 'pending' && t.expires > db.now(), 'CONFLICT');
+    if (a.action === 'reject') {
+      event(db, { ...t, state: 'rejected' });
+      return t.id;
+    }
+    ensureSettled(db);
+    requireThat(
+      !db.list<ProductRun>('run').some((r) => r.mode === 'build' && (pending(r) || r.state === 'review')),
+      'REVIEW',
+    );
+    const s = snapshot(db, p, directory, t.run, t.kind);
+    requireThat(s.scope === t.scope, 'CONFLICT');
+    const intent: Recovery = {
+      ticket: t.digest,
+      candidate: t.candidate,
+      repository: s.git,
+      projected: digest(s.projected),
+      original: s.changes.map((c) => [c.file, c.original.toString('base64')]),
+      modes: s.changes.map((c) => [c.file, c.mode]),
+    };
+    db.put('delivery-intent', t.id, intent);
+    event(db, { ...t, state: 'writing' });
+    return t.id;
+  });
+  const stored = db.need<Ticket>('ticket', key);
+  // Only the transaction that changed pending to writing may perform an effect.
+  if (stored.state !== 'writing' || t.state !== 'pending') return stored;
+  try {
+    const s = snapshot(db, p, directory, t.run, t.kind);
+    requireThat(s.scope === t.scope, 'CONFLICT');
+    return apply(db, p, directory, stored, s);
+  } catch {
+    const lost: Ticket = { ...stored, state: 'review' };
+    db.atomic(() => event(db, lost));
+    return lost;
+  }
+}

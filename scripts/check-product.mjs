@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { operatorSchema } from '@omnioperator/pd-contracts/operator-v1';
 import { apiMethods } from '@omnioperator/product-core';
 import { series, checkIndex, doc } from './architecture-docs.mjs';
 const contents = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -69,6 +70,18 @@ for (const file of [
   assert(!text.includes(process.cwd()) && !text.includes('node_modules/'), file + ' must be portable');
   fingerprints[file] = createHash('sha256').update(text).digest('hex');
 }
+// The local authenticated extension has its own boundary. Neither PD05 nor
+// the read-only HTTP API includes these write operations.
+const operatorLock = 'product/contracts/baselines/operator-1.0.0.json';
+const operator = { schema: createHash('sha256').update(JSON.stringify(operatorSchema)).digest('hex') };
+for (const file of ['product/contracts/dist/operator.d.ts', 'interfaces/sdk/dist/operator-v1.d.ts']) {
+  const source = contents(file);
+  assert(!source.includes(process.cwd()) && !source.includes('node_modules/'));
+  operator[file] = createHash('sha256').update(source).digest('hex');
+}
+if (process.argv.includes('--initialize-operator'))
+  writeFileSync(operatorLock, JSON.stringify(operator, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(parse(operatorLock), operator, 'Local operator.v1 API drift');
 const v4 = 'protocols/dist/isolation-v4.d.ts';
 const refHash = { [v4]: createHash('sha256').update(contents(v4)).digest('hex') };
 const referenceLock = 'product/contracts/baselines/execution-4.0.0.json';

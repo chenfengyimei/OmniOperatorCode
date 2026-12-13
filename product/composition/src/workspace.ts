@@ -19,15 +19,15 @@ function outside(root: string, path: string) {
   const r = relative(root, path);
   return r === '..' || r.startsWith('..' + sep) || isAbsolute(r);
 }
+export function disjointRoots(a: string, b: string) {
+  return outside(a, b) && outside(b, a);
+}
 export function identify(input: string, privateRoot: string) {
   requireThat(isAbsolute(input));
   const path = realpathSync(input);
   cleanText(path);
   const st = lstatSync(path, { bigint: true });
-  requireThat(
-    st.isDirectory() && st.ino !== 0n && outside(privateRoot, path) && outside(path, privateRoot),
-    'DENIED',
-  );
+  requireThat(st.isDirectory() && st.ino !== 0n && disjointRoots(privateRoot, path), 'DENIED');
   return { path, identity: digest([String(st.dev), String(st.ino), String(st.birthtimeNs)]) };
 }
 export function verifyRoot(p: ProductProject, root: string) {

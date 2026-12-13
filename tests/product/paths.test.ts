@@ -60,3 +60,20 @@ test('a directory link cannot substitute an indexed parent, even if the target b
     expect(await scan()).toMatchObject({ files: 1, skipped: 0 });
     expect(await read()).toMatchObject({ text: 'same' });
   }));
+
+test('registration rejects both directions of nested project roots and accepts siblings', () =>
+  lab(async ({ client, p, path }) => {
+    const nested = join(path, 'nested'),
+      sibling = path + '-other',
+      child = join(sibling, 'nested');
+    mkdirSync(nested);
+    mkdirSync(child, { recursive: true });
+    await expect(client.projects.open({ path: nested })).rejects.toThrow('CONFLICT');
+    const alias = join(dirname(path), 'nested-alias');
+    symlinkSync(nested, alias, linkType);
+    await expect(client.projects.open({ path: alias })).rejects.toThrow('CONFLICT');
+    const other = await client.projects.open({ path: child });
+    expect(other.id).not.toBe(p.id);
+    await expect(client.projects.open({ path: sibling })).rejects.toThrow('CONFLICT');
+    expect((await client.projects.open({ path })).id).toBe(p.id);
+  }));

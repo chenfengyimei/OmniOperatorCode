@@ -8,6 +8,8 @@ import { exits, exitFor, fault, cleanText, requireThat, safeText } from '@omniop
 import { version } from '@omnioperator/pd-contracts';
 import { tui, setup, reviews } from './terminal.js';
 
+import { owner } from './owner.js';
+import { operate } from '@omnioperator/product-sdk/operator-v1';
 const help = `OmniOperatorCode  ${version}  ·  Local Preview
 
   omnicode [directory]                       启动交互对话
@@ -19,6 +21,14 @@ const help = `OmniOperatorCode  ${version}  ·  Local Preview
   omnicode session list|new|show|fork|archive|resume|clear [id]
   omnicode task list|show|cancel|pause|resume [run]
   omnicode diff|tests [run]                  查看最近候选差异或测试证据
+  omnicode delivery apply|undo|commit <run>  准备单次交付，核对文件、候选和父提交
+  omnicode delivery approve|reject|resolve <ticket> <digest>
+  omnicode delivery inspect <ticket>
+  omnicode delivery publish <run>             预览双端发布，单独批准后才发送
+  omnicode delivery send|withdraw|reconcile|repair <ticket> <digest>
+  omnicode terminal <run> [generation]       重新连接或按代次领取观察租约
+  omnicode search <text> [cursor]
+  omnicode draft <session> [--stdin --revision N]
   omnicode worker list
   omnicode approval list|approve|reject [id] [--revision N]
   omnicode model show|local <base> <model>|go  --tokens N --cost N --rate N
@@ -96,6 +106,10 @@ async function runCli() {
     'session',
     'task',
     'worker',
+    'delivery',
+    'draft',
+    'search',
+    'terminal',
     'diff',
     'tests',
     'approval',
@@ -154,6 +168,27 @@ async function runCli() {
       await tui(client, p, sub ?? v.session);
       return;
     }
+    if (cmd === 'terminal' && sub)
+      return print(
+        await operate(
+          project,
+          arg
+            ? { action: 'take', run: sub, owner: randomUUID(), generation: number(arg), key }
+            : { action: 'terminal', run: sub },
+        ),
+      );
+    if (cmd === 'delivery') return print(await owner(project, a.slice(1), key));
+    if (cmd === 'draft' && sub)
+      return print(
+        await operate(
+          project,
+          v.stdin
+            ? { action: 'save', session: sub, revision: number(v.revision), text: await readInput(), key }
+            : { action: 'draft', session: sub },
+        ),
+      );
+    if (cmd === 'search' && sub)
+      return print(await operate(project, { action: 'search', query: sub, after: number(arg ?? '0') }));
     if (cmd === 'init') {
       print(v.trust && !p.info.trusted ? await setTrust(true) : p.info);
       return;
