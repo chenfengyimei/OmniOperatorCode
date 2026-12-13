@@ -8,7 +8,7 @@
 
 [阶段进度](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [开发验收记录](docs/acceptance/N112.md)
 
-`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。阶段尚未归档，已验证范围见验收记录。
+`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。第五阶段已完成受管开发范围的技术验收，待项目所有者确认后归档。
 
 ## Agent Runtime V1.0
 

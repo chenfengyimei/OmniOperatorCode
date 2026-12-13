@@ -53,11 +53,11 @@
 | N109 | N108 | 30 项故障注入 | 场景通过 | [N109](../acceptance/N109.md) |
 | N110 | N109 | 限额模型真实联调 | 实测通过 | [N110](../acceptance/N110.md) |
 | N111 | N110 | 性能与架构对照 | 短测通过 | [N111](../acceptance/N111.md) |
-| N112 | N111 | 阶段总验收 | 待三平台联验 | [N112](../acceptance/N112.md) |
+| N112 | N111 | 阶段总验收 | 技术通过 | [N112](../acceptance/N112.md) |
 
 ## 本轮状态
 
-[最终候选](../acceptance/N112.md) 已完成 N65–111 各自规定的设计、契约、场景或短测验证，N112 待手动三平台联验。本机 verify 通过 714 项，条件跳过 31 项。专用 Linux 工程隔离套件通过 157 项。另见[真实模型复验](../acceptance/N110.md)、[运行手册](../specifications/CODING.md)、[场景与故障记录](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。技术验收和所有者确认分别留证。
+[N112 技术验收](../acceptance/N112.md) 已通过。N65–N112 共 48 个节点均有独立记录。提交 [9074015](https://github.com/chenfengyimei/OmniOperatorCode/commit/9074015c025a20390d72d87b9d043838316e952b) 的[一次手动联验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49079313163)覆盖三个平台，均通过。本机 verify 通过 714 项，条件跳过 31 项。专用 Linux 工程隔离套件通过 157 项。另见[真实模型复验](../acceptance/N110.md)、[运行手册](../specifications/CODING.md)、[场景与故障记录](../acceptance/CODING_SCENARIOS.md)及[短测](../acceptance/CODING_BASELINE.md)。待所有者统一确认第五阶段，尚未创建 coding-pack 快照。
 
 ## 验收路径
 

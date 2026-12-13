@@ -1,6 +1,6 @@
 # 模型与编程能力系统 · 受信装配和恢复手册
 
-2026-12-13 · 开发候选。进度只看[第五阶段表](../roadmap/PHASE5.md)。[架构与威胁](../architecture/ENGINEERING.md)、[分层规则](../architecture/DEPENDENCIES.md)、[声明基线](../../coding/contracts/baselines/public-1.0.0.json)、[工程验收](../acceptance/N112.md)。
+2026-12-13 · 受管开发技术基线。进度只看[第五阶段表](../roadmap/PHASE5.md)。[架构与威胁](../architecture/ENGINEERING.md)、[分层规则](../architecture/DEPENDENCIES.md)、[声明基线](../../coding/contracts/baselines/public-1.0.0.json)、[工程验收](../acceptance/N112.md)。
 
 ## 运行的最小单元
 

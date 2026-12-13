@@ -49,7 +49,7 @@
 | L | [临时双端](../../tests/engineering/git.test.ts) 工程账本持久核查，真实 file 双端、真实标签，三方合成独立测，操作回执使用替身 |
 | M | [发现](../../tests/engineering/catalog.test.ts) 和[选测](../../tests/engineering/evidence.test.ts) 跨语言标志、目录约束、共享锁变化、全模块覆盖 |
 
-## 最终候选增量
+## 最终候选 9074015 增量
 
 下表补充前述 A–O 的历史覆盖。与 [N112](N112.md) 共同记录受测版本。需要真实后端的断言在专用 Linux 下运行，默认 CI 继续显式跳过。
 
