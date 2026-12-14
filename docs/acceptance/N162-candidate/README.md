@@ -72,3 +72,19 @@ macOS ARM64，900 个文件、9 轮、无模型请求，单位毫秒。小样本
 首次公网试验按精确值删除了两个临时远端分支，但 Git 在开发仓库生成了指向临时对象库父提交的远端跟踪引用。提交 e418def 时定位到该引用。确认两端均不存在后，按原对象编号只删除该条本地引用，git fsck --connectivity-only --no-dangling 通过。
 
 发布驱动改用不带 fetch 映射的进程内双推送目标。[加固包公网复验](publication-recheck.json)使用临时分支 omnicode-lab-5af286d532c353a4f0b2，两端均确认 f92c078c28bfe31a337a95899895068b95169344。两个远端和本地跟踪引用均清零，主线未变，Git 连通性再次通过。
+
+## 提交与平台核对
+
+- 产品代码 e418def，公网验收脚本修正后以 2ee832e41dd494cbaa671b8e9586c593096c0766 为三端候选。两次推送分别核对 GitHub 和 Gitee 的 main 及五个冻结快照。临时远端分支均清理。
+- 在 2ee832e 上执行 `pnpm run check:clean --fresh-store`，全新缓存、冻结锁安装、完整检查、三个违规反例和恢复后的检查通过，锁文件不变。
+- [手动三端联验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49201495650)仅触发一次。macOS ARM64 [783 通过、40 跳过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49201495650/job/151359893144)，临时钥匙串完成写入、读取、轮换、删除，TLS 五组测试通过。Windows x64 [763 通过、60 跳过](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49201495650/job/151359893006)。平台特定用例分开计数。
+- 在同一组加固包上追加独立测试驱动，未改变产品实现。macOS ARM64、Windows x64、Linux ARM64 在临时档案中执行登记的实际启动命令，验证服务可达、占用时拒绝管理、停机及重获锁。首个断言把 SQLite 留下的锁文件判为锁未释放，修正为实际排他访问后通过。操作系统注销与重新登录仍未执行。
+- Linux ARM64 的 2 MiB tmpfs 专项用新包独立复跑。触发满卷后无半写入记录，已有内容保留，两个新进程继续核对并验证恢复写入。两个额外脚本见[运行手册](../../specifications/PRODUCT.md)，未计入上述 CI 数量。
+
+### Linux 专项首轮与修复
+
+[首轮 Ubuntu x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49201495650/job/151359892775)通用检查 764 通过、59 跳过。专用工程矩阵 8/9，首个 src/service.cjs 在模型请求前失败，耗时 7.284 秒，日志仅有 requests=0、worker=0。保留失败结论。大型镜像首次展开可能与容器命令的 6 秒上限竞争，首轮未采集具体失败码，不能认定为唯一根因。
+
+在镜像生成脚本发布清单之前加入一次不启动进程的容器创建与回收，核对镜像、名称和状态。测试失败时增加受限错误分类。未改变产品实现、执行时限、隔离门禁、用例顺序及成功断言。独立 ARM64 Linux 生成镜像 sha256:419ed590b84426756c65db91acf96874390abc6905deaf2ca59406661a637117，准备 1 秒，未遗留容器。
+
+同一完整镜像在 Linux ARM64 本地模式跑通双 Worker、两个文件、失败到通过、6 份操作证据、写回复核与撤销。该轮未接 Git。macOS 经桥接重跑完整矩阵 9/9，40.30 秒。工作流约束 4/4，格式、静态检查、类型检查、文档及公开接口检查通过。

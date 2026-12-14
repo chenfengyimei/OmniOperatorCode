@@ -52,6 +52,32 @@ buildroot(){
 }
 image="$(buildroot)"
 [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+# A containerd import can defer materializing the layer until the first
+# container is created. Prepare that layer before publishing the fixture.
+# This disposable container is never started. Full provider qualification,
+# admission, command deadlines and the first application case stay intact.
+engine=(/usr/bin/docker --host=unix:///var/run/docker.sock)
+prepare_layer() (
+  set -euo pipefail
+  started=$SECONDS
+  name="omni-prepare-$(cat /proc/sys/kernel/random/uuid)"
+  cidfile="$root/layer.cid"
+  cleanup() {
+    if [[ -s "$cidfile" ]]; then
+      id="$(cat "$cidfile")"
+      [[ "$id" =~ ^[a-f0-9]{64}$ ]] || exit 3
+      [[ "$("${engine[@]}" inspect --type container --format '{{.Name}} {{.Image}} {{.State.Status}}' "$id")" == "/$name $image created" ]] || exit 3
+      [[ "$("${engine[@]}" container rm "$id")" == "$id" ]] || exit 3
+    fi
+  }
+  trap cleanup EXIT
+  "${engine[@]}" create --pull=never --name "$name" --cidfile "$cidfile" \
+    --read-only --network=none --cap-drop=ALL --security-opt=no-new-privileges \
+    --pids-limit=16 --memory=256m --user=65534:65534 "$image" /usr/bin/node --version >/dev/null
+  test -s "$cidfile"
+  printf 'Fixture layer prepared in %ss, no process launched\n' "$((SECONDS-started))"
+)
+prepare_layer
 set -C
 printf '{"image":"%s","executableDigest":"%s"}\n' "$image" "$(sha256sum "$binary"|cut -c1-64)" > "$out"
 printf 'Fixture %s\n' "$image"

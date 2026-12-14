@@ -195,3 +195,9 @@ Windows 使用 bin 下的 node.exe。set 只接受来自受信凭证提供方的
 
 - `node scripts/product-candidate.mjs <解压目录> --live --multi-file --ledger-case` 运行合成跨包任务。显式指定长期账本、受信 Git 档案、专用隔离环境以及只在该进程有效的模型凭证。DeepSeek V4.1 Flash 的显式联测按所有者授权解除阶段总额封顶，仍按请求计量并保留不确定的整笔预留。未设置 --live 的默认联验不访问模型供应商。加固包的故障专项可单独传入 --interrupt-delivery --inspect-governance。
 - GitHub 需要专用凭证助手时，私有 Git 档案可显式指定 githubCli 的规范绝对路径及 githubCliDigest 的 SHA-256，另可指定 githubProxy 的 HTTP 回环地址。配置变化使旧票据失效。公网试验必须另行显式传入 --publish-lab，受限当前两个指定仓库、专用临时引用及独立授权。该选项与 --live 互斥。任何端点不明时先查原引用，禁止重发。
+
+## 不接入真实登录会话的启动复验
+
+在对应原生平台执行 `node scripts/product-system.test.mjs <解压目录> --exercise-command`。该专项创建临时安装和测试账号目录，读取生成的 plist、XDG 或启动目录脚本，核对命令再单独启动，查询服务、验证活跃锁、停机并重新获取锁。不会把登录项加载到当前桌面会话。SQLite 的锁文件可以在停机后继续存在，以能否取得独占事务判定释放。
+
+在独立 Linux 验收机准备一个空的、非 root 测试用户独占、权限 0700、容量恰好 2 MiB 的临时 tmpfs 挂载点后，可执行 `node scripts/product-space.test.mjs <解压目录> <挂载点>`。脚本不自行挂载磁盘，不在主机工作区注入故障。三个独立进程验证满卷事务回滚、已提交内容保留和后续写入。

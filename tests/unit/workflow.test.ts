@@ -56,3 +56,17 @@ test('CI reads the repository with pinned actions and no stored credentials', ()
     if (step.uses) expect(step.uses).toMatch(/^[-\w]+\/[-\w]+@[0-9a-f]{40}$/);
   }
 });
+
+test('the optional Linux recheck shares every verification step and preserves the default matrix', () => {
+  expect(workflow.on.workflow_dispatch.inputs.linux_recheck).toMatchObject({
+    type: 'boolean',
+    default: false,
+    required: false,
+  });
+  const repeat = workflow.jobs.product_linux_recheck;
+  expect(job.if).toBe("!inputs.linux_recheck || !inputs.product_linux || github.ref != 'refs/heads/main'");
+  expect(repeat.if).toBe("inputs.linux_recheck && inputs.product_linux && github.ref == 'refs/heads/main'");
+  expect(repeat['runs-on']).toBe('ubuntu-24.04');
+  expect(repeat.strategy.matrix.include).toEqual([job.strategy.matrix.include[1]]);
+  expect(repeat.steps).toEqual(job.steps);
+});

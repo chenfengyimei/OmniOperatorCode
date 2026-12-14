@@ -370,7 +370,10 @@ for (const [program, file, original, from, to, args] of fixtures)
             await expect(operate(project, { ...claim, key: 'stale' }, root)).rejects.toThrow('CONFLICT');
           }
           const settled = await r.result();
-          expect(settled, 'requests=' + server.seen.length + ', worker=' + index).toMatchObject({
+          expect(
+            settled,
+            'requests=' + server.seen.length + ', worker=' + index + ', reason=' + (settled.reason ?? 'none'),
+          ).toMatchObject({
             state: 'completed',
             answer: expect.stringMatching(/^Verified isolated candidate [0-9a-f]{64}$/),
           });
