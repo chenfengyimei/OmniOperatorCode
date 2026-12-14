@@ -1,4 +1,4 @@
-import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
+import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -128,7 +128,7 @@ export async function startDaemon(root = home()) {
   }
   async function dispatch(r: LocalRequest): Promise<unknown> {
     requireThat(!closing, 'UNAVAILABLE');
-    if (r.method === 'operator.v1') return route(r.params.project).ask(r);
+    if (r.method === 'operator.v1' || r.method === 'collaboration.v1') return route(r.params.project).ask(r);
     const m = r.method;
     if (m === 'daemon.status')
       return validate('pd06', { id, pid: process.pid, started, version, hosts: hosts.size });

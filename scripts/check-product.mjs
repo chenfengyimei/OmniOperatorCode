@@ -82,6 +82,24 @@ for (const file of ['product/contracts/dist/operator.d.ts', 'interfaces/sdk/dist
 if (process.argv.includes('--initialize-operator'))
   writeFileSync(operatorLock, JSON.stringify(operator, null, 2) + '\n', { flag: 'wx' });
 assert.deepEqual(parse(operatorLock), operator, 'Local operator.v1 API drift');
+const collaborationLock = 'product/contracts/baselines/collaboration-1.0.0.json';
+const { collaborationSchema, caseKinds } = await import('@omnioperator/pd-contracts/collaboration-v1');
+const collaboration = {
+  schema: createHash('sha256')
+    .update(JSON.stringify([collaborationSchema, caseKinds]))
+    .digest('hex'),
+};
+for (const file of [
+  'product/contracts/dist/collaboration.d.ts',
+  'interfaces/sdk/dist/collaboration-v1.d.ts',
+]) {
+  const source = contents(file);
+  assert(!source.includes(process.cwd()) && !source.includes('node_modules'));
+  collaboration[file] = createHash('sha256').update(source).digest('hex');
+}
+if (process.argv.includes('--initialize-collaboration'))
+  writeFileSync(collaborationLock, JSON.stringify(collaboration, null, 2) + '\n', { flag: 'wx' });
+assert.deepEqual(parse(collaborationLock), collaboration, 'Collaboration API drift');
 const v4 = 'protocols/dist/isolation-v4.d.ts';
 const refHash = { [v4]: createHash('sha256').update(contents(v4)).digest('hex') };
 const referenceLock = 'product/contracts/baselines/execution-4.0.0.json';

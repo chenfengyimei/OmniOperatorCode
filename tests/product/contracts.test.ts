@@ -245,3 +245,19 @@ test('credentials, terminal control sequences and private paths are excluded', (
     expect(publicPath(file)).toBe(false);
   expect(publicPath('src/计算.ts')).toBe(true);
 });
+
+test('incremental framing preserves split UTF-8, packed frames and a reused network buffer', () => {
+  const large = { text: '多字节\u{1F642}'.repeat(3100) };
+  const second = { ok: true };
+  const result: unknown[] = [];
+  const decode = decoder((value) => result.push(value));
+  const bytes = Buffer.concat([frame(large), frame(second)]);
+  const slab = Buffer.alloc(13);
+  for (let i = 0; i < bytes.length; i += slab.length) {
+    const n = bytes.copy(slab, 0, i, i + slab.length);
+    decode(slab.subarray(0, n));
+    slab.fill(0);
+  }
+  expect(result).toEqual([large, second]);
+  expect(() => decoder(() => {})(Buffer.from([0, 0, 0, 1, 255]))).toThrow();
+});

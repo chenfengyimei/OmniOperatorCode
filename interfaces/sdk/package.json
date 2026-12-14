@@ -11,6 +11,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./collaboration-v1": {
+      "types": "./src/collaboration-v1.ts",
+      "import": "./dist/collaboration-v1.js"
     }
   },
   "scripts": {

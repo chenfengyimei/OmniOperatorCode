@@ -16,11 +16,17 @@ type Explanation = {
   decisions: { verdict: string; checks: string[]; evidence: string[] }[];
   suggestions: unknown[];
 };
-export function summarizeCases(task: string, explanation: Explanation) {
+export function summarizeCases(task: string, explanation: Explanation, checks?: ReadonlyMap<string, string>) {
   const { interventions, handoffs, decisions, suggestions } = explanation;
   return {
     task,
-    cases: interventions.map(({ kind, state, deadline, depth }) => ({ kind, state, deadline, depth })),
+    cases: interventions.map(({ kind, state, deadline, depth }) => ({
+      kind,
+      state,
+      deadline,
+      depth,
+      ...(checks?.has(kind) && state === 'resolved' ? { basis: checks.get(kind) } : {}),
+    })),
     transfers: handoffs.map((h) => ({
       generation: h.generation,
       checkpoint: !!h.checkpoint,
@@ -48,7 +54,7 @@ function count(n: number) {
 export function readCases(item: CaseView) {
   const { cases, transfers, acceptance, requests } = item;
   return {
-    cases: cases.map(({ kind, state, depth, deadline }) => {
+    cases: cases.map(({ kind, state, depth, deadline, basis }) => {
       requireThat(
         [
           'assist',
@@ -75,7 +81,12 @@ export function readCases(item: CaseView) {
           ].includes(state),
         'REVIEW',
       );
-      return { kind, state, depth: count(depth), deadline: count(deadline) };
+      requireThat(
+        basis === undefined ||
+          (state === 'resolved' && typeof basis === 'string' && /^[a-f0-9]{64}$/.test(basis)),
+        'REVIEW',
+      );
+      return { kind, state, depth: count(depth), deadline: count(deadline), ...(basis ? { basis } : {}) };
     }),
     transfers: transfers.map((h) => ({
       generation: count(h.generation),

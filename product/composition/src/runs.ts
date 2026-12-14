@@ -15,7 +15,7 @@ import {
 import { fault, cleanText, pending, requireThat, privateText } from '@omnioperator/product-core';
 import { issueLease } from './terminal.js';
 import type { prepareBuild } from './engineering.js';
-import { modelCheck } from './settings.js';
+
 type Charge = {
   id: string;
   requests: number;
@@ -77,6 +77,14 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     requireThat(all().filter(pending).length < 64, 'BUDGET');
     const id = db.id();
+    if (input.mode === 'build') {
+      const order = db.get<import('./collaboration.js').Mandate>('next-intervention', input.session);
+      if (order) {
+        requireThat(order.trust === project().revision, 'DENIED');
+        db.put('mandate', id, order);
+        db.remove('next-intervention', input.session);
+      }
+    }
     db.put('input', id, input);
     db.put('binding', id, { model: settings()?.revision ?? 0, trust: project().revision });
     save({
@@ -173,7 +181,10 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     // Load execution modules only for a configured request. Recheck the queue
     // after the asynchronous import, before taking any authority snapshots.
     requireThat(settings(), 'UNAVAILABLE');
+    const { modelCheck } = await import('./settings.js');
     const engineering = run.mode === 'build' ? await import('./engineering.js') : undefined;
+    const mandate = db.get<import('./collaboration.js').Mandate>('mandate', run.id);
+    const collaboration = mandate ? await import('./collaboration.js') : undefined;
     const bridge = engineering ? await import('./bridge.js') : undefined;
     const main = engineering ? undefined : await import('./main.js');
     if (closed || abort.signal.aborted) return;
@@ -194,6 +205,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
       if (past.length + text.length > 8192) break;
       text = past + text;
     }
+    if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     const work = engineering
       ? engineering.prepareBuild(
           directory,
@@ -203,6 +215,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           db.get<number>('workspace', 'revision') ?? 0,
           db.get<string[]>('workspace', 'identities') ?? [],
           db.get<string[][]>('workspace', 'chunks') ?? [],
+          mandate,
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;

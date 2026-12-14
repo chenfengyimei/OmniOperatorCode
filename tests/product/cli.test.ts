@@ -84,7 +84,9 @@ test.each([
         // Leave stdin open. EOF must not be needed to finish the first session.
         // With a single pasted chunk, readline can return a literal tab.
         // An unambiguous view can complete. Ambiguous or mutating input cannot.
-        proc.stdin.write('/hel\t\r/s\t\r/ne\t\r/exit\r');
+        proc.stdin.write(
+          '/hel\t\r/s\t\r/ne\t\r/arcs\rsubject\rmy-module\rworkstream\rconfirm\rlist\r0\r/quit\r/exit\r',
+        );
       }
     });
     const code = await new Promise<number | null>((done, fail) => {
@@ -98,6 +100,14 @@ test.each([
     if (error) expect(err).toContain(error);
     else {
       expect(out).toContain('/delivery apply|undo|commit');
+      expect(out).toContain('"total": 1');
+      const listed = await invoke(root, cwd, ['arcs', 'list', '--json']);
+      expect(listed.status, listed.err).toBe(0);
+      expect(JSON.parse(listed.out).result.items).toMatchObject([{ action: 'subject', id: 'my-module' }]);
+      expect(
+        (await invoke(root, cwd, ['arcs', 'subject', '--json', '--stdin'], '{"id":"other","owner":"a"}'))
+          .status,
+      ).not.toBe(0);
       expect(out.match(/INVALID/g)).toHaveLength(2);
       const opened = await client.projects.open({ path: cwd });
       expect(await opened.conversations.list()).toHaveLength(1);

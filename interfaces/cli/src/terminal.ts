@@ -23,6 +23,7 @@ const commands = [
   '/tasks',
   '/follow',
   '/workers',
+  '/arcs',
   '/interventions',
   '/approvals',
   '/approve',
@@ -54,6 +55,7 @@ const views = new Set([
   '/history',
   '/tasks',
   '/workers',
+  '/arcs',
   '/interventions',
   '/approvals',
   '/usage',
@@ -243,9 +245,10 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
       ? 'Ask a question or use /plan · /help · /exit'
       : '直接输入问题，或使用 /plan 制定计划 · /help · /exit',
   );
+  let panel: ReturnType<typeof import('./arcs.js').panel> | undefined;
   const prompt = () => {
     if (!closing) {
-      rl.setPrompt('\x1b[36m' + session.id.slice(0, 7) + ' › \x1b[0m');
+      rl.setPrompt('\x1b[36m' + (panel ? 'ARCS' : session.id.slice(0, 7)) + ' › \x1b[0m');
       rl.prompt(true);
     }
   };
@@ -292,6 +295,12 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
   try {
     for await (const line of rl) {
       try {
+        if (panel) {
+          if (line.trim() === '/exit') break;
+          if (!(await panel(line.trim()))) panel = undefined;
+          prompt();
+          continue;
+        }
         const raw = commandLine(line);
         if (!raw) {
           prompt();
@@ -309,7 +318,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
             '/tasks  /workers  /follow <id>  /pause  /resume  /cancel',
             '/approvals  /approve <id> <rev>  /reject <id> <rev>',
             '/scan  /files  /diff  /tests  /check  /logs  /terminal <run> [generation]  /search  /draft  /save <rev> <text>\n/delivery apply|undo|commit <run>  /delivery approve|reject|resolve <ticket> <digest>  /delivery inspect <ticket>\n/delivery publish <run>  /delivery send|withdraw|reconcile|repair <ticket> <digest>',
-            '/interventions [run]  /usage  /settings  /doctor  /help  /exit',
+            '/arcs  /arcs help  /interventions [run]  /usage  /settings  /doctor  /help  /exit',
           ];
           for (const [i, row] of groups.entries()) show('  ' + labels[i] + '    ' + row);
         } else if (op === '/new' || op === '/fork')
@@ -378,6 +387,21 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
           requireThat(current.session === session.id, 'DENIED');
           void follow(r, current.session);
         } else if (op === '/workers') show(await c.call('workers.list', { project }));
+        else if (op === '/arcs' && !arg)
+          panel = (await import('./arcs.js')).panel(p, session.id, show, randomUUID);
+        else if (op === '/arcs')
+          show(
+            await (await import('./arcs.js')).editor(
+              p,
+              arg,
+              raw
+                .slice(op.length)
+                .trim()
+                .slice(arg?.length ?? 0)
+                .trim(),
+              randomUUID(),
+            ),
+          );
         else if (op === '/interventions') show(await interventionView(p, arg));
         else if (op === '/usage') {
           const u = await c.call('usage.get', { project });

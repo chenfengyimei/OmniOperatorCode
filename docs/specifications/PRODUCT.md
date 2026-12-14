@@ -33,7 +33,7 @@ omnicode project files
 ./bin/node manage.mjs uninstall "$HOME/OmniCode"
 ```
 
-管理程序持有当前档案的 Daemon 独占锁。若另有档案共用程序目录，操作者须一并停机。锁冲突时拒绝变更。相同清单重复升级不切换版本。新内容先复制到私有临时目录，逐文件核验后实际运行候选的 `--version`，成功才原子替换 installation.json。候选损坏或协议不兼容时保留原指针。预览版只接受现有数据格式，不执行跨版本数据迁移。程序卸载保留改名后的程序目录和独立用户状态，确认无保留需要后再清理。校验和用于发现损坏，分发来源仍需可信。本版没有签名更新通道，不会自动修改登录项或 shell 配置。
+管理程序持有当前档案的 Daemon 独占锁。若另有档案共用程序目录，操作者须一并停机。锁冲突时拒绝变更。相同清单重复升级不切换版本。新内容先复制到私有临时目录，逐文件核验后实际运行候选的 `--version`，成功才原子替换 installation.json。候选损坏或协议不兼容时保留原指针。程序切换保留原活动数据库格式。离线历史归档可以从 V1 迁移到 V2，见下文。程序卸载保留改名后的程序目录和独立用户状态，确认无保留需要后再清理。校验和用于发现损坏，分发来源仍需可信。本版没有签名更新通道，不会自动修改登录项或 shell 配置。
 
 ## 用户状态与首次打开
 
@@ -100,7 +100,7 @@ try {
 
 每份镜像独立于工作树和工具可写目录。文件限额为 50,000 项、合计 512 MiB，按 1 MiB 块校验并同步。跨信任修订不复用缓存。身份或摘要变化时重新扫描，重新核对批准范围。通过 `project inspect` 查看最近作业的 `snapshots` 和 `bridges` 统计。大副本暂不扩大 read、edit、test 的工作负载限制。缓存和独立副本保留在受限目录，项目长期使用前应检查空间。
 
-受管客户机预览要求现有独占环境，关闭主机目录共享、SSH 代理及自动端口转发。将核验后的 Linux 包解压到客户机用户的 `~/omnicode-v2`。在客户机用户的私有 `~/.omnicode-v2` 和宿主项目私有状态目录中各部署一份专用的 32 字节随机 `bridge.key`。Unix 私有目录使用 0700，配置和密钥使用 0600。密钥不放入原始项目、模型或远端。
+使用下文自动引导可新建专用环境。手动配对时要求现有独占环境，关闭主机目录共享、SSH 代理及自动端口转发。将核验后的 Linux 包解压到客户机用户的 `~/omnicode-v2`。在客户机用户的私有 `~/.omnicode-v2` 和宿主项目私有状态目录中各部署一份专用的 32 字节随机 `bridge.key`。Unix 私有目录使用 0700，配置和密钥使用 0600。密钥不放入原始项目、模型或远端。
 
 宿主的 `bridge.json` 由可信操作者登记以下内容，审批后任何改动均须重新绑定。
 
@@ -201,3 +201,55 @@ Windows 使用 bin 下的 node.exe。set 只接受来自受信凭证提供方的
 在对应原生平台执行 `node scripts/product-system.test.mjs <解压目录> --exercise-command`。该专项创建临时安装和测试账号目录，读取生成的 plist、XDG 或启动目录脚本，核对命令再单独启动，查询服务、验证活跃锁、停机并重新获取锁。不会把登录项加载到当前桌面会话。SQLite 的锁文件可以在停机后继续存在，以能否取得独占事务判定释放。
 
 在独立 Linux 验收机准备一个空的、非 root 测试用户独占、权限 0700、容量恰好 2 MiB 的临时 tmpfs 挂载点后，可执行 `node scripts/product-space.test.mjs <解压目录> <挂载点>`。脚本不自行挂载磁盘，不在主机工作区注入故障。三个独立进程验证满卷事务回滚、已提交内容保留和后续写入。
+
+## 专用环境安装和重启
+
+在已核实发布来源与 SHA-256 的宿主包根目录执行。macOS ARM64 使用 VZ，Windows x64 需已启用 WSL2 和 systemd 支持。分别提供同次构建的 Linux ARM64 或 x64 压缩包。安装路径须为私有父目录下尚不存在的绝对路径，不要放在项目或共享卷内，Windows 先检查父目录继承的 ACL。
+
+```sh
+./bin/node environment/product-environment.mjs install "$PRIVATE/guest" "$LINUX_KIT" "$TRUSTED_SHA256"
+```
+
+```powershell
+.\bin\node.exe .\environment\product-environment.mjs install "$Private\guest" $LinuxKit $TrustedSha256
+```
+
+脚本只创建新客户机，记录 instance.json，部署已校验的发行包与 TypeScript 6.0.3，准备 Docker 和隔离工具链并生成 fixture.json。依赖 Ubuntu 24.04 仓库网络。可用 OMNI_LIMA_ARCHIVE 或 OMNI_WSL_ARCHIVE 指向本地引导包，仍要核对内置摘要。上游 current 文件更新、摘要不符、虚拟化不可用、下载或校验失败时停止安装，勿跳过校验。保留失败实例供查证。销毁时先核实 instance.json、未决执行和私有目录，只清理对应的专用实例，禁止重置整个 WSL 或容器环境。
+
+Linux 入口使用专用容器引擎。在已准备的独占 Linux 环境内按开发联验章节构建镜像。引导脚本没有启用宿主虚拟化、修改系统登录项或授予项目执行权的功能。
+
+首次登记按工作区镜像与受信桥章节，将生成的 bridge.key 和 bridge.json 放入匹配的私有项目目录。fixture.json 内的 image 和 executableDigest 用于核对 environment.json，写入范围、测试程序和期限由操作者审批。不要将 fixture.json 直接用作项目授权。
+
+客户机重启会使旧绑定失效。VZ 先用原实例对应的 LIMA_HOME 和 limactl 启动。WSL2 按原登记名唤起。执行以下命令重新核对引导器、机器、密钥、发行清单、Node、启动代次和镜像。Windows 使用 bin 下的 node.exe。第二个路径须不存在。
+
+```sh
+./bin/node environment/product-pair.mjs "$PRIVATE/guest" "$PRIVATE/new-binding"
+```
+
+只为新任务登记新的配对结果并重新审批。原绑定、原账本与未知操作的凭据保留供只读核查，禁止覆盖或重放。
+
+## 本机协作工作台
+
+在受信项目中运行 `omnicode arcs help`。可用 CLI 传一个 JSON 对象，也可使用 --stdin 传入。对写入命令保留 --key 和原始请求，失去确认后先查对应历史，核对同一项目和信任修订。示例中的时间按 Unix 毫秒表示，实际操作需选定合适的到期时间。
+
+```sh
+omnicode arcs subject '{"id":"foundation","kind":"workstream"}' --key demo-a --json
+omnicode arcs subject '{"id":"extension","kind":"workstream"}' --key demo-b --json
+omnicode arcs propose '{"source":"foundation","target":"extension","types":["review"],"until":1893456000000}' --key demo-link --json
+omnicode arcs list --json
+```
+
+TUI 输入 `/arcs` 选择操作，按提示逐项编辑。列表以逗号分隔，空列表填 []，复合字段输入对应 AR05、AR11 或 AR12 对象。写入前预览并输入 confirm，/back 放弃当前编辑，/quit 返回。使用 relationship 查询真实 id 和 revision 再 activate。契约先 validate 与 impact，再 change，按候选指纹提交意见、批准与发布。组成员变更前用 membership 核对原修订。服务端复核权限、版本、依赖与证据。这个本地编辑器只允许当前所有者代表自己的主体。
+
+对启用了独立审查的双 Worker 工程，用 `intervene` 选择同一会话的 assist、takeover、integration、review、arbitration、recovery、human、domain。例子为 `omnicode arcs intervene '{"session":"会话编号","kinds":["assist","review"]}' --key intervention-1 --json`，替换为实际编号。用 pending 核对，空数组撤回。需要绑定关系时同时提供 subject、relation 和 revision。下次工程申请还需审批，介入内容参与审批摘要。接管只针对没有执行权限且尚未派发模型请求的审查员。核对 `project inspect` 中的介入、交接和验收结果，未核销时停止后续写入。
+
+## 历史归档迁移
+
+离线执行。先保留原密文和原活动档案，按备份要求准备口令输入。下列路径均为绝对路径，两个新目标均须不存在。
+
+```sh
+./bin/node archive.mjs migrate "$PROJECT" "$PRIVATE/old.bin" "$PRIVATE/v2.bin" < "$PASS_FILE"
+./bin/node archive.mjs restore "$PROJECT" "$PRIVATE/v2.bin" "$PRIVATE/restored" < "$PASS_FILE"
+```
+
+新备份使用 V2。恢复支持原版 V1 和 V2。迁移只接受 V1，校验认证密文、物理项目身份、会话和已结清用量，重新加密后发布。新档案不继承信任、授权、审批、待发任务及执行历史。项目不符、密文损坏或用量未决时保留原件，禁止通过迁移清除未决操作。旧客户端回退读取原 V1。

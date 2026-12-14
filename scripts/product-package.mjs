@@ -131,6 +131,27 @@ writeFileSync(
 copyFileSync('docs/specifications/PRODUCT.md', join(path, 'README.md'));
 copyFileSync('scripts/product-system.mjs', join(path, 'system.mjs'));
 copyFileSync('scripts/product-archive.mjs', join(path, 'archive.mjs'));
+if (windows || platform === 'darwin-arm64') {
+  const bootstrap = join(path, 'environment');
+  mkdirSync(bootstrap);
+  for (const file of [
+    'product-environment.mjs',
+    'product-pair.mjs',
+    'product-guest.sh',
+    'build-engineering-fixture.sh',
+    'omnicode-vz.yaml',
+  ]) {
+    const bytes = readFileSync(join('scripts', file), 'utf8').replaceAll('\r\n', '\n');
+    writeFileSync(join(bootstrap, file), bytes);
+  }
+  // The compiler runs only during dedicated image construction. Preserve the
+  // upstream license and notices, and keep it outside executable lookup paths.
+  const compiler = realpathSync('node_modules/typescript');
+  assert.equal(JSON.parse(readFileSync(join(compiler, 'package.json'))).version, '6.0.3');
+  for (const part of ['lib', 'package.json', 'LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
+    cpSync(join(compiler, part), join(bootstrap, 'compiler', part), { recursive: true });
+  }
+}
 copyFileSync('scripts/product-manage.mjs', join(path, 'manage.mjs'));
 copyFileSync('scripts/product-kit.mjs', join(path, 'verify.mjs'));
 copyFileSync('interfaces/api/openapi.json', join(path, 'openapi.json'));

@@ -29,6 +29,9 @@ const config = {
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
+      '@omnioperator/pd-contracts/collaboration-v1': ['./product/contracts/src/collaboration.ts'],
+      '@omnioperator/product-sdk/collaboration-v1': ['./interfaces/sdk/src/collaboration-v1.ts'],
+      '@omnioperator/arcs-sdk': ['./arcs/sdk/src/index.ts'],
       '@omnioperator/pd-contracts/operator-v1': ['./product/contracts/src/operator.ts'],
       '@omnioperator/product-sdk/operator-v1': ['./interfaces/sdk/src/operator-v1.ts'],
       '@omnioperator/protocols/isolation-v4': ['./protocols/src/isolation-v4.ts'],
@@ -426,6 +429,11 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'coding/pack/src/governance-v1.ts': 'export {}',
     'product/composition/src/engineering.ts':
       "import '@omnioperator/owa-composition/control-v1';import '@omnioperator/protocols/isolation-v4';import '@omnioperator/coding-pack/workbench-v1';import '@omnioperator/coding-pack/governance-v1';",
+    'arcs/sdk/src/index.ts': 'export {}',
+    'product/composition/src/collaboration.ts': "import '@omnioperator/arcs-sdk';",
+    'product/contracts/src/collaboration.ts': 'export {}',
+    'interfaces/sdk/src/collaboration-v1.ts': "import '@omnioperator/pd-contracts/collaboration-v1';",
+    'interfaces/cli/src/arcs.ts': "import '@omnioperator/product-sdk/collaboration-v1';",
     'product/contracts/src/operator.ts': 'export {}',
     'interfaces/sdk/src/operator-v1.ts': "import '@omnioperator/pd-contracts/operator-v1';",
     'interfaces/cli/src/owner.ts': "import '@omnioperator/product-sdk/operator-v1';",
@@ -441,12 +449,16 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'product/core/src/clock.ts': "import 'node:fs'; Date.now()",
     'interfaces/sdk/src/escape.ts': "import '../../../product/composition/src/index.js';import 'node:sqlite'",
     'interfaces/api/src/unsafe-contract.ts': "import '@omnioperator/pd-contracts/operator-v1';",
+    'interfaces/api/src/collaboration.ts': "import '@omnioperator/product-sdk/collaboration-v1';",
+    'product/composition/src/raw-arcs.ts': "import '@omnioperator/arcs-sdk';",
     'interfaces/api/src/operator.ts': "import '@omnioperator/product-sdk/operator-v1';",
     'product/composition/src/extension.ts': "import '@omnioperator/coding-pack/workbench-v1';",
     'owa/core/src/back.ts': "import '../../../interfaces/sdk/src/index.js'",
   });
   expect(bad.status).toBe(1);
   for (const marker of [
+    'interfaces/api/src/collaboration.ts',
+    'product/composition/src/raw-arcs.ts',
     'product-sdk -> product-host',
     'owa-core -> product-sdk',
     '[storage-only] interfaces/sdk',

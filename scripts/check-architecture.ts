@@ -51,6 +51,13 @@ const platformGlobals = new Set([
 function checkEdge(from: Layer, to: Layer, location: string) {
   if (
     from.name === 'product-host' &&
+    to.name === 'arcs-sdk' &&
+    location.includes('/src/') &&
+    location.split(':')[0] !== 'product/composition/src/collaboration.ts'
+  )
+    failures.add(`[private] ${location} arcs-sdk`);
+  if (
+    from.name === 'product-host' &&
     to.name === 'ex-core' &&
     location.includes('/src/') &&
     !location.startsWith('product/composition/src/mcp.ts:') &&
@@ -261,6 +268,15 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-adapters/coding-v2' &&
         local(target) === 'runtime/adapters/src/coding-v2.ts' &&
         ['engineering-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/pd-contracts/collaboration-v1' &&
+        local(target) === 'product/contracts/src/collaboration.ts' &&
+        (['product-core', 'product-host', 'product-daemon', 'product-transport', 'tests'].includes(
+          layer.name,
+        ) ||
+          local(file) === 'interfaces/sdk/src/collaboration-v1.ts')) ||
+      (spec === '@omnioperator/product-sdk/collaboration-v1' &&
+        local(target) === 'interfaces/sdk/src/collaboration-v1.ts' &&
+        ['omnicode', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/pd-contracts/operator-v1' &&
         local(target) === 'product/contracts/src/operator.ts' &&
         (['product-core', 'product-host', 'product-daemon', 'product-transport', 'tests'].includes(

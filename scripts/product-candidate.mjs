@@ -28,6 +28,8 @@ const surcharge = independent ? '+7' : '-1';
 const secondOriginal =
   "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)" + surcharge + ';\r\n';
 const dual = !process.argv.includes('--single');
+const exercise = process.argv.includes('--intervene');
+if (exercise) assert(!live && dual && process.argv.includes('--inspect-governance'));
 const publishLab = process.argv.includes('--publish-lab');
 if (live)
   assert(
@@ -246,6 +248,15 @@ async function lab(seq) {
       key: 'model',
     });
     const session = await p.conversations.create({ title: 'Synthetic ' + seq });
+    const { collaborate, caseKinds } = exercise ? await pkg('product-sdk', 'collaboration-v1') : {};
+    if (exercise) {
+      const trust = (await p.status()).revision;
+      await collaborate(
+        project,
+        { trust, key: 'mandate', action: 'intervene', data: { session: session.id, kinds: caseKinds } },
+        root,
+      );
+    }
     const run = await session.submit({ mode: 'build', text: objective, requestKey: 'repair' });
     assert.equal((await run.result()).state, 'approval');
     assert.equal(seen, 0);
@@ -283,6 +294,18 @@ async function lab(seq) {
         phase: ledger?.totals(),
       }),
     );
+    if (exercise && result.state !== 'completed') {
+      const row = info.interventions.recent.find((item) => item.run === run.id);
+      // Keep the last confirmed phase without exposing project data, text or operation keys.
+      console.log(
+        JSON.stringify({
+          toolTurns: index,
+          tasks: row?.tasks.map(({ profile, state, generation }) => ({ profile, state, generation })),
+          workers: row?.workers.map(({ state, generation }) => ({ state, generation })),
+          pending: row?.unresolved,
+        }),
+      );
+    }
     assert.equal(result.state, 'completed');
     assert.equal(usage.unknown, 0);
     assert.equal(usage.reserved, 0);
@@ -305,11 +328,29 @@ async function lab(seq) {
     if (config.directory) assert.equal(info.bridges[0].verified, true);
     if (!live) assert.equal(seen, (dual ? 7 : 6) + (multi ? 2 : 0));
     const workers = await client.call('workers.list', { project });
-    assert.equal(workers.length, dual ? 2 : 1);
-    assert(workers.every((w) => w.state === 'settled'));
+    assert.equal(workers.length, exercise ? 3 : dual ? 2 : 1);
+    assert.equal(workers.filter((w) => w.state === 'settled').length, dual ? 2 : 1);
+    if (exercise)
+      assert.equal(workers.filter((w) => w.state === 'cancelled' && w.generation === 1).length, 1);
     if (process.argv.includes('--inspect-governance')) {
       const timeline = info.interventions.recent.find((item) => item.run === run.id);
-      assert.equal(timeline.tasks.length, workers.length);
+      assert.equal(timeline.tasks.length, dual ? 2 : 1);
+      if (exercise) {
+        const cases = timeline.tasks.flatMap((t) => t.governance.cases);
+        assert.deepEqual(cases.map((i) => i.kind).sort(), [...caseKinds].sort());
+        assert(cases.every((i) => i.state === 'resolved' && /^[0-9a-f]{64}$/.test(i.basis)));
+        assert.equal(new Set(cases.map((i) => i.basis)).size, caseKinds.length);
+        const handoffs = timeline.tasks.flatMap((t) => t.governance.transfers);
+        assert.equal(handoffs.length, 1);
+        assert(handoffs[0].checkpoint && handoffs[0].operations === 0);
+        console.log(
+          JSON.stringify({
+            cases: cases.map((i) => i.kind),
+            resolved: cases.length,
+            transfers: handoffs.length,
+          }),
+        );
+      }
       assert.equal(timeline.workers.length, workers.length);
       assert.equal(timeline.unresolved, false);
       assert(

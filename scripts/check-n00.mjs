@@ -174,6 +174,7 @@ for (const [name, targets] of reachable) {
             (name === 'product-delivery' && target === 'git-governance') ||
             (name === 'product-host' &&
               [
+                'arcs-sdk',
                 'owa-composition',
                 'owa-adapters',
                 'rt-budget',

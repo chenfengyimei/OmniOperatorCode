@@ -22,7 +22,8 @@ const pkg = (name) =>
       : '@omnioperator/' + name
   );
 const max = 4 * 1024 * 1024;
-const magic = Buffer.from('OMNICODE-HISTORY-1\n');
+const magic = Buffer.from('OMNICODE-HISTORY-2\n');
+const legacy = Buffer.from('OMNICODE-HISTORY-1\n');
 async function password() {
   assert(!process.stdin.isTTY);
   const items = [];
@@ -59,15 +60,22 @@ function decode(file, pass) {
   assert(s.isFile() && s.nlink === 1 && s.size <= max + magic.length + 44);
   const bytes = readFileSync(file),
     i = magic.length;
-  assert(bytes.subarray(0, i).equals(magic));
+  const header = bytes.subarray(0, i);
+  assert(header.equals(magic) || header.equals(legacy));
   const cipher = createDecipheriv(
     'aes-256-gcm',
     derive(pass, bytes.subarray(i, i + 16)),
     bytes.subarray(i + 16, i + 28),
   );
-  cipher.setAAD(magic);
+  cipher.setAAD(header);
   cipher.setAuthTag(bytes.subarray(i + 28, i + 44));
-  return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(i + 44)), cipher.final()]).toString('utf8'));
+  const value = JSON.parse(
+    new TextDecoder('utf8', { fatal: true }).decode(
+      Buffer.concat([cipher.update(bytes.subarray(i + 44)), cipher.final()]),
+    ),
+  );
+  assert(value.version === (header.equals(magic) ? 2 : 1));
+  return value;
 }
 function newPath(raw, project) {
   assert(raw && isAbsolute(raw) && !existsSync(raw));
@@ -100,33 +108,79 @@ async function backup(path, target, pass) {
         !after.interventions?.alerts.length,
     );
     assert(!data.usage.unknown && !data.usage.reserved);
-    const archive = encode({ version: 1, identity: p.info.identity, ...data }, pass);
-    // Publish only a flushed, complete ciphertext. An exhausted filesystem
-    // must not leave a truncated file at the requested backup location.
-    const temp = join(dirname(file), '.omni-backup-' + randomUUID());
-    try {
-      writeFileSync(temp, archive, { flag: 'wx', mode: 0o600, flush: true });
-      linkSync(temp, file);
-    } finally {
-      if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
-    }
-    return { saved: data.conversations.filter((c) => c.state !== 'cleared').length };
+    const next = await convert({ version: 1, identity: p.info.identity, ...data }, p.info.identity);
+    publish(file, encode(next, pass));
+    return { saved: next.threads.length };
   } finally {
     client.close();
   }
 }
-async function restore(path, archive, destination, pass) {
+function publish(file, archive) {
+  // Publish only a flushed, complete ciphertext. An exhausted filesystem
+  // must not leave a truncated file at the requested backup location.
+  const temp = join(dirname(file), '.omni-backup-' + randomUUID());
+  try {
+    writeFileSync(temp, archive, { flag: 'wx', mode: 0o600, flush: true });
+    linkSync(temp, file);
+  } finally {
+    if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
+  }
+}
+function shape(value, keys) {
+  assert(value && typeof value === 'object' && !Array.isArray(value));
+  assert.deepEqual(Object.keys(value).sort(), keys.sort());
+}
+// Version 2 separates source identity, archived threads and settled accounting.
+// Do not spread untrusted fields into either the next archive or the new profile.
+async function convert(data, identity) {
+  const { validate } = await pkg('pd-contracts');
+  const { cleanText } = await pkg('product-core');
+  if (data.version === 1) {
+    shape(data, ['version', 'identity', 'project', 'conversations', 'usage']);
+    data = {
+      version: 2,
+      source: { identity: data.identity, project: data.project },
+      accounting: data.usage,
+      threads: data.conversations.map(({ history, ...metadata }) => ({ metadata, exchanges: history })),
+    };
+  }
+  shape(data, ['version', 'source', 'accounting', 'threads']);
+  shape(data.source, ['project', 'identity']);
+  assert(data.version === 2 && data.source.identity === identity && Array.isArray(data.threads));
+  const accounting = validate('pd23', data.accounting);
+  assert(accounting.project === data.source.project && !accounting.unknown && !accounting.reserved);
+  const seen = new Set();
+  const threads = [];
+  for (const t of data.threads) {
+    shape(t, ['metadata', 'exchanges']);
+    const metadata = validate('pd08', t.metadata);
+    assert(metadata.project === accounting.project && !seen.has(metadata.id) && Array.isArray(t.exchanges));
+    seen.add(metadata.id);
+    if (metadata.state === 'cleared') continue;
+    const exchanges = t.exchanges.map((h) => {
+      shape(h, ['input', 'answer']);
+      assert(typeof h.input === 'string' && typeof h.answer === 'string');
+      return { input: cleanText(h.input), answer: cleanText(h.answer) };
+    });
+    threads.push({ metadata: { ...metadata, title: cleanText(metadata.title) }, exchanges });
+  }
+  return { version: 2, source: data.source, accounting, threads };
+}
+async function restore(path, archive, destination, pass, migrate) {
   const target = newPath(destination, path);
   assert(isAbsolute(archive));
-  const data = decode(archive, pass);
+  const raw = decode(archive, Buffer.from(pass));
   const { identify } = await pkg('product-host');
   const { openJournal } = await pkg('product-store');
   const { validate } = await pkg('pd-contracts');
-  const { cleanText } = await pkg('product-core');
   const location = identify(path, target);
-  assert(data.version === 1 && data.identity === location.identity);
-  const usage = validate('pd23', data.usage);
-  assert(usage.project === data.project && !usage.unknown && !usage.reserved);
+  const data = await convert(raw, location.identity);
+  if (migrate) {
+    assert(raw.version === 1);
+    publish(target, encode(data, pass));
+    return { from: 1, to: 2, saved: data.threads.length };
+  }
+  const usage = data.accounting;
   const restored = validate('pd07', { ...location, id: randomUUID(), revision: 1, trusted: false });
   const staging = mkdtempSync(join(dirname(target), '.omni-restore-'));
   let count = 0;
@@ -150,10 +204,7 @@ async function restore(path, archive, destination, pass) {
           cost: usage.cost,
           state: 'settled',
         });
-        for (const { history, ...raw } of data.conversations) {
-          const c = validate('pd08', raw);
-          assert(c.project === data.project);
-          if (c.state === 'cleared') continue;
+        for (const { metadata: c, exchanges } of data.threads) {
           const id = randomUUID();
           db.put(
             'conversation',
@@ -161,17 +212,13 @@ async function restore(path, archive, destination, pass) {
             validate('pd08', {
               id,
               project: restored.id,
-              title: cleanText(c.title),
+              title: c.title,
               created: c.created,
               revision: 1,
               state: 'archived',
             }),
           );
-          db.put(
-            'branch',
-            id,
-            history.map((h) => ({ input: cleanText(h.input), answer: cleanText(h.answer) })),
-          );
+          db.put('branch', id, exchanges);
           db.event({ kind: 'conversation.restored', subject: id, session: id, revision: 1 });
           count++;
         }
@@ -192,13 +239,19 @@ try {
   assert(
     isAbsolute(project) &&
       !extra.length &&
-      ((action === 'backup' && !destination) || (action === 'restore' && destination)),
+      ((action === 'backup' && !destination) || (['restore', 'migrate'].includes(action) && destination)),
   );
   const path = realpathSync(project);
   const pass = await password();
-  const result =
-    action === 'backup' ? await backup(path, file, pass) : await restore(path, file, destination, pass);
-  console.log(JSON.stringify(result));
+  try {
+    const result =
+      action === 'backup'
+        ? await backup(path, file, pass)
+        : await restore(path, file, destination, pass, action === 'migrate');
+    console.log(JSON.stringify(result));
+  } finally {
+    pass.fill(0);
+  }
 } catch {
   console.error(
     'Refused. Check passphrase input, private destination, original project, trust, unsettled work and archive integrity.',

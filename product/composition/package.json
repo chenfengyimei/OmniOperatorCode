@@ -32,6 +32,7 @@
     "@omnioperator/composition": "workspace:*",
     "@omnioperator/engineering-host": "workspace:*",
     "@omnioperator/coding-pack": "workspace:*",
-    "@omnioperator/cp-contracts": "workspace:*"
+    "@omnioperator/cp-contracts": "workspace:*",
+    "@omnioperator/arcs-sdk": "workspace:*"
   }
 }

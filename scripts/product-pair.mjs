@@ -1,0 +1,82 @@
+// Explicit, non-mutating re-verification after a dedicated guest reboots.
+// Never update a project's active approval, receipt or prior pairing in place.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, lstatSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, isAbsolute, dirname } from 'node:path';
+
+const [source, dest, ...extra] = process.argv.slice(2);
+assert(!extra.length && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
+const windows = process.platform === 'win32';
+assert(windows ? process.arch === 'x64' : process.platform === 'darwin' && process.arch === 'arm64');
+const directory = realpathSync(source);
+function read(name) {
+  const file = join(directory, name);
+  const st = lstatSync(file);
+  assert(
+    st.isFile() &&
+      st.nlink === 1 &&
+      st.size <= 8192 &&
+      (windows || (st.uid === process.getuid() && !(st.mode & 0o077))),
+  );
+  return readFileSync(file);
+}
+const hash = (data) => createHash('sha256').update(data).digest('hex');
+const old = JSON.parse(read('bridge.json'));
+const { image, executableDigest } = JSON.parse(read('fixture.json'));
+const secret = read('bridge.key');
+const { instance, home, program } = old;
+assert(secret.length === 32 && /^omnicode-[a-f0-9]{12}$/.test(instance));
+assert(/^sha256:[0-9a-f]{64}$/.test(image) && /^[a-f0-9]{64}$/.test(executableDigest));
+const expected = windows
+  ? join(process.env.SystemRoot, 'System32', 'wsl.exe')
+  : join(directory, 'lima/bin/limactl');
+assert(
+  program === expected &&
+    home === join(directory, 'vms') &&
+    realpathSync(expected) === expected &&
+    hash(readFileSync(expected)) === old.launcher,
+);
+if (!windows) assert(hash(readFileSync(join(home, instance, 'lima.yaml'))) === old.profile);
+const env = windows
+  ? { SystemRoot: process.env.SystemRoot }
+  : { HOME: process.env.HOME, LIMA_HOME: home, PATH: dirname(program) + ':/usr/bin:/bin:/usr/sbin:/sbin' };
+const prefix = windows
+  ? ['--distribution', instance, '--user', 'omnicode', '--cd', '/tmp', '--exec']
+  : ['shell', '--workdir', '/tmp', instance, '--'];
+const info = execFileSync(
+  program,
+  [
+    ...prefix,
+    '/bin/bash',
+    '--noprofile',
+    '--norc',
+    '-ec',
+    `
+cd "$HOME"
+test "$(id -u)" != 0
+test ! -e /etc/sudoers.d/oc-install
+sha256sum /etc/machine-id omnicode-v2/manifest.json .omnicode-v2/bridge.key omnicode-v2/bin/node | cut -d ' ' -f1
+cat /proc/sys/kernel/random/boot_id
+/usr/bin/sg docker -c 'exec /usr/bin/docker --host=unix:///var/run/docker.sock image inspect --format "{{.Id}}" ${image}'
+`,
+  ],
+  { encoding: 'utf8', env, timeout: 45000, windowsHide: true },
+)
+  .trim()
+  .split(/\r?\n/);
+const [machine, packageDigest, keyDigest, executable, boot, observed] = info;
+assert(machine === old.machine && packageDigest === old.packageDigest && keyDigest === hash(secret));
+assert(executable === executableDigest && observed === image && /^[a-f0-9-]{36}$/.test(boot));
+mkdirSync(dest, { mode: 0o700 });
+const next = realpathSync(dest);
+function write(name, bytes) {
+  writeFileSync(join(next, name), bytes, { flag: 'wx', flush: true, mode: 0o600 });
+}
+write('bridge.key', secret);
+write('bridge.json', JSON.stringify({ ...old, boot }));
+write('fixture.json', JSON.stringify({ directory: next, image, executableDigest }));
+console.log(
+  JSON.stringify({ instance, changedBoot: boot !== old.boot, fixture: join(next, 'fixture.json') }),
+);

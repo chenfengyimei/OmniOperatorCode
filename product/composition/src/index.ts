@@ -1,4 +1,4 @@
-import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
+import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
 import { join } from 'node:path';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import {
@@ -13,7 +13,7 @@ import { recentReviews } from './review.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 import { interventions } from './interventions.js';
 import { coordinator } from './runs.js';
-import { modelCheck } from './settings.js';
+
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject) {
   verifyRoot(initial, root);
@@ -31,6 +31,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
   function handle(r: LocalRequest): unknown {
+    if (r.method === 'collaboration.v1')
+      return import('./collaboration.js').then(({ edit }) => edit(db, directory, project(), r.params));
     if (r.method === 'operator.v1') return operate(db, project(), directory, r.params);
     const m = r.method;
     const p = project();
@@ -48,7 +50,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         const value = { ...p, trusted: a.trusted, revision: p.revision + 1 };
         if (!a.trusted) {
           runs.revoke();
-          for (const c of sessions()) db.remove('draft', c.id);
+          for (const c of sessions()) {
+            db.remove('draft', c.id);
+            db.remove('next-intervention', c.id);
+          }
           db.remove('workspace', 'index');
           db.remove('workspace', 'identities');
           db.remove('workspace', 'chunks');
@@ -101,6 +106,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           requireThat(!all.some((run) => run.state === 'review'), 'REVIEW');
           for (const v of all) ensureSettled(db, v.id);
           db.remove('draft', c.id);
+          db.remove('next-intervention', c.id);
           db.remove('branch', c.id);
           db.redact(c.id);
           for (const run of all) {
@@ -157,13 +163,20 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'model.set') {
       const { key, ...a } = params(r, m);
       requireThat(p.trusted, 'DENIED');
-      return command(key, () => {
-        requireThat(!runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision, 'CONFLICT');
-        const s = validate('pd13', { ...a, revision: a.revision + 1 });
-        modelCheck(s);
-        db.put('settings', 'model', s);
-        db.event({ kind: 'model.configured', subject: id, revision: s.revision });
-        return s;
+      return import('./settings.js').then(({ modelCheck }) => {
+        const fresh = project();
+        requireThat(fresh.trusted && fresh.revision === p.revision, 'DENIED');
+        return command(key, () => {
+          requireThat(
+            !runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision,
+            'CONFLICT',
+          );
+          const s = validate('pd13', { ...a, revision: a.revision + 1 });
+          modelCheck(s);
+          db.put('settings', 'model', s);
+          db.event({ kind: 'model.configured', subject: id, revision: s.revision });
+          return s;
+        });
       });
     }
     if (m === 'usage.get') return runs.usage();
@@ -198,9 +211,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         conversations: sessions().map((c) => ({ ...c, history: runs.history(c.id) })),
         usage: runs.usage(),
       };
-    if (m === 'project.inspect')
+    if (m === 'project.inspect') {
+      const current = runs.all();
       return {
-        interventions: p.trusted ? interventions(db, p.revision, runs.all()) : null,
+        interventions: p.trusted ? interventions(db, p.revision, current) : null,
         reviews: p.trusted ? recentReviews(db, p.revision) : [],
         operations: p.trusted ? db.list('operation') : [],
         snapshots: p.trusted
@@ -210,8 +224,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
               .slice(-16)
           : [],
         bridges: p.trusted
-          ? runs
-              .all()
+          ? current
               .filter(
                 (r) =>
                   r.mode === 'build' &&
@@ -227,12 +240,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           : [],
         generation: db.generation,
         cursor: db.cursor(),
-        unresolved: runs
-          .all()
-          .filter((r) => r.state === 'review')
-          .map((r) => r.id),
+        unresolved: current.filter((r) => r.state === 'review').map((r) => r.id),
         checkpoint: db.get('checkpoint', 'latest') ?? null,
       };
+    }
     if (m === 'project.checkpoint') return db.checkpoint();
     if (m === 'tasks.list') return runs.tasks();
     if (m === 'workers.list') return runs.workers();

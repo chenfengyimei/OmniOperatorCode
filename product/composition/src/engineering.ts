@@ -55,6 +55,7 @@ export function prepareBuild(
   workspaceRevision: number,
   identities: string[],
   blocks: string[][],
+  mandate?: import('./collaboration.js').Mandate,
 ) {
   const file = join(directory, 'environment.json');
   const raw = restricted(file, 8192);
@@ -154,7 +155,9 @@ export function prepareBuild(
     chunks.set(key, bytes);
     return take(describeContent(key, bytes));
   });
+  requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   const spec = {
+    ...(mandate ? { mandate } : {}),
     configDigest: checksum(raw),
     ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
     extras,
@@ -394,11 +397,21 @@ export async function build(
       steps: spec.extras.length || spec.writable.length > 1 ? 10 : 8,
       tools: spec.extras.length || spec.writable.length > 1 ? 8 : 6,
     };
+    const requests = spec.mandate?.kinds ?? [];
+    const replacing = requests.includes('takeover');
+    const checks = new Map<string, string>();
+    function confirm(kind: (typeof requests)[number], facts: unknown) {
+      requireThat(live() && requests.includes(kind) && !checks.has(kind), 'REVIEW');
+      checks.set(kind, hash([id, kind, ticket.digest, facts]));
+    }
+    // The scheduler conservatively holds a cancelled attempt's entire
+    // reservation. Provision for that attempt before starting, never reclaim
+    // unknown usage. Tool access and project spend remain independently gated.
     const budget = {
       tokens: 262144,
       costMicros: 4 * perRun.costMicros,
-      steps: 32,
-      tools: perRun.tools * (spec.independentReview ? 2 : 1),
+      steps: replacing ? Math.max(32, 4 * perRun.steps) : 32,
+      tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
     };
     const actual = upstream ?? engineeringSource(s, db.project, id, spec.extras, spec);
     // A bridge has a single authenticated model lane. Workers may overlap
@@ -426,10 +439,30 @@ export async function build(
         }
       },
     };
-    let reviewerId = '';
+    let reviewerId = '',
+      previousReviewer = '';
+    const reviewAccess = new Set<string>();
+    let held = false,
+      stopped = false;
+    // Hold the original reviewer before any provider dispatch. This profile
+    // has no tools, grants, physical workspace or ability to claim K12 leases.
+    const heldSource: ModelSource = {
+      model: s.model,
+      async *stream(_, cancel) {
+        held = true;
+        if (!cancel.aborted)
+          await new Promise<void>((resolve) =>
+            cancel.addEventListener('abort', () => resolve(), { once: true }),
+          );
+        stopped = cancel.aborted;
+        if (!stopped) throw Error('REVIEW');
+        return;
+      },
+    };
     const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
       const main = profile === 'main';
       const reviewer = spec.independentReview && profile === 'reviewer';
+      const hold = reviewer && replacing && !previousReviewer;
       const system = reviewer
         ? 'Independent reviewer. Inspect the acceptance criteria only. Do not claim to have run code. Give a concrete regression check and its expected result. Return only JSON {"summary":"a concrete check with expected behavior","remaining":[],"artifacts":[],"requests":[],"risks":[]}.'
         : main && spec.independentReview
@@ -446,17 +479,22 @@ export async function build(
           limits: { ...defaults, ...perRun, parallel: 1, batch: 1, retries: 0 },
           price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
         },
-        gateway: gateway(source, {
+        gateway: gateway(hold ? heldSource : source, {
           binding: assignment,
-          allow: (r) => live() && (main ? !r.tools.length : r.tools.every((t) => tools.includes(t.name))),
+          allow: (r) =>
+            live() &&
+            (!reviewer || reviewAccess.has(assignment)) &&
+            (main || reviewer ? !r.tools.length : r.tools.every((t) => tools.includes(t.name))),
         }),
       };
       if (main) return agent;
       if (reviewer) {
         requireThat(!reviewerId && ws === 'analysis', 'DENIED');
+        if (hold) previousReviewer = assignment;
         reviewerId = assignment;
+        reviewAccess.add(assignment);
 
-        const actor = { spaceId: id, principalId: 'reviewer' };
+        const actor = { spaceId: id, principalId: replacing && !hold ? 'replacement' : 'reviewer' };
         return { ...agent, identity: actor };
       }
       requireThat(!assigned && profile === 'developer', 'DENIED');
@@ -536,6 +574,9 @@ export async function build(
       runtime,
       budget,
       perRun,
+      // During takeover advance only after release() returns. An event tick
+      // scheduled by the handoff transaction could otherwise race RT14.
+      autonomous: !replacing,
       concurrency: spec.independentReview ? 2 : 1,
       profiles: [
         ...(spec.independentReview
@@ -566,6 +607,36 @@ export async function build(
         },
       ],
       authorize: () => live(),
+      ...(replacing
+        ? {
+            transfer: async (old, next) => {
+              const before = host.observe(old.id);
+              requireThat(
+                live() &&
+                  held &&
+                  stopped &&
+                  old.id === previousReviewer &&
+                  old.id === reviewerId &&
+                  old.generation === 1 &&
+                  next === 'reviewer' &&
+                  before?.state === 'cancelled' &&
+                  before.operations.length === 0,
+                'REVIEW',
+              );
+              const revoked = reviewAccess.delete(old.id);
+              reviewerId = '';
+              return {
+                assignmentId: old.id,
+                generation: old.generation,
+                revoked,
+                stopped,
+                effectsSettled: before.operations.length === 0,
+                workspaceFree: !reviewAccess.size,
+                replacementGranted: live() && revoked,
+              };
+            },
+          }
+        : {}),
       validator: {
         id: 'receipts',
         author: 'validator',
@@ -630,6 +701,39 @@ export async function build(
                 'REVIEW',
               );
             else requireThat(report.candidate === spec.base, 'REVIEW');
+            // Each requested intervention has a separate admission predicate.
+            // An unchanged passing suite is not proof of repair or integration.
+            if (requests.includes('arbitration')) {
+              const failed = report.operations.find(
+                (o) => o.test?.status === 'failed' && o.test.candidate === spec.base,
+              );
+              requireThat(
+                failed && last.operationId !== failed.operationId && last.test.candidate !== spec.base,
+                'REVIEW',
+              );
+              confirm('arbitration', [failed.digest, last.digest, report.candidate]);
+            }
+            if (requests.includes('recovery')) {
+              requireThat(edit && restored && treeDigest(restored.files) === report.candidate, 'REVIEW');
+              confirm('recovery', [restored.operation, restored.digest, restored.receipt]);
+            }
+            if (requests.includes('integration')) {
+              requireThat(restored, 'REVIEW');
+              const output = new Map(restored.files);
+              const merged = entries.map(([file, original]): FileEntry => {
+                const next = output.get(file);
+                requireThat(
+                  next !== undefined && (next === original || spec.writable.includes(file)),
+                  'DENIED',
+                );
+                return [file, next];
+              });
+              requireThat(
+                report.candidate !== spec.base && treeDigest(merged) === report.candidate,
+                'REVIEW',
+              );
+              confirm('integration', [spec.base, report.candidate, last.digest]);
+            }
             verified = report.candidate;
             db.atomic(() => {
               const files = restored?.files ?? entries;
@@ -689,7 +793,7 @@ export async function build(
           generation,
           attempt,
         }));
-        const summaries = tasks.map((t) => summarizeCases(t.id, explain(t.id)));
+        const summaries = tasks.map((t) => summarizeCases(t.id, explain(t.id), checks));
         const next = JSON.stringify([tasks, workers, summaries]);
         if (next === cursor) return;
         db.atomic(() => {
@@ -717,8 +821,56 @@ export async function build(
         result.tasks.length === required && new Set(c.listTasks().map((t) => t.profile)).size === required,
         'REVIEW',
       );
+      const change = host.intervention.change;
+      const tasksAtPlan = c.listTasks();
+      const dev = tasksAtPlan.find((t) => t.profile === 'developer');
+      requireThat(dev, 'REVIEW');
+      const cases = requests
+        .filter((k) => k !== 'takeover')
+        .map((kind) => {
+          const r = c.requestIntervention(
+            randomUUID(),
+            dev.id,
+            dev.revision,
+            kind,
+            'owner requested ' + kind,
+          );
+          const target =
+            kind === 'domain'
+              ? 'acceptance'
+              : kind === 'human'
+                ? 'owner'
+                : kind === 'review'
+                  ? 'validator'
+                  : 'reviewer';
+          for (const phase of ['evaluating', 'approved', 'assigned', 'running'] as const)
+            change(randomUUID(), r.id, phase, target);
+          return r;
+        });
+      let transferred = false;
       const seen = new Set<string>();
       while (live()) {
+        if (replacing) await host.tick();
+        if (replacing && !transferred && held) {
+          const prior = c.listTasks().find((t) => t.profile === 'reviewer');
+          requireThat(prior?.state === 'running' && prior.assignment === previousReviewer, 'REVIEW');
+          const i = c.requestIntervention(
+            randomUUID(),
+            prior.id,
+            prior.revision,
+            'takeover',
+            'owner requested independent reviewer replacement',
+          );
+          for (const phase of ['evaluating', 'approved', 'assigned', 'running'] as const)
+            change(randomUUID(), i.id, phase, 'reviewer');
+          const packet = await host.intervention.takeover(i.id, 'reviewer');
+          requireThat(packet.previous === previousReviewer && packet.operations.length === 0, 'REVIEW');
+          change(randomUUID(), i.id, 'verifying');
+          change(randomUUID(), i.id, 'resolved', undefined, packet.digest);
+          confirm('takeover', packet.digest);
+          transferred = true;
+          await host.tick();
+        }
         observe();
         requireThat(!validationFailed, 'REVIEW');
         const state = c.getGoal(goal.id).state;
@@ -763,6 +915,70 @@ export async function build(
           !candidate.ledger.pending('candidate').length,
         'REVIEW',
       );
+      if (replacing)
+        requireThat(
+          transferred && reviewerId && reviewerId !== previousReviewer && !reviewAccess.has(previousReviewer),
+          'REVIEW',
+        );
+      if (cases.length) {
+        const proof = host
+          .evidence()
+          .find((e) => c.getArtifact(e.artifact).taskId === dev.id && e.state === 'verified');
+        const reviewer = c.listTasks().find((t) => t.profile === 'reviewer' && t.state === 'completed');
+        const advice = host
+          .evidence()
+          .find((e) => e.state === 'verified' && c.getArtifact(e.artifact).taskId === reviewer?.id);
+        requireThat(
+          proof &&
+            advice &&
+            reviewer &&
+            reviewer.assignment === reviewerId &&
+            reviewer.assignment !== assigned,
+          'REVIEW',
+        );
+        if (requests.includes('assist')) confirm('assist', [advice.id, advice.digest, reviewer.generation]);
+        if (requests.includes('review')) {
+          requireThat(
+            proof.author === 'validator' &&
+              proof.validator === 'receipts' &&
+              proof.environment === 'linux-container' &&
+              proof.until > Date.now(),
+            'REVIEW',
+          );
+          confirm('review', [proof.id, proof.digest, advice.digest]);
+        }
+        if (requests.includes('domain')) {
+          const verdict = c
+            .getReport(goal.id)
+            .acceptance.find(
+              (item) =>
+                item.taskId === dev.id && item.verdict === 'accepted' && item.evidence.includes(proof.id),
+            );
+          requireThat(verdict, 'REVIEW');
+          confirm('domain', [verdict.id, verdict.reviewer, verdict.checks]);
+        }
+        if (requests.includes('human')) {
+          const decision = checkRecord('pd12', db.need('approval', id));
+          requireThat(
+            decision.action === 'execute' &&
+              decision.state === 'approved' &&
+              decision.revision >= 2 &&
+              decision.digest === ticket.digest &&
+              decision.expires > Date.now(),
+            'REVIEW',
+          );
+          confirm('human', [decision.id, decision.revision, decision.state]);
+        }
+        requireThat(
+          requests.every((kind) => checks.has(kind)),
+          'REVIEW',
+        );
+        for (const i of cases) {
+          change(randomUUID(), i.id, 'verifying');
+          change(randomUUID(), i.id, 'resolved', undefined, proof.id);
+        }
+        observe();
+      }
       return 'Verified isolated candidate ' + verified;
     } finally {
       await host.close();

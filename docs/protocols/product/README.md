@@ -58,3 +58,9 @@ PD12 的工程批准绑定任务、项目、模型配置和待执行描述。描
 - draft、save 按会话和版本读取与条件保存，search 按已授权索引读取。terminal、take 仅读取或按代次领取终端观察权。
 - prepare 返回申请及摘要。approve、reject 和 resolve 绑定原申请、摘要和请求键。inspect 只读。pending 可以被拒绝或进入 writing，完成后按动作进入 applied、restored、committed。丢失确认转 review，有完整证据才允许 resolve 核销。超时不能代替停止证明。
 - publish 创建独立双端意图，withdraw 后不可发送，新申请获得新编号和摘要。send 首次提交，reconcile 只读回远端。repair 需重新审批，并且只能针对有证据证明未送达的一端。复用旧键不得新增副作用。未知结果维持 review。
+
+## 本机 collaboration.v1
+
+[独立的请求 Schema 与 TypeScript 类型](../../../product/contracts/src/collaboration.ts)和[初始兼容锁](../../../product/contracts/baselines/collaboration-1.0.0.json)定义产品所有者的协作命令。保留 PD01–26 与 operator.v1。通过 `@omnioperator/product-sdk/collaboration-v1` 的 collaborate(project, command, root?) 发起。command 包含 action、trust、key 和 data。请求采用本机认证通道的 JSON-RPC 2.0 信封，限制 32768 个序列化字符和 24 个一级业务字段。拒绝未知操作、伪造身份和直接写入生效结果。HTTP 及模型均不暴露该命令。
+
+18 个编辑与 12 个查询的名称以 edits、queries 为准。具体语义见[手册](../../specifications/PRODUCT.md)与[产品适配器](../../../product/composition/src/collaboration.ts)。底层关系、契约版本、表决、交付仍按 AR01–15 校验。写入重用原键须保持原请求一致。旧信任修订拒绝，命令结果丢失时先查询历史。intervene 限制在所属会话，申请只改变下次双 Worker 构建的审批内容，不能改变已有派发。接管先核销旧审查员，介入依据缺失时不得将该项标记为完成。

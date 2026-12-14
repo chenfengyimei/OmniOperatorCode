@@ -53,7 +53,10 @@ function launch(cfg: Config) {
         /^vmType: vz$/m.test(yaml) &&
         /^mounts: \[\]$/m.test(yaml) &&
         /^ {2}forwardAgent: false$/m.test(yaml) &&
-        /^ {2}ignore: true$/m.test(yaml),
+        (/^ {2}ignore: true$/m.test(yaml) ||
+          /^portForwards:\n {2}- guestPortRange: \[1, 65535\]\n {4}guestIP: "0\.0\.0\.0"\n {4}ignore: true$/m.test(
+            yaml,
+          )),
       'DENIED',
     );
     env['HOME'] = homedir();
@@ -189,16 +192,56 @@ type Outcome = {
   evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
   review: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
   tasks: { id: string; run: string; profile: string; state: string }[];
-  workers: { id: string; run: string; taskId: string; state: string }[];
+  workers: { id: string; run: string; taskId: string; state: string; generation: number }[];
   operations: { key: string; id: string; operation: string }[];
 };
 function accept(db: Journal, id: string, plan: Plan, approval: string, result: Outcome) {
   const { candidate, ref, evidence, review, answer, workers, tasks, operations } = result;
   const version = ref.ref;
   const { spec } = plan;
+  const requested = spec.mandate?.kinds ?? [];
+  const takeover = requested.includes('takeover');
+  const reviewer = tasks.find((t) => t.profile === 'reviewer');
+  if (requested.length) {
+    const summaries = result.summaries;
+    requireThat(reviewer && summaries && summaries.length === 2, 'REVIEW');
+    const cases = summaries.flatMap((s) => s.cases.map((i) => ({ ...i, task: s.task })));
+    requireThat(
+      cases.length === requested.length &&
+        new Set(cases.map((i) => i.basis)).size === requested.length &&
+        cases.every((i) => i.basis && /^[0-9a-f]{64}$/.test(i.basis)) &&
+        requested.every((k) =>
+          cases.some(
+            (i) => i.kind === k && i.state === 'resolved' && (i.task === reviewer.id) === (k === 'takeover'),
+          ),
+        ),
+      'REVIEW',
+    );
+    const handoffs = summaries.flatMap((s) => s.transfers);
+    requireThat(handoffs.length === Number(takeover), 'REVIEW');
+    if (takeover) {
+      const cancelled = workers.filter((w) => w.state === 'cancelled');
+      requireThat(
+        cancelled.length === 1 &&
+          cancelled[0]?.generation === 1 &&
+          cancelled[0].taskId === reviewer.id &&
+          workers.some(
+            (w) =>
+              w.taskId === reviewer.id &&
+              w.generation === 2 &&
+              w.state === 'settled' &&
+              w.id !== cancelled[0]?.id,
+          ) &&
+          summaries
+            .find((s) => s.task === reviewer.id)
+            ?.transfers.some((h) => h.generation === 1 && h.checkpoint && h.operations === 0),
+        'REVIEW',
+      );
+    }
+  }
   requireThat(
     tasks.length === (spec.independentReview ? 2 : 1) &&
-      workers.length === tasks.length &&
+      workers.length === tasks.length + Number(takeover) &&
       tasks.every(
         (task) =>
           task.state === 'completed' && workers.some((w) => w.state === 'settled' && w.taskId === task.id),

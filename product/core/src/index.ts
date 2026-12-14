@@ -1,4 +1,8 @@
-import { operatorRequest, type LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
+import {
+  collaborationRequest,
+  type ChannelRequest as LocalRequest,
+} from '@omnioperator/pd-contracts/collaboration-v1';
+import { operatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import {
   check,
   validate,
@@ -31,6 +35,8 @@ export function requireThat(test: unknown, code: Code = 'INVALID'): asserts test
   if (!test) throw Error(code);
 }
 export function parseLocal(raw: unknown): LocalRequest {
+  if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'collaboration.v1')
+    return collaborationRequest(raw);
   if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'operator.v1')
     return operatorRequest(raw);
   return parseRequest(raw);

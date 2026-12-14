@@ -51,7 +51,17 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     unlock();
     throw e;
   }
-  const row = (sql: string, ...args: (string | number)[]) => db.prepare(sql).get(...args);
+  // Internal SQL literals only. Never retain record data or interpolate keys.
+  const statements = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  function prepare(sql: string) {
+    let statement = statements.get(sql);
+    if (!statement) {
+      statement = db.prepare(sql);
+      statements.set(sql, statement);
+    }
+    return statement;
+  }
+  const row = (sql: string, ...args: (string | number)[]) => prepare(sql).get(...args);
   const get = <T>(kind: string, id: string): T | undefined => {
     const r = row('SELECT body FROM records WHERE kind=? AND id=?', kind, id);
     return r ? (JSON.parse(String(r['body'])) as T) : undefined;
@@ -62,8 +72,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     return item;
   }
   function list<T>(kind: string): T[] {
-    return db
-      .prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
+    return prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
       .all(kind)
       .map((r) => JSON.parse(String(r['body'])) as T);
   }
@@ -85,21 +94,21 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     requireThat(db.isTransaction, 'CONFLICT');
     if (kind !== 'system' && kind !== 'checkpoint' && get<boolean>('system', 'current'))
       put('system', 'current', false);
-    db.prepare(
+    prepare(
       'INSERT INTO records(kind,id,body) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',
     ).run(kind, id, JSON.stringify(value));
   }
   function remove(kind: string, id: string) {
     requireThat(db.isTransaction, 'CONFLICT');
     put('system', 'current', false);
-    db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
+    prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id);
   }
   const cursor = () => Number(row('SELECT coalesce(max(seq),0) AS seq FROM events')?.['seq']);
   function event(data: Omit<ProductEvent, 'sequence' | 'at' | 'project'>) {
     requireThat(db.isTransaction, 'CONFLICT');
     if (get<boolean>('system', 'current')) put('system', 'current', false);
     const record = validate('pd11', { ...data, project, sequence: cursor() + 1, at: clock() });
-    db.prepare('INSERT INTO events(seq,session,body) VALUES(?,?,?)').run(
+    prepare('INSERT INTO events(seq,session,body) VALUES(?,?,?)').run(
       record.sequence,
       record.session ?? '',
       JSON.stringify(record),
@@ -109,16 +118,16 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   function redact(session: string) {
     requireThat(db.isTransaction, 'CONFLICT');
     put('system', 'current', false);
-    db.prepare(
+    prepare(
       "UPDATE events SET body=json_remove(body,'$.text') WHERE session=? AND json_type(body,'$.text') IS NOT NULL",
     ).run(session);
   }
   function page(after: number, limit = 64, session?: string): EventPage {
     requireThat(Number.isSafeInteger(after) && after >= 0 && limit > 0 && limit <= pageLimit);
     requireThat(after <= cursor(), 'CONFLICT');
-    const batch = db
-      .prepare("SELECT body FROM events WHERE seq>? AND (?='' OR session=?) ORDER BY seq LIMIT ?")
-      .all(after, session ?? '', session ?? '', limit + 1);
+    const batch = prepare(
+      "SELECT body FROM events WHERE seq>? AND (?='' OR session=?) ORDER BY seq LIMIT ?",
+    ).all(after, session ?? '', session ?? '', limit + 1);
     const events = batch.slice(0, limit).map((r) => validate('pd11', JSON.parse(String(r['body']))));
     return {
       events,
@@ -137,11 +146,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       put('system', 'current', false);
       const result = change();
       requireThat(!(result instanceof Promise) && result !== undefined);
-      db.prepare('INSERT INTO commands(key,hash,result) VALUES(?,?,?)').run(
-        key,
-        hash,
-        JSON.stringify(result),
-      );
+      prepare('INSERT INTO commands(key,hash,result) VALUES(?,?,?)').run(key, hash, JSON.stringify(result));
       return result;
     });
   }
@@ -152,7 +157,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       'SELECT seq,body FROM events ORDER BY seq',
       'SELECT key,hash,result FROM commands ORDER BY key',
     ]) {
-      for (const record of db.prepare(sql).iterate()) h.update(JSON.stringify(record)).update('\n');
+      for (const record of prepare(sql).iterate()) h.update(JSON.stringify(record)).update('\n');
     }
     return h.digest('hex');
   }
@@ -231,6 +236,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       if (!closed) {
         closed = true;
         try {
+          statements.clear();
           db.close();
         } finally {
           unlock();

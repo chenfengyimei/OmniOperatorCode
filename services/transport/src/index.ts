@@ -1,4 +1,4 @@
-import type { LocalRequest } from '@omnioperator/pd-contracts/operator-v1';
+import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
 import { createHmac, createHash, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
 import {
   rmdirSync,
@@ -66,16 +66,46 @@ export function frame(value: unknown) {
   return Buffer.concat([header, data]);
 }
 export function decoder(accept: (value: unknown) => void) {
-  let buf = Buffer.alloc(0);
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  const header = Buffer.allocUnsafe(4);
+  let filled = 0,
+    expected = 0;
+  let partial: Buffer | undefined;
   return (data: Buffer) => {
-    requireThat(buf.length + data.length <= frameLimit + 4);
-    buf = buf.length === 0 ? Buffer.from(data) : Buffer.concat([buf, data]);
-    while (buf.length >= 4) {
-      const len = buf.readUInt32BE();
-      requireThat(len > 0 && len <= frameLimit);
-      if (buf.length < len + 4) break;
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(4, 4 + len));
-      buf = buf.subarray(4 + len);
+    requireThat(filled + data.length <= frameLimit + 4);
+    let offset = 0;
+    while (offset < data.length) {
+      if (filled < 4) {
+        const n = Math.min(4 - filled, data.length - offset);
+        data.copy(header, filled, offset, offset + n);
+        filled += n;
+        offset += n;
+        if (filled < 4) return;
+        expected = header.readUInt32BE();
+        requireThat(expected > 0 && expected <= frameLimit);
+      }
+      const remaining = expected + 4 - filled;
+      const n = Math.min(remaining, data.length - offset);
+      // Decode a complete frame in place. Fragmented frames grow geometrically
+      // so a slow peer cannot force quadratic copies or reserve by header alone.
+      let bytes: Buffer;
+      if (!partial && n === expected) bytes = data.subarray(offset, offset + n);
+      else {
+        const used = filled - 4;
+        if (!partial || partial.length < used + n) {
+          const next = Buffer.allocUnsafe(Math.min(expected, Math.max(256, used * 2, used + n)));
+          partial?.copy(next, 0, 0, used);
+          partial = next;
+        }
+        data.copy(partial, used, offset, offset + n);
+        bytes = partial;
+      }
+      filled += n;
+      offset += n;
+      if (n < remaining) return;
+      filled = 0;
+      partial = undefined;
+      const text = utf8.decode(bytes);
       const v: unknown = JSON.parse(text);
       requireThat(text === JSON.stringify(v));
       accept(v);
@@ -178,9 +208,16 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
     const client = nonce();
     socket.write(frame({ nonce: client }));
     let challenge = '';
-    socket.on('error', () => no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE')));
-    socket.once('close', () => no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE')));
+    let settled = false;
+    const disconnected = () => {
+      if (settled) return;
+      settled = true;
+      no(Error(challenge ? 'REVIEW' : 'UNAVAILABLE'));
+    };
+    socket.on('error', disconnected);
+    socket.once('close', disconnected);
     reader(socket, (v) => {
+      requireThat(!settled, 'DENIED');
       const msg = fields(v);
       if (!challenge) {
         const c = msg['challenge'];
@@ -198,8 +235,10 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
           res['jsonrpc'] === '2.0',
         'DENIED',
       );
+      const error = res['error'] ? fault(Error(String(fields(res['error'])['message']))) : undefined;
       socket.end();
-      if (res['error']) no(Error(fault(Error(String(fields(res['error'])['message'])))));
+      settled = true;
+      if (error) no(Error(error));
       else ok(res['result']);
     });
   });

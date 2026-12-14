@@ -729,6 +729,9 @@ importers:
 
   product/composition:
     dependencies:
+      '@omnioperator/arcs-sdk':
+        specifier: workspace:*
+        version: link:../../arcs/sdk
       '@omnioperator/coding-pack':
         specifier: workspace:*
         version: link:../../coding/pack

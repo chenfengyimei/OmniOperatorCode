@@ -30,6 +30,7 @@ const help = `OmniOperatorCode  ${version}  ·  Local Preview
   omnicode search <text> [cursor]
   omnicode draft <session> [--stdin --revision N]
   omnicode worker list
+  omnicode arcs [action] [JSON]            编辑 ARCS 和工程介入，arcs help 查看参数
   omnicode interventions [run]              查看介入、执行代次、恢复及交付状态
   omnicode approval list|approve|reject [id] [--revision N]
   omnicode model show|local <base> <model>|go  --tokens N --cost N --rate N
@@ -107,6 +108,7 @@ async function runCli() {
     'session',
     'task',
     'worker',
+    'arcs',
     'interventions',
     'delivery',
     'draft',
@@ -222,6 +224,10 @@ async function runCli() {
         default:
           throw Error('INVALID');
       }
+    }
+    if (cmd === 'arcs') {
+      requireThat(!(v.stdin && arg) && a.length <= 3);
+      return print(await (await import('./arcs.js')).editor(p, sub, v.stdin ? await readInput() : arg, key));
     }
     if (cmd === 'interventions') return print(await interventionView(p, sub, !!machine));
     if (cmd === 'diff' || cmd === 'tests') return print(await reviews(p, cmd, sub, !!machine));
