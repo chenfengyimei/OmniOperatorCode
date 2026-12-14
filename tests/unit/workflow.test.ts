@@ -64,9 +64,28 @@ test('the optional Linux recheck shares every verification step and preserves th
     required: false,
   });
   const repeat = workflow.jobs.product_linux_recheck;
-  expect(job.if).toBe("!inputs.linux_recheck || !inputs.product_linux || github.ref != 'refs/heads/main'");
-  expect(repeat.if).toBe("inputs.linux_recheck && inputs.product_linux && github.ref == 'refs/heads/main'");
+  expect(job.if).toBe(
+    "github.ref != 'refs/heads/main' || (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) || (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck))",
+  );
+  expect(repeat.if).toBe(
+    "inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main'",
+  );
   expect(repeat['runs-on']).toBe('ubuntu-24.04');
   expect(repeat.strategy.matrix.include).toEqual([job.strategy.matrix.include[1]]);
+  expect(repeat.steps).toEqual(job.steps);
+});
+
+test('a Windows-only verification is opt-in on main and never changes the checks', () => {
+  expect(workflow.on.workflow_dispatch.inputs.windows_recheck).toMatchObject({
+    type: 'boolean',
+    required: false,
+    default: false,
+  });
+  const repeat = workflow.jobs.windows_recheck;
+  expect(repeat.if).toBe(
+    "inputs.windows_recheck && !inputs.product_linux && !inputs.linux_recheck && github.ref == 'refs/heads/main'",
+  );
+  expect(repeat['runs-on']).toBe('windows-2025');
+  expect(repeat.strategy.matrix.include).toEqual([job.strategy.matrix.include[2]]);
   expect(repeat.steps).toEqual(job.steps);
 });

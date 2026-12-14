@@ -1,0 +1,25 @@
+{
+  "platform": "darwin-arm64",
+  "node": "24.16.0",
+  "schema": 1,
+  "os": "27.2.0",
+  "manifest": "d77c7351246379785ea4527abe815425fe6b2197e530ec208fc8dd83b0ed0c26",
+  "started": "2026-12-14T05:02:56.376Z",
+  "checks": [
+    "manifest",
+    "install",
+    "daemon-ipc",
+    "cli",
+    "workspace",
+    "local-api",
+    "model-via-loopback",
+    "two-restarts"
+  ],
+  "externalModel": "not-run",
+  "isolation": "not-run",
+  "remoteGit": "not-run",
+  "files": 1303,
+  "status": "passed",
+  "cleanup": "passed",
+  "finished": "2026-12-14T05:03:00.847Z"
+}

@@ -13,6 +13,11 @@ on:
         type: boolean
         required: false
         default: false
+      windows_recheck:
+        description: Only verify Windows after a focused fix (leave both Linux options off)
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: engineering-checks
@@ -23,7 +28,11 @@ permissions:
 
 jobs:
   verify:
-    if: "!inputs.linux_recheck || !inputs.product_linux || github.ref != 'refs/heads/main'"
+    # Conflicting selectors fall back to the default matrix.
+    if: >-
+      github.ref != 'refs/heads/main' ||
+      (inputs.windows_recheck && (inputs.product_linux || inputs.linux_recheck)) ||
+      (!inputs.windows_recheck && (!inputs.product_linux || !inputs.linux_recheck))
     name: Verify (${{ matrix.platform }}-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -79,7 +88,7 @@ jobs:
         run: bash scripts/product-ubuntu.sh
 
   product_linux_recheck:
-    if: inputs.linux_recheck && inputs.product_linux && github.ref == 'refs/heads/main'
+    if: inputs.linux_recheck && inputs.product_linux && !inputs.windows_recheck && github.ref == 'refs/heads/main'
     name: Recheck (linux-x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -88,5 +97,18 @@ jobs:
         include:
           - runner: ubuntu-24.04
             platform: linux
+            arch: x64
+    steps: *engineering_steps
+
+  windows_recheck:
+    if: inputs.windows_recheck && !inputs.product_linux && !inputs.linux_recheck && github.ref == 'refs/heads/main'
+    name: Recheck (win32-x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: win32
             arch: x64
     steps: *engineering_steps

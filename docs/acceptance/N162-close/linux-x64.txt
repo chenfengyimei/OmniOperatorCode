@@ -1,0 +1,25 @@
+{
+  "platform": "linux-x64",
+  "node": "24.16.0",
+  "schema": 1,
+  "os": "6.18.33.2-microsoft-standard-WSL2",
+  "manifest": "c9a02028a91146cb745c469fc19f0fe323043402376ffcbd3f65f1c318d1512a",
+  "started": "2026-12-14T05:04:00.886Z",
+  "checks": [
+    "manifest",
+    "install",
+    "daemon-ipc",
+    "cli",
+    "workspace",
+    "local-api",
+    "model-via-loopback",
+    "two-restarts"
+  ],
+  "externalModel": "not-run",
+  "isolation": "not-run",
+  "remoteGit": "not-run",
+  "files": 1162,
+  "status": "passed",
+  "cleanup": "passed",
+  "finished": "2026-12-14T05:04:06.854Z"
+}

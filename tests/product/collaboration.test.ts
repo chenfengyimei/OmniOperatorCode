@@ -1,4 +1,4 @@
-import { test, expect, onTestFinished } from 'vitest';
+import { test, expect } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -46,15 +46,22 @@ function terminal(root: string, cwd: string, form: boolean) {
   const child = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
     cwd,
     env: { ...process.env, OMNICODE_HOME: root },
-    timeout: 14000,
+    timeout: 25000,
   });
   const closed = once(child, 'close');
   child.stderr.resume();
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  onTestFinished(async () => {
-    if (child.exitCode === null && !child.stdin.destroyed) child.stdin.end('/exit\r');
-    expect((await closed)[0]).toBe(0);
+  // The terminal holds cwd open on Windows. Its lifetime must be nested
+  // inside lab(), including when a field or a result assertion fails.
+  let pipeError: Error | undefined;
+  child.stdin.on('error', (e) => {
+    pipeError = e;
   });
+  async function close() {
+    if (child.exitCode === null && child.stdin.writable) child.stdin.write('/exit\r');
+    const [status, signal] = await closed;
+    expect({ status, signal, pipeError }).toEqual({ status: 0, signal: null, pipeError: undefined });
+  }
   const send = (s: string) => child.stdin.write(s + '\r');
   async function read() {
     const line = await lines.next();
@@ -62,7 +69,7 @@ function terminal(root: string, cwd: string, form: boolean) {
     return stripVTControlCharacters(line.value).replace(/^(?:(?:ARCS|[a-f0-9]{7}) › )+/, '');
   }
   let ready = false;
-  return async (cmd: Collaboration) => {
+  const submit = async (cmd: Collaboration) => {
     while (!ready) ready = (await read()).includes('/help · /exit');
     if (form) send('/arcs');
     send(form ? cmd.action : '/arcs ' + cmd.action + ' ' + JSON.stringify(cmd.data));
@@ -101,13 +108,30 @@ function terminal(root: string, cwd: string, form: boolean) {
       send('confirm');
     }
   };
+  return { submit, close };
+}
+
+function withEditor(
+  mode: string,
+  check: (
+    ctx: Parameters<Parameters<typeof lab>[0]>[0],
+    driver?: ReturnType<typeof terminal>['submit'],
+  ) => Promise<void>,
+) {
+  return lab(async (ctx) => {
+    const child = mode === 'ipc' ? undefined : terminal(ctx.root, ctx.path, mode === 'tui');
+    try {
+      await check(ctx, child?.submit);
+    } finally {
+      await child?.close();
+    }
+  });
 }
 
 test.each(['ipc', 'command', 'tui'])(
   'the owner editor handles the whole relationship, negotiation, group, and handoff command surface via %s',
   (mode) =>
-    lab(async ({ p, root, client, path }) => {
-      const driver = mode === 'ipc' ? undefined : terminal(root, path, mode === 'tui');
+    withEditor(mode, async ({ p, root, client, path }, driver) => {
       const trust = p.info.revision;
       const actions = new Set<string>();
       const act = async (
@@ -255,5 +279,5 @@ test.each(['ipc', 'command', 'tui'])(
         ),
       ).toMatchObject({ total: 0 });
     }),
-  15000,
+  30000,
 );

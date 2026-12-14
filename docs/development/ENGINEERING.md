@@ -132,3 +132,5 @@ RT 进度只查[阶段表](../roadmap/PHASE3.md)。修改运行时前按[分层�
 - 默认 `pnpm run verify` 包含本机操作协议锁及独立子进程退出测试。先运行 `pnpm run product:build`，使用 `pnpm run test:product-host-fault` 可单独重现。临时档案独立，不使用用户进程或登录项。
 - 手动三平台联验保留默认关闭的 product_linux 选项。仅在需要原生 Linux x64 证据时在 main 显式启用。Ubuntu 步骤独立报告安装、自检及离线容器矩阵。已取得 macOS 与 Windows 证据后，如修改仅影响 Linux 工程验收，可在 main 同时显式指定 product_linux 与 linux_recheck 复验 Ubuntu。普通 CI 不传入专用环境。托管 macOS 在 main 可使用临时钥匙串、随机测试值及本机 TLS 服务。所有 CI 均禁止注入用户凭证、调用实网模型或执行远端发布。
 - 专用环境按[产品手册](../specifications/PRODUCT.md)准备后，分别使用 `pnpm run product:platform-lab` 与 `pnpm run product:candidate <解压目录>`。复验范围、指纹和未测场景保留在[验收记录](../acceptance/PRODUCT.md)。
+
+仅修复 Windows 专项问题且其他平台已留证时，在 main 手动选择 windows_recheck 并保持两个 Linux 选项关闭。该作业复用完整安装、verify 和独立内核步骤，保留先前的失败链接。Windows 与 Linux 选项冲突时回到默认矩阵。影响通用产品逻辑时仍按原规则完整联验。
