@@ -74,3 +74,10 @@ R4 自包含包，每端 9 个新上下文，两个同名项目间切换 18 次�
 从仓库运行 `pnpm run test:web-arcs` 前先执行 `pnpm run web:build` 并准备 Playwright 兼容浏览器。该专项通过实际表单验证 30 个动作，使用临时项目和本机回环。浏览器版本、引擎及可执行文件的指定方式同上。仅测试网关协议时可执行 `pnpm exec vitest run tests/product/collaboration.test.ts -t "via web"`。
 
 本地包演练用 `pnpm run web:release-rehearsal "/已解压的本机包"`。包含临时配置和升级故障测试。不要对用户实际安装目录注入故障。使用 `pnpm run web:baseline "/已解压的本机包"` 观察页面和切换耗时。
+
+## 提交后复核
+
+- 产品与四包对应的开发提交为 [e0ec03b](https://github.com/chenfengyimei/OmniOperatorCode/commit/e0ec03b1ff48b7653f7583c0e76dfcd8f04f4dbb)。在 Mac 以该提交执行 `pnpm run check:clean --fresh-store`，重新安装并两次完整验证，各 861 通过、40 跳过。类型错误、非法分层及故意失败的测试均被拦截，锁文件未变。
+- [首次三平台手动运行](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49269305524)的 macOS ARM64 通过，含临时 Keychain 和本地 TLS MCP。托管 Linux x64 通过，含专用容器产品测试。未在托管 Linux 使用桌面浏览器。Windows x64 有 838 项通过、60 项跳过，归档、首次授信终端、签名网页协作三例分别在 20、15、30 秒到达整例时限。失败记录保留。
+- 修复仅涉及测试与验收资料。Windows 托管环境将并行文件上限从 4 调为 2，多次冷启动或几十次跨进程请求的整例与单次请求分别限时，不改产品行为、验证内容或整项 CI 时限。Mac 同时两个文件运行相关五个测试文件，79 项通过。按 ADR-157 只重验 Windows。
+- 新增 `pnpm run web:smoke "/已解压的本机包" --faults`。WF18 在网关已接受提交后阻断返回，网页必须提示核查。重开网页两次均查到原键及同一运行，故障场景只有一笔提交、一次本地模型请求、一条历史。两次重开限浏览器，未模拟主机断电。WF45–46 送入含远端图片语法、HTML 与批准文案的合成文本，未发起对外加载、未出现主动控件，撤信后正文清除。首次驱动复用了授信前的修订而遇到 CONFLICT，改为取得当前修订。WebKit 初次在收到失败事件后过早导航，补等页面实际出现待核查提示，保留页面错误断言。Mac Edge 159.0.4402.55 和 WebKit 26.5 在 R4 包均通过。每组另有正常对照一次，总请求两次，全部走本机。

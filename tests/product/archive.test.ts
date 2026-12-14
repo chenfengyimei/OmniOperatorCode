@@ -127,5 +127,7 @@ test(
         m.close();
       }
     }),
-  20000,
+  // The archive matrix starts a new process for every cut and restore.
+  // Preserve the 12 s limit on each child, separately from the end-to-end deadline.
+  process.platform === 'win32' ? 60000 : 20000,
 );

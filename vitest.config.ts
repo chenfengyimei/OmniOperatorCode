@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 const measurements = 'tests/performance/**/*.test.ts';
+// On Windows runners the archive, terminal and signed web suites compete
+// for process startup and named pipes. Limit parallel test files, not coverage.
+const hostedWindows = process.platform === 'win32' && process.env['GITHUB_ACTIONS'] === 'true';
 
 export default defineConfig({
   test: {
@@ -22,6 +25,6 @@ export default defineConfig({
     hookTimeout: 15000,
     passWithNoTests: false,
     // The real Docker suites independently compare before/after engine inventories.
-    maxWorkers: process.env['OMNI_CONTAINER_FIXTURE'] ? 1 : 4,
+    maxWorkers: process.env['OMNI_CONTAINER_FIXTURE'] ? 1 : hostedWindows ? 2 : 4,
   },
 });

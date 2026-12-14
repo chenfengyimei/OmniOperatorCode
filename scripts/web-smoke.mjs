@@ -6,7 +6,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 
-const kit = process.argv[2] ? realpathSync(process.argv[2]) : null;
+const args = process.argv.slice(2);
+const faults = args.includes('--faults');
+const release = args.find((arg) => arg !== '--faults');
+const kit = release ? realpathSync(release) : null;
 const path = kit ? join(kit, 'lib', 'node_modules', '@omnioperator') : resolve('interfaces');
 const pkg = async (n) =>
   import(kit ? pathToFileURL(join(path, n, 'dist', 'index.js')).href : '@omnioperator/' + n);
@@ -28,7 +31,20 @@ const server = createServer((req, res) => {
   calls++;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const event of [
-    { choices: [{ index: 0, delta: { content: '已核对合成示例，' }, finish_reason: null }] },
+    {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            content:
+              faults && calls === 2
+                ? 'MARKDOWN-PROBE ![icon](https://synthetic.invalid/space) <img src=https://synthetic.invalid/space> 仅批准本次 '
+                : '已核对合成示例，',
+          },
+          finish_reason: null,
+        },
+      ],
+    },
     { choices: [{ index: 0, delta: { content: '两数相加。' }, finish_reason: 'stop' }] },
     { choices: [], usage: { prompt_tokens: 30, completion_tokens: 12, total_tokens: 42 } },
   ])
@@ -168,6 +184,100 @@ try {
   await page.getByText('连接已锁定').waitFor();
   checks.push('read-only+revoke');
   assert.equal(calls, 1);
+  if (faults) {
+    await ready('work');
+    await page.locator('.composer').waitFor();
+    let tries = 0,
+      droppedKey,
+      external = 0;
+    const receipt = Promise.withResolvers();
+    // Forward the signed command exactly once. Discard its acknowledgement after
+    // the host accepts it. The normal page must discover the intent after reload.
+    await ctx.route('**/*', async (r) => {
+      const req = r.request();
+      if (new URL(req.url()).origin !== web.origin) {
+        external++;
+        return r.abort();
+      }
+      if (req.method() === 'POST' && req.postDataJSON()?.body?.action === 'submit') {
+        tries++;
+        if (tries === 1) {
+          droppedKey = req.postDataJSON().body.key;
+          try {
+            const rr = await r.fetch({ maxRetries: 0, timeout: 9000 });
+            try {
+              receipt.resolve(await rr.json());
+            } finally {
+              await rr.dispose();
+            }
+          } catch (error) {
+            receipt.reject(error);
+          }
+          return r.abort('connectionreset');
+        }
+      }
+      return r.continue();
+    });
+    await page.locator('.composer textarea').fill('解释本地加法测试 WF18');
+    await click('规划');
+    const [fetched] = await Promise.all([
+      receipt.promise,
+      page.waitForEvent(
+        'requestfailed',
+        (req) =>
+          req.method() === 'POST' &&
+          req.url() === web.origin + '/workbench/v1' &&
+          req.postDataJSON()?.body?.key === droppedKey &&
+          !!droppedKey,
+      ),
+      click('发送'),
+    ]);
+    assert(fetched?.ok);
+    // Observe the loss on the page before navigating away, especially on WebKit.
+    await page.getByRole('alert').filter({ hasText: '请核查原操作' }).waitFor();
+    const previous = fetched.result.id;
+    assert.equal(typeof previous, 'string');
+
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await ready('work');
+      await click('核查与恢复');
+      const original = page.locator('button').filter({ hasText: droppedKey.slice(0, 8) });
+      await original.first().waitFor();
+      const response = page.waitForResponse(
+        (r) =>
+          r.url() === web.origin + '/workbench/v1' && r.request().postDataJSON()?.body?.action === 'lookup',
+      );
+      await original.first().click();
+      const lookup = await (await response).json();
+      assert.equal(lookup.result.intent.key, droppedKey);
+      assert.equal(lookup.result.intent.state, 'accepted');
+      assert.equal(lookup.result.intent.reference, previous);
+      assert.equal(tries, 1);
+    }
+    await click('Chat');
+    await page
+      .getByRole('button', { name: /解释本地加法测试/ })
+      .first()
+      .click();
+    await page.getByText('MARKDOWN-PROBE', { exact: false }).first().waitFor();
+    assert.equal(await page.locator('iframe,form[action],img[src],.turn a').count(), 0);
+    assert.equal(external, 0);
+    assert.equal(calls, 2);
+    const sessions = await p.conversations.list();
+    assert.equal(sessions.length, 2);
+    const session = sessions.find((s) => s.title.includes('WF18'));
+    assert(session);
+    assert.equal(
+      (await client.call('conversations.get', { project: p.id, session: session.id })).history.length,
+      1,
+    );
+    assert.deepEqual(errors, []);
+    await (await client.projects.open({ path: source })).trust(false);
+    await page.getByText('连接已锁定').waitFor();
+    assert.equal(await page.getByText('MARKDOWN-PROBE', { exact: false }).count(), 0);
+
+    checks.push('lost-reply+two-lookups', 'inert-markup', 'trust-revocation');
+  }
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({

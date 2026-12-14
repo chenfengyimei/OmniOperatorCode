@@ -304,5 +304,6 @@ test.each([
         ),
       ).toMatchObject({ total: 0 });
     }),
-  process.env['OMNI_WEB_TEST_FORMS'] === '1' ? 90000 : 30000,
+  // Each signed web action also rechecks the daemon and project around the IPC call.
+  process.env['OMNI_WEB_TEST_FORMS'] === '1' || process.platform === 'win32' ? 90000 : 30000,
 );

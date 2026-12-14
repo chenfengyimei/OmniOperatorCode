@@ -10,6 +10,7 @@ function invoke(root: string, path: string, args: string[], input = '') {
     const proc = spawn(process.execPath, [resolve('interfaces/cli/dist/index.js'), ...args], {
       cwd: path,
       env: { ...process.env, OMNICODE_HOME: root },
+      timeout: process.platform === 'win32' ? 12000 : 10000,
     });
     let out = '',
       err = '';
@@ -56,62 +57,66 @@ test.each([
   { action: 'trust', answer: 'trust\r', status: 0, error: '' },
   { action: 'decline', answer: 'no\r', status: 4, error: 'DENIED' },
   { action: 'interrupt', answer: '\x03', status: 130, error: 'INTERRUPTED' },
-])('first terminal visit owns stdin once and restores it after $action', ({ answer, status, error }) =>
-  lab(async ({ root, path, client }) => {
-    const cwd = path + '-terminal';
-    mkdirSync(cwd);
-    const fixture = pathToFileURL(resolve('tests/product/tty-fixture.mjs')).href;
-    const proc = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
-      cwd,
-      env: { ...process.env, OMNICODE_HOME: root },
-      timeout: 5000,
-    });
-    let out = '';
-    let err = '';
-    let answered = false;
-    let exited = false;
-    proc.stderr.setEncoding('utf8').on('data', (text) => {
-      err += text;
-    });
-    proc.stdout.setEncoding('utf8').on('data', (text) => {
-      out += text;
-      if (!answered && out.includes('输入 trust 确认')) {
-        answered = true;
-        proc.stdin.write(answer);
+])(
+  'first terminal visit owns stdin once and restores it after $action',
+  ({ answer, status, error }) =>
+    lab(async ({ root, path, client }) => {
+      const cwd = path + '-terminal';
+      mkdirSync(cwd);
+      const fixture = pathToFileURL(resolve('tests/product/tty-fixture.mjs')).href;
+      const proc = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
+        cwd,
+        env: { ...process.env, OMNICODE_HOME: root },
+        timeout: process.platform === 'win32' ? 12000 : 5000,
+      });
+      let out = '';
+      let err = '';
+      let answered = false;
+      let exited = false;
+      proc.stderr.setEncoding('utf8').on('data', (text) => {
+        err += text;
+      });
+      proc.stdout.setEncoding('utf8').on('data', (text) => {
+        out += text;
+        if (!answered && out.includes('输入 trust 确认')) {
+          answered = true;
+          proc.stdin.write(answer);
+        }
+        if (!exited && out.includes('/help · /exit')) {
+          exited = true;
+          // Leave stdin open. EOF must not be needed to finish the first session.
+          // With a single pasted chunk, readline can return a literal tab.
+          // An unambiguous view can complete. Ambiguous or mutating input cannot.
+          proc.stdin.write(
+            '/hel\t\r/s\t\r/ne\t\r/arcs\rsubject\rmy-module\rworkstream\rconfirm\rlist\r0\r/quit\r/exit\r',
+          );
+        }
+      });
+      const code = await new Promise<number | null>((done, fail) => {
+        proc.once('error', fail);
+        proc.once('close', done);
+      });
+      expect(code, err).toBe(status);
+      expect(answered).toBe(true);
+      expect(exited).toBe(status === 0);
+      expect(err.match(/raw-(?:on|off)/g)).toEqual(['raw-on', 'raw-off']);
+      if (error) expect(err).toContain(error);
+      else {
+        expect(out).toContain('/delivery apply|undo|commit');
+        expect(out).toContain('"total": 1');
+        const listed = await invoke(root, cwd, ['arcs', 'list', '--json']);
+        expect(listed.status, listed.err).toBe(0);
+        expect(JSON.parse(listed.out).result.items).toMatchObject([{ action: 'subject', id: 'my-module' }]);
+        expect(
+          (await invoke(root, cwd, ['arcs', 'subject', '--json', '--stdin'], '{"id":"other","owner":"a"}'))
+            .status,
+        ).not.toBe(0);
+        expect(out.match(/INVALID/g)).toHaveLength(2);
+        const opened = await client.projects.open({ path: cwd });
+        expect(await opened.conversations.list()).toHaveLength(1);
       }
-      if (!exited && out.includes('/help · /exit')) {
-        exited = true;
-        // Leave stdin open. EOF must not be needed to finish the first session.
-        // With a single pasted chunk, readline can return a literal tab.
-        // An unambiguous view can complete. Ambiguous or mutating input cannot.
-        proc.stdin.write(
-          '/hel\t\r/s\t\r/ne\t\r/arcs\rsubject\rmy-module\rworkstream\rconfirm\rlist\r0\r/quit\r/exit\r',
-        );
-      }
-    });
-    const code = await new Promise<number | null>((done, fail) => {
-      proc.once('error', fail);
-      proc.once('close', done);
-    });
-    expect(code, err).toBe(status);
-    expect(answered).toBe(true);
-    expect(exited).toBe(status === 0);
-    expect(err.match(/raw-(?:on|off)/g)).toEqual(['raw-on', 'raw-off']);
-    if (error) expect(err).toContain(error);
-    else {
-      expect(out).toContain('/delivery apply|undo|commit');
-      expect(out).toContain('"total": 1');
-      const listed = await invoke(root, cwd, ['arcs', 'list', '--json']);
-      expect(listed.status, listed.err).toBe(0);
-      expect(JSON.parse(listed.out).result.items).toMatchObject([{ action: 'subject', id: 'my-module' }]);
-      expect(
-        (await invoke(root, cwd, ['arcs', 'subject', '--json', '--stdin'], '{"id":"other","owner":"a"}'))
-          .status,
-      ).not.toBe(0);
-      expect(out.match(/INVALID/g)).toHaveLength(2);
-      const opened = await client.projects.open({ path: cwd });
-      expect(await opened.conversations.list()).toHaveLength(1);
-    }
-    expect((await client.projects.open({ path: cwd })).info.trusted).toBe(status === 0);
-  }),
+      expect((await client.projects.open({ path: cwd })).info.trusted).toBe(status === 0);
+    }),
+  // The trust case also opens two independent CLI clients after the terminal exits.
+  process.platform === 'win32' ? 45000 : 15000,
 );

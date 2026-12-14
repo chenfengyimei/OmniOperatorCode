@@ -46,7 +46,13 @@ export async function webEditor(root: string, path: string) {
             key: privateKey,
             dsaEncoding: 'ieee-p1363',
           }).toString('hex');
-        const res = await fetch(host.origin + url, { method: 'POST', headers, body: raw, redirect: 'error' });
+        const res = await fetch(host.origin + url, {
+          method: 'POST',
+          headers,
+          body: raw,
+          redirect: 'error',
+          signal: AbortSignal.timeout(18000),
+        });
         const result = reply(await res.json()) as {
           request: string;
           ok: boolean;
