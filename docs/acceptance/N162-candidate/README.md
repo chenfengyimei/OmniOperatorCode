@@ -66,3 +66,9 @@ macOS ARM64，900 个文件、9 轮、无模型请求，单位毫秒。小样本
 新 VZ 的精简 Node 镜像首次跑扩展矩阵为 2/9，7 项因缺少独立工具链未形成合格结果。仅在临时 Ubuntu 24.04 环境安装编译器、Go、Rust 和 clangd，使用锁定的 TypeScript 6.0.3 及 scripts/build-engineering-fixture.sh 重建镜像 sha256:6b9217443897a2a5eea2f2227cc0771dc2361c346539a69ec71e3602f7b20a14。正式工程矩阵复验 9/9 通过，40.70 秒，覆盖 Node、TypeScript、Python、Go、Rust、C、C++、Skill 与 stdio MCP 及受控终端预览。HTTPS 为另一轮临时证书专项。镜像需要独立预置，未交付自动安装器。
 
 剩余边界按[故障清单](../PRODUCT_FAULTS.md)处理。真实操作系统重新登录、硬件断电、物理损坏、端到端八类介入操作及完整 ARCS 编辑界面均无本轮通过结论。技术验证与项目所有者确认分别留证。
+
+## 发布试验清理复验
+
+首次公网试验按精确值删除了两个临时远端分支，但 Git 在开发仓库生成了指向临时对象库父提交的远端跟踪引用。提交 e418def 时定位到该引用。确认两端均不存在后，按原对象编号只删除该条本地引用，git fsck --connectivity-only --no-dangling 通过。
+
+发布驱动改用不带 fetch 映射的进程内双推送目标。[加固包公网复验](publication-recheck.json)使用临时分支 omnicode-lab-5af286d532c353a4f0b2，两端均确认 f92c078c28bfe31a337a95899895068b95169344。两个远端和本地跟踪引用均清零，主线未变，Git 连通性再次通过。

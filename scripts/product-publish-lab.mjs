@@ -63,16 +63,32 @@ export function publicationLab(pin, path) {
         assert.equal(read(url), undefined);
       }
       console.log(JSON.stringify({ target, parent, commit }));
+      // The synthetic parent lives in the disposable object store. Never
+      // record it in the operator checkout's origin/* tracking namespace.
+      const remote = 'trial-' + branch;
+      const push = (...args) =>
+        git(
+          '-c',
+          'remote.' + remote + '.url=' + github,
+          '-c',
+          'remote.' + remote + '.pushurl=' + github,
+          '-c',
+          'remote.' + remote + '.pushurl=' + gitee,
+          'push',
+          ...args,
+        );
+      const localRefs = () => git('for-each-ref', '--format=%(refname)', 'refs/remotes/*/' + branch);
+      assert.equal(localRefs(), '');
       const create = [
         '--porcelain',
         '--no-follow-tags',
         '--force-with-lease=' + target + ':',
-        'origin',
+        remote,
         parent + ':' + target,
       ];
-      git('push', '--dry-run', ...create);
+      push('--dry-run', ...create);
       try {
-        git('push', ...create);
+        push(...create);
         for (const u of urls) assert.equal(read(u), parent);
         const result = await send();
         console.log(
@@ -95,7 +111,8 @@ export function publicationLab(pin, path) {
           assert.equal(read(u), undefined);
           assert.equal(read(u, 'refs/heads/main'), main);
         }
-        console.log(JSON.stringify({ target, absent: 2, mainUnchanged: true }));
+        assert.equal(localRefs(), '');
+        console.log(JSON.stringify({ target, absent: 2, mainUnchanged: true, trackingRefs: 0 }));
       }
     },
   };
