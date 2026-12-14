@@ -3,7 +3,7 @@
 ## 开始工作前
 
 1. 阅读[第六阶段计划](docs/roadmap/PHASE6.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
-2. 以项目所有者最新指令确定范围。前五阶段均已获得所有者确认，见 [N04](docs/acceptance/N04.md)、[N17](docs/acceptance/N17.md)、[N32](docs/acceptance/N32.md)、[N64](docs/acceptance/N64.md) 和 [N112](docs/acceptance/N112.md)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
+2. 以项目所有者最新指令确定范围。前六阶段均已获得所有者确认，见 [N04](docs/acceptance/N04.md)、[N17](docs/acceptance/N17.md)、[N32](docs/acceptance/N32.md)、[N64](docs/acceptance/N64.md)、[N112](docs/acceptance/N112.md) 和 [N162](docs/acceptance/PRODUCT.md#n162)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
 ## 变更规则
@@ -28,7 +28,7 @@
 ## Git 提交与双仓推送
 
 - 运行时开发遵照[架构](docs/architecture/RUNTIME.md)，先验证对应单元与短链路。模型实网仅显式运行，不进入 verify 或 CI。禁止提交凭证。复核第三阶段时参照[固定参考矩阵](docs/legacy/RUNTIME_MATRIX.md)及 [N32 模型补测边界](docs/acceptance/N32.md)。
-- `microkernel`、`sandbox`、`agent-runtime`、`owa` 和 `coding-pack` 分别为第一至第五阶段永久技术快照，分支名不加前缀或版本号。创建后不在其上提交、合并、重置、重写或删除。后续开发和修复在开发线上进行，保留快照原指向。
+- `microkernel`、`sandbox`、`agent-runtime`、`owa`、`coding-pack` 和 `omnicode` 分别为第一至第六阶段永久技术快照，分支名不加前缀或版本号。创建后不在其上提交、合并、重置、重写或删除。后续开发和修复在开发线上进行，保留快照原指向。
 - 代项目所有者提交时，作者和提交者均固定为「尘风」及所有者确认的两端共同绑定邮箱。使用本仓库的本地 Git 配置，提交前核对两项实际身份。禁止临时覆盖、代填默认身份、绕过校验或自行修改署名。身份缺失或不符时先核实，不改写已有提交。
 - 只创建一次提交，按 [工程规范](docs/development/ENGINEERING.md) 将同一提交一次推送到 GitHub 与 Gitee。推送前检查两个地址和权限，推送后分别读取远端分支，两个提交号均与本地一致才算完成。单端失败时保留成功端，排查后同步原提交，禁止强推。
 
@@ -54,4 +54,4 @@
 
 ## 第六阶段
 
-以[阶段表](docs/roadmap/PHASE6.md)为唯一进度，先看[产品架构](docs/architecture/PRODUCT.md)、[入口参考](docs/legacy/PRODUCT_MATRIX.md)、[协议](docs/protocols/product/README.md)及[验收记录](docs/acceptance/PRODUCT.md)。客户端经 SDK 进入认证通道，产品层不能直接执行项目程序。所有测试在独立临时用户目录中运行。离线检查不得调用外部模型、写入任何远端、启动用户登录项或复用用户容器引擎。产品实测和第五阶段历史证据分列。阶段确认前不创建 omnicode 快照。
+以[阶段表](docs/roadmap/PHASE6.md)为唯一进度，先看[产品架构](docs/architecture/PRODUCT.md)、[入口参考](docs/legacy/PRODUCT_MATRIX.md)、[协议](docs/protocols/product/README.md)及[验收记录](docs/acceptance/PRODUCT.md)。客户端经 SDK 进入认证通道，产品层不能直接执行项目程序。所有测试在独立临时用户目录中运行。离线检查不得调用外部模型、写入任何远端、启动用户登录项或复用用户容器引擎。产品实测和第五阶段历史证据分列。所有者已确认第六阶段开发预览，`omnicode` 永久冻结。后续复验在 `main` 追加记录，保留[上线前专项](docs/risks/REGISTER.md)和未核销的历史用量。

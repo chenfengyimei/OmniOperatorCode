@@ -93,9 +93,9 @@ git ls-remote --exit-code gitee refs/heads/main
 
 ## 阶段技术快照
 
-`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。`coding-pack` 固定[第五阶段模型与编程能力系统](../acceptance/N112.md)。五个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
+`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。`coding-pack` 固定[第五阶段模型与编程能力系统](../acceptance/N112.md)。`omnicode` 固定[第六阶段本地开发预览](../acceptance/PRODUCT.md#n162)。六个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
 
-所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox`、`refs/heads/agent-runtime`、`refs/heads/owa` 和 `refs/heads/coding-pack`，不限制 `main`。`sandbox` 和 `owa` 也用作目录名，核对分支请使用完整引用。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
+所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox`、`refs/heads/agent-runtime`、`refs/heads/owa`、`refs/heads/coding-pack` 和 `refs/heads/omnicode`，不限制 `main`。`sandbox` 和 `owa` 也用作目录名，核对分支请使用完整引用。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
 
 ## 第三阶段交付检查
 

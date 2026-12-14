@@ -2,6 +2,8 @@
 
 2026-12-13 · 开发预览。进度只以[阶段节点表](../roadmap/PHASE6.md)为准。这里记录各部分实测边界。基线 ea060b7，工具链 Node 24.16.0、pnpm 11.25.0、Vitest 4.1.12。各节点前置、设计和参考取舍分别对应节点表、[架构](../architecture/PRODUCT.md)和[固定参考](../legacy/PRODUCT_MATRIX.md)。本批代码与记录可通过 `git log -1 --format=%H -- product interfaces services` 在本次交付检出上定位。
 
+**2026-12-14，项目所有者确认「第六阶段通过」。** [N162](#n162) 记录本地开发预览的验收范围和永久快照核对方法。
+
 ## 2026-12-14 专项收尾
 
 [补测报告](N162-close/README.md)包含自动安装和重配、八类受控工程介入、ARCS 操作界面、Linux 登录会话、虚拟机急停、磁盘故障、跨格式迁移和内存对照。下方为当时的候选记录。复用 N160 真实模型与 N147 公网发布的原始结果，本轮本地模型未消耗供应商额度。
@@ -330,7 +332,20 @@ macOS 经 VZ、Windows 经专属 WSL2、WSL2 内的 Linux x64 客户端均在独
 
 ### N162 整体复验与确认
 
-三端技术候选已完成复验。macOS 和 Windows 使用 2ee832e，Ubuntu x64 在 1a8a225 通过定向复验。产品源码相同。完整适用范围以[本轮候选报告](N162-candidate/README.md)和[故障清单](PRODUCT_FAULTS.md)为依据。保留[历史预览](N162-preview/README.md)，不代签或提前创建快照。
+2026-12-14，项目所有者确认 N113–N162 通过。按 ADR-135，`omnicode` 保存 OmniOperatorCode Product V1.0 Local Preview、[验收证据 7a12139](https://github.com/chenfengyimei/OmniOperatorCode/commit/7a1213902e36e72ede429bbc17dda83b7552302e) 和本次确认记录。后续维护在 `main` 进行。
+
+- [最终复验](N162-close/README.md)分别采用 macOS、Ubuntu 的 `c9ed525` 和 Windows 定向复验的 `10e39e2`。保留 Windows 初次失败、笔记本复现及修复记录。归档仅更新文档与工作约定，四份本地安装包的 SHA-256 均与[受测清单](N162-close/packages.json)一致。
+- [前次候选](N162-candidate/README.md)的 macOS 和 Windows 使用 `2ee832e`，Ubuntu x64 在 `1a8a225` 通过定向复验。保留[历史预览](N162-preview/README.md)和[故障清单](PRODUCT_FAULTS.md)。
+- 本次确认仅覆盖本地开发预览。[风险登记](../risks/REGISTER.md)继续跟踪生产长稳、物理断电与介质故障、macOS 和 Windows 桌面注销重登、WSL2 首次待核查以及两组用量未知的历史请求。未知请求不得重放。
+
+按[快照规则](../development/ENGINEERING.md)核对本地及双仓的三个提交号应一致。最后一项比对从 Windows 复验提交至归档的全部非文档路径，应无差异。
+
+```sh
+git rev-parse refs/heads/omnicode
+git ls-remote --exit-code origin refs/heads/omnicode
+git ls-remote --exit-code gitee refs/heads/omnicode
+git diff --exit-code 10e39e2e2659e33ef58e0e906173d6b1c78bb10b refs/heads/omnicode -- . ':!docs/**' ':!README.md' ':!AGENTS.md'
+```
 
 ## 首轮本地回归与短时基线
 

@@ -2,7 +2,7 @@
 
 2026-12-13 · OmniOperatorCode Product V1.0 Local Preview。以 [N112](../acceptance/N112.md) 归档后的 coding-pack（ea060b7）为起点。本表是本阶段进度的唯一来源。[架构](../architecture/PRODUCT.md) · [参考取舍](../legacy/PRODUCT_MATRIX.md) · [协议](../protocols/product/README.md)。
 
-依次实施、独立留证，整个阶段由所有者一次确认。没有实测证据的后端保持不可用。未确认前不创建 omnicode 快照。
+**2026-12-14，项目所有者确认第六阶段通过。** N113–N162 的本地开发预览及验收记录随 `omnicode` 永久归档。后续维护在 `main` 进行。没有实测证据的后端保持不可用。
 
 | 节点 | 前置 | 验收对象 | 进度 | 证据 |
 | --- | --- | --- | --- | --- |
@@ -55,11 +55,11 @@
 | N159 | N158 | 双仓同一提交、离线、竞争、撤权、确认丢失与两次重启核查 | 双仓实测及清理已核对 | [记录](../acceptance/PRODUCT.md#n159) |
 | N160 | N159 | OpenCode Go 主会话、双 Worker、失败修复、批准写回与汇总 | 通过，两轮真实闭环，保留两组历史预留 | [记录](../acceptance/PRODUCT.md#n160) |
 | N161 | N160 | PF01–40、短时性能、增量同步、三端体验及运维复验 | 强制停机、块设备 EIO、库头损坏和短时内存已测，实机断电与长稳保留 | [记录](../acceptance/PRODUCT.md#n161) |
-| N162 | N161 | 全量回归、三端基线、兼容检查、交付证据与所有者确认 | 三端分项复验通过，保留实机与长稳专项，待所有者确认 | [记录](../acceptance/PRODUCT.md#n162) |
+| N162 | N161 | 全量回归、三端基线、兼容检查、交付证据与所有者确认 | 三端分项复验通过，所有者已确认，永久快照 `omnicode` | [记录](../acceptance/PRODUCT.md#n162) |
 
 ## 技术门槛与顺序
 
-表内对象描述目标。记录中的验证平台、实际工具、模拟范围与未覆盖情形共同界定通过范围。当前仅交付开发预览，阶段未确认。
+表内对象描述目标。记录中的验证平台、实际工具、模拟范围与未覆盖情形共同界定通过范围。本次交付限于本地开发预览。[风险登记](../risks/REGISTER.md)保留上线前专项。
 
 1. N113–117 约束协议、依赖、入口和安装原型。兼容性检查同时保留旧协议锁和独立的产品锁。
 2. N118–127 先保证数据目录、用户身份、单写者、事件和认证，再组装后台宿主、项目进程和客户端。未经授权的调用不得触发模型、工具或写回。
@@ -67,14 +67,16 @@
 4. N133–142 按环境验证客户机身份和重连、工程物化、行为测试、受限服务及工具。macOS ARM64 使用独立 VZ，Windows x64 使用专属 WSL2，Linux x64 使用专用容器。ARM64 Linux 开发环境单列。每个平台都要核验缺能力时拒绝。
 5. N143–147 先验证冻结候选，再逐项批准写回、提交和发布。原工作树、索引及引用均需保护。失去确认后仅核查原始键。
 6. N148–157 独立交付 CLI、TUI、本机 SDK、安装、升级、备份和卸载。候选达标后才按需手动启动三平台联验。
-7. N158–162 对照[故障清单](../acceptance/PRODUCT_FAULTS.md)复测，补齐三台正式目标设备的工程验收、双仓故障及真实模型实测。真实模型仅使用合成或经核准的脱敏输入，按所有者最新要求，显式 OpenCode Go DeepSeek V4.1 Flash 工程联测解除原阶段累计上限。其余配置仍受原上限约束。每轮审批、实际用量计量、单次输出和未知预留继续有效。阶段最终技术检查复用同一受测源码的有效候选结果。所有者确认前不归档。
+7. N158–162 对照[故障清单](../acceptance/PRODUCT_FAULTS.md)复测，补齐三台正式目标设备的工程验收、双仓故障及真实模型实测。真实模型仅使用合成或经核准的脱敏输入，按所有者最新要求，显式 OpenCode Go DeepSeek V4.1 Flash 工程联测解除原阶段累计上限。其余配置仍受原上限约束。每轮审批、实际用量计量、单次输出和未知预留继续有效。阶段最终技术检查复用同一受测源码的有效候选结果。按 ADR-135 在所有者确认后归档。
 
 ## 近期工作
 
-- 2026-12-14 [产品复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49217765416)通过 macOS 和 Ubuntu，原生 x64 工程矩阵 9/9。Windows 终端测试的目录释放问题已在笔记本复现并修复。[Windows 定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49219417431)通过。按实际验证提交分别留证，仍待整阶段确认。
+- 2026-12-14 [N162 所有者确认与快照核对](../acceptance/PRODUCT.md#n162)。在技术验收记录 `7a12139` 上归档，产品、测试和工作流均保持不变。
+
+- 2026-12-14 [产品复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49217765416)通过 macOS 和 Ubuntu，原生 x64 工程矩阵 9/9。Windows 终端测试的目录释放问题已在笔记本复现并修复。[Windows 定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49219417431)通过。按实际验证提交分别留证。
 
 - 2026-12-14 [环境、工作台、灾备及性能补测](../acceptance/N162-close/README.md)更新 N131、N137、N151、N155、N156、N161 和 N162。保留旧候选及已核销、未核销的独立事实。
 
 - 2026-12-14 [本轮报告与脱敏证据](../acceptance/N162-candidate/README.md)记录两次真实模型修复与交付、独立公网发布、安装及恢复。保留[上一轮报告](../acceptance/N162-preview/README.md)与[首次 Windows 安装失败](../acceptance/N136-windows/README.md)。
 - N160 已通过。先后两笔历史用量不明，保留原账本与操作键，禁止重放。最新成功任务的未决消耗为零。
-- N162 上一轮 macOS、Windows 首轮通过。原生 Ubuntu x64 首轮工程专项 8/9，准备冷镜像后[定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49203893135/job/151367537247) 9/9。按[故障清单](../acceptance/PRODUCT_FAULTS.md)逐项列明覆盖边界。用户登录会话和物理断电不以本地模拟代替。确认前不创建 omnicode。
+- N162 上一轮 macOS、Windows 首轮通过。原生 Ubuntu x64 首轮工程专项 8/9，准备冷镜像后[定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49203893135/job/151367537247) 9/9。按[故障清单](../acceptance/PRODUCT_FAULTS.md)逐项列明覆盖边界。用户登录会话和物理断电不以本地模拟代替。
