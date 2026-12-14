@@ -1,19 +1,21 @@
 // Explicit disposable engineering test. Requires the published kit and a dedicated guest.
 import assert from 'node:assert/strict';
 import childProcess, { execFileSync } from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
-if (process.env.CI || !process.env.OMNI_CONTAINER_FIXTURE || !process.argv[2])
+import { pathToFileURL } from 'node:url';
+
+const inputKit = process.argv.slice(2).find((a) => !a.startsWith('--'));
+if (process.env.CI || !process.env.OMNI_CONTAINER_FIXTURE || !inputKit)
   throw Error('Dedicated fixture and unpacked kit required');
-const kit = realpathSync(resolve(process.argv[2]));
+const kit = realpathSync(resolve(inputKit));
 const pkg = (name, file = 'index') =>
   import(pathToFileURL(join(kit, 'lib', 'node_modules', '@omnioperator', name, 'dist', file + '.js')).href);
 const { connect } = await pkg('product-sdk');
@@ -247,6 +249,26 @@ async function lab(seq) {
       rate: 1000000,
       key: 'model',
     });
+    if (process.argv.includes('--web')) {
+      assert(dual && pin && !publishLab && !interruptDelivery);
+      return await (await import('./web-journey.mjs')).journey({
+        pkg,
+        kit,
+        path,
+        root,
+        client,
+        project,
+        git,
+        original,
+        objective,
+        file,
+        parent,
+        p,
+        live,
+        ledger,
+        exercise,
+      });
+    }
     const session = await p.conversations.create({ title: 'Synthetic ' + seq });
     const { collaborate, caseKinds } = exercise ? await pkg('product-sdk', 'collaboration-v1') : {};
     if (exercise) {

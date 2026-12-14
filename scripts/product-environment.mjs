@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
-  cpSync,
   copyFileSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -17,8 +17,9 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve, dirname, isAbsolute } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 const windows = process.platform === 'win32';
 const script = dirname(fileURLToPath(import.meta.url));
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -127,6 +128,10 @@ try {
     imported = true;
     guest(
       `test ! -e /home/omnicode
+# Only the newly imported, dedicated WSL2 distribution uses the Hyper-V
+# host clock as its single time source. Leave every existing system alone.
+install -d /etc/systemd/system/systemd-timesyncd.service.d
+printf '[Unit]\\nConditionVirtualization=!wsl\\n' > /etc/systemd/system/systemd-timesyncd.service.d/zz-omnicode-clock.conf
 useradd -m -s /bin/bash omnicode
 install -m440 /dev/null /etc/sudoers.d/oc-install
 echo 'omnicode ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/oc-install

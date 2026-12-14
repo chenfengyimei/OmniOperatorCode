@@ -1,19 +1,21 @@
-import { test, expect } from 'vitest';
-import { stripVTControlCharacters } from 'node:util';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import {
+  type Collaboration,
   caseKinds,
   collaborate,
-  type Collaboration,
   edits,
   queries,
 } from '@omnioperator/product-sdk/collaboration-v1';
+import { expect, test } from 'vitest';
+import { webEditor } from '../web/editor.js';
 import { lab } from './fixture.js';
+
 const until = 4000000000000;
 const shape = JSON.stringify({
   type: 'object',
@@ -119,7 +121,22 @@ function withEditor(
   ) => Promise<void>,
 ) {
   return lab(async (ctx) => {
-    const child = mode === 'ipc' ? undefined : terminal(ctx.root, ctx.path, mode === 'tui');
+    if (mode === 'browser') {
+      const { browserEditor } = await import('../web/forms.js');
+      const ui = await browserEditor(ctx.root, ctx.path);
+      try {
+        await check(ctx, ui.submit);
+      } finally {
+        await ui.close();
+      }
+      return;
+    }
+    const child =
+      mode === 'ipc'
+        ? undefined
+        : mode === 'web'
+          ? await webEditor(ctx.root, ctx.path)
+          : terminal(ctx.root, ctx.path, mode === 'tui');
     try {
       await check(ctx, child?.submit);
     } finally {
@@ -128,7 +145,13 @@ function withEditor(
   });
 }
 
-test.each(['ipc', 'command', 'tui'])(
+test.each([
+  'ipc',
+  'command',
+  'tui',
+  'web',
+  ...(process.env['OMNI_WEB_TEST_FORMS'] === '1' ? ['browser'] : []),
+])(
   'the owner editor handles the whole relationship, negotiation, group, and handoff command surface via %s',
   (mode) =>
     withEditor(mode, async ({ p, root, client, path }, driver) => {
@@ -253,7 +276,9 @@ test.each(['ipc', 'command', 'tui'])(
       expect(await act('contract', { id: 'api', version: '1.0.0' })).toMatchObject({ version: '1.0.0' });
       const session = (await p.conversations.create({ title: 'test' })).id;
       const mandate = { session, subject: 'b', relation: id, revision: 5, kinds: caseKinds };
-      await expect(act('intervene', { ...mandate, kinds: ['human', 'human'] })).rejects.toThrow();
+      // Checkbox groups cannot encode duplicates. Exercise malformed lists at the protocol boundary.
+      if (mode !== 'browser')
+        await expect(act('intervene', { ...mandate, kinds: ['human', 'human'] })).rejects.toThrow();
       await act('intervene', mandate);
       expect(await act('pending', { session })).toMatchObject({ kinds: caseKinds, trust, relation: id });
       await act('intervene', { session, kinds: [] });
@@ -279,5 +304,5 @@ test.each(['ipc', 'command', 'tui'])(
         ),
       ).toMatchObject({ total: 0 });
     }),
-  30000,
+  process.env['OMNI_WEB_TEST_FORMS'] === '1' ? 90000 : 30000,
 );

@@ -1,0 +1,188 @@
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import {
+  descriptions,
+  type Envelope,
+  envelope,
+  reply,
+  type WebCommand,
+  workbenchRequest,
+} from '@omnioperator/wb-contracts';
+import { decode, pairing } from '@omnioperator/web-gateway';
+import { expect, test } from 'vitest';
+
+const build = 'a'.repeat(64),
+  origin = 'http://127.0.0.1:53211';
+type Shape = {
+  type?: string;
+  const?: string;
+  pattern?: string;
+  minimum?: number;
+  minLength?: number;
+  enum?: string[];
+  items?: Shape;
+  properties?: Record<string, Shape>;
+};
+function example(s: Shape): unknown {
+  if (s.const) return s.const;
+  if (s.enum) return s.enum[0];
+  if (s.type === 'object')
+    return Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, v]) => [k, example(v)]));
+  if (s.type === 'array' && s.items) return [example(s.items)];
+  if (s.type === 'boolean') return true;
+  if (s.type === 'integer') return s.minimum ?? 0;
+  if (s.pattern?.startsWith('^04')) return '04' + '0'.repeat(128);
+  if (s.pattern?.includes('{64}')) return build;
+  if (s.pattern?.includes('{12}')) return randomUUID();
+  if (s.pattern?.includes('{1,6}')) return '1.0.0';
+  return 'x'.repeat(s.minLength ?? 1);
+}
+function command(body: unknown) {
+  return {
+    version: '1.0.0',
+    build,
+    instance: randomUUID(),
+    connection: randomUUID(),
+    request: randomUUID(),
+    activity: false,
+    body,
+  };
+}
+test.each(descriptions())(
+  '$protocol $action is closed, versioned and scoped',
+  ({ schema, write, action }) => {
+    const body = example(schema as Shape) as WebCommand;
+    const e = command(body);
+    expect(envelope(e)).toEqual(e);
+    expect('key' in body).toBe(write);
+    for (const invalid of [
+      { ...e, version: '2' },
+      { ...e, signature: build },
+      { ...e, body: { ...body, root: '/tmp' } },
+      { ...e, body: { ...body, action: 'daemon.stop' } },
+    ])
+      expect(() => envelope(invalid)).toThrow('INVALID');
+    const local = {
+      jsonrpc: '2.0',
+      id: randomUUID(),
+      method: 'workbench.v1',
+      params: { generation: 1, trust: 1, project: 'p', body },
+    };
+    if (['pair', 'hello', 'lock', 'claim', 'projects'].includes(action))
+      expect(() => workbenchRequest(local)).toThrow();
+    else expect(workbenchRequest(local)).toEqual(local);
+  },
+);
+test('ambiguous JSON and arbitrary error details never enter the protocol', () => {
+  const e = command({ action: 'claim' });
+  expect(() => decode(Buffer.from(JSON.stringify(e).replace('{', '{"version":"1.0.0",')))).toThrow();
+  expect(() => decode(Buffer.from([0xff]))).toThrow();
+  expect(() =>
+    reply({ ok: false, request: e.request, error: 'DENIED', accepted: 'no', stack: 'private-path' }),
+  ).toThrow();
+  expect(() =>
+    envelope(
+      command({
+        action: 'submit',
+        session: 'p',
+        revision: 1,
+        key: randomUUID(),
+        mode: 'ask',
+        text: 'x'.repeat(8001),
+      }),
+    ),
+  ).toThrow();
+});
+
+function device() {
+  let time = 100,
+    code = '';
+  const host = pairing(
+    build,
+    () => time,
+    (c) => {
+      code = c;
+    },
+  );
+  const connection = randomUUID();
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
+  function packet(body: WebCommand, values: Partial<Envelope> = {}) {
+    const e = envelope({ ...command(body), instance: host.instance, connection, ...values });
+    const raw = Buffer.from(JSON.stringify(e));
+    const signature = sign('sha256', Buffer.concat([Buffer.from(origin + '\nPOST\n/workbench/v1\n'), raw]), {
+      key: privateKey,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('hex');
+    return (address = origin) => host.accept(e, address, body.action === 'pair' ? undefined : signature, raw);
+  }
+  packet({ action: 'pair', publicKey: data })();
+  const scope = { project: 'project', trust: 1 };
+  const bind = () => {
+    host.allow(code, 'read', [{ id: 'project', name: 'example', trust: 1 }]);
+    packet({ action: 'claim' })();
+    const open = packet({ action: 'open' }, scope)();
+    if (!('finish' in open)) throw Error();
+    open.finish({ generation: 5 });
+  };
+  return {
+    host,
+    connection,
+    packet,
+    scope,
+    bind,
+    advance: (ms: number) => {
+      time += ms;
+    },
+  };
+}
+test('signed requests bind origin, version, project, host generation, nonce and mode', () => {
+  const { packet, scope, bind, host, connection } = device();
+  expect(() => packet({ action: 'open' }, scope)()).toThrow('LOCKED');
+  bind();
+  const request = packet({ action: 'usage' }, { ...scope, generation: 5 });
+  expect(() => request(origin + '1')).toThrow('DENIED');
+  const pending = request();
+  expect(() => request()).toThrow('DENIED');
+  expect(() => packet({ action: 'scan', key: randomUUID() }, { ...scope, generation: 5 })()).toThrow(
+    'DENIED',
+  );
+  expect(() => packet({ action: 'usage' }, { ...scope, generation: 6 })()).toThrow('CONFLICT');
+  expect(() => packet({ action: 'usage' }, { ...scope, project: 'other', generation: 5 })()).toThrow(
+    'DENIED',
+  );
+  expect(() => packet({ action: 'usage' }, { ...scope, trust: 2, generation: 5 })()).toThrow('DENIED');
+  expect(() => packet({ action: 'projects' }, { build: 'b'.repeat(64) })()).toThrow('VERSION');
+  host.revoke(connection);
+  if (!('finish' in pending)) throw Error();
+  const finish = pending.finish;
+  if (!finish) throw Error();
+  expect(() => finish({})).toThrow('LOCKED');
+});
+test('pairing expires, background traffic cannot renew, activity has an absolute limit', () => {
+  const a = device();
+  a.advance(90000);
+  expect(a.bind).toThrow();
+  const b = device();
+  b.bind();
+  b.advance(1799999);
+  b.packet({ action: 'projects' })();
+  b.advance(1);
+  expect(() => b.packet({ action: 'projects' })()).toThrow('LOCKED');
+  const c = device();
+  c.bind();
+  for (let k = 1; k < 32; k++) {
+    c.advance(900000);
+    c.packet({ action: 'projects' }, { activity: true })();
+  }
+  c.advance(900000);
+  expect(() => c.packet({ action: 'projects' })()).toThrow('LOCKED');
+});
+
+test('a clock rollback invalidates existing page approvals', () => {
+  const a = device();
+  a.bind();
+  a.advance(5000);
+  a.packet({ action: 'projects' })();
+  a.advance(-1000);
+  expect(() => a.packet({ action: 'projects' })()).toThrow('LOCKED');
+});

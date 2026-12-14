@@ -1,15 +1,15 @@
-import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { lstatSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { type ProductConfig, type ProductProject, validate, version } from '@omnioperator/pd-contracts';
+import { startApi } from '@omnioperator/product-api';
+import type { LocalRequest } from '@omnioperator/product-core';
+import { fault, params, requireThat } from '@omnioperator/product-core';
 import { disjointRoots, identify, verifyRoot } from '@omnioperator/product-host';
 import { openJournal } from '@omnioperator/product-store';
-import { fault, params, requireThat } from '@omnioperator/product-core';
-import { version, validate, type ProductConfig, type ProductProject } from '@omnioperator/pd-contracts';
-import { listen, home, address, key, privateDirectory, request } from '@omnioperator/product-transport';
+import { address, home, key, listen, privateDirectory, request } from '@omnioperator/product-transport';
 import { credential } from './vault.js';
-import { startApi } from '@omnioperator/product-api';
 
 function launch(root: string, project: ProductProject, onExit: () => void, secret?: string) {
   const child = fork(new URL('./child.js', import.meta.url), [root, JSON.stringify(project)], {
@@ -128,7 +128,8 @@ export async function startDaemon(root = home()) {
   }
   async function dispatch(r: LocalRequest): Promise<unknown> {
     requireThat(!closing, 'UNAVAILABLE');
-    if (r.method === 'operator.v1' || r.method === 'collaboration.v1') return route(r.params.project).ask(r);
+    if (r.method === 'workbench.v1' || r.method === 'operator.v1' || r.method === 'collaboration.v1')
+      return route(r.params.project).ask(r);
     const m = r.method;
     if (m === 'daemon.status')
       return validate('pd06', { id, pid: process.pid, started, version, hosts: hosts.size });

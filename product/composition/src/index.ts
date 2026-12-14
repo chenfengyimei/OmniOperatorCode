@@ -1,18 +1,18 @@
-import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
 import { join } from 'node:path';
-import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import {
-  validate,
   type Conversation,
   type ProductProject,
+  validate,
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
+import type { LocalRequest } from '@omnioperator/product-core';
+import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
-import { operate, ensureSettled } from './control.js';
-import { recentReviews } from './review.js';
-import { inventory, readItem, verifyRoot } from './workspace.js';
+import { ensureSettled, operate } from './control.js';
 import { interventions } from './interventions.js';
+import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
+import { inventory, readItem, verifyRoot } from './workspace.js';
 
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject) {
@@ -31,6 +31,14 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
   function handle(r: LocalRequest): unknown {
+    if (r.method === 'workbench.v1')
+      return import('./workbench.js').then(({ dispatch }) =>
+        dispatch(db, project, handle, r.params, (input, check) => {
+          const id = db.command(input.key, [input, check], () => runs.submit(input, check));
+          runs.wake();
+          return runs.get(id);
+        }),
+      );
     if (r.method === 'collaboration.v1')
       return import('./collaboration.js').then(({ edit }) => edit(db, directory, project(), r.params));
     if (r.method === 'operator.v1') return operate(db, project(), directory, r.params);

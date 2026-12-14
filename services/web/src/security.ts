@@ -1,0 +1,181 @@
+import { createPublicKey, type KeyObject, randomInt, randomUUID, verify } from 'node:crypto';
+import { type Envelope, envelope } from '@omnioperator/wb-contracts';
+
+export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
+  if (!ok) throw Error(code);
+}
+export type Scope = { id: string; name: string; trust: number };
+export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' | 'work';
+type Page = {
+  key: KeyObject;
+  code: string;
+  created: number;
+  mode?: Mode;
+  claimed: number;
+  last: number;
+  requests: Set<string>;
+  scopes: Scope[];
+  opened: Map<string, number>;
+};
+export const route = '/workbench/v1';
+export function decode(data: Buffer) {
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+  try {
+    const parsed: unknown = JSON.parse(text);
+    // The wire representation is exactly UTF-8 JSON.stringify without duplicate keys or alternate spellings.
+    ensure(JSON.stringify(parsed) === text);
+    return envelope(parsed);
+  } catch {
+    throw Error('INVALID');
+  }
+}
+export function pairing(build: string, now: () => number, notice: (code: string) => void) {
+  const instance = randomUUID(),
+    pages = new Map<string, Page>();
+  let count = 0,
+    window = now();
+  let highWater = window;
+  // All live page grants belong to one time interval. A clock rollback
+  // invalidates it, even if the affected page has not recently sent input.
+  function checkClock() {
+    const wall = now();
+    if (wall < highWater) {
+      pages.clear();
+      window = wall;
+      count = 0;
+    }
+    highWater = wall;
+  }
+  function current(connection: string) {
+    checkClock();
+    const p = pages.get(connection);
+    if (!p) return;
+    if (p.claimed ? now() - p.last >= 1800000 || now() - p.claimed >= 28800000 : now() - p.created >= 90000) {
+      pages.delete(connection);
+      return;
+    }
+    return p;
+  }
+  function list() {
+    const rows = [];
+    for (const id of pages.keys()) {
+      const p = current(id);
+      if (p) rows.push({ id, code: p.code, claimed: !!p.claimed, mode: p.mode ?? 'pending' });
+    }
+    return rows;
+  }
+  function allow(code: string, mode: Mode, scope: Scope[]) {
+    const item = list().find((x) => !x.claimed && x.code === code && x.mode === 'pending');
+    ensure(item);
+    const p = pages.get(item.id);
+    ensure(p);
+    p.mode = mode;
+    p.scopes = structuredClone(scope);
+  }
+  function accept(e: Envelope, origin: string, signature: string | undefined, raw: Buffer) {
+    checkClock();
+    ensure(e.build === build && e.instance === instance, 'VERSION');
+    const id = e.connection;
+    if (e.body.action === 'pair') {
+      if (now() - window >= 60000) {
+        count = 0;
+        window = now();
+      }
+      ensure(++count <= 12 && list().length < 16 && !current(id) && !signature && e.request !== id);
+      const key = createPublicKey({
+        format: 'der',
+        type: 'spki',
+        key: Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200' + e.body.publicKey, 'hex'),
+      });
+      let code: string;
+      do {
+        code = String(randomInt(100000, 1000000));
+      } while (list().some((p) => p.code === code));
+      pages.set(id, {
+        key,
+        code,
+        created: now(),
+        claimed: 0,
+        last: 0,
+        requests: new Set([e.request]),
+        scopes: [],
+        opened: new Map(),
+      });
+      notice(code);
+      return { response: { code, expires: now() + 90000 } };
+    }
+    const p = current(id);
+    ensure(p, 'LOCKED');
+    ensure(
+      signature &&
+        /^[a-f0-9]{128}$/.test(signature) &&
+        verify(
+          'sha256',
+          Buffer.concat([Buffer.from(origin + '\nPOST\n' + route + '\n'), raw]),
+          { key: p.key, dsaEncoding: 'ieee-p1363' },
+          Buffer.from(signature, 'hex'),
+        ),
+    );
+    ensure(!p.requests.has(e.request) && p.requests.size < 24000);
+    p.requests.add(e.request);
+    if (e.body.action === 'claim') {
+      ensure(!p.claimed);
+      if (!p.mode) return { response: { waiting: true } };
+      p.claimed = now();
+      p.last = p.claimed;
+      return { response: { waiting: false, mode: p.mode, projects: p.scopes } };
+    }
+    ensure(p.claimed && p.mode, 'LOCKED');
+    if (e.activity) p.last = now();
+    if (e.body.action === 'lock') {
+      pages.delete(id);
+      return { response: { locked: true } };
+    }
+    if (e.body.action === 'projects') return { response: { projects: p.scopes, mode: p.mode } };
+    ensure(e.body.action !== 'hello' && e.project && e.trust);
+    const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
+    ensure(scope);
+    if ('key' in e.body) {
+      const action = e.body.action;
+      const need =
+        action === 'prepare'
+          ? e.body.kind === 'commit'
+            ? 'git'
+            : 'delivery'
+          : action === 'confirm'
+            ? 'ticket'
+            : action.startsWith('ar.')
+              ? 'collab'
+              : action === 'decide' || action === 'verify'
+                ? 'approval'
+                : 'chat';
+      ensure(
+        p.mode === 'work' || p.mode === need || (need === 'ticket' && ['git', 'delivery'].includes(p.mode)),
+      );
+    }
+
+    const gen = p.opened.get(scope.id);
+    ensure(e.body.action === 'open' ? e.generation === undefined : !!gen && e.generation === gen, 'CONFLICT');
+    return {
+      scope,
+      mode: p.mode,
+      params: { project: scope.id, trust: scope.trust, generation: e.generation ?? 0, body: e.body },
+      finish: (value: unknown) => {
+        ensure(current(id) === p, 'LOCKED');
+        if (e.body.action === 'open') {
+          ensure(
+            value &&
+              typeof value === 'object' &&
+              'generation' in value &&
+              typeof value.generation === 'number',
+            'VERSION',
+          );
+          ensure(!gen || gen === value.generation, 'LOCKED');
+          p.opened.set(scope.id, value.generation);
+        }
+        return value;
+      },
+    };
+  }
+  return { allow, list, accept, instance, revoke: (id?: string) => (id ? pages.delete(id) : pages.clear()) };
+}

@@ -1,20 +1,20 @@
 import { join } from 'node:path';
-import { restricted, checksum } from './link.js';
-import { digest, type Journal } from '@omnioperator/product-store';
 import {
-  validate,
-  transition,
-  type ProductApproval,
-  type ProductRun,
-  type ModelSettings,
-  type ProductUsage,
-  type ProductProject,
   type Conversation,
+  type ModelSettings,
+  type ProductApproval,
   type ProductInput,
+  type ProductProject,
+  type ProductRun,
+  type ProductUsage,
+  transition,
+  validate,
 } from '@omnioperator/pd-contracts';
-import { fault, cleanText, pending, requireThat, privateText } from '@omnioperator/product-core';
-import { issueLease } from './terminal.js';
+import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
 import type { prepareBuild } from './engineering.js';
+import { checksum, restricted } from './link.js';
+import { issueLease } from './terminal.js';
 
 type Charge = {
   id: string;
@@ -71,13 +71,16 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     transition('RunStatus', old.state, state);
     return save({ ...old, ...extra, state, revision: old.revision + 1 });
   }
-  function submit(input: ProductInput) {
+  function submit(input: ProductInput, check?: import('./verification.js').Recheck) {
     cleanText(input.text);
     requireThat(input.text.length <= 8000);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     requireThat(all().filter(pending).length < 64, 'BUDGET');
     const id = db.id();
-    if (input.mode === 'build') {
+    if (check) {
+      db.put('recheck', id, check);
+      db.put('verification', check.run, id);
+    } else if (input.mode === 'build') {
       const order = db.get<import('./collaboration.js').Mandate>('next-intervention', input.session);
       if (order) {
         requireThat(order.trust === project().revision, 'DENIED');
@@ -198,13 +201,15 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     const s = settings();
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
+    const check = db.get<import('./verification.js').Recheck>('recheck', run.id);
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
-    for (const h of history(run.session).slice(-12).reverse()) {
-      const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
-      if (past.length + text.length > 8192) break;
-      text = past + text;
-    }
+    if (!check)
+      for (const h of history(run.session).slice(-12).reverse()) {
+        const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
+        if (past.length + text.length > 8192) break;
+        text = past + text;
+      }
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     const work = engineering
       ? engineering.prepareBuild(
@@ -216,15 +221,22 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           db.get<string[]>('workspace', 'identities') ?? [],
           db.get<string[][]>('workspace', 'chunks') ?? [],
           mandate,
+          check
+            ? {
+                check,
+                files: db.need<{ files: import('@omnioperator/cp-core').FileEntry[] }>('candidate', check.run)
+                  .files,
+              }
+            : undefined,
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;
-    if (s.provider === 'go') {
+    if (!check && s.provider === 'go') {
       if (!work && !disclosure(run, text, s)) return;
       requireThat(process.env['OPENCODE_GO_API_KEY'], 'UNAVAILABLE');
     }
-    const reserved = work ? 262144 : 16384;
-    const cost = Math.ceil((reserved * s.rate) / 1000000) + (work ? 64 : 0);
+    const reserved = check ? 0 : work ? 262144 : 16384;
+    const cost = check ? 0 : Math.ceil((reserved * s.rate) / 1000000) + (work ? 64 : 0);
     const spent = usage();
     requireThat(
       spent.tokens + spent.reserved + spent.unknown + reserved <= s.tokens && spent.cost + cost <= s.cost,

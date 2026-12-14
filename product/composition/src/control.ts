@@ -1,4 +1,3 @@
-import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import {
   chmodSync,
   existsSync,
@@ -10,24 +9,26 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { treeDigest, textDigest, type FileEntry } from '@omnioperator/cp-core';
+import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import {
-  validate,
-  transition,
+  type Conversation,
   type ProductProject,
   type ProductRun,
-  type Conversation,
+  transition,
+  validate,
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
+import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { recentReviews } from './review.js';
-import { publish, publicationOpen } from './publication.js';
-import { terminalStatus } from './terminal.js';
-import { repository } from './repository.js';
-import { inventory, readItem } from './workspace.js';
-import { checksum, restricted } from './link.js';
 import type { Plan } from './engineering.js';
+import { checksum, restricted } from './link.js';
+import { publicationOpen, publish } from './publication.js';
+import { repository } from './repository.js';
+import { recentReviews } from './review.js';
+import { terminalStatus } from './terminal.js';
+import { verification } from './verification.js';
+import { inventory, readItem } from './workspace.js';
 
 type Params = OperatorRequest['params'];
 type Kind = 'apply' | 'undo' | 'commit';
@@ -185,7 +186,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const b = kind === 'undo' ? patch.original : patch.bytes;
     return { ...e, digest: checksum(b), size: b.length };
   });
+  const recheck = verification(db, run, p.revision);
+  requireThat(!recheck || (recheck.state === 'passed' && recheck.candidate === d.candidate), 'REVIEW');
   const scope = digest([
+    ...(recheck ? [recheck.digest] : []),
     p,
     run,
     kind,

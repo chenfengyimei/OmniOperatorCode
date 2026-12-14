@@ -1,6 +1,8 @@
 # OmniOperatorCode
 
-**第七阶段规划中**　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
+**第七阶段本地候选**　[启动与配对](docs/specifications/WEB.md) · [验收证据与未测项](docs/acceptance/WEB.md) ·　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
+
+源码启动工作台用 `pnpm run web:build` 和 `pnpm run web --project "/已确认的项目目录"`。在终端核实项目并批准当前页。模型凭证、环境配置和远端推送保留在本机受信入口。仅供本机使用，原生 Linux x64 桌面验收保留。
 
 **第六阶段本地开发预览已验收**　[最终复验与交付包清单](docs/acceptance/N162-close/README.md) · [真实模型及三端验收报告](docs/acceptance/N162-candidate/README.md) · [节点与进度](docs/roadmap/PHASE6.md) · [产品架构](docs/architecture/PRODUCT.md) · [参考取舍](docs/legacy/PRODUCT_MATRIX.md) · [PD 协议](docs/protocols/product/README.md) · [预览版操作手册](docs/specifications/PRODUCT.md) · [本地验收证据](docs/acceptance/PRODUCT.md)
 

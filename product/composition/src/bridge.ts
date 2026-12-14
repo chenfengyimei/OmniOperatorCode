@@ -1,18 +1,18 @@
-import { readCases, type CaseView } from './cases.js';
-import { projectMcp } from './mcp.js';
 import { spawn } from 'node:child_process';
-import { homedir } from 'node:os';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { join, basename, dirname, isAbsolute } from 'node:path';
-import { validate, type ModelSettings } from '@omnioperator/pd-contracts';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
+import { type ModelSettings, validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { engineeringSource } from './main.js';
-import { treeDigest, type FileEntry } from '@omnioperator/cp-core';
-import { channel, checksum, pins } from './link.js';
+import { type CaseView, readCases } from './cases.js';
 import { checkReference, type Instrument, type Plan } from './engineering.js';
-import { sendSnapshot } from './snapshot.js';
+import { channel, checksum, pins } from './link.js';
+import { engineeringSource } from './main.js';
+import { projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
+import { sendSnapshot } from './snapshot.js';
 
 type Config = ReturnType<typeof pins>;
 type Wire = Awaited<ReturnType<typeof channel>>;
@@ -191,6 +191,14 @@ type Outcome = {
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
   evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
   review: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
+  dependencies?: {
+    task: string;
+    run: string;
+    goalRevision: number;
+    planId: string;
+    workstream: string;
+    requires: string[];
+  }[];
   tasks: { id: string; run: string; profile: string; state: string }[];
   workers: { id: string; run: string; taskId: string; state: string; generation: number }[];
   operations: { key: string; id: string; operation: string }[];
@@ -304,6 +312,29 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       requireThat(task.run === id, 'REVIEW');
       db.put('task-view', task.id, task);
     }
+    if (result.dependencies !== undefined) {
+      const ids = new Set(tasks.map((t) => t.id));
+      requireThat(
+        result.dependencies.length === ids.size &&
+          new Set(result.dependencies.map((d) => d.task)).size === ids.size,
+        'REVIEW',
+      );
+      for (const { task, run, goalRevision, planId, workstream, requires } of result.dependencies) {
+        requireThat(
+          ids.has(task) &&
+            run === id &&
+            Number.isSafeInteger(goalRevision) &&
+            goalRevision > 0 &&
+            typeof planId === 'string' &&
+            typeof workstream === 'string' &&
+            Array.isArray(requires) &&
+            requires.length <= tasks.length &&
+            requires.every((req) => ids.has(req) && req !== task),
+          'REVIEW',
+        );
+        db.put('web-dependencies', task, { task, run, goalRevision, planId, workstream, requires });
+      }
+    }
     for (const worker of workers) {
       requireThat(worker.run === id, 'REVIEW');
       db.put('worker-view', worker.id, worker);
@@ -395,7 +426,12 @@ export async function remoteBuild(
           wire.send({ part, data: Buffer.from(bytes).toString('base64') });
           continue;
         }
-        requireThat(m['type'] === 'model', 'DENIED');
+        if (spec.verification) {
+          requireThat(
+            !renewed && m['type'] === 'verification-ready' && m['id'] === id && m['binding'] === binding,
+            'DENIED',
+          );
+        } else requireThat(m['type'] === 'model', 'DENIED');
         if (!renewed)
           renewed = setInterval(() => {
             try {
@@ -405,6 +441,7 @@ export async function remoteBuild(
               clearInterval(renewed);
             }
           }, 800);
+        if (spec.verification) continue;
         const req = m['req'] as Parameters<typeof source.stream>[0];
         requireThat(
           req.model === s.model &&

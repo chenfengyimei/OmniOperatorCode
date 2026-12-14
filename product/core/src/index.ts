@@ -1,19 +1,18 @@
 import {
-  collaborationRequest,
-  type ChannelRequest as LocalRequest,
-} from '@omnioperator/pd-contracts/collaboration-v1';
-import { operatorRequest } from '@omnioperator/pd-contracts/operator-v1';
-import {
   check,
-  validate,
-  type ProductError,
-  type RpcRequest,
   type Method,
   type ParametersByMethod,
-  type ProductRun,
+  type ProductError,
   type ProductEvent,
+  type ProductRun,
+  type RpcRequest,
+  validate,
 } from '@omnioperator/pd-contracts';
+import { type ChannelRequest, collaborationRequest } from '@omnioperator/pd-contracts/collaboration-v1';
+import { operatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 
+import { type WorkbenchRequest, workbenchRequest } from '@omnioperator/wb-contracts';
+export type LocalRequest = ChannelRequest | WorkbenchRequest;
 export type Code = ProductError['code'];
 export const exits: Record<Code, number> = {
   FAILED: 1,
@@ -35,6 +34,8 @@ export function requireThat(test: unknown, code: Code = 'INVALID'): asserts test
   if (!test) throw Error(code);
 }
 export function parseLocal(raw: unknown): LocalRequest {
+  if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'workbench.v1')
+    return workbenchRequest(raw);
   if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'collaboration.v1')
     return collaborationRequest(raw);
   if (raw && typeof raw === 'object' && 'method' in raw && raw.method === 'operator.v1')

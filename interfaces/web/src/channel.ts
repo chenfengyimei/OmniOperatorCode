@@ -1,0 +1,147 @@
+import type { Envelope, WebCommand } from '@omnioperator/wb-contracts';
+export type Project = { id: string; name: string; trust: number };
+export type Access = { mode: string; projects: Project[]; waiting: boolean };
+export type Request = <T>(body: WebCommand) => Promise<T>;
+export const key = () => crypto.randomUUID();
+const hex = (bytes: ArrayBuffer) =>
+  Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+const route = '/workbench/v1';
+export async function start(onLock: (reason: string) => void) {
+  const build = document.querySelector<HTMLMetaElement>('meta[name=workbench]')?.content;
+  const response = await fetch('/info', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
+  const meta = await response.json();
+  if (!build || !response.ok || build !== meta.build || meta.version !== '1.0.0') throw Error('VERSION');
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  const connection = key(),
+    instance = meta.instance as string;
+  let closed = false,
+    active = false;
+  function activity(e: Event) {
+    if (e.isTrusted) active = true;
+  }
+  function close() {
+    closed = true;
+    document.removeEventListener('keydown', activity);
+    document.removeEventListener('pointerdown', activity);
+  }
+  async function send<T>(body: WebCommand, project?: Project, generation?: number): Promise<T> {
+    if (closed) throw Error('LOCKED');
+    const req: Envelope = {
+      request: key(),
+      version: '1.0.0',
+      build: meta.build,
+      instance,
+      connection,
+      body,
+      activity: active,
+      ...(project ? { project: project.id, trust: project.trust } : {}),
+      ...(generation ? { generation } : {}),
+    };
+    active = false;
+    const raw = JSON.stringify(req);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (body.action !== 'pair')
+      headers['X-Omni-Proof'] = hex(
+        await crypto.subtle.sign(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          pair.privateKey,
+          new TextEncoder().encode(location.origin + '\nPOST\n' + route + '\n' + raw),
+        ),
+      );
+    if (closed) throw Error('LOCKED');
+    const r = await fetch(route, {
+      body: raw,
+      method: 'POST',
+      credentials: 'omit',
+      mode: 'cors',
+      redirect: 'error',
+      cache: 'no-store',
+      headers,
+      signal: AbortSignal.timeout(18000),
+    });
+    const value = await r.json();
+    if (closed) throw Error('LOCKED');
+    if (value.error === 'LOCKED' || value.error === 'VERSION' || r.status === 401) {
+      close();
+      onLock(value.error);
+      throw Error('LOCKED');
+    }
+    if (
+      req.request !== value.request ||
+      !value.ok ||
+      !r.ok ||
+      !value.result ||
+      typeof value.result !== 'object'
+    )
+      throw Error(value.error ?? 'INVALID');
+    return value.result;
+  }
+  const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const challenge = await send<{ code: string; expires: number }>({ action: 'pair', publicKey });
+  document.addEventListener('keydown', activity);
+  document.addEventListener('pointerdown', activity);
+  return {
+    ...challenge,
+    close,
+    connection,
+    claim: () => send<Access>({ action: 'claim' }),
+    async lock() {
+      try {
+        await send({ action: 'lock' });
+      } finally {
+        close();
+        onLock('LOCKED');
+      }
+    },
+    async bind(project: Project) {
+      const { generation } = await send<{ generation: number }>({ action: 'open' }, project);
+      if (!Number.isSafeInteger(generation) || generation < 1) throw Error('VERSION');
+      return <T>(cmd: WebCommand) => send<T>(cmd, project, generation);
+    },
+  };
+}
+export type Channel = Awaited<ReturnType<typeof start>>;
+export type Conversation = {
+  id: string;
+  title: string;
+  state: 'open' | 'archived' | 'cleared';
+  revision: number;
+  created: number;
+  parent?: string;
+};
+export type Page<T> = { items: T[]; total: number; next: number | null; cursor: number };
+export type Snapshot = Page<Conversation> & {
+  pending: number;
+  index: number;
+  model: null | { model: string; provider: string; tokens: number; cost: number };
+  usage: { requests: number; tokens: number; cost: number; unknown: number; reserved: number };
+};
+export type Run = {
+  id: string;
+  revision: number;
+  mode: string;
+  created: number;
+  input: string;
+  answer: string;
+  state: string;
+  reason?: string;
+  review: boolean;
+  terminal: boolean;
+};
+export type Thread = Page<Run> & { current: Conversation; branch: { input: string; answer: string }[] };
+export type Timeline = {
+  events: { run?: string; sequence: number; kind: string; at: number; text?: string; session?: string }[];
+  more: boolean;
+  cursor: number;
+};
+export type Anchor = NonNullable<Extract<WebCommand, { action: 'submit' }>['anchor']>;
+export type Tools = {
+  request: Request;
+  allow: (right: string) => boolean;
+  refresh: () => void;
+  error: (reason: unknown) => void;
+  lang: boolean;
+};

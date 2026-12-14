@@ -474,3 +474,17 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
   ])
     expect(bad.stderr).toContain(marker);
 });
+
+test('the browser accepts UI imports and rejects platform and privileged SDK entry points', async () => {
+  const allowed = await check({
+    'interfaces/web/src/demo.ts': "export { icon } from './icons.js'",
+    'interfaces/web/src/icons.ts': 'export const icon=1;',
+  });
+  expect(allowed.status, allowed.stderr).toBe(0);
+  const denied = await check({
+    'interfaces/web/src/demo.ts': "import 'node:fs'; import '@omnioperator/product-sdk/workbench-v1';",
+  });
+  expect(denied.status).not.toBe(0);
+  expect(denied.stderr).toContain('[browser]');
+  expect(denied.stderr).toContain('workbench-v1');
+});

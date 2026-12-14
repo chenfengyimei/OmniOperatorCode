@@ -1,0 +1,19 @@
+{
+  "name": "@omnioperator/web-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@omnioperator/wb-contracts": "workspace:*",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  }
+}

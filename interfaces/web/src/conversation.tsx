@@ -1,0 +1,531 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  type Anchor,
+  type Conversation,
+  key,
+  type Run,
+  type Snapshot,
+  type Thread,
+  type Timeline,
+  type Tools,
+} from './channel.js';
+import { Confirm, Detail, Icon, Mark, Status, short, Text, when } from './ui.js';
+
+type Mode = 'ask' | 'plan' | 'build';
+type Props = {
+  tools: Tools;
+  snapshot: Snapshot;
+  session: string;
+  epoch: number;
+  anchor: Anchor | undefined;
+  clear: () => void;
+  choose: (id: string) => void;
+  inspect: (id: string) => void;
+  inbox: () => void;
+  files: () => void;
+  events: Timeline['events'];
+};
+const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };
+function Turn({
+  run,
+  tools,
+  events,
+  inspect,
+  inbox,
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox'> & { run: Run }) {
+  const { request, error, refresh, lang: en } = tools;
+  const [terminal, set] = useState<unknown>();
+  const relevant = events.filter((e) => e.run === run.id);
+  const split = run.input.lastIndexOf('\n\n[Source reference ');
+  const text = run.answer || (run.state === 'running' ? relevant.map((e) => e.text ?? '').join('') : '');
+  const timeline = relevant.filter((e) => !e.text);
+  async function control(command: 'pause' | 'resume' | 'cancel') {
+    try {
+      await request({ action: 'control', run: run.id, revision: run.revision, command, key: key() });
+      refresh();
+    } catch (e) {
+      error(e);
+    }
+  }
+  return (
+    <article className="turn">
+      <div className="question">
+        {split < 0 ? (
+          run.input
+        ) : (
+          <>
+            {run.input.slice(0, split)}
+            <details>
+              <summary>{en ? 'Source reference' : '源码引用'}</summary>
+              {run.input.slice(split + 2)}
+            </details>
+          </>
+        )}
+      </div>
+      <header>
+        <Mark size={24} />
+        <b>Main</b>
+        <small>{when(run.created)}</small>
+        <Status state={run.state} en={en} />
+      </header>
+      {text && <Text value={text} />}
+      {run.reason && (
+        <p className="warning">
+          {run.reason} ·{' '}
+          {en ? 'Inspect the original request before continuing.' : '继续前请在核查中心查看原操作。'}
+        </p>
+      )}
+      {run.state === 'running' && !text && (
+        <p className="muted">{en ? 'Waiting for the next event…' : '正在等待下一条执行事件…'}</p>
+      )}
+      {timeline.length > 0 && (
+        <details className="timeline">
+          <summary>
+            {en ? 'Timeline' : '执行时间线'} · {timeline.length}
+          </summary>
+          {timeline.map((e) => (
+            <p key={e.sequence}>
+              <code>#{e.sequence}</code> {e.kind} · {when(e.at)}
+            </p>
+          ))}
+        </details>
+      )}
+      <div className="wrap">
+        {run.review && (
+          <button type="button" className="outline" onClick={() => inspect(run.id)}>
+            <Icon name="diff" />
+            {en ? 'Inspect changes' : '审查差异与证据'}
+          </button>
+        )}
+        {run.terminal && (
+          <button
+            type="button"
+            className="outline"
+            onClick={() => void request({ action: 'terminal', run: run.id }).then(set).catch(error)}
+          >
+            {en ? 'Observe terminal' : '终端观察'}
+          </button>
+        )}
+        {run.state === 'approval' && (
+          <button type="button" className="primary" onClick={inbox}>
+            {en ? 'View approval' : '查看审批范围'}
+          </button>
+        )}
+        {['queued', 'paused'].includes(run.state) && (
+          <button
+            type="button"
+            className="outline"
+            disabled={!tools.allow('chat')}
+            onClick={() => void control(run.state === 'paused' ? 'resume' : 'pause')}
+          >
+            {run.state === 'paused' ? (en ? 'Resume' : '继续') : en ? 'Pause' : '暂停'}
+          </button>
+        )}
+        {['queued', 'running', 'approval', 'paused'].includes(run.state) && (
+          <Confirm
+            label={en ? 'Cancel run' : '取消运行'}
+            title={en ? 'Cancel this run?' : '取消本次运行？'}
+            disabled={!tools.allow('chat')}
+            run={() => control('cancel')}
+          >
+            <p>
+              {short(run.id)} ·{' '}
+              {en
+                ? 'Disclosed content cannot be recalled. Unknown effects remain under review.'
+                : '已经外发的内容无法撤回。效果未明的工程操作仍需核查。'}
+            </p>
+          </Confirm>
+        )}
+      </div>
+      {!!terminal && <Detail data={terminal} />}
+    </article>
+  );
+}
+export function Chat(props: Props) {
+  const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
+  const { request, error, lang: en, refresh } = tools;
+  const [thread, view] = useState<Thread>(),
+    [value, edit] = useState(''),
+    [mode, select] = useState<Mode>('ask');
+  const [busy, setBusy] = useState(false),
+    [rev, revision] = useState<number>(),
+    [more, attention] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null),
+    bottom = useRef<HTMLDivElement>(null),
+    scroller = useRef<HTMLDivElement>(null),
+    follow = useRef(true);
+  const current = thread?.current,
+    dirty = useRef(false),
+    ime = useRef(false);
+  const enIndex = en ? 1 : 0;
+  useEffect(() => {
+    if (!epoch) return;
+    if (!session) return;
+    let ok = true;
+    void request<Thread>({ action: 'thread', session, after: 0, watermark: 0 })
+      .then((result) => {
+        if (!ok) return;
+        if (result.current.state === 'cleared') {
+          choose('');
+          return;
+        }
+        view((prev) => (prev && prev.items.length > 4 && prev.cursor === result.cursor ? prev : result));
+      })
+      .catch((e) => {
+        if (ok) {
+          view(undefined);
+          error(e);
+        }
+      });
+    return () => {
+      ok = false;
+    };
+  }, [request, session, epoch, choose, error]);
+  useEffect(() => {
+    if (!session || current?.state !== 'open') return;
+    let ok = true;
+    void request<{ text: string; revision: number }>({ action: 'draft', session })
+      .then((d) => {
+        if (ok && !dirty.current) {
+          edit(d.text);
+          revision(d.revision);
+        }
+      })
+      .catch(error);
+    return () => {
+      ok = false;
+    };
+  }, [request, session, current?.state, error]);
+  useEffect(() => {
+    if (!thread && !events.length) return;
+    if (follow.current) bottom.current?.scrollIntoView({ block: 'nearest' });
+    else attention(true);
+  }, [thread, events]);
+  async function save(text: string) {
+    if (rev === undefined || !current) return;
+    const result = await request<{ revision: number }>({
+      action: 'save',
+      key: key(),
+      revision: rev,
+      text,
+      session,
+    });
+    revision(result.revision);
+  }
+  async function send() {
+    if (busy || !value.trim() || ime.current || !snapshot.model || !tools.allow('chat')) return;
+    setBusy(true);
+    let target = current;
+    try {
+      if (!target)
+        target = await request<Conversation>({
+          action: 'create',
+          title: value.trim().replace(/\s+/g, ' ').slice(0, 48),
+          key: key(),
+        });
+      await request({
+        action: 'submit',
+        key: key(),
+        text: value,
+        mode,
+        revision: target.revision,
+        session: target.id,
+        ...(anchor ? { anchor } : {}),
+      });
+      edit('');
+      dirty.current = true;
+      clear();
+      follow.current = true;
+      if (rev) await save('').catch(error);
+      choose(target.id);
+      refresh();
+    } catch (e) {
+      error(e);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function change(state: 'archive' | 'resume' | 'clear') {
+    if (!current) return;
+    try {
+      await request({ action: 'change', session, revision: current.revision, state, key: key() });
+      refresh();
+      if (state !== 'resume') choose('');
+    } catch (e) {
+      error(e);
+    }
+  }
+  async function earlier() {
+    if (!thread || thread.next === null) return;
+    const size = scroller.current?.scrollHeight ?? 0;
+    try {
+      const older = await request<Thread>({
+        action: 'thread',
+        session,
+        after: thread.next,
+        watermark: thread.cursor,
+      });
+      follow.current = false;
+      view({ ...older, branch: thread.branch, items: [...thread.items, ...older.items] });
+      requestAnimationFrame(() => {
+        if (scroller.current) scroller.current.scrollTop += scroller.current.scrollHeight - size;
+      });
+    } catch (e) {
+      error(e);
+      refresh();
+    }
+  }
+  const archived = current?.state === 'archived';
+  const tips: Record<Mode, string[]> = {
+    ask: ['解释当前问题，先列出需要补充的信息', 'Explain this problem and identify missing information'],
+    plan: [
+      '把需求拆分为可验证的步骤，列出风险与依赖',
+      'Break this goal into verifiable steps, risks and dependencies',
+    ],
+    build: [
+      '修复授权范围内的问题，运行固定测试，提供候选差异',
+      'Fix the issue within scope and verify the candidate with the pinned tests',
+    ],
+  };
+  return (
+    <section className="chat">
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const d = e.currentTarget;
+          follow.current = d.scrollHeight - d.scrollTop - d.clientHeight < 72;
+          if (follow.current) attention(false);
+        }}
+        className="scroll"
+      >
+        <div className="feed">
+          {current && (
+            <div className="bar tools">
+              <code>{short(session)}</code>
+              {current.parent && (
+                <button type="button" onClick={() => choose(current.parent ?? '')}>
+                  ↖ {short(current.parent)}
+                </button>
+              )}
+              <span className="spacer" />
+              <button
+                type="button"
+                disabled={!tools.allow('chat')}
+                onClick={() =>
+                  void request<Conversation>({
+                    action: 'create',
+                    title: current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支'),
+                    parent: session,
+                    key: key(),
+                  })
+                    .then((c) => {
+                      choose(c.id);
+                      refresh();
+                    })
+                    .catch(error)
+                }
+              >
+                <Icon name="branch" />
+                {en ? 'Branch' : '分支'}
+              </button>
+              <button
+                type="button"
+                disabled={!tools.allow('chat')}
+                onClick={() => void change(archived ? 'resume' : 'archive')}
+              >
+                {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
+              </button>
+              <Confirm
+                label={en ? 'Clear' : '清除'}
+                title={en ? 'Clear session content?' : '清除会话内容？'}
+                disabled={!tools.allow('chat')}
+                run={() => change('clear')}
+              >
+                <p>
+                  {en
+                    ? 'This permanently clears conversation text, drafts and eligible candidate data.'
+                    : '这将永久清除会话正文、草稿与符合条件的候选数据。'}
+                </p>
+                <b>{current.title}</b>
+              </Confirm>
+            </div>
+          )}
+          {thread?.next != null && (
+            <button type="button" className="older" onClick={() => void earlier()}>
+              {en ? 'Load earlier' : '加载更早记录'} ↑
+            </button>
+          )}
+          {!!thread?.branch.length && (
+            <details>
+              <summary>
+                {en ? 'Branch context' : '分支来源'} · {thread.branch.length}
+              </summary>
+              <Detail data={thread.branch} />
+            </details>
+          )}
+          {thread?.items.toReversed().map((r) => (
+            <Turn
+              key={r.id}
+              run={r}
+              tools={tools}
+              inbox={props.inbox}
+              inspect={props.inspect}
+              events={events}
+            />
+          ))}
+          {(!session || thread?.items.length === 0) && (
+            <div className="welcome">
+              <Mark size={46} />
+              <h1>{en ? 'What would you like to work on?' : '今天想完成什么？'}</h1>
+              <p>
+                {en
+                  ? 'Start a conversation, plan a change or request an isolated build.'
+                  : '先聊聊问题，制定计划，或在隔离环境中验证改动。'}
+              </p>
+              <div className="prompts">
+                {(['ask', 'plan', 'build'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      select(m);
+                      if (!value) {
+                        edit(tips[m][enIndex] ?? '');
+                        dirty.current = true;
+                      }
+                      input.current?.focus();
+                    }}
+                  >
+                    <Icon name={m === 'ask' ? 'chat' : m === 'build' ? 'code' : 'task'} />
+                    {
+                      [
+                        { ask: '分析问题', plan: '拆解需求', build: '修复并验证' },
+                        { ask: 'Analyze', plan: 'Plan steps', build: 'Fix & test' },
+                      ][enIndex]?.[m]
+                    }
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div ref={bottom} />
+        </div>
+      </div>
+      {more && (
+        <button
+          type="button"
+          className="latest"
+          onClick={() => {
+            follow.current = true;
+            attention(false);
+            bottom.current?.scrollIntoView();
+          }}
+        >
+          ↓ {en ? 'Latest' : '回到最新'}
+        </button>
+      )}
+      {!archived && (
+        <div className="composeWrap">
+          {!snapshot.model && (
+            <div className="warning">
+              {en
+                ? 'No model bound. Configure a model in the local CLI first.'
+                : '尚未绑定模型。请在本机通过 omnicode model 配置后刷新。'}
+            </div>
+          )}
+          {!tools.allow('chat') ? (
+            <p className="muted">{en ? 'No chat access for this page' : '当前页面未授予会话操作权限'}</p>
+          ) : (
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              {anchor && (
+                <button className="chip" type="button" onClick={clear}>
+                  {anchor.file} · L{anchor.line}
+                  <Icon name="close" />
+                </button>
+              )}
+              <textarea
+                ref={input}
+                aria-label={en ? 'Message' : '消息'}
+                placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
+                rows={3}
+                value={value}
+                maxLength={8000}
+                onChange={(e) => {
+                  dirty.current = true;
+                  edit(e.target.value);
+                }}
+                onCompositionStart={() => {
+                  ime.current = true;
+                }}
+                onCompositionEnd={() => {
+                  ime.current = false;
+                }}
+                disabled={busy}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !ime.current &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229
+                  ) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+              <div className="bar">
+                <button type="button" aria-label={en ? 'Reference source' : '引用源码'} onClick={props.files}>
+                  <Icon name="add" size={20} />
+                </button>
+                <div className="seg">
+                  {(['ask', 'plan', 'build'] as const).map((m) => (
+                    <button type="button" onClick={() => select(m)} aria-pressed={mode === m} key={m}>
+                      {textModes[m][enIndex]}
+                    </button>
+                  ))}
+                </div>
+                <span className="spacer" />
+                {session && (
+                  <button
+                    type="button"
+                    disabled={busy || rev === undefined || value.length > 4096}
+                    onClick={() => void save(value).catch(error)}
+                  >
+                    {en ? 'Save draft' : '保存草稿'}
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="primary send"
+                  aria-label={en ? 'Send' : '发送'}
+                  disabled={busy || !value.trim() || !snapshot.model || (!!session && !current)}
+                >
+                  <Icon name="send" size={21} />
+                </button>
+              </div>
+            </form>
+          )}
+          <div className="bar caption">
+            <span>{snapshot.model?.model ?? '—'}</span>
+            <span className="spacer" />
+            <span>
+              {mode === 'build'
+                ? en
+                  ? 'Requires approval · Candidate only'
+                  : '需审批 · 仅生成候选'
+                : 'Shift + Enter ' + (en ? 'for a new line' : '换行')}
+            </span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

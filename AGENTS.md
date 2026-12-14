@@ -2,7 +2,7 @@
 
 ## 开始工作前
 
-1. 阅读[第六阶段计划](docs/roadmap/PHASE6.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
+1. 阅读[第七阶段计划](docs/roadmap/PHASE7.md)的节点表、最近的验收记录和[决策登记](docs/decisions/README.md)。各阶段节点表是本阶段进度的唯一来源。[第一阶段计划](docs/roadmap/PHASE1.md)已归档，技术基线见 [N04](docs/acceptance/N04.md)。
 2. 以项目所有者最新指令确定范围。前六阶段均已获得所有者确认，见 [N04](docs/acceptance/N04.md)、[N17](docs/acceptance/N17.md)、[N32](docs/acceptance/N32.md)、[N64](docs/acceptance/N64.md)、[N112](docs/acceptance/N112.md) 和 [N162](docs/acceptance/PRODUCT.md#n162)。后续阶段另行立项。按节点独立实施、验证和留证，按阶段统一确认。
 3. 查看工作区现状，保留用户改动。旧工程只按 [参考矩阵](docs/legacy/CORE_MATRIX.md) 的固定提交读取，不把旧代码、数据库、配置、密钥或工具链引入新工程。
 
@@ -54,4 +54,10 @@
 
 ## 第六阶段
 
-以[阶段表](docs/roadmap/PHASE6.md)为唯一进度，先看[产品架构](docs/architecture/PRODUCT.md)、[入口参考](docs/legacy/PRODUCT_MATRIX.md)、[协议](docs/protocols/product/README.md)及[验收记录](docs/acceptance/PRODUCT.md)。客户端经 SDK 进入认证通道，产品层不能直接执行项目程序。所有测试在独立临时用户目录中运行。离线检查不得调用外部模型、写入任何远端、启动用户登录项或复用用户容器引擎。产品实测和第五阶段历史证据分列。所有者已确认第六阶段开发预览，`omnicode` 永久冻结。后续复验在 `main` 追加记录，保留[上线前专项](docs/risks/REGISTER.md)和未核销的历史用量。
+第六阶段已归档。复核以[阶段表](docs/roadmap/PHASE6.md)为准，先看[产品架构](docs/architecture/PRODUCT.md)、[入口参考](docs/legacy/PRODUCT_MATRIX.md)、[协议](docs/protocols/product/README.md)及[验收记录](docs/acceptance/PRODUCT.md)。客户端经 SDK 进入认证通道，产品层不能直接执行项目程序。所有测试在独立临时用户目录中运行。离线检查不得调用外部模型、写入任何远端、启动用户登录项或复用用户容器引擎。产品实测和第五阶段历史证据分列。所有者已确认第六阶段开发预览，`omnicode` 永久冻结。后续复验在 `main` 追加记录，保留[上线前专项](docs/risks/REGISTER.md)和未核销的历史用量。
+
+## 第七阶段
+
+先查[节点表](docs/roadmap/PHASE7.md)、[WB 边界](docs/roadmap/phase7/CONTRACTS.md)、[运行手册](docs/specifications/WEB.md)和[验收记录](docs/acceptance/WEB.md)。浏览器只能从本机网关进入产品宿主。项目授信、配对、审批、候选验证与交付分别核对。禁止网页持有宿主凭证或提交任意程序与绝对路径。未知写入沿用原意图核查。现有 HTTP 继续只读。
+
+修改协议、网关和网页时按影响运行 `pnpm run check:web`、`pnpm run test:web`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs`。浏览器、真实隔离、实网模型和三平台联验分别留证。未提供原生 Linux x64 桌面时保留该项，其他验证独立推进。不要将 WSL、虚拟机、浏览器引擎、CI 或旧阶段证据标成对应真机的新结果。禁止自动联测实网、自动发布或在阶段确认前创建新快照。

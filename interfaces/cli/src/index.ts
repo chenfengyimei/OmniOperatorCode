@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-import { parseArgs } from 'node:util';
-import { resolve } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { randomUUID, createHash } from 'node:crypto';
-import { connect, type Project, type ProductRun, type Run } from '@omnioperator/product-sdk';
-import { exits, exitFor, fault, cleanText, requireThat, safeText } from '@omnioperator/product-core';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { version } from '@omnioperator/pd-contracts';
-import { tui, setup, reviews, interventionView } from './terminal.js';
+import { cleanText, exitFor, exits, fault, requireThat, safeText } from '@omnioperator/product-core';
+import { connect, type ProductRun, type Project, type Run } from '@omnioperator/product-sdk';
+import { operate } from '@omnioperator/product-sdk/operator-v1';
 
 import { owner } from './owner.js';
-import { operate } from '@omnioperator/product-sdk/operator-v1';
+import { interventionView, reviews, setup, tui } from './terminal.js';
+
 const help = `OmniOperatorCode  ${version}  ·  Local Preview
 
   omnicode [directory]                       启动交互对话
   omnicode init [directory] [--trust]        登记目录，显式允许本机使用
+  omnicode web [start|status|stop] [--project directory] [--trust]
   omnicode setup | doctor | version
   omnicode ask|plan|run [text]               咨询、规划或申请受控工程执行
   omnicode resume [session]
@@ -122,6 +125,7 @@ async function runCli() {
     'budget',
     'export',
     'daemon',
+    'web',
     'api',
     'sandbox',
     'logs',
@@ -132,6 +136,17 @@ async function runCli() {
     return;
   }
   const path = resolve(v.project ?? (interactive ? cmd : cmd === 'init' ? sub : undefined) ?? '.');
+  if (cmd === 'web') {
+    requireThat(!machine && !arg && !v.stdin);
+    const { launchWeb } = await import('@omnioperator/web-gateway');
+    return launchWeb({
+      directory: path,
+      action: sub ?? 'start',
+      trust: v.trust ?? false,
+      assets: fileURLToPath(new URL('./web', import.meta.url)),
+      output: (s) => output(safeText(s)),
+    });
+  }
   const key = v.key ?? randomUUID();
   if (cmd === 'daemon' && sub !== 'start' && sub !== 'stop' && sub !== 'status') throw Error('INVALID');
   const client = await connect({ start: cmd !== 'daemon' || sub === 'start' });

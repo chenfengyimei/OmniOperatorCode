@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, lstatSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, isAbsolute, dirname } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 
 const [source, dest, ...extra] = process.argv.slice(2);
 assert(!extra.length && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
@@ -69,6 +69,39 @@ cat /proc/sys/kernel/random/boot_id
 const [machine, packageDigest, keyDigest, executable, boot, observed] = info;
 assert(machine === old.machine && packageDigest === old.packageDigest && keyDigest === hash(secret));
 assert(executable === executableDigest && observed === image && /^[a-f0-9-]{36}$/.test(boot));
+// A WSL resume can briefly move CLOCK_REALTIME backwards. Do not issue a
+// fresh pairing during a correction. K16 still guards every actual operation.
+if (windows) {
+  const check = `
+const start=Date.now(), anchor=performance.now();
+let prior=start;
+const sample=setInterval(()=>{
+ const wall=Date.now(), elapsed=performance.now()-anchor;
+ if (wall<prior||Math.abs(wall-start-elapsed)>250) process.exit(2);
+ prior=wall;
+ if(elapsed>=2500){clearInterval(sample);console.log(wall)}
+},25);
+`;
+  const before = Date.now();
+  const end = Number(
+    execFileSync(program, [...prefix, '/home/omnicode/omnicode-v2/bin/node', '-'], {
+      input: check,
+      encoding: 'utf8',
+      env,
+      timeout: 8500,
+      windowsHide: true,
+    }).trim(),
+  );
+  const after = Date.now();
+  assert(
+    Number.isSafeInteger(end) &&
+      after >= before + 2400 &&
+      end >= before + 2000 &&
+      end <= after + 500 &&
+      after - end < 1250,
+    'UNAVAILABLE: unstable guest clock',
+  );
+}
 mkdirSync(dest, { mode: 0o700 });
 const next = realpathSync(dest);
 function write(name, bytes) {

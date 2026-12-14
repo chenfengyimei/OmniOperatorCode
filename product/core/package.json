@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@omnioperator/pd-contracts": "workspace:*"
+    "@omnioperator/pd-contracts": "workspace:*",
+    "@omnioperator/wb-contracts": "workspace:*"
   }
 }

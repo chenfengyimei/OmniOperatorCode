@@ -1,5 +1,5 @@
-import { treeDigest, textDigest, type FileEntry } from '@omnioperator/cp-core';
-import { validate, type ProductRun, type ChangeReview } from '@omnioperator/pd-contracts';
+import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 
@@ -83,10 +83,11 @@ export function recordReview(
   db.put('review', id, { payload, seal: digest(payload) });
 }
 
-export function recentReviews(db: Journal, revision: number) {
+export function recentReviews(db: Journal, revision: number, selected?: string) {
   const visible: Review[] = [];
   for (const run of db.list<ProductRun>('run').reverse()) {
     if (
+      (selected !== undefined && run.id !== selected) ||
       run.mode !== 'build' ||
       run.state !== 'completed' ||
       db.get<{ trust: number }>('binding', run.id)?.trust !== revision

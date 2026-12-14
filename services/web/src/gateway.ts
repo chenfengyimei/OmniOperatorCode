@@ -1,0 +1,215 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { basename, join, resolve } from 'node:path';
+import { connect } from '@omnioperator/product-sdk';
+import { workbench } from '@omnioperator/product-sdk/workbench-v1';
+import { reply } from '@omnioperator/wb-contracts';
+import { decode, ensure, type Mode, pairing, route, type Scope } from './security.js';
+
+export { decode, pairing } from './security.js';
+
+const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+function assets(dir: string) {
+  const base = realpathSync(dir);
+  const manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8')) as {
+    build: string;
+    files: Record<string, string>;
+  };
+  const table = new Map<string, { data: Buffer; type: string }>();
+  for (const [path, hash] of Object.entries(manifest.files)) {
+    ensure(path === 'index.html' || /^assets\/[a-zA-Z0-9_.-]+\.(js|css)$/.test(path), 'VERSION');
+    const file = join(base, path);
+    ensure(realpathSync(file) === file && lstatSync(file).isFile(), 'VERSION');
+    const data = readFileSync(file);
+    ensure(sha(data) === hash, 'VERSION');
+    table.set(path === 'index.html' ? '/' : '/' + path, {
+      data,
+      type: path === 'index.html' ? 'text/html' : path.endsWith('.css') ? 'text/css' : 'text/javascript',
+    });
+  }
+  ensure(table.has('/') && table.size >= 3 && /^[a-f0-9]{64}$/.test(manifest.build), 'VERSION');
+  return { table, build: manifest.build };
+}
+function headers(res: ServerResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'",
+  );
+}
+async function body(req: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const part of req) {
+    const bytes = Buffer.from(part);
+    size += bytes.length;
+    ensure(size <= 65536, 'BUDGET');
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks);
+}
+export async function startWeb(options: { assets: string; root?: string; notice: (code: string) => void }) {
+  const { table, build } = assets(options.assets);
+  const client = await connect(options.root ? { root: options.root } : {});
+  const projects = new Map<string, Scope>();
+  const sessions = pairing(build, Date.now, options.notice);
+  const daemon = (await client.call('daemon.status', {})).id;
+  let origin = '',
+    closing = false;
+  async function register(path: string, trust = false) {
+    const p = await client.projects.open({ path: resolve(path) });
+    if (!p.info.trusted && trust) await p.trust(true);
+    const info = await client.call('projects.status', { project: p.info.id });
+    ensure(info.trusted);
+    const scope = {
+      id: info.id,
+      name: basename(info.path)
+        .replace(/[\p{Cc}\p{Cf}]/gu, '')
+        .slice(0, 128),
+      trust: info.revision,
+    };
+    projects.set(info.id, scope);
+    return scope;
+  }
+  const checkDaemon = async () => {
+    ensure(!closing, 'LOCKED');
+    if ((await client.call('daemon.status', {})).id !== daemon) {
+      sessions.revoke();
+      throw Error('LOCKED');
+    }
+  };
+  async function request(req: IncomingMessage, res: ServerResponse) {
+    let id: string = randomUUID(),
+      sent = false;
+    headers(res);
+    function json(value: unknown, status = 200) {
+      const data = JSON.stringify(value);
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(data);
+    }
+    try {
+      ensure(!closing && req.headers.host === origin.slice(7) && req.socket.remoteAddress === '127.0.0.1');
+      ensure(
+        !req.headers['x-forwarded-for'] && !req.headers['forwarded'] && !req.headers['x-forwarded-host'],
+      );
+      if (req.method === 'GET') {
+        if (req.url === '/info') return json({ instance: sessions.instance, version: '1.0.0', build });
+        const asset = table.get(req.url ?? '');
+        if (!asset) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' });
+        res.end(asset.data);
+        return;
+      }
+      ensure(
+        req.method === 'POST' &&
+          req.url === route &&
+          req.headers.origin === origin &&
+          req.headers['content-type'] === 'application/json' &&
+          (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
+          !req.headers['content-encoding'] &&
+          !req.headers['transfer-encoding'] &&
+          Number(req.headers['content-length']) <= 65536,
+      );
+      const raw = await body(req),
+        e = decode(raw);
+      id = e.request;
+      const message = sessions.accept(e, origin, req.headers['x-omni-proof']?.toString(), raw);
+      if ('response' in message) return json(reply({ ok: true, request: id, result: message.response }));
+      await checkDaemon();
+      const { scope } = message;
+      async function checkProject() {
+        const info = await client.call('projects.status', { project: scope.id });
+        if (!info.trusted || info.revision !== scope.trust) {
+          projects.delete(scope.id);
+          sessions.revoke(e.connection);
+          throw Error('LOCKED');
+        }
+      }
+      await checkProject();
+      // Check the page again after the asynchronous trust lookup, before sending an intent.
+      ensure(
+        sessions.list().some((row) => row.id === e.connection && row.claimed),
+        'LOCKED',
+      );
+      if (message.params.body.action === 'confirm' && message.mode !== 'work') {
+        const t = (await workbench(
+          { ...message.params, body: { action: 'ticket', ticket: message.params.body.ticket } },
+          options.root,
+        )) as { kind: string };
+        ensure((t.kind === 'commit' ? 'git' : 'delivery') === message.mode);
+        ensure(
+          sessions.list().some((row) => row.id === e.connection && row.claimed),
+          'LOCKED',
+        );
+      }
+      sent = 'key' in e.body;
+      const value = await workbench(message.params, options.root);
+      await checkDaemon();
+      await checkProject();
+      const result = message.finish(value);
+      return json(reply({ ok: true, request: id, result }));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
+      const code = [
+        'LOCKED',
+        'DENIED',
+        'CONFLICT',
+        'BUDGET',
+        'VERSION',
+        'INVALID',
+        'UNAVAILABLE',
+        'APPROVAL',
+        'REVIEW',
+        'INTERRUPTED',
+      ].includes(reason)
+        ? reason
+        : 'FAILED';
+      return json(
+        reply({ ok: false, request: id, error: code, accepted: sent ? 'unknown' : 'no' }),
+        code === 'LOCKED' ? 401 : code === 'DENIED' ? 403 : 409,
+      );
+    }
+  }
+  const server = createServer(
+    { maxHeaderSize: 8192, requestTimeout: 12000, headersTimeout: 6000, keepAliveTimeout: 2500 },
+    (req, res) => void request(req, res).catch(() => res.destroy()),
+  );
+  server.maxConnections = 32;
+  await new Promise<void>((ok, no) => {
+    server.once('error', no);
+    server.listen(0, '127.0.0.1', ok);
+  });
+  const addr = server.address();
+  ensure(addr && typeof addr === 'object');
+  origin = 'http://127.0.0.1:' + addr.port;
+  return {
+    origin,
+    instance: sessions.instance,
+    register,
+    list: sessions.list,
+    revoke: sessions.revoke,
+    allow: (code: string, mode: Mode, ids?: string[]) => {
+      const scopes = [...projects.values()].filter((s) => !ids || ids.includes(s.id));
+      ensure(scopes.length > 0);
+      sessions.allow(code, mode, scopes);
+    },
+    async close() {
+      if (closing) return;
+      closing = true;
+      sessions.revoke();
+      await new Promise<void>((ok) => server.close(() => ok()));
+      client.close();
+    },
+  };
+}

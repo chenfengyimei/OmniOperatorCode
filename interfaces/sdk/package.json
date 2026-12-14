@@ -15,6 +15,10 @@
     "./collaboration-v1": {
       "types": "./src/collaboration-v1.ts",
       "import": "./dist/collaboration-v1.js"
+    },
+    "./workbench-v1": {
+      "types": "./src/workbench-v1.ts",
+      "import": "./dist/workbench-v1.js"
     }
   },
   "scripts": {
@@ -24,6 +28,7 @@
   "dependencies": {
     "@omnioperator/product-transport": "workspace:*",
     "@omnioperator/product-core": "workspace:*",
-    "@omnioperator/pd-contracts": "workspace:*"
+    "@omnioperator/pd-contracts": "workspace:*",
+    "@omnioperator/wb-contracts": "workspace:*"
   }
 }

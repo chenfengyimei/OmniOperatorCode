@@ -1,5 +1,5 @@
 /** Check source imports and package dependencies against the N00/N05 table. Run from the repo root. */
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
@@ -30,6 +30,7 @@ for (const { name } of layers) {
 pure.add('cp-intelligence');
 pure.add('coding-pack');
 pure.add('pd-contracts');
+pure.add('wb-contracts');
 pure.add('product-core');
 pure.add('product-delivery');
 const platformGlobals = new Set([
@@ -49,6 +50,13 @@ const platformGlobals = new Set([
 ]);
 
 function checkEdge(from: Layer, to: Layer, location: string) {
+  if (
+    from.name === 'web-gateway' &&
+    to.name === 'product-store' &&
+    location.includes('/src/') &&
+    !location.startsWith('services/web/src/launcher.ts:')
+  )
+    failures.add('[private] ' + location);
   if (
     from.name === 'product-host' &&
     to.name === 'arcs-sdk' &&
@@ -175,6 +183,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
   function connect(spec: string, offset: number) {
     const location = at(offset);
     checkLibrary(layer, spec, location);
+    if (
+      layer.name === 'web-ui' &&
+      !spec.startsWith('.') &&
+      !['react', 'react-dom/client', '@omnioperator/wb-contracts'].includes(spec)
+    )
+      failures.add('[browser] ' + location + ' ' + spec);
     if (isBuiltin(spec)) return;
     const result = ts.resolveModuleName(
       spec,
@@ -207,6 +221,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/product-sdk/workbench-v1' &&
+        local(target) === 'interfaces/sdk/src/workbench-v1.ts' &&
+        ['web-gateway', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/engineering-host/task-tools-v1' &&
         local(target) === 'coding/host/src/task-tools-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||

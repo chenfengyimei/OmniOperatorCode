@@ -10,13 +10,14 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/web-build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@omnioperator/product-core": "workspace:*",
     "@omnioperator/pd-contracts": "workspace:*",
-    "@omnioperator/product-sdk": "workspace:*"
+    "@omnioperator/product-sdk": "workspace:*",
+    "@omnioperator/web-gateway": "workspace:*"
   },
   "bin": {
     "omnicode": "./dist/index.js"

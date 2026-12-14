@@ -1,43 +1,43 @@
-import { projectMcp, httpsSettings } from './mcp.js';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
+import { discoverSuites } from '@omnioperator/coding-pack/governance-v1';
+import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
+import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
+import { validate as command } from '@omnioperator/cp-contracts';
+import { type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
+import { createCodingHost } from '@omnioperator/engineering-host';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { openProject } from '@omnioperator/owa-composition';
+import { control } from '@omnioperator/owa-composition/control-v1';
+import type { ModelSettings, ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
+import { validate as checkRecord } from '@omnioperator/pd-contracts';
+import { cleanText, requireThat } from '@omnioperator/product-core';
+import type { Journal } from '@omnioperator/product-store';
+import { ok, type Result } from '@omnioperator/protocols';
 import {
   bindingOf,
   describeContent,
+  type ExecutionRef,
   manifestDigest,
   openContent,
-  type ExecutionRef,
 } from '@omnioperator/protocols/isolation-v4';
-import { validate as checkRecord } from '@omnioperator/pd-contracts';
-import { ok, type Result } from '@omnioperator/protocols';
-import { openContainer, directoryPort, openJournal } from '@omnioperator/sb-providers';
-import type { Policy } from '@omnioperator/sb-contracts';
-import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
-import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
-import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
-import { control } from '@omnioperator/owa-composition/control-v1';
-import { summarizeCases } from './cases.js';
-import { openProject } from '@omnioperator/owa-composition';
-import { createCodingHost } from '@omnioperator/engineering-host';
-import { runtimeAdapter } from '@omnioperator/owa-adapters';
-import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
-import { discoverSuites } from '@omnioperator/coding-pack/governance-v1';
-import { checksum } from './link.js';
-import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
-import { hash, pathOf, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
-import { validate as command } from '@omnioperator/cp-contracts';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import type { Policy } from '@omnioperator/sb-contracts';
+import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
+import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
+import { summarizeCases } from './cases.js';
+import { checksum, pins, restricted } from './link.js';
 import { engineeringSource } from './main.js';
-import { requireThat, cleanText } from '@omnioperator/product-core';
-import type { ModelSettings, ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
-import type { Journal } from '@omnioperator/product-store';
+import { httpsSettings, projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
+import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { terminalSuite } from './terminal.js';
-import { pins, restricted } from './link.js';
-import { scope as snapshotScope, openSource, materialize } from './snapshot.js';
+import { type Recheck, suiteController, policy as verificationPolicy } from './verification.js';
 import { readItem } from './workspace.js';
 
 function take<T>(r: Result<T>): T {
@@ -56,6 +56,7 @@ export function prepareBuild(
   identities: string[],
   blocks: string[][],
   mandate?: import('./collaboration.js').Mandate,
+  recheck?: { check: Recheck; files: FileEntry[] },
 ) {
   const file = join(directory, 'environment.json');
   const raw = restricted(file, 8192);
@@ -148,6 +149,24 @@ export function prepareBuild(
   requireThat(!extras.length || model.provider === 'local', 'DENIED');
   requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
+  if (recheck) {
+    const { files, check } = recheck;
+    requireThat(
+      p.revision === check.trust &&
+        treeDigest(files) === check.candidate &&
+        files.length === entries.length &&
+        files.every(
+          ([name, content], i) =>
+            entries[i]?.[0] === name &&
+            Buffer.byteLength(content) < 3600 &&
+            (entries[i]?.[1] === content || writable.includes(name)),
+        ) &&
+        Buffer.byteLength(JSON.stringify(files)) < 20000,
+      'CONFLICT',
+    );
+    entries.splice(0, entries.length, ...files);
+    extras.length = 0;
+  }
   const chunks = new Map<string, Uint8Array>();
   const content = entries.map(([name, text]) => {
     const key = hash(['content', name]);
@@ -157,6 +176,7 @@ export function prepareBuild(
   });
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   const spec = {
+    ...(recheck ? { verification: recheck.check.run } : {}),
     ...(mandate ? { mandate } : {}),
     configDigest: checksum(raw),
     ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
@@ -164,7 +184,7 @@ export function prepareBuild(
     extensions,
     ...(https ? { https } : {}),
     ...(term ? { terminal: term.binding } : {}),
-    ...(cfg['independentReview'] === true ? { independentReview: true as const } : {}),
+    ...(!recheck && cfg['independentReview'] === true ? { independentReview: true as const } : {}),
     ...(model.provider === 'go' ? { disclose: 'go' as const } : {}),
     ...(bridge ? { bridge } : {}),
     ...(cfg['inventoryDigest'] !== undefined
@@ -176,11 +196,12 @@ export function prepareBuild(
     image,
     executableDigest,
     files: entries.map(([name]) => name),
-    writable: writable as string[],
+    writable: recheck ? [] : (writable as string[]),
     base: treeDigest(entries),
     suite,
     expires,
   };
+  if (recheck) requireThat(verificationPolicy(spec) === recheck.check.policy, 'CONFLICT');
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
@@ -342,7 +363,7 @@ export async function build(
     assigned = '',
     scope: Scope | undefined;
   const baseTools = ['read', 'edit', 'test'];
-  const tools = [...baseTools, ...spec.extras];
+  const tools = spec.verification ? ['test'] : [...baseTools, ...spec.extras];
   const pack = activateCodingPack(
     { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
     Date.now,
@@ -413,7 +434,9 @@ export async function build(
       steps: replacing ? Math.max(32, 4 * perRun.steps) : 32,
       tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
     };
-    const actual = upstream ?? engineeringSource(s, db.project, id, spec.extras, spec);
+    const actual = spec.verification
+      ? suiteController(s.model)
+      : (upstream ?? engineeringSource(s, db.project, id, spec.extras, spec));
     // A bridge has a single authenticated model lane. Workers may overlap
     // computation, but metering and stream replies must stay paired.
     let lane = Promise.resolve();
@@ -429,9 +452,10 @@ export async function build(
           const current = AbortSignal.any([inner, signal]);
           const prepared = upstream ? req : await projectMcp(req, spec, db, id, live, current);
           requireThat(live() && !current.aborted, 'DENIED');
-          instrument.started();
+          if (!spec.verification) instrument.started();
           for await (const f of actual.stream(prepared, current)) {
-            if (f.kind === 'usage' && f.usage) instrument.usage(f.usage.input + f.usage.output);
+            if (!spec.verification && f.kind === 'usage' && f.usage)
+              instrument.usage(f.usage.input + f.usage.output);
             yield f;
           }
         } finally {
@@ -527,7 +551,7 @@ export async function build(
         entries,
         suites: { unit: spec.suite },
       };
-      const base = spec.extras.length ? createCodingHost(options) : pack.attach(options);
+      const base = spec.verification || spec.extras.length ? createCodingHost(options) : pack.attach(options);
       primary = base;
       const bindings = [...base.bindings];
       if (spec.extras.length) {
@@ -776,7 +800,8 @@ export async function build(
       const { explain } = control(host);
       let cursor = '';
       function observe() {
-        const tasks = c.listTasks().map(({ id: task, goalId, state, generation, revision, profile }) => ({
+        const liveTasks = c.listTasks();
+        const tasks = liveTasks.map(({ id: task, goalId, state, generation, revision, profile }) => ({
           run: id,
           id: task,
           goalId,
@@ -798,6 +823,10 @@ export async function build(
         if (next === cursor) return;
         db.atomic(() => {
           for (const t of tasks) db.put('task-view', t.id, t);
+          for (const { id: task, goalRevision, planId, workstream, requires } of liveTasks) {
+            db.put('web-dependencies', task, { task, run: id, goalRevision, planId, workstream, requires });
+          }
+          db.event({ kind: 'organization.changed', subject: id, run: id, revision: db.generation });
           for (const w of workers) db.put('worker-view', w.id, w);
           for (const s of summaries) db.put('case-view', s.task, s);
         });

@@ -129,6 +129,18 @@ writeFileSync(
     '" %*\r\n',
 );
 copyFileSync('docs/specifications/PRODUCT.md', join(path, 'README.md'));
+copyFileSync('docs/specifications/WEB.md', join(path, 'WEB.md'));
+const webRoot = join(path, dirname(cli), 'web');
+const web = JSON.parse(readFileSync(join(webRoot, 'manifest.json'), 'utf8'));
+assert.match(web.build, /^[0-9a-f]{64}$/);
+assert(Object.hasOwn(web.files, 'index.html') && Object.keys(web.files).length >= 3);
+for (const [file, expected] of Object.entries(web.files)) {
+  assert.match(file, /^(?:index\.html|assets\/[a-zA-Z0-9_.-]+\.(js|css))$/);
+  assert.equal(hash(readFileSync(join(webRoot, file))), expected, 'Browser file digest mismatch');
+}
+assert(readFileSync(join(webRoot, 'index.html'), 'utf8').includes(web.build));
+for (const id of ['react', 'react-dom', 'scheduler'])
+  assert(readFileSync(join(webRoot, 'licenses', id + '.txt')).length > 100);
 copyFileSync('scripts/product-system.mjs', join(path, 'system.mjs'));
 copyFileSync('scripts/product-archive.mjs', join(path, 'archive.mjs'));
 if (windows || platform === 'darwin-arm64') {
@@ -153,6 +165,7 @@ if (windows || platform === 'darwin-arm64') {
   }
 }
 copyFileSync('scripts/product-manage.mjs', join(path, 'manage.mjs'));
+copyFileSync('scripts/web-kit.mjs', join(path, 'verify-web.mjs'));
 copyFileSync('scripts/product-kit.mjs', join(path, 'verify.mjs'));
 copyFileSync('interfaces/api/openapi.json', join(path, 'openapi.json'));
 if (windows)

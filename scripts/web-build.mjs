@@ -1,0 +1,68 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { catalogue } from '../product/web/src/schema.ts';
+
+const root = fileURLToPath(new URL('../interfaces/web/', import.meta.url));
+const require = createRequire(join(root, 'package.json'));
+const outDir = join(root, '../cli/dist/web');
+const hash = (b) => createHash('sha256').update(b).digest('hex');
+const protocol = hash(
+  readFileSync(join(root, '../../product/web/1.0.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
+);
+const forms = catalogue
+  .filter((c) => c.action.startsWith('ar.'))
+  .map((c) => ({
+    action: c.action.slice(3),
+    write: c.write,
+    fields: Object.entries(c.schema.properties).filter(([key]) => key !== 'action' && key !== 'key'),
+    required: c.schema.required,
+  }));
+const result = await build({
+  root,
+  publicDir: false,
+  envDir: false,
+  configFile: false,
+  define: { __FORMS__: JSON.stringify(forms) },
+  build: {
+    target: ['chrome110', 'safari17', 'firefox115', 'edge110'],
+    outDir,
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    sourcemap: false,
+    modulePreload: false,
+    reportCompressedSize: true,
+  },
+});
+for (const roll of [result].flat())
+  for (const chunk of roll.output) {
+    if (chunk.type !== 'chunk') continue;
+    for (const name of Object.keys(chunk.modules)) {
+      const id = name.replaceAll('\\', '/');
+      if (
+        /\/(kernel|services|product|interfaces\/sdk|runtime|testing|xuexi)\//.test(id) ||
+        id.startsWith('node:')
+      )
+        throw Error('Host module in browser bundle: ' + id);
+    }
+  }
+const files = {};
+for (const name of readdirSync(join(outDir, 'assets')).sort()) {
+  if (!/^[\w.-]+\.(js|css)$/.test(name)) throw Error('Unexpected browser artifact');
+  files['assets/' + name] = hash(readFileSync(join(outDir, 'assets', name)));
+}
+const stamp = hash(JSON.stringify([protocol, files, hash(readFileSync(join(outDir, 'index.html')))]));
+const shell = join(outDir, 'index.html');
+writeFileSync(shell, readFileSync(shell, 'utf8').replace('WB_BUILD_NUMBER', stamp));
+files['index.html'] = hash(readFileSync(shell));
+writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ build: stamp, files }));
+mkdirSync(join(outDir, 'licenses'), { recursive: true });
+for (const pkg of ['react', 'react-dom', 'scheduler']) {
+  const base = pkg === 'scheduler' ? createRequire(require.resolve('react-dom')) : require;
+  const path = base.resolve(pkg + '/package.json');
+  writeFileSync(join(outDir, 'licenses', pkg + '.txt'), readFileSync(join(path, '../LICENSE')));
+}
+console.log('Local workbench', stamp);

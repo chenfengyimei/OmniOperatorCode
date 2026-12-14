@@ -1,0 +1,101 @@
+// Installed-kit probe. Uses the signed loopback protocol, never authenticates with a real profile.
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { mkdtempSync, realpathSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+delete process.env.OPENCODE_GO_API_KEY;
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni-web-check-')));
+const root = join(base, 'profile');
+const path = join(base, '独立工作台');
+const pkg = (name) =>
+  import(new URL('./lib/node_modules/@omnioperator/' + name + '/dist/index.js', import.meta.url));
+let daemon, client, web, code;
+try {
+  const { startDaemon } = await pkg('product-daemon'),
+    { connect } = await pkg('product-sdk'),
+    { startWeb } = await pkg('web-gateway');
+  mkdirSync(path);
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
+  const p = await client.projects.open({ path });
+  await p.trust(true);
+  web = await startWeb({
+    root,
+    assets: realpathSync(new URL('./lib/node_modules/@omnioperator/omnicode/dist/web/', import.meta.url)),
+    notice: (c) => {
+      code = c;
+    },
+  });
+  const scope = await web.register(path);
+  const { origin } = web;
+  const { instance, version, build } = await (await fetch(origin + '/info')).json();
+  assert((await (await fetch(origin)).text()).includes(build));
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const connection = randomUUID(),
+    url = '/workbench/v1';
+  async function send(body, context = {}, expected = 200) {
+    const request = randomUUID();
+    const raw = JSON.stringify({
+      version,
+      connection,
+      instance,
+      request,
+      build,
+      body,
+      activity: false,
+      ...context,
+    });
+    const proof = sign('sha256', Buffer.from(origin + '\nPOST\n' + url + '\n' + raw), {
+      key: privateKey,
+      dsaEncoding: 'ieee-p1363',
+    });
+    const r = await fetch(origin + url, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        ...(body.action === 'pair' ? {} : { 'X-Omni-Proof': proof.toString('hex') }),
+      },
+      body: raw,
+      redirect: 'error',
+      signal: AbortSignal.timeout(6000),
+    });
+    const reply = await r.json();
+    assert.equal(r.status, expected);
+    assert.equal(reply.request, request);
+    return reply.result;
+  }
+  const ticket = await send({
+    action: 'pair',
+    publicKey: publicKey.export({ format: 'der', type: 'spki' }).subarray(-65).toString('hex'),
+  });
+  assert.equal(ticket.code, code);
+  web.allow(code, 'read', [scope.id]);
+  assert.deepEqual((await send({ action: 'claim' })).projects, [scope]);
+  const target = { project: scope.id, trust: scope.trust };
+  const { generation, cursor } = await send({ action: 'open' }, target);
+  const context = { ...target, generation };
+  const c = await p.conversations.create({ title: 'local verification' });
+  assert.equal((await send({ action: 'snapshot', after: 0, watermark: 0 }, context)).items[0].id, c.id);
+  assert((await send({ action: 'events', after: cursor }, context)).events.length);
+  await send({ action: 'scan', key: randomUUID() }, context, 403);
+  web.revoke(connection);
+  await send({ action: 'usage' }, context, 401);
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      version,
+      build,
+      checks: ['assets', 'pair', 'SDK to web events', 'read-only', 'revocation'],
+      browser: false,
+      externalModel: false,
+    }),
+  );
+} finally {
+  await web?.close();
+  client?.close();
+  await daemon?.close();
+  rmSync(base, { recursive: true, force: true });
+}

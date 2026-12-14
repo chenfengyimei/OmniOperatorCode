@@ -16,7 +16,7 @@
     "check:docs": "node scripts/check-n00.mjs && node scripts/check-n01.mjs && node scripts/check-n05.mjs",
     "check:arch": "node scripts/check-architecture.ts",
     "check:clean": "node scripts/check-clean.mjs",
-    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate && node scripts/sandbox-contracts.mjs --runtime --generate && node scripts/sandbox-contracts.mjs --owa --generate && node scripts/sandbox-contracts.mjs --arcs --generate && node scripts/sandbox-contracts.mjs --models --generate && node scripts/sandbox-contracts.mjs --extensions --generate && node scripts/sandbox-contracts.mjs --coding --generate && node scripts/sandbox-contracts.mjs --product --generate",
+    "generate": "node scripts/generate-protocols.mjs && node scripts/sandbox-contracts.mjs --generate && node scripts/sandbox-contracts.mjs --runtime --generate && node scripts/sandbox-contracts.mjs --owa --generate && node scripts/sandbox-contracts.mjs --arcs --generate && node scripts/sandbox-contracts.mjs --models --generate && node scripts/sandbox-contracts.mjs --extensions --generate && node scripts/sandbox-contracts.mjs --coding --generate && node scripts/sandbox-contracts.mjs --product --generate && node scripts/web-contracts.mjs --generate",
     "check:owa": "node scripts/sandbox-contracts.mjs --owa",
     "check:arcs": "node scripts/sandbox-contracts.mjs --arcs",
     "check:sandbox": "node scripts/sandbox-contracts.mjs",
@@ -28,7 +28,7 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs && node scripts/engineering-smoke.mjs && node scripts/sandbox-contracts.mjs --product && node scripts/check-product.mjs && node scripts/product-checks.mjs && node scripts/product-host-fault.mjs && node scripts/product-report.test.mjs && node scripts/product-smoke.mjs",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs && node scripts/engineering-smoke.mjs && node scripts/sandbox-contracts.mjs --product && node scripts/check-product.mjs && node scripts/product-checks.mjs && node scripts/product-host-fault.mjs && node scripts/product-report.test.mjs && node scripts/product-smoke.mjs && node scripts/web-contracts.mjs",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
@@ -110,7 +110,20 @@
     "test:product-install": "node scripts/product-install.test.mjs",
     "test:product-report": "node scripts/product-report.test.mjs",
     "product:baseline": "node scripts/product-smoke.mjs --baseline",
-    "product:doctor": "node interfaces/cli/dist/index.js doctor"
+    "product:doctor": "node interfaces/cli/dist/index.js doctor",
+    "web:build": "pnpm --filter \"@omnioperator/omnicode...\" --filter \"@omnioperator/product-daemon...\" --filter \"@omnioperator/web-ui...\" run build",
+    "web": "node interfaces/cli/dist/index.js web",
+    "test:web": "pnpm run web:build && vitest run tests/web",
+    "test:web-contracts": "vitest run tests/web/contracts.test.ts",
+    "test:web-gateway": "vitest run tests/web/host.test.ts",
+    "test:web-arcs": "node scripts/web-arcs.mjs",
+    "web:baseline": "node scripts/web-baseline.mjs",
+    "web:package": "pnpm run web:build && node scripts/product-package.mjs",
+    "web:candidate": "node scripts/product-candidate.mjs --web --intervene --inspect-governance",
+    "web:live": "node scripts/product-candidate.mjs --web --live",
+    "web:release-rehearsal": "node scripts/web-rehearsal.mjs",
+    "check:web": "node scripts/web-contracts.mjs && node scripts/check-architecture.ts",
+    "web:smoke": "node scripts/web-smoke.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -192,6 +205,10 @@
     "@omnioperator/product-api": "workspace:*",
     "@omnioperator/product-daemon": "workspace:*",
     "@omnioperator/product-sdk": "workspace:*",
-    "@omnioperator/omnicode": "workspace:*"
+    "@omnioperator/omnicode": "workspace:*",
+    "@omnioperator/wb-contracts": "workspace:*",
+    "@omnioperator/web-gateway": "workspace:*",
+    "vite": "8.4.2",
+    "playwright-core": "1.61.1"
   }
 }

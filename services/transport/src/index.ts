@@ -1,19 +1,19 @@
-import type { ChannelRequest as LocalRequest } from '@omnioperator/pd-contracts/collaboration-v1';
-import { createHmac, createHash, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
-  rmdirSync,
   chmodSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve, isAbsolute } from 'node:path';
 import { connect, createServer, type Socket } from 'node:net';
-import { fault, frameLimit, parseRequest, parseLocal, requireThat } from '@omnioperator/product-core';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type { RpcRequest } from '@omnioperator/pd-contracts';
+import type { LocalRequest } from '@omnioperator/product-core';
+import { fault, frameLimit, parseLocal, parseRequest, requireThat } from '@omnioperator/product-core';
 
 export function privateDirectory(path: string) {
   requireThat(isAbsolute(path), 'DENIED');

@@ -94,7 +94,9 @@ const phaseSix = [
   'product-sdk',
   'omnicode',
 ];
+const phaseSeven = ['wb-contracts', 'web-gateway', 'web-ui'];
 const names = [
+  ...phaseSeven,
   ...phaseSix,
   ...phaseFive,
   ...phaseFour,
@@ -113,7 +115,7 @@ const names = [
   'testing',
   'tests',
 ];
-assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与 N00、N05、N18 不符');
+assert.deepEqual([...components.keys()].sort(), names.sort(), '组件清单与当前节点范围不符');
 const split = (value) => (value === '—' ? [] : value.split(/,\s*/));
 const graph = new Map();
 const dirs = new Set();
@@ -145,6 +147,10 @@ function visit(name, path = []) {
 }
 for (const name of components.keys()) visit(name);
 for (const [name, targets] of reachable) {
+  if (name === 'wb-contracts' || name === 'web-ui') {
+    assert.deepEqual([...targets], name === 'web-ui' ? ['wb-contracts'] : [], '浏览器只许导入 WB 类型');
+    continue;
+  }
   if (name === 'protocols') assert.equal(targets.size, 0, '协议包必须独立');
   else assert(targets.has('protocols'), name + ' 未关联公共协议');
   if (['testing', 'tests'].includes(name)) continue;
@@ -152,7 +158,32 @@ for (const [name, targets] of reachable) {
     assert(targets.has('sb-contracts'), name + ' 未关联独立契约');
   for (const target of targets) {
     assert(!['testing', 'tests'].includes(target), name + ' 依赖测试组件 ' + target);
+    if (name === 'web-gateway') {
+      assert(
+        [
+          'wb-contracts',
+          'protocols',
+          'pd-contracts',
+          'product-store',
+          'product-core',
+          'product-sdk',
+          'product-transport',
+        ].includes(target),
+        '网关越层 ' + target,
+      );
+      if (graph.get(name).includes(target))
+        assert(['wb-contracts', 'product-sdk', 'product-store'].includes(target));
+      continue;
+    }
+    if (phaseSeven.includes(target)) {
+      assert(phaseSix.includes(name) && target !== 'web-ui', '下层不能引用 Web ' + name);
+      if (target === 'web-gateway') assert.equal(name, 'omnicode');
+      if (target === 'wb-contracts' && graph.get(name).includes(target))
+        assert(['product-host', 'product-sdk', 'product-core'].includes(name));
+      continue;
+    }
     if (phaseSix.includes(name)) {
+      if (name === 'omnicode' && target === 'product-store' && !graph.get(name).includes(target)) continue;
       if (name === 'pd-contracts') assert.equal(target, 'protocols');
       if (
         [

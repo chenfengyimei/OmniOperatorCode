@@ -1,15 +1,16 @@
 // Invoked only by the pinned launcher in a dedicated Linux guest.
+
+import { createHmac } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { existsSync, lstatSync, readFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { createHmac } from 'node:crypto';
-import { requireThat } from '@omnioperator/product-core';
 import { validate } from '@omnioperator/pd-contracts';
+import { requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import { build, type Plan } from './engineering.js';
 import { channel, checksum, restricted } from './link.js';
 import { receiveSnapshot } from './snapshot.js';
-import { build, type Plan } from './engineering.js';
 
 const base = join(homedir(), 'omnicode-v2');
 const state = join(homedir(), '.omnicode-v2');
@@ -180,6 +181,9 @@ async function run() {
       response.resolve(m['frames']);
     }
   }
+  // Verification never contacts a model. Start renewal only after all requested
+  // content blocks have arrived so that renewals cannot be mistaken for data.
+  if (spec.verification) wire.send({ type: 'verification-ready', id, binding });
   void receive().catch(stop);
   const source: ModelSource = {
     model: settings.model,
@@ -226,6 +230,7 @@ async function run() {
       summaries: db.list('case-view'),
       workers: db.list('worker-view'),
       tasks: db.list('task-view'),
+      dependencies: db.list('web-dependencies'),
       operations: db.list('operation'),
     };
     const saved = JSON.stringify({ result, seal: seal(result) });
