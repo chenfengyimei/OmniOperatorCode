@@ -55,7 +55,7 @@
 | N159 | N158 | 双仓同一提交、离线、竞争、撤权、确认丢失与两次重启核查 | 双仓实测及清理已核对 | [记录](../acceptance/PRODUCT.md#n159) |
 | N160 | N159 | OpenCode Go 主会话、双 Worker、失败修复、批准写回与汇总 | 通过，两轮真实闭环，保留两组历史预留 | [记录](../acceptance/PRODUCT.md#n160) |
 | N161 | N160 | PF01–40、短时性能、增量同步、三端体验及运维复验 | 短基线及故障分项留证 | [记录](../acceptance/PRODUCT.md#n161) |
-| N162 | N161 | 全量回归、三端基线、兼容检查、交付证据与所有者确认 | 技术候选复验中，未确认 | [记录](../acceptance/PRODUCT.md#n162) |
+| N162 | N161 | 全量回归、三端基线、兼容检查、交付证据与所有者确认 | 三端候选复验通过，专项边界见报告，待所有者确认 | [记录](../acceptance/PRODUCT.md#n162) |
 
 ## 技术门槛与顺序
 
@@ -73,4 +73,4 @@
 
 - 2026-12-14 [本轮报告与脱敏证据](../acceptance/N162-candidate/README.md)记录两次真实模型修复与交付、独立公网发布、安装及恢复。保留[上一轮报告](../acceptance/N162-preview/README.md)与[首次 Windows 安装失败](../acceptance/N136-windows/README.md)。
 - N160 已通过。先后两笔历史用量不明，保留原账本与操作键，禁止重放。最新成功任务的未决消耗为零。
-- N162 按[故障清单](../acceptance/PRODUCT_FAULTS.md)逐项列明覆盖边界。用户登录会话和物理断电不以本地模拟代替。确认前不创建 omnicode。
+- N162 macOS、Windows 首轮通过。原生 Ubuntu x64 首轮工程专项 8/9，准备冷镜像后[定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49203893135/job/151367537247) 9/9。按[故障清单](../acceptance/PRODUCT_FAULTS.md)逐项列明覆盖边界。用户登录会话和物理断电不以本地模拟代替。确认前不创建 omnicode。

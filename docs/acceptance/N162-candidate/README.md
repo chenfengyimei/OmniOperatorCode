@@ -36,12 +36,12 @@
 | [macOS ARM64](darwin-arm64.json) | 8/8 | 实机 CLI、临时 LaunchAgent 登记、plutil、冲突拒绝和移除 |
 | [Windows x64](win32-x64.json) | 8/8 | cy 账号真机，DPAPI 写入、读回、轮换、删除，启动目录登记与移除，EPERM、竞争目标保护 |
 | [Linux ARM64](linux-arm64.json) | 8/8 | Ubuntu 24.04 VZ，独立 D-Bus 和 GNOME Keyring，Secret Service 读写与轮换删除，XDG 登记与移除 |
-| Linux x64 | 单独打包 | 原生测试与本机 ARM64 结果分列 |
+| [Linux x64](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49203893135/job/151367537247) | 8/8 | Ubuntu 24.04 原生自检、安装与独立容器 9/9 |
 
-以上三端都通过安装升级与回退、启动入口篡改拒绝、切换前后中断及模拟空间耗尽。未注销用户、未启用真实登录项。Windows 历史 WSL2 验收另见前轮记录。
+macOS、Windows 与 Linux ARM64 三端都通过安装升级与回退、启动入口篡改拒绝、切换前后中断及模拟空间耗尽。未注销用户、未启用真实登录项。Windows 历史 WSL2 验收另见前轮记录。
 
 - 最新[双文件交付故障复验](delivery.json)使用本机 SSE、独立真实容器、两个 Worker、6 份证据。写入、撤销、提交三个切点分别两次重启，前两项经人工核查，提交按原引用核销。受信视图中两项任务均有 accepted 及独立证据数。八类介入及交接记录的最小投影另以结构用例验证，不宣称触发了八次真实接管。
-- HTTPS MCP 使用本地临时自签证书及专用选择器。实测初始化、就绪、发现、调用和 DELETE。模型收到服务独有的 verified-hello。脚本 product-mcp.test.mjs 另测错误证书、错误工具签名、重定向、在途撤权及正常返回，每组重开后无重复派发。未测任意互联网 MCP、OAuth 或远端写入。
+- HTTPS MCP 使用本地临时自签证书及专用选择器。实测初始化、就绪、发现、调用和 DELETE。模型收到服务独有的 verified-hello。脚本 product-mcp.test.mjs 另测错误证书、错误工具签名、重定向、在途撤权、服务端收件后断开及正常返回，每组重开后无重复派发。未测任意互联网 MCP、OAuth 或远端写入。
 - 临时 Linux 2 MiB 文件系统真实耗尽时，SQLite 自动回滚后再次回滚曾掩盖原错误。修复后报告 database or disk is full，连续两次打开无半写入。归档专项另测模拟 ENOSPC、密文截断、恢复切换前两次退出及切换后退出。恢复档案不继承执行权限。
 
 ## N161　短测
@@ -88,3 +88,29 @@ macOS ARM64，900 个文件、9 轮、无模型请求，单位毫秒。小样本
 在镜像生成脚本发布清单之前加入一次不启动进程的容器创建与回收，核对镜像、名称和状态。测试失败时增加受限错误分类。未改变产品实现、执行时限、隔离门禁、用例顺序及成功断言。独立 ARM64 Linux 生成镜像 sha256:419ed590b84426756c65db91acf96874390abc6905deaf2ca59406661a637117，准备 1 秒，未遗留容器。
 
 同一完整镜像在 Linux ARM64 本地模式跑通双 Worker、两个文件、失败到通过、6 份操作证据、写回复核与撤销。该轮未接 Git。macOS 经桥接重跑完整矩阵 9/9，40.30 秒。工作流约束 4/4，格式、静态检查、类型检查、文档及公开接口检查通过。
+
+### Linux x64 定向复验通过
+
+[唯一一次定向复验](https://github.com/chenfengyimei/OmniOperatorCode/actions/runs/49203893135/job/151367537247)使用 1a8a225794c88a7f879599e9acc044da3cc94715。与 2ee832e 对比，产品、服务、客户端、Runtime、内核及沙盒源码无变化。复用前次 macOS、Windows 记录。
+
+- Ubuntu 24.04 x64 通用检查 765 通过、59 跳过。随包离线自检 8/8，安装检查通过。独立镜像 sha256:4cd56224f2b1f7bb6c9bea0bccaacbc6e5a6e6a852ed6e0d6a30ca29a7595f02 准备 3 秒，正式工程矩阵 9/9，84.66 秒。结束时容器清空，镜像删除。
+- 初次本地 Linux x64 清单 c52af6a1718af0c6c3dd5725c8779ead61834198336fd6f0ab487e09254f9b7d 早于手册补充。重新打包后逐项比较，唯一变化为 README.md。新包 manifest.json 的 SHA-256 为 64d9b59109027a698822705a719a32c5cd0cf74026d51b2004f6a0939c430cc9，与该作业自检输出一致。归档压缩字节使用[本地四包校验和](SHA256SUMS)。
+- 逐一读取归档内容，核对清单、路径唯一性、文件集合与每个文件的 SHA-256。macOS 和两个 Linux 包各含 1,154 个受校验文件，Windows 包 1,155 个。以路径升序对 lib/node_modules/@omnioperator/ 下的路径和摘要二元数组做紧凑 JSON 编码，每包 630 项，SHA-256 均为 15d4b90b84baa1b63689e2084728ef8b1ed230c778dcb02e39041f58c1da0cf5。
+
+### 包级故障补验
+
+以下独立命令和场景均在上述 CI 后补测，计数单列。脚本及环境见[故障清单](../PRODUCT_FAULTS.md)。
+
+| 专项 | 观察与判据 |
+| --- | --- |
+| PF05–08 慢消费 | 每端 1,024 个有序事件。首次背压后服务停止取页，重开 API 和 SQLite 后按最后完整帧重连。macOS ARM64 和 Linux ARM64 各 6 次连接、35 页，Windows x64 真机 24 次连接、47 页。全部事件无跳号、重复或私有正文。 |
+| PF09–12 凭证 | 在 go.vault 替换前、替换后分别终止隔离子进程。Windows DPAPI 在替换前保留旧值，替换后读回新值。Linux Secret Service 的系统库在标记替换前已更新，两侧均读回新值。每个切点均重开两次，未在档案和命令输出中发现随机明文，删除后读取为空。macOS 临时 Keychain 普通轮换已测，未做中断。 |
+| PF33–36 HTTPS MCP | macOS 本机 TLS 专项 6/6。新增服务已收到 tools/call 后断开连接，客户端进入核查，重开数据库后调用总数仍为 1。前次 macOS CI 仅含原先五组。 |
+
+补验后在 macOS 重新执行工作流、客户端、API、存储、备份、Runtime 托管、依赖约束和 MCP HTTP 八个测试文件，35/35 通过。六个本机 HTTPS 场景均通过。文档、格式、静态检查、根项目类型及产品公开声明检查通过。三端现场测试使用独立临时档案，Windows 测试目录已删除，专用 VZ 引擎确认零容器后环境已回收。
+
+本地交付目录为 `dist/phase6-acceptance`，含四个分发包、独立清单及校验和。另在 `dist/phase6-live-evidence` 留存跨包 Go 实测的两个历史压缩包供复核。历史包仅作试验证据。上述目录不进入 Git。两个独立故障脚本的 SHA-256 分别为 product-rotation.test.mjs 的 9867f86c8849f08ac1206b2a285aab3f8ece718b9a89ec9994b8bf3398d97f12 和 product-backpressure.test.mjs 的 ff120ecdc9a8e357ffe669af85e0f8c502249fe9a7f06dee509ca7ec125cb662。
+
+### 提交验收范围
+
+第六阶段开发预览可交由所有者核验。N160 真实闭环、正式 SDK 公网双仓、四包自检、三端候选和独立容器均有证据。实网模型与公网发布分开验收。预置固定隔离环境仍为工程运行前提，未交付环境自动安装器。系统真实注销登录、完整八类介入操作、跨格式灾备及物理故障等边界保留在故障与风险记录中。本结论不代表全部 PF01–40 或生产上线验收通过。

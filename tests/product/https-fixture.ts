@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { signature } from '@omnioperator/ex-core';
 
 // The only private key is generated in the lab's disposable state, outside the project.
-export async function httpsFixture(dir: string, mode: 'normal' | 'redirect' | 'wait' = 'normal') {
+export async function httpsFixture(
+  dir: string,
+  mode: 'normal' | 'redirect' | 'wait' | 'disconnect' = 'normal',
+) {
   const config = join(dir, 'cert.cnf'),
     key = join(dir, 'key.pem'),
     cert = join(dir, 'cert.pem');
@@ -64,6 +67,10 @@ export async function httpsFixture(dir: string, mode: 'normal' | 'redirect' | 'w
       return res.writeHead(400).end();
     if (method === 'tools/call') {
       if (mode === 'redirect') return res.writeHead(307, { Location: '/unexpected' }).end();
+      if (mode === 'disconnect') {
+        res.destroy();
+        return;
+      }
       if (mode === 'wait') return;
     }
     const result =

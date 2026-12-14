@@ -18,7 +18,7 @@ const message = {
   ],
 };
 try {
-  for (const mode of ['normal', 'redirect', 'wait', 'wrong-tool', 'wrong-pin']) {
+  for (const mode of ['normal', 'redirect', 'wait', 'disconnect', 'wrong-tool', 'wrong-pin']) {
     const service = await httpsFixture(dir, mode);
     let allowed = true;
     try {
