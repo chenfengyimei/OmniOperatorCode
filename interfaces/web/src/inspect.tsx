@@ -702,7 +702,12 @@ export function ReviewPane({
       .then((x) => {
         if (ok) set(x);
       })
-      .catch(error);
+      .catch((e) => {
+        if (ok) {
+          set(undefined);
+          error(e);
+        }
+      });
     return () => {
       ok = false;
     };

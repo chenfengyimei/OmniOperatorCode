@@ -1,8 +1,9 @@
-import { test, expect } from 'vitest';
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { withTempDirectory } from '@omnioperator/testing';
+import { DatabaseSync } from 'node:sqlite';
 import { openJournal } from '@omnioperator/product-store';
+import { withTempDirectory } from '@omnioperator/testing';
+import { expect, test } from 'vitest';
+
 test('transaction failures roll back receipts, facts and events together', () => {
   const db = openJournal(':memory:', 'project');
   try {
@@ -65,3 +66,29 @@ test('checkpoint mismatch is held for review and future schemas are never opened
     future.close();
     expect(() => openJournal(path, 'fixture')).toThrow('VERSION');
   }));
+
+test('conversation windows paginate only matching, bound rows and never return run bodies', () => {
+  const db = openJournal(':memory:', 'lab');
+  try {
+    db.atomic(() => {
+      for (let i = 0; i < 14; i++) {
+        const id = String(i);
+        db.put('run', id, { session: i === 9 ? 'other' : 'target', answer: 'private-' + id });
+        if (i !== 10) db.put('binding', id, { trust: i === 11 ? true : i === 12 ? '1' : i === 13 ? 2 : 1 });
+      }
+      db.put('run', '1', { session: 'target', answer: 'updated' });
+    });
+    expect(db.sessionRuns('target', 1, 0, 4)).toEqual({ ids: ['8', '7', '6', '5'], total: 9, next: 4 });
+    expect(db.sessionRuns('target', 1, 8, 4)).toEqual({ ids: ['0'], total: 9, next: null });
+    expect(db.sessionRuns('target', 1, 9, 4)).toEqual({ ids: [], total: 9, next: null });
+    expect(db.sessionRuns('target', 2, 0, 4).ids).toEqual(['13']);
+    expect(db.sessionRuns('other', 1, 0, 4).ids).toEqual(['9']);
+    expect(db.sessionRuns('absent', 1, 0, 4)).toEqual({ ids: [], total: 0, next: null });
+    expect(() => db.sessionRuns('target', 1, 10, 4)).toThrow('CONFLICT');
+    for (const limit of [0, 1.1, Number.MAX_SAFE_INTEGER])
+      expect(() => db.sessionRuns('target', 1, 0, limit)).toThrow();
+    expect(() => db.sessionRuns('target', 1, -1, 4)).toThrow();
+  } finally {
+    db.close();
+  }
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   type Access,
@@ -12,20 +12,21 @@ import {
 } from './channel.js';
 import { Collaboration } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
+import type { Bookmark } from './history.js';
 import { Files, Inbox, Organization, Recovery, ReviewPane } from './inspect.js';
+import {
+  home,
+  type Location,
+  locate,
+  type Page,
+  pathFor,
+  projectPath,
+  useAddress,
+  type View,
+} from './navigation.js';
 import { ConversationMatches } from './search.js';
 import { Detail, format, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
-type Page =
-  | 'chat'
-  | 'files'
-  | 'approval'
-  | 'organization'
-  | 'collaboration'
-  | 'recovery'
-  | 'health'
-  | 'intervention';
-type View = 'changes' | 'tasks' | 'evidence';
 const nav: [Page, IconName, string, string][] = [
   ['chat', 'chat', '对话', 'Chat'],
   ['approval', 'bell', '审批中心', 'Approvals'],
@@ -59,6 +60,8 @@ function ProjectView({
   access,
   project,
   select,
+  view,
+  navigate,
   request,
   lang: en,
   language,
@@ -69,22 +72,25 @@ function ProjectView({
   access: Access;
   project: Project;
   select: (p: Project) => void;
+  view: Location;
+  navigate: (view: Location, replace?: boolean) => void;
   request: Request;
   lang: boolean;
   language: () => void;
   dark: boolean;
   theme: () => void;
 }) {
-  const [session, choose] = useState(''),
-    [snapshot, set] = useState<Snapshot>(),
+  const { session, page, panel, run } = view;
+  const [snapshot, set] = useState<Snapshot>(),
     [epoch, bump] = useState(0),
     [tick, advance] = useState(0);
-  const [page, go] = useState<Page>('chat'),
-    [panel, tab] = useState<View>(),
-    [run, inspect] = useState(''),
-    [anchor, attach] = useState<Reference>();
+  const [anchor, attach] = useState<Reference>();
+  const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
   const [threadTitle, setTitle] = useState('');
+  const [reviews, available] = useState<{ session: string; ids: string[] }>();
+  // A pasted locator cannot pair a review from another conversation with this composer.
+  const candidate = reviews?.session === session && reviews.ids.includes(run) ? run : '';
   const [modal, show] = useState<'projects' | 'search' | ''>(''),
     [query, search] = useState(''),
     [older, archive] = useState(false);
@@ -104,36 +110,69 @@ function ProjectView({
   const controls = { request, lang: en, error, refresh, allow };
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
-  const openChat = useCallback((s: string) => {
-    last.current = undefined;
-    choose(s);
-    setTitle('');
-    go('chat');
-    inspect('');
-    tab(undefined);
-    attach(undefined);
-    timeline([]);
+  const known = useRef(-1);
+  const refreshed = useRef(-1);
+  const [synced, ack] = useState(0);
+  const heading = useRef<HTMLElement>(null);
+  const inspector = useRef<HTMLButtonElement>(null);
+  const lastPanel = useRef(panel);
+  const openChat = useCallback(
+    (s: string) => {
+      navigate({ ...home, session: s });
+      drawer(false);
+      show('');
+    },
+    [navigate],
+  );
+  const missing = useCallback(() => {
+    drafts.delete(session);
+    bookmarks.delete(session);
+    navigate(home, true);
+    warn(en ? 'This conversation is no longer available.' : '此会话已清除或不可访问。');
+  }, [drafts, bookmarks, navigate, session, en]);
+  const tab = useCallback(
+    (panel: View | undefined) => {
+      navigate({ page: 'chat', session, run, panel });
+    },
+    [navigate, session, run],
+  );
+  const route = (v: Page) => {
+    navigate({ ...view, page: v });
     drawer(false);
     show('');
-  }, []);
-  const route = useCallback((v: Page) => {
-    go(v);
+  };
+  const previousSession = useRef(session);
+  useLayoutEffect(() => {
+    if (previousSession.current !== session) {
+      previousSession.current = session;
+      last.current = undefined;
+      ack(0);
+      setTitle('');
+      attach(undefined);
+      timeline([]);
+    }
     drawer(false);
     show('');
-  }, []);
+    for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
+    if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
+    else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
+    else heading.current?.focus({ preventScroll: true });
+    lastPanel.current = panel;
+  }, [page, session, panel]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || covered) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         show('search');
       }
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
-        tab(undefined);
-        drawer(false);
-        show('');
+      if (e.key === 'Escape') {
+        if (navOpen) drawer(false);
+        else if (page === 'chat' && panel) tab(undefined);
       }
     }
     function visible() {
+      for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
       cover(true);
       show('');
       if (!document.hidden) refresh();
@@ -144,64 +183,79 @@ function ProjectView({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [refresh]);
+  }, [refresh, navOpen, page, panel, tab, covered]);
   useEffect(() => {
     let live = true,
       timer: number,
-      wait = tick ? 550 : 800;
+      wait = tick ? 160 : 240,
+      reconnect = false;
     async function read() {
       const snapshot = await request<Snapshot>({ action: 'snapshot', after: 0, watermark: 0 });
       if (live) {
+        known.current = snapshot.cursor;
+        refreshed.current = tick;
         set((s) =>
           s && s.cursor === snapshot.cursor && s.items.length > snapshot.items.length
             ? { ...snapshot, items: s.items, next: s.next }
             : snapshot,
         );
         bump((i) => i + 1);
-        if (!document.hidden) cover(false);
       }
       return snapshot.cursor;
     }
     async function loop(first = false) {
       if (!live || document.hidden) return;
       try {
-        if (first || last.current === undefined) {
-          const at = await read();
+        if (first || reconnect || last.current === undefined) {
+          // Changing conversations already loads the new thread. The project
+          // snapshot remains valid up to its cursor, then the feed catches up.
+          const at = reconnect || refreshed.current !== tick ? await read() : known.current;
           if (!live) return;
           last.current ??= session ? Math.max(0, at - 128) : at;
         }
-        const result = await request<Timeline>({ action: 'events', after: last.current });
+        const after = last.current;
+        const result = await request<Timeline>({ action: 'events', after });
+        if (!live) return;
+        if (result.cursor < after || (result.more && result.cursor === after)) throw Error('CONFLICT');
         const selected =
           session &&
           result.events.some((e) => e.session === session && e.kind !== 'conversation.cleared') &&
           !result.events.some((e) => e.kind === 'conversation.cleared' && e.session === session)
-            ? await request<Timeline>({ action: 'events', after: last.current, session })
+            ? await request<Timeline>({ action: 'events', after, session })
             : undefined;
+        if (!live) return;
+        // A current snapshot already includes earlier batches. Don't refetch all
+        // projections for every 16 records when resuming a slow reader.
+        if (result.cursor > known.current) await read();
         if (!live) return;
         if (result.events.length) {
           for (const event of result.events)
-            if (event.kind === 'conversation.cleared' && event.session) drafts.delete(event.session);
+            if (event.kind === 'conversation.cleared' && event.session) {
+              drafts.delete(event.session);
+              bookmarks.delete(event.session);
+            }
           const clear = result.events.some((e) => e.kind === 'conversation.cleared' && e.session === session);
           if (clear) {
-            openChat('');
+            missing();
             return;
           } else if (selected)
             timeline((old) =>
               [...old, ...selected.events.filter((e) => e.sequence <= result.cursor)].slice(-160),
             );
-          await read();
         }
-        if (!live) return;
         last.current = result.cursor;
+        ack(result.cursor);
+        reconnect = false;
         if (!document.hidden) cover(false);
-        wait = result.more ? 60 : result.events.length ? 220 : Math.min(2500, wait * 1.4);
+        wait = result.more ? 0 : result.events.length ? 160 : Math.min(2500, Math.max(200, wait * 1.45));
         status(true);
       } catch (e) {
         if (!live) return;
         status(false);
         cover(true);
+        reconnect = true;
         error(e);
-        wait = Math.min(15000, wait * 2);
+        wait = Math.min(15000, Math.max(500, wait * 2));
       }
       if (live) timer = window.setTimeout(() => void loop(), wait);
     }
@@ -210,7 +264,7 @@ function ProjectView({
       live = false;
       clearTimeout(timer);
     };
-  }, [request, tick, session, error, openChat, drafts]);
+  }, [request, tick, session, error, missing, drafts, bookmarks]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
     load(true);
@@ -237,6 +291,7 @@ function ProjectView({
     <button
       key={target}
       type="button"
+      aria-current={page === target ? 'page' : undefined}
       className={'nav ' + (page === target ? 'selected' : '')}
       onClick={() => route(target)}
     >
@@ -271,7 +326,7 @@ function ProjectView({
         </div>
       )}
       {navOpen && <button type="button" className="scrim" aria-label="Close" onClick={() => drawer(false)} />}
-      <nav className="rail">
+      <nav className="rail" inert={covered}>
         <header className="brand">
           <Mark />
           <strong>OmniOperatorCode</strong>
@@ -320,6 +375,7 @@ function ProjectView({
               type="button"
               key={s.id}
               title={s.title}
+              aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
               className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
               onClick={() => openChat(s.id)}
             >
@@ -343,7 +399,7 @@ function ProjectView({
           </button>
         </footer>
       </nav>
-      <main>
+      <main inert={covered} data-events-through={synced}>
         <header className="top">
           <button
             type="button"
@@ -361,7 +417,9 @@ function ProjectView({
               <Icon name="chat" />
             </button>
           )}
-          <b>{title}</b>
+          <b tabIndex={-1} ref={heading}>
+            {title}
+          </b>
           <span className="spacer" />
           {!!snapshot?.pending && page !== 'approval' && (
             <button type="button" className="alert" onClick={() => route('approval')}>
@@ -386,6 +444,7 @@ function ProjectView({
           {page === 'chat' && (
             <button
               type="button"
+              ref={inspector}
               aria-label="Inspector"
               aria-pressed={!!panel}
               onClick={() => tab(panel ? undefined : 'changes')}
@@ -413,7 +472,10 @@ function ProjectView({
               <Chat
                 key={session}
                 drafts={drafts}
+                bookmarks={bookmarks}
+                unavailable={missing}
                 title={setTitle}
+                reviews={available}
                 session={session}
                 epoch={epoch}
                 snapshot={snapshot}
@@ -425,8 +487,7 @@ function ProjectView({
                 files={() => route('files')}
                 inbox={() => route('approval')}
                 inspect={(id) => {
-                  inspect(id);
-                  tab('changes');
+                  navigate({ ...view, run: id, panel: 'changes' });
                 }}
               />
             </div>
@@ -463,6 +524,7 @@ function ProjectView({
                     scope: access.mode,
                     connection: channel.connection,
                     cursor: snapshot.cursor,
+                    eventsThrough: synced,
                     model: snapshot.model,
                     usage: snapshot.usage,
                   }}
@@ -495,7 +557,7 @@ function ProjectView({
         )}
       </main>
       {page === 'chat' && panel && (
-        <aside className="inspector">
+        <aside className="inspector" inert={covered}>
           <header className="tabs">
             {(['changes', 'tasks', 'evidence'] as const).map((k) => (
               <button type="button" key={k} className={panel === k ? 'active' : ''} onClick={() => tab(k)}>
@@ -514,10 +576,9 @@ function ProjectView({
               attach={(a) => {
                 attach(a);
                 tab(undefined);
-                route('chat');
               }}
-              key={run}
-              run={run}
+              key={candidate}
+              run={candidate}
               tools={controls}
               epoch={epoch}
               evidence={panel === 'evidence'}
@@ -525,7 +586,7 @@ function ProjectView({
           )}
         </aside>
       )}
-      {modal && (
+      {modal && !covered && (
         <Modal
           title={
             modal === 'projects'
@@ -568,6 +629,7 @@ function ProjectView({
             <>
               <input
                 aria-label="Filter"
+                data-search=""
                 maxLength={128}
                 placeholder={en ? 'Find a conversation or workspace' : '查找会话或工作台'}
                 value={query}
@@ -591,8 +653,17 @@ function App() {
   const [session, set] = useState<Channel>(),
     [reason, fail] = useState(''),
     [access, accept] = useState<Access>(),
-    [project, select] = useState<Project>(),
-    [request, bind] = useState<Request>();
+    [binding, bind] = useState<Awaited<ReturnType<Channel['bind']>>>();
+  const { hash, write } = useAddress();
+  const target = access && locate(hash, access.projects);
+  const project = target?.project;
+  const bound = binding?.project === project ? binding : undefined;
+  const navigate = useCallback(
+    (view: Location, replace = false) => {
+      if (bound) write(pathFor(bound.project, bound.generation, view), replace);
+    },
+    [bound, write],
+  );
   useEffect(() => {
     document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
     document.documentElement.lang = en ? 'en' : 'zh-CN';
@@ -602,6 +673,8 @@ function App() {
       connection: Channel | undefined,
       timer: number;
     const lock = (message: string) => {
+      clearTimeout(timer);
+      write('', true);
       fail(message);
       bind(undefined);
       accept(undefined);
@@ -615,16 +688,18 @@ function App() {
           return;
         }
         set(connection);
+        let wait = 100,
+          polls = 0;
         const poll = async () => {
           if (!connection || !active) return;
           try {
             const info = await connection.claim();
             if (!active) return;
-            if (info.waiting) timer = window.setTimeout(() => void poll(), 950);
-            else {
-              accept(info);
-              select(info.projects[0]);
-            }
+            if (info.waiting) {
+              // Only one outstanding claim. Taper off if the terminal is still waiting.
+              timer = window.setTimeout(() => void poll(), wait);
+              wait = Math.min(++polls < 30 ? 350 : 950, Math.ceil(wait * 1.5));
+            } else accept(info);
           } catch (e) {
             lock(e instanceof Error ? e.message : 'LOCKED');
           }
@@ -646,33 +721,71 @@ function App() {
       window.removeEventListener('pagehide', reset);
       clearTimeout(timer);
     };
-  }, []);
+  }, [write]);
   useEffect(() => {
+    bind(undefined);
     if (!session || !project || !access) return;
     let live = true;
     void session
       .bind(project)
-      .then((fn) => {
-        if (live) bind(() => fn);
+      .then((result) => {
+        if (live) bind(result);
       })
-      .catch(() => fail('UNAVAILABLE'));
+      .catch(() => {
+        if (live) {
+          session.close();
+          fail('UNAVAILABLE');
+          accept(undefined);
+          set(undefined);
+        }
+      });
     return () => {
       live = false;
     };
   }, [session, project, access]);
-  if (session && project && access && request)
+  useLayoutEffect(() => {
+    if (bound && target?.generation === 0) navigate(home, true);
+  }, [bound, target?.generation, navigate]);
+  if (session && access) {
+    const first = access.projects[0];
+    if (!target || !project || (bound && target.generation && target.generation !== bound.generation)) {
+      return (
+        <main className="pair">
+          <article className="pairbox">
+            <Mark size={34} />
+            <h1>{en ? 'This link is unavailable' : '此链接不可用'}</h1>
+            <p>
+              {en
+                ? 'Check the project, trust revision and current host.'
+                : '请核对本页的授权项目、信任修订和运行代次。'}
+            </p>
+            {first && (
+              <button type="button" className="primary" onClick={() => write(projectPath(first), true)}>
+                {en ? 'Open authorized project' : '打开授权项目'}
+              </button>
+            )}
+          </article>
+        </main>
+      );
+    }
+    if (!bound)
+      return (
+        <div className="curtain" role="status">
+          <Mark />
+          {en ? 'Checking project access…' : '正在复核项目权限…'}
+        </div>
+      );
     return (
       <ProjectView
         key={project.id}
         channel={session}
-        request={request}
+        request={bound.request}
         access={access}
         project={project}
+        view={target.view}
+        navigate={navigate}
         select={(p) => {
-          if (p.id !== project.id) {
-            bind(undefined);
-            select(p);
-          }
+          if (p.id !== project.id) write(projectPath(p));
         }}
         lang={en}
         language={() => language(!en)}
@@ -680,6 +793,7 @@ function App() {
         theme={() => theme(!dark)}
       />
     );
+  }
   return (
     <div className="pair">
       <header>

@@ -253,3 +253,39 @@ test('ARCS keeps a directed cycle distinct from execution prerequisites, with op
     expect(graph.value.paths.every((path) => path[0] === 'base')).toBe(true);
     await expect(call({ action: 'ar.graph', subject: 'elsewhere', depth: 3, offset: 0 })).rejects.toThrow();
   }));
+
+test('history cannot cross a stale cursor, cleared conversation or trust cycle', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await session(root, p.id, p.info.revision);
+      const thread = await p.conversations.create({ title: 'window' });
+      const head = { action: 'thread', session: thread.id, after: 0, watermark: 0 } as const;
+      type Window = {
+        items: { id: string; input: string }[];
+        cursor: number;
+        next: number | null;
+        total: number;
+      };
+      for (let n = 0; n < 5; n++) {
+        const run = await thread.submit({ mode: 'ask', requestKey: randomUUID(), text: 'turn-' + n });
+        await run.result();
+      }
+      const first = await call<Window>(head);
+      expect(first.items.map((item) => item.input)).toEqual(['turn-4', 'turn-3', 'turn-2', 'turn-1']);
+      expect(first).toMatchObject({ total: 5, next: 4 });
+      const next = { ...head, after: 4, watermark: first.cursor };
+      expect(await call(next)).toMatchObject({ total: 5, next: null, items: [{ input: 'turn-0' }] });
+      await p.conversations.create({ title: 'independent' });
+      await expect(call(next)).rejects.toThrow('CONFLICT');
+      await p.trust(false);
+      await expect(call(head)).rejects.toThrow('DENIED');
+      const trusted = await (await client.projects.open({ path })).trust(true);
+      const fresh = await session(root, p.id, trusted.revision);
+      expect(await fresh(head)).toMatchObject({ items: [], next: null, total: 0 });
+      await thread.change('clear');
+      await expect(fresh(head)).rejects.toThrow('DENIED');
+    } finally {
+      model.close();
+    }
+  }));

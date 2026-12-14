@@ -74,6 +74,24 @@
         "archiveSha256": "7d72a98b71259b62009155c6f447d0d47b91e36c8606b220103183e9af01db8c",
         "web": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87"
       }
+    },
+    "R6": {
+      "darwin-arm64": {
+        "archiveSha256": "d3e4b5adcaa9a7f65517bd750fe5bac3a24fc266d54ea7933ffbcf7eeab8c7a1",
+        "web": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f"
+      },
+      "win32-x64": {
+        "archiveSha256": "e8378a71302bd030af6fb246340d36744c7b9dd311412c7f3323a8a78db19716",
+        "web": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f"
+      },
+      "linux-x64": {
+        "archiveSha256": "dabade6ce0fa292a96ca5cbe26237f3046e9b35f14bf05f89e4907cd904c4c82",
+        "web": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f"
+      },
+      "linux-arm64": {
+        "archiveSha256": "dba9cd09f53b4123569bcc712c8d2ef409fc0835f4fdf5e06b1b8d22d1335361",
+        "web": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f"
+      }
     }
   },
   "journeys": [
@@ -325,6 +343,70 @@
       "unknown": 0,
       "reserved": 0,
       "fixtureCommit": "1637145e3bb47ee3744eb141c8203e46013c2af5"
+    },
+    {
+      "candidate": "R6",
+      "backend": "VZ",
+      "platform": "darwin",
+      "arch": "arm64",
+      "surface": "Chromium Headless Shell",
+      "browser": "156.0.8078.4",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "712885c06f70b7bc1c2a3c065b1002b69b893ff9"
+    },
+    {
+      "candidate": "R6",
+      "backend": "WSL2",
+      "platform": "win32",
+      "arch": "x64",
+      "surface": "Microsoft Edge",
+      "browser": "158.0.4370.45",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "f95297dedb07a0576c10cbad85de49329ed488a2"
     }
   ],
   "r4": {
@@ -1069,5 +1151,1610 @@
       "darwin-arm64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed",
       "win32-x64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
     }
+  },
+  "r6": {
+    "sourceChanges": {
+      "base": "1df0fe6481b160fe9f61c840edd42c4b558a25d6",
+      "sha256": {
+        "interfaces/web/src/channel.ts": "1c4ad9da961c2c3f8dbf4a64f4a6cc3dcf412a80038cb4a3a9a4ea9c50048b64",
+        "interfaces/web/src/conversation.tsx": "a3efe639f0f40d20c356f108e8904264858879bb207816e63852ee22c83e16c6",
+        "interfaces/web/src/history.ts": "8f98dd83cfddc82bbc6ac5b5ace276cf41763f0fd8b6f21af6d827663b87f22c",
+        "interfaces/web/src/index.tsx": "6a297d42a633e26a407fd622c51b5035a237b720b909f61b019ff46e075f20aa",
+        "interfaces/web/src/inspect.tsx": "23db166c97ed768921ff4a64784a299356def3d304e6f297d84fc26bddc172c7",
+        "interfaces/web/src/navigation.ts": "391f988fdeca13bac1788f5d3afe9345f20ef865dfed4cb94cd5e2fd23fdcbbb",
+        "interfaces/web/src/ui.tsx": "69c0641f328985b38477e095e6e5cfd4622d23bc471474cd5e3d575995995587",
+        "interfaces/web/src/workbench.css": "823b93007641240b2e47575e77cc8f6bf3c20961deeb4aaf917d7fc0e6271674",
+        "package.json": "a5e93bf4562931d62b90d7c8c6ba30ed40e3861ed81c066f6a89698d5e225e6a",
+        "product/composition/src/workbench.ts": "4df7214a95e9bd4de33b2fe83aef4bcc4eec1d808e3ff9d4737bf972a93da58e",
+        "product/persistence/src/sqlite.ts": "23d44d83cf8c3ca46ca04a5a118730fe6cebe895052dc99858aadca21f515fc8",
+        "scripts/web-continuity.mjs": "5173160e5980a1c0185908289da0ee8fee2532da1ef25e8de67c3e68405f69ac",
+        "scripts/web-smoke.mjs": "51dd043390001bd0e7a15423df51b4e7ec22bff909c9d1f04858c09e26c91a63",
+        "tests/product/store.test.ts": "f0aee442a20e3156f7dd66e18eb0b0ab0f39a9ae8adc438152a4841e4497b086",
+        "tests/web/host.test.ts": "a96863694b741e694e658089595d85fc89d995a9f444d7713293ca8839b13fbb",
+        "scripts/web-upgrade.mjs": "e986a195e9fefa46fb045c3edd405ec55b9a14aa7ccccf968fc9308112630589"
+      }
+    },
+    "smoke": [
+      {
+        "surface": "Chromium Headless Shell",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "readyMs": 703,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright WebKit",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "readyMs": 1646,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "readyMs": 2254,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright Firefox",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "readyMs": 2999,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      }
+    ],
+    "baseline": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.18,
+            "p95": 4.55,
+            "p99": 4.55,
+            "max": 4.55
+          },
+          "shell": {
+            "n": 9,
+            "p50": 62.35,
+            "p95": 165.56,
+            "p99": 165.56,
+            "max": 165.56
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 177.91,
+            "p95": 280.31,
+            "p99": 280.31,
+            "max": 280.31
+          },
+          "switch": {
+            "n": 18,
+            "p50": 56.59,
+            "p95": 97.18,
+            "p99": 97.18,
+            "max": 97.18
+          }
+        },
+        "samples": {
+          "server": [
+            4.549250000000029, 2.399708000000146, 1.4807909999999538, 1.1598330000001624, 1.0467920000000959,
+            0.8102499999999964, 1.1796250000002146, 0.7012079999999514, 1.2431670000005397
+          ],
+          "shell": [
+            165.5562910000001, 60.806957999999895, 61.95724999999993, 74.7227499999999, 62.35170900000003,
+            60.919624999999996, 71.97587500000009, 72.87533399999938, 61.16379099999995
+          ],
+          "authorized": [
+            280.305292, 178.28395799999998, 177.90991699999995, 175.83629099999962, 177.91012499999988,
+            178.71745800000008, 176.78820799999994, 177.70858399999997, 175.43862499999977
+          ],
+          "switch": [
+            97.17908299999999, 54.467125000000124, 64.61408400000005, 55.768417, 63.27495799999997,
+            55.72162500000013, 56.32458399999996, 55.74916699999994, 57.29554099999996, 55.43566699999974,
+            65.90004200000021, 57.321750000000065, 57.73554100000001, 54.836333000000195, 65.21741600000041,
+            56.16779100000076, 67.98604199999954, 56.586333000000195
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 266436608,
+            "heapUsed": 134051528,
+            "external": 4683661
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 283443200,
+            "heapUsed": 102055912,
+            "external": 5116545
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 284983296,
+            "heapUsed": 117661024,
+            "external": 5970737
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 291061760,
+            "heapUsed": 132936968,
+            "external": 6814996
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 307003392,
+            "heapUsed": 148178128,
+            "external": 7667621
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 310542336,
+            "heapUsed": 111785424,
+            "external": 7278721
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 311803904,
+            "heapUsed": 126358848,
+            "external": 8131204
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 313229312,
+            "heapUsed": 140752832,
+            "external": 8983814
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 314687488,
+            "heapUsed": 103260336,
+            "external": 8491441
+          }
+        ],
+        "jsGzip": 83810,
+        "rssDelta": 100368384,
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 3.61,
+            "p95": 9.79,
+            "p99": 9.79,
+            "max": 9.79
+          },
+          "shell": {
+            "n": 9,
+            "p50": 125.59,
+            "p95": 287.93,
+            "p99": 287.93,
+            "max": 287.93
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 200.24,
+            "p95": 835.11,
+            "p99": 835.11,
+            "max": 835.11
+          },
+          "switch": {
+            "n": 18,
+            "p50": 114.67,
+            "p95": 258.58,
+            "p99": 258.58,
+            "max": 258.58
+          }
+        },
+        "samples": {
+          "server": [
+            9.794200000000046, 4.877399999999852, 3.610200000000077, 3.8148000000001048, 3.269800000000032,
+            3.943000000000211, 3.514999999999418, 3.2146999999995387, 3.4421000000002095
+          ],
+          "shell": [
+            287.92939999999976, 127.0302999999999, 123.50740000000042, 120.8778999999995, 127.23409999999967,
+            110.16480000000047, 119.51900000000023, 129.2541000000001, 125.58970000000045
+          ],
+          "authorized": [
+            835.1068, 189.39229999999998, 200.24089999999978, 203.89609999999993, 186.84229999999934,
+            203.54579999999987, 188.35050000000047, 186.72949999999946, 204.57080000000133
+          ],
+          "switch": [
+            258.5812000000001, 118.95119999999997, 114.66930000000002, 63.681399999999485, 113.72630000000026,
+            127.83200000000033, 114.11509999999998, 63.940599999999904, 108.20770000000084, 123.1819000000005,
+            109.17610000000059, 121.18029999999999, 119.30150000000049, 64.3153000000002, 110.19040000000132,
+            119.38119999999981, 123.2429000000011, 116.22420000000056
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 221601792,
+            "heapUsed": 123540912,
+            "external": 4874832
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 225599488,
+            "heapUsed": 85210600,
+            "external": 5427687
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 228515840,
+            "heapUsed": 100996712,
+            "external": 6292880
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 240951296,
+            "heapUsed": 116253608,
+            "external": 7153789
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 250474496,
+            "heapUsed": 80207352,
+            "external": 6696854
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 251760640,
+            "heapUsed": 95096360,
+            "external": 7570260
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 253751296,
+            "heapUsed": 109521144,
+            "external": 8431270
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 254713856,
+            "heapUsed": 124190072,
+            "external": 9313546
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 254734336,
+            "heapUsed": 87570520,
+            "external": 8819642
+          }
+        ],
+        "jsGzip": 83810,
+        "rssDelta": 72101888,
+        "externalModel": false
+      }
+    ],
+    "quietWindows": {
+      "platform": "win32-x64",
+      "browser": "158.0.4370.45",
+      "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+      "packaged": true,
+      "profile": "9 fresh contexts / 2 same-name projects",
+      "ms": {
+        "server": {
+          "n": 9,
+          "p50": 3.88,
+          "p95": 9.36,
+          "p99": 9.36,
+          "max": 9.36
+        },
+        "shell": {
+          "n": 9,
+          "p50": 122.08,
+          "p95": 304.94,
+          "p99": 304.94,
+          "max": 304.94
+        },
+        "authorized": {
+          "n": 9,
+          "p50": 200.74,
+          "p95": 800.65,
+          "p99": 800.65,
+          "max": 800.65
+        },
+        "switch": {
+          "n": 18,
+          "p50": 114.78,
+          "p95": 234.76,
+          "p99": 234.76,
+          "max": 234.76
+        }
+      },
+      "samples": {
+        "server": [
+          9.35590000000002, 5.258499999999913, 4.113199999999779, 4.037900000000263, 3.679500000000189,
+          3.8760999999994965, 3.263900000000831, 3.1301000000003114, 3.5253999999986263
+        ],
+        "shell": [
+          304.9365, 121.05060000000003, 110.88450000000012, 123.92109999999957, 125.16169999999966,
+          108.77210000000014, 147.6199999999999, 122.08159999999953, 115.4982
+        ],
+        "authorized": [
+          800.6462999999999, 201.44650000000001, 199.02130000000034, 203.70360000000073, 202.3707999999997,
+          200.7417000000005, 186.1904000000004, 187.1294999999991, 184.48580000000038
+        ],
+        "switch": [
+          234.7552999999998, 114.77589999999964, 113.55870000000004, 125.12950000000046, 127.31700000000001,
+          121.17330000000038, 110.23940000000039, 118.52559999999994, 108.1823000000004, 63.748099999999795,
+          62.10660000000007, 65.58190000000013, 116.6234000000004, 63.857600000000275, 120.73750000000109,
+          118.6826000000001, 111.39289999999892, 118.70410000000084
+        ]
+      },
+      "released": [
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 246059008,
+          "heapUsed": 100228592,
+          "external": 4882133
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 248811520,
+          "heapUsed": 116200240,
+          "external": 5755723
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 261328896,
+          "heapUsed": 131926856,
+          "external": 6628946
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 274841600,
+          "heapUsed": 96322616,
+          "external": 6262336
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 276758528,
+          "heapUsed": 111599632,
+          "external": 7131457
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 277635072,
+          "heapUsed": 126149392,
+          "external": 7999948
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 279482368,
+          "heapUsed": 140640968,
+          "external": 8861138
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 280342528,
+          "heapUsed": 103448064,
+          "external": 8376335
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 282734592,
+          "heapUsed": 118360704,
+          "external": 9249897
+        }
+      ],
+      "jsGzip": 83810,
+      "rssDelta": 99897344,
+      "externalModel": false
+    },
+    "continuity": [
+      {
+        "surface": "Chromium Headless Shell",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 57.92,
+            "p95": 59.16,
+            "p99": 59.31,
+            "max": 59.31,
+            "raw": [
+              30.42, 58.61, 57.45, 57.92, 58.84, 58.76, 59.31, 58.98, 59.16, 57.44, 58.68, 57.98, 57.7, 58.98,
+              57.78, 57.54, 57.4, 57.66, 58, 57.35
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 23.5,
+            "p95": 24.6,
+            "p99": 25.7,
+            "max": 25.7,
+            "raw": [
+              25.7, 22.5, 24, 23.5, 22.8, 23.2, 22.5, 23, 21.4, 23.7, 23.3, 23.4, 24, 22.1, 23.6, 24.1, 24.6,
+              24, 23.7, 24.5
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 80,
+            "p95": 161,
+            "p99": 165,
+            "max": 165,
+            "raw": [
+              10, 165, 156, 146, 137, 126, 116, 108, 38, 15, 23, 14, 4, 161, 148, 140, 130, 123, 111, 100, 90,
+              80, 71, 62, 55, 47, 37, 29, 22, 12, 90, 75
+            ]
+          },
+          "catchUpMs": [657, 2773, 6290],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 10,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 2,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Playwright WebKit",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 59.28,
+            "p95": 111.62,
+            "p99": 114.49,
+            "max": 114.49,
+            "raw": [
+              99.83, 114.49, 64.03, 60.83, 59.57, 58.94, 59.03, 59.28, 111.62, 65.7, 60.5, 61.22, 58.24,
+              57.87, 58.85, 59.09, 58.1, 58.9, 59.52, 57.67
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 22,
+            "p95": 32,
+            "p99": 33,
+            "max": 33,
+            "raw": [25, 33, 32, 20, 21, 22, 23, 21, 20, 30, 21, 19, 24, 23, 22, 22, 24, 23, 21, 24]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 93,
+            "p95": 162,
+            "p99": 170,
+            "max": 170,
+            "raw": [
+              162, 151, 141, 132, 123, 112, 103, 93, 23, 12, 79, 59, 42, 19, 3, 19, 4, 5, 18, 170, 159, 151,
+              143, 134, 127, 118, 110, 102, 92, 80, 71, 63
+            ]
+          },
+          "catchUpMs": [648, 2760, 6790],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 10,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 2,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 244.83,
+            "p95": 258.1,
+            "p99": 259.63,
+            "max": 259.63,
+            "raw": [
+              230.8, 259.63, 258.1, 242.92, 242.73, 241.44, 238.13, 252.94, 249.61, 244.97, 244.83, 244.47,
+              245.29, 246.09, 244.22, 241.92, 240.11, 253.49, 256.75, 254.91
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 6.8,
+            "p95": 30.7,
+            "p99": 32.6,
+            "max": 32.6,
+            "raw": [
+              3, 20.4, 21, 2.3, 3.8, 6.9, 6.9, 26.6, 30.7, 1.5, 1.7, 2.3, 32.6, 1.4, 1.9, 4.9, 6.8, 25, 23.1,
+              26.7
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 60,
+            "p95": 183,
+            "p99": 192,
+            "max": 192,
+            "raw": [
+              145, 56, 46, 183, 86, 63, 16, 117, 38, 19, 125, 34, 59, 148, 60, 39, 181, 94, 77, 22, 141, 57,
+              33, 10, 117, 37, 10, 154, 68, 47, 192, 103
+            ]
+          },
+          "catchUpMs": [3583, 4193, 7241],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 68,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 33,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 11,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 5,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Playwright Firefox",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 296.56,
+            "p95": 315.67,
+            "p99": 320.99,
+            "max": 320.99,
+            "raw": [
+              295.21, 311.83, 283.2, 283.12, 297.67, 296.56, 314, 268.16, 285.08, 269.21, 313.81, 320.99,
+              284.29, 298.74, 311.47, 315.67, 312.72, 298.31, 286.36, 267.44
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 23,
+            "p95": 53,
+            "p99": 54,
+            "max": 54,
+            "raw": [8, 51, 23, 38, 22, 39, 38, 23, 23, 7, 6, 2, 23, 51, 54, 23, 39, 5, 38, 53]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 73,
+            "p95": 179,
+            "p99": 213,
+            "max": 213,
+            "raw": [
+              120, 58, 126, 64, 170, 17, 13, 70, 126, 69, 129, 74, 179, 45, 30, 99, 47, 164, 23, 20, 80, 27,
+              139, 95, 213, 83, 8, 111, 73, 176, 30, 22
+            ]
+          },
+          "catchUpMs": [5382, 5280, 7921],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 69,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 41,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 30,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 6,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    ],
+    "frames": [
+      {
+        "surface": "Chromium Headless Shell",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 60.57,
+            "p95": 114.24,
+            "p99": 116.43,
+            "max": 116.43,
+            "raw": [
+              37.86, 59.2, 57.72, 59.72, 59.55, 59.3, 60.34, 59.39, 60.01, 112.29, 114.24, 110.86, 60.57,
+              112.87, 111.87, 112.68, 60.9, 110.67, 114.16, 116.43
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 48.3,
+            "p95": 48.7,
+            "p99": 49,
+            "max": 49,
+            "raw": [
+              49, 48.2, 48.7, 48.6, 48.3, 48.4, 48.6, 48.3, 48.6, 48.1, 48.2, 47.9, 48.6, 48.3, 48.5, 48.2,
+              48.7, 48.6, 47.9, 47.9
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 31.1,
+            "p95": 33.1,
+            "p99": 33.2,
+            "max": 33.2,
+            "raw": [
+              31.3, 30.7, 31.9, 31.1, 31.3, 31.4, 31.6, 31.5, 31.6, 18.5, 33.1, 19.5, 31.4, 17.1, 18.7, 17.5,
+              31, 20.1, 33.2, 30.2
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 86,
+            "p95": 160,
+            "p99": 166,
+            "max": 166,
+            "raw": [
+              8, 166, 154, 142, 133, 120, 105, 97, 10, 8, 22, 160, 151, 139, 130, 120, 110, 99, 88, 79, 67,
+              56, 45, 36, 25, 15, 3, 104, 86, 61, 39, 19
+            ]
+          },
+          "catchUpMs": [644, 2868, 6898],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 11,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Playwright WebKit",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 59.77,
+            "p95": 69.07,
+            "p99": 113.58,
+            "max": 113.58,
+            "raw": [
+              50.22, 67.76, 113.58, 62.19, 64.69, 59.57, 58.84, 58.18, 61.31, 58.9, 69.07, 59.74, 63.88,
+              60.86, 58.19, 61.06, 59.77, 59.18, 57.96, 62.06
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 47,
+            "p95": 50,
+            "p99": 50,
+            "max": 50,
+            "raw": [50, 40, 47, 45, 45, 48, 48, 50, 48, 49, 39, 47, 43, 46, 48, 47, 48, 48, 50, 46]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 31,
+            "p95": 32,
+            "p99": 32,
+            "max": 32,
+            "raw": [30, 31, 17, 31, 30, 31, 31, 30, 30, 30, 32, 31, 31, 32, 31, 31, 31, 31, 29, 32]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 98,
+            "p95": 166,
+            "p99": 171,
+            "max": 171,
+            "raw": [
+              166, 155, 145, 135, 126, 115, 106, 98, 42, 33, 24, 15, 85, 68, 49, 31, 12, 38, 18, 26, 7, 24, 8,
+              171, 163, 155, 147, 138, 129, 121, 114, 103
+            ]
+          },
+          "catchUpMs": [635, 3255, 7281],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 12,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 2,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 245.66,
+            "p95": 254.93,
+            "p99": 255.34,
+            "max": 255.34,
+            "raw": [
+              242.3, 251.07, 249.95, 251.56, 247.63, 247.04, 244.65, 243.84, 243.21, 240.08, 254.93, 250.67,
+              245.66, 242.8, 246, 241.43, 255.34, 245.88, 245.41, 244.84
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 146.8,
+            "p95": 163.7,
+            "p99": 164.6,
+            "max": 164.6,
+            "raw": [
+              147.2, 130.2, 162.3, 146.6, 146.1, 146.8, 163.7, 146.3, 130.5, 147.5, 146.7, 147.7, 146.4,
+              146.9, 131.4, 148.4, 147.7, 163.2, 146.1, 164.6
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 24,
+            "p95": 32.3,
+            "p99": 32.3,
+            "max": 32.3,
+            "raw": [
+              23.4, 26.8, 27.1, 27.1, 29.3, 29.9, 1.5, 1.5, 1.4, 3.8, 22.8, 26.8, 32.3, 1.6, 31.6, 3.7, 24,
+              29.8, 1.3, 32.3
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 61,
+            "p95": 270,
+            "p99": 736,
+            "max": 736,
+            "raw": [
+              108, 41, 89, 30, 93, 17, 84, 8, 26, 108, 31, 128, 61, 40, 113, 32, 89, 22, 736, 19, 270, 136,
+              202, 53, 197, 53, 188, 41, 178, 34, 154, 24
+            ]
+          },
+          "catchUpMs": [6074, 6287, 8346],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 68,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 40,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 66,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 32,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 5,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "surface": "Playwright Firefox",
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 268.87,
+            "p95": 313.32,
+            "p99": 316.71,
+            "max": 316.71,
+            "raw": [
+              231.26, 280.86, 252.24, 312.55, 266.88, 313.32, 282.48, 281.96, 267.3, 316.71, 253.44, 262.58,
+              268.87, 251.7, 278.43, 280.7, 281.57, 266.67, 269.69, 264.14
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 156,
+            "p95": 186,
+            "p99": 194,
+            "max": 194,
+            "raw": [
+              181, 140, 139, 156, 139, 169, 170, 153, 156, 186, 180, 157, 194, 181, 139, 150, 133, 164, 140,
+              134
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 19,
+            "p95": 40,
+            "p99": 52,
+            "max": 52,
+            "raw": [21, 6, 52, 6, 5, 7, 6, 20, 19, 2, 27, 35, 36, 4, 7, 22, 23, 5, 40, 22]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 97,
+            "p95": 200,
+            "p99": 236,
+            "max": 236,
+            "raw": [
+              97, 17, 177, 42, 32, 91, 44, 145, 142, 13, 17, 123, 132, 143, 190, 236, 142, 118, 163, 12, 196,
+              61, 36, 105, 56, 167, 20, 200, 65, 17, 104, 50
+            ]
+          },
+          "catchUpMs": [7838, 7942, 9566],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 70,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 49,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 66,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 36,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 6,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    ],
+    "guests": [
+      {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false
+      },
+      {
+        "platform": "linux-x64",
+        "version": "1.0.0",
+        "build": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f",
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false
+      }
+    ],
+    "release": {
+      "darwin-arm64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed",
+      "win32-x64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+    },
+    "comparison": {
+      "r5Darwin": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.2,
+            "p95": 3.71,
+            "p99": 3.71,
+            "max": 3.71
+          },
+          "shell": {
+            "n": 9,
+            "p50": 75.95,
+            "p95": 194.1,
+            "p99": 194.1,
+            "max": 194.1
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 1287.88,
+            "p95": 1291.46,
+            "p99": 1291.46,
+            "max": 1291.46
+          },
+          "switch": {
+            "n": 18,
+            "p50": 63.62,
+            "p95": 214.36,
+            "p99": 214.36,
+            "max": 214.36
+          }
+        },
+        "samples": {
+          "server": [
+            3.469291999999996, 3.707375000000411, 1.204291000000012, 1.3954580000008718, 1.2385000000003856,
+            1.0689590000001772, 1.1388330000008864, 1.185124999999971, 1.001749999999447
+          ],
+          "shell": [
+            194.09837500000003, 73.56633300000021, 73.90241600000081, 75.94850000000042, 82.61508299999969,
+            80.0528749999994, 59.11774999999943, 76.91841700000077, 60.34662500000013
+          ],
+          "authorized": [
+            1285.6987920000001, 1286.9001669999998, 1289.295, 1290.039041, 1291.4630420000003,
+            1286.2587910000002, 1287.877375, 1286.6675830000004, 1288.7111249999998
+          ],
+          "switch": [
+            214.36283400000002, 57.32829100000026, 64.06312500000013, 57.08937499999956, 80.21791699999994,
+            56.23670899999979, 70.00366699999995, 55.75224999999955, 95.66483300000073, 56.467625000001135,
+            67.65645799999947, 55.077541999999085, 65.35733299999993, 106.24416700000074, 63.62004200000047,
+            55.44974999999977, 65.60633399999824, 57.31145800000013
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 264404992,
+            "heapUsed": 135842936,
+            "external": 4661724
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 274776064,
+            "heapUsed": 110041064,
+            "external": 5028137
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 283770880,
+            "heapUsed": 125820696,
+            "external": 5868404
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 299909120,
+            "heapUsed": 141395888,
+            "external": 6708958
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 314982400,
+            "heapUsed": 76765712,
+            "external": 4678010
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 315719680,
+            "heapUsed": 91689528,
+            "external": 5510161
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 316817408,
+            "heapUsed": 106685760,
+            "external": 6354937
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 318603264,
+            "heapUsed": 121111296,
+            "external": 7191420
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 317865984,
+            "heapUsed": 82546856,
+            "external": 6719469
+          }
+        ],
+        "jsGzip": 81156,
+        "rssDelta": 104054784,
+        "externalModel": false
+      },
+      "beforeQueryChange": [
+        {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "packaged": true,
+          "build": "b90c597c8b41f1e2cb60d65bde680780d90751d21fd3e00dc3a1ae23f9e8452b",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 111.65,
+              "p95": 116.69,
+              "p99": 218.23,
+              "max": 218.23,
+              "raw": [
+                94.3, 112.45, 113.34, 114.34, 113.82, 116.69, 111.68, 111.75, 112.12, 218.23, 110.93, 111.98,
+                109.27, 108.33, 109.92, 108.89, 110.68, 110.62, 110.5, 111.65
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 19.8,
+              "p95": 30.3,
+              "p99": 33,
+              "max": 33,
+              "raw": [
+                17.8, 17.3, 18.2, 33, 17.6, 30.3, 19.6, 19.8, 18.6, 29.8, 20.7, 18.3, 22, 22.3, 20.4, 22.6,
+                19.5, 19.7, 19.9, 20
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 89,
+              "p95": 163,
+              "p99": 168,
+              "max": 168,
+              "raw": [
+                168, 154, 138, 124, 111, 99, 89, 77, 11, 6, 15, 163, 152, 144, 132, 120, 110, 98, 89, 81, 72,
+                58, 47, 36, 25, 13, 118, 99, 82, 66, 46, 28
+              ]
+            },
+            "catchUpMs": [643, 2851, 6364],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 10,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 3,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 64,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 3,
+                "overlaps": 0
+              }
+            ]
+          }
+        },
+        {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "packaged": true,
+          "build": "b90c597c8b41f1e2cb60d65bde680780d90751d21fd3e00dc3a1ae23f9e8452b",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 357.68,
+              "p95": 866.31,
+              "p99": 874.76,
+              "max": 874.76,
+              "raw": [
+                356.04, 352.03, 866.31, 357.68, 864.37, 355.82, 362.5, 856.79, 368.91, 358.82, 861.43, 352.47,
+                360.31, 874.76, 243.87, 346.98, 355.96, 863.68, 355.47, 345.95
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 9.2,
+              "p95": 17.4,
+              "p99": 17.4,
+              "max": 17.4,
+              "raw": [
+                16.4, 9.2, 13.6, 4.2, 14.2, 8.4, 15.5, 5.6, 9.8, 3.7, 1.3, 10.4, 2.3, 3.6, 17.4, 15.3, 7.2,
+                15.6, 6.6, 17.4
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 82,
+              "p95": 346,
+              "p99": 400,
+              "max": 400,
+              "raw": [
+                182, 60, 112, 34, 82, 209, 39, 153, 80, 16, 99, 208, 28, 268, 400, 65, 210, 42, 154, 43, 68,
+                346, 243, 15, 134, 56, 82, 11, 40, 186, 16, 133
+              ]
+            },
+            "catchUpMs": [7420, 7421, 8542],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 71,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 54,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 66,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 36,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 10,
+                "overlaps": 0
+              }
+            ]
+          }
+        },
+        {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "packaged": true,
+          "build": "b90c597c8b41f1e2cb60d65bde680780d90751d21fd3e00dc3a1ae23f9e8452b",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 351.27,
+              "p95": 865.43,
+              "p99": 866.23,
+              "max": 866.23,
+              "raw": [
+                243.27, 345.75, 345.82, 359.8, 865.43, 247.88, 866.23, 245.22, 351.27, 362.3, 354.32, 362.31,
+                238.13, 350.16, 365.1, 354.49, 363.08, 241.19, 364.83, 246.88
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 13.6,
+              "p95": 21.3,
+              "p99": 22.3,
+              "max": 22.3,
+              "raw": [
+                10.4, 1.5, 12.4, 3.8, 13.1, 16, 13.7, 18.3, 9.7, 17.5, 8.8, 18.9, 21.3, 11.8, 13.8, 8.4, 16.3,
+                22.3, 13.6, 16.8
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 69,
+              "p95": 199,
+              "p99": 203,
+              "max": 203,
+              "raw": [
+                113, 40, 103, 32, 107, 27, 103, 18, 203, 69, 199, 70, 41, 114, 47, 155, 20, 191, 56, 186, 58,
+                40, 104, 37, 103, 40, 160, 18, 151, 14, 145, 18
+              ]
+            },
+            "catchUpMs": [5301, 5301, 7544],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 68,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 38,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 33,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 6,
+                "overlaps": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrade": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "archives": [
+          "0333f83387f7eaa7d28ab9207cf9b649c282fb16a8f9a6eb572708c468cff586",
+          "43d03dceb569be4fabc2d68e53ec77a8079c3b3cc6893482642e93cea87f49bb",
+          "d3e4b5adcaa9a7f65517bd750fe5bac3a24fc266d54ea7933ffbcf7eeab8c7a1"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "R5-authorized-draft+revoked-project",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R5-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R6-web+R6-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "R5-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "archives": [
+          "f1ff52cef628f896561ccf97ef669638e5efaf065ff3b1138c2e48e38ffe827e",
+          "3197c7f8dbad0c69f3aa5973d6e9c08d741d29e9e2246452fb2e6a63df9dcae6",
+          "e8378a71302bd030af6fb246340d36744c7b9dd311412c7f3323a8a78db19716"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "R5-authorized-draft+revoked-project",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R5-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R6-web+R6-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "R5-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      }
+    ]
   }
 }

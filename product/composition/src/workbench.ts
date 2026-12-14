@@ -155,20 +155,19 @@ export async function dispatch(
         matches(b.watermark, b.after);
         const current = db.need<Conversation>('conversation', b.session);
         requireThat(current.state !== 'cleared', 'DENIED');
-        const result = page(
-          db
-            .list<ProductRun>('run')
-            .reverse()
-            .filter((r) => r.session === b.session && bound(r.id)),
-          b.after,
-          4,
-        );
+        const { ids, total, next } = db.sessionRuns(b.session, trust, b.after, 4);
+        const items = ids.map((id) => {
+          const run = visible(id);
+          requireThat(run.id === id && run.project === p.id && run.session === b.session, 'DENIED');
+          return run;
+        });
         return {
-          ...result,
+          total,
+          next,
           cursor,
           current,
           branch: b.after ? [] : (db.get('branch', b.session) ?? []),
-          items: result.items.map((r) => ({
+          items: items.map((r) => ({
             ...publicRun(r),
             input: db.get<ProductInput>('input', r.id)?.text ?? '',
             answer: r.answer ?? '',

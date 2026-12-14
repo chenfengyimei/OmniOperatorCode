@@ -118,6 +118,7 @@
     "test:web-gateway": "vitest run tests/web/host.test.ts",
     "test:web-arcs": "node scripts/web-arcs.mjs",
     "web:baseline": "node scripts/web-baseline.mjs",
+    "web:continuity": "node scripts/web-continuity.mjs",
     "web:package": "pnpm run web:build && node scripts/product-package.mjs",
     "web:candidate": "node scripts/product-candidate.mjs --web --intervene --inspect-governance",
     "web:live": "node scripts/product-candidate.mjs --web --live",

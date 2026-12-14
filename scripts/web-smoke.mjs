@@ -28,11 +28,13 @@ if (faults) {
   writeFileSync(join(source, 'src', 'math', 'sum.ts'), 'export const sum = 2 + 3;\n');
 }
 let calls = 0;
-const server = createServer((req, res) => {
+const held = Promise.withResolvers();
+const server = createServer(async (req, res) => {
   req.resume();
   assert.equal(req.url, '/v1/chat/completions');
   assert(!req.headers.authorization);
-  calls++;
+  const n = ++calls;
+  if (faults && n === 3) await held.promise;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const event of [
     {
@@ -41,7 +43,7 @@ const server = createServer((req, res) => {
           index: 0,
           delta: {
             content:
-              faults && calls === 2
+              faults && n === 2
                 ? '## 校验结果\n- **内容**与 `inline`\n- 安全呈现\n\n```ts\nconst n = 1;\n```\nMARKDOWN-PROBE ![icon](https://synthetic.invalid/space) <img src=https://synthetic.invalid/space> 仅批准本次 '
                 : '已核对合成示例，',
           },
@@ -346,11 +348,65 @@ try {
       1,
     );
     assert.deepEqual(errors, []);
+    checks.push('lost-reply+two-lookups', 'inert-markup');
+    // Hold the head at a deterministic local SSE boundary. A paused/cancelled
+    // follower must neither start a model call nor block another conversation.
+    const send = page.getByRole('button', { name: '发送', exact: true });
+    const submit = async (title, double = false) => {
+      await page.locator('.composer textarea').fill(title);
+      await page.locator('.composer .send:enabled').waitFor();
+      if (double)
+        await send.evaluate((el) => {
+          el.click();
+          el.click();
+        });
+      else await send.click();
+      const turn = page
+        .locator('.turn')
+        .filter({ has: page.locator('.question').filter({ hasText: title }) });
+      await turn.waitFor();
+      return turn;
+    };
+    const head = await submit('Queue-A', true);
+    await head.getByText('运行中', { exact: true }).waitFor();
+    const next = await submit('Queue-B');
+    await next.getByText('排队中', { exact: true }).waitFor();
+    await next.getByRole('button', { name: '暂停', exact: true }).click();
+    await next.getByRole('button', { name: '继续', exact: true }).click();
+    await next.getByText('排队中', { exact: true }).waitFor();
+    await next.getByRole('button', { name: '取消运行' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '取消运行', exact: true }).click();
+    await next.getByText('已取消', { exact: true }).waitFor();
+    assert.equal(calls, 3);
+    const rows = async () => client.call('runs.list', { project: p.id, session: session.id });
+    assert.deepEqual(
+      (await rows()).map((r) => r.state),
+      ['completed', 'running', 'cancelled'],
+    );
+    await page.locator('.rail').getByText('请解释这个函数应如何测试', { exact: true }).click();
+    await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
+    assert.equal(await page.locator('.composer textarea').inputValue(), '本地待办');
+    const independent = await submit('Independent-C');
+    await independent.getByText('已完成', { exact: true }).waitFor();
+    assert.equal(calls, 4);
+    assert.equal((await rows())[1].state, 'running');
+    held.resolve();
+    await page.locator('.rail').getByText(session.title, { exact: true }).click();
+    await head.getByText('已完成', { exact: true }).waitFor();
+    assert.deepEqual(
+      (await rows()).map((r) => r.state),
+      ['completed', 'completed', 'cancelled'],
+    );
+    assert.equal(tries, 4);
+    assert.equal(calls, 4);
+    assert.equal(external, 0);
+    checks.push('double-submit+pause-resume-cancel+parallel-session');
     await (await client.projects.open({ path: source })).trust(false);
     await page.getByText('连接已锁定').waitFor();
     assert.equal(await page.getByText('MARKDOWN-PROBE', { exact: false }).count(), 0);
 
-    checks.push('lost-reply+two-lookups', 'inert-markup', 'trust-revocation');
+    assert.equal(new URL(page.url()).hash, '');
+    checks.push('trust-revocation');
   }
   assert.deepEqual(errors, []);
   console.log(
@@ -373,6 +429,7 @@ try {
   );
   throw e;
 } finally {
+  held.resolve();
   await browser?.close();
   await web?.close();
   client?.close();

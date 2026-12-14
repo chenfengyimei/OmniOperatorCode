@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 const paths = {
   panel: 'M3 4h18v16H3zM9 4v16',
@@ -99,10 +99,15 @@ export function Empty({ children, icon = 'box' }: { children: ReactNode; icon?: 
 }
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const trigger = document.activeElement;
     const d = ref.current;
     d?.showModal();
-    return () => d?.close();
+    d?.querySelector<HTMLInputElement>('input[data-search]')?.focus();
+    return () => {
+      d?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog ref={ref} aria-label={title} onCancel={close}>

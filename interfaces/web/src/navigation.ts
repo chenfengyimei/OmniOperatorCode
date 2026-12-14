@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Project } from './channel.js';
+
+const paths = {
+  chat: 'c',
+  files: 'source',
+  approval: 'inbox',
+  organization: 'owa',
+  collaboration: 'arcs',
+  recovery: 'recovery',
+  health: 'health',
+  intervention: 'intervention',
+} as const;
+export type Page = keyof typeof paths;
+export type View = 'changes' | 'tasks' | 'evidence';
+export type Location = {
+  session: string;
+  page: Page;
+  panel: View | undefined;
+  run: string;
+};
+export const home: Location = { page: 'chat', session: '', panel: undefined, run: '' };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function revision(value: string | undefined) {
+  return !!value && /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
+}
+
+// The fragment is a read locator, never a source of scope or a command.
+export function projectPath(project: Project) {
+  return '#/p/' + project.id + '/' + project.trust;
+}
+export function pathFor(project: Project, generation: number, view: Location) {
+  const base = [projectPath(project), generation, paths[view.page], view.session || 'new'];
+  if (view.panel) base.push(view.panel, view.run || 'none');
+  else if (view.run) base.push('closed', view.run);
+  return base.join('/');
+}
+export function locate(hash: string, projects: Project[]) {
+  if (hash.length > 200) return;
+  const [prefix, kind, id, trust, generation, slug, conversation, inspector, run] = hash.split('/');
+  const project = !hash ? projects[0] : projects.find((p) => p.id === id && String(p.trust) === trust);
+  if (!project || !uuid.test(project.id)) return;
+  if (!hash || hash === projectPath(project)) return { project, generation: 0, view: home };
+  const page = (Object.keys(paths) as Page[]).find((k) => paths[k] === slug);
+  if (prefix !== '#' || kind !== 'p' || !revision(generation) || !page || !conversation) return;
+  if (conversation !== 'new' && !uuid.test(conversation)) return;
+  if (
+    inspector !== undefined &&
+    inspector !== 'changes' &&
+    inspector !== 'tasks' &&
+    inspector !== 'evidence' &&
+    inspector !== 'closed'
+  )
+    return;
+  if (run && run !== 'none' && (!uuid.test(run) || conversation === 'new')) return;
+  const view: Location = {
+    page,
+    session: conversation === 'new' ? '' : conversation,
+    panel: inspector && inspector !== 'closed' ? inspector : undefined,
+    run: run && run !== 'none' ? run : '',
+  };
+  if (pathFor(project, Number(generation), view) !== hash) return;
+  return { project, generation: Number(generation), view };
+}
+
+export function useAddress() {
+  const [hash, update] = useState(location.hash);
+  useEffect(() => {
+    const read = () => update(location.hash);
+    window.addEventListener('popstate', read);
+    window.addEventListener('hashchange', read);
+    return () => {
+      window.removeEventListener('popstate', read);
+      window.removeEventListener('hashchange', read);
+    };
+  }, []);
+  const write = useCallback((next: string, replace = false) => {
+    if (location.hash !== next) {
+      if (replace) history.replaceState(null, '', next || '/');
+      else history.pushState(null, '', next);
+    }
+    update(next);
+  }, []);
+  return { hash, write };
+}

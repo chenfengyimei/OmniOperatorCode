@@ -63,3 +63,15 @@
 ## 3. 实施前复核规则
 
 每节点只读重查对应实现和最近的正反例，记录固定 SHA、路径、具体行为、采用与放弃原因和本项目对应断言。若上游行为与本项目授权、恢复或隐私约束冲突，保留本项目约束。不存在合适实现时说明采用本仓库哪条权威及其反例。上游参考不作为本项目功能已通过的证据。
+
+## R6 复查
+
+只读核对 OpenCode `ea5c269094dd28e5269497f21c37d666747f0b41`，路径相对该提交。另复查本项目的 `services/web/src/security.ts`、`product/composition/src/{workbench,runs}.ts` 和 `product/persistence/src/sqlite.ts`。外部项目不参与构建与验收。
+
+| 节点与实现、测试 | 选择与取舍 | 本项目复现 |
+| --- | --- | --- |
+| N175–179、N209 · `packages/app/src/new-session/location/machine.ts`、`machine.test.ts`，`home/sessions/load-machine.ts` | 参考返回时恢复选中项、分开加载和已就绪状态。同名项目以授权范围和代次重新绑定，跨项目不保留前一页正文 | 复制链接、重新配对、错代次、延迟返回、后退及焦点 |
+| N179、N182、N207 · `packages/app/src/session/timeline/{history-machine,history-machine.test,follow}.ts` | 采用可见记录与偏移，区分跟随与历史阅读。采用按需翻页和有限窗口，避免自动追取整库。宿主保留原信任水位，重查结果归属 | 1 万条历史、7 次向前补页、离开返回、旧页延迟到达及新头竞争 |
+| N174、N178、N208 · `packages/client/src/shared-events.ts` | 参考重连和订阅清理。项目内复用已读快照，页面私钥和游标各自独立，拒绝跨页面共享正文 | 正常页与两慢页、两次失联、第四页独立操作、清除旧链接 |
+| N181、N185–186 · 本项目 PD09、PD10、`runs.ts` | 以现有每会话队首和两个执行槽为准。浏览器不另建队列或补发未知写入 | 保持 A 的第一笔请求不返回，暂停、恢复、取消 B，另一会话的 C 先完成 |
+| N169、N184、N206、N216–217 · OpenCode `packages/core/test/database-migration.test.ts`，本项目 `scripts/product-install.test.mjs`、`services/web/src/{gateway,security}.ts`、`services/daemon/src/index.ts` | 参考旧状态及重复执行的断言。PD 格式未变化，直接运行三代归档，采用本项目的独占写锁、构建号、实例标识和冷备规则，避免为升级测试增加虚构迁移 | 旧 SDK 读取、同修订双拒绝、旧网关失效、重新配对、未知格式拒写、冷备和原包回退 |

@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   key,
   type Reference,
   type Run,
   type Snapshot,
-  type Thread,
   type Timeline,
   type Tools,
 } from './channel.js';
+import { type Bookmark, useHistory } from './history.js';
 import { Confirm, Detail, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -22,10 +22,13 @@ type Props = {
   epoch: number;
   anchor: Reference | undefined;
   drafts: Map<string, ComposerDraft>;
+  bookmarks: Map<string, Bookmark>;
+  unavailable: () => void;
   title: (name: string) => void;
   clear: () => void;
   choose: (id: string) => void;
   inspect: (id: string) => void;
+  reviews: (r: { session: string; ids: string[] }) => void;
   inbox: () => void;
   files: () => void;
   events: Timeline['events'];
@@ -54,7 +57,7 @@ function Turn({
     }
   }
   return (
-    <article className="turn">
+    <article className="turn" data-turn={run.id}>
       <div className="question">
         {split < 0 ? (
           run.input
@@ -152,7 +155,7 @@ function Turn({
 export function Chat(props: Props) {
   const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
   const { request, error, lang: en, refresh } = tools;
-  const { drafts, title } = props;
+  const { drafts, title, bookmarks, unavailable: missing } = props;
   const [cached] = useState(() => drafts.get(session));
   const [pending, track] = useState<Pending | undefined>(cached?.pending);
   const [conflict, compare] = useState<Saved>();
@@ -164,43 +167,27 @@ export function Chat(props: Props) {
       mounted.current = false;
     };
   }, []);
-  const [thread, view] = useState<Thread>(),
-    [value, edit] = useState(cached?.text ?? ''),
+  const { scroller, scroll, thread, more, page, paging, latest } = useHistory({
+    session,
+    epoch,
+    tools,
+    events,
+    title,
+    bookmarks,
+    unavailable: missing,
+  });
+  const { reviews } = props;
+  useLayoutEffect(() => {
+    reviews({ session, ids: thread?.items.filter((r) => r.review).map((r) => r.id) ?? [] });
+  }, [session, thread, reviews]);
+  const [value, edit] = useState(cached?.text ?? ''),
     [mode, select] = useState<Mode>(cached?.mode ?? 'ask');
   const [busy, setBusy] = useState(false),
-    [rev, revision] = useState<number | undefined>(cached?.base),
-    [more, attention] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null),
-    bottom = useRef<HTMLDivElement>(null),
-    scroller = useRef<HTMLDivElement>(null),
-    follow = useRef(true);
+    [rev, revision] = useState<number | undefined>(cached?.base);
+  const input = useRef<HTMLTextAreaElement>(null);
   const current = thread?.current,
     ime = useRef(false);
   const enIndex = en ? 1 : 0;
-  useEffect(() => {
-    if (!epoch) return;
-    if (!session) return;
-    let ok = true;
-    void request<Thread>({ action: 'thread', session, after: 0, watermark: 0 })
-      .then((result) => {
-        if (!ok) return;
-        if (result.current.state === 'cleared') {
-          choose('');
-          return;
-        }
-        title(result.current.title);
-        view((prev) => (prev && prev.items.length > 4 && prev.cursor === result.cursor ? prev : result));
-      })
-      .catch((e) => {
-        if (ok) {
-          view(undefined);
-          error(e);
-        }
-      });
-    return () => {
-      ok = false;
-    };
-  }, [request, session, epoch, choose, error, title]);
   useEffect(() => {
     if (!session || current?.state !== 'open') return;
     let ok = true;
@@ -237,11 +224,6 @@ export function Chat(props: Props) {
       edit(row.text);
     }
   }
-  useEffect(() => {
-    if (!thread && !events.length) return;
-    if (follow.current) bottom.current?.scrollIntoView({ block: 'nearest' });
-    else attention(true);
-  }, [thread, events]);
   async function save(text: string) {
     if (rev === undefined || !current || conflict) return;
     try {
@@ -343,7 +325,7 @@ export function Chat(props: Props) {
       track(undefined);
       edit('');
       clear();
-      follow.current = true;
+      latest();
       if (rev) await save('').catch(error);
       if (mounted.current) choose(target.id);
       refresh();
@@ -365,29 +347,9 @@ export function Chat(props: Props) {
       await request({ action: 'change', session, revision: current.revision, state, key: key() });
       refresh();
       if (state === 'clear') drafts.delete(session);
-      if (state !== 'resume') choose('');
+      if (mounted.current && state !== 'resume') choose('');
     } catch (e) {
       error(e);
-    }
-  }
-  async function earlier() {
-    if (!thread || thread.next === null) return;
-    const size = scroller.current?.scrollHeight ?? 0;
-    try {
-      const older = await request<Thread>({
-        action: 'thread',
-        session,
-        after: thread.next,
-        watermark: thread.cursor,
-      });
-      follow.current = false;
-      view({ ...older, branch: thread.branch, items: [...thread.items, ...older.items] });
-      requestAnimationFrame(() => {
-        if (scroller.current) scroller.current.scrollTop += scroller.current.scrollHeight - size;
-      });
-    } catch (e) {
-      error(e);
-      refresh();
     }
   }
   const archived = current?.state === 'archived';
@@ -404,15 +366,7 @@ export function Chat(props: Props) {
   };
   return (
     <section className="chat">
-      <div
-        ref={scroller}
-        onScroll={(e) => {
-          const d = e.currentTarget;
-          follow.current = d.scrollHeight - d.scrollTop - d.clientHeight < 72;
-          if (follow.current) attention(false);
-        }}
-        className="scroll"
-      >
+      <div ref={scroller} onScroll={scroll} className="scroll">
         <div className="feed">
           {current && (
             <div className="bar tools">
@@ -434,7 +388,7 @@ export function Chat(props: Props) {
                     key: key(),
                   })
                     .then((c) => {
-                      choose(c.id);
+                      if (mounted.current) choose(c.id);
                       refresh();
                     })
                     .catch(error)
@@ -466,7 +420,7 @@ export function Chat(props: Props) {
             </div>
           )}
           {thread?.next != null && (
-            <button type="button" className="older" onClick={() => void earlier()}>
+            <button type="button" className="older" disabled={paging} onClick={() => void page(true)}>
               {en ? 'Load earlier' : '加载更早记录'} ↑
             </button>
           )}
@@ -519,23 +473,24 @@ export function Chat(props: Props) {
               </div>
             </div>
           )}
-          <div ref={bottom} />
+          {!!thread?.offset && (
+            <button className="older" type="button" disabled={paging} onClick={() => void page(false)}>
+              {en ? 'Load newer' : '加载较新记录'} ↓
+            </button>
+          )}
         </div>
       </div>
-      {more && (
-        <button
-          type="button"
-          className="latest"
-          onClick={() => {
-            follow.current = true;
-            attention(false);
-            bottom.current?.scrollIntoView();
-          }}
-        >
+      {(more || !!thread?.offset) && (
+        <button type="button" className="latest" onClick={latest}>
           ↓ {en ? 'Latest' : '回到最新'}
         </button>
       )}
-      {!archived && (
+      {session && !current && (
+        <p role="status" className="muted">
+          {en ? 'Checking conversation…' : '正在读取会话…'}
+        </p>
+      )}
+      {!archived && (!session || !!current) && (
         <div className="composeWrap">
           {!snapshot.model && (
             <div className="warning">

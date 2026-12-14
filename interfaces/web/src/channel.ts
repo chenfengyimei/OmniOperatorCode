@@ -106,7 +106,7 @@ export async function start(onLock: (reason: string) => void) {
     async bind(project: Project) {
       const { generation } = await send<{ generation: number }>({ action: 'open' }, project);
       if (!Number.isSafeInteger(generation) || generation < 1) throw Error('VERSION');
-      return <T>(cmd: WebCommand) => send<T>(cmd, project, generation);
+      return { project, generation, request: <T>(cmd: WebCommand) => send<T>(cmd, project, generation) };
     },
   };
 }

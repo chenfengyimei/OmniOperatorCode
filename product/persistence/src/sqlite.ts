@@ -1,7 +1,7 @@
-import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { validate, type EventPage, type ProductEvent } from '@omnioperator/pd-contracts';
+import { DatabaseSync } from 'node:sqlite';
+import { type EventPage, type ProductEvent, validate } from '@omnioperator/pd-contracts';
 import { pageLimit, requireThat } from '@omnioperator/product-core';
 
 function canonical(value: unknown): unknown {
@@ -75,6 +75,37 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     return prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
       .all(kind)
       .map((r) => JSON.parse(String(r['body'])) as T);
+  }
+  // Count and select at the same SQLite snapshot. Keep the run bodies in the
+  // journal until the host revalidates the small visible page.
+  function sessionRuns(session: string, trust: number, offset: number, limit: number) {
+    requireThat(
+      Number.isSafeInteger(offset) &&
+        offset >= 0 &&
+        Number.isSafeInteger(limit) &&
+        limit > 0 &&
+        limit <= pageLimit,
+    );
+    const result = row(
+      `WITH visible AS MATERIALIZED (
+        SELECT r.rowid AS seq, r.id
+        FROM records AS r
+        JOIN records AS b ON b.kind='binding' AND b.id=r.id
+        WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
+          AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
+      )
+      SELECT (SELECT count(*) FROM visible) AS total, json_group_array(id) AS ids
+      FROM (SELECT id FROM visible ORDER BY seq DESC LIMIT ? OFFSET ?)`,
+      session,
+      trust,
+      limit,
+      offset,
+    );
+    const total = Number(result?.['total']);
+    requireThat(offset <= total, 'CONFLICT');
+    const ids = JSON.parse(String(result?.['ids'])) as string[];
+    const end = offset + ids.length;
+    return { ids, total, next: end < total ? end : null };
   }
   function atomic<T>(fn: () => T): T {
     db.exec('BEGIN IMMEDIATE');
@@ -225,6 +256,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     get,
     need,
     list,
+    sessionRuns,
     put,
     remove,
     redact,
