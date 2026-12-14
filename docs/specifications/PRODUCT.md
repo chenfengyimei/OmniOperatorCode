@@ -160,3 +160,38 @@ OMNICODE_HOME="$PRIVATE/new-profile" ./bin/omnicode --project "$PROJECT" session
 
 - 自包含候选联验使用 `pnpm run product:candidate <解压目录>`，需指定受信的 OMNI_CONTAINER_FIXTURE。通过 OMNI_GIT_PROFILE 提供不含项目编号的私有 Git 档案后才验证临时库的提交与发布撤回。默认使用双 Worker、两个写入文件和本机 SSE。故障注入只针对驱动创建的临时项目，离线运行不访问远端。只有显式追加 `--live` 时才向 Go 供应商提交合成输入，需使用同一份阶段账本。只在原始记录核实后处理未知用量。
 - 安装自检未通过时保留原始报告。installationStep 区分首次安装、重复升级和版本启动。failureClass 仅列受限错误类别，不输出用户名、路径、子进程正文或凭证。
+
+## 服务、凭证和登录项
+
+在解压目录使用随包 Node。先关闭对应档案的 Daemon。工具和服务必须使用同一个 OMNICODE_HOME。命令仅在本机受信环境执行。
+
+```text
+./bin/node system.mjs credential status
+./bin/node system.mjs credential set
+./bin/node system.mjs credential remove
+./bin/node system.mjs login plan <安装目录绝对路径>
+./bin/node system.mjs login enable <安装目录绝对路径>
+./bin/node system.mjs login status <安装目录绝对路径>
+./bin/node system.mjs login disable <安装目录绝对路径>
+```
+
+Windows 使用 bin 下的 node.exe。set 只接受来自受信凭证提供方的单行标准输入管道，不接受终端直输和命令行参数。再次 set 完成轮换，读取复核成功后重新启动服务。不要使用带明文密钥的 shell 历史。macOS 使用系统钥匙串，Linux 需要带会话总线、已解锁集合及 /usr/bin/secret-tool 的 Secret Service，Windows 使用 CurrentUser DPAPI。Unix 标记文件只含档案引用，Windows 文件仅保存密文。已有环境变量 OPENCODE_GO_API_KEY 优先，仅做进程内临时注入。系统库锁定时本地功能仍可用，排查时先执行 status。卸载前用原档案移除绑定。
+
+登录项默认关闭。plan 校验本版安装清单、启动脚本和 Node，输出目标文件及摘要。enable 写入当前账号的 LaunchAgent、XDG autostart 或 Windows 启动目录，下次交互登录生效。只接受文件内容匹配的重复操作，不覆盖其他登记。迁移、重装或卸载前先 disable。此操作不终止已运行的进程。旧版若没有启动脚本摘要，需要先完成升级。
+
+## 介入和核查
+
+本地 CLI 使用 `omnicode interventions [运行编号] --json`，TUI 使用 `/interventions [运行编号]`。省略编号时显示待办和最近 16 条已结束记录。只展示当前信任修订的数据。明细包括审批状态、运行代次、Worker、介入类型和进度、交接及验收数量、交付单、终端、HTTPS 查询、桥接及用量状态。旧客户机未回传的事实保持缺失。视图对 HTTP 读者不可用。通过原有审批、控制或交付入口提交决定，不允许用视图覆盖授权。出现 inspect-only 时保留原键核查，不发起重复写入或模型请求。
+
+备份仅在任务、交付、用量与查询均已核销时进行。密文和临时文件放在同一私有目录，需支持硬链接。失败时先确认目标文件是否已完整发布，禁止以空文件覆盖。恢复只针对不存在的新档案，恢复目标已存在时核对原始结果。磁盘已满时先恢复容量，保留原库和日志，再打开项目核查，不清空状态库。
+
+## 固定目标 HTTPS MCP
+
+仅用于获准的本地模型与只读服务。受信环境档案的 extensions 增加一个 kind 为 https 的 PD22 记录，与 stdio 二选一。服务 id 对应不可写的 services/<id>.mjs 选择器，按相同工具名返回经核对的唯一参数。选择器在隔离环境中执行。私有配置另含 https 对象，按顺序写入 endpoint、ca、descriptor 和 value 四项。endpoint 是无用户信息和查询参数的 HTTPS IPv4 地址，路径固定 /mcp。ca 是与 IP 匹配的单张公开 PEM 证书，descriptor 为 EX07 signature 计算的工具描述摘要，value 为批准的 1–96 位短标识。PD22 digest 用 cp-core 的 hash 计算 [选择器文件条目数组, https 对象]，重新签发配置与审批后才可轮换。
+
+每轮最多一次 HTTPS 调用。工具声明、入参和原始 K16 成功回执需全部匹配。未决意图保留并拒绝重发。实测参考 tests/product/https-fixture.ts。构建后用 `node scripts/product-mcp.test.mjs` 在本地临时证书上测试，需 openssl。专用客户机按平台验收流程另设 OMNI_MCP_HTTPS=1 和 OMNI_ENGINEERING_MATRIX=1。
+
+## 实网联测与交付
+
+- `node scripts/product-candidate.mjs <解压目录> --live --multi-file --ledger-case` 运行合成跨包任务。显式指定长期账本、受信 Git 档案、专用隔离环境以及只在该进程有效的模型凭证。DeepSeek V4.1 Flash 的显式联测按所有者授权解除阶段总额封顶，仍按请求计量并保留不确定的整笔预留。未设置 --live 的默认联验不访问模型供应商。加固包的故障专项可单独传入 --interrupt-delivery --inspect-governance。
+- GitHub 需要专用凭证助手时，私有 Git 档案可显式指定 githubCli 的规范绝对路径及 githubCliDigest 的 SHA-256，另可指定 githubProxy 的 HTTP 回环地址。配置变化使旧票据失效。公网试验必须另行显式传入 --publish-lab，受限当前两个指定仓库、专用临时引用及独立授权。该选项与 --live 互斥。任何端点不明时先查原引用，禁止重发。

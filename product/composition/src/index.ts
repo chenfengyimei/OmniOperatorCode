@@ -11,8 +11,9 @@ import { openJournal } from '@omnioperator/product-store';
 import { operate, ensureSettled } from './control.js';
 import { recentReviews } from './review.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
+import { interventions } from './interventions.js';
 import { coordinator } from './runs.js';
-import { modelCheck } from './main.js';
+import { modelCheck } from './settings.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject) {
   verifyRoot(initial, root);
@@ -199,6 +200,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       };
     if (m === 'project.inspect')
       return {
+        interventions: p.trusted ? interventions(db, p.revision, runs.all()) : null,
         reviews: p.trusted ? recentReviews(db, p.revision) : [],
         operations: p.trusted ? db.list('operation') : [],
         snapshots: p.trusted

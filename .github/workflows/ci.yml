@@ -58,6 +58,13 @@ jobs:
       - run: pnpm run verify
       - name: Standalone kernel
         run: node testing/dist/standalone.js
+      - name: Disposable macOS Keychain and local TLS MCP faults
+        if: matrix.platform == 'darwin' && github.ref == 'refs/heads/main'
+        env:
+          OMNI_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          node scripts/product-keychain.test.mjs
+          node scripts/product-mcp.test.mjs
       - name: Dedicated Linux x64 product acceptance
         if: inputs.product_linux && matrix.platform == 'linux' && github.ref == 'refs/heads/main'
         env:

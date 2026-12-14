@@ -20,10 +20,22 @@ const { connect } = await pkg('product-sdk');
 const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
-const multi = !live && !process.argv.includes('--single-file');
+const multi = (!live || process.argv.includes('--multi-file')) && !process.argv.includes('--single-file');
+const go = live ? (await pkg('rt-providers')).go : undefined;
+const independent = live && multi && process.argv.includes('--ledger-case');
 const secondFile = 'packages/net/total.cjs';
-const secondOriginal = "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)-1;\r\n";
+const surcharge = independent ? '+7' : '-1';
+const secondOriginal =
+  "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)" + surcharge + ';\r\n';
 const dual = !process.argv.includes('--single');
+const publishLab = process.argv.includes('--publish-lab');
+if (live)
+  assert(
+    dual && process.env.OMNI_GIT_PROFILE,
+    'Full live acceptance needs two workers and a pinned Git profile',
+  );
+if (publishLab)
+  assert(!live && dual && process.env.OMNI_GIT_PROFILE && !process.argv.includes('--interrupt-delivery'));
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
 if (interruptDelivery) {
   assert(multi && !live && process.env.OMNI_GIT_PROFILE, 'Requires a synthetic multi-file Git fixture');
@@ -31,11 +43,13 @@ if (interruptDelivery) {
 }
 if (live && !process.env.OPENCODE_GO_API_KEY) throw Error('UNTESTED: missing credential');
 const ledger = live
-  ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT)
+  ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT, go.model)
   : undefined;
-const objective = multi
-  ? 'Fix addition in packages/math/add.cjs and remove the extra decrement in packages/net/total.cjs. Verify unit before and after.'
-  : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
+const objective = independent
+  ? 'Two modules in our synthetic billing test are inconsistent. The base arithmetic operation should return the sum of its arguments; the consumer must forward exactly this total without any surcharge. Run unit once to capture failure. For each of packages/math/add.cjs and packages/net/total.cjs in that order, read then minimally edit just the expression. Keep formatting. Finish with one successful unit rerun. Never edit tests. Six tool calls in all, one per message.'
+  : multi
+    ? 'Repair both the arithmetic package (packages/math/add.cjs) and its consumer (packages/net/total.cjs). Both functions must return the sum for negative, zero, and positive inputs. Use exactly six tool calls in order, one per message: test unit (expect failure), read the first file, edit only the faulty expression, read the second file, edit only the faulty expression, test unit (expect pass). Preserve whitespace and line endings. Do not read back, change tests, or invent an outcome.'
+    : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
 const file = 'packages/math/add.cjs';
 const original = 'module.exports=(a,b)=>a-b;';
 async function lab(seq) {
@@ -141,7 +155,9 @@ async function lab(seq) {
       ...(multi ? { [secondFile]: secondOriginal } : {}),
       'packages/check/check.cjs':
         "if(require('../math/add.cjs')(2,3)!==5)process.exit(1);" +
-        (multi ? "if(require('../net/total.cjs')(2,3)!==5)process.exit(1);" : ''),
+        (multi
+          ? "for(const [a,b] of [[2,3],[0,-4],[-5,2],[0,0],[2.5,0.25]])for(const f of ['../net/total.cjs','../math/add.cjs'])if(require(f)(a,b)!==a+b)process.exit(1);"
+          : ''),
     };
     for (const [name, src] of Object.entries(files)) {
       mkdirSync(dirname(join(path, name)), { recursive: true });
@@ -149,6 +165,10 @@ async function lab(seq) {
     }
     const gitProfile = process.env.OMNI_GIT_PROFILE;
     const pin = gitProfile ? JSON.parse(readFileSync(gitProfile)) : null;
+    const labRemote = publishLab
+      ? (await import('./product-publish-lab.mjs')).publicationLab(pin, path)
+      : undefined;
+    const branch = labRemote?.branch ?? 'development';
     const git = (...args) =>
       execFileSync(pin.program, args, {
         encoding: 'utf8',
@@ -168,7 +188,7 @@ async function lab(seq) {
     if (pin) {
       assert.equal(pin.name, '尘风');
       assert.equal(createHash('sha256').update(readFileSync(pin.program)).digest('hex'), pin.sha256);
-      git('init', '-q', '-b', 'development');
+      git('init', '-q', '-b', branch);
       git('config', '--local', 'user.name', pin.name);
       git('config', '--local', 'user.email', pin.email);
       for (const who of ['AUTHOR', 'COMMITTER'])
@@ -188,7 +208,6 @@ async function lab(seq) {
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
-    const go = live ? (await pkg('rt-providers')).go : undefined;
     if (!live) {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
@@ -253,6 +272,7 @@ async function lab(seq) {
         os: process.platform,
         arch: process.arch,
         live,
+        multi,
         state: result.state,
         reason: result.reason,
         seen,
@@ -264,6 +284,16 @@ async function lab(seq) {
       }),
     );
     assert.equal(result.state, 'completed');
+    assert.equal(usage.unknown, 0);
+    assert.equal(usage.reserved, 0);
+    assert(
+      !live ||
+        (dual &&
+          pin &&
+          usage.requests >= 7 &&
+          usage.tokens > 0 &&
+          review.decision.evidence.length >= (multi ? 6 : 4)),
+    );
     assert.equal(readFileSync(join(path, file), 'utf8'), original);
     assert.deepEqual(
       review.tests.map((row) => row.status),
@@ -277,6 +307,18 @@ async function lab(seq) {
     const workers = await client.call('workers.list', { project });
     assert.equal(workers.length, dual ? 2 : 1);
     assert(workers.every((w) => w.state === 'settled'));
+    if (process.argv.includes('--inspect-governance')) {
+      const timeline = info.interventions.recent.find((item) => item.run === run.id);
+      assert.equal(timeline.tasks.length, workers.length);
+      assert.equal(timeline.workers.length, workers.length);
+      assert.equal(timeline.unresolved, false);
+      assert(
+        timeline.tasks.every((t) =>
+          t.governance.acceptance.some((a) => a.verdict === 'accepted' && a.evidence > 0),
+        ),
+      );
+      console.log(JSON.stringify({ governance: 'verified', tasks: timeline.tasks.length }));
+    }
     console.log(JSON.stringify({ workers: workers.length, completed: true }));
     const { operate } = await pkg('product-sdk', 'operator-v1');
     const action = async (command) => {
@@ -344,7 +386,7 @@ async function lab(seq) {
         syncBuiltinESMExports();
       }
       const after = original.replace('a-b', 'a+b');
-      const other = secondOriginal.replace('add(a,b)-1', 'add(a,b)');
+      const other = secondOriginal.replace('add(a,b)' + surcharge, 'add(a,b)');
       const tip = git('rev-parse', 'HEAD');
       for (let i = 0; i < 2; i++) {
         await restart();
@@ -402,7 +444,7 @@ async function lab(seq) {
     if (multi)
       assert.equal(
         readFileSync(join(path, secondFile), 'utf8'),
-        secondOriginal.replace('add(a,b)-1', 'add(a,b)'),
+        secondOriginal.replace('add(a,b)' + surcharge, 'add(a,b)'),
       );
     const undo = await prepare('undo');
     client.close();
@@ -457,7 +499,7 @@ async function lab(seq) {
       writeFileSync(index, priorIndex);
       const request = await prepare('commit');
       assert.equal(request.parent, parent);
-      assert.equal(request.branch, 'development');
+      assert.equal(request.branch, branch);
       const sent = interruptDelivery ? await interrupt(request, randomUUID()) : await decide(request);
       assert.equal(sent.state, 'committed');
       assert.equal(git('rev-parse', 'HEAD'), sent.commit);
@@ -473,9 +515,10 @@ async function lab(seq) {
         join(dir, 'publish.json'),
         JSON.stringify({
           project,
-          branch: 'development',
+          branch,
           github: 'https://github.com/synthetic/fixture.git',
           gitee: 'https://gitee.com/synthetic/fixture.git',
+          ...labRemote?.config,
         }),
         { mode: 0o600 },
       );
@@ -487,7 +530,8 @@ async function lab(seq) {
       assert.notEqual(reissued.id, intent.id);
       assert.notEqual(reissued.digest, intent.digest);
       await assert.rejects(() => decide(intent, 'send'));
-      assert.equal((await decide(reissued, 'withdraw')).state, 'withdrawn');
+      if (labRemote) await labRemote.verify(parent, sent.commit, () => decide(reissued, 'send'));
+      else assert.equal((await decide(reissued, 'withdraw')).state, 'withdrawn');
       commit = true;
     }
     console.log(
@@ -498,7 +542,7 @@ async function lab(seq) {
         lostSettlementRecovered: !live,
         unrelatedChangeRejected: true,
         stagedIndexRejected: !!pin,
-        publication: pin ? 'withdrawn' : 'disabled',
+        publication: labRemote ? 'published' : pin ? 'withdrawn' : 'disabled',
         commit,
         isolated: true,
       }),
@@ -526,7 +570,7 @@ async function lab(seq) {
       assert(ask.scope.prompt.includes(facts));
       const reservation = ledger.reserve({ requests: 1, tokens: 16384, cost: 16384 });
       await current.decide(request.id, ask.revision, 'approve');
-      const answer = await request.result(AbortSignal.timeout(45000));
+      const answer = await request.result(AbortSignal.timeout(65000));
       const total = await client.call('usage.get', { project });
       const delta = Object.fromEntries(
         ['tokens', 'cost', 'requests', 'reserved', 'unknown'].map((k) => [k, total[k] - usage[k]]),

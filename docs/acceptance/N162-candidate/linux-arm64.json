@@ -1,0 +1,25 @@
+{
+  "platform": "linux-arm64",
+  "node": "24.16.0",
+  "schema": 1,
+  "os": "6.8.0-147-generic",
+  "manifest": "71f38d4f0116f8fdbb9b5c3f6beb8c6a6261ea05a53e803dee5d505c66fb9d34",
+  "started": "2026-12-14T02:27:48.690Z",
+  "checks": [
+    "manifest",
+    "install",
+    "daemon-ipc",
+    "cli",
+    "workspace",
+    "local-api",
+    "model-via-loopback",
+    "two-restarts"
+  ],
+  "externalModel": "not-run",
+  "isolation": "not-run",
+  "remoteGit": "not-run",
+  "files": 1154,
+  "status": "passed",
+  "cleanup": "passed",
+  "finished": "2026-12-14T02:27:51.291Z"
+}

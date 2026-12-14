@@ -1,3 +1,5 @@
+import { readCases, type CaseView } from './cases.js';
+import { projectMcp } from './mcp.js';
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -180,6 +182,7 @@ async function exchange<T>(
   }
 }
 type Outcome = {
+  summaries?: CaseView[];
   answer: string;
   candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
@@ -240,6 +243,20 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     db.put('execution-evidence', id, evidence);
     db.put('candidate', id, candidate);
     for (const op of operations) db.put('operation', op.key, op);
+    if (result.summaries) {
+      requireThat(
+        result.summaries.length === tasks.length &&
+          new Set(result.summaries.map((s) => s.task)).size === tasks.length,
+        'REVIEW',
+      );
+      for (const item of result.summaries) {
+        requireThat(
+          tasks.some((t) => t.id === item.task),
+          'REVIEW',
+        );
+        db.put('case-view', item.task, { task: item.task, ...readCases(item) });
+      }
+    }
     for (const task of tasks) {
       requireThat(task.run === id, 'REVIEW');
       db.put('task-view', task.id, task);
@@ -288,7 +305,7 @@ export async function remoteBuild(
     Date.now() < Math.min(spec.expires, ticket.expires) &&
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
-  const source = engineeringSource(s, db.project, id, spec.extras);
+  const source = engineeringSource(s, db.project, id, spec.extras, spec);
   const binding = await exchange(cfg, signal, async (wire, info) => {
     requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
     const binding = digest([ticket.digest, info, db.generation]);
@@ -354,21 +371,32 @@ export async function remoteBuild(
           'DENIED',
         );
         const frames = [];
+        const prepared = await projectMcp(req, spec, db, id, live, signal);
+        requireThat(live(), 'DENIED');
         meter.started();
-        for await (const frame of source.stream(req, signal)) {
+        for await (const frame of source.stream(prepared, signal)) {
           requireThat(live(), 'DENIED');
           if (frame.kind === 'usage' && frame.usage) meter.usage(frame.usage.input + frame.usage.output);
           frames.push(frame);
         }
         const calls = frames.filter((f) => f.kind === 'call');
         const name = calls.map((f) => f.name ?? '').join('');
-        const step = ['edit', 'read', 'test', ...spec.extras].includes(name)
-          ? name
-          : calls.length
-            ? 'other'
-            : req.tools.length
-              ? 'response'
-              : 'plan';
+        const finish = frames.find((f) => f.kind === 'end')?.finish;
+        const reviewer = req.messages.some(
+          (m) => m.role === 'system' && m.content.includes('Independent reviewer.'),
+        );
+        const step =
+          finish === 'length' || finish === 'content_filter'
+            ? finish
+            : ['edit', 'read', 'test', ...spec.extras].includes(name)
+              ? name
+              : calls.length
+                ? 'other'
+                : req.tools.length
+                  ? 'response'
+                  : reviewer
+                    ? 'reviewer'
+                    : 'plan';
         db.atomic(() =>
           db.event({
             kind: 'model.' + step,

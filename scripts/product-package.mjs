@@ -129,6 +129,7 @@ writeFileSync(
     '" %*\r\n',
 );
 copyFileSync('docs/specifications/PRODUCT.md', join(path, 'README.md'));
+copyFileSync('scripts/product-system.mjs', join(path, 'system.mjs'));
 copyFileSync('scripts/product-archive.mjs', join(path, 'archive.mjs'));
 copyFileSync('scripts/product-manage.mjs', join(path, 'manage.mjs'));
 copyFileSync('scripts/product-kit.mjs', join(path, 'verify.mjs'));

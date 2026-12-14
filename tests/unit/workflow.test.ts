@@ -26,10 +26,16 @@ test('each promised runner builds and tests the same frozen workspace', () => {
     { runner: 'windows-2025', platform: 'win32', arch: 'x64' },
   ]);
   expect(job['runs-on']).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
-  expect(job.steps.slice(-4)).toEqual([
+  expect(job.steps.slice(-5)).toEqual([
     { run: 'pnpm install --frozen-lockfile --ignore-scripts' },
     { run: 'pnpm run verify' },
     { name: 'Standalone kernel', run: 'node testing/dist/standalone.js' },
+    {
+      name: 'Disposable macOS Keychain and local TLS MCP faults',
+      if: "matrix.platform == 'darwin' && github.ref == 'refs/heads/main'",
+      env: { OMNI_RUNNER_KIND: expect.stringMatching(/^\$\{\{ runner\.environment \}\}$/) },
+      run: 'node scripts/product-keychain.test.mjs\nnode scripts/product-mcp.test.mjs\n',
+    },
     {
       name: 'Dedicated Linux x64 product acceptance',
       if: "inputs.product_linux && matrix.platform == 'linux' && github.ref == 'refs/heads/main'",

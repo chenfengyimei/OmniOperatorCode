@@ -198,6 +198,8 @@ function install(action, raw, state, source) {
       current: id,
       previous: previous?.current,
       bootstrap: hash(regular(join(bin, node))),
+      entry: hash(start),
+      launcher: hash(launch),
     };
     const temp = file + '.' + randomUUID();
     writeFileSync(temp, JSON.stringify(record), { flag: 'wx', mode: 0o600, flush: true });

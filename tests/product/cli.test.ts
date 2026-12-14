@@ -33,6 +33,17 @@ test('CLI keeps stdout machine readable and idempotent across independent client
     expect(a.err).toBe('');
     const r = JSON.parse(a.out);
     expect(r.project).toBe(p.id);
+    const view = await invoke(root, path, ['interventions', '--json']);
+    expect(JSON.parse(view.out).recent[0]).toMatchObject({
+      run: r.id,
+      state: 'failed',
+      proofs: 0,
+      actions: [],
+    });
+    expect(JSON.parse((await invoke(root, path, ['interventions', r.id, '--json'])).out).reason).toBe(
+      'UNAVAILABLE',
+    );
+    expect(view.out).not.toContain('synthetic');
     expect(JSON.parse((await go()).out).id).toBe(r.id);
     expect(await p.conversations.list()).toHaveLength(1);
     const bad = await invoke(root, path, ['model', 'local', 'bad', '--json']);

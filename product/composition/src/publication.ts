@@ -61,7 +61,10 @@ export async function publish(db: Journal, p: ProductProject, dir: string, req: 
     const w = repo.writer(),
       target = w.remote();
     requireThat(target.parent === ticket.parent, 'DENIED');
-    return { target, scope: digest([p, run, applied, w.facts, target.urls]) };
+    return {
+      target,
+      scope: digest([p, run, applied, w.facts, target.urls, ...(target.transport ? [target.transport] : [])]),
+    };
   };
   const { target, scope } = open();
   if (req.action === 'publish') {

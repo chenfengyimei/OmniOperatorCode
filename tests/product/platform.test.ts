@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { httpsFixture } from './https-fixture.js';
+import { expect, test, onTestFinished } from 'vitest';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
@@ -114,6 +115,11 @@ for (const [program, file, original, from, to, args] of fixtures)
         writeFileSync(join(path, 'check.cjs'), "if(require('./src/add.cjs')(1,2)!==3)process.exit(1)");
         const project = p.id;
         const external = file === 'src/service.cjs';
+        const tls = external && process.env['OMNI_MCP_HTTPS'] === '1' ? await httpsFixture(root) : undefined;
+        if (tls)
+          onTestFinished(() => {
+            tls.close();
+          });
         const language = file === 'src/add.cpp';
         const body = 'Discuss the selected interface.';
         const skillEntries = [
@@ -212,6 +218,7 @@ for (const [program, file, original, from, to, args] of fixtures)
             ...(language ? { language: 'clangd' } : {}),
             ...(external
               ? {
+                  ...(tls ? { https: tls.route } : {}),
                   extensions: [
                     {
                       id: 'sample',
@@ -224,10 +231,10 @@ for (const [program, file, original, from, to, args] of fixtures)
                     {
                       id: 'echo',
                       project,
-                      kind: 'stdio',
+                      kind: tls ? 'https' : 'stdio',
                       revision: 1,
                       enabled: true,
-                      digest: hash(mcpEntries),
+                      digest: hash(tls ? [mcpEntries, tls.route] : mcpEntries),
                     },
                   ],
                 }
@@ -301,7 +308,7 @@ for (const [program, file, original, from, to, args] of fixtures)
                 : JSON.parse(JSON.parse(last.content).untrustedData ?? 'null')
               : null;
           if (external && index === 2) expect(JSON.stringify(view)).toContain(body);
-          if (external && index === 3) expect(JSON.stringify(view)).toContain('hello');
+          if (external && index === 3) expect(view).toBe(tls ? 'verified-hello' : 'hello');
           if (language && index === 2) expect(JSON.stringify(view)).toContain('add');
           if (index === 2 + extra.length)
             failed = view?.status === 'failed' && view?.exit === (file.endsWith('.go') ? 2 : 1);
@@ -470,6 +477,13 @@ for (const [program, file, original, from, to, args] of fixtures)
             }
             expect(JSON.stringify(server.seen)).not.toMatch(/large\.bin|module-23|never-transfer/);
           }
+          if (tls) {
+            const info = (await p.inspect()) as {
+              interventions: { recent: Array<{ https?: { state: string } }> };
+            };
+            expect(info.interventions.recent.some((x) => x.https?.state === 'completed')).toBe(true);
+            expect(JSON.stringify(info.interventions)).not.toContain('verified-hello');
+          }
           await client.call('projects.trust', {
             project,
             trusted: false,
@@ -478,6 +492,14 @@ for (const [program, file, original, from, to, args] of fixtures)
           });
           expect(await p.inspect()).toMatchObject({ reviews: [], snapshots: [] });
           expect(server.seen).toHaveLength(mirror ? 12 : external ? 8 : language ? 7 : 6);
+          if (tls)
+            expect(tls.seen).toEqual([
+              'initialize',
+              'notifications/initialized',
+              'tools/list',
+              'tools/call',
+              'delete',
+            ]);
           expect(failed).toBe(true);
           expect(readFileSync(join(path, file), 'utf8')).toBe(original);
           if (!bridge) expect(containers().sort()).toEqual(before.sort());

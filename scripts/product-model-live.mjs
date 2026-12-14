@@ -19,7 +19,7 @@ if (process.env.CI || !process.env.OPENCODE_GO_API_KEY || !process.env.OMNI_PROD
     usage,
     stage = 'open';
   try {
-    ledger = account(process.env.OMNI_PRODUCT_ACCOUNT);
+    ledger = account(process.env.OMNI_PRODUCT_ACCOUNT, go.model);
     const root = join(tmp, 'state'),
       path = join(tmp, 'sample');
     mkdirSync(path);

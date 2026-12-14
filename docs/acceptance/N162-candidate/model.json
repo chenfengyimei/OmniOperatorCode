@@ -1,0 +1,274 @@
+{
+  "provider": "OpenCode Go",
+  "model": "deepseek-v4.1-flash",
+  "unit": "estimated microUSD; phase includes reservations",
+  "runs": [
+    [
+      {
+        "model": "deepseek-v4.1-flash",
+        "scenario": "main-planning-only",
+        "stage": "verified",
+        "usage": {
+          "requests": 1,
+          "tokens": 254,
+          "cost": 254,
+          "unknown": 0,
+          "reserved": 0
+        },
+        "phase": {
+          "requests": 33,
+          "tokens": 285602,
+          "cost": 285666,
+          "pending": 1
+        }
+      }
+    ],
+    [
+      {
+        "steps": [
+          "model.configured",
+          "model.plan",
+          "model.test",
+          "model.plan",
+          "model.read",
+          "model.edit",
+          "model.read",
+          "model.test",
+          "model.response"
+        ]
+      },
+      {
+        "seq": 1,
+        "os": "darwin",
+        "arch": "arm64",
+        "live": true,
+        "state": "completed",
+        "seen": 0,
+        "usage": {
+          "tokens": 9129,
+          "requests": 8,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 9129
+        },
+        "verified": true,
+        "tests": ["failed", "passed"],
+        "receipts": 5,
+        "phase": {
+          "requests": 41,
+          "tokens": 294731,
+          "cost": 294795,
+          "pending": 1
+        }
+      },
+      {
+        "workers": 2,
+        "completed": true
+      },
+      {
+        "os": "darwin",
+        "filesChanged": 1,
+        "delivery": "apply-restart-undo-reapply",
+        "lostSettlementRecovered": false,
+        "unrelatedChangeRejected": true,
+        "stagedIndexRejected": true,
+        "publication": "withdrawn",
+        "commit": true,
+        "isolated": true
+      },
+      {
+        "summary": "verified",
+        "delta": {
+          "tokens": 273,
+          "cost": 273,
+          "requests": 1,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "phase": {
+          "requests": 42,
+          "tokens": 295004,
+          "cost": 295068,
+          "pending": 1
+        }
+      }
+    ],
+    [
+      {
+        "steps": [
+          "model.configured",
+          "model.plan",
+          "model.test",
+          "model.plan",
+          "model.read",
+          "model.edit",
+          "model.read",
+          "model.edit",
+          "model.test",
+          "model.response"
+        ]
+      },
+      {
+        "seq": 1,
+        "os": "darwin",
+        "arch": "arm64",
+        "live": true,
+        "multi": true,
+        "state": "review",
+        "reason": "REVIEW",
+        "seen": 0,
+        "usage": {
+          "tokens": 12202,
+          "requests": 9,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 12202
+        },
+        "verified": false,
+        "phase": {
+          "requests": 51,
+          "tokens": 307206,
+          "cost": 307270,
+          "pending": 1
+        }
+      }
+    ],
+    [
+      {
+        "steps": ["model.configured"]
+      },
+      {
+        "seq": 1,
+        "os": "darwin",
+        "arch": "arm64",
+        "live": true,
+        "multi": true,
+        "state": "review",
+        "reason": "REVIEW",
+        "seen": 0,
+        "usage": {
+          "tokens": 0,
+          "requests": 1,
+          "reserved": 0,
+          "unknown": 262144,
+          "cost": 262208
+        },
+        "verified": false,
+        "phase": {
+          "requests": 63,
+          "tokens": 569350,
+          "cost": 569478,
+          "pending": 2
+        }
+      }
+    ],
+    [
+      {
+        "steps": [
+          "model.configured",
+          "model.plan",
+          "model.test",
+          "model.reviewer",
+          "model.read",
+          "model.response"
+        ]
+      },
+      {
+        "seq": 1,
+        "os": "darwin",
+        "arch": "arm64",
+        "live": true,
+        "multi": true,
+        "state": "review",
+        "reason": "REVIEW",
+        "seen": 0,
+        "usage": {
+          "tokens": 3525,
+          "requests": 5,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 3525
+        },
+        "verified": false,
+        "phase": {
+          "requests": 68,
+          "tokens": 572875,
+          "cost": 573003,
+          "pending": 2
+        }
+      }
+    ],
+    [
+      {
+        "steps": [
+          "model.configured",
+          "model.plan",
+          "model.test",
+          "model.reviewer",
+          "model.read",
+          "model.edit",
+          "model.read",
+          "model.edit",
+          "model.test",
+          "model.response"
+        ]
+      },
+      {
+        "seq": 1,
+        "os": "darwin",
+        "arch": "arm64",
+        "live": true,
+        "multi": true,
+        "state": "completed",
+        "seen": 0,
+        "usage": {
+          "tokens": 11125,
+          "requests": 9,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 11125
+        },
+        "verified": true,
+        "tests": ["failed", "passed"],
+        "receipts": 6,
+        "phase": {
+          "requests": 77,
+          "tokens": 584000,
+          "cost": 584128,
+          "pending": 2
+        }
+      },
+      {
+        "workers": 2,
+        "completed": true
+      },
+      {
+        "os": "darwin",
+        "filesChanged": 2,
+        "delivery": "apply-restart-undo-reapply",
+        "lostSettlementRecovered": false,
+        "unrelatedChangeRejected": true,
+        "stagedIndexRejected": true,
+        "publication": "withdrawn",
+        "commit": true,
+        "isolated": true
+      },
+      {
+        "summary": "verified",
+        "delta": {
+          "tokens": 146,
+          "cost": 146,
+          "requests": 1,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "phase": {
+          "requests": 78,
+          "tokens": 584146,
+          "cost": 584274,
+          "pending": 2
+        }
+      }
+    ]
+  ]
+}

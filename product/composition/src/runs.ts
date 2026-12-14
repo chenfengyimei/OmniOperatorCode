@@ -14,9 +14,8 @@ import {
 } from '@omnioperator/pd-contracts';
 import { fault, cleanText, pending, requireThat, privateText } from '@omnioperator/product-core';
 import { issueLease } from './terminal.js';
-import { remoteBuild } from './bridge.js';
-import { build, prepareBuild } from './engineering.js';
-import { consult, modelCheck } from './main.js';
+import type { prepareBuild } from './engineering.js';
+import { modelCheck } from './settings.js';
 type Charge = {
   id: string;
   requests: number;
@@ -171,6 +170,15 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     }
   });
   async function execute(run: ProductRun, abort: AbortController) {
+    // Load execution modules only for a configured request. Recheck the queue
+    // after the asynchronous import, before taking any authority snapshots.
+    requireThat(settings(), 'UNAVAILABLE');
+    const engineering = run.mode === 'build' ? await import('./engineering.js') : undefined;
+    const bridge = engineering ? await import('./bridge.js') : undefined;
+    const main = engineering ? undefined : await import('./main.js');
+    if (closed || abort.signal.aborted) return;
+    const current = get(run.id);
+    if (current.state !== 'queued' || current.revision !== run.revision) return;
     const p = project();
     const binding = db.need<{ model: number; trust: number }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
@@ -186,18 +194,17 @@ export function coordinator(db: Journal, project: () => ProductProject, director
       if (past.length + text.length > 8192) break;
       text = past + text;
     }
-    const work =
-      run.mode === 'build'
-        ? prepareBuild(
-            directory,
-            p,
-            db.get('workspace', 'index') ?? [],
-            s,
-            db.get<number>('workspace', 'revision') ?? 0,
-            db.get<string[]>('workspace', 'identities') ?? [],
-            db.get<string[][]>('workspace', 'chunks') ?? [],
-          )
-        : undefined;
+    const work = engineering
+      ? engineering.prepareBuild(
+          directory,
+          p,
+          db.get('workspace', 'index') ?? [],
+          s,
+          db.get<number>('workspace', 'revision') ?? 0,
+          db.get<string[]>('workspace', 'identities') ?? [],
+          db.get<string[][]>('workspace', 'chunks') ?? [],
+        )
+      : undefined;
     if (work && !disclosure(run, text, s, work)) return;
     if (s.provider === 'go') {
       if (!work && !disclosure(run, text, s)) return;
@@ -264,38 +271,43 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           requireThat(known === started && tokens <= reserved, 'BUDGET');
         },
       };
-      const answer = work
-        ? await (work.spec.bridge ? remoteBuild : build)(
-            directory,
-            db,
-            run.id,
-            text,
-            s,
-            work,
-            meter,
-            abort.signal,
-          )
-        : await consult(db.project, run.id, text, {
-            settings: s,
-            session: run.session,
-            signal: abort.signal,
-            ...meter,
-            delta: (chunk) => {
-              draft += chunk;
-              if (privateText(draft) || draft.length > 32768) abort.abort();
-              else if (!abort.signal.aborted && chunk.trim())
-                db.atomic(() =>
-                  db.event({
-                    kind: 'run.text',
-                    subject: run.id,
-                    session: run.session,
-                    run: run.id,
-                    revision: run.revision + 1,
-                    text: cleanText(chunk),
-                  }),
-                );
-            },
-          });
+      let answer: string;
+      if (work) {
+        requireThat(engineering && bridge, 'UNAVAILABLE');
+        answer = await (work.spec.bridge ? bridge.remoteBuild : engineering.build)(
+          directory,
+          db,
+          run.id,
+          text,
+          s,
+          work,
+          meter,
+          abort.signal,
+        );
+      } else {
+        requireThat(main, 'UNAVAILABLE');
+        answer = await main.consult(db.project, run.id, text, {
+          settings: s,
+          session: run.session,
+          signal: abort.signal,
+          ...meter,
+          delta: (chunk) => {
+            draft += chunk;
+            if (privateText(draft) || draft.length > 32768) abort.abort();
+            else if (!abort.signal.aborted && chunk.trim())
+              db.atomic(() =>
+                db.event({
+                  kind: 'run.text',
+                  subject: run.id,
+                  session: run.session,
+                  run: run.id,
+                  revision: run.revision + 1,
+                  text: cleanText(chunk),
+                }),
+              );
+          },
+        });
+      }
       requireThat(!abort.signal.aborted && configured(), 'DENIED');
       finish(answer);
     } catch (e) {

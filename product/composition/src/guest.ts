@@ -223,6 +223,7 @@ async function run() {
       evidence: db.need('execution-evidence', id),
       candidate: db.need('candidate', id),
       review: db.need('review', id),
+      summaries: db.list('case-view'),
       workers: db.list('worker-view'),
       tasks: db.list('task-view'),
       operations: db.list('operation'),

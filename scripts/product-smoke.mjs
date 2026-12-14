@@ -23,9 +23,14 @@ try {
     const start = performance.now();
     const daemon = await startDaemon(root);
     try {
+      const ready = performance.now();
+      if (benchmark) record('daemon', start);
       const client = await connect({ root, start: false });
+      if (benchmark) record('connect', ready);
+      const host = performance.now();
       const p = await client.projects.open({ path });
       if (!p.info.trusted) await p.trust(true);
+      if (benchmark) record('project', host);
       record('open', start);
       const project = p.id;
       const t = performance.now();
@@ -39,7 +44,9 @@ try {
       assert.equal((await p.conversations.list()).length, 1);
       assert.equal((await client.call('usage.get', { project })).requests, 0);
       assert.equal((await p.inspect()).generation, k + 1);
+      const beforeCheckpoint = performance.now();
       await p.checkpoint();
+      if (benchmark) record('checkpoint', beforeCheckpoint);
       record('request', begin);
       client.close();
     } finally {

@@ -69,6 +69,7 @@ export async function startApi(project: string, seconds: number, dispatch: Dispa
             'key',
             'prompt',
             'objective',
+            'interventions',
             'reviews',
             'operations',
             'title',

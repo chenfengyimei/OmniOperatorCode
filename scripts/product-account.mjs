@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import { join, isAbsolute } from 'node:path';
 import { lstatSync, realpathSync } from 'node:fs';
 import { openJournal } from '@omnioperator/product-store';
+import { go } from '@omnioperator/rt-providers';
 const ceilings = { requests: 120, tokens: 1_000_000, cost: 3_000_000 };
 const dimensions = Object.keys(ceilings);
-function validate(item) {
+function validate(item, limits) {
   for (const field of dimensions)
-    assert(Number.isSafeInteger(item[field]) && item[field] > 0 && item[field] <= ceilings[field], 'BUDGET');
+    assert(Number.isSafeInteger(item[field]) && item[field] > 0 && item[field] <= limits[field], 'BUDGET');
 }
-export function account(directory) {
+export function account(directory, liveModel) {
+  // Only the explicit Go engineering benchmark may exceed the original phase quota.
+  // Outstanding reservations and every run's approved bounds still apply.
+  const limits =
+    liveModel === go.model && go.model === 'deepseek-v4.1-flash'
+      ? Object.fromEntries(dimensions.map((k) => [k, Number.MAX_SAFE_INTEGER]))
+      : ceilings;
   assert(directory && isAbsolute(directory) && realpathSync(directory) === directory, 'DENIED');
   const stat = lstatSync(directory);
   assert(
@@ -33,20 +40,20 @@ export function account(directory) {
     function totals() {
       const used = { requests: 0, tokens: 0, cost: 0, pending: 0 };
       for (const row of db.list('reservation')) {
-        validate(row);
+        validate(row, limits);
         assert(['settled', 'held'].includes(row.state), 'REVIEW');
         if (row.state === 'held') used.pending++;
         for (const field of dimensions) used[field] += row[field];
       }
       return used;
     }
-    validate(totals());
+    validate(totals(), limits);
     function reserve(limit) {
-      validate(limit);
+      validate(limit, limits);
       const id = db.id();
       return db.atomic(() => {
         const used = totals();
-        for (const field of dimensions) assert(used[field] + limit[field] <= ceilings[field], 'BUDGET');
+        for (const field of dimensions) assert(used[field] + limit[field] <= limits[field], 'BUDGET');
         db.put('reservation', id, {
           requests: limit.requests,
           tokens: limit.tokens,
@@ -58,7 +65,7 @@ export function account(directory) {
     }
     function settle(id, usage) {
       if (usage?.unknown !== 0 || usage.reserved !== 0) return false;
-      validate(usage);
+      validate(usage, limits);
       return db.atomic(() => {
         const held = db.need('reservation', id);
         for (const field of dimensions) assert(usage[field] <= held[field], 'REVIEW');

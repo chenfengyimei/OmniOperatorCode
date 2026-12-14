@@ -1,25 +1,42 @@
 import { openProject } from '@omnioperator/owa-composition';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
-import { chat, go } from '@omnioperator/rt-providers';
+import { chat } from '@omnioperator/rt-providers';
 import { goSession } from '@omnioperator/rt-providers/go-v1';
 import { defaults } from '@omnioperator/rt-budget';
 import { requireThat, cleanText } from '@omnioperator/product-core';
 import type { ModelSettings } from '@omnioperator/pd-contracts';
 
-export function modelCheck(s: ModelSettings) {
-  requireThat(
-    /^[A-Za-z0-9_./:-]{1,128}$/.test(s.model) &&
-      s.rate <= 1000000000 &&
-      s.cost <= 1000000000 &&
-      s.tokens <= 1000000000,
-  );
-  if (s.provider === 'local')
-    requireThat(
-      /^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[\w.-]+)*\/?$/.test(s.endpoint) && new URL(s.endpoint).port,
-      'DENIED',
-    );
-  else requireThat(s.endpoint === go.base && s.model === go.model, 'DENIED');
+import { modelCheck } from './settings.js';
+// A single closed Markdown JSON fence is presentation, not part of the
+// contract. Keep the original inner bytes (including duplicate keys) for
+// strictJson and the downstream schema. Never repair calls or a partial stream.
+export function reportFrames<T extends { kind: string; text?: string; finish?: string }>(frames: T[]) {
+  if (
+    frames.at(-1)?.kind !== 'done' ||
+    frames.some((f) => f.kind === 'call') ||
+    frames.filter((f) => f.kind === 'end').length !== 1 ||
+    !frames.some((f) => f.kind === 'end' && f.finish === 'stop')
+  )
+    return frames;
+  const text = frames
+    .filter((f) => f.kind === 'text')
+    .map((f) => f.text ?? '')
+    .join('');
+  const body = /^\s*\x60{3}(?:json)?[ \t]*\r?\n([\s\S]+?)\r?\n\x60{3}\s*$/i.exec(text)?.[1];
+  if (!body || body.includes('\x60\x60\x60') || body.length > 65536) return frames;
+  try {
+    JSON.parse(body);
+  } catch {
+    return frames;
+  }
+  let emitted = false;
+  return frames.map((f) => {
+    if (f.kind !== 'text') return f;
+    const chunk = { ...f, text: emitted ? '' : body };
+    emitted = true;
+    return chunk;
+  });
 }
 // The guest never receives the Go credential. A job owns one planner and one developer.
 export function engineeringSource(
@@ -27,6 +44,7 @@ export function engineeringSource(
   project: string,
   session: string,
   extras: string[] = [],
+  scope?: { files: string[]; writable: string[] },
 ): ModelSource {
   modelCheck(s);
   const local = s.provider === 'local' ? chat({ model: s.model, base: s.endpoint, local: true }) : undefined;
@@ -48,15 +66,47 @@ export function engineeringSource(
         const consult = req.messages.some(
           (m) => m.role === 'system' && m.content.includes('Independent reviewer.'),
         );
-        yield* (consult ? reviewer : main).stream(req, signal);
+        const frames = [];
+        for await (const f of (consult ? reviewer : main).stream(req, signal)) {
+          frames.push(f);
+          requireThat(frames.length < 8192, 'BUDGET');
+        }
+        yield* local ? frames : reportFrames(frames);
         return;
       }
       const view = structuredClone(req);
       const observed = lastObservation(view);
+      if (!local) {
+        const system = view.messages.find((m) => m.role === 'system');
+        requireThat(system, 'DENIED');
+        system.content +=
+          '\nUse a single tool per step. For test, pass {"suite":"unit"}. After all changes and a passing test, stop calling tools and reply with exactly one JSON object: {"summary":"brief changes and test result","remaining":[],"requests":[],"artifacts":[],"risks":[]}. No Markdown, no other keys or prose. Never report a pass without seeing the final result.';
+      }
+      if (!local && scope) {
+        // Make the approved scope visible on each step, even when a planner
+        // paraphrases a path. The underlying binding still checks every call.
+        const read = view.tools.find((t) => t.name === 'read');
+        const test = view.tools.find((t) => t.name === 'test');
+        if (read) {
+          const p = JSON.parse(read.parameters);
+          p.properties.file.enum = [...scope.files];
+          read.description =
+            'Read exactly one approved project-relative path. Editable files: ' +
+            JSON.stringify(scope.writable);
+          read.parameters = JSON.stringify(p);
+        }
+        if (test) {
+          const p = JSON.parse(test.parameters);
+          p.properties.suite.enum = ['unit'];
+          test.parameters = JSON.stringify(p);
+        }
+        if (!observed || !scope.writable.includes(observed.file))
+          view.tools = view.tools.filter((t) => t.name !== 'edit');
+      }
       const tool = view.tools.find((t) => t.name === 'edit');
       if (tool && observed && !local) {
         tool.description =
-          'Replace unique text in the file just read. Use the literal "observed" for expected. It binds the exact preceding read.';
+          'Replace unique text in the file just read. Supply file, before (exact substring), after (replacement) and the literal "observed" for expected. It binds the exact preceding read.';
         const parameters = JSON.parse(tool.parameters);
         parameters.properties.expected = { type: 'string', enum: ['observed'] };
         parameters.properties.file = { type: 'string', enum: [observed.file] };
@@ -92,7 +142,7 @@ export function engineeringSource(
           first.arguments = expanded;
         }
       }
-      yield* frames;
+      yield* local ? frames : reportFrames(frames);
     },
   };
 }

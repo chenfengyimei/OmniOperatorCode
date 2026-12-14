@@ -53,8 +53,10 @@ it('dormant adoption keeps the original key and does not start inference', async
 });
 it('Go session headers are opaque, conversation scoped and absent on the generic transport', async () => {
   const headers: Headers[] = [];
+  const modes: unknown[] = [];
   vi.stubGlobal('fetch', async (_: URL, init: RequestInit) => {
     headers.push(new Headers(init.headers));
+    modes.push(JSON.parse(String(init.body)).thinking);
     return new Response('private error', { status: 403 });
   });
   const scope = { project: 'p', agent: 'a', session: 'private' },
@@ -79,6 +81,8 @@ it('Go session headers are opaque, conversation scoped and absent on the generic
     expect(ids[1]).toBe(ids[0]);
     expect(new Set(ids).size).toBe(4);
     expect(ids[4]).toBeNull();
+    expect(modes.slice(0, 4)).toEqual(Array(4).fill({ type: 'disabled' }));
+    expect(modes[4]).toBeUndefined();
     expect(headers[0]?.get('user-agent')).toMatch(/^OmniOperatorCode/);
   } finally {
     vi.unstubAllGlobals();

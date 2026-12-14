@@ -53,8 +53,12 @@ export const operatorSchema = record({
     ],
   },
 });
-const valid = new Ajv2020({ strict: true, ownProperties: true }).compile<OperatorRequest>(operatorSchema);
+// Snapshot before exposing the schema. Most processes never exercise owner commands.
+const definition = structuredClone(operatorSchema);
+const compile = () => new Ajv2020({ strict: true, ownProperties: true }).compile<OperatorRequest>(definition);
+let valid: ReturnType<typeof compile> | undefined;
 export function operatorRequest(data: unknown): OperatorRequest {
+  valid ??= compile();
   if (!canonicalize(data).ok || !valid(data)) throw Error('INVALID');
   return structuredClone(data);
 }

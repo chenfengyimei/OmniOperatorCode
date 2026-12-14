@@ -1,3 +1,4 @@
+import { projectMcp, httpsSettings } from './mcp.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -16,6 +17,8 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { control } from '@omnioperator/owa-composition/control-v1';
+import { summarizeCases } from './cases.js';
 import { openProject } from '@omnioperator/owa-composition';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
@@ -117,19 +120,23 @@ export function prepareBuild(
   requireThat(Array.isArray(ext) && ext.length <= 2);
   const extensions = ext.map((item) => checkRecord('pd22', item));
   requireThat(new Set(extensions.map((e) => e.kind)).size === extensions.length, 'CONFLICT');
+  const endpoints = extensions.filter((e) => e.kind !== 'skill');
+  requireThat(
+    endpoints.length <= 1 && (endpoints[0]?.kind === 'https') === (cfg['https'] !== undefined),
+    'DENIED',
+  );
+  const https = endpoints[0]?.kind === 'https' ? httpsSettings(cfg['https']) : undefined;
   const extras: string[] = [];
   for (const e of extensions) {
-    requireThat(
-      e.project === p.id && e.enabled && /^[a-z0-9_-]{1,63}$/.test(e.id) && e.kind !== 'https',
-      'DENIED',
-    );
+    requireThat(e.project === p.id && e.enabled && /^[a-z0-9_-]{1,63}$/.test(e.id), 'DENIED');
     const names =
-      e.kind === 'stdio'
+      e.kind !== 'skill'
         ? ['services/' + e.id + '.mjs']
         : ['skills/' + e.id + '/SKILL.json', 'skills/' + e.id + '/SKILL.md'];
     const approved = names.map((name) => entries.find(([f]) => f === name));
     requireThat(
-      approved.every((v) => v && !writable.includes(v[0])) && hash(approved) === e.digest,
+      approved.every((v) => v && !writable.includes(v[0])) &&
+        hash(e.kind === 'https' ? [approved, https] : approved) === e.digest,
       'DENIED',
     );
     if (e.kind === 'skill')
@@ -152,6 +159,7 @@ export function prepareBuild(
     ...(chosen ? { testSelection: { catalog: chosen.catalogDigest, suites: chosen.suites } } : {}),
     extras,
     extensions,
+    ...(https ? { https } : {}),
     ...(term ? { terminal: term.binding } : {}),
     ...(cfg['independentReview'] === true ? { independentReview: true as const } : {}),
     ...(model.provider === 'go' ? { disclose: 'go' as const } : {}),
@@ -383,8 +391,8 @@ export async function build(
     const perRun = {
       tokens: 65536,
       costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
-      steps: spec.extras.length ? 10 : 8,
-      tools: spec.extras.length ? 8 : 6,
+      steps: spec.extras.length || spec.writable.length > 1 ? 10 : 8,
+      tools: spec.extras.length || spec.writable.length > 1 ? 8 : 6,
     };
     const budget = {
       tokens: 262144,
@@ -392,7 +400,7 @@ export async function build(
       steps: 32,
       tools: perRun.tools * (spec.independentReview ? 2 : 1),
     };
-    const actual = upstream ?? engineeringSource(s, db.project, id, spec.extras);
+    const actual = upstream ?? engineeringSource(s, db.project, id, spec.extras, spec);
     // A bridge has a single authenticated model lane. Workers may overlap
     // computation, but metering and stream replies must stay paired.
     let lane = Promise.resolve();
@@ -405,8 +413,11 @@ export async function build(
         await previous;
         try {
           requireThat(live() && !inner.aborted, 'DENIED');
+          const current = AbortSignal.any([inner, signal]);
+          const prepared = upstream ? req : await projectMcp(req, spec, db, id, live, current);
+          requireThat(live() && !current.aborted, 'DENIED');
           instrument.started();
-          for await (const f of actual.stream(req, AbortSignal.any([inner, signal]))) {
+          for await (const f of actual.stream(prepared, current)) {
             if (f.kind === 'usage' && f.usage) instrument.usage(f.usage.input + f.usage.output);
             yield f;
           }
@@ -422,7 +433,7 @@ export async function build(
       const system = reviewer
         ? 'Independent reviewer. Inspect the acceptance criteria only. Do not claim to have run code. Give a concrete regression check and its expected result. Return only JSON {"summary":"a concrete check with expected behavior","remaining":[],"artifacts":[],"requests":[],"risks":[]}.'
         : main && spec.independentReview
-          ? 'Plan exactly TWO independent parallel tasks. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"restate all steps with paths, before and after","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
+          ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"restate all steps with paths, before and after","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
           : main
             ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"restate the complete objective with paths and required steps","criteria":"pass unit","requires":[]}]. No Markdown.'
             : 'Work inside the candidate only. Use exactly one tool per step. Run test with suite unit first. Read the file before editing, preserve unrelated work, and rerun test with suite unit. Only finish once unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
@@ -482,7 +493,7 @@ export async function build(
       primary = base;
       const bindings = [...base.bindings];
       if (spec.extras.length) {
-        const service = spec.extensions.find((e) => e.kind === 'stdio');
+        const service = spec.extensions.find((e) => e.kind !== 'skill');
         const file = 'services/' + service?.id + '.mjs';
         workbench = openTaskWorkbench(options, {
           activeTree: () =>
@@ -658,6 +669,7 @@ export async function build(
       const c = host.connect();
       // Persist a status projection only. Goals, contracts, prompts and tool input
       // remain in their owning systems and never reach the HTTP read scope.
+      const { explain } = control(host);
       let cursor = '';
       function observe() {
         const tasks = c.listTasks().map(({ id: task, goalId, state, generation, revision, profile }) => ({
@@ -677,18 +689,20 @@ export async function build(
           generation,
           attempt,
         }));
-        const next = JSON.stringify([tasks, workers]);
+        const summaries = tasks.map((t) => summarizeCases(t.id, explain(t.id)));
+        const next = JSON.stringify([tasks, workers, summaries]);
         if (next === cursor) return;
         db.atomic(() => {
           for (const t of tasks) db.put('task-view', t.id, t);
           for (const w of workers) db.put('worker-view', w.id, w);
+          for (const s of summaries) db.put('case-view', s.task, s);
         });
         cursor = next;
       }
       const goal = c.createGoal(id, {
         objective:
           cleanText(objective) +
-          '\\nScope: ' +
+          '\nScope: ' +
           JSON.stringify(spec.files) +
           '; editable: ' +
           JSON.stringify(spec.writable),

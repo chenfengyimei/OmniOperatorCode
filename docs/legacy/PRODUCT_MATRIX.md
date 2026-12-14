@@ -13,3 +13,4 @@
 | OpenCode ea5c2690 · packages/client/src/shared-events.ts、service-contender.ts、packages/server/src/event-feed.ts | 有界重放，安全重连，跨项目隔离 | 慢读、过期令牌 |
 | OpenCode · packages/core/src/pty/ticket.ts、packages/process-daemon/src/ownership.rs | 票据限时且一次有效，输入权绑定代次 | 旧代次写入 |
 | 旧工程 0bd67365 · agent/tests/v2/core/test_v2_event_stream.py、test_v2_delivery_faults.py | 按持久事实核查，断线不重做 | 已提交但确认丢失 |
+| OpenCode ea5c2690 · packages/core/src/mcp/lifecycle.ts | 连接失效要显式呈现。未采用调用时隐式重连，已送出的工具查询必须保留未确认记录，按运行防重 | TLS 证书、服务声明、取消、重定向、重开 |

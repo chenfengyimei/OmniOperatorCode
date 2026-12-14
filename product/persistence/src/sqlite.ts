@@ -75,7 +75,9 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       db.exec('COMMIT');
       return result;
     } catch (e) {
-      db.exec('ROLLBACK');
+      // SQLITE_FULL can roll back the entire transaction before it reaches us.
+      // Preserve the original cause instead of masking it with a second rollback.
+      if (db.isTransaction) db.exec('ROLLBACK');
       throw e;
     }
   }

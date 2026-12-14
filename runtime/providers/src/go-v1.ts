@@ -8,7 +8,7 @@ export function goSession(
   stream = true,
 ) {
   for (const id of [scope.project, scope.agent, scope.session]) check('Id', id);
-  const config = { ...go, credential, stream, timeoutMs: 25000 };
+  const config = { ...go, credential, stream, timeoutMs: 50000 };
   sessions.set(config, hash(['go-v1', scope.project, scope.agent, scope.session]));
   return chat(config);
 }

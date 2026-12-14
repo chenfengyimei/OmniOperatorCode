@@ -744,6 +744,9 @@ importers:
       '@omnioperator/engineering-host':
         specifier: workspace:*
         version: link:../../coding/host
+      '@omnioperator/ex-core':
+        specifier: workspace:*
+        version: link:../../extensions/core
       '@omnioperator/owa-adapters':
         specifier: workspace:*
         version: link:../../owa/adapters

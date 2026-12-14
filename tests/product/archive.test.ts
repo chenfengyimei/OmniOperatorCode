@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test, expect } from 'vitest';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
@@ -18,21 +19,40 @@ test(
         const secret = randomBytes(32).toString('hex');
         const archive = join(root, 'history.bin'),
           profile = join(root, 'new-profile');
-        const run = (args: string[], pass = secret) =>
+        const hook = join(root, 'cut.mjs');
+        writeFileSync(
+          hook,
+          [
+            "import fs from 'node:fs'",
+            "import {syncBuiltinESMExports} from 'node:module'",
+            'const rename=fs.renameSync, write=fs.writeFileSync, cut=process.env.CUT',
+            "fs.renameSync=(from,to)=>{if(to===process.argv.at(-1)&&cut==='before')process.exit(86);rename(from,to);if(to===process.argv.at(-1)&&cut==='after')process.exit(87)}",
+            "fs.writeFileSync=(file,data,opts)=>{if(cut==='space'&&String(file).includes('.omni-backup-')){write(file,data.subarray(0,3),opts);throw Object.assign(Error('full'),{code:'ENOSPC'})}return write(file,data,opts)}",
+            'syncBuiltinESMExports()',
+          ].join('\n'),
+          { flag: 'wx' },
+        );
+        const run = (args: string[], pass = secret, cut = '') =>
           new Promise<number>((done) => {
             const child = execFile(
               process.execPath,
-              [resolve('scripts/product-archive.mjs'), ...args],
+              [
+                ...(cut ? ['--import', pathToFileURL(hook).href] : []),
+                resolve('scripts/product-archive.mjs'),
+                ...args,
+              ],
               {
-                env: { ...process.env, OMNICODE_HOME: root },
+                env: { ...process.env, OMNICODE_HOME: root, CUT: cut },
                 timeout: 12000,
               },
-              (error) => done(error ? 1 : 0),
+              (error) => done(error ? Number(error.code) : 0),
             );
             child.stdin?.end(pass);
           });
         const save = ['backup', path, archive],
           restore = ['restore', path, archive, profile];
+        expect(await run(save, secret, 'space')).toBe(1);
+        expect(existsSync(archive)).toBe(false);
         expect(await run(save)).toBe(0);
         expect(readFileSync(archive).includes('private-message')).toBe(false);
         expect(await run(save)).toBe(1);
@@ -42,7 +62,13 @@ test(
         writeFileSync(archive, good.subarray(0, good.length - 2));
         expect(await run(restore)).toBe(1);
         writeFileSync(archive, good);
-        expect(await run(restore)).toBe(0);
+        for (let i = 0; i < 2; i++) {
+          expect(await run(restore, secret, 'before')).toBe(86);
+          expect(existsSync(profile)).toBe(false);
+        }
+        expect(await run(restore, secret, 'after')).toBe(87);
+        expect(existsSync(profile)).toBe(true);
+        expect(await run([...restore.slice(0, -1), profile + '-clean'])).toBe(0);
         expect(await run(restore)).toBe(1);
         const daemon = await startDaemon(profile);
         try {

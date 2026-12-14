@@ -7,6 +7,8 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
+  linkSync,
+  unlinkSync,
   mkdtempSync,
   renameSync,
   rmSync,
@@ -87,15 +89,27 @@ async function backup(path, target, pass) {
     assert(p.info.trusted);
     const project = p.id;
     const before = await p.inspect();
-    assert(before.unresolved.length === 0);
+    assert(before.unresolved.length === 0 && !before.interventions?.alerts.length);
     const runs = await client.call('runs.list', { project });
     assert(runs.every((r) => ['completed', 'cancelled', 'failed'].includes(r.state)));
     const data = await client.call('project.export', { project });
     const after = await p.inspect();
-    assert(before.cursor === after.cursor && before.generation === after.generation);
+    assert(
+      before.cursor === after.cursor &&
+        before.generation === after.generation &&
+        !after.interventions?.alerts.length,
+    );
     assert(!data.usage.unknown && !data.usage.reserved);
     const archive = encode({ version: 1, identity: p.info.identity, ...data }, pass);
-    writeFileSync(file, archive, { flag: 'wx', mode: 0o600, flush: true });
+    // Publish only a flushed, complete ciphertext. An exhausted filesystem
+    // must not leave a truncated file at the requested backup location.
+    const temp = join(dirname(file), '.omni-backup-' + randomUUID());
+    try {
+      writeFileSync(temp, archive, { flag: 'wx', mode: 0o600, flush: true });
+      linkSync(temp, file);
+    } finally {
+      if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
+    }
     return { saved: data.conversations.filter((c) => c.state !== 'cleared').length };
   } finally {
     client.close();

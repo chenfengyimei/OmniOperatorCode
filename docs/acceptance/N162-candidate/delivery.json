@@ -1,0 +1,58 @@
+[
+  {
+    "seq": 1,
+    "os": "darwin",
+    "arch": "arm64",
+    "live": false,
+    "multi": true,
+    "state": "completed",
+    "seen": 9,
+    "usage": {
+      "tokens": 360,
+      "requests": 9,
+      "reserved": 0,
+      "unknown": 0,
+      "cost": 360
+    },
+    "verified": true,
+    "tests": ["failed", "passed"],
+    "receipts": 6
+  },
+  {
+    "governance": "verified",
+    "tasks": 2
+  },
+  {
+    "workers": 2,
+    "completed": true
+  },
+  {
+    "cut": "apply",
+    "restarts": 2,
+    "settled": "applied",
+    "manual": true
+  },
+  {
+    "cut": "undo",
+    "restarts": 2,
+    "settled": "restored",
+    "manual": true
+  },
+  {
+    "cut": "commit",
+    "restarts": 2,
+    "settled": "committed",
+    "manual": false
+  },
+  {
+    "os": "darwin",
+    "filesChanged": 2,
+    "delivery": "apply-restart-undo-reapply",
+    "lostSettlementRecovered": true,
+    "unrelatedChangeRejected": true,
+    "stagedIndexRejected": true,
+    "publication": "withdrawn",
+    "commit": true,
+    "isolated": true
+  }
+]

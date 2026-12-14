@@ -74,7 +74,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | product-core | product/core/ | pd-contracts | 请求校验、审批与事件约束 |
 | product-delivery | product/delivery/ | product-core, pd-contracts, git-governance | 交付、撤销与双端发布核查，实际写入仅通过已绑定的受信端口 |
 | product-store | product/persistence/ | product-core, pd-contracts | 产品事务、事件与恢复 |
-| product-host | product/composition/ | product-core, product-delivery, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts | 项目宿主、模型和受控工程装配，仅 engineering.ts 可消费 coding-pack 的 workbench-v1 与 governance-v1 子入口 |
+| product-host | product/composition/ | product-core, product-delivery, pd-contracts, product-store, owa-composition, owa-adapters, rt-budget, rt-gateway, rt-providers, cp-core, protocols, sb-contracts, sb-providers, sb-workspace, composition, engineering-host, coding-pack, cp-contracts, ex-core | 仅 mcp.ts 使用 ex-core 的 EX07 连接端口。项目宿主、模型和受控工程装配，仅 engineering.ts 可消费 coding-pack 的 workbench-v1 与 governance-v1 子入口、owa-composition/control-v1 的 explain 只读投影 |
 | product-transport | services/transport/ | product-core, pd-contracts | 私有目录及双向认证帧 |
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
 | product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |

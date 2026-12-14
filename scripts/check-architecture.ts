@@ -49,6 +49,14 @@ const platformGlobals = new Set([
 ]);
 
 function checkEdge(from: Layer, to: Layer, location: string) {
+  if (
+    from.name === 'product-host' &&
+    to.name === 'ex-core' &&
+    location.includes('/src/') &&
+    !location.startsWith('product/composition/src/mcp.ts:') &&
+    location !== 'product/composition/src/mcp.ts'
+  )
+    failures.add(`[private] ${location} ex-core`);
   if (from !== to && !from.allowed.has(to.name)) {
     failures.add(`[layer] ${location} ${from.name} -> ${to.name}`);
   }
@@ -240,7 +248,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
           local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/owa-composition/control-v1' &&
         local(target) === 'owa/composition/src/control-v1.ts' &&
-        layer.name === 'tests') ||
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||

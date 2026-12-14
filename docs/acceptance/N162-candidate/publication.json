@@ -1,0 +1,50 @@
+[
+  {
+    "seq": 1,
+    "os": "darwin",
+    "arch": "arm64",
+    "live": false,
+    "multi": true,
+    "state": "completed",
+    "seen": 9,
+    "usage": {
+      "tokens": 360,
+      "requests": 9,
+      "reserved": 0,
+      "unknown": 0,
+      "cost": 360
+    },
+    "verified": true,
+    "tests": ["failed", "passed"],
+    "receipts": 6
+  },
+  {
+    "workers": 2,
+    "completed": true
+  },
+  {
+    "target": "refs/heads/omnicode-lab-4b0b7ecf07c16dc198ab",
+    "parent": "76e562a906d0478ec8d7d4043335e17aee1d9c6f",
+    "commit": "b9b7fa0cb3f6d03d13ac12b78959847fc518a62c"
+  },
+  {
+    "client": "published",
+    "remotes": [["github", "confirmed"], ["gitee", "confirmed"]]
+  },
+  {
+    "target": "refs/heads/omnicode-lab-4b0b7ecf07c16dc198ab",
+    "absent": 2,
+    "mainUnchanged": true
+  },
+  {
+    "os": "darwin",
+    "filesChanged": 2,
+    "delivery": "apply-restart-undo-reapply",
+    "lostSettlementRecovered": true,
+    "unrelatedChangeRejected": true,
+    "stagedIndexRejected": true,
+    "publication": "published",
+    "commit": true,
+    "isolated": true
+  }
+]

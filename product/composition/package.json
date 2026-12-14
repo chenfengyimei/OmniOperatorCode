@@ -23,6 +23,7 @@
     "@omnioperator/rt-budget": "workspace:*",
     "@omnioperator/rt-gateway": "workspace:*",
     "@omnioperator/rt-providers": "workspace:*",
+    "@omnioperator/ex-core": "workspace:*",
     "@omnioperator/cp-core": "workspace:*",
     "@omnioperator/protocols": "workspace:*",
     "@omnioperator/sb-contracts": "workspace:*",

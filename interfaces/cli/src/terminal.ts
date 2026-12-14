@@ -23,6 +23,7 @@ const commands = [
   '/tasks',
   '/follow',
   '/workers',
+  '/interventions',
   '/approvals',
   '/approve',
   '/reject',
@@ -53,6 +54,7 @@ const views = new Set([
   '/history',
   '/tasks',
   '/workers',
+  '/interventions',
   '/approvals',
   '/usage',
   '/settings',
@@ -136,6 +138,49 @@ export function fit(text: string, width: number) {
   }
   return line;
 }
+export async function interventionView(p: Project, run?: string, machine = false) {
+  const { interventions: v } = (await p.inspect()) as {
+    interventions: { alerts: Entry[]; recent: Entry[]; older: number } | null;
+  };
+  type Entry = {
+    run: string;
+    mode: string;
+    state: string;
+    reason?: string;
+    unresolved: boolean;
+    actions: string[];
+    workers: unknown[];
+    proofs: number;
+  };
+  requireThat(v, 'DENIED');
+  if (run) {
+    const row = [...v.alerts, ...v.recent].find((r) => r.run === run);
+    requireThat(row, 'UNAVAILABLE');
+    return row;
+  }
+  if (machine) return v;
+  const line = (r: Entry) =>
+    [
+      r.unresolved ? '!' : '·',
+      r.run,
+      r.mode,
+      r.state,
+      r.reason ?? '',
+      r.workers.length + ' workers',
+      r.proofs + ' proofs',
+      r.actions.join(' '),
+    ]
+      .filter(Boolean)
+      .join('  ');
+  return [
+    '待处理  ' + v.alerts.length,
+    ...v.alerts.map(line),
+    '近期  ' + v.recent.length + '  ·  更早  ' + v.older,
+    ...v.recent.map(line),
+    'interventions <run>  查看审批、执行代次、交付单和未决用量',
+  ].join('\n');
+}
+
 export async function reviews(p: Project, kind: 'diff' | 'tests', id?: string, machine = false) {
   const info = (await p.inspect()) as {
     reviews: {
@@ -264,7 +309,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
             '/tasks  /workers  /follow <id>  /pause  /resume  /cancel',
             '/approvals  /approve <id> <rev>  /reject <id> <rev>',
             '/scan  /files  /diff  /tests  /check  /logs  /terminal <run> [generation]  /search  /draft  /save <rev> <text>\n/delivery apply|undo|commit <run>  /delivery approve|reject|resolve <ticket> <digest>  /delivery inspect <ticket>\n/delivery publish <run>  /delivery send|withdraw|reconcile|repair <ticket> <digest>',
-            '/usage  /settings  /doctor  /help  /exit',
+            '/interventions [run]  /usage  /settings  /doctor  /help  /exit',
           ];
           for (const [i, row] of groups.entries()) show('  ' + labels[i] + '    ' + row);
         } else if (op === '/new' || op === '/fork')
@@ -333,6 +378,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
           requireThat(current.session === session.id, 'DENIED');
           void follow(r, current.session);
         } else if (op === '/workers') show(await c.call('workers.list', { project }));
+        else if (op === '/interventions') show(await interventionView(p, arg));
         else if (op === '/usage') {
           const u = await c.call('usage.get', { project });
           show(

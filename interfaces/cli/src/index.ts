@@ -6,7 +6,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { connect, type Project, type ProductRun, type Run } from '@omnioperator/product-sdk';
 import { exits, exitFor, fault, cleanText, requireThat, safeText } from '@omnioperator/product-core';
 import { version } from '@omnioperator/pd-contracts';
-import { tui, setup, reviews } from './terminal.js';
+import { tui, setup, reviews, interventionView } from './terminal.js';
 
 import { owner } from './owner.js';
 import { operate } from '@omnioperator/product-sdk/operator-v1';
@@ -30,6 +30,7 @@ const help = `OmniOperatorCode  ${version}  ·  Local Preview
   omnicode search <text> [cursor]
   omnicode draft <session> [--stdin --revision N]
   omnicode worker list
+  omnicode interventions [run]              查看介入、执行代次、恢复及交付状态
   omnicode approval list|approve|reject [id] [--revision N]
   omnicode model show|local <base> <model>|go  --tokens N --cost N --rate N
   omnicode config [zh|en] | budget | export
@@ -106,6 +107,7 @@ async function runCli() {
     'session',
     'task',
     'worker',
+    'interventions',
     'delivery',
     'draft',
     'search',
@@ -221,6 +223,7 @@ async function runCli() {
           throw Error('INVALID');
       }
     }
+    if (cmd === 'interventions') return print(await interventionView(p, sub, !!machine));
     if (cmd === 'diff' || cmd === 'tests') return print(await reviews(p, cmd, sub, !!machine));
     if (cmd === 'budget') return print(await call('usage.get', { project }));
     if (cmd === 'export') return print(await call('project.export', { project }));

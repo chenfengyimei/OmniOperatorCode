@@ -108,6 +108,14 @@ function fields(v: unknown) {
   requireThat(v !== null && typeof v === 'object' && !Array.isArray(v));
   return v as Record<string, unknown>;
 }
+// Only authenticated owner publication commands can wait on both HTTPS hosts.
+function publicationRequest(request: unknown) {
+  const r = fields(request);
+  return (
+    r['method'] === 'operator.v1' &&
+    ['send', 'reconcile', 'repair'].includes(String(fields(r['params'])['action']))
+  );
+}
 export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRequest) => Promise<unknown>) {
   const peers = new Set<Socket>();
   const server = createServer((socket) => {
@@ -133,6 +141,7 @@ export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRe
       used = true;
       const request = msg['request'];
       requireThat(authentic(msg['proof'], mac(secret, 'request', challenge, request)), 'DENIED');
+      if (publicationRequest(request)) socket.setTimeout(150000);
       const send = (payload: unknown) => {
         const encoded = frame({ payload, proof: mac(secret, 'result', challenge, request, payload) });
         if (!socket.destroyed) socket.end(encoded);
@@ -178,6 +187,7 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
         requireThat(typeof c === 'string' && /^[0-9a-f]{48}$/.test(c), 'DENIED');
         requireThat(authentic(msg['proof'], mac(secret, 'hello', client, c)), 'DENIED');
         challenge = c;
+        if (publicationRequest(request)) socket.setTimeout(150000);
         socket.write(frame({ request, proof: mac(secret, 'request', challenge, request) }));
         return;
       }

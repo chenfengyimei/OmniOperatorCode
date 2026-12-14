@@ -188,6 +188,7 @@ for (const [name, targets] of reachable) {
                 'engineering-host',
                 'coding-pack',
                 'cp-contracts',
+                'ex-core', // ADR-145. Source restriction and negative cases enforce mcp.ts only.
               ].includes(target)),
           '未经评审的产品装配 ' + target,
         );

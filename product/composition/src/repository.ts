@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join, basename, dirname, isAbsolute, relative } from 'node:path';
 import {
@@ -35,8 +36,8 @@ function regular(file: string, max = 8388608) {
   requireThat(st.isFile() && st.nlink === 1 && st.size <= max && realpathSync(file) === file, 'DENIED');
   return readFileSync(file);
 }
-// The only executable is an independently pinned, owner-installed Git. No shell,
-// checkout, repository program, textconv, filters, hooks or network operation.
+// Local writes run pinned Git without project executables or network access.
+// Only the owner-approved remote port may use the system credential broker.
 export function repository(root: string, directory: string, project: string) {
   const dot = join(root, '.git');
   if (!existsSync(dot)) return;
@@ -121,14 +122,18 @@ export function repository(root: string, directory: string, project: string) {
       LANG: 'C',
       ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
     };
-    const git = (args: string[], input?: Buffer, alternate?: string) =>
+    const git = (args: string[], input?: Buffer, alternate?: string, network = false) =>
       execFileSync(program, ['--no-pager', '--git-dir=' + dot, '--work-tree=' + root, ...args], {
         cwd: directory,
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
-        timeout: 5000,
+        timeout: network ? 15000 : 5000,
         maxBuffer: 2097152,
-        env: alternate ? { ...env, GIT_INDEX_FILE: alternate } : env,
+        env: network
+          ? { ...env, HOME: homedir(), GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }
+          : alternate
+            ? { ...env, GIT_INDEX_FILE: alternate }
+            : env,
         input,
         encoding: 'utf8',
       }).trim();
@@ -231,6 +236,39 @@ export function repository(root: string, directory: string, project: string) {
         'DENIED',
       );
       const urls = { github, gitee };
+      // Private operator settings only. Never inherit project helpers or proxy variables.
+      const helper = cfg['githubCli'];
+      const proxy = cfg['githubProxy'];
+      const githubOptions: string[] = [];
+      if (helper !== undefined) {
+        requireThat(
+          process.platform === 'darwin' &&
+            typeof helper === 'string' &&
+            /^\/[A-Za-z0-9._/-]+\/gh$/.test(helper) &&
+            realpathSync(helper) === helper &&
+            !(lstatSync(helper).mode & 0o022) &&
+            checksum(regular(helper, 134217728)) === cfg['githubCliDigest'],
+          'DENIED',
+        );
+        githubOptions.push(
+          '-c',
+          'credential.helper=',
+          '-c',
+          'credential.helper=' + helper + ' auth git-credential',
+        );
+      }
+      if (proxy !== undefined) {
+        requireThat(
+          typeof proxy === 'string' &&
+            /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(proxy) &&
+            Number(proxy.split(':')[2]) <= 65535,
+          'DENIED',
+        );
+        githubOptions.push('-c', 'http.proxy=' + proxy);
+      }
+      const transport = githubOptions.length
+        ? digest([githubOptions, cfg['githubCliDigest'] ?? null])
+        : undefined;
       const target = 'refs/heads/' + branch;
       const endpoint = (name: string) => {
         requireThat(name === 'github' || name === 'gitee', 'DENIED');
@@ -249,13 +287,16 @@ export function repository(root: string, directory: string, project: string) {
       if (process.platform === 'darwin') prefix.push('-c', 'credential.helper=osxkeychain');
       if (process.platform === 'win32') prefix.push('-c', 'credential.helper=manager');
       if (process.platform === 'linux') prefix.push('-c', 'credential.helper=libsecret');
+      const runRemote = (name: string, args: string[]) =>
+        git([...prefix, ...(name === 'github' ? githubOptions : []), ...args], undefined, undefined, true);
       return {
         urls,
+        transport,
         target,
         parent: git(['rev-parse', '--verify', initial.parent + '^']),
         read(name: string) {
           validate();
-          const value = git([...prefix, 'ls-remote', '--heads', endpoint(name), target]);
+          const value = runRemote(name, ['ls-remote', '--heads', endpoint(name), target]);
           if (!value) return;
           const [oid, ref] = value.split('\t');
           requireThat(ref === target && oid && /^[0-9a-f]{40}$/.test(oid), 'REVIEW');
@@ -263,8 +304,7 @@ export function repository(root: string, directory: string, project: string) {
         },
         push(name: string) {
           validate();
-          git([
-            ...prefix,
+          runRemote(name, [
             'push',
             '--porcelain',
             '--no-force',

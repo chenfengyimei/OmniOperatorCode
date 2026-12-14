@@ -160,6 +160,9 @@ export function chat(config: ChatConfig): ModelSource {
           model,
           stream,
           ...(stream ? { stream_options: { include_usage: true } } : {}),
+          // The authenticated Go binding uses a non-thinking transcript.
+          // RT04 deliberately does not retain provider reasoning across tool turns.
+          ...(session && model === go.model ? { thinking: { type: 'disabled' } } : {}),
           max_tokens: request.maxTokens,
           messages: request.messages.map(messages),
           ...(request.tools.length

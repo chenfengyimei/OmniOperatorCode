@@ -8,17 +8,16 @@ import { openJournal } from '@omnioperator/product-store';
 import { fault, params, requireThat } from '@omnioperator/product-core';
 import { version, validate, type ProductConfig, type ProductProject } from '@omnioperator/pd-contracts';
 import { listen, home, address, key, privateDirectory, request } from '@omnioperator/product-transport';
+import { credential } from './vault.js';
 import { startApi } from '@omnioperator/product-api';
 
-function launch(root: string, project: ProductProject, onExit: () => void) {
+function launch(root: string, project: ProductProject, onExit: () => void, secret?: string) {
   const child = fork(new URL('./child.js', import.meta.url), [root, JSON.stringify(project)], {
     execArgv: [],
     silent: true,
     cwd: root,
     env: {
-      ...(process.env['OPENCODE_GO_API_KEY']
-        ? { OPENCODE_GO_API_KEY: process.env['OPENCODE_GO_API_KEY'] }
-        : {}),
+      ...(secret ? { OPENCODE_GO_API_KEY: secret } : {}),
       ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
     },
   });
@@ -50,10 +49,15 @@ function launch(root: string, project: ProductProject, onExit: () => void) {
       requireThat(!done && pending.size < 64, 'UNAVAILABLE');
       const id = randomUUID();
       return new Promise<unknown>((ok, no) => {
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          no(Error('REVIEW'));
-        }, 12500);
+        const timer = setTimeout(
+          () => {
+            pending.delete(id);
+            no(Error('REVIEW'));
+          },
+          r.method === 'operator.v1' && ['send', 'reconcile', 'repair'].includes(r.params.action)
+            ? 145000
+            : 12500,
+        );
         pending.set(id, {
           ok: (v) => {
             clearTimeout(timer);
@@ -81,6 +85,17 @@ function launch(root: string, project: ProductProject, onExit: () => void) {
 }
 export async function startDaemon(root = home()) {
   privateDirectory(root);
+  const ephemeral = process.env['OPENCODE_GO_API_KEY'];
+  let secret = ephemeral;
+  let source = 'ephemeral';
+  if (!ephemeral) {
+    try {
+      secret = credential(root);
+      if (secret) source = 'system';
+    } catch {
+      source = 'locked';
+    }
+  }
   const db = openJournal(join(root, 'registry.sqlite'), 'daemon');
   const hosts = new Map<string, ReturnType<typeof launch>>();
   let api: Awaited<ReturnType<typeof startApi>> | undefined;
@@ -106,7 +121,7 @@ export async function startDaemon(root = home()) {
     let h = hosts.get(project);
     if (!h) {
       requireThat(hosts.size < 12, 'BUDGET');
-      h = launch(root, p, () => hosts.delete(project));
+      h = launch(root, p, () => hosts.delete(project), secret);
       hosts.set(project, h);
     }
     return h;
@@ -132,8 +147,8 @@ export async function startDaemon(root = home()) {
         { component: 'platform', status: 'ok', detail: process.platform + '-' + process.arch },
         {
           component: 'go',
-          status: process.env['OPENCODE_GO_API_KEY'] ? 'unverified' : 'missing',
-          detail: 'ephemeral',
+          status: secret ? 'unverified' : 'missing',
+          detail: source,
         },
         {
           component: 'sandbox',
