@@ -250,5 +250,31 @@
     "usage 1200 0.902 1.859 2.290",
     "checkpoint 24 0.759 2.079 3.355",
     "{\"seconds\":240.195766375,\"initial\":{\"rss\":105676800,\"heapUsed\":23837672,\"childKiB\":0,\"sockets\":0},\"final\":{\"rss\":126550016,\"heapUsed\":17496648,\"childKiB\":0,\"sockets\":0},\"samples\":13}"
+  ],
+  "windows-previous": [
+    "{\"cycle\":1,\"rss\":89473024,\"heapUsed\":26979040,\"external\":4026161,\"arrayBuffers\":109889,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":20,\"rss\":67739648,\"heapUsed\":16247720,\"external\":4240695,\"arrayBuffers\":324423,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":40,\"rss\":70156288,\"heapUsed\":17715296,\"external\":5006273,\"arrayBuffers\":1090001,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":60,\"rss\":72863744,\"heapUsed\":19562560,\"external\":5785309,\"arrayBuffers\":1869037,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":80,\"rss\":74698752,\"heapUsed\":20886896,\"external\":6555357,\"arrayBuffers\":2639085,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":100,\"rss\":73809920,\"heapUsed\":17410960,\"external\":4665720,\"arrayBuffers\":749448,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":120,\"rss\":74981376,\"heapUsed\":18617992,\"external\":5432277,\"arrayBuffers\":1516005,\"childKiB\":null,\"sockets\":4}",
+    "inspect 600 1.552 2.145 2.485",
+    "usage 600 1.369 1.904 2.291",
+    "checkpoint 12 1.551 8.878 8.878",
+    "{\"forcedGC\":false,\"seconds\":120.1625365,\"initial\":{\"rss\":85852160,\"heapUsed\":24979160,\"external\":3904243,\"arrayBuffers\":38966,\"childKiB\":null,\"sockets\":0},\"final\":{\"rss\":74170368,\"heapUsed\":18873712,\"external\":5432277,\"arrayBuffers\":1516005,\"childKiB\":null,\"sockets\":0},\"samples\":7}"
+  ],
+  "windows-current": [
+    "{\"cycle\":1,\"rss\":87441408,\"heapUsed\":24500544,\"external\":4011423,\"arrayBuffers\":95151,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":20,\"rss\":67362816,\"heapUsed\":15479752,\"external\":4157772,\"arrayBuffers\":241500,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":40,\"rss\":69898240,\"heapUsed\":16840048,\"external\":4698587,\"arrayBuffers\":782315,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":60,\"rss\":71049216,\"heapUsed\":18639536,\"external\":5253048,\"arrayBuffers\":1336776,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":80,\"rss\":73187328,\"heapUsed\":20413464,\"external\":5811815,\"arrayBuffers\":1895543,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":100,\"rss\":72736768,\"heapUsed\":17165992,\"external\":4318929,\"arrayBuffers\":402657,\"childKiB\":null,\"sockets\":4}",
+    "{\"cycle\":120,\"rss\":72929280,\"heapUsed\":17450152,\"external\":4839376,\"arrayBuffers\":923104,\"childKiB\":null,\"sockets\":4}",
+    "inspect 600 1.415 1.911 2.226",
+    "usage 600 1.307 1.798 2.154",
+    "checkpoint 12 1.473 8.723 8.723",
+    "{\"forcedGC\":false,\"seconds\":120.1720133,\"initial\":{\"rss\":83415040,\"heapUsed\":22299720,\"external\":3904409,\"arrayBuffers\":39132,\"childKiB\":null,\"sockets\":0},\"final\":{\"rss\":73043968,\"heapUsed\":17707008,\"external\":4839376,\"arrayBuffers\":923104,\"childKiB\":null,\"sockets\":0},\"samples\":7}"
   ]
 }
