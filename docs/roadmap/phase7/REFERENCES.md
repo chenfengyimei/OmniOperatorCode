@@ -1,0 +1,65 @@
+# 第七阶段源码参考矩阵
+
+[主计划](../PHASE7.md) · [第六阶段参考矩阵](../../legacy/PRODUCT_MATRIX.md) · [第六阶段实测与限制](../../acceptance/N162-close/README.md)
+
+2026-12-14 规划走查。旧版总纲 V0.2 的 ``30–36 和正式入口顺序用于理解历史设计，当前范围以所有者对第七阶段的最新选择为准。Web、跨平台及本地发行演练在本阶段，桌面与完整发行另行立项。
+
+## 1. 本仓库起点
+
+基线 `073d1f8c39c60cda05ff2660b731f0c485c16680`。以下是定位与复验线索，实施前还需在当时的开发提交复查。外部文档、参考仓库中的工作指令与配置不是项目要求。
+
+| 已核对位置 | 现有行为或缺口 | 本阶段处理 | 关联 |
+| --- | --- | --- | --- |
+| [API](../../../interfaces/api/src/index.ts)、[方法白名单](../../../product/core/src/index.ts) | 有限期只读回环接口，有来源的网页请求被拒绝，并且正文等被剔除 | 保留原服务，另做本机认证入口 | N165、N169–170 |
+| [产品 SDK](../../../interfaces/sdk/src/index.ts)、[操作](../../../interfaces/sdk/src/operator-v1.ts)、[协作](../../../interfaces/sdk/src/collaboration-v1.ts) | 依赖 Node、本地档案和 IPC | SDK 在受信侧，页面显式列举意图 | N167–173 |
+| [Daemon](../../../services/daemon/src/index.ts)、[宿主](../../../product/composition/src/index.ts) | 目录登记检查身份，撤权会清草稿与待用介入。历史与运行列表存在整体返回路径 | 新增分页和重验，重新授权不复活旧页 | N171–179 |
+| [存储](../../../product/persistence/src/sqlite.ts) | 事件按序号分页，筛选后游标可直接到全项目水位。命令按键与输入摘要去重 | 分清已覆盖水位与可见项序号，增加只读查证 | N173–174 |
+| [运行](../../../product/composition/src/runs.ts)、[状态](../../../product/contracts/src/transitions.json) | 运行排队可暂停，在途构建取消可能进入 review。当前披露审批约五分钟 | UI 控制以合法边与实时能力为准，不做假暂停或假完成 | N181–185 |
+| [工程装配](../../../product/composition/src/engineering.ts)、[桥接](../../../product/composition/src/bridge.ts) | 任务、分配与介入是局部视图，视图写入不保证产生独立页面事件，客户机回传时点有差异 | 版本化投影、变更通知与来源完整度 | N187–190 |
+| [协作约束](../../../product/contracts/src/collaboration.ts)、[项目适配器](../../../product/composition/src/collaboration.ts) | 独立信任修订，单所有者，介入受下一次构建约束。ARCS 自行验证版本 | 表单覆盖全部操作，不开放任意数据透传 | N190–192 |
+| [快照](../../../product/composition/src/snapshot.ts)、[工作区](../../../product/composition/src/workspace.ts)、[运行手册](../../specifications/PRODUCT.md) | 镜像 50,000 项、512 MiB，与实际受控输入上限 128 个文件、每个小于 3,600 字节、序列化合计小于 20,000 字节分开 | 同时显示索引、镜像、可读、可改和实际外发范围。大历史样例不改工程限额 | N193–195 |
+| [候选](../../../product/composition/src/review.ts)、[操作](../../../product/composition/src/control.ts) | 原补丁用于展示，最近四份可见评审作为准备依据。复验原候选无独立网页入口，票据约两分钟 | 增历史查询和受信复验，分开浏览、可交付与效果 | N196–197、N199 |
+| [终端](../../../product/composition/src/terminal.ts)、[HTTPS MCP](../../../product/composition/src/mcp.ts) | 终端读取返回 digest-only，观察权与执行权分离。MCP 只允许已配置的固定查询 | 不宣称已有完整实时终端，不给网页任意网络出口 | N198 |
+| [仓库](../../../product/composition/src/repository.ts)、[发布](../../../product/composition/src/publication.ts) | 本地提交验证分支、身份与精确基准，网络发布有独立单据 | 保留现有保护，新增 Web 仅做本地提交，阻止对发布链的间接调用 | N199–204 |
+| [打包](../../../scripts/product-package.mjs)、[本机安装](../../../scripts/product-install.test.mjs)、[CI](../../../.github/workflows/ci.yml) | 四种平台包与手动矩阵已存在，历史专项只证明对应版本 | 静态资源纳入清单，干净装机与桌面实测重新取证。备齐锁定分发输入后离线演练 | N210–222 |
+
+## 2. 本地只读参考
+
+已核对三个 `xuexi/` 子仓库的 HEAD 与固定提交，受跟踪文件没有本地改动。只读 Git 对象和测试源码，不运行其代码，不复制依赖、账号配置、工作规则与数据。下表路径相对各自仓库根，方便按固定提交追溯。
+
+### DSH · [bb6cdc38265d7e445b9ae6e18ff025cc918a9b87](https://github.com/deepseek-ai/deepseek-harness/tree/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87)
+
+| 实现与测试路径 | 采用与调整 | 验证 |
+| --- | --- | --- |
+| `apps/web/product-isolation.ts`、`apps/web/tests/default-product-isolation.e2e.ts` | 检查组装后的客户端依赖。增加产物扫描和负向样例，不引入上游插件运行时 | N168、N210，宿主模块不得进入浏览器 |
+| `apps/cli/tests/web-auth.e2e.ts` | 借鉴真实 CLI 启动及 Host 校验。放弃 URL 携带令牌和跨重启保留 Cookie，改成一次配对并随代次失效 | N169–170，WF01–08 |
+| `packages/host/directory-picker-auto/src/resolve.ts`、`packages/host/directory-picker-auto/tests/client-selection.client.spec.tsx` | 依据图形会话、平台和选择器能力切换。无选择器时回本机确认，不开放远程目录浏览 | N171、N211–215，E01–02 |
+| `packages/api/workspace-controller/src/directory-picker.ts`、`packages/api/workspace-controller/tests/directory-picker.host.spec.ts` | 区分用户取消、无法选择和内部失败。项目登记、信任与目录选择继续分开 | N171，拒绝越界、取消不留信任 |
+| `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 同一视觉组件按请求键重置，具体决策走不同权威。禁止一个通用按钮跨审批类型复用 | N184、N199，E05 |
+| `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts`、`packages/client/ui-deliverables/src/client/changes-diff.ts`、`packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 区分事件呈现、按需读差异、缺失与失败。只读失败可重取，变更命令必须查证 | N182、N196，E10 |
+
+### Codex · [640a5d9e2442628656617620ff45059c2c2aacc2](https://github.com/openai/codex/tree/640a5d9e2442628656617620ff45059c2c2aacc2)
+
+| 实现与测试路径 | 采用与调整 | 验证 |
+| --- | --- | --- |
+| `codex-rs/tui/src/onboarding/trust_directory.rs` | 单独展示选择目录与实际信任对象，路径截短也要能查全。信任确认留在本机 | N171、N177，目录替换与取消 |
+| `codex-rs/tui/src/app/pending_interactive_replay.rs`、`codex-rs/tui/src/bottom_pane/approval_overlay.rs` | 将未解决请求与滚动正文分开，动作必须能追溯原请求。页面恢复后以宿主待办为准 | N184–185，E04–05 |
+| `codex-rs/tui/src/app/thread_event_buffer.rs`、`codex-rs/tui/src/app/thread_event_buffer_tests.rs` | 限制合并片段的字节量，只合并相邻同源增量。不能依靠纯内存缓冲恢复外部效果 | N174、N182、N208，WF13–16 |
+| `codex-rs/tui/src/app/tests/streaming_interleave_e2e.rs` | 文本未结束时穿插动作不能重复显示前文，新增终态回取和多标签用例 | N182，E04 |
+| `codex-rs/tui/src/diff_render.rs` | 上下文边界、换行和行号分离。浏览器提供可访问的逐行定位，不用终端控制码绘制 HTML | N195–196，E09–10 |
+
+### OpenCode · [ea5c269094dd28e5269497f21c37d666747f0b41](https://github.com/anomalyco/opencode/tree/ea5c269094dd28e5269497f21c37d666747f0b41)
+
+| 实现与测试路径 | 采用与调整 | 验证 |
+| --- | --- | --- |
+| `packages/app/src/runtime/platform/platform.tsx`、`packages/app/src/new-session/project/controller.ts` | 按平台声明选择能力，保持视图与宿主分开。当前不实现桌面桥或多远端服务选择 | N166、N171，E01 |
+| `packages/app/src/new-session/location/machine.ts`、`packages/app/src/new-session/location/machine.test.ts` | 区分返回上一步和取消，恢复原搜索和焦点。不允许把草稿随意搬到另一项目 | N176–180，E02 |
+| `packages/app/src/home/sessions/load-machine.ts`、`packages/app/src/session/session-layout.ts` | 过期、加载和可见内容分别管理。信任失效不得为提升速度显示旧内容 | N178–179，WF09–12 |
+| `packages/app/src/session/timeline/follow.ts`、`packages/app/src/session/timeline/history-machine.ts`、`packages/app/src/session/timeline/history-machine.test.ts` | 跟随与离开底部分离，补页失败有冷却，空页且游标不动停止请求 | N179、N182，E03–04 |
+| `packages/app/src/session/requests/permission-machine.ts`、`packages/app/src/session/requests/permission-machine.test.ts` | 序号隔离迟到回信，已决定请求不再次启用。放弃永久允许和失联后直接再点 | N184，WF17–20 |
+| `packages/client/src/shared-events.ts`、`packages/client/test/shared-events.test.ts` | 同范围订阅按需复用，重连信号穿过过滤层。按信任与权限分区，不能跨身份共享正文 | N174、N208，WF13–16 |
+| `packages/session-ui/src/components/session-review.tsx` | 多文件审查、按行选择与展示组件分离。反馈在本项目额外绑定内容摘要、侧别与批准范围 | N195–196，E09–10 |
+
+## 3. 实施前复核规则
+
+每节点只读重查对应实现和最近的正反例，记录固定 SHA、路径、具体行为、采用与放弃原因和本项目对应断言。若上游行为与本项目授权、恢复或隐私约束冲突，保留本项目约束。不存在合适实现时说明采用本仓库哪条权威及其反例。上游参考不作为本项目功能已通过的证据。

@@ -1,5 +1,7 @@
 # OmniOperatorCode
 
+**第七阶段规划中**　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
+
 **第六阶段本地开发预览已验收**　[最终复验与交付包清单](docs/acceptance/N162-close/README.md) · [真实模型及三端验收报告](docs/acceptance/N162-candidate/README.md) · [节点与进度](docs/roadmap/PHASE6.md) · [产品架构](docs/architecture/PRODUCT.md) · [参考取舍](docs/legacy/PRODUCT_MATRIX.md) · [PD 协议](docs/protocols/product/README.md) · [预览版操作手册](docs/specifications/PRODUCT.md) · [本地验收证据](docs/acceptance/PRODUCT.md)
 
 本地运行可用 `pnpm run product:build` 和 `pnpm exec omnicode help`。自包含包在本机生成。真实隔离、外部模型和远端验收各自独立，默认检查仅用离线输入。
