@@ -212,3 +212,17 @@ dialog>input{margin-bottom:12px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:var(--muted)}
 .chain b,.chain span{padding:5px 10px;border-radius:6px;background:var(--tint);color:var(--text);max-width:100%}
 .chain span+span:before{content:"↔ ";color:var(--brand);margin-right:6px}
+.patch span.plus,.patch span.minus{padding-left:0}
+.patch button,.patch small{display:inline-block;min-width:4.2em;text-align:right;padding:2px 12px 2px 4px;margin-right:10px;border-right:1px solid var(--line);border-radius:0;font:inherit;color:inherit;vertical-align:baseline}
+.patch button:hover,.patch button:focus-visible{text-decoration:underline;background:var(--bg)}
+.draft-conflict{border-bottom:1px solid var(--line);padding:0 6px 10px;margin-bottom:10px}
+.draft-conflict pre{max-height:16vh;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.find-results{max-height:45vh;overflow:auto}
+.files .folder{padding:0;margin:0 0 0 7px;border:0;border-left:1px solid var(--line);border-radius:0}
+.files .folder summary{padding:7px;overflow-wrap:anywhere}
+.files .folder svg{vertical-align:middle}
+.turn .text p,.turn .text pre,.turn .text ul,.turn .text ol{margin:0 0 .7em}
+.turn .text h3{font-size:1.08em;margin:1em 0 .45em}
+.turn .text ul,.turn .text ol{padding-left:1.6em;white-space:normal}
+.turn .text :first-child{margin-top:0}
+.turn .text p code,.turn .text li code{font-size:.94em;padding:.1em .3em;border:1px solid var(--line);border-radius:4px}

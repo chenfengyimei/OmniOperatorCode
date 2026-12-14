@@ -1,11 +1,12 @@
 // Short, deterministic, browser-only startup and interaction measurements. No external models.
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
+
 delete process.env.OPENCODE_GO_API_KEY;
 const kit = process.argv[2] && realpathSync(process.argv[2]);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -30,6 +31,7 @@ function stats(batch) {
 }
 let daemon, browser, client, web;
 const rss = process.memoryUsage().rss;
+const released = [];
 try {
   mkdirSync(first, { recursive: true });
   mkdirSync(second, { recursive: true });
@@ -92,7 +94,14 @@ try {
     }
     await context.close();
     await web.close();
-    assert.equal(web.list().length, 0);
+    const pages = web.list().length,
+      contexts = browser.contexts().length;
+    assert.equal(pages, 0);
+    assert.equal(contexts, 0);
+    // Process-local samples after teardown. Neither the browser's working set
+    // nor retained heap after a forced collection is implied by these values.
+    const { rss, heapUsed, external } = process.memoryUsage();
+    released.push({ pages, contexts, rss, heapUsed, external });
     web = undefined;
   }
   console.log(
@@ -104,6 +113,7 @@ try {
       profile: '9 fresh contexts / 2 same-name projects',
       ms: Object.fromEntries(Object.entries(samples).map(([k, b]) => [k, stats(b)])),
       samples,
+      released,
       jsGzip: bytes,
       rssDelta: process.memoryUsage().rss - rss,
       externalModel: false,

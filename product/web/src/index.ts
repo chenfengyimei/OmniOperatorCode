@@ -1,10 +1,10 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { WebCommand } from './generated.js';
-import { catalogue, ipcSchema, replySchema, requestSchema } from './schema.js';
+import { catalogue, ipcSchema, originalRequest, replySchema, requestSchema } from './schema.js';
 
 export type { WebCommand };
 export type Envelope = {
-  version: '1.0.0';
+  version: '1.0.0' | '1.1.0';
   request: string;
   build: string;
   instance: string;
@@ -34,7 +34,13 @@ function checker<T>(schema: object) {
     return structuredClone(raw) as T;
   };
 }
-export const envelope = checker<Envelope>(requestSchema);
+const first = checker<Envelope>(originalRequest);
+const current = checker<Envelope>(requestSchema);
+export function envelope(raw: unknown) {
+  return raw && typeof raw === 'object' && 'version' in raw && raw.version === '1.0.0'
+    ? first(raw)
+    : current(raw);
+}
 export const workbenchRequest = checker<WorkbenchRequest>(ipcSchema);
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {

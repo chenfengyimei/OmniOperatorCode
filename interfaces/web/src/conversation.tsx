@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  type Anchor,
   type Conversation,
   key,
+  type Reference,
   type Run,
   type Snapshot,
   type Thread,
@@ -12,12 +12,17 @@ import {
 import { Confirm, Detail, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
+type Saved = { text: string; revision: number };
+type Pending = { key: string; target?: string };
+export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
   snapshot: Snapshot;
   session: string;
   epoch: number;
-  anchor: Anchor | undefined;
+  anchor: Reference | undefined;
+  drafts: Map<string, ComposerDraft>;
+  title: (name: string) => void;
   clear: () => void;
   choose: (id: string) => void;
   inspect: (id: string) => void;
@@ -36,7 +41,8 @@ function Turn({
   const { request, error, refresh, lang: en } = tools;
   const [terminal, set] = useState<unknown>();
   const relevant = events.filter((e) => e.run === run.id);
-  const split = run.input.lastIndexOf('\n\n[Source reference ');
+  const diff = run.input.lastIndexOf('\n\n[Diff reference ');
+  const split = Math.max(diff, run.input.lastIndexOf('\n\n[Source reference '));
   const text = run.answer || (run.state === 'running' ? relevant.map((e) => e.text ?? '').join('') : '');
   const timeline = relevant.filter((e) => !e.text);
   async function control(command: 'pause' | 'resume' | 'cancel') {
@@ -56,7 +62,9 @@ function Turn({
           <>
             {run.input.slice(0, split)}
             <details>
-              <summary>{en ? 'Source reference' : '源码引用'}</summary>
+              <summary>
+                {split === diff ? (en ? 'Diff reference' : '差异引用') : en ? 'Source reference' : '源码引用'}
+              </summary>
               {run.input.slice(split + 2)}
             </details>
           </>
@@ -144,18 +152,29 @@ function Turn({
 export function Chat(props: Props) {
   const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
   const { request, error, lang: en, refresh } = tools;
+  const { drafts, title } = props;
+  const [cached] = useState(() => drafts.get(session));
+  const [pending, track] = useState<Pending | undefined>(cached?.pending);
+  const [conflict, compare] = useState<Saved>();
+  const sending = useRef(false),
+    mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [thread, view] = useState<Thread>(),
-    [value, edit] = useState(''),
-    [mode, select] = useState<Mode>('ask');
+    [value, edit] = useState(cached?.text ?? ''),
+    [mode, select] = useState<Mode>(cached?.mode ?? 'ask');
   const [busy, setBusy] = useState(false),
-    [rev, revision] = useState<number>(),
+    [rev, revision] = useState<number | undefined>(cached?.base),
     [more, attention] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null),
     bottom = useRef<HTMLDivElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     follow = useRef(true);
   const current = thread?.current,
-    dirty = useRef(false),
     ime = useRef(false);
   const enIndex = en ? 1 : 0;
   useEffect(() => {
@@ -169,6 +188,7 @@ export function Chat(props: Props) {
           choose('');
           return;
         }
+        title(result.current.title);
         view((prev) => (prev && prev.items.length > 4 && prev.cursor === result.cursor ? prev : result));
       })
       .catch((e) => {
@@ -180,69 +200,162 @@ export function Chat(props: Props) {
     return () => {
       ok = false;
     };
-  }, [request, session, epoch, choose, error]);
+  }, [request, session, epoch, choose, error, title]);
   useEffect(() => {
     if (!session || current?.state !== 'open') return;
     let ok = true;
-    void request<{ text: string; revision: number }>({ action: 'draft', session })
+    void request<Saved>({ action: 'draft', session })
       .then((d) => {
-        if (ok && !dirty.current) {
-          edit(d.text);
-          revision(d.revision);
+        if (!ok) return;
+        const local = drafts.get(session);
+        if (local && (local.base ?? 0) !== d.revision && local.text !== d.text) {
+          compare(d);
+          return;
         }
+        if (!local) edit(d.text);
+        else local.base = d.revision;
+        revision(d.revision);
       })
-      .catch(error);
+      .catch((e) => {
+        if (ok) error(e);
+      });
     return () => {
       ok = false;
     };
-  }, [request, session, current?.state, error]);
+  }, [request, session, current?.state, error, drafts]);
+  function write(text: string, choice: Mode, base = rev) {
+    drafts.set(session, { text, mode: choice, base });
+    edit(text);
+    select(choice);
+  }
+  function resolve(row: Saved, keep: boolean) {
+    compare(undefined);
+    revision(row.revision);
+    if (keep) write(value, mode, row.revision);
+    else {
+      drafts.delete(session);
+      edit(row.text);
+    }
+  }
   useEffect(() => {
     if (!thread && !events.length) return;
     if (follow.current) bottom.current?.scrollIntoView({ block: 'nearest' });
     else attention(true);
   }, [thread, events]);
   async function save(text: string) {
-    if (rev === undefined || !current) return;
-    const result = await request<{ revision: number }>({
-      action: 'save',
-      key: key(),
-      revision: rev,
-      text,
-      session,
-    });
-    revision(result.revision);
+    if (rev === undefined || !current || conflict) return;
+    try {
+      const result = await request<{ revision: number }>({
+        action: 'save',
+        key: key(),
+        revision: rev,
+        text,
+        session,
+      });
+      if (!mounted.current) return;
+      revision(result.revision);
+      const local = drafts.get(session);
+      if (local?.text === text) drafts.delete(session);
+      else if (local) local.base = result.revision;
+    } catch (e) {
+      if (!mounted.current) return;
+      if (e instanceof Error && e.message === 'CONFLICT') {
+        const server = await request<Saved>({ action: 'draft', session });
+        if (mounted.current) compare(server);
+      } else throw e;
+    }
   }
+  // Pin the command before sending. A lost reply or remounted composer must
+  // reconcile the original key and must never silently create a second run.
+  function pin(command?: Pending) {
+    if (command) drafts.set(session, { text: value, mode, base: rev, pending: command });
+    else {
+      const local = drafts.get(session);
+      if (local) delete local.pending;
+    }
+    if (mounted.current) track(command);
+  }
+  async function reconcile() {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      const { intent } = await request<{ intent: null | { state: string; reference?: string } }>({
+        action: 'lookup',
+        intent: pending.key,
+      });
+      if (!mounted.current) return;
+      if (!intent || intent.state === 'checking') throw Error('REVIEW');
+      if (intent.state === 'declined') {
+        pin();
+        return;
+      }
+      if (intent.state !== 'accepted' || !intent.reference) throw Error('REVIEW');
+      const target = pending.target ?? intent.reference;
+      if (!pending.target) drafts.set(target, { text: value, mode, base: 0 });
+      drafts.delete(session);
+      track(undefined);
+      edit('');
+      clear();
+      choose(target);
+      refresh();
+    } catch (e) {
+      if (mounted.current) error(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const unavailable = busy || !!pending;
+  const waitingForDraft = !!session && (!current || rev === undefined);
   async function send() {
-    if (busy || !value.trim() || ime.current || !snapshot.model || !tools.allow('chat')) return;
+    if (
+      unavailable ||
+      sending.current ||
+      conflict ||
+      !value.trim() ||
+      ime.current ||
+      !snapshot.model ||
+      !tools.allow('chat') ||
+      waitingForDraft
+    )
+      return;
+    sending.current = true;
     setBusy(true);
     let target = current;
     try {
-      if (!target)
+      if (!target) {
+        const createKey = key();
+        pin({ key: createKey });
         target = await request<Conversation>({
           action: 'create',
           title: value.trim().replace(/\s+/g, ' ').slice(0, 48),
-          key: key(),
+          key: createKey,
         });
-      await request({
-        action: 'submit',
-        key: key(),
-        text: value,
-        mode,
-        revision: target.revision,
-        session: target.id,
-        ...(anchor ? { anchor } : {}),
-      });
+      }
+      if (!mounted.current) return;
+      const body = { key: key(), text: value, mode, revision: target.revision, session: target.id };
+      pin({ key: body.key, target: target.id });
+      if (anchor && 'run' in anchor) {
+        const { run, ...change } = anchor;
+        await request({ action: 'feedback', ...body, run, change });
+      } else await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
+      if (!mounted.current) return;
+      drafts.delete(session);
+      track(undefined);
       edit('');
-      dirty.current = true;
       clear();
       follow.current = true;
       if (rev) await save('').catch(error);
-      choose(target.id);
+      if (mounted.current) choose(target.id);
       refresh();
     } catch (e) {
-      error(e);
+      if (mounted.current) {
+        if (e instanceof Error && ['INVALID', 'CONFLICT', 'BUDGET', 'DENIED', 'APPROVAL'].includes(e.message))
+          pin();
+        error(e);
+      }
       refresh();
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -251,6 +364,7 @@ export function Chat(props: Props) {
     try {
       await request({ action: 'change', session, revision: current.revision, state, key: key() });
       refresh();
+      if (state === 'clear') drafts.delete(session);
       if (state !== 'resume') choose('');
     } catch (e) {
       error(e);
@@ -389,11 +503,7 @@ export function Chat(props: Props) {
                     key={m}
                     type="button"
                     onClick={() => {
-                      select(m);
-                      if (!value) {
-                        edit(tips[m][enIndex] ?? '');
-                        dirty.current = true;
-                      }
+                      write(value || (tips[m][enIndex] ?? ''), m);
                       input.current?.focus();
                     }}
                   >
@@ -444,8 +554,34 @@ export function Chat(props: Props) {
                 void send();
               }}
             >
+              {pending && !busy && (
+                <div className="draft-conflict">
+                  <p>
+                    {en ? 'Awaiting confirmation' : '等待确认受理结果'} · <code>{short(pending.key)}</code>
+                  </p>
+                  <button type="button" onClick={() => void reconcile()}>
+                    {en ? 'Inspect original request' : '按原请求核查'}
+                  </button>
+                </div>
+              )}
+              {!pending && conflict && (
+                <div className="draft-conflict" role="alert">
+                  <strong>{en ? 'Draft updated elsewhere' : '另一个客户端已保存新草稿'}</strong>
+                  <pre>{conflict.text || (en ? 'Empty draft' : '空草稿')}</pre>
+                  <div className="bar">
+                    <button type="button" onClick={() => resolve(conflict, false)}>
+                      {en ? 'Use saved draft' : '使用已保存的草稿'}
+                    </button>
+                    <button type="button" onClick={() => resolve(conflict, true)}>
+                      {en ? 'Keep my edits' : '保留本地编辑'}
+                    </button>
+                  </div>
+                </div>
+              )}
               {anchor && (
                 <button className="chip" type="button" onClick={clear}>
+                  {'run' in anchor &&
+                    (anchor.side === 'base' ? (en ? 'Base · ' : '基准 · ') : en ? 'Candidate · ' : '候选 · ')}
                   {anchor.file} · L{anchor.line}
                   <Icon name="close" />
                 </button>
@@ -458,8 +594,7 @@ export function Chat(props: Props) {
                 value={value}
                 maxLength={8000}
                 onChange={(e) => {
-                  dirty.current = true;
-                  edit(e.target.value);
+                  write(e.target.value, mode);
                 }}
                 onCompositionStart={() => {
                   ime.current = true;
@@ -467,7 +602,7 @@ export function Chat(props: Props) {
                 onCompositionEnd={() => {
                   ime.current = false;
                 }}
-                disabled={busy}
+                disabled={unavailable}
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Enter' &&
@@ -487,7 +622,13 @@ export function Chat(props: Props) {
                 </button>
                 <div className="seg">
                   {(['ask', 'plan', 'build'] as const).map((m) => (
-                    <button type="button" onClick={() => select(m)} aria-pressed={mode === m} key={m}>
+                    <button
+                      type="button"
+                      disabled={unavailable}
+                      onClick={() => write(value, m)}
+                      aria-pressed={mode === m}
+                      key={m}
+                    >
                       {textModes[m][enIndex]}
                     </button>
                   ))}
@@ -496,7 +637,7 @@ export function Chat(props: Props) {
                 {session && (
                   <button
                     type="button"
-                    disabled={busy || rev === undefined || value.length > 4096}
+                    disabled={unavailable || !!conflict || rev === undefined || value.length > 4096}
                     onClick={() => void save(value).catch(error)}
                   >
                     {en ? 'Save draft' : '保存草稿'}
@@ -506,7 +647,7 @@ export function Chat(props: Props) {
                   type="submit"
                   className="primary send"
                   aria-label={en ? 'Send' : '发送'}
-                  disabled={busy || !value.trim() || !snapshot.model || (!!session && !current)}
+                  disabled={unavailable || !!conflict || !value.trim() || !snapshot.model || waitingForDraft}
                 >
                   <Icon name="send" size={21} />
                 </button>

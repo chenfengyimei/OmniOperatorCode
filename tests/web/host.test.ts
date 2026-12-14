@@ -6,7 +6,7 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import type { WorkbenchRequest } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
-import { lab } from '../product/fixture.js';
+import { lab, localModel } from '../product/fixture.js';
 
 type Params = WorkbenchRequest['params'];
 async function session(root: string, project: string, trust: number) {
@@ -47,6 +47,83 @@ test('IPC rechecks revision and generation and reconciles the original command',
     expect(await call({ action: 'events', after: events.cursor })).toMatchObject({ events: [] });
     await p.trust(false);
     await expect(call({ action: 'draft', session: c.id })).rejects.toThrow('DENIED');
+  }));
+test('search crosses page boundaries and never returns history, drafts or cleared data', () =>
+  lab(async ({ root, client, p }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await session(root, p.id, p.info.revision);
+      const c = await p.conversations.create({ title: 'Entry oldest' });
+      const r = await c.submit({ requestKey: randomUUID(), mode: 'ask', text: 'Echo 385 confidential' });
+      await r.result();
+      await call({ action: 'save', session: c.id, revision: 0, text: 'temp draft', key: randomUUID() });
+      for (let i = 0; i < 33; i++) await p.conversations.create({ title: 'Entry ' + i });
+      const q = { action: 'find', query: 'ENTRY', scope: 'title', after: 0, watermark: 0 } as const;
+      type Result = { cursor: number; next: number; items: { id: string }[]; total: number };
+      const first = await call<Result>(q);
+      expect(first).toMatchObject({ next: 32, total: 34 });
+      expect(first.items.map((item) => item.id)).not.toContain(c.id);
+      const next = { ...q, after: first.next, watermark: first.cursor };
+      expect((await call<Result>(next)).items.map((item) => item.id)).toContain(c.id);
+      const history = { ...q, scope: 'history', query: 'ecHO 385' } as const;
+      const found = await call<Result>(history);
+      expect(found).toMatchObject({ items: [{ id: c.id }], total: 1 });
+      expect(JSON.stringify(found)).not.toContain('confidential');
+      expect(await call({ ...history, query: '回答内' })).toMatchObject({ total: 1 });
+      expect(await call({ ...history, query: 'temp draft' })).toMatchObject({ total: 0 });
+      await expect(call({ ...q, query: '  ' })).rejects.toThrow('INVALID');
+      await c.change('clear');
+      await expect(call(next)).rejects.toThrow('CONFLICT');
+      expect(await call(history)).toMatchObject({ total: 0 });
+      expect(await call(q)).toMatchObject({ total: 33 });
+    } finally {
+      model.close();
+    }
+  }));
+test('feedback cannot quote another conversation or an unverified run', () =>
+  lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await session(root, p.id, p.info.revision);
+      const source = await p.conversations.create({ title: 'a' });
+      const run = await source.submit({ requestKey: randomUUID(), mode: 'plan', text: 'only a plan' });
+      await run.result();
+      const target = await p.conversations.create({ title: 'b' });
+      const digest = '0'.repeat(64);
+      for (const session of [source.id, target.id]) {
+        const { current } = await call<{ current: { revision: number } }>({
+          action: 'thread',
+          session,
+          after: 0,
+          watermark: 0,
+        });
+        const body = {
+          action: 'feedback',
+          session,
+          revision: current.revision,
+          key: randomUUID(),
+          run: run.id,
+          mode: 'plan',
+          text: 'Inspect',
+          change: {
+            file: 'math.ts',
+            base: digest,
+            candidate: digest,
+            digest,
+            side: 'candidate',
+            line: 1,
+            end: 1,
+          },
+        } as const;
+        await expect(call(body)).rejects.toThrow('DENIED');
+        expect(await call({ action: 'lookup', intent: body.key })).toMatchObject({
+          intent: { state: 'declined' },
+        });
+      }
+      expect(model.received).toHaveLength(1);
+    } finally {
+      model.close();
+    }
   }));
 test('freshly observed file bytes are required to quote source', () =>
   lab(async ({ root, p, path }) => {

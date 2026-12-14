@@ -11,7 +11,7 @@ type Review = {
 };
 
 // One minimal changed line range per edited file. This is a display projection only.
-function hunk(left: string, right: string) {
+export function changedRange(left: string, right: string) {
   const lines = (s: string) => s.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const a = lines(left),
     b = lines(right);
@@ -22,6 +22,11 @@ function hunk(left: string, right: string) {
     last++;
   const old = a.slice(first, a.length - last),
     next = b.slice(first, b.length - last);
+  return { first, old, next };
+}
+
+function hunk(left: string, right: string) {
+  const { first, old, next } = changedRange(left, right);
   const side = (prefix: string, v: string[]) =>
     v.map((s) => prefix + (s.endsWith('\n') ? s : s + '\n\\ No newline at end of file\n')).join('');
   return (

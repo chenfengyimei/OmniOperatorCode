@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
 export async function journey({
@@ -48,7 +49,9 @@ export async function journey({
     const executablePath = process.env.OMNI_WEB_EXECUTABLE;
     const env = { ...process.env };
     delete env.OPENCODE_GO_API_KEY;
-    browser = await chromium.launch({ env, ...(executablePath ? { executablePath } : {}), headless: true });
+    const runtime = { chromium, webkit, firefox }[process.env.OMNI_WEB_BROWSER ?? 'chromium'];
+    assert(runtime, 'Select a supported Web test browser');
+    browser = await runtime.launch({ env, ...(executablePath ? { executablePath } : {}), headless: true });
     page = await browser.newPage({
       locale: 'zh-CN',
       viewport: { width: 1420, height: 940 },
@@ -102,6 +105,58 @@ export async function journey({
     );
     if (live) await approvals();
     await done();
+    if (exercise && !live) {
+      // Stop the signed Web command in flight. A separate native client resolves
+      // the very same pending request first. Only the original revision can win.
+      stage('opposite-decisions');
+      const initial = await usage();
+      await click('新建会话');
+      await send('构建', 'Synthetic approval collision. Do not start this candidate.');
+      await page.locator('.turn').last().getByText('待审批', { exact: true }).waitFor();
+      await click('查看审批范围');
+      const [ticket] = await p.approvals();
+      const intercept = async (route) => {
+        const command = route.request().postDataJSON()?.body;
+        if (command?.action !== 'decide') return route.fallback();
+        if (
+          command.approval !== ticket.id ||
+          command.digest !== ticket.digest ||
+          command.decision !== 'approve'
+        )
+          return route.abort();
+        try {
+          const outcome = await p.decide(ticket.id, ticket.revision, 'reject');
+          assert.equal(outcome.state, 'cancelled');
+          return route.continue();
+        } catch {
+          return route.abort();
+        }
+      };
+      const path = '**/workbench/v1';
+      await page.route(path, intercept);
+      try {
+        const reply = page.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'decide',
+        );
+        await confirm('仅批准本次');
+        const response = await reply;
+        assert.equal((await response.json()).error, 'CONFLICT');
+        const { trust, generation, body } = response.request().postDataJSON();
+        const { workbench } = await pkg('product-sdk', 'workbench-v1');
+        const { intent } = await workbench(
+          { project, generation, trust, body: { action: 'lookup', intent: body.key } },
+          root,
+        );
+        assert.equal(intent.state, 'declined');
+      } finally {
+        await page.unroute(path, intercept);
+      }
+      await page.getByText('暂无待审批操作', { exact: true }).waitFor();
+      assert.deepEqual(await p.approvals(), []);
+      await click('Chat');
+      await page.locator('.turn .status[data-state=cancelled]').waitFor();
+      assert.deepEqual(await usage(), initial);
+    }
     stage('build');
     await click('新建会话');
     if (exercise) {
@@ -144,7 +199,7 @@ export async function journey({
     await graph.first().waitFor();
     assert.equal(await graph.count(), 2);
     await click('Chat');
-    const before = await usage();
+    let before = await usage();
     assert.equal(before.unknown, 0);
     assert.equal(before.reserved, 0);
     assert(before.requests > 1);
@@ -153,6 +208,55 @@ export async function journey({
     await click('审查差异与证据');
     await page.locator('.patch').first().waitFor();
     if (directory && !live) await page.screenshot({ path: join(directory, 'review.png') });
+    let rejectStale;
+    if (!live) {
+      stage('diff-feedback');
+      const detail = page
+        .locator('details')
+        .filter({ has: page.locator('.patch') })
+        .filter({ hasText: file })
+        .first();
+      await detail.locator('.minus button').first().click();
+      await page.locator('.chip').filter({ hasText: '基准' }).click();
+      await click('审查差异与证据');
+      await detail.locator('.plus button').first().click();
+      await page.locator('.chip').filter({ hasText: '候选' }).waitFor();
+      const sent = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'feedback',
+      );
+      await send('咨询', 'Review the quoted line only.');
+      const response = await sent;
+      const { body, trust, generation } = response.request().postDataJSON();
+      const accepted = await response.json();
+      assert(accepted.ok, accepted.error);
+      assert.equal(body.run, run);
+      assert.equal(body.change.file, file);
+      assert.equal(body.change.side, 'candidate');
+      assert(!JSON.stringify(body).includes('a+b'));
+      await page.locator('.turn').last().getByText('差异引用', { exact: true }).waitFor();
+      await done();
+      const thread = await client.call('conversations.get', { project, session: body.session });
+      const quote = thread.history.at(-1).input;
+      assert(quote.includes('[Diff reference ') && quote.includes('a+b') && !quote.includes('a-b'));
+      const { workbench } = await pkg('product-sdk', 'workbench-v1');
+      const reject = async (changes) => {
+        const command = { ...body, key: randomUUID(), change: { ...body.change, ...changes } };
+        await assert.rejects(
+          workbench({ project, generation, trust, body: command }, root),
+          /CONFLICT|DENIED/,
+        );
+      };
+      await reject({ digest: '0'.repeat(64) });
+      await reject({ candidate: '0'.repeat(64) });
+      await reject({ end: body.change.line + 32 });
+      rejectStale = () => reject({});
+      const after = await usage();
+      assert.equal(after.requests, before.requests + 1);
+      before = after;
+      await click('审查差异与证据');
+      await page.locator('.patch').first().waitFor();
+      stage('same-candidate');
+    }
     await confirm('复验原候选');
     await click('Close');
     await approvals();
@@ -187,6 +291,19 @@ export async function journey({
     assert.equal(git('rev-parse', 'HEAD^'), parent);
     assert.equal(git('status', '--porcelain'), '');
     assert.equal(git('log', '-1', '--format=%an:%cn'), '尘风:尘风');
+    if (rejectStale) {
+      stage('stale-feedback');
+      await rejectStale();
+      assert.deepEqual(await usage(), before);
+    }
+    if (exercise && !live && !process.argv.includes('--single-file')) {
+      const { checkDelivery } = await import('./web-manual.mjs');
+      const chain = await checkDelivery(
+        { pkg, client, project, path, p, root, git, original, file, parent },
+        true,
+      );
+      assert.equal(chain.commit, oid);
+    }
     stage('complete');
     console.log(
       JSON.stringify({

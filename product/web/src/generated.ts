@@ -610,4 +610,29 @@ export type WebCommand =
     }
   | {
       action: 'diagnostics';
+    }
+  | {
+      action: 'find';
+      query: string;
+      scope: 'title' | 'history';
+      after: number;
+      watermark: number;
+    }
+  | {
+      action: 'feedback';
+      key: string;
+      run: string;
+      session: string;
+      revision: number;
+      mode: 'ask' | 'plan' | 'build';
+      text: string;
+      change: {
+        file: string;
+        base: string;
+        candidate: string;
+        side: 'base' | 'candidate';
+        digest: string;
+        line: number;
+        end: number;
+      };
     };

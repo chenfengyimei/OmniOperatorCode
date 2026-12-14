@@ -1,11 +1,66 @@
 import { useEffect, useState } from 'react';
-import type { Anchor, Page, Tools } from './channel.js';
+import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key } from './channel.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
 type Item = { file: string; digest: string; size?: number; line?: number };
 type Source = Page<string> &
   Item & { symbols: { name: string; line: number }[]; truncated: boolean; start: number };
+function FileTree({
+  items,
+  selected,
+  choose,
+  prefix = '',
+  flat,
+}: {
+  items: Item[];
+  selected: Item | undefined;
+  choose: (item: Item) => void;
+  prefix?: string;
+  flat: boolean;
+}) {
+  // Group only the authorized rows of the current page. Keep full host paths
+  // for reads even where the label displays just the final component.
+  const folders = new Map<string, Item[]>(),
+    leaves: Item[] = [];
+  for (const item of items) {
+    const end = flat ? -1 : item.file.indexOf('/', prefix.length);
+    if (end < 0) {
+      leaves.push(item);
+      continue;
+    }
+    const path = item.file.slice(0, end + 1);
+    const entries = folders.get(path) ?? [];
+    entries.push(item);
+    folders.set(path, entries);
+  }
+  return (
+    <>
+      {[...folders].map(([path, children]) => (
+        <details className="folder" key={path} open={selected?.file.startsWith(path)}>
+          <summary title={path}>
+            <Icon name="folder" /> {path.slice(prefix.length, -1)}
+          </summary>
+          <FileTree items={children} selected={selected} choose={choose} flat={false} prefix={path} />
+        </details>
+      ))}
+      {leaves.map((i) => (
+        <button
+          type="button"
+          className={'nav ' + (selected?.file === i.file ? 'active' : '')}
+          key={i.file}
+          onClick={() => choose(i)}
+          title={i.file}
+        >
+          <Icon name="code" />
+          <span>{i.file.slice(prefix.length)}</span>
+          {!!i.line && <small>L{i.line}</small>}
+        </button>
+      ))}
+    </>
+  );
+}
+
 export function Files({
   tools,
   index,
@@ -109,19 +164,13 @@ export function Files({
               <p className="muted">
                 {en ? 'Index' : '索引'} v{index} · {submitted || (en ? 'Files' : '文件')}
               </p>
-              {list.items.map((i) => (
-                <button
-                  type="button"
-                  className={'nav ' + (file?.file === i.file ? 'active' : '')}
-                  key={i.file}
-                  onClick={() => open(i)}
-                  title={i.file}
-                >
-                  <Icon name="code" />
-                  <span>{i.file}</span>
-                  {!!i.line && <small>L{i.line}</small>}
-                </button>
-              ))}
+              {(offset > 0 || list.next !== null) && (
+                <small>
+                  {en ? 'Partial index · starts at ' : '仅显示当前页 · 起始位置 '}
+                  {offset + 1}
+                </small>
+              )}
+              <FileTree items={list.items} selected={file} choose={open} flat={!!submitted} />
               {!list.items.length && (
                 <Empty icon="search">{en ? 'No matches in this page' : '本页未匹配'}</Empty>
               )}
@@ -570,15 +619,77 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
     </article>
   );
 }
+function DiffLines({
+  change,
+  review,
+  run,
+  attach,
+  en,
+}: {
+  change: Review['changes'][number];
+  review: Review;
+  run: string;
+  attach?: ((anchor: ChangeAnchor) => void) | undefined;
+  en: boolean;
+}) {
+  const { file, from, to, patch } = change;
+  const lines = patch.split('\n');
+  const header = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(lines[0] ?? '');
+  if (!header) return <pre className="patch">{patch}</pre>;
+  let old = Number(header[1]),
+    next = Number(header[3]);
+  const { base, candidate } = review.decision;
+  return (
+    <pre className="patch">
+      {lines.map((text) => {
+        const added = text.startsWith('+');
+        if (!added && !text.startsWith('-'))
+          return text ? <span key={text + ':' + old + ':' + next}>{text}</span> : null;
+        const side = added ? 'candidate' : 'base',
+          line = added ? next++ : old++;
+        const label =
+          (en ? 'Quote ' : '引用') +
+          (added ? (en ? 'candidate' : '候选') : en ? 'base' : '基准') +
+          ' L' +
+          line;
+        const anchor: ChangeAnchor = {
+          run,
+          file,
+          base,
+          candidate,
+          side,
+          digest: added ? to : from,
+          line,
+          end: line,
+        };
+        return (
+          <span key={side + line} className={added ? 'plus' : 'minus'}>
+            {attach ? (
+              <button type="button" title={label} aria-label={label} onClick={() => attach(anchor)}>
+                {line}
+              </button>
+            ) : (
+              <small>{line}</small>
+            )}
+            {text}
+          </span>
+        );
+      })}
+    </pre>
+  );
+}
+
 export function ReviewPane({
   tools,
   run,
   epoch,
+  attach,
   evidence = false,
 }: {
   tools: Tools;
   run: string;
   epoch: number;
+  attach: (anchor: ChangeAnchor) => void;
   evidence?: boolean;
 }) {
   const { request, error, refresh, lang: en } = tools;
@@ -628,19 +739,13 @@ export function ReviewPane({
         changes.map((change) => (
           <details key={change.file} open>
             <summary>{change.file}</summary>
-            <pre className="patch">
-              {change.patch
-                .split('\n')
-                .map((line, i) => ({ line, no: i + 1 }))
-                .map(({ line, no }) => (
-                  <span
-                    key={no}
-                    className={line.startsWith('+') ? 'plus' : line.startsWith('-') ? 'minus' : ''}
-                  >
-                    {line + '\n'}
-                  </span>
-                ))}
-            </pre>
+            <DiffLines
+              change={change}
+              review={v}
+              run={run}
+              en={en}
+              attach={tools.allow('chat') ? attach : undefined}
+            />
           </details>
         ))
       )}

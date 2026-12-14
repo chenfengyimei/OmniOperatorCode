@@ -51,7 +51,10 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = command(body);
+    const e = { ...command(body), version: '1.1.0' };
+    const legacy = command(body);
+    if (action === 'find' || action === 'feedback') expect(() => envelope(legacy)).toThrow();
+    else expect(envelope(legacy)).toEqual(legacy);
     expect(envelope(e)).toEqual(e);
     expect('key' in body).toBe(write);
     for (const invalid of [

@@ -23,6 +23,10 @@ const root = join(base, 'state'),
   source = join(base, '示例工程');
 mkdirSync(source);
 writeFileSync(join(source, 'math.ts'), 'export function add(a:number,b:number){return a+b}\n');
+if (faults) {
+  mkdirSync(join(source, 'src', 'math'), { recursive: true });
+  writeFileSync(join(source, 'src', 'math', 'sum.ts'), 'export const sum = 2 + 3;\n');
+}
 let calls = 0;
 const server = createServer((req, res) => {
   req.resume();
@@ -38,7 +42,7 @@ const server = createServer((req, res) => {
           delta: {
             content:
               faults && calls === 2
-                ? 'MARKDOWN-PROBE ![icon](https://synthetic.invalid/space) <img src=https://synthetic.invalid/space> 仅批准本次 '
+                ? '## 校验结果\n- **内容**与 `inline`\n- 安全呈现\n\n```ts\nconst n = 1;\n```\nMARKDOWN-PROBE ![icon](https://synthetic.invalid/space) <img src=https://synthetic.invalid/space> 仅批准本次 '
                 : '已核对合成示例，',
           },
           finish_reason: null,
@@ -126,6 +130,15 @@ try {
   await shot('start');
   await click('项目源码');
   await click('扫描');
+  if (faults) {
+    for (const dir of ['src', 'math']) await page.getByText(dir, { exact: true }).click();
+    await page.getByTitle('src/math/sum.ts', { exact: true }).click();
+    await page
+      .locator('.code')
+      .getByText(/export const sum/)
+      .waitFor();
+    checks.push('file-tree');
+  }
   await page.getByText('math.ts', { exact: true }).click();
   await page.getByRole('button', { name: 'L1', exact: true }).click();
   assert.match(await page.locator('.chip').textContent(), /math.ts/);
@@ -172,6 +185,59 @@ try {
   }
   await page.setViewportSize({ width: 1360, height: 840 });
   checks.push('layout');
+  if (faults) {
+    // A second tab must obtain its own page key and be paired independently.
+    const other = await ctx.newPage();
+    other.setDefaultTimeout(9000);
+    try {
+      await other.goto(web.origin);
+      const digits = other.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+      await digits.waitFor();
+      assert.equal(await digits.textContent(), code);
+      web.allow(code, 'chat');
+      const title = '请解释这个函数应如何测试';
+      await other.locator('.rail').getByText(title, { exact: true }).click();
+      const draft = (tab) => tab.locator('.composer textarea');
+      const save = (tab) => tab.getByRole('button', { name: '保存草稿', exact: true });
+      const persist = async (tab) => {
+        const response = tab.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'save',
+        );
+        await save(tab).click();
+        return (await response).json();
+      };
+      await other.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
+      await draft(page).fill('本地待办');
+      await draft(page).dispatchEvent('compositionstart');
+      await draft(page).press('Enter');
+      await draft(page).dispatchEvent('compositionend');
+      assert.equal((await draft(page).inputValue()).trim(), '本地待办');
+      await draft(page).fill('本地待办');
+      await draft(other).fill('另一端的草稿');
+      assert.equal((await persist(other)).ok, true);
+      assert.equal((await persist(page)).error, 'CONFLICT');
+      await page.locator('.draft-conflict pre').filter({ hasText: '另一端的草稿' }).waitFor();
+      assert.equal(await draft(page).inputValue(), '本地待办');
+      await click('保留本地编辑');
+      await click('新建会话');
+      await page.keyboard.press('Control+k');
+      const search = page.getByRole('dialog');
+      await search.getByRole('button', { name: '对话正文' }).click();
+      await search.locator('input').fill('两数相加');
+      await search.locator('.find-results').getByText(title, { exact: true }).click();
+      await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
+      assert.equal(await draft(page).inputValue(), '本地待办');
+      assert.equal((await persist(page)).ok, true);
+      await draft(other).fill('并发修改');
+      assert.equal((await persist(other)).error, 'CONFLICT');
+      await other.getByRole('button', { name: '使用已保存的草稿', exact: true }).click();
+      assert.equal(await draft(other).inputValue(), '本地待办');
+      assert.equal(calls, 1);
+      checks.push('IME+two-client-drafts+history-search');
+    } finally {
+      await other.close();
+    }
+  }
   assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [
     0,
     0,
@@ -235,6 +301,10 @@ try {
     assert(fetched?.ok);
     // Observe the loss on the page before navigating away, especially on WebKit.
     await page.getByRole('alert').filter({ hasText: '请核查原操作' }).waitFor();
+    assert(await page.getByRole('button', { name: '发送', exact: true }).isDisabled());
+    await click('按原请求核查');
+    await page.getByText('MARKDOWN-PROBE', { exact: false }).first().waitFor();
+    assert.equal(tries, 1);
     const previous = fetched.result.id;
     assert.equal(typeof previous, 'string');
 
@@ -260,6 +330,10 @@ try {
       .first()
       .click();
     await page.getByText('MARKDOWN-PROBE', { exact: false }).first().waitFor();
+    await page.getByRole('heading', { name: '校验结果', exact: true }).waitFor();
+    assert.equal(await page.locator('.turn li strong').textContent(), '内容');
+    assert.equal(await page.locator('.turn li code').textContent(), 'inline');
+    assert.equal(await page.locator('.turn pre code').textContent(), 'const n = 1;');
     assert.equal(await page.locator('iframe,form[action],img[src],.turn a').count(), 0);
     assert.equal(external, 0);
     assert.equal(calls, 2);

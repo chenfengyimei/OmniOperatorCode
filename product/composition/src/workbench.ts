@@ -11,6 +11,7 @@ import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { WorkbenchRequest } from '@omnioperator/wb-contracts';
 import type { Plan } from './engineering.js';
+import { diffReference } from './feedback.js';
 import { interventions } from './interventions.js';
 import { recentReviews } from './review.js';
 import { verification, verifyCandidate } from './verification.js';
@@ -116,6 +117,36 @@ export async function dispatch(
           ...page(rows, b.after),
           pending: approvals.length,
           ...usage(),
+        };
+      }
+      case 'find': {
+        matches(b.watermark, b.after);
+        const term = b.query.trim().toLowerCase();
+        requireThat(term.length > 0, 'INVALID');
+        const rows = db
+          .list<Conversation>('conversation')
+          .reverse()
+          .filter((c) => c.state !== 'cleared');
+        const hits = new Set<string>();
+        if (b.scope === 'history') {
+          const active = new Set(rows.map((c) => c.id));
+          for (const run of db.list<ProductRun>('run')) {
+            if (!active.has(run.session) || hits.has(run.session) || !bound(run.id)) continue;
+            if (
+              run.answer?.toLowerCase().includes(term) ||
+              db.get<ProductInput>('input', run.id)?.text.toLowerCase().includes(term)
+            )
+              hits.add(run.session);
+          }
+        }
+        return {
+          cursor,
+          ...page(
+            rows.filter((c) =>
+              b.scope === 'history' ? hits.has(c.id) : c.title.toLowerCase().includes(term),
+            ),
+            b.after,
+          ),
         };
       }
       case 'usage':
@@ -286,11 +317,15 @@ export async function dispatch(
           }) as ProductRun,
         );
       }
+      case 'feedback':
       case 'submit': {
         const c = db.need<Conversation>('conversation', b.session);
         requireThat(c.revision === b.revision && c.state === 'open', 'CONFLICT');
         let text = b.text;
-        if (b.anchor) {
+        if (b.action === 'feedback') {
+          requireThat(visible(b.run).session === c.id, 'DENIED');
+          text += diffReference(db, p, b);
+        } else if (b.anchor) {
           const a = b.anchor,
             lines = read(a).text.split('\n');
           requireThat(a.end >= a.line && a.end <= lines.length && a.end - a.line < 32, 'CONFLICT');
@@ -300,6 +335,7 @@ export async function dispatch(
             ']\n' +
             lines.slice(a.line - 1, a.end).join('\n');
         }
+        requireThat(text.length <= 8000, 'BUDGET');
         return publicRun(
           pd('runs.submit', { session: b.session, mode: b.mode, text, key: b.key }) as ProductRun,
         );

@@ -56,6 +56,24 @@
         "archiveSha256": "e95f8b3fa15795f08d360c084fee7b8bf65bf11c1cefe4bcb9d1bd32ac73d02e",
         "web": "fbedc8dee5bbf893a556a51cd7aed678fd4df3e780e9a46b6c8526e0499f482a"
       }
+    },
+    "R5": {
+      "darwin-arm64": {
+        "archiveSha256": "43d03dceb569be4fabc2d68e53ec77a8079c3b3cc6893482642e93cea87f49bb",
+        "web": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87"
+      },
+      "win32-x64": {
+        "archiveSha256": "3197c7f8dbad0c69f3aa5973d6e9c08d741d29e9e2246452fb2e6a63df9dcae6",
+        "web": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87"
+      },
+      "linux-x64": {
+        "archiveSha256": "d63447dee5e07dccb39eb2c492813fbe4a7057327f18f70d1ff6d026609df0ba",
+        "web": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87"
+      },
+      "linux-arm64": {
+        "archiveSha256": "7d72a98b71259b62009155c6f447d0d47b91e36c8606b220103183e9af01db8c",
+        "web": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87"
+      }
     }
   },
   "journeys": [
@@ -148,6 +166,165 @@
       "unknown": 0,
       "reserved": 0,
       "fixtureCommit": "5ec709527108439801d11bc48980f58b96781fdd"
+    },
+    {
+      "candidate": "R5",
+      "backend": "VZ",
+      "platform": "darwin",
+      "arch": "arm64",
+      "surface": "Chromium Headless Shell",
+      "browser": "156.0.8078.4",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "2adb6786a617d016328fc9c80b19eebc290528f1"
+    },
+    {
+      "candidate": "R5",
+      "backend": "VZ",
+      "platform": "darwin",
+      "arch": "arm64",
+      "surface": "Chromium Headless Shell",
+      "browser": "156.0.8078.4",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "a17d220c908c6dddf204d3988d4e9f3687654e48"
+    },
+    {
+      "candidate": "R5",
+      "backend": "VZ",
+      "platform": "darwin",
+      "arch": "arm64",
+      "surface": "Playwright WebKit",
+      "browser": "26.5",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "bc24987cec71e949294f68d502f1dd7651909998"
+    },
+    {
+      "candidate": "R5",
+      "backend": "WSL2",
+      "platform": "win32",
+      "arch": "x64",
+      "surface": "Microsoft Edge",
+      "browser": "158.0.4370.45",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "504f08fbb00efc8f4efd9de587042eba930ef738"
+    },
+    {
+      "candidate": "R5",
+      "backend": "WSL2",
+      "platform": "win32",
+      "arch": "x64",
+      "surface": "Playwright Firefox",
+      "browser": "151.0",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "1637145e3bb47ee3744eb141c8203e46013c2af5"
     }
   ],
   "r4": {
@@ -316,5 +493,581 @@
         "reopened": true
       }
     ]
+  },
+  "r5": {
+    "smoke": [
+      {
+        "surface": "Chromium Headless Shell",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "readyMs": 1878,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "159.0.4402.55",
+        "readyMs": 2642,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright WebKit",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "readyMs": 2760,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Google Chrome for Testing",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "readyMs": 4327,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Google Chrome",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "158.0.8127.108",
+        "readyMs": 17163,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Google Chrome",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "159.0.8154.59",
+        "readyMs": 4370,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "readyMs": 2810,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright Firefox",
+        "checks": [
+          "pair",
+          "file-tree",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "readyMs": 4921,
+        "calls": 2,
+        "packaged": true,
+        "live": false
+      }
+    ],
+    "baseline": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.02,
+            "p95": 3.65,
+            "p99": 3.65,
+            "max": 3.65
+          },
+          "shell": {
+            "n": 9,
+            "p50": 65.23,
+            "p95": 129.93,
+            "p99": 129.93,
+            "max": 129.93
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 1291.05,
+            "p95": 1294.63,
+            "p99": 1294.63,
+            "max": 1294.63
+          },
+          "switch": {
+            "n": 18,
+            "p50": 57.63,
+            "p95": 212.79,
+            "p99": 212.79,
+            "max": 212.79
+          }
+        },
+        "samples": {
+          "server": [
+            3.552874999999972, 3.6484159999999974, 0.8907499999995707, 1.094665999999961, 1.4886670000005324,
+            0.9247080000004644, 0.8821250000000873, 0.939834000000701, 1.01941700000134
+          ],
+          "shell": [
+            129.933625, 62.12691700000005, 60.77320899999995, 76.99612499999967, 75.70008400000006,
+            65.65791600000011, 60.93437500000073, 65.23345899999913, 64.38445799999863
+          ],
+          "authorized": [
+            1294.634666, 1289.800459, 1288.1, 1289.7080409999999, 1292.4012910000001, 1291.047208,
+            1287.1032910000013, 1291.7635840000003, 1291.2056250000005
+          ],
+          "switch": [
+            212.7896249999999, 57.506875000000036, 67.96279199999981, 55.42533400000002, 74.93845800000054,
+            56.05420799999956, 96.72287499999948, 55.69158399999924, 74.39695799999936, 57.628209000000425,
+            97.76741599999878, 56.97337499999958, 65.24737500000083, 56.49212500000067, 95.24562499999956,
+            55.28033300000061, 95.49954100000105, 55.31895799999984
+          ]
+        },
+        "jsGzip": 81156,
+        "rssDelta": 96862208,
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 4.87,
+            "p95": 8.47,
+            "p99": 8.47,
+            "max": 8.47
+          },
+          "shell": {
+            "n": 9,
+            "p50": 123.01,
+            "p95": 294.14,
+            "p99": 294.14,
+            "max": 294.14
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 1341.59,
+            "p95": 1345.5,
+            "p99": 1345.5,
+            "max": 1345.5
+          },
+          "switch": {
+            "n": 18,
+            "p50": 62.61,
+            "p95": 248.96,
+            "p99": 248.96,
+            "max": 248.96
+          }
+        },
+        "samples": {
+          "server": [
+            8.466699999999946, 5.998499999999694, 3.656500000000051, 3.701000000000022, 4.868899999999485,
+            4.140299999999115, 4.4090999999989435, 4.866500000000087, 5.028500000000349
+          ],
+          "shell": [
+            294.1419000000001, 116.49349999999959, 120.1265999999996, 122.13190000000031, 120.70739999999932,
+            134.5639999999985, 123.10009999999966, 124.12259999999878, 123.005799999999
+          ],
+          "authorized": [
+            1334.4471999999996, 1343.6015000000007, 1338.9315000000006, 1342.4814000000006,
+            1341.5933000000005, 1341.5673000000006, 1342.6507000000001, 1345.5031999999992, 1333.206900000001
+          ],
+          "switch": [
+            248.9625000000001, 60.97980000000007, 56.38460000000032, 62.268299999999726, 56.795900000000074,
+            125.58359999999993, 56.71299999999974, 123.59599999999955, 116.59350000000086, 61.139100000000326,
+            124.09740000000056, 62.60699999999997, 57.06420000000071, 123.42759999999907, 118.01950000000215,
+            61.59939999999915, 112.27319999999963, 110.93799999999828
+          ]
+        },
+        "jsGzip": 81156,
+        "rssDelta": -42160128,
+        "externalModel": false
+      }
+    ],
+    "cleanup": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.01,
+            "p95": 5.44,
+            "p99": 5.44,
+            "max": 5.44
+          },
+          "shell": {
+            "n": 9,
+            "p50": 71.93,
+            "p95": 236.79,
+            "p99": 236.79,
+            "max": 236.79
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 1288.08,
+            "p95": 1292.77,
+            "p99": 1292.77,
+            "max": 1292.77
+          },
+          "switch": {
+            "n": 18,
+            "p50": 56.96,
+            "p95": 212.82,
+            "p99": 212.82,
+            "max": 212.82
+          }
+        },
+        "samples": {
+          "server": [
+            5.437667000000033, 2.777958000000126, 0.9077919999999722, 1.0145830000001297, 1.2918749999998909,
+            1.0942919999997684, 1.0088750000013533, 0.9123340000005555, 0.9362920000003214
+          ],
+          "shell": [
+            236.79425000000015, 71.24099999999999, 60.708292000000256, 73.58924999999999, 73.1172919999999,
+            71.93158299999959, 71.20512500000041, 73.91812500000015, 71.31633399999919
+          ],
+          "authorized": [
+            1292.769375, 1291.0813340000004, 1288.0821669999996, 1289.819208, 1287.2182909999992,
+            1288.4174170000006, 1284.602166999999, 1287.0027919999993, 1287.5271670000002
+          ],
+          "switch": [
+            212.81966599999987, 56.464166999999634, 72.16716699999961, 56.69816600000013, 96.94575000000077,
+            56.96220900000026, 61.84241699999984, 56.83691699999963, 64.20120899999893, 55.379290999999284,
+            95.29695900000115, 55.6875, 58.25583299999926, 55.57374999999956, 60.425624999999854,
+            56.49504200000047, 95.6265000000003, 56.21399999999994
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 240041984,
+            "heapUsed": 74753968,
+            "external": 4649582
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 242663424,
+            "heapUsed": 90853864,
+            "external": 5485577
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 250724352,
+            "heapUsed": 106472608,
+            "external": 6316021
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 264339456,
+            "heapUsed": 68630944,
+            "external": 5934265
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 265502720,
+            "heapUsed": 84105216,
+            "external": 6775802
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 266141696,
+            "heapUsed": 69769848,
+            "external": 4456579
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 267059200,
+            "heapUsed": 84444536,
+            "external": 5284973
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 268009472,
+            "heapUsed": 99154120,
+            "external": 6121588
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 268550144,
+            "heapUsed": 114557256,
+            "external": 6965944
+          }
+        ],
+        "jsGzip": 81156,
+        "rssDelta": 54673408,
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 4.02,
+            "p95": 10.74,
+            "p99": 10.74,
+            "max": 10.74
+          },
+          "shell": {
+            "n": 9,
+            "p50": 113.62,
+            "p95": 256.79,
+            "p99": 256.79,
+            "max": 256.79
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 1337.53,
+            "p95": 1347.19,
+            "p99": 1347.19,
+            "max": 1347.19
+          },
+          "switch": {
+            "n": 18,
+            "p50": 61.02,
+            "p95": 230.46,
+            "p99": 230.46,
+            "max": 230.46
+          }
+        },
+        "samples": {
+          "server": [
+            10.736100000000079, 4.772100000000137, 3.0654999999997017, 4.021300000000338, 4.738199999999779,
+            3.2083999999995285, 2.999099999999089, 4.046699999998964, 3.6013999999995576
+          ],
+          "shell": [
+            256.78970000000004, 113.61689999999999, 122.34930000000077, 108.40329999999994, 105.1887999999999,
+            109.98459999999977, 117.90600000000086, 113.6973999999991, 112.26569999999992
+          ],
+          "authorized": [
+            1332.6572999999999, 1334.5357999999997, 1337.5295999999998, 1326.8814000000002, 1341.723100000001,
+            1336.919600000001, 1338.9229999999989, 1342.0254999999997, 1347.1850000000013
+          ],
+          "switch": [
+            230.46330000000034, 59.99389999999994, 55.487200000000485, 60.569400000000314, 106.97460000000046,
+            59.82020000000011, 54.73689999999988, 60.15400000000045, 55.86539999999877, 109.81710000000021,
+            109.82560000000012, 58.396999999999025, 114.07229999999981, 61.017400000000634, 68.51900000000023,
+            119.26469999999972, 115.8169999999991, 113.75340000000142
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 231063552,
+            "heapUsed": 138618888,
+            "external": 4797009
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 237367296,
+            "heapUsed": 99773672,
+            "external": 5317409
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 240275456,
+            "heapUsed": 115468160,
+            "external": 6159503
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 143073280,
+            "heapUsed": 67239744,
+            "external": 4612254
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 146677760,
+            "heapUsed": 67455744,
+            "external": 5071403
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 147341312,
+            "heapUsed": 69761656,
+            "external": 5610362
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 147812352,
+            "heapUsed": 65858552,
+            "external": 6102863
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 148877312,
+            "heapUsed": 68009760,
+            "external": 5027237
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 149803008,
+            "heapUsed": 70536968,
+            "external": 5553657
+          }
+        ],
+        "jsGzip": 81156,
+        "rssDelta": -32505856,
+        "externalModel": false
+      }
+    ],
+    "guests": [
+      {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false
+      },
+      {
+        "platform": "linux-x64",
+        "version": "1.0.0",
+        "build": "12f817ee41683cc7d325b8d465dab15525160605be196b23872ded5a804d5e87",
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false
+      }
+    ],
+    "release": {
+      "darwin-arm64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed",
+      "win32-x64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+    }
   }
 }

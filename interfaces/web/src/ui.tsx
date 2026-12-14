@@ -116,25 +116,80 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     </dialog>
   );
 }
+// A deliberately small local subset. Model text never supplies an HTML element,
+// URL, CSS property, component name or command, even in a partial stream.
+function inline(value: string) {
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of value.matchAll(/\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*/g)) {
+    const i = match.index,
+      part = match[0];
+    nodes.push(value.slice(cursor, i));
+    nodes.push(
+      part.startsWith('*') ? (
+        <strong key={i}>{part.slice(2, -2)}</strong>
+      ) : (
+        <code key={i}>{part.slice(1, -1)}</code>
+      ),
+    );
+    cursor = i + part.length;
+  }
+  nodes.push(value.slice(cursor));
+  return nodes;
+}
+
 export function Text({ value }: { value: string }) {
-  const parts = value.split('```');
-  let offset = 0;
-  return (
-    <>
-      {parts.map((part, i) => {
-        offset += part.length + 3;
-        return i % 2 ? (
-          <pre key={offset}>
-            <code>{part}</code>
-          </pre>
+  if (value.length > 32768) return <div className="text">{value}</div>;
+  const lines = value.split('\n'),
+    blocks: ReactNode[] = [];
+  if (lines.length > 512) return <div className="text">{value}</div>;
+  const fence = /^\x60{3}[^\x60]*$/;
+  const heading = /^(#{1,4})\s+(.+)$/;
+  const list = /^[-*+]\s+/;
+  const ordered = /^\d{1,5}\.\s+/;
+  let i = 0;
+  while (i < lines.length) {
+    const start = i,
+      line = lines[i++] ?? '';
+    const title = heading.exec(line);
+    if (fence.test(line)) {
+      while (i < lines.length && lines[i]?.trim() !== '```') i++;
+      blocks.push(
+        <pre key={start}>
+          <code>{lines.slice(start + 1, i).join('\n')}</code>
+        </pre>,
+      );
+      i++;
+    } else if (title) blocks.push(<h3 key={start}>{inline(title[2] ?? '')}</h3>);
+    else if (list.test(line) || ordered.test(line)) {
+      const numbered = ordered.test(line),
+        marker = numbered ? ordered : list;
+      const rows: ReactNode[] = [];
+      i = start;
+      while (i < lines.length && marker.test(lines[i] ?? '')) {
+        rows.push(<li key={i}>{inline((lines[i] ?? '').replace(marker, ''))}</li>);
+        i++;
+      }
+      blocks.push(
+        numbered ? (
+          <ol key={start} start={Number.parseInt(line, 10)}>
+            {rows}
+          </ol>
         ) : (
-          <div key={offset} className="text">
-            {part}
-          </div>
-        );
-      })}
-    </>
-  );
+          <ul key={start}>{rows}</ul>
+        ),
+      );
+    } else if (line.trim()) {
+      while (i < lines.length) {
+        const next = lines[i] ?? '';
+        if (!next.trim() || fence.test(next) || heading.test(next) || list.test(next) || ordered.test(next))
+          break;
+        i++;
+      }
+      blocks.push(<p key={start}>{inline(lines.slice(start, i).join('\n'))}</p>);
+    }
+  }
+  return <div className="text">{blocks}</div>;
 }
 export function Detail({ data, depth = 0 }: { data: unknown; depth?: number }) {
   if (data === null || data === undefined) return <span>—</span>;

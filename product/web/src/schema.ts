@@ -229,36 +229,68 @@ add(18, 'confirm', { ticket: id, digest, decision: choice('approve', 'reject') }
 add(18, 'ticket', { ticket: id });
 add(19, 'terminal', { run });
 add(20, 'diagnostics');
-export const requestSchema = record(
+// 1.0 ends here. The 1.1 wire format adds actions, never fields to an old action.
+export const original = catalogue.slice();
+add(8, 'find', { query: text(128), scope: choice('title', 'history'), after, watermark: nat });
+add(
+  16,
+  'feedback',
   {
-    version: { const: '1.0.0' },
-    request: uuid,
-    build: digest,
-    instance: uuid,
-    connection: uuid,
-    activity: yes,
-    project: id,
-    trust: pos,
-    generation: pos,
-    body: { oneOf: catalogue.map((c) => c.schema) },
+    run,
+    session,
+    revision,
+    mode: choice('ask', 'plan', 'build'),
+    text: text(8000),
+    change: record({
+      file,
+      base: digest,
+      candidate: digest,
+      side: choice('base', 'candidate'),
+      digest,
+      line: pos,
+      end: pos,
+    }),
   },
-  ['project', 'trust', 'generation'],
+  true,
 );
-export const ipcSchema = record({
-  jsonrpc: { const: '2.0' },
-  id: uuid,
-  method: { const: 'workbench.v1' },
-  params: record({
-    project: id,
-    trust: pos,
-    generation: nat,
-    body: {
-      oneOf: catalogue
-        .filter((c) => !['pair', 'claim', 'projects', 'lock', 'hello'].includes(c.action))
-        .map((c) => c.schema),
+function wire(version: string, commands: typeof catalogue) {
+  return record(
+    {
+      version: { const: version },
+      request: uuid,
+      build: digest,
+      instance: uuid,
+      connection: uuid,
+      activity: yes,
+      project: id,
+      trust: pos,
+      generation: pos,
+      body: { oneOf: commands.map((c) => c.schema) },
     },
-  }),
-});
+    ['project', 'trust', 'generation'],
+  );
+}
+function local(commands: typeof catalogue) {
+  return record({
+    jsonrpc: { const: '2.0' },
+    id: uuid,
+    method: { const: 'workbench.v1' },
+    params: record({
+      project: id,
+      trust: pos,
+      generation: nat,
+      body: {
+        oneOf: commands
+          .filter((c) => !['pair', 'claim', 'projects', 'lock', 'hello'].includes(c.action))
+          .map((c) => c.schema),
+      },
+    }),
+  });
+}
+export const originalRequest = wire('1.0.0', original);
+export const originalIPC = local(original);
+export const requestSchema = wire('1.1.0', catalogue);
+export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

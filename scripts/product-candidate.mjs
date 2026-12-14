@@ -22,6 +22,15 @@ const { connect } = await pkg('product-sdk');
 const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
+const manual = process.argv.includes('--manual');
+if (manual)
+  assert(
+    process.argv.includes('--web') &&
+      !live &&
+      !process.argv.includes('--single-file') &&
+      !process.argv.includes('--intervene'),
+    'Manual Web testing requires the offline two-file fixture',
+  );
 const multi = (!live || process.argv.includes('--multi-file')) && !process.argv.includes('--single-file');
 const go = live ? (await pkg('rt-providers')).go : undefined;
 const independent = live && multi && process.argv.includes('--ledger-case');
@@ -60,6 +69,7 @@ async function lab(seq) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'oc-engine-')));
   const root = join(tmp, 'profile'),
     path = join(tmp, 'project');
+  let preserveForReview = false;
   let daemon,
     client,
     seen = 0,
@@ -225,7 +235,7 @@ async function lab(seq) {
         executableDigest: config.executableDigest,
         files: Object.keys(files),
         writable: multi ? [file, secondFile] : [file],
-        expires: Date.now() + 180000,
+        expires: Date.now() + (manual ? 1200000 : 180000),
         ...(live ? { disclose: 'go', model: go.model } : {}),
         suite: {
           program: 'node',
@@ -251,7 +261,10 @@ async function lab(seq) {
     });
     if (process.argv.includes('--web')) {
       assert(dual && pin && !publishLab && !interruptDelivery);
-      return await (await import('./web-journey.mjs')).journey({
+      const { journey } = manual ? await import('./web-manual.mjs') : await import('./web-journey.mjs');
+      // Keep the original private profile and operation keys if a Web trial
+      // stops after submission but before a proven end to the workflow.
+      const result = await journey({
         pkg,
         kit,
         path,
@@ -267,7 +280,13 @@ async function lab(seq) {
         live,
         ledger,
         exercise,
+      }).catch(async (error) => {
+        preserveForReview = true;
+        const history = await client.call('runs.list', { project }).catch(() => null);
+        if (Array.isArray(history) && history.length === 0) preserveForReview = false;
+        throw error;
       });
+      return result;
     }
     const session = await p.conversations.create({ title: 'Synthetic ' + seq });
     const { collaborate, caseKinds } = exercise ? await pkg('product-sdk', 'collaboration-v1') : {};
@@ -651,7 +670,9 @@ async function lab(seq) {
       server.close();
     }
     if (daemon) await delay(30);
-    rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
+    if (preserveForReview)
+      console.error('Incomplete Web test. Keep the private fixture for reconciliation:', tmp);
+    else rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
   }
 }
 try {

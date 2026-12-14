@@ -100,7 +100,8 @@ export async function startWeb(options: { assets: string; root?: string; notice:
         !req.headers['x-forwarded-for'] && !req.headers['forwarded'] && !req.headers['x-forwarded-host'],
       );
       if (req.method === 'GET') {
-        if (req.url === '/info') return json({ instance: sessions.instance, version: '1.0.0', build });
+        if (req.url === '/info')
+          return json({ instance: sessions.instance, version: '1.0.0', versions: ['1.0.0', '1.1.0'], build });
         const asset = table.get(req.url ?? '');
         if (!asset) {
           res.writeHead(404);

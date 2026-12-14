@@ -10,7 +10,14 @@ export async function start(onLock: (reason: string) => void) {
   const build = document.querySelector<HTMLMetaElement>('meta[name=workbench]')?.content;
   const response = await fetch('/info', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
   const meta = await response.json();
-  if (!build || !response.ok || build !== meta.build || meta.version !== '1.0.0') throw Error('VERSION');
+  if (
+    !build ||
+    !response.ok ||
+    build !== meta.build ||
+    !Array.isArray(meta.versions) ||
+    !meta.versions.includes('1.1.0')
+  )
+    throw Error('VERSION');
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
     'sign',
     'verify',
@@ -31,7 +38,7 @@ export async function start(onLock: (reason: string) => void) {
     if (closed) throw Error('LOCKED');
     const req: Envelope = {
       request: key(),
-      version: '1.0.0',
+      version: '1.1.0',
       build: meta.build,
       instance,
       connection,
@@ -138,6 +145,8 @@ export type Timeline = {
   cursor: number;
 };
 export type Anchor = NonNullable<Extract<WebCommand, { action: 'submit' }>['anchor']>;
+export type ChangeAnchor = Extract<WebCommand, { action: 'feedback' }>['change'] & { run: string };
+export type Reference = Anchor | ChangeAnchor;
 export type Tools = {
   request: Request;
   allow: (right: string) => boolean;

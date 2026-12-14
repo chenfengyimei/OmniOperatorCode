@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   type Access,
-  type Anchor,
   type Channel,
   type Project,
+  type Reference,
   type Request,
   type Snapshot,
   start,
   type Timeline,
 } from './channel.js';
 import { Collaboration } from './collaboration.js';
-import { Chat } from './conversation.js';
+import { Chat, type ComposerDraft } from './conversation.js';
 import { Files, Inbox, Organization, Recovery, ReviewPane } from './inspect.js';
+import { ConversationMatches } from './search.js';
 import { Detail, format, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
 type Page =
@@ -81,7 +82,9 @@ function ProjectView({
   const [page, go] = useState<Page>('chat'),
     [panel, tab] = useState<View>(),
     [run, inspect] = useState(''),
-    [anchor, attach] = useState<Anchor>();
+    [anchor, attach] = useState<Reference>();
+  const drafts = useRef(new Map<string, ComposerDraft>()).current;
+  const [threadTitle, setTitle] = useState('');
   const [modal, show] = useState<'projects' | 'search' | ''>(''),
     [query, search] = useState(''),
     [older, archive] = useState(false);
@@ -104,6 +107,7 @@ function ProjectView({
   const openChat = useCallback((s: string) => {
     last.current = undefined;
     choose(s);
+    setTitle('');
     go('chat');
     inspect('');
     tab(undefined);
@@ -175,6 +179,8 @@ function ProjectView({
             : undefined;
         if (!live) return;
         if (result.events.length) {
+          for (const event of result.events)
+            if (event.kind === 'conversation.cleared' && event.session) drafts.delete(event.session);
           const clear = result.events.some((e) => e.kind === 'conversation.cleared' && e.session === session);
           if (clear) {
             openChat('');
@@ -204,7 +210,7 @@ function ProjectView({
       live = false;
       clearTimeout(timer);
     };
-  }, [request, tick, session, error, openChat]);
+  }, [request, tick, session, error, openChat, drafts]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
     load(true);
@@ -224,7 +230,7 @@ function ProjectView({
   };
   const title =
     page === 'chat'
-      ? (active?.title ?? (en ? 'New conversation' : '新对话'))
+      ? (active?.title ?? (session ? threadTitle : en ? 'New conversation' : '新对话'))
       : nav.find((n) => n[0] === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
   const button = ([target, icon, zh, eng]: (typeof nav)[number]) => (
@@ -406,6 +412,8 @@ function ProjectView({
             <div hidden={page !== 'chat'} className="thread">
               <Chat
                 key={session}
+                drafts={drafts}
+                title={setTitle}
                 session={session}
                 epoch={epoch}
                 snapshot={snapshot}
@@ -502,7 +510,18 @@ function ProjectView({
           {panel === 'tasks' ? (
             <Organization choose={openChat} tools={controls} epoch={epoch} compact />
           ) : (
-            <ReviewPane key={run} run={run} tools={controls} epoch={epoch} evidence={panel === 'evidence'} />
+            <ReviewPane
+              attach={(a) => {
+                attach(a);
+                tab(undefined);
+                route('chat');
+              }}
+              key={run}
+              run={run}
+              tools={controls}
+              epoch={epoch}
+              evidence={panel === 'evidence'}
+            />
           )}
         </aside>
       )}
@@ -549,18 +568,15 @@ function ProjectView({
             <>
               <input
                 aria-label="Filter"
+                maxLength={128}
                 placeholder={en ? 'Find a conversation or workspace' : '查找会话或工作台'}
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
               {nav.filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase())).map(button)}
-              {snapshot?.items
-                .filter((c) => c.state !== 'cleared' && c.title.toLowerCase().includes(query.toLowerCase()))
-                .map((c) => (
-                  <button className="nav" type="button" key={c.id} onClick={() => openChat(c.id)}>
-                    {c.title}
-                  </button>
-                ))}
+              {snapshot && (
+                <ConversationMatches tools={controls} query={query} items={snapshot.items} open={openChat} />
+              )}
             </>
           )}
         </Modal>
