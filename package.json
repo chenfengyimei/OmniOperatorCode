@@ -28,7 +28,7 @@
     "test:unit": "pnpm run test tests/unit tests/architecture",
     "test:contracts": "pnpm run test tests/contracts",
     "test:platform": "pnpm run test tests/platform",
-    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs && node scripts/engineering-smoke.mjs && node scripts/sandbox-contracts.mjs --product && node scripts/check-product.mjs && node scripts/product-checks.mjs && node scripts/product-host-fault.mjs && node scripts/product-report.test.mjs && node scripts/product-integrity.test.mjs && node scripts/product-smoke.mjs && node scripts/web-contracts.mjs",
+    "verify": "pnpm run check:docs && pnpm run check:protocols && pnpm run check:sandbox && pnpm run check:runtime && pnpm run check:owa && pnpm run check:arcs && pnpm run check:domains && pnpm run check:engineering && pnpm run format:check && pnpm run lint && pnpm run check:arch && pnpm run typecheck && pnpm run test && node scripts/runtime-smoke.mjs && node scripts/arcs-smoke.mjs && node scripts/owa-smoke.mjs && node scripts/engineering-smoke.mjs && node scripts/sandbox-contracts.mjs --product && node scripts/check-product.mjs && node scripts/product-checks.mjs && node scripts/product-host-fault.mjs && node scripts/product-report.test.mjs && node scripts/product-integrity.test.mjs && node scripts/product-smoke.mjs && node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs",
     "sandbox:smoke": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs",
     "sandbox:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --brief",
     "sandbox:release:stability": "pnpm --filter \"@omnioperator/sb-*...\" run build && node scripts/sandbox-smoke.mjs --release-stability",
@@ -128,7 +128,9 @@
     "web:candidate": "node scripts/product-candidate.mjs --web --intervene --inspect-governance",
     "web:live": "node scripts/product-candidate.mjs --web --live",
     "web:release-rehearsal": "node scripts/web-rehearsal.mjs",
-    "check:web": "node scripts/web-contracts.mjs && node scripts/check-architecture.ts",
+    "check:web": "node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs && node scripts/check-architecture.ts",
+    "web:focus": "node scripts/web-focus.mjs",
+    "web:startup": "node scripts/web-startup.mjs",
     "web:smoke": "node scripts/web-smoke.mjs"
   },
   "devDependencies": {

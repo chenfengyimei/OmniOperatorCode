@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
+import { chooseDirectory, pendingDirectory } from './directory.js';
 import { startWeb } from './gateway.js';
 import { ensure, type Mode } from './security.js';
 
@@ -24,7 +25,16 @@ export async function launchWeb(options: {
       output('Web · stopped');
       return;
     }
-    ensure(s.isFile() && s.size <= 1024);
+    ensure(s.isFile() && s.nlink === 1 && s.size <= 1024);
+    // A reused port must not be probed without a live profile writer.
+    try {
+      const unlock = exclusive(lock);
+      unlock();
+      output('Web · stale');
+      return;
+    } catch (error) {
+      if (!(error instanceof Error && error.message === 'CONFLICT')) throw error;
+    }
     const { origin, instance } = JSON.parse(readFileSync(entry, 'utf8')) as {
       origin: string;
       instance: string;
@@ -58,6 +68,8 @@ export async function launchWeb(options: {
     const web = await startWeb({
       root,
       assets,
+      requestDirectory: () =>
+        output('已配对的网页申请添加项目。请在此输入 pick 选取目录，或用 use 加入已信任目录。'),
       notice: (code) =>
         output(
           '核对网页上的配对码 ' +
@@ -71,7 +83,12 @@ export async function launchWeb(options: {
     });
     const stop = join(root, 'web-stop-' + web.instance);
     const rl = createInterface({ input: process.stdin, terminal: !!process.stdin.isTTY });
-    const end = () => rl.close();
+    const lifetime = new AbortController();
+    const end = () => {
+      lifetime.abort();
+      rl.close();
+    };
+    rl.once('close', () => lifetime.abort());
     const check = setInterval(() => {
       if (lstatSync(stop, { throwIfNoEntry: false })) end();
     }, 300);
@@ -85,11 +102,18 @@ export async function launchWeb(options: {
       });
       renameSync(temp, entry);
       const selected = new Map<string, string>();
-      async function add(path: string, confirmed: boolean) {
+      let pending: ReturnType<typeof pendingDirectory> | undefined;
+      async function add(path: string, confirmed: boolean, check?: (actual: string) => void) {
         try {
-          const info = await web.register(resolve(path), confirmed);
-          selected.set(info.id, resolve(path));
-          output('项目 ' + info.id + ' · ' + resolve(path));
+          let canonical = resolve(path);
+          const info = await web.register(canonical, confirmed, (actual) => {
+            ensure(!lifetime.signal.aborted);
+            ensure(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(actual));
+            check?.(actual);
+            canonical = actual;
+          });
+          selected.set(info.id, canonical);
+          output('项目 ' + info.id + ' · ' + canonical);
         } catch {
           output('未加入项目。核对目录后可输入 trust 及完整路径来建立信任。');
         }
@@ -97,12 +121,57 @@ export async function launchWeb(options: {
       await add(directory, trust);
       output('Web · ' + web.origin);
       output(
-        '本机控制 · projects | use 路径 | trust 路径 | allow 配对码 read|chat|approval|collab|delivery|git|work [项目编号,项目编号] | pages | revoke 页面编号 | stop',
+        '本机控制 · projects | pick | remove 项目编号 | use 路径 | trust 路径 | allow 配对码 read|chat|approval|collab|delivery|git|work [项目编号,项目编号] | pages | revoke 页面编号 | stop',
       );
       for await (const line of rl) {
         const [cmd, arg, mode = 'read', project, ...trailing] = line.trim().split(/\s+/);
         try {
-          if (cmd === 'stop') break;
+          if (cmd === 'stop' || lifetime.signal.aborted) break;
+          if (cmd === 'pick') {
+            pending = undefined;
+            ensure(!arg);
+            try {
+              const folder = await chooseDirectory(lifetime.signal);
+              if (lifetime.signal.aborted) break;
+              if (!folder) {
+                output('已取消选择，项目授权不变。');
+                continue;
+              }
+              pending = pendingDirectory(folder, Date.now());
+              output(
+                '待确认目录 ' +
+                  JSON.stringify(pending.path) +
+                  ' · 90 秒内输入 use-picked ' +
+                  pending.code +
+                  ' 加入已信任目录，或 trust-picked ' +
+                  pending.code +
+                  ' 明确授信。输入 discard 放弃。',
+              );
+            } catch {
+              if (lifetime.signal.aborted) break;
+              output('目录选择器不可用。请用 use 完整路径加入已信任目录，或 trust 完整路径明确授信。');
+            }
+            continue;
+          }
+          if (cmd === 'discard') {
+            pending = undefined;
+            output('已放弃选择。');
+            continue;
+          }
+          if (cmd === 'use-picked' || cmd === 'trust-picked') {
+            const choice = pending;
+            pending = undefined;
+            ensure(choice && arg && line.trim().split(/\s+/).length === 2);
+            await add(choice.path, cmd === 'trust-picked', choice.confirm(arg, Date.now()));
+            continue;
+          }
+          if (cmd === 'remove') {
+            ensure(arg && selected.has(arg) && line.trim().split(/\s+/).length === 2);
+            web.forget(arg);
+            selected.delete(arg);
+            output('已移除入口，包含该项目的页面须重新配对。本机项目信任与数据保留。');
+            continue;
+          }
           if (cmd === 'projects') {
             for (const [id, path] of selected) output(id + ' · ' + path);
             continue;
@@ -137,6 +206,7 @@ export async function launchWeb(options: {
         }
       }
     } finally {
+      lifetime.abort();
       clearInterval(check);
       process.off('SIGINT', end);
       process.off('SIGTERM', end);

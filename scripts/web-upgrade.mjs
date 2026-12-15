@@ -42,7 +42,7 @@ const checks = [];
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const { builds } = records('web-candidate.json');
 const from = hash(readFileSync(process.argv[3]));
-const chain = ['R5', 'R6', 'R7', 'R8'];
+const chain = ['R5', 'R6', 'R7', 'R8', 'R9'];
 const n = chain.findIndex((name) => builds[name]?.[platform]?.archiveSha256 === from);
 assert(n >= 0 && n < chain.length - 1, 'Unknown predecessor');
 const previous = chain[n],
@@ -65,6 +65,8 @@ async function loadKit(n) {
     { windowsHide: true, timeout: 45000 },
   );
   const pkgs = join(dir, 'lib', 'node_modules', '@omnioperator');
+  if (pins[n].manifestSha256)
+    assert.equal(hash(readFileSync(join(dir, 'manifest.json'))), pins[n].manifestSha256);
   const lib = (name) => import(pathToFileURL(join(pkgs, name, 'dist', 'index.js')).href);
   const assets = join(pkgs, 'omnicode', 'dist', 'web');
   if (n) assert.equal(JSON.parse(readFileSync(join(assets, 'manifest.json'))).build, pins[n].web);

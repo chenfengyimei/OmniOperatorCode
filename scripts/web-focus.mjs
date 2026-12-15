@@ -1,0 +1,195 @@
+// Keyboard- and viewport-specific checks. All state is isolated, no model request.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+for (const name of [
+  'OPENCODE_GO_API_KEY',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNICODE_HOME',
+])
+  delete process.env[name];
+const kit = process.argv[2] && realpathSync(process.argv[2]);
+const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
+const pkg = (name) =>
+  import(kit ? pathToFileURL(join(base, name, 'dist/index.js')).href : '@omnioperator/' + name);
+const { startDaemon } = await pkg('product-daemon'),
+  { connect } = await pkg('product-sdk'),
+  { startWeb } = await pkg('web-gateway');
+const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-focus-')));
+const root = join(dir, 'state'),
+  source = join(dir, '演示项目');
+let daemon,
+  client,
+  browser,
+  web,
+  code,
+  hints = 0;
+const errors = [],
+  checks = [];
+const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+try {
+  mkdirSync(source);
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
+  const p = await client.projects.open({ path: source });
+  await p.trust(true);
+  web = await startWeb({
+    root,
+    assets,
+    notice: (c) => {
+      code = c;
+    },
+    requestDirectory: () => {
+      hints++;
+    },
+  });
+  await web.register(source);
+  browser = await { chromium, firefox, webkit }[engine].launch({
+    headless: true,
+    executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
+  });
+  for (const en of [false, true]) {
+    const ctx = await browser.newContext({
+      viewport: { width: 320, height: 480 },
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+      colorScheme: en ? 'dark' : 'light',
+      ...(en && engine === 'chromium' ? { forcedColors: 'active' } : {}),
+    });
+    await ctx.route('**/*', (r) =>
+      new URL(r.request().url()).origin === web.origin ? r.continue() : r.abort(),
+    );
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.name));
+    page.setDefaultTimeout(6000);
+    const key = (k) => page.keyboard.press(k);
+    const focus = async (selector) =>
+      page.waitForFunction((s) => document.activeElement?.matches(s), selector);
+    const activate = async (selector) => {
+      await page.locator(selector).focus();
+      await key('Enter');
+    };
+    const fits = async (selector) =>
+      assert.deepEqual(
+        await page
+          .locator(selector)
+          .evaluate((el) => [
+            el.scrollWidth <= el.clientWidth + 1,
+            el.getBoundingClientRect().right <= innerWidth + 1,
+          ]),
+        [true, true],
+        selector + ' overflows',
+      );
+    const cycle = async (selector) => {
+      for (const way of ['Tab', 'Shift+Tab']) {
+        const active = await page.evaluateHandle(() => document.activeElement);
+        let loop = false;
+        for (let i = 0; i < 45; i++) {
+          await key(way);
+          assert(
+            await page.evaluate((s) => Boolean(document.activeElement?.closest(s)), selector),
+            way + ' escaped ' + selector,
+          );
+          if (await page.evaluate((start) => start === document.activeElement, active)) {
+            loop = true;
+            break;
+          }
+        }
+        await active.dispose();
+        assert(loop, way + ' never cycled in ' + selector);
+      }
+    };
+    await page.goto(web.origin);
+    await page
+      .getByTestId('pairing')
+      .filter({ hasText: /^\d{6}$/ })
+      .waitFor();
+    if (en) await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await fits('.pair');
+    web.allow(code, 'read');
+    await page.locator('.top').waitFor();
+    await fits('.top');
+    await activate('.toggle');
+    await focus('.rail .project');
+    assert(await page.locator('main').evaluate((el) => el.inert));
+    assert.equal(await page.getByRole('dialog', { name: en ? 'Project navigation' : '项目导航' }).count(), 1);
+    await cycle('.rail');
+    await key('Enter');
+    await page.locator('dialog[open]').waitFor();
+    if (!en) {
+      await page.getByRole('button', { name: '添加本机项目' }).click();
+      await page.getByText(/已通知本机终端/).waitFor();
+      assert.equal(hints, 1);
+    }
+    await key('Escape');
+    await focus('.rail .project');
+    await key('Escape');
+    await focus('.toggle');
+    await activate('button[aria-label="Inspector"]');
+    await focus('.inspector .active');
+    assert.equal(await page.getByRole('dialog', { name: en ? 'Inspector' : '任务详情' }).count(), 1);
+    await fits('.inspector header');
+    await cycle('.inspector');
+    await key('Escape');
+    await focus('button[aria-label="Inspector"]');
+    await key('Control+k');
+    await focus('input[data-search]');
+    await key('Escape');
+    await focus('button[aria-label="Inspector"]');
+    await activate('.toggle');
+    await focus('.rail .project');
+    await page.setViewportSize({ width: 1400, height: 810 });
+    await page.locator('.drawer').waitFor({ state: 'detached' });
+    await activate('button[aria-label="Inspector"]');
+    await focus('.inspector .active');
+    assert(!(await page.locator('main').evaluate((el) => el.inert)));
+    await page.locator('.rail .project').focus();
+    await page.setViewportSize({ width: 1024, height: 680 });
+    await focus('.inspector .active');
+    await cycle('.inspector');
+    await key('Escape');
+    await focus('button[aria-label="Inspector"]');
+    await activate('button[aria-label="Collapse"]');
+    await focus('.toggle');
+    await key('Enter');
+    await focus('.rail .project');
+    await page.setViewportSize({ width: 640, height: 480 });
+    await focus('.toggle');
+    assert(!(await page.locator('main').evaluate((el) => el.inert)));
+    await fits('.top');
+    checks.push({
+      language: en ? 'en' : 'zh',
+      forcedColors: await page.evaluate(() => matchMedia('(forced-colors:active)').matches),
+      reducedMotion: await page.evaluate(() => matchMedia('(prefers-reduced-motion:reduce)').matches),
+    });
+    await ctx.close();
+    web.revoke();
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      build: (await (await fetch(web.origin + '/info')).json()).build,
+      version: browser.version(),
+      engine,
+      viewports: [320, 640, 1024, 1400],
+      checks,
+      hints,
+      externalModel: false,
+    }),
+  );
+} finally {
+  await browser?.close();
+  await web?.close();
+  client?.close();
+  await daemon?.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}

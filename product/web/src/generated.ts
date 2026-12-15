@@ -643,6 +643,9 @@ export type WebCommand =
         revision: number;
         digest: string;
       };
+    }
+  | {
+      action: 'chooseProject';
     };
 
 export interface ModelScope {

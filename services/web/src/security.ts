@@ -120,7 +120,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
     // The signature and instance checks must precede this, even on pagehide.
     if (e.body.action === 'lock') {
-      ensure((p.claimed && p.mode) || e.version === '1.2.0', 'LOCKED');
+      ensure((p.claimed && p.mode) || e.version === '1.2.0' || e.version === '1.3.0', 'LOCKED');
       pages.delete(id);
       return { response: { locked: true } };
     }
@@ -160,6 +160,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
 
     const gen = p.opened.get(scope.id);
     ensure(e.body.action === 'open' ? e.generation === undefined : !!gen && e.generation === gen, 'CONFLICT');
+    if (e.body.action === 'chooseProject') return { scope, selection: true as const };
     return {
       scope,
       mode: p.mode,
@@ -181,5 +182,15 @@ export function pairing(build: string, now: () => number, notice: (code: string)
       },
     };
   }
-  return { allow, list, accept, instance, revoke: (id?: string) => (id ? pages.delete(id) : pages.clear()) };
+  function forget(project: string) {
+    for (const [id, page] of pages) if (page.scopes.some((s) => s.id === project)) pages.delete(id);
+  }
+  return {
+    allow,
+    list,
+    accept,
+    instance,
+    forget,
+    revoke: (id?: string) => (id ? pages.delete(id) : pages.clear()),
+  };
 }

@@ -10,6 +10,7 @@ import {
   start,
   type Timeline,
 } from './channel.js';
+import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { Health } from './privacy.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
@@ -122,6 +123,7 @@ function ProjectView({
   const [collapsed, hide] = useState(false),
     [compact, density] = useState(false),
     [covered, cover] = useState(document.hidden);
+  const [directory, setDirectory] = useState<'idle' | 'waiting' | 'sent' | 'unavailable'>('idle');
   const [loading, load] = useState(false);
   const error = useCallback((e: unknown) => warn(describe(e, en)), [en]);
   const refresh = useCallback(() => {
@@ -137,6 +139,23 @@ function ProjectView({
   const heading = useRef<HTMLElement>(null);
   const inspector = useRef<HTMLButtonElement>(null);
   const lastPanel = useRef(panel);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(959),
+    floating = useNarrow(1279);
+  const menuOpen = narrow && navOpen;
+  const inDetails = floating && !!panel && page === 'chat' && !menuOpen;
+  const railHidden = narrow ? !menuOpen : collapsed;
+  const hiddenBefore = useRef(railHidden);
+  const railFocus = useRef(false);
+  useLayoutEffect(() => {
+    const track = (e: FocusEvent) => {
+      railFocus.current = navigation.current?.contains(e.target as Node) ?? false;
+    };
+    document.addEventListener('focusin', track);
+    return () => document.removeEventListener('focusin', track);
+  }, []);
   const openChat = useCallback(
     (s: string) => {
       navigate({ ...home, session: s });
@@ -180,15 +199,39 @@ function ProjectView({
     else heading.current?.focus({ preventScroll: true });
     lastPanel.current = panel;
   }, [page, session, panel]);
+  useLayoutEffect(() => {
+    if (!narrow && navOpen) drawer(false);
+    if (covered || modal) return;
+    const active = document.activeElement;
+    if (inDetails) {
+      if (!details.current?.contains(active))
+        details.current?.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
+    } else if (
+      (menuOpen && !navigation.current?.contains(active)) ||
+      (hiddenBefore.current &&
+        !railHidden &&
+        !narrow &&
+        (active === document.body || active === menuButton.current))
+    )
+      navigation.current?.querySelector<HTMLButtonElement>('.project')?.focus();
+    else if (
+      railHidden &&
+      !hiddenBefore.current &&
+      (railFocus.current || document.activeElement === document.body)
+    )
+      menuButton.current?.focus();
+    hiddenBefore.current = railHidden;
+  }, [menuOpen, inDetails, narrow, railHidden, covered, navOpen, modal]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || covered) return;
+      if (menuOpen || inDetails) wrapTab(e, menuOpen ? navigation.current : details.current);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         show('search');
       }
       if (e.key === 'Escape') {
-        if (navOpen) drawer(false);
+        if (menuOpen) drawer(false);
         else if (page === 'chat' && panel) tab(undefined);
       }
     }
@@ -204,7 +247,7 @@ function ProjectView({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [refresh, navOpen, page, panel, tab, covered]);
+  }, [refresh, menuOpen, inDetails, page, panel, tab, covered]);
   useEffect(() => {
     let live = true,
       timer: number,
@@ -326,7 +369,7 @@ function ProjectView({
       className={
         'shell ' +
         (compact ? 'compact ' : '') +
-        (navOpen ? 'drawer ' : '') +
+        (menuOpen ? 'drawer ' : '') +
         (collapsed ? 'collapsed ' : '') +
         (panel && page === 'chat' ? 'side' : '')
       }
@@ -346,8 +389,22 @@ function ProjectView({
           </button>
         </div>
       )}
-      {navOpen && <button type="button" className="scrim" aria-label="Close" onClick={() => drawer(false)} />}
-      <nav className="rail" inert={covered}>
+      {(menuOpen || inDetails) && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          className={menuOpen ? 'scrim' : 'shade'}
+          onClick={() => (menuOpen ? drawer(false) : tab(undefined))}
+        />
+      )}
+      <div
+        id="projects-nav"
+        {...panelSemantics(en ? 'Project navigation' : '项目导航', 'navigation', menuOpen)}
+        ref={navigation}
+        className="rail"
+        inert={covered || inDetails || railHidden}
+      >
         <header className="brand">
           <Mark />
           <strong>OmniOperatorCode</strong>
@@ -355,7 +412,7 @@ function ProjectView({
             type="button"
             aria-label="Collapse"
             onClick={() => {
-              hide(true);
+              if (!narrow) hide(true);
               drawer(false);
             }}
           >
@@ -419,16 +476,19 @@ function ProjectView({
             <Icon name="arrow" size={15} />
           </button>
         </footer>
-      </nav>
-      <main inert={covered} data-events-through={synced}>
+      </div>
+      <main inert={covered || menuOpen || inDetails} data-events-through={synced}>
         <header className="top">
           <button
             type="button"
             className="toggle"
+            ref={menuButton}
+            aria-expanded={!railHidden}
+            aria-controls="projects-nav"
             aria-label="Menu"
             onClick={() => {
               hide(false);
-              drawer(true);
+              drawer(narrow);
             }}
           >
             <Icon name="panel" />
@@ -467,6 +527,8 @@ function ProjectView({
               type="button"
               ref={inspector}
               aria-label="Inspector"
+              aria-expanded={!!panel}
+              aria-controls={panel ? 'inspector' : undefined}
               aria-pressed={!!panel}
               onClick={() => tab(panel ? undefined : 'changes')}
             >
@@ -582,10 +644,22 @@ function ProjectView({
         )}
       </main>
       {page === 'chat' && panel && (
-        <aside className="inspector" inert={covered}>
+        <div
+          id="inspector"
+          className="inspector"
+          ref={details}
+          {...panelSemantics(en ? 'Inspector' : '任务详情', 'complementary', inDetails)}
+          inert={covered || menuOpen}
+        >
           <header className="tabs">
             {(['changes', 'tasks', 'evidence'] as const).map((k) => (
-              <button type="button" key={k} className={panel === k ? 'active' : ''} onClick={() => tab(k)}>
+              <button
+                type="button"
+                key={k}
+                aria-pressed={panel === k}
+                className={panel === k ? 'active' : ''}
+                onClick={() => tab(k)}
+              >
                 {en ? k : { changes: '差异', tasks: '任务', evidence: '证据' }[k]}
               </button>
             ))}
@@ -609,7 +683,7 @@ function ProjectView({
               evidence={panel === 'evidence'}
             />
           )}
-        </aside>
+        </div>
       )}
       {modal && !covered && (
         <Modal
@@ -640,10 +714,27 @@ function ProjectView({
                   {p.name} · {short(p.id)}
                 </button>
               ))}
-              <p className="muted">
+              <button
+                type="button"
+                className="nav"
+                disabled={directory === 'waiting'}
+                onClick={() => {
+                  setDirectory('waiting');
+                  void request<{ notified: true }>({ action: 'chooseProject' })
+                    .then((v) => setDirectory(v.notified === true ? 'sent' : 'unavailable'))
+                    .catch(() => setDirectory('unavailable'));
+                }}
+              >
+                <Icon name="add" />
+                {en ? 'Add local project' : '添加本机项目'}
+              </button>
+              <p className="muted" role="status">
+                {directory === 'sent' && (en ? 'Sent to your terminal. ' : '已通知本机终端。')}
+                {directory === 'unavailable' &&
+                  (en ? 'Check the launcher directly. ' : '请直接查看启动终端。')}
                 {en
-                  ? 'Add a trusted directory in the launcher with use, then pair a new page.'
-                  : '在本机启动器用 use 选择已信任目录，再为新页面单独配对。'}
+                  ? 'In that terminal, enter pick to choose a folder or use with a trusted path. Confirm the directory, then pair a new page. This page keeps its current access.'
+                  : '在启动终端输入 pick 选择目录，也可用 use 加入已信任目录。核对后为新页面配对，本页权限不变。'}
               </p>
               <button type="button" className="outline" onClick={() => void channel.lock().catch(error)}>
                 <Icon name="lock" />
@@ -863,6 +954,10 @@ function App() {
             </div>
             <div className="guide">
               <b>{en ? 'Choose access in the terminal' : '在启动终端选择访问范围'}</b>
+              <p>
+                <code>pick</code>
+                <span>{en ? 'Choose a folder if needed' : '需要添加项目时选择目录'}</span>
+              </p>
               <p>
                 <code>allow {session?.code ?? '…'} read</code>
                 <span>{en ? 'Read only' : '只读浏览'}</span>

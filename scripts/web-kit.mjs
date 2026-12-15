@@ -24,7 +24,11 @@ try {
   client = await connect({ root, start: false });
   const p = await client.projects.open({ path });
   await p.trust(true);
+  let hints = 0;
   web = await startWeb({
+    requestDirectory: () => {
+      hints++;
+    },
     root,
     assets: realpathSync(new URL('./lib/node_modules/@omnioperator/omnicode/dist/web/', import.meta.url)),
     notice: (c) => {
@@ -35,7 +39,7 @@ try {
   const { origin } = web;
   const { instance, version, versions, build } = await (await fetch(origin + '/info')).json();
   assert.equal(version, '1.0.0');
-  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0']);
+  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0']);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const connection = randomUUID(),
@@ -93,7 +97,12 @@ try {
   const model = await send({ action: 'modelScope' }, { ...context, version: '1.2.0' });
   assert.deepEqual([model.model, model.approval, model.usage.requests], [null, null, 0]);
   await send({ action: 'scan', key: randomUUID() }, context, 403);
-  web.revoke(connection);
+  const current = { ...context, version: '1.3.0' };
+  assert.deepEqual(await send({ action: 'chooseProject' }, current), { notified: true });
+  await send({ action: 'chooseProject' }, current, 409);
+  assert.equal(hints, 1);
+  web.forget(scope.id);
+  assert.equal(web.list().length, 0);
   await send({ action: 'usage' }, context, 401);
   console.log(
     JSON.stringify({
@@ -101,7 +110,14 @@ try {
       version,
       build,
       versions,
-      checks: ['WB 1.0–1.2 + modelScope', 'assets', 'pair', 'SDK to web events', 'read-only', 'revocation'],
+      checks: [
+        'WB 1.0–1.3 + modelScope + directory hint',
+        'assets',
+        'pair',
+        'SDK to web events',
+        'read-only',
+        'revocation',
+      ],
       browser: false,
       externalModel: false,
     }),

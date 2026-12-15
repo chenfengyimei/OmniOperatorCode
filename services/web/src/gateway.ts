@@ -55,7 +55,12 @@ async function body(req: IncomingMessage) {
   }
   return Buffer.concat(chunks);
 }
-export async function startWeb(options: { assets: string; root?: string; notice: (code: string) => void }) {
+export async function startWeb(options: {
+  assets: string;
+  root?: string;
+  notice: (code: string) => void;
+  requestDirectory?: () => void;
+}) {
   const { table, build } = assets(options.assets);
   const client = await connect(options.root ? { root: options.root } : {});
   const projects = new Map<string, Scope>();
@@ -63,11 +68,14 @@ export async function startWeb(options: { assets: string; root?: string; notice:
   const daemon = (await client.call('daemon.status', {})).id;
   let origin = '',
     closing = false;
-  async function register(path: string, trust = false) {
+  let nextHint = 0;
+  async function register(path: string, trust = false, check?: (canonical: string) => void) {
     const p = await client.projects.open({ path: resolve(path) });
+    check?.(p.info.path);
     if (!p.info.trusted && trust) await p.trust(true);
     const info = await client.call('projects.status', { project: p.info.id });
     ensure(info.trusted);
+    check?.(info.path);
     const scope = {
       id: info.id,
       name: basename(info.path)
@@ -104,7 +112,7 @@ export async function startWeb(options: { assets: string; root?: string; notice:
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0'],
             build,
           });
         const asset = table.get(req.url ?? '');
@@ -148,6 +156,14 @@ export async function startWeb(options: { assets: string; root?: string; notice:
         sessions.list().some((row) => row.id === e.connection && row.claimed),
         'LOCKED',
       );
+      if ('selection' in message) {
+        ensure(options.requestDirectory, 'UNAVAILABLE');
+        const now = Date.now();
+        ensure(now >= nextHint, 'BUDGET');
+        nextHint = now + 10000;
+        options.requestDirectory();
+        return json(reply({ ok: true, request: id, result: { notified: true } }));
+      }
       if (message.params.body.action === 'confirm' && message.mode !== 'work') {
         const t = (await workbench(
           { ...message.params, body: { action: 'ticket', ticket: message.params.body.ticket } },
@@ -203,11 +219,15 @@ export async function startWeb(options: { assets: string; root?: string; notice:
     origin,
     instance: sessions.instance,
     register,
+    forget(id: string) {
+      ensure(projects.delete(id));
+      sessions.forget(id);
+    },
     list: sessions.list,
     revoke: sessions.revoke,
     allow: (code: string, mode: Mode, ids?: string[]) => {
       const scopes = [...projects.values()].filter((s) => !ids || ids.includes(s.id));
-      ensure(scopes.length > 0);
+      ensure(scopes.length > 0 && (!ids || ids.length === scopes.length));
       sessions.allow(code, mode, scopes);
     },
     async close() {

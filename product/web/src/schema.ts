@@ -256,6 +256,8 @@ add(
 export const second = catalogue.slice();
 const approvalRef = record({ id, revision, digest });
 add(11, 'modelScope', { approval: approvalRef }, false, ['approval']);
+export const third = catalogue.slice();
+add(3, 'chooseProject');
 const amount = num(0, Number.MAX_SAFE_INTEGER);
 const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] });
 export const modelScopeSchema = record({
@@ -301,7 +303,7 @@ export function wire(version: string, commands: typeof catalogue) {
   );
 }
 export function routed(command: (typeof catalogue)[number]) {
-  return !['pair', 'claim', 'projects', 'lock', 'hello'].includes(command.action);
+  return !['pair', 'claim', 'projects', 'lock', 'hello', 'chooseProject'].includes(command.action);
 }
 export function local(commands: typeof catalogue) {
   return record({
@@ -322,7 +324,9 @@ export const originalRequest = wire('1.0.0', original);
 export const originalIPC = local(original);
 export const secondRequest = wire('1.1.0', second);
 export const secondIPC = local(second);
-export const requestSchema = wire('1.2.0', catalogue);
+export const thirdRequest = wire('1.2.0', third);
+export const thirdIPC = local(third);
+export const requestSchema = wire('1.3.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

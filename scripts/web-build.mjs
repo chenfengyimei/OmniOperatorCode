@@ -12,7 +12,7 @@ const require = createRequire(join(root, 'package.json'));
 const outDir = join(root, '../cli/dist/web');
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const protocol = hash(
-  readFileSync(join(root, '../../product/web/1.2.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
+  readFileSync(join(root, '../../product/web/1.3.0.lock.json'), 'utf8').replaceAll('\r\n', '\n'),
 );
 const forms = catalogue
   .filter((c) => c.action.startsWith('ar.'))

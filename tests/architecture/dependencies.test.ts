@@ -488,3 +488,22 @@ test('the browser accepts UI imports and rejects platform and privileged SDK ent
   expect(denied.stderr).toContain('[browser]');
   expect(denied.stderr).toContain('workbench-v1');
 });
+
+test('only the local launcher can use the native directory picker', async () => {
+  const directory = {
+    'services/web/src/directory.ts': "import 'node:child_process'; export function choose(){}",
+  };
+  const allowed = await check({
+    ...directory,
+    'services/web/src/launcher.ts': "import {choose} from './directory.js';choose()",
+  });
+  expect(allowed.status, allowed.stderr).toBe(0);
+  const refused = await check({
+    ...directory,
+    'services/web/src/gateway.ts': "import './directory.js'; import 'child_process'",
+  });
+  expect(refused.status).not.toBe(0);
+  expect(refused.stderr).toContain('[picker]');
+  expect(refused.stderr).toContain('directory.js');
+  expect(refused.stderr).toContain('child_process');
+});

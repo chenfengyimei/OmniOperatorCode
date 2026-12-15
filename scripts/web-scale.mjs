@@ -205,7 +205,7 @@ try {
       if (files.has(url.pathname)) return r.fulfill(files.get(url.pathname));
       if (url.pathname === '/info')
         return r.fulfill({
-          json: { build: manifest.build, versions: ['1.0.0', '1.1.0', '1.2.0'], instance },
+          json: { build: manifest.build, versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0'], instance },
         });
       if (url.pathname === '/workbench/v1') {
         const { request, body } = req.postDataJSON();

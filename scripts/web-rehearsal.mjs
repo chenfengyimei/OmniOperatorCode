@@ -22,6 +22,7 @@ function run(program, ...args) {
 }
 run(node, join(kit, 'verify.mjs'));
 run(node, join(kit, 'verify-web.mjs'));
+run(node, 'scripts/web-startup.mjs', kit);
 run(process.execPath, 'scripts/product-backpressure.test.mjs', kit);
 run(process.execPath, 'scripts/product-install.test.mjs', kit, '--interrupt-upgrade');
 console.log('Local verification, web, backpressure, upgrade, rollback and uninstall checks passed');

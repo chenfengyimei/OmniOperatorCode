@@ -1,10 +1,20 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { WebCommand, ModelScope } from './generated.js';
-import { catalogue, local, wire, routed, modelScopeSchema, original, second, replySchema } from './schema.js';
+import {
+  catalogue,
+  local,
+  wire,
+  routed,
+  modelScopeSchema,
+  original,
+  second,
+  third,
+  replySchema,
+} from './schema.js';
 
 export type { WebCommand, ModelScope };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0';
   request: string;
   build: string;
   instance: string;
@@ -23,7 +33,7 @@ export type WorkbenchRequest = {
     project: string;
     trust: number;
     generation: number;
-    body: Exclude<WebCommand, { action: 'pair' | 'claim' | 'hello' | 'projects' | 'lock' }>;
+    body: Exclude<WebCommand, { action: 'pair' | 'claim' | 'hello' | 'projects' | 'lock' | 'chooseProject' }>;
   };
 };
 let engine: Ajv2020 | undefined;
@@ -64,12 +74,14 @@ function byAction<T>(commands: typeof catalogue, version?: Envelope['version']) 
 }
 const first = byAction<Envelope>(original, '1.0.0');
 const prior = byAction<Envelope>(second, '1.1.0');
-const current = byAction<Envelope>(catalogue, '1.2.0');
+const v12 = byAction<Envelope>(third, '1.2.0');
+const current = byAction<Envelope>(catalogue, '1.3.0');
 export const modelScope = checker<ModelScope>(modelScopeSchema);
 export function envelope(raw: unknown) {
   if (raw && typeof raw === 'object' && 'version' in raw) {
     if (raw.version === '1.0.0') return first(raw);
     if (raw.version === '1.1.0') return prior(raw);
+    if (raw.version === '1.2.0') return v12(raw);
   }
   return current(raw);
 }

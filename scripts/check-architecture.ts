@@ -189,6 +189,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       !['react', 'react-dom/client', '@omnioperator/wb-contracts'].includes(spec)
     )
       failures.add('[browser] ' + location + ' ' + spec);
+    if (
+      layer.name === 'web-gateway' &&
+      /^(?:node:)?child_process$/.test(spec) &&
+      local(file) !== 'services/web/src/directory.ts'
+    )
+      failures.add('[picker] ' + location + ' ' + spec);
     if (isBuiltin(spec)) return;
     const result = ts.resolveModuleName(
       spec,
@@ -217,6 +223,8 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       failures.add(`[unclassified] ${location} -> ${local(target)}`);
       return;
     }
+    if (local(target) === 'services/web/src/directory.ts' && local(file) !== 'services/web/src/launcher.ts')
+      failures.add('[picker] ' + location + ' ' + spec);
     edges.add(target);
     checkEdge(layer, to, location);
     if (layer === to) return;

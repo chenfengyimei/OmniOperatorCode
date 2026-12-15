@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import childProcess, { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync, realpathSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,21 +11,34 @@ import { checkDelivery } from './web-manual.mjs';
 
 // The first interrupted apply can cross a local candidate upgrade. The old
 // process is stopped before starting the new daemon against the same profile.
-function installed(kit, revision) {
+function installed(kit) {
   const folder = join(kit, 'lib/node_modules/@omnioperator');
   const assets = join(folder, 'omnicode/dist/web');
   const pins = JSON.parse(
     readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url), 'utf8'),
   ).builds;
   const build = JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build;
-  assert.equal(build, pins[revision][process.platform + '-' + process.arch].web);
+  const platform = process.platform + '-' + process.arch;
+  const digest = createHash('sha256')
+    .update(readFileSync(join(kit, 'manifest.json')))
+    .digest('hex');
+  const matches = Object.keys(pins).filter((name) => {
+    const pin = pins[name]?.[platform];
+    return (
+      /^R[1-9][0-9]*$/.test(name) &&
+      pin?.web === build &&
+      (pin.manifestSha256 === undefined || pin.manifestSha256 === digest)
+    );
+  });
+  assert.equal(matches.length, 1, 'Expected a single pinned Web kit');
+  const revision = matches[0];
   execFileSync(
     join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
     [join(kit, 'verify.mjs')],
     { windowsHide: true, timeout: 30000 },
   );
   const pkg = (name, file = 'index') => import(pathToFileURL(join(folder, name, 'dist', file + '.js')).href);
-  return { kit, pkg, assets, build };
+  return { kit, pkg, assets, build, revision };
 }
 async function arm({ kit, path, root, cuts, pkg }, target) {
   const moduleFile = join(cuts.tmp, randomUUID() + '.mjs');
@@ -72,8 +85,16 @@ export async function recoverDeliveries(options) {
   assert.equal(realpathSync(path), join(cuts.tmp, 'project'));
   assert.equal(realpathSync(root), join(cuts.tmp, 'profile'));
   let current = options;
-  const successor = cuts.upgradeCuts ? installed(realpathSync(process.env.OMNI_WEB_SUCCESSOR), 'R8') : null;
-  if (successor) installed(options.kit, 'R7');
+  const predecessor = cuts.upgradeCuts ? installed(options.kit) : null;
+  const successor = predecessor ? installed(realpathSync(process.env.OMNI_WEB_SUCCESSOR)) : null;
+  if (successor) {
+    assert(Number(predecessor.revision.slice(1)) >= 7);
+    assert.equal(
+      successor.revision,
+      'R' + (Number(predecessor.revision.slice(1)) + 1),
+      'Nonconsecutive kits',
+    );
+  }
   const local = async (command) =>
     (await current.pkg('product-sdk', 'operator-v1')).operate(project, command, root);
   const guards = [];
@@ -343,7 +364,7 @@ export async function recoverDeliveries(options) {
       if (successor && current === options) {
         assert.equal(kind, 'apply');
         current = successor;
-        guards.push('R7-accepted-apply-to-R8');
+        guards.push(predecessor.revision + '-accepted-apply-to-' + successor.revision);
       }
       const { workbench } = await current.pkg('product-sdk', 'workbench-v1');
       const head = git('rev-parse', 'HEAD');

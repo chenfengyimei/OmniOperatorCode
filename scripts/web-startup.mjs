@@ -1,0 +1,242 @@
+// Real CLI processes in an isolated profile. No OS picker, user daemon or external model.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+for (const key of [
+  'OPENCODE_GO_API_KEY',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNICODE_HOME',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+])
+  delete process.env[key];
+const kit = process.argv[2] && realpathSync(process.argv[2]);
+const node = kit ? join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
+const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
+const pkg = (name) =>
+  import(kit ? pathToFileURL(join(base, name, 'dist/index.js')).href : '@omnioperator/' + name);
+const { startDaemon } = await pkg('product-daemon'),
+  { connect } = await pkg('product-sdk');
+const cli = join(base, kit ? 'omnicode' : 'cli', 'dist/index.js');
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-start-')));
+const root = join(dir, 'state'),
+  source = join(dir, 'one', '项目 test'),
+  other = join(dir, 'two', '项目 test'),
+  entry = join(root, 'web.json');
+const children = new Set();
+function run(...args) {
+  const child = spawn(node, [cli, 'web', ...args], {
+    cwd: dir,
+    env: { ...process.env, OMNICODE_HOME: root },
+    windowsHide: true,
+    stdio: 'pipe',
+  });
+  children.add(child);
+  const closed = once(child, 'close').then(([code]) => {
+    children.delete(child);
+    return code;
+  });
+  let log = '',
+    error = '';
+  child.stdout.setEncoding('utf8').on('data', (part) => {
+    log += part;
+  });
+  child.stderr.setEncoding('utf8').on('data', (part) => {
+    error += part;
+  });
+  child.stdin.on('error', (e) => {
+    if (!['EPIPE', 'ECONNRESET'].includes(e.code)) throw e;
+  });
+  return {
+    child,
+    closed,
+    get log() {
+      return log;
+    },
+    get error() {
+      return error;
+    },
+    async command(input, match) {
+      const offset = log.length;
+      child.stdin.write(input + '\n');
+      await until(() => match.test(log.slice(offset)), String(match));
+      return log.slice(offset);
+    },
+  };
+}
+async function until(ok, what) {
+  const end = Date.now() + 12000;
+  while (!ok()) {
+    if (Date.now() > end) throw Error('Timeout: ' + what);
+    await delay(30);
+  }
+}
+async function control(action) {
+  const c = run(action);
+  await until(() => !children.has(c.child), action);
+  assert.equal(await c.closed, 0, c.error);
+  return c.log.trim();
+}
+async function pretend(origin) {
+  const meta = await (await fetch(origin + '/info')).json();
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const connection = randomUUID();
+  async function send(body, status = 200, extra = {}) {
+    const raw = JSON.stringify({
+      version: '1.3.0',
+      connection,
+      instance: meta.instance,
+      request: randomUUID(),
+      build: meta.build,
+      activity: true,
+      body,
+      ...extra,
+    });
+    const proof = sign('sha256', Buffer.from(origin + '\nPOST\n/workbench/v1\n' + raw), {
+      key: privateKey,
+      dsaEncoding: 'ieee-p1363',
+    });
+    const r = await fetch(origin + '/workbench/v1', {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        ...(body.action === 'pair' ? {} : { 'x-omni-proof': proof.toString('hex') }),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(r.status, status, body.action);
+    return r.json();
+  }
+  const pair = {
+    action: 'pair',
+    publicKey: publicKey.export({ format: 'der', type: 'spki' }).subarray(-65).toString('hex'),
+  };
+  assert.equal((await send(pair, 409, { build: '0'.repeat(64) })).error, 'VERSION');
+  const { code } = (await send(pair)).result;
+  return { send, code, meta };
+}
+let client, daemon, decoy;
+try {
+  mkdirSync(source, { recursive: true });
+  mkdirSync(other, { recursive: true });
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
+  const original = (await client.call('daemon.status', {})).id;
+  const p = await client.projects.open({ path: source });
+  await p.trust(true);
+  const race = [run('--project', source), run('--project', source)];
+  await until(
+    () => race.some((c) => !children.has(c.child)) && race.some((c) => c.log.includes('Web · http')),
+    'two concurrent launches',
+  );
+  const winner = race.find((c) => children.has(c.child)),
+    loser = race.find((c) => c !== winner);
+  assert(winner && loser);
+  assert.notEqual(await loser.closed, 0);
+  assert.match(loser.error, /CONFLICT/);
+  assert(!loser.log.includes('127.0.0.1'));
+  const { origin, instance } = JSON.parse(readFileSync(entry));
+  assert.equal(await control('status'), origin);
+  const first = await pretend(origin);
+  await winner.command('allow ' + first.code + ' read', /授权完成/);
+  const page = (await first.send({ action: 'claim' })).result;
+  assert.equal(page.projects.length, 1);
+  const { id: project, trust } = page.projects[0];
+  assert.equal(project, p.id);
+  const { generation } = (await first.send({ action: 'open' }, 200, { project, trust })).result;
+  const hint = await first.send({ action: 'chooseProject' }, 200, { project, trust, generation });
+  assert.deepEqual(hint.result, { notified: true });
+  await until(() => winner.log.includes('网页申请添加项目'), 'launcher hint');
+  await winner.command('pick', /选择器不可用/);
+  await winner.command('trust-picked 123456', /操作无效/);
+  await winner.command('trust ' + other, /项目 [a-f0-9-]{36}/);
+  const second = await pretend(origin);
+  await winner.command('allow ' + second.code + ' read', /操作无效/);
+  assert.deepEqual((await first.send({ action: 'projects' })).result.projects, page.projects);
+  await winner.command('remove ' + project, /已移除入口/);
+  await first.send({ action: 'projects' }, 401);
+  await winner.command('allow ' + second.code + ' read', /授权完成/);
+  const remaining = (await second.send({ action: 'claim' })).result.projects;
+  assert.equal(remaining.length, 1);
+  assert.notEqual(remaining[0].id, project);
+  assert.equal((await client.call('projects.status', { project })).trusted, true);
+  const conversation = await p.conversations.create({ title: 'Preserve after gateway loss' });
+  // Simulate only this fixture's launcher loss. Its daemon and open project survive.
+  winner.child.kill('SIGKILL');
+  await winner.closed;
+  assert(existsSync(entry));
+  let hits = 0;
+  decoy = createServer((_req, res) => {
+    hits++;
+    res.end(JSON.stringify({ instance }));
+  });
+  decoy.listen(Number(new URL(origin).port), '127.0.0.1');
+  await once(decoy, 'listening');
+  writeFileSync(entry, JSON.stringify({ origin, instance, pid: process.pid }));
+  assert.equal(await control('status'), 'Web · stale');
+  assert.equal(await control('stop'), 'Web · stale');
+  assert.equal(hits, 0);
+  const next = run('start', '--project', source);
+  await until(() => next.log.includes('Web · http'), 'start after stale entry');
+  const updated = JSON.parse(readFileSync(entry));
+  assert.notEqual(updated.origin, origin);
+  assert.notEqual(updated.instance, instance);
+  assert.equal(await control('status'), updated.origin);
+  const current = await pretend(updated.origin);
+  assert.equal((await current.send({ action: 'claim' }, 409, { instance })).error, 'VERSION');
+  assert.equal(await control('stop'), 'Web · stopped');
+  assert.equal(await next.closed, 0, next.error);
+  assert.equal(hits, 0);
+  assert.equal((await client.call('daemon.status', {})).id, original);
+  assert((await p.conversations.list()).some((c) => c.id === conversation.id));
+  assert.equal(await control('status'), 'Web · stopped');
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      build: current.meta.build,
+      writers: 1,
+      decoyRequests: hits,
+      checks: [
+        'concurrent CLI',
+        'stale build',
+        'terminal fallback',
+        'signed hint',
+        'separate consent',
+        'forget page',
+        'occupied port',
+        'stale instance',
+        'daemon and conversation retained',
+      ],
+      externalModel: false,
+    }),
+  );
+} finally {
+  for (const child of children) child.kill('SIGKILL');
+  await Promise.all(
+    [...children].filter((c) => c.exitCode === null && c.signalCode === null).map((c) => once(c, 'close')),
+  );
+  decoy?.close();
+  client?.close();
+  await daemon?.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}

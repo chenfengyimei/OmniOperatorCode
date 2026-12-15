@@ -166,19 +166,20 @@ details>dl{padding:0 14px 15px}
 .fields label{color:var(--muted);font-size:13px}
 .fields input:not([type=checkbox]),.fields textarea,.fields select,dialog>input{display:block;width:100%;color:var(--text);margin-top:4px}
 dialog{padding:24px;max-width:min(530px,94%);width:100%;max-height:86vh;color:var(--text);background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px}
-dialog::backdrop,.scrim{background:#111a2a50}
+dialog::backdrop,.scrim,.shade,.scrim:hover:not(:disabled),.shade:hover:not(:disabled){background:#111a2a50}
 dialog header{justify-content:space-between;margin-bottom:18px}
 dialog footer,dialog p{margin-top:16px}
 dialog>input{margin-bottom:12px}
 .curtain{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-content:center;gap:12px}
 @media(max-width:1279px){
+ .shade{position:fixed;inset:0;z-index:3;border-radius:0;width:100%;height:100%}
  .inspector{position:absolute;width:min(480px,90vw);inset:0 0 0 auto;z-index:4;box-shadow:-18px 0 45px #10152113}
 }
 @media(max-width:959px){
  .toggle{display:inline-flex}
  .rail{display:none}
  .drawer .rail,.scrim{display:flex;position:fixed;inset:0 auto 0 0;z-index:11;max-width:92vw}
- .scrim{inset:0;z-index:10;border-radius:0}
+ .scrim{inset:0;z-index:10;border-radius:0;width:100%;height:100%;max-width:none}
  .shell{--gap:18px}
 }
 @media(max-width:639px){
@@ -194,6 +195,10 @@ dialog>input{margin-bottom:12px}
  .prompts button{font-size:12px;padding:7px}
  .prompts svg{display:none}
  .inspector{width:100%}
+ .inspector>header{gap:2px;padding:0 8px;height:auto;min-height:52px}
+ .inspector>header button{padding:5px}
+ .rail .brand strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .rail>.links,.rail>.actions,.rail>.label,.rail>footer{flex-shrink:0}
  .split,.files{display:block}
  .files aside,.files article{height:100%}
  .files.reading aside,.files:not(.reading) article{display:none}
@@ -269,3 +274,9 @@ dialog>input{margin-bottom:12px}
 .quote-range input{width:7em;font:inherit;padding:5px}
 .quote-range button{font-size:12px;min-height:30px}
 .quote-range small{color:var(--muted)}
+@media(forced-colors:active){
+ :focus-visible{outline-color:Highlight}
+ button.active,button[aria-pressed=true],button.selected{border-color:Highlight;text-decoration:underline}
+ .dot{border:1px solid CanvasText}
+ dialog,.inspector,.rail,.pairbox{border:1px solid CanvasText}
+}

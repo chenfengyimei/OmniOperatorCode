@@ -128,7 +128,7 @@ export function inventory({ base, platform, packages, edges, web }) {
     'scripts/product-integrity.mjs',
     'interfaces/web/src/ui.tsx',
     'interfaces/web/src/workbench.css',
-    'product/web/1.2.0.lock.json',
+    'product/web/1.3.0.lock.json',
   ];
   write('BUILD.json', {
     format: 1,

@@ -52,12 +52,16 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.2.0' };
+    const e = { ...command(body), version: '1.3.0' };
+    const v12 = { ...e, version: '1.2.0' };
+    if (action === 'chooseProject') expect(() => envelope(v12)).toThrow('INVALID');
+    else expect(envelope(v12)).toEqual(v12);
     const prior = { ...e, version: '1.1.0' };
-    if (action === 'modelScope') expect(() => envelope(prior)).toThrow('INVALID');
+    if (action === 'modelScope' || action === 'chooseProject')
+      expect(() => envelope(prior)).toThrow('INVALID');
     else expect(envelope(prior)).toEqual(prior);
     const legacy = command(body);
-    if (action === 'find' || action === 'feedback' || action === 'modelScope')
+    if (action === 'find' || action === 'feedback' || action === 'modelScope' || action === 'chooseProject')
       expect(() => envelope(legacy)).toThrow();
     else expect(envelope(legacy)).toEqual(legacy);
     expect(envelope(e)).toEqual(e);
@@ -75,7 +79,7 @@ test.each(descriptions())(
       method: 'workbench.v1',
       params: { generation: 1, trust: 1, project: 'p', body },
     };
-    if (['pair', 'hello', 'lock', 'claim', 'projects'].includes(action))
+    if (['pair', 'hello', 'lock', 'claim', 'projects', 'chooseProject'].includes(action))
       expect(() => workbenchRequest(local)).toThrow();
     else expect(workbenchRequest(local)).toEqual(local);
   },
@@ -251,4 +255,27 @@ test('page unload fences late replies and repeated release, leaving no active gr
   expect(d.host.list()).toHaveLength(0);
   expect(() => finish({})).toThrow('LOCKED');
   expect(() => leave()).toThrow('LOCKED');
+});
+
+test('a directory hint needs a signed open page, has no IPC route and grants no additional project', () => {
+  const a = device();
+  const version = '1.3.0' as const;
+  const body = { action: 'chooseProject' } as const;
+  const context = { ...a.scope, generation: 5, version };
+  expect(() => a.packet(body, context)()).toThrow('LOCKED');
+  a.bind();
+  expect(() => a.packet(body, { ...context, generation: 4 })()).toThrow('CONFLICT');
+  expect(() => a.packet(body, { ...context, project: 'other' })()).toThrow('DENIED');
+  const request = a.packet(body, context);
+  const result = request();
+  expect(result).toMatchObject({ selection: true });
+  expect(result).not.toHaveProperty('params');
+  expect(request).toThrow('DENIED');
+  expect(a.packet({ action: 'projects' }, { version })()).toMatchObject({
+    response: { projects: [{ id: 'project' }] },
+  });
+  a.host.forget('other');
+  expect(a.host.list()).toHaveLength(1);
+  a.host.forget('project');
+  expect(() => a.packet(body, context)()).toThrow('LOCKED');
 });
