@@ -96,3 +96,4 @@
 | N177、198 · OpenCode `ea5c2690` 的 `packages/app/src/new-session/mcp.ts`、`packages/app/src/runtime/server/health-machine.test.ts`、本项目 PD17、18、22 | 按项目绑定配置视图并分开表示静态声明和实际结果。这里没有网页开关、登录、探测或外部地址，观察只使用原有证据 | 空配置、过期、错误项目、切换、拒绝私密字段、断开再查 |
 | N193、212 · 复核 OpenCode `ea5c2690` 的 `packages/app/src/workspaces/files/tree-store.ts` 及 `packages/app/test-browser/file-tree-store.test.ts` | 采用刷新后仅认新索引，保留本机原子提交。目录项不代表可读权限，链接、文件占用和访问拒绝在打开时重验 | Windows 目录联接、同字节替换、硬链接、独占打开、单文件 ACL 及解除后重扫 |
 | N190–192、218 · OpenCode `ea5c2690` 的 `packages/app/src/session/requests/permission-machine.ts`，本项目 `arcs/sdk/src/index.ts`、`product/composition/src/interventions.ts` | 借鉴用请求标识过滤迟到响应。跨视图保留原编辑键，结果由签名查询确认。版本顺序只用于显示，摘要和受影响方保留 ARCS 各自的权威值。避免根据视图状态推断批准 | 两次断线后换页、七条历史、两版比较、旧关系和注入证明拒绝 |
+| N198、209 · 复核前述 OpenCode MCP 与权限状态机，本项目 `tests/product/platform.test.ts`、`terminal.ts`、WB19 | 采用分开表达配置和真实执行的方式。用独立的受控脚本跑真实 TTY、服务及扩展回传，浏览器只收证据投影。窄屏以可见控件顺序处理覆盖面板，不改变系统全局键盘设置 | 三处八份回执、服务停止与扩展证据、回环 HTTPS、WebKit 正反向焦点 |

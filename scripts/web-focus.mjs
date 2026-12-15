@@ -92,6 +92,7 @@ try {
       for (const way of ['Tab', 'Shift+Tab']) {
         const active = await page.evaluateHandle(() => document.activeElement);
         let loop = false;
+        let moves = 0;
         for (let i = 0; i < 45; i++) {
           await key(way);
           assert(
@@ -99,9 +100,11 @@ try {
             way + ' escaped ' + selector,
           );
           if (await page.evaluate((start) => start === document.activeElement, active)) {
+            assert(moves > 0, way + ' stuck on the first control in ' + selector);
             loop = true;
             break;
           }
+          moves++;
         }
         await active.dispose();
         assert(loop, way + ' never cycled in ' + selector);

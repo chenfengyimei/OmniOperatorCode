@@ -25,6 +25,7 @@ export async function journey({
   staleGuest,
   partialTool,
   proofCuts,
+  extension,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
@@ -80,6 +81,17 @@ export async function journey({
     web.allow(code, 'work');
     const button = (name) => page.getByRole('button', { name, exact: true }).first();
     const click = (name) => button(name).click();
+    // Attach handlers to the action and response together. A missing button
+    // must not let a timeout escape reconciliation and fixture cleanup.
+    async function responseFor(action, dispatch) {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === action,
+        ),
+        dispatch(),
+      ]);
+      return response;
+    }
     const confirm = async (label) => {
       await click(label);
       await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
@@ -201,11 +213,7 @@ export async function journey({
       const path = '**/workbench/v1';
       await page.route(path, intercept);
       try {
-        const reply = page.waitForResponse(
-          (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'decide',
-        );
-        await confirm('仅批准本次');
-        const response = await reply;
+        const response = await responseFor('decide', () => confirm('仅批准本次'));
         assert.equal((await response.json()).error, 'CONFLICT');
         const { trust, generation, body } = response.request().postDataJSON();
         const { workbench } = await pkg('product-sdk', 'workbench-v1');
@@ -276,20 +284,50 @@ export async function journey({
         assert.equal(new Set(cases.map((c) => c.basis)).size, 8);
       }
     }
-    let paired = 0;
+    let paired = 0,
+      extensionTrace;
     if (!cuts) {
       stage('trace');
       const turn = page.locator('[data-turn="' + run + '"]');
-      const loaded = page.waitForResponse(
-        (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'toolTrace',
+      const loaded = await responseFor('toolTrace', () =>
+        turn.getByRole('button', { name: extension ? '终端观察' : '工具轨迹', exact: true }).click(),
       );
-      await turn.getByRole('button', { name: '工具轨迹', exact: true }).click();
-      const view = (await (await loaded).json()).result;
+      const view = (await loaded.json()).result;
       assert.equal(view.run, run);
       assert.equal(view.approval, 'approved');
-      assert.deepEqual(view.scope, { skill: false, mcp: 'none', language: false });
+      assert.deepEqual(view.scope, { skill: !!extension, mcp: extension?.kind ?? 'none', language: false });
+      if (extension) {
+        assert.deepEqual(view.terminal, {
+          generation: view.terminal.generation,
+          expires: view.terminal.expires,
+          verified: true,
+          service: 'stopped',
+          output: 'digest-only',
+        });
+        assert(view.terminal.generation >= 1);
+        assert(
+          !/17892|https?:|BEGIN CERTIFICATE|SKILL\.|serve\.sh|selected interface|verified-hello/.test(
+            JSON.stringify(view),
+          ),
+        );
+        const observation = turn.locator('.tool-observation');
+        await observation.getByText('已声明', { exact: true }).waitFor();
+        await observation
+          .getByText(extension.kind === 'https' ? 'HTTPS' : 'stdio', { exact: true })
+          .waitFor();
+        await observation.getByText(/已核对服务停止证明/).waitFor();
+        assert.equal(await observation.locator('input,textarea,a[href],iframe').count(), 0);
+        extensionTrace = {
+          ...view.scope,
+          verified: view.terminal.verified,
+          service: view.terminal.service,
+          output: view.terminal.output,
+          ...extension.verify(),
+        };
+      }
       paired = info.operations.filter((op) => op.id === run).length;
       assert(paired >= 2);
+      if (extension) assert.equal(paired, 8);
       assert.deepEqual(
         view.operations,
         Array.from({ length: paired }, (_, i) => ({ ordinal: i + 1, result: true, stop: true })),
@@ -324,11 +362,7 @@ export async function journey({
       await click('审查差异与证据');
       await detail.locator('.plus button').first().click();
       await page.locator('.chip').filter({ hasText: '候选' }).waitFor();
-      const sent = page.waitForResponse(
-        (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'feedback',
-      );
-      await send('咨询', 'Review the quoted line only.');
-      const response = await sent;
+      const response = await responseFor('feedback', () => send('咨询', 'Review the quoted line only.'));
       const { body, trust, generation } = response.request().postDataJSON();
       const accepted = await response.json();
       assert(accepted.ok, accepted.error);
@@ -360,11 +394,8 @@ export async function journey({
       await page.locator('.patch').first().waitFor();
       stage('same-candidate');
     }
-    const responseForRecheck = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'verify',
-    );
-    await confirm('复验原候选');
-    const answer = await (await responseForRecheck).json();
+    const responseForRecheck = await responseFor('verify', () => confirm('复验原候选'));
+    const answer = await responseForRecheck.json();
     assert(answer.ok && answer.result?.id);
     await click('Close');
     await approvals(answer.result.id);
@@ -443,6 +474,7 @@ export async function journey({
       steps,
       live,
       interventions: exercise ? 8 : 0,
+      ...(extensionTrace ? { extensionTrace } : {}),
       receipts: review.decision.evidence.length,
       paired,
       workers: workers.length,

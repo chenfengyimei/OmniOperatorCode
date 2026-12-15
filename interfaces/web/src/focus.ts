@@ -12,8 +12,9 @@ export function useNarrow(width: number) {
   return matches;
 }
 
-// Keep native tab order, including controls added during a refresh. Only
-// wrap the two ends of an overlaid panel. Native dialogs own their own focus.
+// Some WebKit configurations skip buttons entirely during native tabbing.
+// Walk the visible controls in DOM order only for the two modal overlays.
+// Recompute after each keypress because refreshed controls may disappear.
 export function wrapTab(event: KeyboardEvent, root: HTMLElement | null) {
   if (!root || event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
   const selectable = 'button,input,textarea,select,a[href],summary,[tabindex]';
@@ -25,12 +26,17 @@ export function wrapTab(event: KeyboardEvent, root: HTMLElement | null) {
       el.getClientRects().length &&
       getComputedStyle(el).visibility === 'visible',
   );
-  const start = stops[0],
-    end = stops.at(-1);
-  if (!start || !end) return;
-  if (!root.contains(document.activeElement) || document.activeElement === (event.shiftKey ? start : end)) {
-    event.preventDefault();
-    (event.shiftKey ? end : start).focus();
+  if (!stops.length) return;
+  const active = document.activeElement;
+  const index = stops.findIndex((el) => el === active);
+  const direction = event.shiftKey ? -1 : 1;
+  let current = index < 0 && event.shiftKey ? 0 : index;
+  event.preventDefault();
+  for (let i = 0; i < stops.length; i++) {
+    current = (current + direction + stops.length) % stops.length;
+    const next = stops[current];
+    next?.focus();
+    if (next === document.activeElement) return;
   }
 }
 

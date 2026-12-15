@@ -81,6 +81,27 @@ if (publishLab)
   assert(!live && dual && process.env.OMNI_GIT_PROFILE && !process.argv.includes('--interrupt-delivery'));
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
 const partialTool = process.argv.includes('--web-partial-tool');
+const extensions = process.argv.includes('--web-extensions');
+const tlsExtensions = process.argv.includes('--web-extension-tls');
+assert(!tlsExtensions || extensions);
+if (extensions) {
+  assert(
+    process.argv.includes('--web') &&
+      !manual &&
+      !live &&
+      exercise &&
+      dual &&
+      multi &&
+      !staleGuest &&
+      !webCuts &&
+      !partialTool &&
+      !interruptDelivery &&
+      !publishLab &&
+      !process.argv.includes('--web-proof-cuts'),
+    'Use a separate synthetic Web engineering project with the dedicated guest',
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 const proofCuts = process.argv.includes('--web-proof-cuts');
 if (proofCuts)
   assert(
@@ -143,7 +164,8 @@ async function lab(seq) {
     seen = 0,
     truncated = 0,
     index = 0;
-  let checkInFlight, takeover, probeFailure;
+  let checkInFlight, takeover, probeFailure, extension;
+  const firstTools = extensions ? ['skill', 'mcp_query'] : [];
   const server = createServer(async (req, res) => {
     assert.equal(req.url, '/v1/chat/completions');
     assert(!req.headers.authorization);
@@ -151,7 +173,7 @@ async function lab(seq) {
     for await (const part of req) text += part;
     const body = JSON.parse(text);
     const action = body.tools
-      ? ['test', 'read', 'edit', ...(multi ? ['read', 'edit'] : []), 'test'][index++]
+      ? [...firstTools, 'test', 'read', 'edit', ...(multi ? ['read', 'edit'] : []), 'test'][index++]
       : null;
     if (proofCuts && action === 'read' && index === 2) {
       mark('post-dispatch');
@@ -162,7 +184,8 @@ async function lab(seq) {
         probeFailure = e;
       }
     }
-    const other = multi && index > 3;
+    if (body.tools) extension?.observe(index, body.messages.at(-1));
+    const other = multi && index > firstTools.length + 3;
     const reviewer =
       dual &&
       !body.tools &&
@@ -192,16 +215,20 @@ async function lab(seq) {
               : []),
           ];
     const args =
-      action === 'read'
-        ? { file: other ? secondFile : file }
-        : action === 'edit'
-          ? {
-              file: other ? secondFile : file,
-              before: other ? 'add(a,b)-1' : 'a-b',
-              after: other ? 'add(a,b)' : 'a+b',
-              expected: 'observed',
-            }
-          : { suite: 'unit' };
+      action === 'skill'
+        ? { name: 'sample' }
+        : action === 'mcp_query'
+          ? { value: 'hello' }
+          : action === 'read'
+            ? { file: other ? secondFile : file }
+            : action === 'edit'
+              ? {
+                  file: other ? secondFile : file,
+                  before: other ? 'add(a,b)-1' : 'a-b',
+                  after: other ? 'add(a,b)' : 'a+b',
+                  expected: 'observed',
+                }
+              : { suite: 'unit' };
     const delta = action
       ? {
           tool_calls: [
@@ -253,9 +280,12 @@ async function lab(seq) {
     res.end('data: [DONE]\n\n');
   });
   try {
+    if (extensions)
+      extension = await (await import('./web-extensions.mjs')).extensionLab(pkg, tmp, tlsExtensions);
     const files = {
       [file]: original,
       ...(multi ? { [secondFile]: secondOriginal } : {}),
+      ...extension?.files,
       'packages/check/check.cjs':
         "if(require('../math/add.cjs')(2,3)!==5)process.exit(1);" +
         (multi
@@ -332,14 +362,18 @@ async function lab(seq) {
         writable: multi ? [file, secondFile] : [file],
         expires: Date.now() + (manual ? 1200000 : 180000),
         ...(live ? { disclose: 'go', model: go.model } : {}),
-        suite: {
-          program: 'node',
-          args: ['packages/check/check.cjs'],
-          cwd: '.',
-          shell: false,
-          environmentRefs: [],
-          timeoutMs: 2200,
-        },
+        ...(extension
+          ? extension.environment(project)
+          : {
+              suite: {
+                program: 'node',
+                args: ['packages/check/check.cjs'],
+                cwd: '.',
+                shell: false,
+                environmentRefs: [],
+                timeoutMs: 2200,
+              },
+            }),
       }),
       { mode: 0o600 },
     );
@@ -396,6 +430,7 @@ async function lab(seq) {
         staleGuest,
         partialTool,
         proofCuts,
+        extension,
         cuts: webCuts
           ? {
               tmp,
@@ -876,6 +911,7 @@ async function lab(seq) {
   } finally {
     client?.close();
     await daemon?.close();
+    extension?.close();
     if (server.listening) {
       server.closeAllConnections();
       server.close();
