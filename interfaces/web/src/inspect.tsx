@@ -4,7 +4,8 @@ import { Trace, type Task, type View } from './trace.js';
 import { Changes, type Change } from './changes.js';
 import { useEffect, useState } from 'react';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
-import { key } from './channel.js';
+import { key, NotSent } from './channel.js';
+import type { useOperationReceipt } from './receipt.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
 export type Item = { file: string; digest: string; size?: number; line?: number };
@@ -53,7 +54,7 @@ function FileTree({
           type="button"
           className={'nav ' + (selected?.file === i.file ? 'active' : '')}
           key={i.file}
-          onClick={() => choose(i)}
+          onClick={() => choose({ ...i })}
           title={i.file}
         >
           <Icon name="code" />
@@ -143,6 +144,7 @@ function QuoteRange({
 }
 
 export function Files({
+  scan,
   tools,
   index,
   attach,
@@ -151,6 +153,7 @@ export function Files({
   expired,
 }: {
   tools: Tools;
+  scan: ReturnType<typeof useOperationReceipt>;
   file: Item | undefined;
   open: (item?: Item) => void;
   expired: boolean;
@@ -164,9 +167,31 @@ export function Files({
   const [list, setList] = useState<{ items: Item[]; next: number | null }>(),
     [result, show] = useState<Source>(),
     [unreadable, reject] = useState(''),
-    [scanFailure, failScan] = useState(''),
-    [pages, track] = useState<number[]>([]),
-    [busy, setBusy] = useState(false);
+    [notSent, failScan] = useState(''),
+    [pages, track] = useState<number[]>([]);
+  const scanFailure = notSent || scan.reason;
+  async function rescan() {
+    if (!scan.begin()) return;
+    failScan('');
+    const cmd = { action: 'scan', key: key() } as const;
+    try {
+      const result = await request<{ index: number }>(cmd);
+      if (!Number.isSafeInteger(result.index) || result.index <= index) throw Error('REVIEW');
+      tools.refresh();
+    } catch (e) {
+      if (e instanceof NotSent) {
+        failScan(e.message);
+        error(e);
+      } else {
+        scan.track(cmd);
+      }
+    } finally {
+      scan.finish();
+    }
+  }
+  const systemUnavailable = en
+    ? 'File access could not be verified. Check the local service and system components before trying again.'
+    : '暂时无法核实文件读取权限。请检查本机服务与系统组件后重试。';
   const source =
     result &&
     file?.file === result.file &&
@@ -212,12 +237,11 @@ export function Files({
       .catch((e: unknown) => {
         if (!active) return;
         reject(e instanceof Error ? e.message : 'FAILED');
-        error(e);
       });
     return () => {
       active = false;
     };
-  }, [index, file, request, error]);
+  }, [index, file, request]);
   useEffect(() => {
     if (source && file?.line)
       document.getElementById('line-' + file.line)?.scrollIntoView({ block: 'center' });
@@ -227,30 +251,51 @@ export function Files({
       <aside>
         <header>
           <h2>{en ? 'Source' : '项目源码'}</h2>
-          <button
-            type="button"
-            disabled={!tools.allow('chat') || busy}
-            onClick={() => {
-              setBusy(true);
-              failScan('');
-              void request({ action: 'scan', key: key() })
-                .then(tools.refresh)
-                .catch((e) => {
-                  failScan(e instanceof Error ? e.message : 'FAILED');
-                  error(e);
-                })
-                .finally(() => setBusy(false));
-            }}
-          >
+          <button type="button" disabled={!tools.allow('chat') || scan.busy} onClick={() => void rescan()}>
             <Icon name="refresh" />
             {index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan' : '扫描'}
           </button>
         </header>
+        {scan.unconfirmed && (
+          <div className="warning break" role="status">
+            <p>
+              {scan.receipt === 'checking'
+                ? en
+                  ? 'Scan still unconfirmed. Keep the original reference.'
+                  : '扫描结果仍待确认，请保留原编号。'
+                : en
+                  ? 'No scan receipt. Check the original scan before rescanning.'
+                  : '尚未取得扫描回执，请先核查原扫描。'}
+            </p>
+            <code>{scan.unconfirmed.key}</code>
+            <button type="button" disabled={scan.checking} onClick={() => void scan.inspectOriginal()}>
+              {en ? 'Check original scan' : '核查原扫描'}
+            </button>
+          </div>
+        )}
+        {scan.receipt === 'accepted' && (
+          <p role="status">
+            {en ? 'Original scan accepted. Showing the current index.' : '原扫描已受理，目录按当前索引显示。'}
+          </p>
+        )}
+        {scan.receipt === 'declined' &&
+          !['CONFLICT', 'DENIED', 'UNAVAILABLE'].includes(scanFailure ?? '') && (
+            <p className="warning" role="alert">
+              {en
+                ? 'Original scan declined. Check the workspace and size limits.'
+                : '原扫描已拒绝，请核对工作区及容量上限。'}
+            </p>
+          )}
         {scanFailure === 'CONFLICT' && (
           <p className="warning" role="alert">
             {en
               ? 'A file changed or is in use. Close the writer and rescan.'
               : '文件有变化或被占用。请先解除占用，再重新扫描。'}
+          </p>
+        )}
+        {scanFailure === 'UNAVAILABLE' && (
+          <p className="warning" role="alert">
+            {systemUnavailable}
           </p>
         )}
         {scanFailure === 'DENIED' && (
@@ -351,7 +396,11 @@ export function Files({
         ) : (
           <>
             <header>
-              <button type="button" onClick={() => open(undefined)}>
+              <button
+                type="button"
+                aria-label={en ? 'Back to files' : '返回文件列表'}
+                onClick={() => open(undefined)}
+              >
                 ←
               </button>
               <b className="break">{file.file}</b>
@@ -360,17 +409,28 @@ export function Files({
             </header>
             {unreadable && (
               <p className="warning" role="alert">
-                {unreadable === 'DENIED'
-                  ? en
-                    ? 'Content unavailable. Binary, invalid or restricted text cannot be displayed.'
-                    : '内容不可读。二进制、编码异常或受保护文本不提供预览。'
-                  : unreadable === 'BUDGET'
+                {unreadable === 'UNAVAILABLE'
+                  ? systemUnavailable
+                  : unreadable === 'DENIED'
                     ? en
-                      ? 'This file exceeds the preview limit.'
-                      : '文件超过预览上限。'
-                    : en
-                      ? 'File changed or in use. Check the file and rescan.'
-                      : '文件有变化或被占用。请核对后重新扫描。'}
+                      ? 'Content unavailable. Binary, invalid or restricted text cannot be displayed.'
+                      : '内容不可读。二进制、编码异常或受保护文本不提供预览。'
+                    : unreadable === 'BUDGET'
+                      ? en
+                        ? 'This file exceeds the preview limit.'
+                        : '文件超过预览上限。'
+                      : unreadable === 'CONFLICT'
+                        ? en
+                          ? 'File changed or in use. Check the file and rescan.'
+                          : '文件有变化或被占用。请核对后重新扫描。'
+                        : en
+                          ? 'Could not load the preview. Check the local service.'
+                          : '未能读取预览，请检查本机服务。'}
+                {!['BUDGET', 'DENIED', 'CONFLICT'].includes(unreadable) && (
+                  <button type="button" className="outline" onClick={() => open({ ...file })}>
+                    {en ? 'Reload preview' : '重新读取预览'}
+                  </button>
+                )}
               </p>
             )}
             {source && (

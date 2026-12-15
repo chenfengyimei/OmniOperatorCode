@@ -1,5 +1,6 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
+import type { useOperationReceipt } from './receipt.js';
 import { key, type Tools } from './channel.js';
 import { Confirm, Detail, Icon } from './ui.js';
 import { Revisions } from './revisions.js';
@@ -360,67 +361,6 @@ function GraphPaths({
     </section>
   );
 }
-// The collaboration and intervention tabs share one in-flight edit. The
-// containing project view is discarded when the binding is lost or changed.
-export function useCollaborationReceipt(tools: Tools) {
-  const { request, error } = tools;
-  // Preserve only the operation reference in this authorized view. An
-  // interrupted response must never lead to another signed edit.
-  const [unconfirmed, track] = useState<{ action: string; key: string }>();
-  const [checking, check] = useState(false);
-  const [receipt, report] = useState<'accepted' | 'declined' | 'checking'>();
-  const writing = useRef(false);
-  const [sending, send] = useState(false);
-  const looking = useRef(false);
-  function begin() {
-    if (writing.current || unconfirmed) return false;
-    writing.current = true;
-    send(true);
-    report(undefined);
-    return true;
-  }
-  function finish() {
-    writing.current = false;
-    send(false);
-  }
-  async function inspectOriginal() {
-    if (!unconfirmed || looking.current) return;
-    looking.current = true;
-    check(true);
-    try {
-      const { intent } = await request<{
-        intent: { key: string; action: string; state: 'accepted' | 'declined' | 'checking' } | null;
-      }>({ action: 'lookup', intent: unconfirmed.key });
-      if (
-        !intent ||
-        intent.key !== unconfirmed.key ||
-        intent.action !== unconfirmed.action ||
-        (intent.state !== 'accepted' && intent.state !== 'declined')
-      ) {
-        report('checking');
-        return;
-      }
-      track(undefined);
-      report(intent.state);
-      tools.refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      looking.current = false;
-      check(false);
-    }
-  }
-  return {
-    unconfirmed,
-    checking,
-    receipt,
-    inspectOriginal,
-    begin,
-    finish,
-    track,
-    busy: sending || !!unconfirmed,
-  };
-}
 export function Collaboration({
   edits,
   tools,
@@ -430,7 +370,7 @@ export function Collaboration({
   expired,
   locate,
 }: {
-  edits: ReturnType<typeof useCollaborationReceipt>;
+  edits: ReturnType<typeof useOperationReceipt>;
   start: GraphRequest | undefined;
   expired: boolean;
   locate: (cmd: GraphRequest) => void;

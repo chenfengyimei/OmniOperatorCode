@@ -5,9 +5,16 @@ import { requireThat } from '@omnioperator/product-core';
 // cached access decision. The workspace's revision checks stay synchronous.
 let helper: Worker | undefined;
 
+// This specific error can only be raised before the calling scan publishes its index.
+export class NativeReadUnavailable extends Error {
+  constructor() {
+    super('UNAVAILABLE');
+  }
+}
+
 function open() {
   const system = process.env['SystemRoot'];
-  requireThat(system && /^[a-z]:\\Windows$/i.test(system), 'DENIED');
+  if (!system || !/^[a-z]:\\Windows$/i.test(system)) throw new NativeReadUnavailable();
   const worker = new Worker(new URL('./ntfs-worker.js', import.meta.url), {
     env: { SystemRoot: system },
     execArgv: [],
@@ -30,17 +37,33 @@ export function checkNtfs(path: string, kind: 'directory' | 'file') {
     'DENIED',
   );
   const result = new Int32Array(new SharedArrayBuffer(4));
-  helper ??= open();
+  try {
+    helper ??= open();
+    helper.postMessage({ path, kind, result });
+  } catch {
+    retire();
+    throw new NativeReadUnavailable();
+  }
+  // A late success cannot revive the expired request, even if the worker
+  // publishes its answer between the wait returning and the next load.
+  if (Atomics.wait(result, 0, 0, 6000) !== 'timed-out') {
+    const code = Atomics.load(result, 0);
+    if (code === 1) return;
+    if (code === 2) throw Error('DENIED');
+    if (code === 3) throw Error('CONFLICT');
+  }
+  retire();
+  throw new NativeReadUnavailable();
+}
+
+function retire() {
   const w = helper;
-  w.postMessage({ path, kind, result });
-  Atomics.wait(result, 0, 0, 6000);
-  const code = Atomics.load(result, 0);
-  if (code === 1) return;
-  if (code === 2) throw Error('DENIED');
-  if (code === 3) throw Error('CONFLICT');
   helper = undefined;
-  w.postMessage(null);
-  throw Error('DENIED');
+  try {
+    w?.postMessage(null);
+  } catch {
+    void w?.terminate();
+  }
 }
 
 export async function closeNtfs() {

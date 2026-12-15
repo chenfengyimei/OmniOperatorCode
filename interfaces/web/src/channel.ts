@@ -2,6 +2,8 @@ import type { Envelope, WebCommand, ThreadPage } from '@omnioperator/wb-contract
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: boolean };
 export type Request = <T>(body: WebCommand) => Promise<T>;
+// Only a correlated pre-dispatch refusal proves that no intent was sent.
+export class NotSent extends Error {}
 export const key = () => crypto.randomUUID();
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -92,14 +94,13 @@ export async function start(onLock: (reason: string) => void) {
       onLock(value.error);
       throw Error('LOCKED');
     }
-    if (
-      req.request !== value.request ||
-      !value.ok ||
-      !r.ok ||
-      !value.result ||
-      typeof value.result !== 'object'
-    )
-      throw Error(value.error ?? 'INVALID');
+    if (req.request !== value.request) throw Error('REVIEW');
+    if (value.ok === false && typeof value.error === 'string') {
+      if (value.accepted === 'no') throw new NotSent(value.error);
+      throw Error(value.error);
+    }
+    if (value.ok !== true || !r.ok || !value.result || typeof value.result !== 'object')
+      throw Error('REVIEW');
     return value.result;
   }
   const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));

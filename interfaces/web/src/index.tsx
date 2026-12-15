@@ -12,7 +12,8 @@ import {
 } from './channel.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { Health } from './privacy.js';
-import { Collaboration, type GraphRequest, useCollaborationReceipt } from './collaboration.js';
+import { Collaboration, type GraphRequest } from './collaboration.js';
+import { useOperationReceipt } from './receipt.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
@@ -132,7 +133,8 @@ function ProjectView({
   }, []);
   const allow = (right: string) => online && !covered && (access.mode === 'work' || access.mode === right);
   const controls = { request, lang: en, error, refresh, allow };
-  const edits = useCollaborationReceipt(controls);
+  const edits = useOperationReceipt(controls);
+  const scan = useOperationReceipt(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
   const known = useRef(-1);
@@ -586,6 +588,7 @@ function ProjectView({
             </div>
             {page === 'files' && (
               <Files
+                scan={scan}
                 key={snapshot.index}
                 index={snapshot.index}
                 file={

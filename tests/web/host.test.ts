@@ -481,6 +481,46 @@ test('workspace text search passes binary data without disclosing it or losing l
     await expect(call(input)).rejects.toThrow('CONFLICT');
     await expect(call({ action: 'search', index, after: 0, query: 'word204' })).rejects.toThrow('CONFLICT');
   }));
+test('a failed scan keeps the last index, original receipt and cursor through two restarts', () =>
+  lab(async ({ root, path, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const first = await session(root, project, trust);
+    const input = join(path, 'file.ts'),
+      alias = join(path, 'linked.ts');
+    writeFileSync(input, 'const x = 1;');
+    const accepted = { action: 'scan', key: randomUUID() } as const;
+    const { index } = await first<{ index: number }>(accepted);
+    const snapshot = { action: 'snapshot', after: 0, watermark: 0 } as const;
+    const { cursor } = await first<{ cursor: number }>(snapshot);
+    const failed = { action: 'scan', key: randomUUID() } as const;
+    linkSync(input, alias);
+    await expect(first(failed)).rejects.toThrow('DENIED');
+    unlinkSync(alias);
+    client.close();
+    await stop();
+    for (let i = 0; i < 2; i++) {
+      const daemon = await startDaemon(root);
+      try {
+        const call = await session(root, project, trust);
+        expect(await call({ action: 'lookup', intent: failed.key })).toMatchObject({
+          intent: { ...failed, state: 'declined', reason: 'DENIED' },
+        });
+        await expect(call(failed)).rejects.toThrow('REVIEW');
+        expect(await call(accepted)).toMatchObject({ duplicate: true });
+        expect(await call(snapshot)).toMatchObject({ cursor, index });
+        expect(await call({ action: 'files', index, after: 0 })).toMatchObject({
+          items: [{ file: 'file.ts' }],
+        });
+        if (i) {
+          expect(await call({ action: 'scan', key: randomUUID() })).toEqual({ index: index + 1 });
+          await expect(call({ action: 'files', index, after: 0 })).rejects.toThrow('CONFLICT');
+        }
+      } finally {
+        await daemon.close();
+      }
+    }
+  }));
 test('a physical replacement and hard links cannot reuse an authorized file observation', () =>
   lab(async ({ root, p, path }) => {
     const call = await session(root, p.id, p.info.revision);

@@ -21,6 +21,7 @@ import { interventions } from './interventions.js';
 import { recentReviews } from './review.js';
 import { verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
+import { NativeReadUnavailable } from './ntfs.js';
 
 type Params = WorkbenchRequest['params'];
 type Intent = {
@@ -594,7 +595,10 @@ export async function dispatch(
     out = await execute();
   } catch (error) {
     entry.reason = fault(error);
-    if (['CONFLICT', 'INVALID', 'DENIED', 'BUDGET', 'APPROVAL'].includes(entry.reason))
+    if (
+      (b.action === 'scan' && error instanceof NativeReadUnavailable) ||
+      ['CONFLICT', 'INVALID', 'DENIED', 'BUDGET', 'APPROVAL'].includes(entry.reason)
+    )
       entry.state = 'declined';
     save();
     throw error;
