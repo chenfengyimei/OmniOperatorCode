@@ -136,11 +136,11 @@ function device() {
   const connection = randomUUID();
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
-  function packet(body: WebCommand, values: Partial<Envelope> = {}) {
+  function packet(body: WebCommand, values: Partial<Envelope> = {}, signer = privateKey) {
     const e = envelope({ ...command(body), instance: host.instance, connection, ...values });
     const raw = Buffer.from(JSON.stringify(e));
     const signature = sign('sha256', Buffer.concat([Buffer.from(origin + '\nPOST\n/workbench/v1\n'), raw]), {
-      key: privateKey,
+      key: signer,
       dsaEncoding: 'ieee-p1363',
     }).toString('hex');
     return (address = origin) => host.accept(e, address, body.action === 'pair' ? undefined : signature, raw);
@@ -157,6 +157,7 @@ function device() {
   return {
     host,
     connection,
+    code,
     packet,
     scope,
     bind,
@@ -188,6 +189,28 @@ test('signed requests bind origin, version, project, host generation, nonce and 
   if (!finish) throw Error();
   expect(() => finish({})).toThrow('LOCKED');
 });
+test('WF08 a different page cannot claim an approved connection, even with its code and id', () => {
+  const { host, packet, code, connection } = device();
+  const other = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const next = randomUUID();
+  const publicKey = other.publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
+  packet({ action: 'pair', publicKey }, { connection: next })();
+  host.allow(code, 'work', [{ id: 'project', name: 'synthetic', trust: 1 }]);
+  expect(() => packet({ action: 'claim' }, { connection }, other.privateKey)()).toThrow('DENIED');
+  expect(packet({ action: 'claim' }, { connection: next }, other.privateKey)()).toEqual({
+    response: { waiting: true },
+  });
+  expect(() => packet({ action: 'projects' }, { connection: next }, other.privateKey)()).toThrow('LOCKED');
+  expect(packet({ action: 'claim' })()).toMatchObject({ response: { waiting: false, mode: 'work' } });
+  expect(() => packet({ action: 'claim' })()).toThrow('DENIED');
+  expect(
+    host
+      .list()
+      .filter((r) => r.claimed)
+      .map((r) => r.id),
+  ).toEqual([connection]);
+});
+
 test('pairing expires, background traffic cannot renew, activity has an absolute limit', () => {
   const a = device();
   a.advance(90000);

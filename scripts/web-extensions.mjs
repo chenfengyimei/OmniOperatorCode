@@ -32,6 +32,8 @@ export async function extensionLab(pkg, dir, https) {
       [
         'set -eu',
         'test -t 0 && test -t 1 || exit 1',
+        // WF47. The raw PTY stream must stay behind the observation port.
+        "printf '\\033[32mWF47-PTY-ONLY\\033[0m\\r\\n'",
         '/usr/bin/node packages/check/check.cjs',
         'printf verified > index.html',
         'exec /usr/bin/python3 -I -m http.server 17892 --bind 127.0.0.1',

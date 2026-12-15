@@ -54,6 +54,28 @@ test('IPC rechecks revision and generation and reconciles the original command',
     await p.trust(false);
     await expect(call({ action: 'draft', session: c.id })).rejects.toThrow('DENIED');
   }));
+test('WF13–16 an old snapshot cannot skip intervening events or advance beyond the journal', () =>
+  lab(async ({ root, p }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const start = await call<{ cursor: number }>({ action: 'snapshot', watermark: 0, after: 0 });
+    // A separate client appends while this reader holds the original cursor.
+    for (let i = 0; i < 18; i++) await p.conversations.create({ title: 'during-' + i });
+    await expect(call({ action: 'snapshot', after: 1, watermark: start.cursor })).rejects.toThrow('CONFLICT');
+    const events = (after: number) =>
+      call<{ events: { sequence: number }[]; cursor: number; more: boolean }>({ action: 'events', after });
+    const first = await events(start.cursor);
+    expect(first.more).toBe(true);
+    expect(first.events.length).toBe(16);
+    await p.conversations.create({ title: 'after-page' });
+    expect(await events(start.cursor)).toEqual(first);
+    const last = await events(first.cursor);
+    expect(last.more).toBe(false);
+    expect([...first.events, ...last.events].map((e) => e.sequence)).toEqual(
+      Array.from({ length: 19 }, (_, i) => start.cursor + 1 + i),
+    );
+    await expect(events(last.cursor + 1)).rejects.toThrow('CONFLICT');
+    expect(await events(last.cursor)).toMatchObject({ cursor: last.cursor, events: [], more: false });
+  }));
 test('search crosses page boundaries and never returns history, drafts or cleared data', () =>
   lab(async ({ root, client, p }) => {
     const model = await localModel(client, p);

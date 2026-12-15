@@ -149,3 +149,5 @@ Windows 的项目宿主使用固定的系统 Windows PowerShell 对本机源文�
 仅在 macOS 的专用测试机使用 `node scripts/product-candidate.mjs --web --web-link-cut <解压包>`。沿用[合成工程配置](../development/WEB_DESKTOP_CHECK.md)，确认 `OMNI_CONTAINER_FIXTURE` 指向当前已核对的 VZ 绑定，`OMNI_GIT_PROFILE` 为合成仓库固定身份，`LIMA_HOME` 与该绑定一致。另从专用环境登记中取得引擎 ID 设置 `OMNI_WEB_TEST_ENGINE`。不要使用个人引擎或与其他测试共用。
 
 夹具只改临时副本。在确认引擎身份和空闲后，观察合成测试进程启动，断开本次传输，检查新连接、原任务、未知状态、Git 及用量。未命中必须判为测试失败。成功时也会提示保留私有档案，按原任务核查，禁止将客户机进程退出、无容器或本地工作树干净当作效果已核销。不要在工单中附原始绑定或账户文件。
+
+`pnpm run web:boundaries [解压目录]` 使用本机临时档案、合成 HTTP 和 SSE，验证重复事件、伪按钮、流异常、供应商错误与受理前断线。与 `--web-extensions` 在专用隔离环境验证终端原文不进入网页的证据分开。断线后请先点「按原请求核查」。查询为空时保留原键及输入，等待宿主的信息，不要重复提交。

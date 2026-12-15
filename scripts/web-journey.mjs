@@ -320,7 +320,7 @@ export async function journey({
         });
         assert(view.terminal.generation >= 1);
         assert(
-          !/17892|https?:|BEGIN CERTIFICATE|SKILL\.|serve\.sh|selected interface|verified-hello/.test(
+          !/17892|https?:|BEGIN CERTIFICATE|SKILL\.|serve\.sh|selected interface|verified-hello|WF47-PTY-ONLY|\\u001b/i.test(
             JSON.stringify(view),
           ),
         );
@@ -330,6 +330,8 @@ export async function journey({
           .getByText(extension.kind === 'https' ? 'HTTPS' : 'stdio', { exact: true })
           .waitFor();
         await observation.getByText(/已核对服务停止证明/).waitFor();
+        const screen = await page.locator('body').textContent();
+        assert(screen && !screen.includes('WF47-PTY-ONLY') && !screen.includes('\u001b'));
         assert.equal(await observation.locator('input,textarea,a[href],iframe').count(), 0);
         extensionTrace = {
           ...view.scope,
@@ -337,6 +339,7 @@ export async function journey({
           service: view.terminal.service,
           output: view.terminal.output,
           ...extension.verify(),
+          terminalMarkerHidden: true,
         };
       }
       paired = info.operations.filter((op) => op.id === run).length;

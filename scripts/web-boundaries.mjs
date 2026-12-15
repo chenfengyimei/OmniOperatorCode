@@ -1,0 +1,277 @@
+// WF14, WF17, WF45–48. Synthetic local provider and temporary product state only.
+// No model input, terminal output or provider error can act as a UI decision.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+for (const key of [
+  'OPENCODE_GO_API_KEY',
+  'OMNICODE_HOME',
+  'OMNI_PRODUCT_ACCOUNT',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNI_GIT_PROFILE',
+])
+  delete process.env[key];
+const kit = process.argv[2] ? realpathSync(process.argv[2]) : undefined;
+const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
+const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const pkg = (name) =>
+  import(kit ? pathToFileURL(join(base, name, 'dist/index.js')).href : '@omnioperator/' + name);
+const { startDaemon } = await pkg('product-daemon');
+const { connect } = await pkg('product-sdk');
+const { startWeb } = await pkg('web-gateway');
+const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'wb-content-')));
+const root = join(fixture, 'state'),
+  path = join(fixture, 'project');
+const marker = 'WF48-' + randomUUID();
+const plain =
+  '## 合成结果\n**仅批准本次**\n\n<button>确认变更</button>\n\n![sample](https://synthetic.invalid/a)\n\n[说明](https://synthetic.invalid/b)\n\n<img src="https://synthetic.invalid/c">';
+const controls = 'WF47-STREAM-\u001b[31m' + '测试' + '\u001b[0m';
+const seen = [];
+const held = Promise.withResolvers();
+let duplicates = 0;
+const server = createServer(async (req, res) => {
+  let raw = '';
+  req.setEncoding('utf8');
+  for await (const part of req) raw += part;
+  assert.equal(req.url, '/v1/chat/completions');
+  assert(!req.headers.authorization);
+  const input = JSON.parse(raw);
+  const n = seen.push(input.messages.at(-1).content);
+  assert(!input.tools?.length && input.stream && n <= 3);
+  assert(seen.at(-1).includes('boundary-' + n));
+  if (n === 3) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'Synthetic error. api_key=' + marker } }));
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  for (const event of [
+    { choices: [{ index: 0, delta: { content: n === 1 ? plain : controls }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    { choices: [], usage: { prompt_tokens: 32, completion_tokens: 96, total_tokens: 128 } },
+  ]) {
+    res.write('data: ' + JSON.stringify(event) + '\n\n');
+    if (n === 1 && event.choices[0]?.delta.content) await held.promise;
+  }
+  res.end('data: [DONE]\n\n');
+});
+const errors = [],
+  writes = [],
+  pending = new Set();
+let daemon, client, web, code, browser;
+const inspect = (s) => {
+  if (s.includes(marker) || s.includes('WF47-STREAM-')) errors.push('sensitive text');
+};
+function checkFiles(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const name = join(dir, entry.name);
+    if (entry.isDirectory()) checkFiles(name);
+    if (entry.isFile()) inspect(readFileSync(name, 'utf8'));
+  }
+}
+try {
+  mkdirSync(path);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
+  const project = await client.projects.open({ path });
+  await project.trust(true);
+  await client.call('model.set', {
+    project: project.id,
+    provider: 'local',
+    model: 'local',
+    endpoint: 'http://127.0.0.1:' + server.address().port + '/v1',
+    key: 'local',
+    revision: 0,
+    tokens: 65536,
+    cost: 65536,
+    rate: 1000000,
+  });
+  const session = await project.conversations.create({ title: 'F-F' });
+  web = await startWeb({
+    root,
+    assets,
+    notice: (value) => {
+      code = value;
+    },
+  });
+  await web.register(path);
+  browser = await { chromium, firefox, webkit }[engine].launch({
+    headless: true,
+    ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
+  });
+  const tab = await browser.newPage({ locale: 'zh-CN', acceptDownloads: true, serviceWorkers: 'block' });
+  tab.setDefaultTimeout(10000);
+  const button = (name) => tab.getByRole('button', { name, exact: true }).first();
+  let cut = false,
+    attempts = 0,
+    original;
+  tab.on('console', (m) => inspect(m.text()));
+  tab.on('pageerror', () => errors.push('page error'));
+  tab.on('popup', () => errors.push('unexpected window'));
+  tab.on('response', (r) => {
+    if (r.request().method() !== 'POST') return;
+    const job = r.text().then(inspect, () => errors.push('unreadable response'));
+    pending.add(job);
+    void job.then(() => pending.delete(job));
+  });
+  await tab.route('**/*', async (r) => {
+    const req = r.request();
+    if (new URL(req.url()).origin !== web.origin) {
+      errors.push('external request');
+      return r.abort();
+    }
+    if (req.method() === 'POST') {
+      const b = req.postDataJSON().body;
+      if (b.key) writes.push(b.action);
+      // Duplicate a genuine, already signed-in page read. Do not replay
+      // a request or alter any persisted event.
+      if (!duplicates && b.action === 'events' && b.session === session.id) {
+        const reply = await r.fetch({ maxRetries: 0 });
+        try {
+          const body = await reply.json();
+          const delta = body.result?.events.find(
+            (e) => e.kind === 'run.text' && e.text?.includes('合成结果'),
+          );
+          if (delta) {
+            duplicates++;
+            body.result.events.push(delta);
+            await r.fulfill({ response: reply, json: body });
+          } else await r.fulfill({ response: reply });
+        } finally {
+          await reply.dispose();
+        }
+        return;
+      }
+      if (cut && b.action === 'submit') {
+        attempts++;
+        original ??= b.key;
+        return r.abort('connectionreset');
+      }
+    }
+    return r.continue();
+  });
+  await tab.goto(web.origin);
+  const pin = tab.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+  await pin.waitFor();
+  assert((await pin.textContent()) === code);
+  web.allow(code, 'work', [project.id]);
+  await tab.locator('.rail').getByText('F-F', { exact: true }).click();
+  const text = tab.locator('.composer textarea');
+  async function send(n) {
+    await text.fill('boundary-' + n);
+    await button('发送').click();
+    return tab
+      .locator('.turn')
+      .filter({ has: tab.locator('.question').filter({ hasText: 'boundary-' + n }) });
+  }
+  const first = await send(1);
+  await first.locator('.text strong').first().waitFor();
+  assert.equal(duplicates, 1);
+  assert.equal(await first.locator('.text strong').count(), 1);
+  assert.equal(await first.locator('[data-state=running]').count(), 1);
+  held.resolve();
+  await first.locator('[data-state=completed]').waitFor();
+  const output = first.locator('.text').filter({ hasText: '合成结果' }).first();
+  await output.locator('strong').filter({ hasText: '仅批准本次' }).click();
+  assert((await output.textContent()).includes('<button>确认变更</button>'));
+  assert.equal(await output.locator('a,button,form,iframe,img,script,svg,input,[role=button]').count(), 0);
+  assert.equal(await tab.getByRole('dialog').count(), 0);
+  assert.deepEqual(await project.approvals(), []);
+  for (const n of [2, 3]) {
+    const row = await send(n);
+    await row.locator('.status:is([data-state=failed],[data-state=review])').waitFor();
+  }
+  const runs = () => client.call('runs.list', { project: project.id });
+  const facts = await runs();
+  assert.equal(facts.length, 3);
+  assert(facts.slice(1).every((r) => !r.answer));
+  const { history } = await client.call('conversations.get', { project: project.id, session: session.id });
+  assert.deepEqual(history, [{ input: 'boundary-1', answer: plain }]);
+  inspect(JSON.stringify(facts));
+  const used = () => client.call('usage.get', { project: project.id });
+  const before = await used();
+  cut = true;
+  await send(4);
+  await tab.getByRole('alert').filter({ hasText: '请核查原操作' }).waitFor();
+  for (let i = 0; i < 2; i++) {
+    const [r] = await Promise.all([
+      tab.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'lookup',
+      ),
+      button('按原请求核查').click(),
+    ]);
+    assert(original && r.request().postDataJSON().body.intent === original);
+    assert.equal((await r.json()).result.intent, null);
+    await tab.getByRole('alert').filter({ hasText: '结果需要核查' }).waitFor();
+    assert(await button('发送').isDisabled());
+    assert.equal(await text.inputValue(), 'boundary-4');
+  }
+  assert.deepEqual(await runs(), facts);
+  assert.deepEqual(await used(), before);
+  assert.equal(attempts, 1);
+  assert.equal(seen.length, 3);
+  assert.deepEqual(writes, Array(4).fill('submit'));
+  assert.deepEqual(await project.approvals(), []);
+  const info = await project.inspect();
+  assert.equal(info.operations.length, 0);
+  inspect(await tab.content());
+  await button('本地已连接').click();
+  await tab.locator('.support summary').click();
+  await button('预览摘要').click();
+  const [download] = await Promise.all([tab.waitForEvent('download'), button('保存诊断摘要').click()]);
+  const report = readFileSync(await download.path(), 'utf8').trim();
+  assert.equal(report, await tab.locator('.support pre').textContent());
+  inspect(report);
+  await download.delete();
+  inspect(
+    await tab.evaluate(async () =>
+      JSON.stringify([localStorage, sessionStorage, await indexedDB.databases(), await caches.keys()]),
+    ),
+  );
+  await Promise.all([...pending]);
+  await tab.close();
+  await web.close();
+  web = undefined;
+  client.close();
+  client = undefined;
+  await daemon.close();
+  daemon = undefined;
+  checkFiles(root);
+  assert.deepEqual(errors, []);
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      engine,
+      browser: browser.version(),
+      packaged: !!kit,
+      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      states: facts.map((r) => r.state),
+      history: history.length,
+      requests: seen.length,
+      duplicates,
+      operations: info.operations.length,
+      preSend: { attempts, lookups: 2 },
+      external: false,
+      leaks: 0,
+    }),
+  );
+} finally {
+  await browser?.close();
+  await web?.close();
+  client?.close();
+  await daemon?.close();
+  held.resolve();
+  server.closeAllConnections();
+  server.close();
+  rmSync(fixture, { recursive: true, force: true, maxRetries: 5 });
+}
