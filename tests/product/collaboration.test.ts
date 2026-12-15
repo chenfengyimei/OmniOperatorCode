@@ -191,6 +191,15 @@ test.each([
         await expect(act('subject', { id: 'd', owner: 'forged' })).rejects.toThrow();
       }
       expect(await act('list')).toMatchObject({ total: 3 });
+      if (mode === 'web') {
+        for (const input of [
+          '{"type":',
+          '{"type":"object","properties":{"constructor":{"type":"string"}}}',
+        ]) {
+          await expect(propose({ ...agreement, input })).rejects.toThrow('change INVALID');
+        }
+        expect(await act('changes')).toEqual([]);
+      }
       expect(await act('validate', { agreement })).toMatchObject({ result: 'compatible' });
       await act('impact', { agreement });
       const first = await propose(agreement);
@@ -205,7 +214,8 @@ test.each([
       })) as { id: string };
       const id = rel.id;
       await act('activate', { id, revision: 1 });
-      await expect(act('suspend', { id, revision: 1 })).rejects.toThrow();
+      const web = mode === 'web' || mode === 'browser';
+      await expect(act('suspend', { id, revision: 1 })).rejects.toThrow(web ? /CONFLICT/ : undefined);
       await act('suspend', { id, revision: 3 });
       await act('resume', { id, revision: 4 });
       expect(await act('relationship', { id })).toMatchObject({ state: 'active', revision: 5 });
@@ -261,7 +271,7 @@ test.each([
       expect(await act('changes')).toMatchObject(
         expect.arrayContaining([expect.objectContaining({ result: 'breaking' })]),
       );
-      await expect(act('publish', next)).rejects.toThrow();
+      await expect(act('publish', next)).rejects.toThrow(web ? /APPROVAL/ : undefined);
       for (const subject of ['a', 'b', 'c'])
         await act('vote', {
           change: next.id,
@@ -270,10 +280,24 @@ test.each([
           decision: 'agree',
           reason: 'examined',
         });
-      await expect(act('publish', next)).rejects.toThrow();
+      await expect(act('publish', next)).rejects.toThrow(web ? /APPROVAL/ : undefined);
       await act('approve', next);
       await act('publish', next);
       expect(await act('contract', { id: 'api', version: '1.0.0' })).toMatchObject({ version: '1.0.0' });
+      const released = (await act('contract', { id: 'api', version: '2.0.0' })) as { digest: string };
+      const changes = (await act('changes')) as {
+        id: string;
+        candidate: { digest: string };
+        base?: string;
+        state: string;
+      }[];
+      const before = changes.find((c) => c.id === first.id);
+      expect(before?.state).toBe('published');
+      expect(changes.find((c) => c.id === next.id)).toMatchObject({
+        base: before?.candidate.digest,
+        state: 'published',
+        candidate: { digest: released.digest },
+      });
       const session = (await p.conversations.create({ title: 'test' })).id;
       const mandate = { session, subject: 'b', relation: id, revision: 5, kinds: caseKinds };
       // Checkbox groups cannot encode duplicates. Exercise malformed lists at the protocol boundary.

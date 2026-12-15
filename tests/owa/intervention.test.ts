@@ -22,20 +22,35 @@ function worker() {
     ),
   }));
 }
-for (const released of [true, false])
-  it('D F14 F15 takeover requires all proofs, release=' + released, async () => {
+for (const cut of [
+  'complete',
+  'busy',
+  'disconnect',
+  'stale',
+  'other',
+  'not-stopped',
+  'not-revoked',
+  'unsettled',
+  'no-permission',
+] as const)
+  it('D F14 F15 WF25–26 takeover requires all proofs, boundary=' + cut, async () => {
+    let attempts = 0;
     const p = openProject(
       options({
         runtime: worker(),
-        transfer: async (a) => ({
-          assignmentId: a.id,
-          generation: a.generation,
-          revoked: true,
-          stopped: true,
-          effectsSettled: true,
-          workspaceFree: released,
-          replacementGranted: true,
-        }),
+        transfer: async (a) => {
+          attempts++;
+          if (cut === 'disconnect') throw Error('DISCONNECTED');
+          return {
+            assignmentId: cut === 'other' ? 'unknown-assignment' : a.id,
+            generation: a.generation + (cut === 'stale' ? 1 : 0),
+            revoked: cut !== 'not-revoked',
+            stopped: cut !== 'not-stopped',
+            effectsSettled: cut !== 'unsettled',
+            workspaceFree: cut !== 'busy',
+            replacementGranted: cut !== 'no-permission',
+          };
+        },
       }),
     );
     try {
@@ -53,10 +68,16 @@ for (const released of [true, false])
       );
       for (const state of ['evaluating', 'approved', 'assigned', 'running'] as const)
         p.intervention.change(state, i.id, state, 'b');
-      if (!released) {
-        await expect(p.intervention.takeover(i.id, 'b')).rejects.toThrow('HOLD');
+      if (cut !== 'complete') {
+        await expect(p.intervention.takeover(i.id, 'b')).rejects.toThrow(
+          cut === 'disconnect' ? 'DISCONNECTED' : 'HOLD',
+        );
+        await p.tick();
         await p.tick();
         expect(p.allocations()).toHaveLength(1);
+        expect(client.getTask(t.id)).toMatchObject({ assignment: t.assignment, generation: 1, profile: 'a' });
+        expect(attempts).toBe(1);
+        expect(p.evidence()).toEqual([]);
       } else {
         const packet = await p.intervention.takeover(i.id, 'b');
         expect(packet.previous).toBe(t.assignment);

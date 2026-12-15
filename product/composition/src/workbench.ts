@@ -529,18 +529,39 @@ export async function dispatch(
         const { action, ...fields } = b;
         requireThat(action.startsWith('ar.'), 'INVALID');
         const { key = db.id(), ...data } = fields as Record<string, unknown>;
-        return { value: await pd('collaboration.v1', { key, action: action.slice(3), trust, data }) };
+        // ARCS refuses these before committing. Preserve transport failures as
+        // indeterminate and never turn a lost acknowledgement into a refusal.
+        try {
+          return { value: await pd('collaboration.v1', { key, action: action.slice(3), trust, data }) };
+        } catch (e) {
+          if (e instanceof Error) {
+            if (e.message === 'CONSENT') throw Error('APPROVAL');
+            if (['SCHEMA', 'UNSAFE_SCHEMA'].includes(e.message)) throw Error('INVALID');
+            if (
+              [
+                'STALE',
+                'EXPIRED',
+                'IMPACT_CHANGED',
+                'VALIDATION_CHANGED',
+                'VOTED',
+                'IMMUTABLE',
+                'SCOPE',
+              ].includes(e.message)
+            )
+              throw Error('CONFLICT');
+          }
+          throw e;
+        }
       }
     }
   }
-  const reply = async () => {
-    const value = await execute();
+  const projectReply = (value: unknown) => {
     verify();
     requireThat(value && typeof value === 'object' && !Array.isArray(value), 'REVIEW');
     requireThat(fits(value), 'BUDGET');
     return value as Record<string, unknown>;
   };
-  if (!('key' in b)) return reply();
+  if (!('key' in b)) return projectReply(await execute());
   // Never replay a partially acknowledged command, even across a project-host restart.
   const hash = digest([p.id, trust, b]);
   const old = intent(b.key);
@@ -568,18 +589,32 @@ export async function dispatch(
     db.atomic(() => db.put('web-intent', entry.key, entry));
   }
   save();
+  let out: unknown;
   try {
-    const out = await reply();
-    entry.state = 'accepted';
-    if (typeof out['id'] === 'string') entry.reference = out['id'];
-    if (typeof out['revision'] === 'number') entry.revision = out['revision'];
-    save();
-    return out;
+    out = await execute();
   } catch (error) {
     entry.reason = fault(error);
     if (['CONFLICT', 'INVALID', 'DENIED', 'BUDGET', 'APPROVAL'].includes(entry.reason))
       entry.state = 'declined';
     save();
     throw error;
+  }
+  // Settlement precedes projection. Revocation or a large reply can prohibit
+  // disclosure without undoing an action already accepted by its owner.
+  entry.state = 'accepted';
+  if (out && typeof out === 'object') {
+    if ('id' in out && typeof out.id === 'string') entry.reference = out.id;
+    if ('revision' in out && typeof out.revision === 'number') entry.revision = out.revision;
+  }
+  try {
+    save();
+  } catch {
+    throw Error('REVIEW');
+  }
+  try {
+    return projectReply(out);
+  } catch (e) {
+    if (e instanceof Error && e.message === 'BUDGET') throw Error('REVIEW');
+    throw e;
   }
 }

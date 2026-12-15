@@ -65,6 +65,7 @@ export async function browserEditor(root: string, path: string) {
     await page.getByRole('button', { name: 'Collaboration', exact: true }).first().click();
     const ui = page.locator('section.arcs');
     const form = ui.locator('form.fields');
+    const cuts = new Set(['publish', 'intervene']);
     async function fill(data: Record<string, unknown>, prefix = '') {
       for (const [k, v] of Object.entries(data)) {
         const name = prefix + k;
@@ -98,7 +99,30 @@ export async function browserEditor(root: string, path: string) {
         .filter({ hasText: new RegExp('^' + active + '$') })
         .first()
         .click();
-      await fill(cmd.data);
+      if (active === 'propose') {
+        const preset = ui.getByRole('combobox', { name: 'Relationship preset' });
+        await preset.selectOption('L3');
+        await ui.getByRole('button', { name: 'Apply preset', exact: true }).click();
+        expect(await form.locator('[name="types"]:checked').count()).toBe(3);
+        expect(await preset.locator('option').count()).toBe(17);
+        expect(await form.locator('input[name=target]').getAttribute('list')).toBe('registered-subject');
+      }
+      if (active === 'validate') {
+        const { input, output, ...rest } = cmd.data['agreement'] as Record<string, unknown>;
+        await fill({ agreement: rest });
+        for (const [key, expected] of Object.entries({ input, output })) {
+          const editor = form.locator('[data-schema="' + key + '"]');
+          await editor.locator('summary').click();
+          const name = editor.getByRole('textbox', { name: 'Field name' });
+          await name.fill('__proto__');
+          expect(await editor.getByRole('button', { name: 'Add field' }).isDisabled()).toBe(true);
+          expect(await editor.getByRole('alert').textContent()).toBe('Reserved field name');
+          await name.fill('field');
+          await editor.getByRole('button', { name: 'Add field' }).click();
+          await editor.getByRole('button', { name: 'Use schema' }).click();
+          expect(await editor.locator('textarea').inputValue()).toEqual(expected);
+        }
+      } else await fill(cmd.data);
       if (write) {
         await form.locator('button[type=submit]').click();
         await ui.getByRole('button', { name: 'Confirm change', exact: true }).first().click();
@@ -106,6 +130,54 @@ export async function browserEditor(root: string, path: string) {
       const target = write
         ? page.getByRole('dialog').getByRole('button', { name: 'Confirm change', exact: true })
         : form.locator('button[type=submit]');
+      if (cuts.delete(active)) {
+        // The real signed edit reaches the host. Discard its response before
+        // the page sees it and require a read by the original request key.
+        let edits = 0;
+        let original = '';
+        const url = host.origin + '/workbench/v1';
+        await page.route(url, async (route) => {
+          const body = route.request().postDataJSON()?.body;
+          if (body?.action !== 'ar.' + active) return route.fallback();
+          edits++;
+          if (edits > 1) return route.abort();
+          original = body.key;
+          const committed = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+          expect(reply(await committed.json())).toMatchObject({ ok: true });
+          await route.abort('connectionfailed');
+        });
+        try {
+          await target.click();
+          const check = ui.getByRole('button', { name: 'Check original operation', exact: true });
+          await check.waitFor();
+          expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
+          expect(original).toBeTruthy();
+          // Changing workspace tabs must not bypass an unconfirmed edit.
+          await page.locator('.links').getByRole('button', { name: 'Intervention', exact: true }).click();
+          await check.waitFor();
+          await ui.getByRole('button', { name: 'intervene', exact: true }).first().click();
+          expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
+          await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).click();
+          await check.waitFor();
+          const [lookup] = await Promise.all([
+            page.waitForResponse(
+              (r) => r.url() === url && r.request().postDataJSON()?.body?.action === 'lookup',
+            ),
+            check.click(),
+          ]);
+          expect(lookup.request().postDataJSON().body.intent).toBe(original);
+          expect(reply(await lookup.json())).toMatchObject({
+            ok: true,
+            result: { intent: { state: 'accepted', key: original, action: 'ar.' + active } },
+          });
+          await ui.getByText(/^Original operation accepted/).waitFor();
+          expect(edits).toBe(1);
+          expect(errors).toEqual([]);
+          return;
+        } finally {
+          await page.unroute(url);
+        }
+      }
       const [response] = await Promise.all([
         page.waitForResponse((r) => {
           const req = r.request();
@@ -124,6 +196,20 @@ export async function browserEditor(root: string, path: string) {
       };
       if (!result.ok) throw Error(result.error);
       await ui.locator('article .record').waitFor();
+      if (active === 'changes' && Array.isArray(result.result.value) && result.result.value.length === 2) {
+        const diff = ui.locator('.agreement-delta').first();
+        await diff.waitFor();
+        expect(await diff.textContent()).toContain('1.0.0 → 2.0.0');
+        expect(await diff.locator('del').first().textContent()).toContain('field');
+        expect(await diff.locator('ins').first().textContent()).not.toContain('field');
+      }
+      if (active === 'history') {
+        const chain = ui.locator('.revision-log');
+        await chain.waitFor();
+        expect(await chain.locator('li').count()).toBe(7);
+        expect(await chain.locator('li').first().textContent()).toContain('closed');
+        expect(await chain.locator('li').last().textContent()).toContain('proposed');
+      }
       expect(errors).toEqual([]);
       return result.result.value;
     }

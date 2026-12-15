@@ -101,7 +101,7 @@ export async function webEditor(root: string, path: string) {
       });
       return result['value'];
     }
-    return { submit, close: host.close };
+    return { submit, send: writer.send, close: host.close };
   } catch (error) {
     await host.close();
     throw error;

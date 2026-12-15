@@ -95,3 +95,4 @@
 | N169、170、208、216 · OpenCode `ea5c2690` 的 `packages/core/src/session/stop-tree.ts` 和本项目 `services/web/src/gateway.ts` | 借鉴先停受理再等待释放。浏览器连接只归网关管理，项目和已受理操作在产品宿主继续。其他关闭调用方等待同一次清理 | 半开正文、并发停止、离线撤权、双页隔离及跨版本关闭 |
 | N177、198 · OpenCode `ea5c2690` 的 `packages/app/src/new-session/mcp.ts`、`packages/app/src/runtime/server/health-machine.test.ts`、本项目 PD17、18、22 | 按项目绑定配置视图并分开表示静态声明和实际结果。这里没有网页开关、登录、探测或外部地址，观察只使用原有证据 | 空配置、过期、错误项目、切换、拒绝私密字段、断开再查 |
 | N193、212 · 复核 OpenCode `ea5c2690` 的 `packages/app/src/workspaces/files/tree-store.ts` 及 `packages/app/test-browser/file-tree-store.test.ts` | 采用刷新后仅认新索引，保留本机原子提交。目录项不代表可读权限，链接、文件占用和访问拒绝在打开时重验 | Windows 目录联接、同字节替换、硬链接、独占打开、单文件 ACL 及解除后重扫 |
+| N190–192、218 · OpenCode `ea5c2690` 的 `packages/app/src/session/requests/permission-machine.ts`，本项目 `arcs/sdk/src/index.ts`、`product/composition/src/interventions.ts` | 借鉴用请求标识过滤迟到响应。跨视图保留原编辑键，结果由签名查询确认。版本顺序只用于显示，摘要和受影响方保留 ARCS 各自的权威值。避免根据视图状态推断批准 | 两次断线后换页、七条历史、两版比较、旧关系和注入证明拒绝 |

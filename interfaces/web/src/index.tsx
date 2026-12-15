@@ -12,7 +12,7 @@ import {
 } from './channel.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { Health } from './privacy.js';
-import { Collaboration, type GraphRequest } from './collaboration.js';
+import { Collaboration, type GraphRequest, useCollaborationReceipt } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
@@ -44,6 +44,7 @@ const reasons: Record<string, string[]> = {
   INVALID: ['输入格式不符合当前操作要求', 'Check the input format.'],
   CONFLICT: ['状态已变化，请刷新并核对最新修订', 'State changed. Refresh before continuing.'],
   BUDGET: ['超过请求或执行预算，请缩小范围', 'Request or execution budget exceeded.'],
+  APPROVAL: ['尚缺必要的同意或审批，请先核对审批状态', 'Check the required consent and approvals first.'],
   REVIEW: ['结果需要核查，请勿重复操作', 'Review the original operation before continuing.'],
   LOCKED: ['页面已锁定，请重新配对', 'Page locked. Pair again.'],
   VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],
@@ -131,6 +132,7 @@ function ProjectView({
   }, []);
   const allow = (right: string) => online && !covered && (access.mode === 'work' || access.mode === right);
   const controls = { request, lang: en, error, refresh, allow };
+  const edits = useCollaborationReceipt(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
   const known = useRef(-1);
@@ -603,6 +605,7 @@ function ProjectView({
             {page === 'recovery' && <Recovery tools={controls} epoch={epoch} />}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
+                edits={edits}
                 key={page + (view.point ?? '')}
                 initial={
                   page === 'intervention' ? 'pending' : location?.page === 'collaboration' ? 'graph' : 'list'

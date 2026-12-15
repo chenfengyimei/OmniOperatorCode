@@ -131,11 +131,19 @@ async function lab(seq) {
   const root = join(tmp, 'profile'),
     path = join(tmp, 'project');
   let preserveForReview = false;
+  // A transport error by itself cannot locate a failed operation. Report
+  // only fixed test stages, never command parameters or the error body.
+  const webTrial = process.argv.includes('--web');
+  let step = 'setup';
+  const mark = (name) => {
+    step = name;
+  };
   let daemon,
     client,
     seen = 0,
     truncated = 0,
     index = 0;
+  let checkInFlight, takeover, probeFailure;
   const server = createServer(async (req, res) => {
     assert.equal(req.url, '/v1/chat/completions');
     assert(!req.headers.authorization);
@@ -145,6 +153,15 @@ async function lab(seq) {
     const action = body.tools
       ? ['test', 'read', 'edit', ...(multi ? ['read', 'edit'] : []), 'test'][index++]
       : null;
+    if (proofCuts && action === 'read' && index === 2) {
+      mark('post-dispatch');
+      try {
+        takeover = await checkInFlight();
+      } catch (e) {
+        // Keep the original run observable even if the extra assertion fails.
+        probeFailure = e;
+      }
+    }
     const other = multi && index > 3;
     const reviewer =
       dual &&
@@ -283,14 +300,20 @@ async function lab(seq) {
       git('commit', '-q', '-m', 'Synthetic engineering baseline');
       parent = git('rev-parse', 'HEAD');
     }
+    mark('daemon');
     daemon = await startDaemon(root);
+    mark('connect');
     client = await connect({ root, start: false });
+    mark('open-project');
     const p = await client.projects.open({ path }),
       project = p.id,
       dir = join(root, 'projects', project);
+    mark('trust');
     await p.trust(true);
     if (pin) writeFileSync(join(dir, 'git.json'), JSON.stringify({ ...pin, project }), { mode: 0o600 });
+    mark('scan');
     await client.call('workspace.scan', { project });
+    mark('guest-binding');
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
@@ -320,6 +343,7 @@ async function lab(seq) {
       }),
       { mode: 0o600 },
     );
+    mark('model-configuration');
     await client.call('model.set', {
       project,
       revision: 0,
@@ -331,7 +355,8 @@ async function lab(seq) {
       rate: 1000000,
       key: 'model',
     });
-    if (process.argv.includes('--web')) {
+    if (webTrial) {
+      mark('open-workbench');
       assert(dual && pin && !publishLab && !interruptDelivery);
       const { journey } = manual ? await import('./web-manual.mjs') : await import('./web-journey.mjs');
       // Keep the original private profile and operation keys if a Web trial
@@ -347,7 +372,12 @@ async function lab(seq) {
         assert.equal(opened.id, project);
         return { client, p: opened };
       }
+      if (proofCuts) {
+        const { lateIntervention } = await import('./web-proofs.mjs');
+        checkInFlight = () => lateIntervention({ pkg, root, project, client, p });
+      }
       const result = await journey({
+        mark,
         pkg,
         kit,
         path,
@@ -435,6 +465,11 @@ async function lab(seq) {
         preserveForReview = false;
       }
       if (proofCuts) {
+        preserveForReview = true;
+        mark('post-dispatch-check');
+        if (probeFailure) throw probeFailure;
+        assert(takeover);
+        mark('proof-inputs');
         const { exerciseProofs } = await import('./web-proofs.mjs');
         const before = git('rev-parse', 'HEAD');
         const [check, review] = (await p.inspect()).reviews;
@@ -443,7 +478,9 @@ async function lab(seq) {
         client.close();
         await daemon.close();
         client = daemon = undefined;
+        mark('proof-baseline');
         const checks = await exerciseProofs({
+          mark,
           root,
           project,
           trust,
@@ -454,7 +491,8 @@ async function lab(seq) {
         assert.equal(git('rev-parse', 'HEAD'), before);
         assert.equal(git('status', '--porcelain'), '');
         assert.equal(seen, result.used.requests);
-        console.log(JSON.stringify({ ...result, proofCuts: checks }));
+        console.log(JSON.stringify({ ...result, takeover, proofCuts: checks }));
+        preserveForReview = false;
       }
       return result;
     }
@@ -832,6 +870,9 @@ async function lab(seq) {
       assert(/fail/i.test(answer.answer) && /pass/i.test(answer.answer));
       console.log(JSON.stringify({ summary: 'verified', delta, phase: ledger.totals() }));
     }
+  } catch (e) {
+    if (webTrial) console.error(JSON.stringify({ stage: step, retain: preserveForReview }));
+    throw e;
   } finally {
     client?.close();
     await daemon?.close();

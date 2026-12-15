@@ -6,6 +6,7 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
 export async function journey({
+  mark,
   pkg,
   kit,
   path,
@@ -42,9 +43,11 @@ export async function journey({
   function stage(name) {
     steps.push(phase);
     phase = name;
+    mark(name);
   }
   let page;
   try {
+    mark(phase);
     web = await startWeb({
       root,
       assets,
@@ -256,6 +259,22 @@ export async function journey({
       const row = info.interventions.recent.find((t) => t.run === run);
       const cases = row.tasks.flatMap((t) => t.governance.cases);
       assert.equal(new Set(cases.filter((c) => c.state === 'resolved').map((c) => c.kind)).size, 8);
+      if (proofCuts) {
+        assert.equal(row.unresolved, false);
+        assert.equal(row.workers.length, 3);
+        const old = row.workers.filter((w) => w.state === 'cancelled');
+        assert.equal(old.length, 1);
+        assert.equal(old[0].generation, 1);
+        const current = row.tasks.find((t) => t.id === old[0].taskId);
+        assert.equal(current.profile, 'reviewer');
+        assert.equal(current.generation, 2);
+        assert.equal(row.tasks.find((t) => t.profile === 'developer').generation, 1);
+        const transfers = row.tasks.flatMap((t) => t.governance.transfers);
+        assert.equal(transfers.length, 1);
+        assert(transfers[0].checkpoint && transfers[0].operations === 0);
+        assert(cases.every((c) => /^[0-9a-f]{64}$/.test(c.basis)));
+        assert.equal(new Set(cases.map((c) => c.basis)).size, 8);
+      }
     }
     let paired = 0;
     if (!cuts) {

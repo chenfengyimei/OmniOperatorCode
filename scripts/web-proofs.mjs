@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-export async function exerciseProofs({ root, project, trust, pkg, job, source }) {
+export async function exerciseProofs({ mark, root, project, trust, pkg, job, source }) {
   const { openJournal, digest } = await pkg('product-store');
   const { startDaemon } = await pkg('product-daemon');
   const { workbench } = await pkg('product-sdk', 'workbench-v1');
@@ -141,6 +141,7 @@ export async function exerciseProofs({ root, project, trust, pkg, job, source })
       },
     ]);
   for (const [name, kind, id, change] of mutations) {
+    mark('proof-' + name);
     const saved = modify((db) => {
       const entry = db.need(kind, id);
       if (change) {
@@ -158,6 +159,7 @@ export async function exerciseProofs({ root, project, trust, pkg, job, source })
       modify((db) => db.put(kind, id, saved));
     }
   }
+  mark('proof-recovery');
   for (let n = 0; n < 2; n++) assert.deepEqual(await observe(), proof);
   modify((db) => {
     assert.equal(digest(db.list('ticket')), initial.tickets);
@@ -165,4 +167,41 @@ export async function exerciseProofs({ root, project, trust, pkg, job, source })
     assert.equal(digest(db.list('charge')), initial.usage);
   });
   return { cases, reopens: 2, extraTickets: 0, extraOperations: 0, extraCharges: 0 };
+}
+
+// Called only by the synthetic model while it is serving the developer's
+// second request, after the baseline tool call and before the next tool.
+export async function lateIntervention({ pkg, root, project, client, p }) {
+  const { workbench } = await pkg('product-sdk', 'workbench-v1');
+  const trust = (await p.status()).revision;
+  const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+  const request = (body) => workbench({ project, trust, generation, body }, root);
+  const current = async () => {
+    const active = (await client.call('runs.list', { project })).filter(
+      (r) => r.mode === 'build' && r.state === 'running',
+    );
+    assert.equal(active.length, 1);
+    const row = (await p.inspect()).interventions.alerts.find((i) => i.run === active[0].id);
+    assert(row && row.state === 'running' && row.actions.includes('cancel'));
+    assert.equal(row.approval.state, 'approved');
+    return { run: active[0], approval: row.approval };
+  };
+  const original = await current();
+  const { id, session } = original.run;
+  const pending = async () => (await request({ action: 'ar.pending', session })).value;
+  assert.equal(await pending(), null);
+  const body = { action: 'ar.intervene', session, kinds: ['takeover'] };
+  for (const extra of [{ run: id }, { role: 'developer' }, { stopped: true }, { generation: 2 }]) {
+    assert.throws(() => request({ ...body, ...extra, key: randomUUID() }), /^Error: INVALID$/);
+  }
+  assert.equal(await pending(), null);
+  const intent = { ...body, key: randomUUID() };
+  await request(intent);
+  assert.deepEqual((await pending()).kinds, ['takeover']);
+  await request({ ...body, kinds: [], key: randomUUID() });
+  assert.equal(await pending(), null);
+  assert.equal((await request(intent)).duplicate, true);
+  assert.equal(await pending(), null);
+  assert.deepEqual(await current(), original);
+  return { afterBaseline: true, rejected: 4, withdrawn: true, approvalUnchanged: true };
 }

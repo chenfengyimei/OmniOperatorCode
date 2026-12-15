@@ -287,3 +287,20 @@ dialog>input{margin-bottom:12px}
 .tool-observation li span{display:inline-block;margin-right:16px}
 .tool-observation [data-paired=true] b{color:var(--brand)}
 .tool-observation [data-paired=false] b{color:var(--red)}
+
+.revision-log{list-style:none;padding:0 0 0 10px;margin:10px 0}
+.revision-log li{position:relative;padding:0 0 16px 18px;border-inline-start:2px solid var(--line)}
+.revision-log li::before{content:"";position:absolute;inset-inline-start:-6px;top:7px;width:10px;height:10px;background:var(--brand);border-radius:50%}
+.revision-log li>*+*,.agreement-delta>*+*{margin-top:8px}
+.revision-log details>summary{padding:6px 10px;color:var(--muted)}
+.agreement-delta .risk{color:var(--warn)}
+.change-pair{display:grid;gap:2px;font-size:13px;grid-template-columns:minmax(0,1fr)}
+.change-pair del,.change-pair ins{border-inline-start:3px solid;padding:5px 9px;text-decoration:none;white-space:pre-wrap}
+.change-pair del{color:var(--red);background:var(--danger)}
+.change-pair ins{color:var(--green);background:var(--success)}
+.change-pair span{font-weight:600;margin-inline-end:6px}
+.arcs .warning code{overflow-wrap:anywhere;margin-inline-end:12px}
+.arcs .builder{display:grid;gap:8px;min-width:0;padding:12px;border-radius:10px;background:var(--bg)}
+.arcs .builder .wrap{align-items:end}
+.arcs .builder label{min-width:0}
+.schema-builder textarea{width:100%;font-size:12px;background:var(--sub);overflow-wrap:anywhere}

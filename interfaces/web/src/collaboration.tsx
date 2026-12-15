@@ -2,6 +2,8 @@ import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
 import { key, type Tools } from './channel.js';
 import { Confirm, Detail, Icon } from './ui.js';
+import { Revisions } from './revisions.js';
+import { Presets, SchemaField } from './agreement-fields.js';
 
 type Field = {
   type: string;
@@ -93,6 +95,24 @@ const labels: Record<string, string> = {
   obligations: '义务',
   check: '核查',
   agreement: '契约内容',
+  participants: '参与方',
+  sources: '规范来源',
+  provider: '提供方',
+  consumer: '消费方',
+  shared: '共同义务',
+  events: '事件',
+  lifecycle: '生命周期',
+  checks: '验证项',
+  migration: '迁移方案',
+  declaration: '声明指纹',
+  milestones: '里程碑',
+  order: '集成顺序',
+  changeId: '变更编号',
+  recipient: '接收方',
+  topic: '主题',
+  reference: '引用',
+  relationshipId: '关系编号',
+  author: '作者',
 };
 const arr = (s: string) =>
   s
@@ -117,16 +137,32 @@ function values(fields: [string, Field][], required: string[], form: FormData, p
   }
   return data;
 }
+function registryFor(action: string, k: string, prefix: string) {
+  if (prefix) return;
+  if (['subject', 'source', 'target', 'recipient', 'provider', 'consumer'].includes(k))
+    return 'registered-subject';
+  if (['relation', 'relationship'].includes(k)) return 'registered-propose';
+  if (k === 'change') return 'registered-change';
+  if (k !== 'id') return;
+  if (['history', 'relationship', 'activate', 'suspend', 'resume', 'close'].includes(action))
+    return 'registered-propose';
+  if (action === 'membership') return 'registered-group';
+  if (action === 'ack') return 'registered-sync';
+  if (action === 'publish' || action === 'approve') return 'registered-change';
+  return;
+}
 function Fields({
   fields,
   required,
   prefix = '',
+  action,
   en,
   session,
 }: {
   fields: [string, Field][];
   required: string[];
   prefix?: string;
+  action: string;
   en: boolean;
   session: string;
 }) {
@@ -135,7 +171,7 @@ function Fields({
       {fields.map(([k, f]) => {
         const name = prefix + k,
           must = required.includes(k);
-        const label = en ? k : (labels[k] ?? k);
+        const label = en ? k : k === 'members' ? '成员' : (labels[k] ?? k);
         if (f.properties)
           return (
             <fieldset key={k}>
@@ -143,6 +179,7 @@ function Fields({
               <Fields
                 fields={Object.entries(f.properties)}
                 prefix={name + '.'}
+                action={action}
                 required={f.required ?? []}
                 en={en}
                 session={session}
@@ -163,6 +200,8 @@ function Fields({
               </div>
             </fieldset>
           );
+        if (prefix === 'agreement.' && (k === 'input' || k === 'output') && f.maxLength)
+          return <SchemaField key={k} name={name} kind={k} limit={f.maxLength} en={en} />;
         const date = k === 'deadline' || k === 'until';
         return (
           <label key={k} htmlFor={'ar-' + name}>
@@ -199,6 +238,7 @@ function Fields({
                 }
                 id={'ar-' + name}
                 name={name}
+                list={registryFor(action, k, prefix)}
                 min={f.minimum}
                 max={f.maximum}
                 minLength={f.minLength}
@@ -320,7 +360,69 @@ function GraphPaths({
     </section>
   );
 }
+// The collaboration and intervention tabs share one in-flight edit. The
+// containing project view is discarded when the binding is lost or changed.
+export function useCollaborationReceipt(tools: Tools) {
+  const { request, error } = tools;
+  // Preserve only the operation reference in this authorized view. An
+  // interrupted response must never lead to another signed edit.
+  const [unconfirmed, track] = useState<{ action: string; key: string }>();
+  const [checking, check] = useState(false);
+  const [receipt, report] = useState<'accepted' | 'declined' | 'checking'>();
+  const writing = useRef(false);
+  const [sending, send] = useState(false);
+  const looking = useRef(false);
+  function begin() {
+    if (writing.current || unconfirmed) return false;
+    writing.current = true;
+    send(true);
+    report(undefined);
+    return true;
+  }
+  function finish() {
+    writing.current = false;
+    send(false);
+  }
+  async function inspectOriginal() {
+    if (!unconfirmed || looking.current) return;
+    looking.current = true;
+    check(true);
+    try {
+      const { intent } = await request<{
+        intent: { key: string; action: string; state: 'accepted' | 'declined' | 'checking' } | null;
+      }>({ action: 'lookup', intent: unconfirmed.key });
+      if (
+        !intent ||
+        intent.key !== unconfirmed.key ||
+        intent.action !== unconfirmed.action ||
+        (intent.state !== 'accepted' && intent.state !== 'declined')
+      ) {
+        report('checking');
+        return;
+      }
+      track(undefined);
+      report(intent.state);
+      tools.refresh();
+    } catch (e) {
+      error(e);
+    } finally {
+      looking.current = false;
+      check(false);
+    }
+  }
+  return {
+    unconfirmed,
+    checking,
+    receipt,
+    inspectOriginal,
+    begin,
+    finish,
+    track,
+    busy: sending || !!unconfirmed,
+  };
+}
 export function Collaboration({
+  edits,
   tools,
   session,
   initial = 'list',
@@ -328,6 +430,7 @@ export function Collaboration({
   expired,
   locate,
 }: {
+  edits: ReturnType<typeof useCollaborationReceipt>;
   start: GraphRequest | undefined;
   expired: boolean;
   locate: (cmd: GraphRequest) => void;
@@ -335,9 +438,11 @@ export function Collaboration({
   session: string;
   initial?: string;
 }) {
+  const { unconfirmed, checking, receipt, inspectOriginal } = edits;
   const sequence = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
   const [registryOffset, registryPage] = useState(0);
+  const [missing, warn] = useState(false);
   const [graph, remember] = useState<GraphRequest>();
   const [loading, wait] = useState(false);
   const [active, change] = useState(initial),
@@ -350,6 +455,7 @@ export function Collaboration({
     sequence.current++;
     wait(false);
     remember(undefined);
+    warn(false);
     change(a);
     show(undefined);
     set(undefined);
@@ -381,13 +487,15 @@ export function Collaboration({
     };
   }, [start]);
   async function perform(cmd: WebCommand) {
+    const edit = 'key' in cmd ? { key: cmd.key, action: cmd.action } : undefined;
+    if (edit && !edits.begin()) return;
     const thisQuery = ++sequence.current;
     wait(true);
     set(undefined);
     show(undefined);
     try {
       const result = await request<{ value: unknown }>(cmd);
-      if (form?.write) tools.refresh();
+      if (edit) tools.refresh();
       if (thisQuery === sequence.current) {
         if (cmd.action === 'ar.graph') {
           const position = formRef.current?.elements.namedItem('offset');
@@ -397,8 +505,17 @@ export function Collaboration({
         show(result.value ?? null);
       }
     } catch (e) {
-      if (form?.write || thisQuery === sequence.current) error(e);
+      if (
+        edit &&
+        !(
+          e instanceof Error &&
+          ['INVALID', 'DENIED', 'CONFLICT', 'BUDGET', 'APPROVAL', 'LOCKED', 'VERSION'].includes(e.message)
+        )
+      ) {
+        edits.track(edit);
+      } else if (edit || thisQuery === sequence.current) error(e);
     } finally {
+      if (edit) edits.finish();
       if (thisQuery === sequence.current) wait(false);
     }
   }
@@ -410,6 +527,39 @@ export function Collaboration({
         </p>
       )}
       <h2>ARCS · {en ? 'Collaboration' : '协作网络'}</h2>
+      {unconfirmed && (
+        <div className="warning" role="status">
+          <p>
+            {en
+              ? 'No final receipt. Check before submitting another change.'
+              : '尚未取得最终回执，请先核查原操作，避免重复提交。'}
+          </p>
+          <code>
+            {unconfirmed.action} · {unconfirmed.key}
+          </code>
+          <button type="button" disabled={checking} onClick={() => void inspectOriginal()}>
+            {en ? 'Check original operation' : '核查原操作'}
+          </button>
+          {receipt === 'checking' && (
+            <p>
+              {en
+                ? 'Still unconfirmed. See Recovery for the original operation.'
+                : '结果仍待确认，可在恢复中心查询原操作。'}
+            </p>
+          )}
+        </div>
+      )}
+      {!unconfirmed && receipt && (
+        <p role="status">
+          {receipt === 'accepted'
+            ? en
+              ? 'Original operation accepted. Refresh the relevant record to see its result.'
+              : '原操作已受理。可查询对应记录核对结果。'
+            : en
+              ? 'Original operation declined.'
+              : '原操作已被拒绝。'}
+        </p>
+      )}
       <div className="bar tabs">
         {groups.map(([zh, english, actions]) => (
           <button
@@ -444,7 +594,11 @@ export function Collaboration({
               className="fields"
               ref={formRef}
               key={active}
+              onClickCapture={(e) => {
+                if (e.target instanceof Element && e.target.closest('button[type=button]')) set(undefined);
+              }}
               onChange={() => {
+                warn(false);
                 set(undefined);
                 if (!form.write) {
                   sequence.current++;
@@ -454,14 +608,21 @@ export function Collaboration({
               }}
               onSubmit={(e) => {
                 e.preventDefault();
-                const data = values(form.fields, form.required, new FormData(e.currentTarget));
+                const entries = new FormData(e.currentTarget);
+                if (active === 'propose' && !entries.has('types')) {
+                  warn(true);
+                  e.currentTarget.querySelector<HTMLInputElement>('[name=types]')?.focus();
+                  return;
+                }
+                const data = values(form.fields, form.required, entries);
                 const cmd = {
                   action: 'ar.' + active,
                   ...(form.write ? { key: key() } : {}),
                   ...data,
                 } as WebCommand;
-                if (form.write) set(cmd);
-                else if (cmd.action === 'ar.graph') locate(cmd);
+                if (form.write) {
+                  if (!edits.busy) set(cmd);
+                } else if (cmd.action === 'ar.graph') locate(cmd);
                 else void perform(cmd);
               }}
             >
@@ -480,9 +641,45 @@ export function Collaboration({
                     : '仅更新本项目协作契约版本，不涉及 Git 远端。'}
                 </p>
               )}
-              <Fields fields={form.fields} required={form.required} en={en} session={session} />
+              {active === 'propose' && (
+                <Presets
+                  tools={tools}
+                  apply={(types) => {
+                    for (const field of formRef.current?.querySelectorAll<HTMLInputElement>('[name=types]') ??
+                      [])
+                      field.checked = types.includes(field.value);
+                    warn(false);
+                    set(undefined);
+                  }}
+                />
+              )}
+              {missing && (
+                <p role="alert">
+                  {en ? 'Select at least one relationship type.' : '请至少选择一种关系类型。'}
+                </p>
+              )}
+              <Fields
+                fields={form.fields}
+                action={active}
+                required={form.required}
+                en={en}
+                session={session}
+              />
+              {['subject', 'propose', 'change', 'group', 'sync'].map((kind) => (
+                <datalist id={'registered-' + kind} key={kind}>
+                  {records?.items
+                    .filter((r) => r.action === kind)
+                    .map((r) => (
+                      <option key={r.id} value={r.id} />
+                    ))}
+                </datalist>
+              ))}
               <footer>
-                <button type="submit" disabled={form.write && !tools.allow('collab')} className="primary">
+                <button
+                  type="submit"
+                  disabled={form.write && (!tools.allow('collab') || loading || edits.busy)}
+                  className="primary"
+                >
                   {form.write ? (en ? 'Review' : '核对变更') : en ? 'Query' : '查询'}
                 </button>
               </footer>
@@ -504,6 +701,8 @@ export function Collaboration({
               <h3>{en ? 'Result' : '操作结果'}</h3>
               {active === 'graph' || active === 'impact' ? (
                 <GraphPaths value={output} query={graph} en={en} load={locate} />
+              ) : active === 'changes' || active === 'history' ? (
+                <Revisions value={output} en={en} changes={active === 'changes'} />
               ) : (
                 <Detail data={output} />
               )}
