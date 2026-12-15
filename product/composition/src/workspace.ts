@@ -14,6 +14,7 @@ import { join, isAbsolute, relative, sep } from 'node:path';
 import { validate, type ProductProject, type WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest } from '@omnioperator/product-store';
+import { checkNtfs } from './ntfs.js';
 import { textDigest } from '@omnioperator/cp-core';
 
 function outside(root: string, path: string) {
@@ -44,6 +45,7 @@ function read(root: string, file: string, collect: boolean, available: number) {
   const before = lstatSync(full, { bigint: true });
   const identity = stamp(before);
   requireThat(before.isFile() && before.nlink === 1n && before.size <= available, 'DENIED');
+  checkNtfs(full, 'file');
   const fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const same = () => {
@@ -110,6 +112,7 @@ export function inventory(path: string) {
     requireThat(depth <= 64, 'BUDGET');
     const full = join(path, dir);
     requireThat(realpathSync(full) === full, 'CONFLICT');
+    checkNtfs(full, 'directory');
     for (const d of readdirSync(full, { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name, 'en'),
     )) {
@@ -163,6 +166,7 @@ export function observeBlock(root: string, item: WorkspaceItem, expected: string
     realpathSync(full) === full &&
     stamp(lstatSync(full, { bigint: true })) === expected;
   requireThat(current(), 'CONFLICT');
+  checkNtfs(full, 'file');
   if (part === undefined) return;
   const offset = part * caps.chunk;
   requireThat(Number.isSafeInteger(part) && part >= 0 && offset < item.size, 'CONFLICT');

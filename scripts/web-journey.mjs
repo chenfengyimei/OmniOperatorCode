@@ -81,9 +81,19 @@ export async function journey({
       await click(label);
       await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
     };
-    const approvals = async () => {
-      await page.locator('.turn').last().getByText('待审批', { exact: true }).waitFor();
-      await click('查看审批范围');
+    const approvals = async (runId) => {
+      const turn = runId ? page.locator('[data-turn="' + runId + '"]') : page.locator('.turn').last();
+      const pending = turn.getByText('待审批', { exact: true });
+      if (runId) {
+        const newer = page.locator('.latest');
+        await pending.or(newer).first().waitFor();
+        if (await newer.isVisible()) {
+          await newer.click();
+          stage('resume-latest');
+        }
+      }
+      await pending.waitFor();
+      await turn.getByRole('button', { name: '查看审批范围', exact: true }).click();
       await confirm('仅批准本次');
       await page.getByText('暂无待审批操作', { exact: true }).waitFor();
       await click('Chat');
@@ -331,9 +341,14 @@ export async function journey({
       await page.locator('.patch').first().waitFor();
       stage('same-candidate');
     }
+    const responseForRecheck = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'verify',
+    );
     await confirm('复验原候选');
+    const answer = await (await responseForRecheck).json();
+    assert(answer.ok && answer.result?.id);
     await click('Close');
-    await approvals();
+    await approvals(answer.result.id);
     await done();
     const check = (await p.inspect()).reviews[0];
     assert.notEqual(check.decision.id, run);

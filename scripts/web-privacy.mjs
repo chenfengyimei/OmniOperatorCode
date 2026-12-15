@@ -205,7 +205,11 @@ try {
   const job = await c.submit({ mode: 'ask', text: secret, requestKey: randomUUID() });
   assert.equal((await job.result(AbortSignal.timeout(5000))).state, 'approval');
   const [a] = await p.approvals();
-  await tab.locator('.rail button').filter({ hasText: '审批中心' }).first().click();
+  // Wait for the independent native submission to reach the current page
+  // before opening its dialog. The view may be showing an earlier snapshot.
+  const inboxTab = tab.locator('.rail button').filter({ hasText: '审批中心' }).first();
+  await inboxTab.locator('.badge').filter({ hasText: /^1$/ }).waitFor();
+  await inboxTab.click();
   await btn('仅批准本次').click();
   await tab.getByRole('dialog').waitFor();
   await tab.clock.fastForward(301000);

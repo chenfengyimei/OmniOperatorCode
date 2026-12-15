@@ -512,3 +512,21 @@ test('only the local launcher can use the native directory picker', async () => 
   expect(refused.stderr).toContain('directory.js');
   expect(refused.stderr).toContain('child_process');
 });
+
+test('only the designated product adapters can open native workers and processes', async () => {
+  const allowed = await check({
+    'product/composition/src/ntfs.ts': "import 'node:worker_threads'",
+    'product/composition/src/ntfs-worker.ts': "import 'node:child_process';import 'worker_threads'",
+    'product/composition/src/bridge.ts': "import 'child_process'",
+    'product/composition/src/repository.ts': "import 'node:child_process'",
+  });
+  expect(allowed.status, allowed.stderr).toBe(0);
+  const bad = await check({
+    'product/composition/src/workbench.ts': "import 'worker_threads';import 'node:child_process'",
+    'product/composition/src/ntfs.ts': "import 'child_process'",
+    'product/composition/src/bridge.ts': "import 'node:worker_threads'",
+  });
+  expect(bad.status).not.toBe(0);
+  for (const file of ['workbench.ts', 'ntfs.ts', 'bridge.ts'])
+    expect(bad.stderr).toContain('[product-native] product/composition/src/' + file);
+});

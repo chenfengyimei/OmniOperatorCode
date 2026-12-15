@@ -211,6 +211,17 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       local(file) !== 'services/web/src/directory.ts'
     )
       failures.add('[picker] ' + location + ' ' + spec);
+    if (layer.name === 'product-host') {
+      const api = spec.replace(/^node:/, '');
+      const allowed =
+        api === 'child_process'
+          ? ['bridge', 'repository', 'ntfs-worker']
+          : api === 'worker_threads'
+            ? ['ntfs', 'ntfs-worker']
+            : undefined;
+      if (allowed && !allowed.some((name) => local(file) === 'product/composition/src/' + name + '.ts'))
+        failures.add('[product-native] ' + location + ' ' + spec);
+    }
     if (isBuiltin(spec)) return;
     const result = ts.resolveModuleName(
       spec,

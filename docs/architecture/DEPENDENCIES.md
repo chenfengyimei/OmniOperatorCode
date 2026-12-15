@@ -135,3 +135,5 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 第六阶段允许 product-host 通过 go-v1 装配受信模型。仅 product/composition/src/engineering.ts 增加 protocols/isolation-v4、development-v1 与 engineering-host/workspace-v1 的组合权限。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。
 
 第七阶段按 [ADR-182](../decisions/README.md#adr-182--复验凭据的复读与缺证保护) 允许 `product/composition/src/verification.ts` 从 `protocols/isolation-v4` 静态具名导入 `bindingOf` 及只读类型 `ExecutionRef`，按历史执行引用重算绑定。该处不得打开内容通道或取得装配能力。工程执行装配继续归 `engineering.ts`。
+
+按 [ADR-185](../decisions/README.md#adr-185-windows-授信源文件的系统读取核对)，`product-host` 仅允许 `ntfs.ts`、`ntfs-worker.ts` 引用内置线程模块。仅 `bridge.ts`、`repository.ts` 和 `ntfs-worker.ts` 可引用子进程模块，分别负责可信桥、预登记版本控制和固定本机读取检查。工作区使用私有入口，SDK 与 Web 不获得启动程序的能力。

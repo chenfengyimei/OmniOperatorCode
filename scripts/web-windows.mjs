@@ -78,6 +78,9 @@ try {
     $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'ReadData','Deny')
     $copy.AddAccessRule($rule)
     Set-Acl -LiteralPath $target -AclObject $copy
+    $refused=$false
+    try { [void][IO.File]::ReadAllText($target) } catch [System.UnauthorizedAccessException] { $refused=$true }
+    if(!$refused){throw 'expected native access refusal'}
  } else {
     $handle=[IO.File]::Open($target,'Open','ReadWrite','None')
  }
@@ -99,7 +102,7 @@ async function hold(kind, fn) {
   try {
     const line = await Promise.race([once(lines, 'line'), closed]);
     assert.equal(line[0], 'held');
-    assert.throws(() => readFileSync(file), kind === 'acl' ? /EPERM|EACCES/ : /EBUSY|EPERM|EACCES/);
+    if (kind === 'share') assert.throws(() => readFileSync(file), /EBUSY|EPERM|EACCES/);
     await fn();
   } finally {
     child.stdin.end('\n');
@@ -134,7 +137,9 @@ try {
     });
   };
   async function indexSource() {
-    const { index } = await scan();
+    const { index } = await scan().catch((e) => {
+      throw Error('scan after ' + (checks.at(-1) ?? 'start') + ' failed ' + e.message);
+    });
     const { items } = await call({ action: 'files', index, after: 0 });
     assert.deepEqual(
       items.map((v) => v.file),
@@ -173,7 +178,9 @@ try {
   for (const kind of ['share', 'acl']) {
     await hold(kind, async () => {
       const expected = kind === 'share' ? /^CONFLICT$/ : /^DENIED$/;
-      await denied(call(current), expected);
+      // A new ACL also changes the NTFS change stamp. An old reference can
+      // fail at identity verification first. A new scan must reject the ACL.
+      await denied(call(current), kind === 'share' ? expected : /^(CONFLICT|DENIED)$/);
       const key = randomUUID();
       await denied(call({ action: 'scan', key }), expected);
       const { intent } = await call({ action: 'lookup', intent: key });
@@ -188,13 +195,30 @@ try {
     await denied(call(previous));
     checks.push(kind + '-refused-index-preserved-rescan');
   }
+  for (let i = 1; i < 32; i++) writeFileSync(join(source, 'fixture-' + i + '.ts'), body);
+  const scans = [];
+  for (let n = 0; n < 9; n++) {
+    const start = performance.now();
+    const { index } = await scan();
+    scans.push(Number((performance.now() - start).toFixed(2)));
+    assert.equal((await call({ action: 'files', index, after: 0 })).items.length, 32);
+  }
+  scans.sort((a, b) => a - b);
+  const warmScanMs = { files: 32, n: scans.length, p50: scans[4], p95: scans[8], p99: scans[8] };
   const result = await call({ action: 'usage' });
   assert.equal(result.usage.requests, 0);
-  await p.trust(false);
+  const owner = await client.projects.open({ path });
+  await owner.trust(false);
   await denied(call(current));
   checks.push('revoked');
   console.log(
-    JSON.stringify({ platform: 'win32-x64', elevated: admin === 'True', checks, modelRequests: 0 }),
+    JSON.stringify({
+      platform: 'win32-x64',
+      elevated: admin === 'True',
+      checks,
+      warmScanMs,
+      modelRequests: 0,
+    }),
   );
 } finally {
   client?.close();

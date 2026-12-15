@@ -8,6 +8,7 @@ import {
 import type { LocalRequest } from '@omnioperator/product-core';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
+import { closeNtfs } from './ntfs.js';
 import { ensureSettled, operate } from './control.js';
 import { interventions } from './interventions.js';
 import { recentReviews } from './review.js';
@@ -274,6 +275,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         db.checkpoint();
       } finally {
         db.close();
+        await closeNtfs();
       }
     },
   };
