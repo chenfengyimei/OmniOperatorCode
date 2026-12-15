@@ -646,6 +646,12 @@ export type WebCommand =
     }
   | {
       action: 'chooseProject';
+    }
+  | {
+      action: 'branchHistory';
+      session: string;
+      after: number;
+      watermark: number;
     };
 
 export interface ModelScope {
@@ -674,4 +680,56 @@ export interface ModelScope {
     promptUnits: number;
     contextUnits: number | null;
   } | null;
+}
+
+export interface ThreadPage {
+  current: {
+    id: string;
+    project: string;
+    revision: number;
+    created: number;
+    title: string;
+    state: 'open' | 'archived';
+    parent?: string;
+  };
+  total: number;
+  cursor: number;
+  next: number | null;
+  /**
+   * @maxItems 4
+   */
+  items: {
+    id: string;
+    session: string;
+    revision: number;
+    created: number;
+    mode: 'ask' | 'plan' | 'build';
+    state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+    input: string;
+    answer: string;
+    reason?: string;
+    review: boolean;
+    terminal: boolean;
+  }[];
+  /**
+   * @maxItems 12
+   */
+  branch: {
+    input: string;
+    answer: string;
+  }[];
+  branchCount?: number;
+}
+
+export interface BranchPage {
+  total: number;
+  cursor: number;
+  next: number | null;
+  /**
+   * @maxItems 4
+   */
+  items: {
+    input: string;
+    answer: string;
+  }[];
 }

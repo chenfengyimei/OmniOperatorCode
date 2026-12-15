@@ -1,5 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import type { WebCommand, ModelScope } from './generated.js';
+import type { WebCommand, ModelScope, ThreadPage, BranchPage } from './generated.js';
 import {
   catalogue,
   local,
@@ -9,12 +9,15 @@ import {
   original,
   second,
   third,
+  fourth,
+  threadPageSchema,
+  branchPageSchema,
   replySchema,
 } from './schema.js';
 
-export type { WebCommand, ModelScope };
+export type { WebCommand, ModelScope, ThreadPage, BranchPage };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0';
   request: string;
   build: string;
   instance: string;
@@ -75,13 +78,17 @@ function byAction<T>(commands: typeof catalogue, version?: Envelope['version']) 
 const first = byAction<Envelope>(original, '1.0.0');
 const prior = byAction<Envelope>(second, '1.1.0');
 const v12 = byAction<Envelope>(third, '1.2.0');
-const current = byAction<Envelope>(catalogue, '1.3.0');
+const v13 = byAction<Envelope>(fourth, '1.3.0');
+const current = byAction<Envelope>(catalogue, '1.4.0');
+export const threadPage = checker<ThreadPage>(threadPageSchema);
+export const branchPage = checker<BranchPage>(branchPageSchema);
 export const modelScope = checker<ModelScope>(modelScopeSchema);
 export function envelope(raw: unknown) {
   if (raw && typeof raw === 'object' && 'version' in raw) {
     if (raw.version === '1.0.0') return first(raw);
     if (raw.version === '1.1.0') return prior(raw);
     if (raw.version === '1.2.0') return v12(raw);
+    if (raw.version === '1.3.0') return v13(raw);
   }
   return current(raw);
 }

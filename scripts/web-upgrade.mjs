@@ -42,7 +42,7 @@ const checks = [];
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const { builds } = records('web-candidate.json');
 const from = hash(readFileSync(process.argv[3]));
-const chain = ['R5', 'R6', 'R7', 'R8', 'R9'];
+const chain = ['R5', 'R6', 'R7', 'R8', 'R9', 'R10'];
 const n = chain.findIndex((name) => builds[name]?.[platform]?.archiveSha256 === from);
 assert(n >= 0 && n < chain.length - 1, 'Unknown predecessor');
 const previous = chain[n],

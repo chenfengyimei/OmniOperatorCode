@@ -81,6 +81,18 @@ if (publishLab)
   assert(!live && dual && process.env.OMNI_GIT_PROFILE && !process.argv.includes('--interrupt-delivery'));
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
 const partialTool = process.argv.includes('--web-partial-tool');
+const proofCuts = process.argv.includes('--web-proof-cuts');
+if (proofCuts)
+  assert(
+    process.argv.includes('--web') &&
+      exercise &&
+      multi &&
+      !manual &&
+      !webCuts &&
+      !staleGuest &&
+      !partialTool &&
+      !live,
+  );
 if (partialTool) {
   assert(
     process.argv.includes('--web') &&
@@ -353,6 +365,7 @@ async function lab(seq) {
         exercise,
         staleGuest,
         partialTool,
+        proofCuts,
         cuts: webCuts
           ? {
               tmp,
@@ -420,6 +433,28 @@ async function lab(seq) {
         );
         // This synthetic review holds no provider charges or submitted tools.
         preserveForReview = false;
+      }
+      if (proofCuts) {
+        const { exerciseProofs } = await import('./web-proofs.mjs');
+        const before = git('rev-parse', 'HEAD');
+        const [check, review] = (await p.inspect()).reviews;
+        const trust = (await client.projects.open({ path })).info.revision;
+        assert(check && review && before === result.commit);
+        client.close();
+        await daemon.close();
+        client = daemon = undefined;
+        const checks = await exerciseProofs({
+          root,
+          project,
+          trust,
+          pkg,
+          job: check.decision.id,
+          source: review.decision.id,
+        });
+        assert.equal(git('rev-parse', 'HEAD'), before);
+        assert.equal(git('status', '--porcelain'), '');
+        assert.equal(seen, result.used.requests);
+        console.log(JSON.stringify({ ...result, proofCuts: checks }));
       }
       return result;
     }

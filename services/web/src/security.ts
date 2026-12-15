@@ -120,7 +120,10 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
     // The signature and instance checks must precede this, even on pagehide.
     if (e.body.action === 'lock') {
-      ensure((p.claimed && p.mode) || e.version === '1.2.0' || e.version === '1.3.0', 'LOCKED');
+      ensure(
+        (p.claimed && p.mode) || e.version === '1.2.0' || e.version === '1.3.0' || e.version === '1.4.0',
+        'LOCKED',
+      );
       pages.delete(id);
       return { response: { locked: true } };
     }

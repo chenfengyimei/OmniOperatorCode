@@ -3,9 +3,10 @@ import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync
 import { request as http } from 'node:http';
 import { join } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { validate } from '@omnioperator/pd-contracts';
 import { openJournal } from '@omnioperator/product-store';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import type { WorkbenchRequest } from '@omnioperator/wb-contracts';
+import type { WorkbenchRequest, ThreadPage, BranchPage } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
@@ -444,7 +445,7 @@ test('a project trust cycle fences copied branch data and subsequent model promp
   lab(async ({ root, path, p, client }) => {
     const model = await localModel(client, p);
     try {
-      const thread = await p.conversations.create({ title: 'source' });
+      const thread = await p.conversations.create({ title: 'retired-sensitive-title' });
       const submit = async (c: typeof thread, text: string) => {
         const r = await c.submit({ mode: 'ask', text, requestKey: randomUUID() });
         await r.result();
@@ -457,7 +458,23 @@ test('a project trust cycle fences copied branch data and subsequent model promp
       await p.trust(false);
       const trusted = await (await client.projects.open({ path })).trust(true);
       const fresh = await session(root, p.id, trusted.revision);
-      expect.soft(await fresh(row(branch.id))).toMatchObject({ branch: [] });
+      const renewed = await fresh<ThreadPage>(row(branch.id));
+      expect.soft(renewed).toMatchObject({ branch: [] });
+      const archivedTitle = 'retired-sensitive-title';
+      expect(JSON.stringify(await fresh(row(thread.id)))).not.toContain(archivedTitle);
+      expect(JSON.stringify(await fresh({ action: 'snapshot', after: 0, watermark: 0 }))).not.toContain(
+        archivedTitle,
+      );
+      expect(
+        await fresh({ action: 'find', scope: 'title', query: archivedTitle, after: 0, watermark: 0 }),
+      ).toMatchObject({ total: 0 });
+      expect((await thread.get()).title).toBe(archivedTitle);
+      expect(
+        await fresh({ action: 'branchHistory', session: branch.id, after: 0, watermark: renewed.cursor }),
+      ).toMatchObject({ items: [], total: 0 });
+      await expect(
+        before({ action: 'branchHistory', session: branch.id, after: 0, watermark: renewed.cursor }),
+      ).rejects.toThrow('DENIED');
       expect((await branch.get()).history).toMatchObject([{ input: 'retired-sensitive-text' }]);
       const copy = await fresh<{ id: string }>({
         action: 'create',
@@ -531,5 +548,78 @@ test('branch provenance survives two restarts and never upgrades missing or alte
       expect(model.received).toHaveLength(1);
     } finally {
       model.close();
+    }
+  }));
+
+test('WB08 budgets complete escaped exchanges and pages the branch at one trust and event revision', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const parent = await p.conversations.create({ title: 'wide' });
+    const project = p.id,
+      trust = p.info.revision;
+    client.close();
+    await stop();
+    // Escaped controls are journal fixtures only. The interactive input path
+    // forbids them. Every value still fits PD's canonical 16 KiB string cap.
+    const fixture = Array.from({ length: 13 }, (_, i) => ({
+      input: ('input-' + i).padEnd(i % 2 ? 5461 : 8000, i % 2 ? '字' : '\u0001'),
+      answer: ('answer-' + i).padEnd(i % 2 ? 5461 : 10400, i % 2 ? '文' : '\u0001'),
+    }));
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        for (const { input, answer } of fixture) {
+          const id = randomUUID();
+          const turn = { session: parent.id, project, key: randomUUID(), mode: 'ask' };
+          db.put(
+            'run',
+            id,
+            validate('pd10', { ...turn, id, answer, state: 'completed', revision: 3, created: db.now() }),
+          );
+          db.put('input', id, validate('pd09', { ...turn, text: input }));
+          db.put('binding', id, { trust, model: 0 });
+        }
+      });
+      db.checkpoint();
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const read = await session(root, project, trust);
+      const head = { action: 'thread', session: parent.id, after: 0, watermark: 0 } as const;
+      const turns = [];
+      let after = 0,
+        watermark = 0;
+      while (after < fixture.length) {
+        const page = await read<ThreadPage>({ ...head, after, watermark });
+        expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(262144);
+        if (!after) expect(page.next).toBe(3);
+        expect(page.items.length).toBeGreaterThan(0);
+        for (const { input, answer } of page.items) turns.push({ input, answer });
+        after += page.items.length;
+        expect(page.next).toBe(after === fixture.length ? null : after);
+        watermark = page.cursor;
+      }
+      expect(turns).toEqual(fixture.toReversed());
+      const fork = () =>
+        read<{ id: string }>({ action: 'create', parent: parent.id, title: 'wide child', key: randomUUID() });
+      const child = (await fork()).id;
+      const row = await read<ThreadPage>({ ...head, session: child });
+      expect(row).toMatchObject({ total: 0, branch: [], branchCount: 12 });
+      const branch = { action: 'branchHistory', session: child, after: 0, watermark: row.cursor } as const;
+      const copy: BranchPage['items'] = [];
+      while (copy.length < 12) {
+        const page: BranchPage = await read<BranchPage>({ ...branch, after: copy.length });
+        expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(262144);
+        expect(page.items.length).toBeGreaterThan(0);
+        copy.push(...page.items);
+        expect(page.next).toBe(copy.length === 12 ? null : copy.length);
+      }
+      expect(copy).toEqual(fixture.slice(1));
+      await fork();
+      await expect(read(branch)).rejects.toThrow('CONFLICT');
+      await expect(read({ ...branch, after: 3 })).rejects.toThrow('CONFLICT');
+    } finally {
+      await host.close();
     }
   }));

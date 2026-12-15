@@ -1,4 +1,4 @@
-import type { Envelope, WebCommand } from '@omnioperator/wb-contracts';
+import type { Envelope, WebCommand, ThreadPage } from '@omnioperator/wb-contracts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: boolean };
 export type Request = <T>(body: WebCommand) => Promise<T>;
@@ -15,7 +15,7 @@ export async function start(onLock: (reason: string) => void) {
     !response.ok ||
     build !== meta.build ||
     !Array.isArray(meta.versions) ||
-    !meta.versions.includes('1.3.0')
+    !meta.versions.includes('1.4.0')
   )
     throw Error('VERSION');
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
@@ -45,7 +45,7 @@ export async function start(onLock: (reason: string) => void) {
   async function packet(body: WebCommand, project?: Project, generation?: number) {
     const req: Envelope = {
       request: key(),
-      version: '1.3.0',
+      version: '1.4.0',
       build: meta.build,
       instance,
       connection,
@@ -141,19 +141,8 @@ export type Snapshot = Page<Conversation> & {
   model: null | { model: string; provider: string; tokens: number; cost: number };
   usage: { requests: number; tokens: number; cost: number; unknown: number; reserved: number };
 };
-export type Run = {
-  id: string;
-  revision: number;
-  mode: string;
-  created: number;
-  input: string;
-  answer: string;
-  state: string;
-  reason?: string;
-  review: boolean;
-  terminal: boolean;
-};
-export type Thread = Page<Run> & { current: Conversation; branch: { input: string; answer: string }[] };
+export type Thread = ThreadPage;
+export type Run = Thread['items'][number];
 export type Timeline = {
   events: { run?: string; sequence: number; kind: string; at: number; text?: string; session?: string }[];
   more: boolean;

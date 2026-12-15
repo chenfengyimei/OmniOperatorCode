@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, join, resolve } from 'node:path';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { reply, modelScope } from '@omnioperator/wb-contracts';
+import { reply, modelScope, threadPage, branchPage } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
@@ -112,7 +112,7 @@ export async function startWeb(options: {
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
             build,
           });
         const asset = table.get(req.url ?? '');
@@ -179,7 +179,15 @@ export async function startWeb(options: {
       const value = await workbench(message.params, options.root);
       await checkDaemon();
       await checkProject();
-      const result = message.finish(e.body.action === 'modelScope' ? modelScope(value) : value);
+      const checked =
+        e.body.action === 'modelScope'
+          ? modelScope(value)
+          : e.body.action === 'thread'
+            ? threadPage(value)
+            : e.body.action === 'branchHistory'
+              ? branchPage(value)
+              : value;
+      const result = message.finish(checked);
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
       const reason = error instanceof Error ? error.message : '';

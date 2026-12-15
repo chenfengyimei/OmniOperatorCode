@@ -180,7 +180,23 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
   const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
   const options = compilerOptions(file);
   const at = (offset: number) => `${local(file)}:${source.getLineAndCharacterOfPosition(offset).line + 1}`;
-  function connect(spec: string, offset: number) {
+  function onlyBinding(node: ts.Node) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
+    const bindings = node.importClause?.namedBindings;
+    return (
+      bindings &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 &&
+      bindings.elements.every((entry) => {
+        const name = (entry.propertyName ?? entry.name).text;
+        return (
+          name === 'bindingOf' ||
+          (name === 'ExecutionRef' && (entry.isTypeOnly || node.importClause?.isTypeOnly))
+        );
+      })
+    );
+  }
+  function connect(spec: string, offset: number, node: ts.Node) {
     const location = at(offset);
     checkLibrary(layer, spec, location);
     if (
@@ -313,7 +329,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['tests', 'omnicode'].includes(layer.name)) ||
       (spec === '@omnioperator/protocols/isolation-v4' &&
         local(target) === 'protocols/src/isolation-v4.ts' &&
-        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+        (layer.name === 'tests' ||
+          local(file) === 'product/composition/src/engineering.ts' ||
+          (local(file) === 'product/composition/src/verification.ts' && onlyBinding(node)))) ||
       (spec === '@omnioperator/protocols/isolation-v3' &&
         local(target) === 'protocols/src/isolation-v3.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
@@ -357,7 +375,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       if (!spec) failures.add(`[dynamic] ${at(node.getStart())}`);
     }
     if (spec) {
-      if (ts.isStringLiteralLike(spec)) connect(spec.text, spec.getStart());
+      if (ts.isStringLiteralLike(spec)) connect(spec.text, spec.getStart(), node);
       else failures.add(`[dynamic] ${at(spec.getStart())}`);
     }
     if (
@@ -373,7 +391,7 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     ts.forEachChild(node, visit);
   }
   visit(source);
-  for (const ref of source.referencedFiles) connect(ref.fileName, ref.pos);
+  for (const ref of source.referencedFiles) connect(ref.fileName, ref.pos, source);
   if (pure.has(layer.name) && source.typeReferenceDirectives.length) failures.add(`[ambient] ${local(file)}`);
 }
 for (const [file, edges] of graph) {

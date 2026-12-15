@@ -1,7 +1,13 @@
 import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
-import type { ProductInput, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
+import {
+  validate,
+  type ProductInput,
+  type ProductProject,
+  type ProductRun,
+} from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 
 type VerificationSpec = {
@@ -12,13 +18,14 @@ type VerificationSpec = {
   testSelection?: unknown;
   bridge?: unknown;
   workspaceRevision: number;
+  manifest: string;
   verification?: string;
   base: string;
 };
 
 import { recentReviews } from './review.js';
 
-export type Recheck = { run: string; candidate: string; trust: number; policy: string };
+export type Recheck = { run: string; candidate: string; trust: number; policy: string; evidenceVersion?: 1 };
 export function policy(spec: VerificationSpec) {
   return digest([
     spec.configDigest,
@@ -30,6 +37,70 @@ export function policy(spec: VerificationSpec) {
     spec.workspaceRevision,
   ]);
 }
+// Keep the historical reference and authorization. Never rebind an old
+// operation to credentials, a boot generation or a guest from this process.
+function proofSnapshot(db: Journal, id: string) {
+  const ticket = validate('pd12', db.need('approval', id));
+  const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
+  const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);
+  const facts = db.need<{ binding: string; proofs: { operation: string; result: string; stop: string }[] }>(
+    'execution-evidence',
+    id,
+  );
+  const bridge = spec.bridge ? db.need<{ binding: string; digest: string }>('bridge-stop', id) : null;
+  const candidate = db.need<{ files: FileEntry[]; base: string; report: { candidate: string } }>(
+    'candidate',
+    id,
+  );
+  const expected = bindingOf(ref);
+  const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+  requireThat(
+    expected.ok &&
+      expected.value === binding &&
+      binding === facts.binding &&
+      ref.project === db.project &&
+      ref.job === id &&
+      ref.snapshot === spec.base &&
+      ref.manifest === spec.manifest &&
+      ref.workspaceRevision === spec.workspaceRevision &&
+      ticket.project === db.project &&
+      ticket.run === id &&
+      ticket.id === id &&
+      ticket.digest === ref.approval &&
+      ticket.action === 'execute' &&
+      ticket.state === 'approved' &&
+      (!spec.bridge || (bridge?.binding === binding && sha(bridge.digest))) &&
+      candidate.base === spec.base &&
+      treeDigest(candidate.files) === candidate.report.candidate &&
+      facts.proofs.length > 0 &&
+      facts.proofs.every((item) => sha(item.stop) && sha(item.result)),
+    'REVIEW',
+  );
+  return {
+    facts,
+    spec,
+    candidate: candidate.report.candidate,
+    seal: digest([db.project, id, binding, ticket, spec, facts, bridge, candidate, db.need('review', id)]),
+  };
+}
+
+function attest(
+  db: Journal,
+  job: string,
+  ref: Recheck,
+  source: ReturnType<typeof proofSnapshot>,
+  result: ReturnType<typeof proofSnapshot>,
+) {
+  return digest([db.project, job, ref, source.seal, result.seal]);
+}
+export function sealVerification(db: Journal, job: string, ref: Recheck) {
+  if (ref.evidenceVersion === 1)
+    db.put(
+      'verification-seal',
+      job,
+      attest(db, job, ref, proofSnapshot(db, ref.run), proofSnapshot(db, job)),
+    );
+}
 export function verification(db: Journal, run: string, trust: number) {
   const job = db.get<string>('verification', run);
   if (!job) return null;
@@ -37,15 +108,32 @@ export function verification(db: Journal, run: string, trust: number) {
     r = db.need<ProductRun>('run', job);
   requireThat(ref.trust === trust && ref.run === run, 'DENIED');
   if (r.state !== 'completed') return { job, candidate: ref.candidate, state: r.state, digest: null };
-  const review = recentReviews(db, trust, job)[0],
-    spec = db.need<{ spec: VerificationSpec }>('disclosure', job).spec;
-  const facts = db.need<{ proofs: { operation: string; stop: string; result: string }[] }>(
-    'execution-evidence',
-    job,
+  const review = recentReviews(db, trust, job)[0];
+  const original = recentReviews(db, trust, run)[0];
+  const source = proofSnapshot(db, run);
+  const result = proofSnapshot(db, job);
+  const { facts, spec } = result;
+  const seal = db.get<string>('verification-seal', job);
+  requireThat(
+    (ref.evidenceVersion === undefined && seal === undefined) ||
+      (ref.evidenceVersion === 1 && seal === attest(db, job, ref, source, result)),
+    'REVIEW',
   );
   const test = review?.tests.at(-1);
   requireThat(
-    review &&
+    original &&
+      original.decision.candidate === ref.candidate &&
+      original.decision.base === source.spec.base &&
+      source.candidate === ref.candidate &&
+      policy(source.spec) === ref.policy &&
+      r.project === db.project &&
+      r.session === db.need<ProductRun>('run', run).session &&
+      result.candidate === ref.candidate &&
+      spec.base === ref.candidate &&
+      review &&
+      review.tests.length === 1 &&
+      review.decision.evidence.length === 1 &&
+      review.decision.evidence[0] === test?.operation &&
       review.decision.base === ref.candidate &&
       review.decision.candidate === ref.candidate &&
       review.changes.length === 0 &&
@@ -54,8 +142,7 @@ export function verification(db: Journal, run: string, trust: number) {
       facts.proofs.length === 1 &&
       facts.proofs[0]?.operation === test.operation &&
       spec.verification === run &&
-      policy(spec) === ref.policy &&
-      (!spec.bridge || db.get('bridge-stop', job)),
+      policy(spec) === ref.policy,
     'REVIEW',
   );
   return { job, candidate: ref.candidate, state: 'passed', test, digest: digest([ref, job, test, facts]) };
@@ -89,7 +176,7 @@ export function verifyCandidate(
   requireThat(treeDigest(files) === candidate, 'REVIEW');
   return enqueue(
     { mode: 'build', project: p.id, key, session: r.session, text: 'Verify fixed candidate ' + candidate },
-    { run: source, trust: p.revision, candidate, policy: policy(spec) },
+    { run: source, trust: p.revision, candidate, policy: policy(spec), evidenceVersion: 1 },
   );
 }
 // A fixed control program for the Runtime. Its only request is the pinned CP12 suite.

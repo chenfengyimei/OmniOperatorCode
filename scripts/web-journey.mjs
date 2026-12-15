@@ -23,6 +23,7 @@ export async function journey({
   exercise,
   staleGuest,
   partialTool,
+  proofCuts,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
@@ -379,21 +380,21 @@ export async function journey({
       assert.equal(chain.commit, oid);
     }
     stage('complete');
-    console.log(
-      JSON.stringify({
-        browser: browser.version(),
-        platform: process.platform,
-        arch: process.arch,
-        steps,
-        live,
-        interventions: exercise ? 8 : 0,
-        receipts: review.decision.evidence.length,
-        workers: workers.length,
-        proof: check.tests.length,
-        used: before,
-        commit: oid,
-      }),
-    );
+    const record = {
+      browser: browser.version(),
+      platform: process.platform,
+      arch: process.arch,
+      steps,
+      live,
+      interventions: exercise ? 8 : 0,
+      receipts: review.decision.evidence.length,
+      workers: workers.length,
+      proof: check.tests.length,
+      used: before,
+      commit: oid,
+    };
+    if (proofCuts) return record;
+    console.log(JSON.stringify(record));
   } catch (e) {
     if (cuts) throw e;
     const usageRecord = await usage().catch(() => null);

@@ -425,6 +425,8 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'owa/composition/src/control-v1.ts': 'export {}',
     'product/composition/src/mcp.ts': "import '@omnioperator/ex-core';",
     'protocols/src/isolation-v4.ts': 'export {}',
+    'product/composition/src/verification.ts':
+      "import {type ExecutionRef, bindingOf} from '@omnioperator/protocols/isolation-v4';",
     'coding/pack/src/workbench-v1.ts': 'export {}',
     'coding/pack/src/governance-v1.ts': 'export {}',
     'product/composition/src/engineering.ts':
@@ -446,6 +448,8 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     'product/composition/src/leak.ts': "import '@omnioperator/ex-core';",
     'interfaces/cli/src/leak.ts': "import '@omnioperator/ex-core';",
     'product/composition/src/untrusted.ts': "import '@omnioperator/protocols/isolation-v4';",
+    'product/composition/src/verification.ts':
+      "import {openContent as bindingOf} from '@omnioperator/protocols/isolation-v4';",
     'product/core/src/clock.ts': "import 'node:fs'; Date.now()",
     'interfaces/sdk/src/escape.ts': "import '../../../product/composition/src/index.js';import 'node:sqlite'",
     'interfaces/api/src/unsafe-contract.ts': "import '@omnioperator/pd-contracts/operator-v1';",
@@ -465,6 +469,7 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
     '[platform] product/core',
     '[platform-global] product/core',
     '[private] product/composition/src/untrusted',
+    '[private] product/composition/src/verification',
     '[private] product/composition/src/control-leak',
     '[private] product/composition/src/leak',
     'omnicode -> ex-core',

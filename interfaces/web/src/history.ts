@@ -16,6 +16,52 @@ type Options = {
 };
 const limit = 24;
 
+// The UI keeps a short activity list. A streamed answer occupies one
+// position per run, independent of how the provider split its text.
+// Completion always comes from the authoritative thread, never this view.
+export function mergeTimeline(previous: Timeline['events'], page: Timeline['events'], through: number) {
+  const rows = previous.slice();
+  let last = rows.at(-1)?.sequence ?? 0;
+  for (const event of page) {
+    if (event.sequence <= last || event.sequence > through) continue;
+    last = event.sequence;
+    if (event.run && event.kind === 'run.text' && event.text !== undefined) {
+      const i = rows.findIndex(
+        (row) => row.run === event.run && row.kind === 'run.text' && row.session === event.session,
+      );
+      const text = (i < 0 ? '' : (rows.splice(i, 1)[0]?.text ?? '')) + event.text;
+      rows.push({ ...event, text: text.slice(0, 32768) });
+    } else rows.push(event);
+  }
+  return rows.slice(-160);
+}
+
+export function checkPage(
+  row: { cursor: number; total: number; next: number | null; items: unknown[] },
+  after: number,
+  total: number,
+  cursor: number,
+) {
+  const end = after + row.items.length;
+  if (
+    !Number.isSafeInteger(total) ||
+    total < 0 ||
+    !Number.isSafeInteger(cursor) ||
+    cursor < 0 ||
+    row.cursor !== cursor ||
+    row.total !== total ||
+    row.items.length > 4 ||
+    end > total ||
+    (after < total && !row.items.length) ||
+    row.next !== (end === total ? null : end)
+  )
+    throw Error('CONFLICT');
+}
+function checkTurns(row: Thread, session: string, after: number, head: Thread) {
+  if (row.current.id !== session || row.items.some((r) => r.session !== session)) throw Error('DENIED');
+  checkPage(row, after, head.total, head.cursor);
+}
+
 export function useHistory({
   session,
   epoch,
@@ -69,7 +115,7 @@ export function useHistory({
       // late page to a new head, even when a different conversation changed.
       const head = await request<Thread>({ action: 'thread', session, after: 0, watermark: 0 });
       if (turn !== sequence.current) return;
-      if (head.current.state === 'cleared') throw Error('DENIED');
+      checkTurns(head, session, 0, head);
       const old = current.current;
       if (returning.current) {
         view({ ...head, offset: 0 });
@@ -99,13 +145,7 @@ export function useHistory({
             ? head
             : await request<Thread>({ action: 'thread', session, after: next, watermark: head.cursor });
         if (turn !== sequence.current) return;
-        if (
-          row.cursor !== head.cursor ||
-          row.total !== head.total ||
-          !row.items.length ||
-          (row.next !== null && row.next <= next)
-        )
-          throw Error('CONFLICT');
+        checkTurns(row, session, next, head);
         items.push(...row.items);
         next = row.next;
       }
@@ -164,21 +204,27 @@ export function useHistory({
     const turn = ++sequence.current;
     busy(true);
     try {
-      const row = await request<Thread>({ action: 'thread', session, after, watermark: thread.cursor });
-      if (turn !== sequence.current) return;
-      if (
-        row.cursor !== thread.cursor ||
-        row.total !== thread.total ||
-        !row.items.length ||
-        (row.next !== null && row.next <= after)
-      )
-        throw Error('CONFLICT');
+      // The byte limit can yield a one-turn page. Fetch the complete gap
+      // before swapping the window, even when moving towards newer turns.
+      const adjacent: Thread['items'] = [];
+      do {
+        const start = after + adjacent.length;
+        const row = await request<Thread>({
+          action: 'thread',
+          session,
+          after: start,
+          watermark: thread.cursor,
+        });
+        if (turn !== sequence.current) return;
+        checkTurns(row, session, start, thread);
+        adjacent.push(...(older ? row.items : row.items.slice(0, thread.offset - start)));
+      } while (!older && after + adjacent.length < thread.offset);
       follow.current = false;
       remember();
       const items = older
-        ? [...thread.items, ...row.items].slice(-limit)
-        : [...row.items.slice(0, thread.offset - after), ...thread.items].slice(0, limit);
-      const offset = older ? after + row.items.length - items.length : after;
+        ? [...thread.items, ...adjacent].slice(-limit)
+        : [...adjacent, ...thread.items].slice(0, limit);
+      const offset = older ? after + adjacent.length - items.length : after;
       const end = offset + items.length;
       view({ ...thread, items, offset, next: end === thread.total ? null : end });
     } catch (e) {

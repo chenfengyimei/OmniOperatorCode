@@ -8,7 +8,8 @@ import {
   type Timeline,
   type Tools,
 } from './channel.js';
-import { type Bookmark, useHistory } from './history.js';
+import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
+import { type Bookmark, useHistory, checkPage } from './history.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -152,6 +153,76 @@ function Turn({
     </article>
   );
 }
+function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) {
+  const { lang: en, request, error, refresh } = tools;
+  const count = thread.branchCount ?? thread.branch.length;
+  const [rows, show] = useState(() => thread.branch.map((exchange, n) => ({ ordinal: n + 1, exchange })));
+  const [busy, pending] = useState(false);
+  const sequence = useRef(0);
+  const loading = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      sequence.current++;
+    },
+    [],
+  );
+  async function load() {
+    if (loading.current || rows.length >= count) return;
+    loading.current = true;
+    const token = ++sequence.current;
+    pending(true);
+    try {
+      const row = await request<BranchPage>({
+        action: 'branchHistory',
+        session: thread.current.id,
+        after: rows.length,
+        watermark: thread.cursor,
+      });
+      if (token !== sequence.current) return;
+      checkPage(row, rows.length, count, thread.cursor);
+      show([...rows, ...row.items.map((exchange, n) => ({ ordinal: rows.length + n + 1, exchange }))]);
+    } catch (e) {
+      if (token === sequence.current) {
+        error(e);
+        refresh();
+      }
+    } finally {
+      if (token === sequence.current) {
+        loading.current = false;
+        pending(false);
+      }
+    }
+  }
+  if (!count) return null;
+  return (
+    <details
+      className="branch-context"
+      onToggle={(e) => {
+        if (e.currentTarget.open && !rows.length) void load();
+      }}
+    >
+      <summary>
+        {en ? 'Branch context' : '分支来源'} · {count}
+      </summary>
+      {rows.map(({ ordinal, exchange }) => (
+        <details key={ordinal}>
+          <summary>
+            {ordinal} · {Array.from(exchange.input).slice(0, 64).join('')}
+            {exchange.input.length > 64 ? '…' : ''}
+          </summary>
+          <Detail data={exchange} />
+        </details>
+      ))}
+      {rows.length < count && (
+        <button type="button" disabled={busy} onClick={() => void load()}>
+          {busy ? (en ? 'Loading…' : '加载中…') : en ? 'Load more context' : '继续加载分支'} · {rows.length} /{' '}
+          {count}
+        </button>
+      )}
+    </details>
+  );
+}
+
 export function Chat(props: Props) {
   const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
   const { request, error, lang: en, refresh } = tools;
@@ -287,6 +358,10 @@ export function Chat(props: Props) {
     }
   }
   const unavailable = busy || !!pending;
+  // Count only the free text here. The host checks the assembled reference
+  // and model prompt independently before it queues the run.
+  const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
+  const tooLong = value.length > 8000 || bytes > 16384;
   const waitingForDraft = !!session && (!current || rev === undefined);
   async function send() {
     if (
@@ -294,7 +369,7 @@ export function Chat(props: Props) {
       sending.current ||
       conflict ||
       !value.trim() ||
-      value.length > 8000 ||
+      tooLong ||
       ime.current ||
       !snapshot.model ||
       !tools.allow('chat') ||
@@ -303,14 +378,14 @@ export function Chat(props: Props) {
       return;
     sending.current = true;
     setBusy(true);
-    let target = current;
+    let target: Conversation | undefined = current;
     try {
       if (!target) {
         const createKey = key();
         pin({ key: createKey });
         target = await request<Conversation>({
           action: 'create',
-          title: value.trim().replace(/\s+/g, ' ').slice(0, 48),
+          title: Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 48).join(''),
           key: createKey,
         });
       }
@@ -425,14 +500,7 @@ export function Chat(props: Props) {
               {en ? 'Load earlier' : '加载更早记录'} ↑
             </button>
           )}
-          {!!thread?.branch.length && (
-            <details>
-              <summary>
-                {en ? 'Branch context' : '分支来源'} · {thread.branch.length}
-              </summary>
-              <Detail data={thread.branch} />
-            </details>
-          )}
+          {thread && <BranchContext key={session + '-' + thread.cursor} thread={thread} tools={tools} />}
           {thread?.items.toReversed().map((r) => (
             <Turn
               key={r.id}
@@ -544,14 +612,18 @@ export function Chat(props: Props) {
                 </button>
               )}
               {value.length > 4096 && (
-                <p className={value.length > 8000 ? 'warning' : 'muted'} role="status">
+                <p className={tooLong ? 'warning' : 'muted'} role="status">
                   {value.length > 8000
                     ? (en ? 'Shorten by ' : '请缩短 ') +
                       format(value.length - 8000) +
                       (en ? ' UTF-16 units before sending.' : ' 个 UTF-16 码元，原文已保留。')
-                    : (en
-                        ? 'Draft saving is limited to 4,096 units. Remaining before references: '
-                        : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - value.length)}
+                    : bytes > 16384
+                      ? (en ? 'Shorten by ' : '请缩短 ') +
+                        format(bytes - 16384) +
+                        (en ? ' UTF-8 bytes before sending.' : ' 个 UTF-8 字节，原文已保留。')
+                      : (en
+                          ? 'Draft saving is limited to 4,096 units. Remaining before references: '
+                          : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - value.length)}
                 </p>
               )}
               <textarea
@@ -560,7 +632,7 @@ export function Chat(props: Props) {
                 placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
                 rows={3}
                 value={value}
-                aria-invalid={value.length > 8000}
+                aria-invalid={tooLong}
                 onChange={(e) => {
                   write(e.target.value, mode);
                 }}
@@ -619,7 +691,7 @@ export function Chat(props: Props) {
                     unavailable ||
                     !!conflict ||
                     !value.trim() ||
-                    value.length > 8000 ||
+                    tooLong ||
                     !snapshot.model ||
                     waitingForDraft
                   }

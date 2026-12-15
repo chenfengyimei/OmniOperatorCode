@@ -1,8 +1,20 @@
-import type { ProductInput, ProductRun } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-contracts';
 import { pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 
 export type Exchange = { input: string; answer: string };
+
+// Web-created titles can be prefixes of a message. Treat them as content
+// even on routes that return only conversation metadata.
+export function recordTitle(db: Journal, c: Conversation, trust: number) {
+  db.put('title-scope', c.id, digest([db.project, c.id, trust, c.title]));
+}
+export function webConversation(db: Journal, c: Conversation, trust: number): Conversation {
+  requireThat(c.project === db.project, 'DENIED');
+  if (c.state === 'cleared') return { ...c, title: 'cleared' };
+  const permitted = db.get<string>('title-scope', c.id) === digest([db.project, c.id, trust, c.title]);
+  return permitted ? c : { ...c, title: '… ' + c.id.slice(0, 8) };
+}
 
 // This is the native owner's explicit PD08/archive read. It must never feed
 // the web projection, a new branch, or a model request.
@@ -50,7 +62,10 @@ export function conversationHistory(db: Journal, session: string, trust: number,
       requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
       if (run.state !== 'completed' || run.answer === undefined) continue;
       const input = db.need<ProductInput>('input', id);
-      requireThat(input.project === db.project && input.session === session, 'DENIED');
+      requireThat(
+        input.project === db.project && input.session === session && input.key === run.key,
+        'DENIED',
+      );
       history.push({ input: input.text, answer: run.answer });
       if (history.length === limit) return history.reverse();
     }

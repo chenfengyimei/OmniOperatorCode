@@ -258,8 +258,58 @@ const approvalRef = record({ id, revision, digest });
 add(11, 'modelScope', { approval: approvalRef }, false, ['approval']);
 export const third = catalogue.slice();
 add(3, 'chooseProject');
+export const fourth = catalogue.slice();
+add(8, 'branchHistory', { session, after: num(0, 12), watermark: nat });
 const amount = num(0, Number.MAX_SAFE_INTEGER);
 const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] });
+// A branch is an ordered sequence. Two identical exchanges are legitimate.
+const exchange = record({ input: text(8000), answer: text(32768, 0) });
+const turn = record(
+  {
+    id,
+    session,
+    revision,
+    created: amount,
+    mode: choice('ask', 'plan', 'build'),
+    state: choice('queued', 'approval', 'paused', 'running', 'completed', 'cancelled', 'failed', 'review'),
+    input: text(8000, 0),
+    answer: text(32768, 0),
+    reason: text(256),
+    review: yes,
+    terminal: yes,
+  },
+  ['reason'],
+);
+const current = record(
+  {
+    id,
+    project: id,
+    revision,
+    created: amount,
+    title: text(256),
+    state: choice('open', 'archived'),
+    parent: id,
+  },
+  ['parent'],
+);
+export const threadPageSchema = record(
+  {
+    current,
+    total: nat,
+    cursor: nat,
+    next: nullable(pos),
+    items: { type: 'array', items: turn, maxItems: 4 },
+    branch: { type: 'array', items: exchange, maxItems: 12 },
+    branchCount: num(1, 12),
+  },
+  ['branchCount'],
+);
+export const branchPageSchema = record({
+  total: num(0, 12),
+  cursor: nat,
+  next: nullable(num(1, 11)),
+  items: { type: 'array', items: exchange, maxItems: 4 },
+});
 export const modelScopeSchema = record({
   model: nullable(
     record({
@@ -326,7 +376,9 @@ export const secondRequest = wire('1.1.0', second);
 export const secondIPC = local(second);
 export const thirdRequest = wire('1.2.0', third);
 export const thirdIPC = local(third);
-export const requestSchema = wire('1.3.0', catalogue);
+export const fourthRequest = wire('1.3.0', fourth);
+export const fourthIPC = local(fourth);
+export const requestSchema = wire('1.4.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

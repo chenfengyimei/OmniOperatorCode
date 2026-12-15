@@ -14,7 +14,7 @@ import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { Health } from './privacy.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
-import type { Bookmark } from './history.js';
+import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
 import {
   home,
@@ -302,10 +302,7 @@ function ProjectView({
           if (clear) {
             missing();
             return;
-          } else if (selected)
-            timeline((old) =>
-              [...old, ...selected.events.filter((e) => e.sequence <= result.cursor)].slice(-160),
-            );
+          } else if (selected) timeline((old) => mergeTimeline(old, selected.events, result.cursor));
         }
         last.current = result.cursor;
         ack(result.cursor);

@@ -15,6 +15,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { prepareBuild } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { conversationHistory, localHistory } from './history.js';
+import { sealVerification } from './verification.js';
 import { issueLease } from './terminal.js';
 
 type Charge = {
@@ -206,7 +207,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     if (!check)
       for (const h of context(run.session).reverse()) {
         const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
-        if (past.length + text.length > 8192) break;
+        if (past.length + text.length > 8192 || Buffer.byteLength(past + text) > 16384) break;
         text = past + text;
       }
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
@@ -263,8 +264,10 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           });
         else db.put('charge', run.id, { ...charge, state: 'unknown' });
         if (r.state !== 'running') return;
-        if (answer !== undefined) change(r, 'completed', { answer });
-        else if (db.get('bridge-intent', run.id) || (started && (known !== started || work)))
+        if (answer !== undefined) {
+          if (check) sealVerification(db, run.id, check);
+          change(r, 'completed', { answer });
+        } else if (db.get('bridge-intent', run.id) || (started && (known !== started || work)))
           change(r, 'review', { reason: 'REVIEW' });
         else change(r, 'failed', { reason: fault(error) });
       });

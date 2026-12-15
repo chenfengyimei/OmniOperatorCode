@@ -1,6 +1,8 @@
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import {
   descriptions,
+  threadPage,
+  branchPage,
   modelScope,
   type Envelope,
   envelope,
@@ -52,16 +54,26 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.3.0' };
+    const e = { ...command(body), version: '1.4.0' };
+    const v13 = { ...e, version: '1.3.0' };
+    const latestOnly = action === 'branchHistory';
+    if (latestOnly) expect(() => envelope(v13)).toThrow('INVALID');
+    else expect(envelope(v13)).toEqual(v13);
     const v12 = { ...e, version: '1.2.0' };
-    if (action === 'chooseProject') expect(() => envelope(v12)).toThrow('INVALID');
+    if (latestOnly || action === 'chooseProject') expect(() => envelope(v12)).toThrow('INVALID');
     else expect(envelope(v12)).toEqual(v12);
     const prior = { ...e, version: '1.1.0' };
-    if (action === 'modelScope' || action === 'chooseProject')
+    if (latestOnly || action === 'modelScope' || action === 'chooseProject')
       expect(() => envelope(prior)).toThrow('INVALID');
     else expect(envelope(prior)).toEqual(prior);
     const legacy = command(body);
-    if (action === 'find' || action === 'feedback' || action === 'modelScope' || action === 'chooseProject')
+    if (
+      latestOnly ||
+      action === 'find' ||
+      action === 'feedback' ||
+      action === 'modelScope' ||
+      action === 'chooseProject'
+    )
       expect(() => envelope(legacy)).toThrow();
     else expect(envelope(legacy)).toEqual(legacy);
     expect(envelope(e)).toEqual(e);
@@ -278,4 +290,23 @@ test('a directory hint needs a signed open page, has no IPC route and grants no 
   expect(a.host.list()).toHaveLength(1);
   a.host.forget('project');
   expect(() => a.packet(body, context)()).toThrow('LOCKED');
+});
+
+test('WB08 history projections reject hidden metadata and allow identical exchanges', () => {
+  const exchange = { input: 'same', answer: 'same' };
+  const page = { cursor: 5, total: 2, next: null, items: [exchange, exchange] };
+  expect(branchPage(page)).toEqual(page);
+  expect(() => branchPage({ ...page, items: [{ ...exchange, root: 'local' }] })).toThrow('INVALID');
+  expect(() => branchPage({ ...page, total: 13 })).toThrow('INVALID');
+  const head = {
+    current: { id: 'a', project: 'p', state: 'open', title: 'A', created: 1, revision: 1 },
+    total: 0,
+    next: null,
+    cursor: 5,
+    items: [],
+    branch: [exchange],
+  };
+  expect(threadPage(head)).toEqual(head);
+  expect(() => threadPage({ ...head, current: { ...head.current, token: 'no' } })).toThrow('INVALID');
+  expect(() => threadPage({ ...head, branch: [{ ...exchange, grant: 'no' }] })).toThrow('INVALID');
 });

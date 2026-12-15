@@ -11,7 +11,7 @@ import { openJournal } from '@omnioperator/product-store';
 import { ensureSettled, operate } from './control.js';
 import { interventions } from './interventions.js';
 import { recentReviews } from './review.js';
-import { saveBranch } from './history.js';
+import { saveBranch, recordTitle } from './history.js';
 import { coordinator } from './runs.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
@@ -99,6 +99,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           saveBranch(db, c.id, p.revision, runs.context(a.parent));
         }
         db.put('conversation', c.id, c);
+        recordTitle(db, c, p.revision);
         db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
         return c.id;
       });
@@ -118,11 +119,13 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           db.remove('next-intervention', c.id);
           db.remove('branch', c.id);
           db.remove('branch-scope', c.id);
+          db.remove('title-scope', c.id);
           db.redact(c.id);
           for (const run of all) {
             db.remove('input', run.id);
             db.remove('disclosure', run.id);
             db.remove('review', run.id);
+            db.remove('verification-seal', run.id);
             db.remove('candidate', run.id);
             db.remove('undo', run.id);
             const { answer: _, ...rest } = run;

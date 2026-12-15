@@ -10,8 +10,8 @@ import type {
 } from '@omnioperator/pd-contracts';
 import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { modelScope, type WorkbenchRequest } from '@omnioperator/wb-contracts';
-import { branchHistory } from './history.js';
+import { modelScope, threadPage, branchPage, type WorkbenchRequest } from '@omnioperator/wb-contracts';
+import { branchHistory, webConversation } from './history.js';
 import { modelCheck } from './settings.js';
 import type { Plan } from './engineering.js';
 import { diffReference } from './feedback.js';
@@ -50,6 +50,19 @@ function page<T>(items: T[], offset: number, size = 32) {
     total: items.length,
     next: offset + rows.length < items.length ? offset + rows.length : null,
   };
+}
+const projectionLimit = 256 * 1024;
+const fits = (value: unknown) => Buffer.byteLength(JSON.stringify(value)) <= projectionLimit;
+
+// Offsets count complete exchanges. Measure the final payload, including
+// metadata and escaping. Never return an empty non-terminal page.
+function historyPage<T, Meta extends object>(rows: T[], after: number, total: number, meta: Meta) {
+  for (let size = rows.length; size > 0 || (after === total && size === 0); size--) {
+    const end = after + size;
+    const result = { ...meta, items: rows.slice(0, size), total, next: end < total ? end : null };
+    if (fits(result)) return result;
+  }
+  throw Error('BUDGET');
 }
 function publicRun(r: ProductRun) {
   const { id, session, revision, state, created, reason, mode } = r;
@@ -104,6 +117,7 @@ export async function dispatch(
     requireThat(!x || x.trust === trust, 'DENIED');
     return x;
   };
+  const display = (c: Conversation) => webConversation(db, c, trust);
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'open':
@@ -111,13 +125,15 @@ export async function dispatch(
       case 'snapshot': {
         matches(b.watermark, b.after);
         const rows = db.list<Conversation>('conversation').reverse();
+        const visiblePage = page(rows, b.after);
         const approvals = db
           .list<ProductApproval>('approval')
           .filter((a) => a.state === 'pending' && bound(a.run));
         return {
           cursor,
           index: db.get('workspace', 'index') ? index : 0,
-          ...page(rows, b.after),
+          ...visiblePage,
+          items: visiblePage.items.map(display),
           pending: approvals.length,
           ...usage(),
         };
@@ -129,7 +145,8 @@ export async function dispatch(
         const rows = db
           .list<Conversation>('conversation')
           .reverse()
-          .filter((c) => c.state !== 'cleared');
+          .filter((c) => c.state !== 'cleared')
+          .map(display);
         const hits = new Set<string>();
         if (b.scope === 'history') {
           const active = new Set(rows.map((c) => c.id));
@@ -214,30 +231,49 @@ export async function dispatch(
           approval,
         });
       }
+      case 'branchHistory':
       case 'thread': {
         matches(b.watermark, b.after);
-        const current = db.need<Conversation>('conversation', b.session);
-        requireThat(current.state !== 'cleared', 'DENIED');
-        const { ids, total, next } = db.sessionRuns(b.session, trust, b.after, 4);
+        const current = display(db.need<Conversation>('conversation', b.session));
+        requireThat(
+          current.project === p.id && current.id === b.session && current.state !== 'cleared',
+          'DENIED',
+        );
+        if (b.action === 'branchHistory') {
+          requireThat(b.watermark === cursor, 'CONFLICT');
+          const branch = branchHistory(db, b.session, trust);
+          requireThat(b.after <= branch.length, 'CONFLICT');
+          return branchPage(
+            historyPage(branch.slice(b.after, b.after + 4), b.after, branch.length, { cursor }),
+          );
+        }
+        const { ids, total } = db.sessionRuns(b.session, trust, b.after, 4);
         const items = ids.map((id) => {
-          const run = visible(id);
-          requireThat(run.id === id && run.project === p.id && run.session === b.session, 'DENIED');
-          return run;
-        });
-        return {
-          total,
-          next,
-          cursor,
-          current,
-          branch: b.after ? [] : branchHistory(db, b.session, trust),
-          items: items.map((r) => ({
+          const r = visible(id);
+          requireThat(r.id === id && r.project === p.id && r.session === b.session, 'DENIED');
+          const input = db.need<ProductInput>('input', r.id);
+          requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
+          return {
             ...publicRun(r),
-            input: db.get<ProductInput>('input', r.id)?.text ?? '',
+            input: input.text,
             answer: r.answer ?? '',
             review: !!db.get('review', r.id) && !db.get('recheck', r.id),
             terminal: !!db.get('terminal', r.id),
-          })),
-        };
+          };
+        });
+        const branch = b.after ? [] : branchHistory(db, b.session, trust);
+        const page = historyPage(items, b.after, total, {
+          cursor,
+          current,
+          branch: [],
+          ...(branch.length ? { branchCount: branch.length } : {}),
+        });
+        if (branch.length) {
+          const { branchCount: _, ...base } = page;
+          const inline = { ...base, branch };
+          if (fits(inline)) return threadPage(inline);
+        }
+        return threadPage(page);
       }
       case 'events': {
         if (b.session)
@@ -359,15 +395,17 @@ export async function dispatch(
       }
       case 'create': {
         const { action: _, ...fields } = b;
-        return pd('conversations.create', fields);
+        return display(pd('conversations.create', fields) as Conversation);
       }
       case 'change':
-        return pd('conversations.change', {
-          action: b.state,
-          revision: b.revision,
-          session: b.session,
-          key: b.key,
-        });
+        return display(
+          pd('conversations.change', {
+            action: b.state,
+            revision: b.revision,
+            session: b.session,
+            key: b.key,
+          }) as Conversation,
+        );
       case 'control': {
         visible(b.run);
         return publicRun(
@@ -397,7 +435,7 @@ export async function dispatch(
             ']\n' +
             lines.slice(a.line - 1, a.end).join('\n');
         }
-        requireThat(text.length <= 8000, 'BUDGET');
+        requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
         return publicRun(
           pd('runs.submit', { session: b.session, mode: b.mode, text, key: b.key }) as ProductRun,
         );
@@ -471,11 +509,10 @@ export async function dispatch(
         visible(t.run);
         requireThat(t.trust === trust, 'DENIED');
         if (b.action === 'ticket') return op('inspect', { ticket: b.ticket });
-        const v = verification(db, t.run, trust);
-        requireThat(
-          b.decision === 'reject' || (v?.state === 'passed' && t.candidate === v.candidate),
-          'REVIEW',
-        );
+        if (b.decision !== 'reject') {
+          const v = verification(db, t.run, trust);
+          requireThat(v?.state === 'passed' && t.candidate === v.candidate, 'REVIEW');
+        }
         return op(b.decision, { ticket: b.ticket, key: b.key, digest: b.digest });
       }
       default: {
@@ -490,7 +527,7 @@ export async function dispatch(
     const value = await execute();
     verify();
     requireThat(value && typeof value === 'object' && !Array.isArray(value), 'REVIEW');
-    requireThat(Buffer.byteLength(JSON.stringify(value)) <= 262144, 'BUDGET');
+    requireThat(fits(value), 'BUDGET');
     return value as Record<string, unknown>;
   };
   if (!('key' in b)) return reply();
