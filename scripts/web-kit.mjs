@@ -4,8 +4,11 @@ import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { mkdtempSync, realpathSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { verifyKit } from './product-integrity.mjs';
 
 delete process.env.OPENCODE_GO_API_KEY;
+verifyKit(fileURLToPath(new URL('.', import.meta.url)));
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'omni-web-check-')));
 const root = join(base, 'profile');
 const path = join(base, '独立工作台');

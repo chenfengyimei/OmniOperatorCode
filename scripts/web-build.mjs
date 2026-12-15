@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -37,11 +38,13 @@ const result = await build({
     reportCompressedSize: true,
   },
 });
+const used = new Set();
 for (const roll of [result].flat())
   for (const chunk of roll.output) {
     if (chunk.type !== 'chunk') continue;
     for (const name of Object.keys(chunk.modules)) {
       const id = name.replaceAll('\\', '/');
+      if (id.includes('/node_modules/')) used.add(id.split('/node_modules/').at(-1).split('/')[0]);
       if (
         /\/(kernel|services|product|interfaces\/sdk|runtime|testing|xuexi)\//.test(id) ||
         id.startsWith('node:')
@@ -60,9 +63,24 @@ writeFileSync(shell, readFileSync(shell, 'utf8').replace('WB_BUILD_NUMBER', stam
 files['index.html'] = hash(readFileSync(shell));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ build: stamp, files }));
 mkdirSync(join(outDir, 'licenses'), { recursive: true });
-for (const pkg of ['react', 'react-dom', 'scheduler']) {
+assert.deepEqual(
+  [...used].sort(),
+  ['react', 'react-dom', 'scheduler'],
+  'Review actual browser package and license inputs',
+);
+const components = [];
+for (const pkg of [...used].sort()) {
   const base = pkg === 'scheduler' ? createRequire(require.resolve('react-dom')) : require;
   const path = base.resolve(pkg + '/package.json');
+  const { name, version, license, dependencies, peerDependencies } = JSON.parse(readFileSync(path));
+  assert.equal(name, pkg);
+  components.push({
+    name,
+    version,
+    license,
+    dependsOn: Object.keys({ ...dependencies, ...peerDependencies }).sort(),
+  });
   writeFileSync(join(outDir, 'licenses', pkg + '.txt'), readFileSync(join(path, '../LICENSE')));
 }
+writeFileSync(join(outDir, 'licenses/components.json'), JSON.stringify(components, null, 2) + '\n');
 console.log('Local workbench', stamp);

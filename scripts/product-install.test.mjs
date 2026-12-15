@@ -109,6 +109,16 @@ try {
     version: '1.0.1',
     packages: { ...original.packages, '@omnioperator/omnicode': '1.0.1' },
   });
+  if (original.inventory) {
+    const extra = join(candidate, 'lib', 'node_modules', 'extra.cjs');
+    writeFileSync(extra, '// synthetic unlisted entry', { flag: 'wx' });
+    tryRejected(original);
+    rmSync(extra);
+    tryRejected({ ...original, inventory: undefined });
+    const patched = structuredClone(original);
+    patched.inventory.entries['README.md'][0]++;
+    tryRejected(patched);
+  }
   const file = join(candidate, 'README.md');
   const contents = readFileSync(file, 'utf8') + '\nSynthetic upgrade\n';
   writeFileSync(file, contents);
@@ -117,6 +127,10 @@ try {
     ...original,
     files: { ...original.files, 'README.md': createHash('sha256').update(contents).digest('hex') },
   };
+  if (original.inventory) {
+    updated.inventory = structuredClone(original.inventory);
+    updated.inventory.entries['README.md'][0] = Buffer.byteLength(contents);
+  }
   writeFileSync(manifest, JSON.stringify(updated));
   if (faults) {
     // Test-only preload scoped to this installation pointer. Never patch a

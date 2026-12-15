@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   linkSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -19,10 +18,10 @@ import { release, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { verifyKit } from './product-integrity.mjs';
 
 const base = fileURLToPath(new URL('.', import.meta.url));
 const manifestData = readFileSync(join(base, 'manifest.json'));
-const manifest = JSON.parse(manifestData);
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'omni-offline-')));
 const root = join(tmp, 'state'),
   path = join(tmp, '中文项目 offline');
@@ -71,16 +70,8 @@ const mock = createServer((req, res) => {
   res.end('data: [DONE]\n\n');
 });
 try {
-  assert.equal(result.platform, manifest.platform);
-  assert.equal(result.node, manifest.node);
-  for (const [name, sha] of Object.entries(manifest.files)) {
-    assert(
-      name.split('/').every((p) => p && p !== '.' && p !== '..' && !p.includes('\\') && !p.includes(':')),
-    );
-    const path = join(base, name);
-    assert(lstatSync(path).isFile());
-    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'), sha, name);
-  }
+  const { m: manifest, id } = verifyKit(base);
+  assert.equal(id, result.manifest);
   result.files = Object.keys(manifest.files).length;
   mark('manifest', 'install');
   const execute = promisify(execFile);

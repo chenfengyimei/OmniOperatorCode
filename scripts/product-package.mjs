@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -16,6 +17,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+
+import { includeRuntimeFile, inventory } from './product-inventory.mjs';
 
 assert.equal(process.versions.node, '24.16.0');
 const platform = process.env.OMNI_PRODUCT_PLATFORM ?? process.platform + '-' + process.arch;
@@ -73,6 +76,7 @@ else {
 assert.equal(hash(readFileSync(runtime)), pinned[platform], 'Node digest mismatch');
 chmodSync(runtime, 0o755);
 const installed = new Map();
+const edges = new Map();
 function dependency(name, parent) {
   let root = parent;
   while (!existsSync(join(root, 'node_modules', name, 'package.json'))) {
@@ -87,6 +91,7 @@ function dependency(name, parent) {
     return;
   }
   installed.set(name, pkg.version);
+  edges.set(name, Object.keys(pkg.dependencies ?? {}).sort());
   mkdirSync(at, { recursive: true });
   if (name.startsWith('@omnioperator/')) {
     cpSync(join(dir, 'dist'), join(at, 'dist'), {
@@ -107,7 +112,7 @@ function dependency(name, parent) {
     cpSync(dir, at, {
       recursive: true,
       dereference: true,
-      filter: (file) => basename(file) !== 'node_modules' && !file.endsWith('.map'),
+      filter: (file) => includeRuntimeFile(basename(file)),
     });
   }
   for (const k of Object.keys(pkg.dependencies ?? {})) dependency(k, dir);
@@ -164,6 +169,7 @@ if (windows || platform === 'darwin-arm64') {
     cpSync(join(compiler, part), join(bootstrap, 'compiler', part), { recursive: true });
   }
 }
+copyFileSync('scripts/product-integrity.mjs', join(path, 'product-integrity.mjs'));
 copyFileSync('scripts/product-manage.mjs', join(path, 'manage.mjs'));
 copyFileSync('scripts/web-kit.mjs', join(path, 'verify-web.mjs'));
 copyFileSync('scripts/product-kit.mjs', join(path, 'verify.mjs'));
@@ -195,14 +201,24 @@ if (windows)
         '',
       ].join('\r\n'),
   );
-const files = {};
+inventory({ base: path, platform, packages: installed, edges, web: web.build });
+const files = {},
+  entries = {};
 function walk(d) {
-  for (const f of readdirSync(d, { withFileTypes: true })) {
+  for (const f of readdirSync(d, { withFileTypes: true }).sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  )) {
     const file = join(d, f.name);
     if (f.isDirectory()) walk(file);
     else {
       assert(f.isFile());
-      files[relative(path, file).replaceAll('\\', '/')] = hash(readFileSync(file));
+      const name = relative(path, file).replaceAll('\\', '/');
+      const executable = [windows ? 'bin/node.exe' : 'bin/node', 'bin/omnicode', 'verify', cli].includes(
+        name,
+      );
+      if (process.platform !== 'win32') chmodSync(file, executable ? 0o755 : 0o644);
+      entries[name] = [lstatSync(file).size, executable];
+      files[name] = hash(readFileSync(file));
     }
   }
 }
@@ -217,6 +233,7 @@ writeFileSync(
       platform,
       node: process.versions.node,
       packages: Object.fromEntries(installed),
+      inventory: { version: 1, entries },
       files,
     },
     null,
@@ -245,4 +262,13 @@ else
 renameSync(partial, archive);
 const sha = hash(readFileSync(archive));
 writeFileSync(archive + '.sha256', sha + '  ' + basename(archive) + '\n');
-console.log(JSON.stringify({ path, archive, sha, packages: installed.size }));
+console.log(
+  JSON.stringify({
+    path,
+    archive,
+    sha,
+    manifestSha256: hash(readFileSync(join(path, 'manifest.json'))),
+    web: web.build,
+    packages: installed.size,
+  }),
+);

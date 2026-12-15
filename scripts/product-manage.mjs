@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyKit as verify } from './product-integrity.mjs';
 
 const base = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
 const windows = process.platform === 'win32';
@@ -25,32 +26,6 @@ const regular = (file) => {
   const s = lstatSync(file);
   assert(s.isFile() && s.nlink === 1);
   return readFileSync(file);
-};
-const verify = (directory, expected) => {
-  const manifestFile = join(directory, 'manifest.json');
-  const raw = regular(manifestFile),
-    id = hash(raw);
-  if (expected) assert.equal(id, expected);
-  const m = JSON.parse(raw);
-  assert.equal(m.platform, process.platform + '-' + process.arch);
-  assert.equal(m.name, 'omnicode');
-  assert.equal(m.node, process.versions.node);
-  assert.equal(m.version, m.packages['@omnioperator/omnicode']);
-  if (m.compatibility !== undefined) {
-    assert.deepEqual(m.compatibility, { protocol: '1.0.0', state: 1, bridge: 2 });
-  } else {
-    // First preview archives had no field. Recognize their exact known versions only.
-    assert.equal(m.version, '1.0.0');
-    assert.equal(m.packages['@omnioperator/pd-contracts'], '1.0.0');
-  }
-  for (const [key, digest] of Object.entries(m.files)) {
-    assert(key.split('/').every((k) => k && k !== '.' && k !== '..' && !/[\\:\0]/.test(k)));
-    const file = join(directory, key);
-    assert.equal(realpathSync(file), file);
-    assert.equal(hash(regular(file)), digest);
-  }
-  assert(m.files['bin/' + node] && m.files['lib/node_modules/@omnioperator/omnicode/dist/index.js']);
-  return { m, id };
 };
 const start = String.raw`import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
