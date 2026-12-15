@@ -268,6 +268,11 @@ function ProjectView({
       timer: number,
       wait = tick ? 160 : 240,
       reconnect = false;
+    const controller = new AbortController();
+    const stopWaiting = () => {
+      if (document.hidden) controller.abort();
+    };
+    document.addEventListener('visibilitychange', stopWaiting);
     async function read() {
       const snapshot = await request<Snapshot>({ action: 'snapshot', after: 0, watermark: 0 });
       if (live) {
@@ -293,7 +298,11 @@ function ProjectView({
           last.current ??= session ? Math.max(0, at - 128) : at;
         }
         const after = last.current;
-        const result = await request<Timeline>({ action: 'events', after });
+        // Initial reads and recovery must never wait for a future change.
+        const result = await request<Timeline>(
+          { action: 'events', after },
+          first || reconnect ? undefined : controller.signal,
+        );
         if (!live) return;
         if (result.cursor < after || (result.more && result.cursor === after)) throw Error('CONFLICT');
         const selected =
@@ -323,10 +332,10 @@ function ProjectView({
         ack(result.cursor);
         reconnect = false;
         if (!document.hidden) cover(false);
-        wait = result.more ? 0 : result.events.length ? 160 : Math.min(2500, Math.max(200, wait * 1.45));
+        wait = result.more ? 0 : result.events.length ? 160 : 220;
         status(true);
       } catch (e) {
-        if (!live) return;
+        if (!live || controller.signal.aborted) return;
         status(false);
         cover(true);
         reconnect = true;
@@ -338,6 +347,8 @@ function ProjectView({
     void loop(true);
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', stopWaiting);
+      controller.abort();
       clearTimeout(timer);
     };
   }, [request, tick, session, error, missing, drafts, bookmarks]);

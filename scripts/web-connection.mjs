@@ -17,7 +17,9 @@ for (const k of [
   'OMNI_PRODUCT_ACCOUNT',
 ])
   delete process.env[k];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const resume = process.argv.includes('--resume');
+const dir = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
+const kit = dir && realpathSync(dir);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (n) => import(kit ? pathToFileURL(join(prefix, n, 'dist/index.js')).href : '@omnioperator/' + n);
 const { startDaemon } = await pkg('product-daemon'),
@@ -27,19 +29,21 @@ const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-link-')));
 const root = join(base, 'state'),
   path = join(base, 'project');
-let daemon, client, web, browser, peer, code;
+let daemon, client, web, browser, peer, code, controlled;
 const events = [],
   errors = [],
   checks = [];
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 const title = 'Synthetic link test';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-async function paired() {
-  const ctx = await browser.newContext({
-    serviceWorkers: 'block',
-    locale: 'zh-CN',
-    viewport: { width: 1400, height: 900 },
-  });
+async function paired(existing) {
+  const ctx =
+    existing ??
+    (await browser.newContext({
+      serviceWorkers: 'block',
+      locale: 'zh-CN',
+      viewport: { width: 1400, height: 900 },
+    }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(9000);
   page.on('pageerror', (e) => errors.push(e.name));
@@ -48,7 +52,8 @@ async function paired() {
     const { body } = r.postDataJSON();
     if ('key' in body) events.push(body.action);
   });
-  await ctx.route('**/*', (r) => {
+  await ctx.route('**/*', async (r) => {
+    if (existing) await controlled.beforeRequest?.(r.request());
     if (new URL(r.request().url()).origin === web.origin) return r.continue();
     errors.push('external');
     return r.abort();
@@ -93,13 +98,19 @@ try {
     },
   });
   await web.register(path);
-  browser = await { chromium, firefox, webkit }[engine].launch({
-    headless: true,
-    ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
-  });
+  if (resume) {
+    assert.equal(engine, 'chromium', 'Browser lifecycle test requires a Chromium engine');
+    controlled = await (await import('./web-resume.mjs')).launchLifecycle(base);
+  }
+  browser =
+    controlled?.browser ??
+    (await { chromium, firefox, webkit }[engine].launch({
+      headless: true,
+      ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
+    }));
   const first = await paired();
   const [a] = web.list();
-  const second = await paired();
+  const second = await paired(controlled?.context);
   assert.equal(web.list().length, 2);
   await disconnect(first);
   assert(await button(second, '清除').isEnabled());
@@ -120,6 +131,15 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(await p.conversations.list(), initial);
   checks.push('offline-revocation+no-confirmation+peer-unaffected');
+  let lifecycle;
+  if (resume) {
+    const { checkResume } = await import('./web-resume.mjs');
+    lifecycle = await checkResume(second, web, p, controlled);
+    lifecycle.modelRequests = (await client.call('usage.get', { project: p.id })).requests;
+    assert.equal(lifecycle.modelRequests, 0);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(events, []);
+  }
   const { port, host } = new URL(web.origin);
   peer = createConnection({ host: '127.0.0.1', port: Number(port) });
   peer.on('error', () => {});
@@ -147,7 +167,8 @@ try {
   assert(result && peer.destroyed);
   const closeMs = Math.round(performance.now() - start);
   assert.equal(web.list().length, 0);
-  assert.equal((await p.conversations.list())[0].title, title);
+  if (resume) assert.equal((await p.conversations.list()).length, initial.length + 12);
+  else assert.equal((await p.conversations.list())[0].title, title);
   checks.push('slow-body+concurrent-stop+daemon-retained');
   console.log(
     JSON.stringify({
@@ -157,13 +178,16 @@ try {
       browser: browser.version(),
       checks,
       closeMs,
+      lifecycle,
       mutations: events.length,
       externalModel: false,
     }),
   );
+  if (lifecycle) assert(lifecycle.ms.p95 <= 500, 'Foreground event P95 exceeds 500 ms');
 } finally {
   peer?.destroy();
-  await browser?.close();
+  if (controlled) await controlled.close();
+  else await browser?.close();
   await web?.close();
   client?.close();
   await daemon?.close();

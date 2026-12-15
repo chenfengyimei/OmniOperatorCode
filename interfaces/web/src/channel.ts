@@ -1,7 +1,7 @@
 import type { Envelope, WebCommand, ThreadPage } from '@omnioperator/wb-contracts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: boolean };
-export type Request = <T>(body: WebCommand) => Promise<T>;
+export type Request = <T>(body: WebCommand, wait?: AbortSignal) => Promise<T>;
 // Only a correlated pre-dispatch refusal proves that no intent was sent.
 export class NotSent extends Error {}
 export const key = () => crypto.randomUUID();
@@ -26,6 +26,7 @@ export async function start(onLock: (reason: string) => void) {
   ]);
   const connection = key(),
     instance = meta.instance as string;
+  const leaving = new AbortController();
   let closed = false,
     active = false;
   function activity(e: Event) {
@@ -37,6 +38,9 @@ export async function start(onLock: (reason: string) => void) {
   function close() {
     if (closed) return;
     closed = true;
+    // Stop receiving replies for this page. The pre-signed release has its own
+    // lifetime. Accepted commands and their receipts remain with the host.
+    leaving.abort();
     document.removeEventListener('keydown', activity);
     document.removeEventListener('pointerdown', activity);
     if (release) {
@@ -81,11 +85,26 @@ export async function start(onLock: (reason: string) => void) {
     };
     return { req, init };
   }
-  async function send<T>(body: WebCommand, project?: Project, generation?: number): Promise<T> {
+  async function send<T>(
+    body: WebCommand,
+    project?: Project,
+    generation?: number,
+    wait?: AbortSignal,
+  ): Promise<T> {
     if (closed) throw Error('LOCKED');
     const { req, init } = await packet(body, project, generation);
     if (closed) throw Error('LOCKED');
-    const r = await fetch(route, { ...init, signal: AbortSignal.timeout(18000) });
+    const timeout = AbortSignal.timeout(18000);
+    const poll = body.action === 'events' && !body.session && wait;
+    const r = await fetch(route, {
+      ...init,
+      // Allow these small read requests to reach pagehide, where close()
+      // aborts them. WebKit otherwise reports a navigation as a failed
+      // origin check. Never carry an editing request across navigation.
+      keepalive: ['events', 'thread', 'draft'].includes(body.action),
+      ...(poll ? { headers: { ...init.headers, Prefer: 'wait=2' } } : {}),
+      signal: AbortSignal.any(poll ? [timeout, leaving.signal, poll] : [timeout, leaving.signal]),
+    });
     const value = await r.json();
     if (closed) throw Error('LOCKED');
     if (value.error === 'LOCKED' || value.error === 'VERSION' || r.status === 401) {
@@ -125,7 +144,11 @@ export async function start(onLock: (reason: string) => void) {
     async bind(project: Project) {
       const { generation } = await send<{ generation: number }>({ action: 'open' }, project);
       if (!Number.isSafeInteger(generation) || generation < 1) throw Error('VERSION');
-      return { project, generation, request: <T>(cmd: WebCommand) => send<T>(cmd, project, generation) };
+      return {
+        project,
+        generation,
+        request: <T>(cmd: WebCommand, wait?: AbortSignal) => send<T>(cmd, project, generation, wait),
+      };
     },
   };
 }

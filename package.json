@@ -122,6 +122,7 @@
     "web:baseline": "node scripts/web-baseline.mjs",
     "web:resources": "node scripts/web-resources.mjs",
     "web:continuity": "node scripts/web-continuity.mjs",
+    "web:resume": "node scripts/web-connection.mjs --resume",
     "web:connection": "node scripts/web-connection.mjs",
     "web:history": "node scripts/web-history.mjs",
     "web:scan": "node scripts/web-scan.mjs",

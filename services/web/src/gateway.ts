@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { basename, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { reply, modelScope, threadPage, branchPage, readiness, toolTrace } from '@omnioperator/wb-contracts';
@@ -55,6 +56,19 @@ async function body(req: IncomingMessage) {
   }
   return Buffer.concat(chunks);
 }
+function emptyCursor(value: unknown, after: number) {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'cursor' in value &&
+    value.cursor === after &&
+    'more' in value &&
+    value.more === false &&
+    'events' in value &&
+    Array.isArray(value.events) &&
+    value.events.length === 0
+  );
+}
 function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown) {
   switch (body.action) {
     case 'modelScope':
@@ -88,6 +102,7 @@ export async function startWeb(options: {
   let origin = '';
   let closing: Promise<void> | undefined;
   let nextHint = 0;
+  const waiting = new Map<string, AbortController>();
   async function register(path: string, trust = false, check?: (canonical: string) => void) {
     const p = await client.projects.open({ path: resolve(path) });
     check?.(p.info.path);
@@ -192,7 +207,43 @@ export async function startWeb(options: {
         checkSession();
       }
       sent = 'key' in e.body;
-      const value = await workbench(message.params, options.root);
+      let value = await workbench(message.params, options.root);
+      const command = message.params.body;
+      // Only the time of the response is negotiable. Never wait on a write,
+      // a session body, an advancing watermark or another reader's request.
+      if (
+        req.headers['prefer'] === 'wait=2' &&
+        command.action === 'events' &&
+        command.session === undefined &&
+        emptyCursor(value, command.after) &&
+        !waiting.has(e.connection) &&
+        !closing &&
+        !res.destroyed
+      ) {
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        waiting.set(e.connection, controller);
+        res.once('close', cancel);
+        try {
+          const deadline = performance.now() + 2000;
+          for (let round = 0; round < 9; round++) {
+            if (performance.now() + 200 > deadline) break;
+            await delay(200, undefined, { signal: controller.signal });
+            checkSession();
+            await checkDaemon();
+            await checkProject();
+            checkSession();
+            if (controller.signal.aborted || performance.now() >= deadline) break;
+            // The same signed project, trust revision and host generation are
+            // required on every read. There is no cache or detached subscriber.
+            value = await workbench(message.params, options.root);
+            if (!emptyCursor(value, command.after)) break;
+          }
+        } finally {
+          res.off('close', cancel);
+          waiting.delete(e.connection);
+        }
+      }
       await checkDaemon();
       await checkProject();
       checkSession();
@@ -200,7 +251,8 @@ export async function startWeb(options: {
       const result = message.finish(checked);
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
-      const reason = error instanceof Error ? error.message : '';
+      if (res.destroyed) return;
+      const reason = closing && !sent ? 'LOCKED' : error instanceof Error ? error.message : '';
       const code = [
         'LOCKED',
         'DENIED',
@@ -251,6 +303,7 @@ export async function startWeb(options: {
     close() {
       if (closing) return closing;
       sessions.revoke();
+      for (const controller of waiting.values()) controller.abort();
       // Drain finished responses briefly. A half-open browser connection must
       // not retain the profile lock. Accepted operations belong to the daemon.
       closing = new Promise<void>((resolve) => {

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request as http } from 'node:http';
 import { once } from 'node:events';
@@ -9,7 +9,7 @@ import { startDaemon } from '@omnioperator/product-daemon';
 import { validate } from '@omnioperator/pd-contracts';
 import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import type { WorkbenchRequest, ThreadPage, BranchPage } from '@omnioperator/wb-contracts';
+import type { WebCommand, WorkbenchRequest, ThreadPage, BranchPage } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
@@ -203,6 +203,87 @@ function browserAssets(path: string) {
   writeFileSync(join(path, 'manifest.json'), JSON.stringify({ build: 'a'.repeat(64), files }));
   return dir;
 }
+test.each(['page', 'trust', 'shutdown'])('WB07 waits only at the watermark and stops on %s', (end) =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (value) => {
+        code = value;
+      },
+    });
+    try {
+      const { id: project, trust } = await host.register(path);
+      const connection = randomUUID();
+      const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      let generation = 0;
+      const call = async (body: WebCommand, prefer = '') => {
+        const raw = JSON.stringify({
+          version: '1.5.0',
+          build: 'a'.repeat(64),
+          instance: host.instance,
+          connection,
+          request: randomUUID(),
+          activity: false,
+          ...(body.action === 'claim' || body.action === 'pair' ? {} : { project, trust }),
+          ...(generation ? { generation } : {}),
+          body,
+        });
+        const signature = sign('sha256', Buffer.from(host.origin + '\nPOST\n/workbench/v1\n' + raw), {
+          key: privateKey,
+          dsaEncoding: 'ieee-p1363',
+        }).toString('hex');
+        const response = await fetch(host.origin + '/workbench/v1', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: host.origin,
+            ...(body.action === 'pair' ? {} : { 'X-Omni-Proof': signature }),
+            ...(prefer ? { Prefer: prefer } : {}),
+          },
+          body: raw,
+        });
+        return (await response.json()) as {
+          ok: boolean;
+          error?: string;
+          result: { generation: number; cursor: number; events: unknown[] };
+        };
+      };
+      const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
+      expect((await call({ action: 'pair', publicKey: data })).ok).toBe(true);
+      host.allow(code, 'read');
+      expect((await call({ action: 'claim' })).ok).toBe(true);
+      generation = (await call({ action: 'open' })).result.generation;
+      const after = (await call({ action: 'snapshot', after: 0, watermark: 0 })).result.cursor;
+      const body = { action: 'events' as const, after };
+      const pending = call(body, 'wait=2');
+      await delay(75);
+      expect((await call(body)).result.events).toEqual([]);
+      expect((await call(body, 'wait=2')).result.events).toEqual([]);
+      expect((await call({ action: 'scan', key: randomUUID() }, 'wait=2')).error).toBe('DENIED');
+      await p.conversations.create({ title: 'first change' });
+      const batch = (await pending).result;
+      expect(batch.events).toHaveLength(1);
+      expect(batch.cursor).toBe(after + 1);
+      expect((await call(body, 'wait=2')).result).toEqual(batch);
+      const waiting = call({ ...body, after: batch.cursor }, 'wait=2');
+      await delay(80);
+      if (end === 'page') {
+        host.revoke(connection);
+        await p.conversations.create({ title: 'after revocation' });
+      } else if (end === 'trust') {
+        await p.trust(false);
+      } else await host.close();
+      expect(await waiting).toMatchObject({ ok: false, error: 'LOCKED' });
+      expect(await waiting).not.toHaveProperty('result');
+    } finally {
+      await host.close();
+    }
+  }),
+);
+
 test('closing a Web gateway drains an incomplete request, even with concurrent callers', () =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);

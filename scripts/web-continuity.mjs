@@ -426,7 +426,15 @@ async function pressure(page, p, q) {
   const marks = [];
   const [baseRow] = await q.conversations.list();
   let toggle = baseRow;
-  await click(page, 'Refresh');
+  // A read begun before route installation can return the first 16 events
+  // without going through the recorder. Observe a fresh request on every
+  // page at the same quiet watermark before creating any events.
+  const ready = await Promise.all(
+    readers.map((reader) =>
+      reader.waitForRequest((req) => req.method() === 'POST' && req.postDataJSON().body.action === 'events'),
+    ),
+  );
+  for (const request of ready) assert.equal(request.postDataJSON().body.after, initial);
   const start = performance.now();
   for (let cycle = 0; cycle < 32; cycle++) {
     for (let n = 0; n < 31; n++) {
