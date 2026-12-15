@@ -242,6 +242,44 @@
         "components": 80,
         "files": 1161
       }
+    },
+    "R12": {
+      "darwin-arm64": {
+        "archiveSha256": "9a4cc0a8ff6a31f8af9f5b08421a37f030d1efb1ecc5152a54c35b1989ffdfe3",
+        "manifestSha256": "5bc5685fe2bc25b51fe71f688aed80eae101588b9c4b34a24362d3fc444998f0",
+        "web": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+        "source": "08bacebbb1f41df0fea1103cf76d03d23da4622d",
+        "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+        "components": 81,
+        "files": 1306
+      },
+      "win32-x64": {
+        "archiveSha256": "9db5c38408d9a407b61fff7ff7acddaa8fd8591c940afc9c3b9d3c838f2cfc33",
+        "manifestSha256": "84898ae680e819692d7538da655d61534e6eaa582c3d30c8fe6c6b66522e815a",
+        "web": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+        "source": "08bacebbb1f41df0fea1103cf76d03d23da4622d",
+        "sbomSha256": "a0ce851e56dd29d5f54e2761ccb171644500eff3988e1d7888de3481a3ffc009",
+        "components": 81,
+        "files": 1307
+      },
+      "linux-arm64": {
+        "archiveSha256": "5022a57aedce9fa4b25441fe4a7c24e57d25708e731c4d2ace6b7d22cc66da1a",
+        "manifestSha256": "e4a9f24c63a79c3b3a6b86857d05a6e8adcccaa8204df6b06c2b8c4cffa7fbd1",
+        "web": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+        "source": "08bacebbb1f41df0fea1103cf76d03d23da4622d",
+        "sbomSha256": "18dc1317bbb36b8d1888863380a0f982f3215a4f2ac0a69436eac8774d2521a3",
+        "components": 80,
+        "files": 1165
+      },
+      "linux-x64": {
+        "archiveSha256": "de36fe978c7802f489d481abbb62e5efe219ead5cddd1721e7c11c7e1744438b",
+        "manifestSha256": "b9a92e81d2cd304de5d9e2cb768150ca2b1b5f36a0cd79942958df9bc6d64928",
+        "web": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+        "source": "08bacebbb1f41df0fea1103cf76d03d23da4622d",
+        "sbomSha256": "386f7968606e8d637df4133b8b26207aaf61fdf73e37dc0d3aaaf4280bba61bb",
+        "components": 80,
+        "files": 1165
+      }
     }
   },
   "journeys": [
@@ -16043,6 +16081,2798 @@
         "releaseThenRescan": true,
         "modelRequests": 0
       }
+    }
+  },
+  "r12": {
+    "source": "08bacebbb1f41df0fea1103cf76d03d23da4622d",
+    "status": "local review only",
+    "platforms": {
+      "darwin-arm64": {
+        "environment": "macOS/VZ",
+        "kit": {
+          "platform": "darwin-arm64",
+          "node": "24.16.0",
+          "schema": 1,
+          "os": "27.2.0",
+          "manifest": "5bc5685fe2bc25b51fe71f688aed80eae101588b9c4b34a24362d3fc444998f0",
+          "started": "2026-12-15T10:44:51.304Z",
+          "checks": [
+            "manifest",
+            "install",
+            "daemon-ipc",
+            "cli",
+            "workspace",
+            "local-api",
+            "model-via-loopback",
+            "two-restarts"
+          ],
+          "externalModel": "not-run",
+          "isolation": "not-run",
+          "remoteGit": "not-run",
+          "files": 1306,
+          "status": "passed",
+          "cleanup": "passed",
+          "finished": "2026-12-15T10:44:55.761Z"
+        },
+        "web": {
+          "platform": "darwin-arm64",
+          "version": "1.0.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+          "checks": [
+            "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+            "assets",
+            "pair",
+            "SDK to web events",
+            "read-only",
+            "revocation"
+          ],
+          "browser": false,
+          "externalModel": false
+        },
+        "startup": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "writers": 1,
+          "decoyRequests": 0,
+          "checks": [
+            "concurrent CLI",
+            "stale build",
+            "terminal fallback",
+            "signed hint",
+            "separate consent",
+            "forget page",
+            "occupied port",
+            "stale instance",
+            "daemon and conversation retained"
+          ],
+          "externalModel": false
+        },
+        "backpressure": {
+          "platform": "darwin",
+          "connections": 6,
+          "pages": 35,
+          "events": 1024,
+          "contiguous": true,
+          "reopened": true
+        },
+        "install": [
+          "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+          "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+          "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+        ],
+        "upgrade": {
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "archives": [
+            "0333f83387f7eaa7d28ab9207cf9b649c282fb16a8f9a6eb572708c468cff586",
+            "4be6919673dd06fb0280ae21a649cd4b17bcd3c4a2b1d7fea689cb569046f4c5",
+            "9a4cc0a8ff6a31f8af9f5b08421a37f030d1efb1ecc5152a54c35b1989ffdfe3"
+          ],
+          "checks": [
+            "three-pinned-packages",
+            "N162-fresh-cold-copy",
+            "legacy-title-hidden-by-R11",
+            "R11-authorized-draft+revoked-project",
+            "legacy-title-hidden-by-R12",
+            "old-gateway-locked+stale-read-rejected+fresh-pair",
+            "R11-writer-conflict",
+            "prior-decision-final+dual-SDK-single-winner+zero-requests",
+            "N162-SDK+R12-web+R12-host",
+            "registry-and-project-stay-v1",
+            "three-refusals-unknown-version+unchanged-bytes",
+            "missing-registry-identity-rejected",
+            "legacy-title-hidden-by-R11",
+            "R11-re-paired-page+matching-cold-copy",
+            "N162-cold-rollback+workspace-intact"
+          ],
+          "externalModel": false
+        },
+        "smoke": {
+          "checks": [
+            "pair",
+            "file-tree",
+            "binary-refused+32-lines+opaque-location+back-forward+rescan",
+            "index+quote",
+            "plan+SSE+IPC",
+            "OWA+ARCS",
+            "layout",
+            "IME+two-client-drafts+history-search",
+            "read-only+revoke",
+            "lost-reply+two-lookups",
+            "inert-markup",
+            "double-submit+pause-resume-cancel+parallel-session",
+            "trust-revocation"
+          ],
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "readyMs": 650,
+          "calls": 4,
+          "packaged": true,
+          "live": false
+        },
+        "connection": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "checks": [
+            "disconnect-covered+dialog-dismissed+fresh-read",
+            "offline-revocation+no-confirmation+peer-unaffected",
+            "slow-body+concurrent-stop+daemon-retained"
+          ],
+          "closeMs": 253,
+          "mutations": 0,
+          "externalModel": false
+        },
+        "focus": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "version": "156.0.8078.4",
+          "engine": "chromium",
+          "viewports": [320, 640, 1024, 1400],
+          "checks": [
+            {
+              "language": "zh",
+              "forcedColors": false,
+              "reducedMotion": true
+            },
+            {
+              "language": "en",
+              "forcedColors": true,
+              "reducedMotion": true
+            }
+          ],
+          "hints": 1,
+          "externalModel": false
+        },
+        "privacy": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "browser": "156.0.8078.4",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "continuity": {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 59.94,
+              "p95": 114.32,
+              "p99": 114.35,
+              "max": 114.35,
+              "raw": [
+                29.51, 58.33, 59.11, 111.39, 113.35, 112.45, 60.55, 59.44, 58.92, 59.94, 58.52, 114.35,
+                113.93, 58.16, 59.51, 63.04, 59.93, 61.38, 112.55, 114.32
+              ]
+            },
+            "switchFrames": {
+              "n": 20,
+              "p50": 48.4,
+              "p95": 48.7,
+              "p99": 50.2,
+              "max": 50.2,
+              "raw": [
+                50.2, 48.4, 48.4, 48.5, 48.3, 47.9, 48.3, 48.6, 48.5, 48.1, 48.7, 48.4, 48.5, 48.7, 48.6,
+                48.1, 48.2, 47.9, 48.2, 48.2
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 31.3,
+              "p95": 33.3,
+              "p99": 33.3,
+              "max": 33.3,
+              "raw": [
+                31.2, 31, 31.4, 19.2, 33.3, 18.4, 31.3, 31.1, 31.5, 31.3, 31.3, 32.8, 33.3, 31.7, 31.5, 31.3,
+                31.7, 31.5, 18.6, 16.9
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 84,
+              "p95": 172,
+              "p99": 181,
+              "max": 181,
+              "raw": [
+                20, 181, 172, 158, 148, 136, 119, 109, 5, 172, 160, 146, 136, 125, 112, 99, 86, 77, 66, 57,
+                47, 38, 26, 11, 102, 84, 64, 44, 22, 5, 33, 12
+              ]
+            },
+            "catchUpMs": [627, 2899, 6417],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 11,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 64,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 3,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 64,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 3,
+                "overlaps": 0
+              }
+            ]
+          }
+        },
+        "stream-faults": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "checks": [
+            "unfinished+no-tool",
+            "complete+usage-missing",
+            "abort+late-response",
+            "trust-revoked+fresh-pair",
+            "budget-refusal",
+            "two-restarts+same-runs"
+          ],
+          "observations": [
+            {
+              "states": ["review"],
+              "requests": 1,
+              "unknown": 16384,
+              "reserved": 0,
+              "cost": 16384,
+              "tokens": 0,
+              "history": 0,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed"],
+              "requests": 2,
+              "unknown": 32768,
+              "reserved": 0,
+              "cost": 32768,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled"],
+              "requests": 3,
+              "unknown": 49152,
+              "reserved": 0,
+              "cost": 49152,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            }
+          ],
+          "externalModel": false
+        },
+        "scale": {
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "engine": "chromium",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "fixture": "F-E synthetic views",
+          "checks": [
+            "malformed-no-position+hidden-controls+emoji+eof+first-last",
+            "200-files+10000-lines+window+split+crlf+filter+readonly",
+            "512-task-deep-chain+worker-scope+path-collapse",
+            "hard-cycle+diamond+foreign-run-missing",
+            "watermark+duplicate+stalled-page-refused",
+            "opaque-graph-back-forward-read-only",
+            "1000-edges+cyclic-network+bounded-depth+separate-batches"
+          ],
+          "ms": {
+            "review": {
+              "n": 5,
+              "p50": 94.22,
+              "p95": 178.25,
+              "p99": 178.25,
+              "max": 178.25,
+              "raw": [178.25, 79.91, 94.22, 78.82, 96.3]
+            },
+            "tasks": {
+              "n": 5,
+              "p50": 80.09,
+              "p95": 94.92,
+              "p99": 94.92,
+              "max": 94.92,
+              "raw": [79.55, 80.09, 94.92, 77.78, 91.44]
+            },
+            "graph": {
+              "n": 5,
+              "p50": 93.64,
+              "p95": 109.4,
+              "p99": 109.4,
+              "max": 109.4,
+              "raw": [93.64, 90.63, 89.95, 109.4, 107.09]
+            }
+          },
+          "reads": 75,
+          "externalModel": false,
+          "externalEffects": false
+        },
+        "baseline": {
+          "platform": "darwin-arm64",
+          "browser": "156.0.8078.4",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "profile": "9 fresh contexts / 2 same-name projects",
+          "ms": {
+            "server": {
+              "n": 9,
+              "p50": 0.92,
+              "p95": 4.21,
+              "p99": 4.21,
+              "max": 4.21
+            },
+            "shell": {
+              "n": 9,
+              "p50": 73.07,
+              "p95": 98.25,
+              "p99": 98.25,
+              "max": 98.25
+            },
+            "authorized": {
+              "n": 9,
+              "p50": 177.53,
+              "p95": 179.81,
+              "p99": 179.81,
+              "max": 179.81
+            },
+            "switch": {
+              "n": 18,
+              "p50": 57.65,
+              "p95": 109.41,
+              "p99": 109.41,
+              "max": 109.41
+            }
+          },
+          "samples": {
+            "server": [
+              4.21454099999994, 2.4068749999999, 0.8556670000000395, 0.9116670000000795, 1.314875000000029,
+              0.8388339999996788, 0.9203330000000278, 1.28966599999967, 0.8485410000002958
+            ],
+            "shell": [
+              98.25187500000004, 75.67658299999994, 72.20579099999986, 73.07454099999995, 63.41970900000024,
+              75.12216699999999, 76.65254199999981, 69.72362500000008, 71.8325420000001
+            ],
+            "authorized": [
+              177.82408399999997, 177.53025000000002, 175.74179100000015, 178.33112500000016,
+              176.53154199999972, 178.07087500000034, 175.65766600000006, 179.81395800000018,
+              177.02508399999988
+            ],
+            "switch": [
+              109.40704200000005, 55.45616599999994, 65.60216700000001, 56.4178330000002, 65.81966699999998,
+              56.066332999999986, 61.03020800000013, 57.65120899999965, 64.09070800000018, 56.15016699999978,
+              62.794916999999714, 55.7162500000004, 63.55116599999974, 55.779541999999765, 60.78949999999986,
+              54.96787500000028, 63.053499999999985, 55.59112499999992
+            ]
+          },
+          "released": [
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 224280576,
+              "heapUsed": 69582008,
+              "external": 4604430
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 226885632,
+              "heapUsed": 85052328,
+              "external": 5488952
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 218955776,
+              "heapUsed": 69143064,
+              "external": 4624023
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 219709440,
+              "heapUsed": 84021752,
+              "external": 5503978
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 219316224,
+              "heapUsed": 72099968,
+              "external": 5700347
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 220266496,
+              "heapUsed": 86335664,
+              "external": 6593031
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 220200960,
+              "heapUsed": 74459720,
+              "external": 6819839
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 221675520,
+              "heapUsed": 88421312,
+              "external": 7710597
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 221986816,
+              "heapUsed": 76979192,
+              "external": 7904777
+            }
+          ],
+          "jsGzip": 96184,
+          "rssDelta": 7421952,
+          "externalModel": false
+        },
+        "resources": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "browser": "156.0.8078.4",
+          "observe": false,
+          "seconds": 2.47,
+          "initial": {
+            "projects": [96763904, 95977472],
+            "daemon": {
+              "rss": 102662144,
+              "heapUsed": 26492264,
+              "external": 3877811,
+              "pipes": 10,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "gateway": {
+              "rss": 99467264,
+              "heapUsed": 19513232,
+              "external": 4217161,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0
+            },
+            "grants": 0,
+            "contexts": 0
+          },
+          "samples": [
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 10000000
+              },
+              "active": [
+                119767040, 117293056, 105693184, 23928712, 3934971, 10, 0, 0, 0, 101924864, 24579408, 4303614,
+                1, 3, 1, 0, 1, 1
+              ],
+              "idle": [
+                119767040, 117293056, 105725952, 23937352, 3934989, 10, 0, 0, 0, 102006784, 25630160, 4303919,
+                1, 0, 1, 0, 0, 0
+              ]
+            },
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 10000000
+              },
+              "active": [
+                120373248, 117899264, 106250240, 26286304, 4025681, 10, 0, 0, 0, 102645760, 22095008, 4365387,
+                1, 3, 1, 0, 1, 1
+              ],
+              "idle": [
+                120373248, 117899264, 106266624, 26296472, 4025699, 10, 0, 0, 0, 102645760, 22422528, 4365692,
+                1, 0, 1, 0, 0, 0
+              ]
+            }
+          ],
+          "switches": [
+            {
+              "click": 21.15,
+              "locator": 74.87,
+              "total": 96.02,
+              "frame": 83.6,
+              "post": [45.1, 6.4, 4.2]
+            },
+            {
+              "click": 31.94,
+              "locator": 22.17,
+              "total": 54.11,
+              "frame": 47.7,
+              "post": [4.7, 3.4, 3.5]
+            },
+            {
+              "click": 30.08,
+              "locator": 22.51,
+              "total": 52.59,
+              "frame": 41.3,
+              "post": [4.1, 3.2, 2.4]
+            },
+            {
+              "click": 31.26,
+              "locator": 21.1,
+              "total": 52.36,
+              "frame": 48.9,
+              "post": [4.4, 3.6, 3.3]
+            }
+          ],
+          "ms": {
+            "click": {
+              "n": 4,
+              "p50": 30.08,
+              "p95": 31.94,
+              "p99": 31.94,
+              "max": 31.94
+            },
+            "locator": {
+              "n": 4,
+              "p50": 22.17,
+              "p95": 74.87,
+              "p99": 74.87,
+              "max": 74.87
+            },
+            "total": {
+              "n": 4,
+              "p50": 52.59,
+              "p95": 96.02,
+              "p99": 96.02,
+              "max": 96.02
+            },
+            "frame": {
+              "n": 4,
+              "p50": 47.7,
+              "p95": 83.6,
+              "p99": 83.6,
+              "max": 83.6
+            },
+            "hostRoundtrip": {
+              "n": 12,
+              "p50": 3.6,
+              "p95": 45.1,
+              "p99": 45.1,
+              "max": 45.1
+            }
+          },
+          "closed": {
+            "gateway": {
+              "rss": 102662144,
+              "heapUsed": 22196056,
+              "external": 4365709,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "daemon": {
+              "rss": 106250240,
+              "heapUsed": 26363480,
+              "external": 4025716,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "children": 0,
+            "grants": 0
+          },
+          "externalModel": false,
+          "columns": [
+            "projects[0]",
+            "projects[1]",
+            "daemon.rss",
+            "daemon.heapUsed",
+            "daemon.external",
+            "daemon.pipes",
+            "daemon.tcp",
+            "daemon.servers",
+            "daemon.timers",
+            "gateway.rss",
+            "gateway.heapUsed",
+            "gateway.external",
+            "gateway.pipes",
+            "gateway.tcp",
+            "gateway.servers",
+            "gateway.timers",
+            "grants",
+            "contexts"
+          ]
+        },
+        "engine": {
+          "browser": "156.0.8078.4",
+          "platform": "darwin",
+          "arch": "arm64",
+          "steps": [
+            "pair",
+            "plan",
+            "opposite-decisions",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 8,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 3,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "commit": "7e4341d95c18c3eac72d0d7b518e9eef489e5b68",
+          "proofCuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost",
+              "wrong-guest"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        },
+        "cross": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "live": false,
+          "states": [
+            ["plan", "completed"],
+            ["build", "cancelled"],
+            ["build", "completed"],
+            ["ask", "completed"],
+            ["build", "completed"]
+          ],
+          "tickets": [
+            ["apply", "applied"],
+            ["undo", "restored"],
+            ["apply", "applied"],
+            ["commit", "committed"]
+          ],
+          "requests": 11,
+          "tokens": 440,
+          "unknown": 0,
+          "reserved": 0,
+          "verified": true,
+          "commit": "b9d710a3feb30b2aaa1b022cb500a3c71cfe0c9e",
+          "proof": 1,
+          "receipts": 6,
+          "browser": "156.0.8078.4",
+          "confirmations": 4,
+          "result": [
+            {
+              "cut": "apply",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                }
+              ],
+              "settled": "applied",
+              "syntheticOwnerRepair": true
+            },
+            {
+              "cut": "undo",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                }
+              ],
+              "settled": "restored",
+              "syntheticOwnerRepair": true
+            },
+            {
+              "cut": "staged-index",
+              "refused": "CONFLICT"
+            },
+            {
+              "cut": "commit",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": true
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": true
+                }
+              ],
+              "settled": "committed",
+              "syntheticOwnerRepair": false
+            }
+          ],
+          "guards": [
+            "R11-accepted-apply-to-R12",
+            "expired-dialog-no-confirm",
+            "late-rejection-conflict",
+            "review-lock-and-committed-no-undo"
+          ]
+        },
+        "mixed": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "TUI+CLI+SDK+web-one-decision",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        }
+      },
+      "win32-x64": {
+        "environment": "Windows/WSL2",
+        "kit": {
+          "platform": "win32-x64",
+          "node": "24.16.0",
+          "schema": 1,
+          "os": "10.0.26300",
+          "manifest": "84898ae680e819692d7538da655d61534e6eaa582c3d30c8fe6c6b66522e815a",
+          "started": "2026-12-15T10:45:07.206Z",
+          "wslLauncherPresent": true,
+          "wsl2": "not-run",
+          "checks": [
+            "manifest",
+            "install",
+            "daemon-ipc",
+            "cli",
+            "workspace",
+            "local-api",
+            "model-via-loopback",
+            "two-restarts"
+          ],
+          "externalModel": "not-run",
+          "isolation": "not-run",
+          "remoteGit": "not-run",
+          "files": 1307,
+          "status": "passed",
+          "cleanup": "passed",
+          "finished": "2026-12-15T10:45:18.586Z"
+        },
+        "web": {
+          "platform": "win32-x64",
+          "version": "1.0.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+          "checks": [
+            "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+            "assets",
+            "pair",
+            "SDK to web events",
+            "read-only",
+            "revocation"
+          ],
+          "browser": false,
+          "externalModel": false
+        },
+        "startup": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "writers": 1,
+          "decoyRequests": 0,
+          "checks": [
+            "concurrent CLI",
+            "stale build",
+            "terminal fallback",
+            "signed hint",
+            "separate consent",
+            "forget page",
+            "occupied port",
+            "stale instance",
+            "daemon and conversation retained"
+          ],
+          "externalModel": false
+        },
+        "backpressure": {
+          "platform": "win32",
+          "connections": 24,
+          "pages": 47,
+          "events": 1024,
+          "contiguous": true,
+          "reopened": true
+        },
+        "install": [
+          "Windows initial switch · concurrent destination preserved, transient EPERM recovered",
+          "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+          "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+          "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+        ],
+        "upgrade": {
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "archives": [
+            "f1ff52cef628f896561ccf97ef669638e5efaf065ff3b1138c2e48e38ffe827e",
+            "68e2051a9169b1a13a7d0826b2cfd7a5c288be6ffe110e1628ddcec6e054bd68",
+            "9db5c38408d9a407b61fff7ff7acddaa8fd8591c940afc9c3b9d3c838f2cfc33"
+          ],
+          "checks": [
+            "three-pinned-packages",
+            "N162-fresh-cold-copy",
+            "legacy-title-hidden-by-R11",
+            "R11-authorized-draft+revoked-project",
+            "legacy-title-hidden-by-R12",
+            "old-gateway-locked+stale-read-rejected+fresh-pair",
+            "R11-writer-conflict",
+            "prior-decision-final+dual-SDK-single-winner+zero-requests",
+            "N162-SDK+R12-web+R12-host",
+            "registry-and-project-stay-v1",
+            "three-refusals-unknown-version+unchanged-bytes",
+            "missing-registry-identity-rejected",
+            "legacy-title-hidden-by-R11",
+            "R11-re-paired-page+matching-cold-copy",
+            "N162-cold-rollback+workspace-intact"
+          ],
+          "externalModel": false
+        },
+        "smoke": {
+          "checks": [
+            "pair",
+            "file-tree",
+            "binary-refused+32-lines+opaque-location+back-forward+rescan",
+            "index+quote",
+            "plan+SSE+IPC",
+            "OWA+ARCS",
+            "layout",
+            "IME+two-client-drafts+history-search",
+            "read-only+revoke",
+            "lost-reply+two-lookups",
+            "inert-markup",
+            "double-submit+pause-resume-cancel+parallel-session",
+            "trust-revocation"
+          ],
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "readyMs": 1477,
+          "calls": 4,
+          "packaged": true,
+          "live": false
+        },
+        "connection": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "checks": [
+            "disconnect-covered+dialog-dismissed+fresh-read",
+            "offline-revocation+no-confirmation+peer-unaffected",
+            "slow-body+concurrent-stop+daemon-retained"
+          ],
+          "closeMs": 258,
+          "mutations": 0,
+          "externalModel": false
+        },
+        "focus": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "version": "158.0.4370.45",
+          "engine": "chromium",
+          "viewports": [320, 640, 1024, 1400],
+          "checks": [
+            {
+              "language": "zh",
+              "forcedColors": false,
+              "reducedMotion": true
+            },
+            {
+              "language": "en",
+              "forcedColors": true,
+              "reducedMotion": true
+            }
+          ],
+          "hints": 1,
+          "externalModel": false
+        },
+        "privacy": {
+          "platform": "win32-x64",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "browser": "158.0.4370.45",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "continuity": {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 242.41,
+              "p95": 254.55,
+              "p99": 256.7,
+              "max": 256.7,
+              "raw": [
+                227.57, 242.06, 242.41, 241.56, 242.06, 242.26, 240.94, 256.7, 253.05, 254.55, 251.62, 247.87,
+                245.31, 241.89, 242.14, 241.12, 253.82, 249.06, 247.26, 247.82
+              ]
+            },
+            "switchFrames": {
+              "n": 20,
+              "p50": 145.8,
+              "p95": 148.3,
+              "p99": 148.3,
+              "max": 148.3,
+              "raw": [
+                148.3, 148.3, 148.2, 147.1, 130.8, 145.8, 130.4, 147.7, 147.1, 146.5, 131.1, 130.4, 129.8,
+                130.3, 129.4, 131.3, 147.6, 147.3, 131, 147.1
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 4.8,
+              "p95": 31.2,
+              "p99": 32,
+              "max": 32,
+              "raw": [
+                2.6, 4.7, 2.4, 4.8, 3.3, 3.8, 4.7, 23, 26.2, 7.7, 27.4, 31.1, 1.6, 2.5, 4.4, 4.8, 26.2, 29.1,
+                31.2, 32
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 74,
+              "p95": 190,
+              "p99": 202,
+              "max": 202,
+              "raw": [
+                110, 55, 121, 55, 125, 58, 166, 30, 118, 59, 168, 36, 190, 65, 36, 101, 36, 143, 8, 151, 27,
+                202, 81, 20, 127, 74, 174, 43, 11, 93, 35, 125
+              ]
+            },
+            "catchUpMs": [4685, 4686, 7340],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 68,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 41,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 25,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 6,
+                "overlaps": 0
+              }
+            ]
+          }
+        },
+        "stream-faults": {
+          "platform": "win32-x64",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "checks": [
+            "unfinished+no-tool",
+            "complete+usage-missing",
+            "abort+late-response",
+            "trust-revoked+fresh-pair",
+            "budget-refusal",
+            "two-restarts+same-runs"
+          ],
+          "observations": [
+            {
+              "states": ["review"],
+              "requests": 1,
+              "unknown": 16384,
+              "reserved": 0,
+              "cost": 16384,
+              "tokens": 0,
+              "history": 0,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed"],
+              "requests": 2,
+              "unknown": 32768,
+              "reserved": 0,
+              "cost": 32768,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled"],
+              "requests": 3,
+              "unknown": 49152,
+              "reserved": 0,
+              "cost": 49152,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            }
+          ],
+          "externalModel": false
+        },
+        "scale": {
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "engine": "chromium",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "fixture": "F-E synthetic views",
+          "checks": [
+            "malformed-no-position+hidden-controls+emoji+eof+first-last",
+            "200-files+10000-lines+window+split+crlf+filter+readonly",
+            "512-task-deep-chain+worker-scope+path-collapse",
+            "hard-cycle+diamond+foreign-run-missing",
+            "watermark+duplicate+stalled-page-refused",
+            "opaque-graph-back-forward-read-only",
+            "1000-edges+cyclic-network+bounded-depth+separate-batches"
+          ],
+          "ms": {
+            "review": {
+              "n": 5,
+              "p50": 90.09,
+              "p95": 154.38,
+              "p99": 154.38,
+              "max": 154.38,
+              "raw": [154.38, 91.41, 89.48, 90.09, 88.91]
+            },
+            "tasks": {
+              "n": 5,
+              "p50": 89.45,
+              "p95": 89.74,
+              "p99": 89.74,
+              "max": 89.74,
+              "raw": [88.37, 89.45, 89.48, 89.74, 87.94]
+            },
+            "graph": {
+              "n": 5,
+              "p50": 90.04,
+              "p95": 107.3,
+              "p99": 107.3,
+              "max": 107.3,
+              "raw": [88.08, 89.66, 90.04, 107.3, 90.56]
+            }
+          },
+          "reads": 75,
+          "externalModel": false,
+          "externalEffects": false
+        },
+        "baseline": {
+          "platform": "win32-x64",
+          "browser": "158.0.4370.45",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "profile": "9 fresh contexts / 2 same-name projects",
+          "ms": {
+            "server": {
+              "n": 9,
+              "p50": 3.73,
+              "p95": 9.67,
+              "p99": 9.67,
+              "max": 9.67
+            },
+            "shell": {
+              "n": 9,
+              "p50": 115.02,
+              "p95": 145.02,
+              "p99": 145.02,
+              "max": 145.02
+            },
+            "authorized": {
+              "n": 9,
+              "p50": 187.76,
+              "p95": 289.52,
+              "p99": 289.52,
+              "max": 289.52
+            },
+            "switch": {
+              "n": 18,
+              "p50": 111.73,
+              "p95": 228.28,
+              "p99": 228.28,
+              "max": 228.28
+            }
+          },
+          "samples": {
+            "server": [
+              9.672000000000025, 4.932999999999993, 3.7303000000001703, 3.3402000000000953,
+              3.5423000000000684, 3.9360999999998967, 3.926800000000185, 3.702499999999418, 3.65729999999985
+            ],
+            "shell": [
+              145.0222000000001, 113.38699999999972, 122.28020000000015, 114.30079999999998,
+              129.15040000000045, 114.35460000000057, 125.82819999999992, 106.48580000000038,
+              115.01909999999953
+            ],
+            "authorized": [
+              289.5203999999999, 183.9355999999998, 190.8782000000001, 187.76490000000013, 201.76000000000022,
+              186.8190999999997, 185.27350000000024, 201.22909999999956, 182.9462999999996
+            ],
+            "switch": [
+              228.2782000000002, 129.14670000000024, 111.76740000000018, 122.35309999999981,
+              61.177999999999884, 117.35580000000027, 59.09589999999935, 124.91210000000046, 109.1223,
+              121.86099999999988, 110.32090000000062, 63.64249999999993, 58.92230000000018,
+              63.611299999999574, 111.72820000000047, 64.80310000000009, 117.70899999999983,
+              130.55639999999948
+            ]
+          },
+          "released": [
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 191959040,
+              "heapUsed": 70146328,
+              "external": 4746575
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 194555904,
+              "heapUsed": 85829008,
+              "external": 5662347
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 194367488,
+              "heapUsed": 69908776,
+              "external": 4789527
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 195743744,
+              "heapUsed": 84986896,
+              "external": 5705074
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 196374528,
+              "heapUsed": 73188000,
+              "external": 5950359
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 197615616,
+              "heapUsed": 87451056,
+              "external": 6871941
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 197394432,
+              "heapUsed": 75820496,
+              "external": 7067208
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 199495680,
+              "heapUsed": 89850096,
+              "external": 7978707
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 195276800,
+              "heapUsed": 66176424,
+              "external": 4640294
+            }
+          ],
+          "jsGzip": 96184,
+          "rssDelta": 12058624,
+          "externalModel": false
+        },
+        "resources": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "browser": "158.0.4370.45",
+          "observe": false,
+          "seconds": 4.52,
+          "initial": {
+            "projects": [81866752, 83382272],
+            "daemon": {
+              "rss": 86642688,
+              "heapUsed": 24619088,
+              "external": 4008653,
+              "pipes": 9,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "gateway": {
+              "rss": 85348352,
+              "heapUsed": 19771360,
+              "external": 4352052,
+              "pipes": 2,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0
+            },
+            "grants": 0,
+            "contexts": 0
+          },
+          "samples": [
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 5258988
+              },
+              "active": [
+                97665024, 100331520, 87855104, 16537288, 4023630, 9, 0, 0, 0, 87482368, 19030000, 4421424, 2,
+                3, 1, 0, 1, 1
+              ],
+              "idle": [
+                97665024, 100331520, 87842816, 16555688, 4023648, 9, 0, 0, 0, 87506944, 20089648, 4421729, 2,
+                0, 1, 0, 0, 0
+              ]
+            },
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 5089996
+              },
+              "active": [
+                97665024, 100487168, 88469504, 18887744, 4114016, 14, 0, 0, 0, 88076288, 22678192, 4520454, 6,
+                3, 1, 0, 1, 1
+              ],
+              "idle": [
+                97665024, 100487168, 88469504, 18908624, 4114034, 9, 0, 0, 0, 88076288, 22950840, 4520759, 2,
+                0, 1, 0, 0, 0
+              ]
+            }
+          ],
+          "switches": [
+            {
+              "click": 32.63,
+              "locator": 192.85,
+              "total": 225.48,
+              "frame": 147.2,
+              "post": [105.8, 17.5, 12]
+            },
+            {
+              "click": 34.43,
+              "locator": 92.5,
+              "total": 126.93,
+              "frame": 63.6,
+              "post": [12.3, 14, 9.3]
+            },
+            {
+              "click": 37.09,
+              "locator": 92.25,
+              "total": 129.35,
+              "frame": 64,
+              "post": [11.8, 12.2, 9.1]
+            },
+            {
+              "click": 32.84,
+              "locator": 78.79,
+              "total": 111.63,
+              "frame": 64.7,
+              "post": [13, 12.7, 7.9]
+            }
+          ],
+          "ms": {
+            "click": {
+              "n": 4,
+              "p50": 32.84,
+              "p95": 37.09,
+              "p99": 37.09,
+              "max": 37.09
+            },
+            "locator": {
+              "n": 4,
+              "p50": 92.25,
+              "p95": 192.85,
+              "p99": 192.85,
+              "max": 192.85
+            },
+            "total": {
+              "n": 4,
+              "p50": 126.93,
+              "p95": 225.48,
+              "p99": 225.48,
+              "max": 225.48
+            },
+            "frame": {
+              "n": 4,
+              "p50": 64,
+              "p95": 147.2,
+              "p99": 147.2,
+              "max": 147.2
+            },
+            "hostRoundtrip": {
+              "n": 12,
+              "p50": 12.2,
+              "p95": 105.8,
+              "p99": 105.8,
+              "max": 105.8
+            }
+          },
+          "closed": {
+            "gateway": {
+              "rss": 88096768,
+              "heapUsed": 22794248,
+              "external": 4520776,
+              "pipes": 2,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "daemon": {
+              "rss": 87879680,
+              "heapUsed": 18974568,
+              "external": 4114051,
+              "pipes": 2,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "children": 0,
+            "grants": 0
+          },
+          "externalModel": false,
+          "columns": [
+            "projects[0]",
+            "projects[1]",
+            "daemon.rss",
+            "daemon.heapUsed",
+            "daemon.external",
+            "daemon.pipes",
+            "daemon.tcp",
+            "daemon.servers",
+            "daemon.timers",
+            "gateway.rss",
+            "gateway.heapUsed",
+            "gateway.external",
+            "gateway.pipes",
+            "gateway.tcp",
+            "gateway.servers",
+            "gateway.timers",
+            "grants",
+            "contexts"
+          ]
+        },
+        "engine": {
+          "browser": "158.0.4370.45",
+          "platform": "win32",
+          "arch": "x64",
+          "steps": [
+            "pair",
+            "plan",
+            "opposite-decisions",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 8,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 3,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "commit": "375a61b84b8c07736781fb4b0d487448a45daf62",
+          "proofCuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost",
+              "wrong-guest"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        },
+        "cross": {
+          "platform": "win32",
+          "arch": "x64",
+          "live": false,
+          "states": [
+            ["plan", "completed"],
+            ["build", "cancelled"],
+            ["build", "completed"],
+            ["ask", "completed"],
+            ["build", "completed"]
+          ],
+          "tickets": [
+            ["apply", "applied"],
+            ["undo", "restored"],
+            ["apply", "applied"],
+            ["commit", "committed"]
+          ],
+          "requests": 11,
+          "tokens": 440,
+          "unknown": 0,
+          "reserved": 0,
+          "verified": true,
+          "commit": "b32ffe5a257aa318ea6c6fd371d17f79a2695408",
+          "proof": 1,
+          "receipts": 6,
+          "browser": "158.0.4370.45",
+          "confirmations": 4,
+          "result": [
+            {
+              "cut": "apply",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                }
+              ],
+              "settled": "applied",
+              "syntheticOwnerRepair": true
+            },
+            {
+              "cut": "undo",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": false
+                }
+              ],
+              "settled": "restored",
+              "syntheticOwnerRepair": true
+            },
+            {
+              "cut": "staged-index",
+              "refused": "CONFLICT"
+            },
+            {
+              "cut": "commit",
+              "observations": [
+                {
+                  "restart": 1,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": true
+                },
+                {
+                  "restart": 2,
+                  "originalKey": true,
+                  "review": true,
+                  "gitVerified": true
+                }
+              ],
+              "settled": "committed",
+              "syntheticOwnerRepair": false
+            }
+          ],
+          "guards": [
+            "R11-accepted-apply-to-R12",
+            "expired-dialog-no-confirm",
+            "late-rejection-conflict",
+            "review-lock-and-committed-no-undo"
+          ]
+        },
+        "windows": {
+          "platform": "win32-x64",
+          "elevated": true,
+          "checks": [
+            "crlf-and-case",
+            "junction-and-file-link-omitted",
+            "parent-replaced-by-junction",
+            "same-bytes-new-object",
+            "hardlink-read-and-scan-denied",
+            "share-refused-index-preserved-rescan",
+            "acl-refused-index-preserved-rescan",
+            "revoked"
+          ],
+          "warmScanMs": {
+            "files": 32,
+            "n": 9,
+            "p50": 29.31,
+            "p95": 38.2,
+            "p99": 38.2
+          },
+          "modelRequests": 0
+        },
+        "system": {
+          "platform": "win32",
+          "login": "isolated registration, conflict and removal",
+          "sessionStart": false,
+          "isolatedDaemonStart": false,
+          "credential": "DPAPI store, read, rotate, remove"
+        },
+        "mixed": {
+          "platform": "win32-x64",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "CLI+SDK+web-one-decision",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        }
+      },
+      "linux-arm64": {
+        "environment": "Linux ARM64 guest/direct Docker",
+        "kit": {
+          "platform": "linux-arm64",
+          "node": "24.16.0",
+          "schema": 1,
+          "os": "6.8.0-147-generic",
+          "manifest": "e4a9f24c63a79c3b3a6b86857d05a6e8adcccaa8204df6b06c2b8c4cffa7fbd1",
+          "started": "2026-12-15T10:45:00.641Z",
+          "checks": [
+            "manifest",
+            "install",
+            "daemon-ipc",
+            "cli",
+            "workspace",
+            "local-api",
+            "model-via-loopback",
+            "two-restarts"
+          ],
+          "externalModel": "not-run",
+          "isolation": "not-run",
+          "remoteGit": "not-run",
+          "files": 1165,
+          "status": "passed",
+          "cleanup": "passed",
+          "finished": "2026-12-15T10:45:03.661Z"
+        },
+        "web": {
+          "platform": "linux-arm64",
+          "version": "1.0.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+          "checks": [
+            "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+            "assets",
+            "pair",
+            "SDK to web events",
+            "read-only",
+            "revocation"
+          ],
+          "browser": false,
+          "externalModel": false
+        },
+        "startup": {
+          "platform": "linux-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "writers": 1,
+          "decoyRequests": 0,
+          "checks": [
+            "concurrent CLI",
+            "stale build",
+            "terminal fallback",
+            "signed hint",
+            "separate consent",
+            "forget page",
+            "occupied port",
+            "stale instance",
+            "daemon and conversation retained"
+          ],
+          "externalModel": false
+        },
+        "backpressure": {
+          "platform": "linux",
+          "connections": 6,
+          "pages": 35,
+          "events": 1024,
+          "contiguous": true,
+          "reopened": true
+        },
+        "install": [
+          "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+          "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+          "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+        ],
+        "upgrade": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "archives": [
+            "384f837d31b50942d06f7c35114e68088ee85cbaa9b02a57debcc536e33df804",
+            "da67e6357eae978c9adb9297f334be097313cab6c66d2773a160238db210347f",
+            "5022a57aedce9fa4b25441fe4a7c24e57d25708e731c4d2ace6b7d22cc66da1a"
+          ],
+          "checks": [
+            "three-pinned-packages",
+            "N162-fresh-cold-copy",
+            "legacy-title-hidden-by-R11",
+            "R11-authorized-draft+revoked-project",
+            "legacy-title-hidden-by-R12",
+            "old-gateway-locked+stale-read-rejected+fresh-pair",
+            "R11-writer-conflict",
+            "prior-decision-final+dual-SDK-single-winner+zero-requests",
+            "N162-SDK+R12-web+R12-host",
+            "registry-and-project-stay-v1",
+            "three-refusals-unknown-version+unchanged-bytes",
+            "missing-registry-identity-rejected",
+            "legacy-title-hidden-by-R11",
+            "R11-re-paired-page+matching-cold-copy",
+            "N162-cold-rollback+workspace-intact"
+          ],
+          "externalModel": false
+        },
+        "smoke": {
+          "checks": [
+            "pair",
+            "file-tree",
+            "binary-refused+32-lines+opaque-location+back-forward+rescan",
+            "index+quote",
+            "plan+SSE+IPC",
+            "OWA+ARCS",
+            "layout",
+            "IME+two-client-drafts+history-search",
+            "read-only+revoke",
+            "lost-reply+two-lookups",
+            "inert-markup",
+            "double-submit+pause-resume-cancel+parallel-session",
+            "trust-revocation"
+          ],
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "readyMs": 476,
+          "calls": 4,
+          "packaged": true,
+          "live": false
+        },
+        "connection": {
+          "platform": "linux-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "engine": "chromium",
+          "browser": "149.0.7827.0",
+          "checks": [
+            "disconnect-covered+dialog-dismissed+fresh-read",
+            "offline-revocation+no-confirmation+peer-unaffected",
+            "slow-body+concurrent-stop+daemon-retained"
+          ],
+          "closeMs": 252,
+          "mutations": 0,
+          "externalModel": false
+        },
+        "focus": {
+          "platform": "linux-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "version": "149.0.7827.0",
+          "engine": "chromium",
+          "viewports": [320, 640, 1024, 1400],
+          "checks": [
+            {
+              "language": "zh",
+              "forcedColors": false,
+              "reducedMotion": true
+            },
+            {
+              "language": "en",
+              "forcedColors": true,
+              "reducedMotion": true
+            }
+          ],
+          "hints": 1,
+          "externalModel": false
+        },
+        "privacy": {
+          "platform": "linux-arm64",
+          "engine": "chromium",
+          "browser": "149.0.7827.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history": {
+          "platform": "linux-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "browser": "149.0.7827.0",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "continuity": {
+          "checks": [
+            "back-forward+focus+inspector",
+            "re-pair+invalid-link+scope",
+            "10000-history+20-switches",
+            "window+bookmark+unrelated-event",
+            "late-response+same-name-projects",
+            "1024-contiguous+two-slow+two-lost-reads+independent-project",
+            "clear+stale-bookmark"
+          ],
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "live": false,
+          "samples": {
+            "switch": {
+              "n": 20,
+              "p50": 115.74,
+              "p95": 122.45,
+              "p99": 124.32,
+              "max": 124.32,
+              "raw": [
+                42.01, 59.51, 116.07, 69.54, 63.42, 64.25, 113.46, 112.86, 117.35, 122.45, 120.87, 121.05,
+                124.32, 115.12, 115.5, 117.1, 115.74, 116.57, 118.13, 117.37
+              ]
+            },
+            "switchFrames": {
+              "n": 20,
+              "p50": 55.9,
+              "p95": 67.6,
+              "p99": 69.2,
+              "max": 69.2,
+              "raw": [
+                44.3, 50.3, 47.7, 43.4, 48.7, 42.4, 44.8, 49.2, 67.6, 59.8, 59.7, 57.6, 55.9, 69.2, 66.1,
+                65.1, 65.1, 60.6, 63.2, 46
+              ]
+            },
+            "inputFrames": {
+              "n": 20,
+              "p50": 29.5,
+              "p95": 34.8,
+              "p99": 36.3,
+              "max": 36.3,
+              "raw": [
+                31.1, 25.6, 29.9, 29.5, 30.6, 34.8, 33.1, 34, 23.1, 26.4, 24, 22.4, 24.9, 30.9, 30, 28.3,
+                32.7, 27.7, 20.4, 36.3
+              ]
+            },
+            "anchorDrift": 0,
+            "commitToFrame": {
+              "n": 32,
+              "p50": 57,
+              "p95": 162,
+              "p99": 170,
+              "max": 170,
+              "raw": [
+                162, 141, 121, 102, 82, 61, 47, 30, 22, 18, 3, 159, 142, 130, 118, 98, 85, 68, 57, 45, 33, 21,
+                5, 77, 55, 30, 12, 28, 9, 18, 170, 158
+              ]
+            },
+            "catchUpMs": [835, 3464, 6998],
+            "streams": [
+              {
+                "cursor": 1026,
+                "batches": 65,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 14,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 64,
+                "missed": 0,
+                "breaks": 0,
+                "reads": 2,
+                "overlaps": 0
+              },
+              {
+                "cursor": 1026,
+                "batches": 64,
+                "missed": 0,
+                "breaks": 2,
+                "reads": 3,
+                "overlaps": 0
+              }
+            ]
+          }
+        },
+        "stream-faults": {
+          "platform": "linux-arm64",
+          "engine": "chromium",
+          "browser": "149.0.7827.0",
+          "packaged": true,
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "checks": [
+            "unfinished+no-tool",
+            "complete+usage-missing",
+            "abort+late-response",
+            "trust-revoked+fresh-pair",
+            "budget-refusal",
+            "two-restarts+same-runs"
+          ],
+          "observations": [
+            {
+              "states": ["review"],
+              "requests": 1,
+              "unknown": 16384,
+              "reserved": 0,
+              "cost": 16384,
+              "tokens": 0,
+              "history": 0,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed"],
+              "requests": 2,
+              "unknown": 32768,
+              "reserved": 0,
+              "cost": 32768,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled"],
+              "requests": 3,
+              "unknown": 49152,
+              "reserved": 0,
+              "cost": 49152,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            },
+            {
+              "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+              "requests": 4,
+              "unknown": 65536,
+              "reserved": 0,
+              "cost": 65536,
+              "tokens": 0,
+              "history": 1,
+              "operations": 0
+            }
+          ],
+          "externalModel": false
+        },
+        "scale": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "engine": "chromium",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "fixture": "F-E synthetic views",
+          "checks": [
+            "malformed-no-position+hidden-controls+emoji+eof+first-last",
+            "200-files+10000-lines+window+split+crlf+filter+readonly",
+            "512-task-deep-chain+worker-scope+path-collapse",
+            "hard-cycle+diamond+foreign-run-missing",
+            "watermark+duplicate+stalled-page-refused",
+            "opaque-graph-back-forward-read-only",
+            "1000-edges+cyclic-network+bounded-depth+separate-batches"
+          ],
+          "ms": {
+            "review": {
+              "n": 5,
+              "p50": 101.29,
+              "p95": 112.8,
+              "p99": 112.8,
+              "max": 112.8,
+              "raw": [112.8, 100.7, 93.62, 105.73, 101.29]
+            },
+            "tasks": {
+              "n": 5,
+              "p50": 96.32,
+              "p95": 118.74,
+              "p99": 118.74,
+              "max": 118.74,
+              "raw": [90.73, 96.32, 89.88, 102.67, 118.74]
+            },
+            "graph": {
+              "n": 5,
+              "p50": 109.59,
+              "p95": 126.64,
+              "p99": 126.64,
+              "max": 126.64,
+              "raw": [93.81, 109.59, 93.1, 120.67, 126.64]
+            }
+          },
+          "reads": 75,
+          "externalModel": false,
+          "externalEffects": false
+        },
+        "baseline": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "profile": "9 fresh contexts / 2 same-name projects",
+          "ms": {
+            "server": {
+              "n": 9,
+              "p50": 1.08,
+              "p95": 4.32,
+              "p99": 4.32,
+              "max": 4.32
+            },
+            "shell": {
+              "n": 9,
+              "p50": 63.91,
+              "p95": 88.14,
+              "p99": 88.14,
+              "max": 88.14
+            },
+            "authorized": {
+              "n": 9,
+              "p50": 186.65,
+              "p95": 195.88,
+              "p99": 195.88,
+              "max": 195.88
+            },
+            "switch": {
+              "n": 18,
+              "p50": 58.49,
+              "p95": 103.21,
+              "p99": 103.21,
+              "max": 103.21
+            }
+          },
+          "samples": {
+            "server": [
+              4.319290000000024, 2.222397000000001, 1.1629080000000158, 0.9896530000000894,
+              1.0857390000001033, 0.9792360000001281, 1.080989000000045, 1.0655299999998533,
+              0.7945639999998093
+            ],
+            "shell": [
+              88.14209800000003, 54.94077299999981, 54.52413700000011, 66.05996400000004, 63.90811100000019,
+              62.801452000000154, 63.93723499999987, 80.5294130000002, 52.66995399999996
+            ],
+            "authorized": [
+              185.60116700000003, 186.64898500000004, 187.98731500000008, 186.55526800000007, 195.876616,
+              178.42469699999992, 194.49315500000012, 184.7023710000003, 191.0840100000005
+            ],
+            "switch": [
+              103.20723199999998, 54.53384600000004, 54.76693599999999, 56.219434999999976, 62.1420599999999,
+              63.211966000000075, 58.49491399999988, 57.143501000000015, 74.3289490000002, 66.24184100000002,
+              60.03491500000018, 57.90514699999994, 54.166247999999996, 59.02067799999986, 65.93708100000003,
+              50.17134199999964, 65.97979000000032, 57.662013000000115
+            ]
+          },
+          "released": [
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 212553728,
+              "heapUsed": 69005480,
+              "external": 4589556
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 215961600,
+              "heapUsed": 83940744,
+              "external": 5469179
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 215621632,
+              "heapUsed": 72871128,
+              "external": 5753167
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 216408064,
+              "heapUsed": 87205520,
+              "external": 6632945
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 215916544,
+              "heapUsed": 75523248,
+              "external": 6843421
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 216571904,
+              "heapUsed": 89203456,
+              "external": 7723225
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 216678400,
+              "heapUsed": 76943816,
+              "external": 7923980
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 217989120,
+              "heapUsed": 90347240,
+              "external": 8787417
+            },
+            {
+              "pages": 0,
+              "contexts": 0,
+              "rss": 218071040,
+              "heapUsed": 78243152,
+              "external": 8985806
+            }
+          ],
+          "jsGzip": 96184,
+          "rssDelta": 15486976,
+          "externalModel": false
+        },
+        "resources": {
+          "platform": "linux-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "browser": "149.0.7827.0",
+          "observe": false,
+          "seconds": 2.63,
+          "initial": {
+            "projects": [92987392, 94543872],
+            "daemon": {
+              "rss": 104300544,
+              "heapUsed": 26471224,
+              "external": 3874669,
+              "pipes": 10,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "gateway": {
+              "rss": 96509952,
+              "heapUsed": 19335544,
+              "external": 4216500,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0
+            },
+            "grants": 0,
+            "contexts": 0
+          },
+          "samples": [
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 10000000
+              },
+              "active": [
+                111550464, 119832576, 111378432, 24878224, 3926103, 10, 0, 0, 0, 98656256, 18421472, 4284915,
+                1, 3, 1, 0, 1, 1
+              ],
+              "idle": [
+                111550464, 119832576, 111378432, 24886864, 3926121, 10, 0, 0, 0, 98656256, 19485440, 4285220,
+                1, 0, 1, 0, 0, 0
+              ]
+            },
+            {
+              "view": {
+                "nodes": 116,
+                "estimatedJsHeap": 10000000
+              },
+              "active": [
+                112676864, 119844864, 111771648, 27063656, 4015877, 10, 0, 0, 0, 99049472, 22030272, 4383333,
+                1, 3, 1, 0, 1, 1
+              ],
+              "idle": [
+                112676864, 119844864, 111771648, 27073824, 4015895, 10, 0, 0, 0, 99049472, 22287568, 4383638,
+                1, 0, 1, 0, 0, 0
+              ]
+            }
+          ],
+          "switches": [
+            {
+              "click": 38.22,
+              "locator": 74.94,
+              "total": 113.16,
+              "frame": 94.4,
+              "post": [52.1, 5.6, 4.6]
+            },
+            {
+              "click": 28.49,
+              "locator": 23.05,
+              "total": 51.54,
+              "frame": 52.8,
+              "post": [5, 4.8, 5.1]
+            },
+            {
+              "click": 34.31,
+              "locator": 23.04,
+              "total": 57.36,
+              "frame": 46.2,
+              "post": [6.5, 4.6, 5.1]
+            },
+            {
+              "click": 42.24,
+              "locator": 24.6,
+              "total": 66.83,
+              "frame": 48.3,
+              "post": [6.7, 5.4, 6.3]
+            }
+          ],
+          "ms": {
+            "click": {
+              "n": 4,
+              "p50": 34.31,
+              "p95": 42.24,
+              "p99": 42.24,
+              "max": 42.24
+            },
+            "locator": {
+              "n": 4,
+              "p50": 23.05,
+              "p95": 74.94,
+              "p99": 74.94,
+              "max": 74.94
+            },
+            "total": {
+              "n": 4,
+              "p50": 57.36,
+              "p95": 113.16,
+              "p99": 113.16,
+              "max": 113.16
+            },
+            "frame": {
+              "n": 4,
+              "p50": 48.3,
+              "p95": 94.4,
+              "p99": 94.4,
+              "max": 94.4
+            },
+            "hostRoundtrip": {
+              "n": 12,
+              "p50": 5.1,
+              "p95": 52.1,
+              "p99": 52.1,
+              "max": 52.1
+            }
+          },
+          "closed": {
+            "gateway": {
+              "rss": 99049472,
+              "heapUsed": 22130416,
+              "external": 4383655,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "daemon": {
+              "rss": 111902720,
+              "heapUsed": 27140024,
+              "external": 4015912,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "children": 0,
+            "grants": 0
+          },
+          "externalModel": false,
+          "columns": [
+            "projects[0]",
+            "projects[1]",
+            "daemon.rss",
+            "daemon.heapUsed",
+            "daemon.external",
+            "daemon.pipes",
+            "daemon.tcp",
+            "daemon.servers",
+            "daemon.timers",
+            "gateway.rss",
+            "gateway.heapUsed",
+            "gateway.external",
+            "gateway.pipes",
+            "gateway.tcp",
+            "gateway.servers",
+            "gateway.timers",
+            "grants",
+            "contexts"
+          ]
+        },
+        "engine": {
+          "browser": "149.0.7827.0",
+          "platform": "linux",
+          "arch": "arm64",
+          "steps": [
+            "pair",
+            "plan",
+            "opposite-decisions",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 8,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 3,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "commit": "70d91abb6fe9655463e8d778cd681e19671641f5",
+          "proofCuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        }
+      },
+      "linux-x64": {
+        "environment": "WSL2 guest only",
+        "kit": {
+          "platform": "linux-x64",
+          "node": "24.16.0",
+          "schema": 1,
+          "os": "6.18.33.2-microsoft-standard-WSL2",
+          "manifest": "b9a92e81d2cd304de5d9e2cb768150ca2b1b5f36a0cd79942958df9bc6d64928",
+          "started": "2026-12-15T10:52:01.838Z",
+          "checks": [
+            "manifest",
+            "install",
+            "daemon-ipc",
+            "cli",
+            "workspace",
+            "local-api",
+            "model-via-loopback",
+            "two-restarts"
+          ],
+          "externalModel": "not-run",
+          "isolation": "not-run",
+          "remoteGit": "not-run",
+          "files": 1165,
+          "status": "passed",
+          "cleanup": "passed",
+          "finished": "2026-12-15T10:52:08.608Z"
+        },
+        "web": {
+          "platform": "linux-x64",
+          "version": "1.0.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+          "checks": [
+            "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+            "assets",
+            "pair",
+            "SDK to web events",
+            "read-only",
+            "revocation"
+          ],
+          "browser": false,
+          "externalModel": false
+        }
+      }
+    },
+    "engines": {
+      "wk": {
+        "connection": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "engine": "webkit",
+          "browser": "26.5",
+          "checks": [
+            "disconnect-covered+dialog-dismissed+fresh-read",
+            "offline-revocation+no-confirmation+peer-unaffected",
+            "slow-body+concurrent-stop+daemon-retained"
+          ],
+          "closeMs": 252,
+          "mutations": 0,
+          "externalModel": false
+        },
+        "smoke": {
+          "checks": [
+            "pair",
+            "file-tree",
+            "binary-refused+32-lines+opaque-location+back-forward+rescan",
+            "index+quote",
+            "plan+SSE+IPC",
+            "OWA+ARCS",
+            "layout",
+            "IME+two-client-drafts+history-search",
+            "read-only+revoke",
+            "lost-reply+two-lookups",
+            "inert-markup",
+            "double-submit+pause-resume-cancel+parallel-session",
+            "trust-revocation"
+          ],
+          "platform": "darwin-arm64",
+          "browser": "26.5",
+          "readyMs": 1011,
+          "calls": 4,
+          "packaged": true,
+          "live": false
+        },
+        "history": {
+          "platform": "darwin-arm64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "browser": "26.5",
+          "engine": "webkit",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "privacy": {
+          "platform": "darwin-arm64",
+          "engine": "webkit",
+          "browser": "26.5",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        }
+      },
+      "ff": {
+        "connection": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "engine": "firefox",
+          "browser": "151.0",
+          "checks": [
+            "disconnect-covered+dialog-dismissed+fresh-read",
+            "offline-revocation+no-confirmation+peer-unaffected",
+            "slow-body+concurrent-stop+daemon-retained"
+          ],
+          "closeMs": 265,
+          "mutations": 0,
+          "externalModel": false
+        },
+        "smoke": {
+          "checks": [
+            "pair",
+            "file-tree",
+            "binary-refused+32-lines+opaque-location+back-forward+rescan",
+            "index+quote",
+            "plan+SSE+IPC",
+            "OWA+ARCS",
+            "layout",
+            "IME+two-client-drafts+history-search",
+            "read-only+revoke",
+            "lost-reply+two-lookups",
+            "inert-markup",
+            "double-submit+pause-resume-cancel+parallel-session",
+            "trust-revocation"
+          ],
+          "platform": "win32-x64",
+          "browser": "151.0",
+          "readyMs": 2633,
+          "calls": 4,
+          "packaged": true,
+          "live": false
+        },
+        "history": {
+          "platform": "win32-x64",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "browser": "151.0",
+          "engine": "firefox",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "privacy": {
+          "platform": "win32-x64",
+          "engine": "firefox",
+          "browser": "151.0",
+          "build": "f6bf942b9db6cb6453498908aef96a28b2bd42fd1be429cc55639a8dcaf6c6fe",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        }
+      }
+    },
+    "drivers": {
+      "web-journey.mjs": "82e335f23723ca7d3799d2a8b1fa1e4d5248043fafdfa3fd1d299069e5baef85",
+      "web-proofs.mjs": "76e5924518674065ba1c9d3a870b428e9a1af5e96108cc4737b9e62262d329db",
+      "web-windows.mjs": "385077123a636a25288e68b08b4578681ea16b2dbc49f9d6d0fa07fabe91ea61",
+      "web-connection.mjs": "d83da3beabdde521a3e8a7834e7e1a566531f4ab271533da3c7a464164f13298",
+      "web-privacy.mjs": "fa321c748f3db8db7c2f58db9c8027c175486f4b07fc7467a83160ae729073c0",
+      "web-upgrade.mjs": "efc9856bd4548d5d0f72ea855a5a12bd976c5e995be5aeeab544b5a9211f7773"
+    },
+    "offline": {
+      "command": "pnpm run verify",
+      "passed": 891,
+      "skipped": 40,
+      "filesPassed": 110,
+      "filesSkipped": 8
     }
   }
 }
