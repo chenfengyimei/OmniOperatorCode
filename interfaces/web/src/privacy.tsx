@@ -1,6 +1,7 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Snapshot, Tools } from './channel.js';
+import { Environment } from './observations.js';
 import { format } from './ui.js';
 
 export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
@@ -134,6 +135,7 @@ export function Health({
   return (
     <>
       {scope && <BudgetView en={en} scope={scope} />}
+      <Environment tools={tools} epoch={epoch} />
       <details
         className="support"
         onToggle={(e) => {

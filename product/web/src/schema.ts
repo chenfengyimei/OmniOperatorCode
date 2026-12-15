@@ -260,8 +260,45 @@ export const third = catalogue.slice();
 add(3, 'chooseProject');
 export const fourth = catalogue.slice();
 add(8, 'branchHistory', { session, after: num(0, 12), watermark: nat });
+export const fifth = catalogue.slice();
+add(19, 'readiness');
+add(19, 'toolTrace', { run });
 const amount = num(0, Number.MAX_SAFE_INTEGER);
 const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] });
+const capabilities = {
+  skill: yes,
+  mcp: choice('none', 'stdio', 'https'),
+  language: yes,
+};
+export const readinessSchema = {
+  oneOf: [
+    record({ state: choice('absent', 'invalid', 'expired', 'expiring') }),
+    record({
+      state: { const: 'declared' },
+      expires: num(1, Number.MAX_SAFE_INTEGER),
+      model: choice('missing', 'matched', 'incompatible'),
+      suite: choice('fixed', 'catalog', 'terminal', 'service'),
+      files: num(1, 128),
+      writable: num(1, 128),
+      ...capabilities,
+    }),
+  ],
+};
+export const toolTraceSchema = record({
+  run,
+  approval: choice('unavailable', 'pending', 'approved', 'expired', 'rejected'),
+  scope: nullable(record(capabilities)),
+  operations: list(record({ ordinal: num(1, 64), result: yes, stop: yes })),
+  terminal: nullable(
+    record({
+      generation: pos,
+      expires: amount,
+      verified: yes,
+      service: choice('none', 'pending', 'review', 'stopped'),
+      output: { const: 'digest-only' },
+    }),
+  ),
+});
 // A branch is an ordered sequence. Two identical exchanges are legitimate.
 const exchange = record({ input: text(8000), answer: text(32768, 0) });
 const turn = record(
@@ -378,7 +415,9 @@ export const thirdRequest = wire('1.2.0', third);
 export const thirdIPC = local(third);
 export const fourthRequest = wire('1.3.0', fourth);
 export const fourthIPC = local(fourth);
-export const requestSchema = wire('1.4.0', catalogue);
+export const fifthRequest = wire('1.4.0', fifth);
+export const fifthIPC = local(fifth);
+export const requestSchema = wire('1.5.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

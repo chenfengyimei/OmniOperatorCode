@@ -652,6 +652,13 @@ export type WebCommand =
       session: string;
       after: number;
       watermark: number;
+    }
+  | {
+      action: 'readiness';
+    }
+  | {
+      action: 'toolTrace';
+      run: string;
     };
 
 export interface ModelScope {
@@ -732,4 +739,46 @@ export interface BranchPage {
     input: string;
     answer: string;
   }[];
+}
+
+export type Readiness =
+  | {
+      state: 'absent' | 'invalid' | 'expired' | 'expiring';
+    }
+  | {
+      state: 'declared';
+      expires: number;
+      model: 'missing' | 'matched' | 'incompatible';
+      suite: 'fixed' | 'catalog' | 'terminal' | 'service';
+      files: number;
+      writable: number;
+      skill: boolean;
+      mcp: 'none' | 'stdio' | 'https';
+      language: boolean;
+    };
+
+export interface ToolTrace {
+  run: string;
+  approval: 'unavailable' | 'pending' | 'approved' | 'expired' | 'rejected';
+  scope: {
+    skill: boolean;
+    mcp: 'none' | 'stdio' | 'https';
+    language: boolean;
+  } | null;
+  /**
+   * @minItems 0
+   * @maxItems 64
+   */
+  operations: {
+    ordinal: number;
+    result: boolean;
+    stop: boolean;
+  }[];
+  terminal: {
+    generation: number;
+    expires: number;
+    verified: boolean;
+    service: 'none' | 'pending' | 'review' | 'stopped';
+    output: 'digest-only';
+  } | null;
 }

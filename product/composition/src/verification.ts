@@ -39,7 +39,7 @@ export function policy(spec: VerificationSpec) {
 }
 // Keep the historical reference and authorization. Never rebind an old
 // operation to credentials, a boot generation or a guest from this process.
-function proofSnapshot(db: Journal, id: string) {
+export function proofSnapshot(db: Journal, id: string) {
   const ticket = validate('pd12', db.need('approval', id));
   const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
   const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);

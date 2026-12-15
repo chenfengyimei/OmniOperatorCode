@@ -247,6 +247,27 @@ export async function journey({
       const cases = row.tasks.flatMap((t) => t.governance.cases);
       assert.equal(new Set(cases.filter((c) => c.state === 'resolved').map((c) => c.kind)).size, 8);
     }
+    let paired = 0;
+    if (!cuts) {
+      stage('trace');
+      const turn = page.locator('[data-turn="' + run + '"]');
+      const loaded = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'toolTrace',
+      );
+      await turn.getByRole('button', { name: '工具轨迹', exact: true }).click();
+      const view = (await (await loaded).json()).result;
+      assert.equal(view.run, run);
+      assert.equal(view.approval, 'approved');
+      assert.deepEqual(view.scope, { skill: false, mcp: 'none', language: false });
+      paired = info.operations.filter((op) => op.id === run).length;
+      assert(paired >= 2);
+      assert.deepEqual(
+        view.operations,
+        Array.from({ length: paired }, (_, i) => ({ ordinal: i + 1, result: true, stop: true })),
+      );
+      await turn.locator('.tool-observation').getByText('已批准', { exact: true }).waitFor();
+      assert.equal(await turn.locator('li[data-paired=true]').count(), paired);
+    }
     await click('OWA 工作台');
     const graph = page.locator('.contents .lineage');
     await graph.first().waitFor();
@@ -389,6 +410,7 @@ export async function journey({
       live,
       interventions: exercise ? 8 : 0,
       receipts: review.decision.evidence.length,
+      paired,
       workers: workers.length,
       proof: check.tests.length,
       used: before,

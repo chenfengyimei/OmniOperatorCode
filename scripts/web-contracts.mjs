@@ -21,6 +21,11 @@ import {
   fourth,
   fourthRequest,
   fourthIPC,
+  fifth,
+  fifthRequest,
+  fifthIPC,
+  readinessSchema,
+  toolTraceSchema,
   threadPageSchema,
   branchPageSchema,
   modelScopeSchema,
@@ -32,7 +37,8 @@ await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
 await check('1.3.0', fourth, fourthRequest, fourthIPC);
-await check('1.4.0', catalogue, requestSchema, ipcSchema);
+await check('1.4.0', fifth, fifthRequest, fifthIPC);
+await check('1.5.0', catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
   assert.equal(new Set(catalogue.map((c) => c.action)).size, catalogue.length);
@@ -67,8 +73,12 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
           format: false,
         })
       : '';
-  const projections =
-    version === '1.4.0' ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema } : {};
+  const projections = {
+    ...(['1.4.0', '1.5.0'].includes(version)
+      ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
+      : {}),
+    ...(version === '1.5.0' ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema } : {}),
+  };
   const outputs = [generated, ...(extra ? [extra] : [])];
   for (const [name, def] of Object.entries(projections)) {
     outputs.push(
@@ -86,7 +96,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ['node_modules/@biomejs/biome/bin/biome', 'format', '--stdin-file-path=' + file],
     { input: outputs.join('\n'), encoding: 'utf8' },
   );
-  if (version === '1.4.0') {
+  if (version === '1.5.0') {
     if (process.argv.includes('--generate')) write(file, source);
     assert.equal(
       read(file, 'utf8').replaceAll('\r\n', '\n'),
@@ -111,7 +121,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     generated: hash(source),
   };
   const path = 'product/web/' + version + '.lock.json';
-  if (version === '1.4.0' && process.argv.includes('--initialize'))
+  if (version === '1.5.0' && process.argv.includes('--initialize'))
     write(path, JSON.stringify(lock, null, 2) + '\n', { flag: 'wx' });
   assert.deepEqual(JSON.parse(read(path)), lock, 'WB lock mismatch');
   console.log('WB01–20', version, catalogue.length, 'commands', lock.schema);

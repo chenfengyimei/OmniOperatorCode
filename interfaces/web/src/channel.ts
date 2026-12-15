@@ -15,7 +15,7 @@ export async function start(onLock: (reason: string) => void) {
     !response.ok ||
     build !== meta.build ||
     !Array.isArray(meta.versions) ||
-    !meta.versions.includes('1.4.0')
+    !meta.versions.includes('1.5.0')
   )
     throw Error('VERSION');
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
@@ -45,7 +45,7 @@ export async function start(onLock: (reason: string) => void) {
   async function packet(body: WebCommand, project?: Project, generation?: number) {
     const req: Envelope = {
       request: key(),
-      version: '1.4.0',
+      version: '1.5.0',
       build: meta.build,
       instance,
       connection,

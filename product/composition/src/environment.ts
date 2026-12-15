@@ -1,0 +1,154 @@
+import { join } from 'node:path';
+import { validate as command } from '@omnioperator/cp-contracts';
+import { pathOf } from '@omnioperator/cp-core';
+import { validate as checkRecord, type ModelSettings } from '@omnioperator/pd-contracts';
+import { requireThat } from '@omnioperator/product-core';
+import { readiness, type Readiness } from '@omnioperator/wb-contracts';
+import { restricted } from './link.js';
+import { httpsSettings } from './mcp.js';
+import { terminalSuite } from './terminal.js';
+
+// Shared declaration checks. Never open the bridge credentials or resolve,
+// probe, execute or connect to a declared service from a Web observation.
+export function fixedSuite(input: unknown) {
+  const suite = command('cp12', input);
+  requireThat(
+    ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
+      suite.cwd === '.' &&
+      !suite.shell &&
+      !suite.environmentRefs.length &&
+      suite.timeoutMs <= 3500,
+    'DENIED',
+  );
+  return suite;
+}
+
+export function mcpKind(extensions: ReadonlyArray<{ kind: string }>) {
+  const kind = extensions.find((e) => e.kind !== 'skill')?.kind;
+  return kind === 'https' || kind === 'stdio' ? kind : ('none' as const);
+}
+export function extensionFiles(e: { kind: string; id: string }) {
+  const names =
+    e.kind !== 'skill'
+      ? ['services/' + e.id + '.mjs']
+      : ['skills/' + e.id + '/SKILL.json', 'skills/' + e.id + '/SKILL.md'];
+  return names;
+}
+export function declaration(directory: string, projectId: string) {
+  const raw = restricted(join(directory, 'environment.json'), 8192);
+  const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
+  requireThat(cfg && typeof cfg === 'object' && !Array.isArray(cfg));
+  const { image, executableDigest, files, writable, project, expires } = cfg;
+  requireThat(
+    typeof image === 'string' &&
+      /^sha256:[0-9a-f]{64}$/.test(image) &&
+      typeof executableDigest === 'string' &&
+      /^[0-9a-f]{64}$/.test(executableDigest),
+  );
+  requireThat(
+    project === projectId && typeof expires === 'number' && Number.isSafeInteger(expires),
+    'DENIED',
+  );
+  requireThat(
+    Array.isArray(files) &&
+      files.length > 0 &&
+      files.length <= 128 &&
+      Array.isArray(writable) &&
+      writable.length > 0 &&
+      writable.every((f) => files.includes(f)) &&
+      new Set(files).size === files.length,
+  );
+  requireThat(cfg['language'] === undefined || cfg['language'] === 'clangd', 'DENIED');
+  const term = cfg['terminal'] === undefined ? undefined : terminalSuite(cfg['terminal'], files);
+  requireThat(!term || cfg['suite'] === undefined, 'CONFLICT');
+  const catalog = cfg['catalog'];
+
+  const inputs: string[] = files.map((f: unknown) => {
+    requireThat(typeof f === 'string' && pathOf(f) === f);
+    return f;
+  });
+  const catalogRows = Array.isArray(catalog) ? catalog.map((s) => command('cp20', s)) : [];
+  if (catalog !== undefined)
+    requireThat(catalogRows.length > 0 && !term && cfg['suite'] === undefined, 'CONFLICT');
+  const explicit = term?.suite ?? (catalog === undefined ? fixedSuite(cfg['suite']) : undefined);
+  const ext = cfg['extensions'] ?? [];
+  requireThat(Array.isArray(ext) && ext.length <= 2);
+  const extensions = ext.map((item) => checkRecord('pd22', item));
+  requireThat(new Set(extensions.map((e) => e.kind)).size === extensions.length, 'CONFLICT');
+  const endpoints = extensions.filter((e) => e.kind !== 'skill');
+  requireThat(
+    endpoints.length <= 1 && (endpoints[0]?.kind === 'https') === (cfg['https'] !== undefined),
+    'DENIED',
+  );
+  const https = endpoints[0]?.kind === 'https' ? httpsSettings(cfg['https']) : undefined;
+
+  for (const e of extensions) {
+    requireThat(e.project === projectId && e.enabled && /^[a-z0-9_-]{1,63}$/.test(e.id), 'DENIED');
+    requireThat(
+      extensionFiles(e).every((name) => inputs.includes(name) && !writable.includes(name)),
+      'DENIED',
+    );
+    if (e.kind === 'skill') requireThat(inputs.filter((f) => f.startsWith('skills/')).length === 2, 'DENIED');
+  }
+  return {
+    cfg,
+    raw,
+    image,
+    executableDigest,
+    files: inputs,
+    writable: writable as string[],
+    project,
+    expires,
+    term,
+    catalogRows,
+    explicit,
+    extensions,
+    https,
+  };
+}
+type Declaration = ReturnType<typeof declaration>;
+export function validForModel({ cfg, extensions }: Declaration, model: ModelSettings) {
+  return (
+    model.provider === 'local' ||
+    (model.provider === 'go' &&
+      cfg['disclose'] === 'go' &&
+      cfg['model'] === model.model &&
+      !cfg['inventoryDigest'] &&
+      extensions.length === 0 &&
+      cfg['language'] !== 'clangd')
+  );
+}
+export function validity(expires: number, now: number) {
+  if (expires <= now) return 'expired';
+  return expires <= now + 15000 ? 'expiring' : 'declared';
+}
+export function environmentView(
+  directory: string,
+  project: string,
+  model: ModelSettings | undefined,
+  now: number,
+): Readiness {
+  let d: Declaration;
+  try {
+    d = declaration(directory, project);
+  } catch (e) {
+    return readiness({ state: e instanceof Error && e.message === 'UNAVAILABLE' ? 'absent' : 'invalid' });
+  }
+  const state = validity(d.expires, now);
+  if (state !== 'declared') return readiness({ state });
+  return readiness({
+    state,
+    expires: d.expires,
+    model: !model
+      ? 'missing'
+      : model.project === project && validForModel(d, model)
+        ? 'matched'
+        : 'incompatible',
+    suite: d.term ? (d.term.binding.port ? 'service' : 'terminal') : d.explicit ? 'fixed' : 'catalog',
+    files: d.files.length,
+    writable: new Set(d.writable).size,
+    skill: d.extensions.some((e) => e.kind === 'skill'),
+    mcp: mcpKind(d.extensions),
+    language: d.cfg['language'] === 'clangd',
+  });
+}

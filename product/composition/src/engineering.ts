@@ -6,8 +6,7 @@ import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
 import { discoverSuites } from '@omnioperator/coding-pack/governance-v1';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
-import { validate as command } from '@omnioperator/cp-contracts';
-import { type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
+import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
@@ -31,12 +30,12 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import { summarizeCases } from './cases.js';
-import { checksum, pins, restricted } from './link.js';
+import { checksum, pins } from './link.js';
 import { engineeringSource } from './main.js';
-import { httpsSettings, projectMcp } from './mcp.js';
+import { projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { terminalSuite } from './terminal.js';
+import { declaration, extensionFiles, fixedSuite, validity, validForModel } from './environment.js';
 import { type Recheck, suiteController, policy as verificationPolicy } from './verification.js';
 import { readItem } from './workspace.js';
 
@@ -58,95 +57,44 @@ export function prepareBuild(
   mandate?: import('./collaboration.js').Mandate,
   recheck?: { check: Recheck; files: FileEntry[] },
 ) {
-  const file = join(directory, 'environment.json');
-  const raw = restricted(file, 8192);
-  const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
-  requireThat(
-    model.provider === 'local' ||
-      (cfg['disclose'] === 'go' && cfg['model'] === model.model && !cfg['inventoryDigest']),
-    'DENIED',
-  );
+  const config = declaration(directory, p.id);
+  const {
+    cfg,
+    raw,
+    project,
+    files,
+    writable,
+    expires,
+    term,
+    extensions,
+    https,
+    image,
+    executableDigest,
+    catalogRows,
+    explicit,
+  } = config;
+  requireThat(validForModel(config, model) && validity(expires, Date.now()) === 'declared', 'DENIED');
   const bridge = process.platform === 'linux' ? undefined : pins(directory).environment;
-  const { image, executableDigest, files, writable, project, expires } = cfg;
-  requireThat(
-    typeof image === 'string' &&
-      /^sha256:[0-9a-f]{64}$/.test(image) &&
-      typeof executableDigest === 'string' &&
-      /^[0-9a-f]{64}$/.test(executableDigest),
-  );
-  requireThat(
-    project === p.id &&
-      typeof expires === 'number' &&
-      Number.isSafeInteger(expires) &&
-      expires > Date.now() + 15000,
-    'DENIED',
-  );
-  requireThat(
-    Array.isArray(files) &&
-      files.length > 0 &&
-      files.length <= 128 &&
-      Array.isArray(writable) &&
-      writable.length > 0 &&
-      writable.every((f) => files.includes(f)) &&
-      new Set(files).size === files.length,
-  );
-  const term = cfg['terminal'] === undefined ? undefined : terminalSuite(cfg['terminal'], files);
-  requireThat(!term || cfg['suite'] === undefined, 'CONFLICT');
-  const catalog = cfg['catalog'];
-  const entries: FileEntry[] = files.map((f: unknown) => {
-    requireThat(typeof f === 'string' && pathOf(f) === f);
+  const entries: FileEntry[] = files.map((f) => {
     const old = index.find((v) => v.file === f);
     requireThat(old && old.size < 3600, 'CONFLICT');
     return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
   });
-  const catalogRows = Array.isArray(catalog) ? catalog.map((s) => command('cp20', s)) : [];
-  const chosen =
-    catalog === undefined ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
-  if (chosen)
-    requireThat(
-      !term && cfg['suite'] === undefined && chosen.unresolved.length === 0 && chosen.suites.length === 1,
-      'CONFLICT',
-    );
-  const suite =
-    term?.suite ??
-    command('cp12', chosen ? catalogRows.find((r) => r.id === chosen.suites[0])?.command : cfg['suite']);
-  requireThat(
-    ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
-      suite.cwd === '.' &&
-      !suite.shell &&
-      !suite.environmentRefs.length &&
-      suite.timeoutMs <= 3500,
-    'DENIED',
-  );
-  const ext = cfg['extensions'] ?? [];
-  requireThat(Array.isArray(ext) && ext.length <= 2);
-  const extensions = ext.map((item) => checkRecord('pd22', item));
-  requireThat(new Set(extensions.map((e) => e.kind)).size === extensions.length, 'CONFLICT');
-  const endpoints = extensions.filter((e) => e.kind !== 'skill');
-  requireThat(
-    endpoints.length <= 1 && (endpoints[0]?.kind === 'https') === (cfg['https'] !== undefined),
-    'DENIED',
-  );
-  const https = endpoints[0]?.kind === 'https' ? httpsSettings(cfg['https']) : undefined;
+  const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
+  if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
+  const suite = explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command);
   const extras: string[] = [];
   for (const e of extensions) {
-    requireThat(e.project === p.id && e.enabled && /^[a-z0-9_-]{1,63}$/.test(e.id), 'DENIED');
-    const names =
-      e.kind !== 'skill'
-        ? ['services/' + e.id + '.mjs']
-        : ['skills/' + e.id + '/SKILL.json', 'skills/' + e.id + '/SKILL.md'];
+    const names = extensionFiles(e);
     const approved = names.map((name) => entries.find(([f]) => f === name));
     requireThat(
       approved.every((v) => v && !writable.includes(v[0])) &&
         hash(e.kind === 'https' ? [approved, https] : approved) === e.digest,
       'DENIED',
     );
-    if (e.kind === 'skill')
-      requireThat(entries.filter(([f]) => f.startsWith('skills/')).length === 2, 'DENIED');
     extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
   }
   if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
-  requireThat(!extras.length || model.provider === 'local', 'DENIED');
   requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
   if (recheck) {

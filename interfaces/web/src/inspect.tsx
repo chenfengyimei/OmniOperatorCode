@@ -164,6 +164,7 @@ export function Files({
   const [list, setList] = useState<{ items: Item[]; next: number | null }>(),
     [result, show] = useState<Source>(),
     [unreadable, reject] = useState(''),
+    [scanFailure, failScan] = useState(''),
     [pages, track] = useState<number[]>([]),
     [busy, setBusy] = useState(false);
   const source =
@@ -231,9 +232,13 @@ export function Files({
             disabled={!tools.allow('chat') || busy}
             onClick={() => {
               setBusy(true);
+              failScan('');
               void request({ action: 'scan', key: key() })
                 .then(tools.refresh)
-                .catch(error)
+                .catch((e) => {
+                  failScan(e instanceof Error ? e.message : 'FAILED');
+                  error(e);
+                })
                 .finally(() => setBusy(false));
             }}
           >
@@ -241,6 +246,20 @@ export function Files({
             {index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan' : '扫描'}
           </button>
         </header>
+        {scanFailure === 'CONFLICT' && (
+          <p className="warning" role="alert">
+            {en
+              ? 'A file changed or is in use. Close the writer and rescan.'
+              : '文件有变化或被占用。请先解除占用，再重新扫描。'}
+          </p>
+        )}
+        {scanFailure === 'DENIED' && (
+          <p className="warning" role="alert">
+            {en
+              ? 'Check project access, file permissions and links before scanning again.'
+              : '请核对项目授权、文件权限与链接后再扫描。'}
+          </p>
+        )}
         <form
           className="search"
           onSubmit={(e) => {
@@ -350,8 +369,8 @@ export function Files({
                       ? 'This file exceeds the preview limit.'
                       : '文件超过预览上限。'
                     : en
-                      ? 'File unavailable. Rescan the workspace.'
-                      : '文件不可用，请重新扫描工作区。'}
+                      ? 'File changed or in use. Check the file and rescan.'
+                      : '文件有变化或被占用。请核对后重新扫描。'}
               </p>
             )}
             {source && (

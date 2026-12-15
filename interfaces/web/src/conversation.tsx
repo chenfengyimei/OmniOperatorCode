@@ -10,6 +10,7 @@ import {
 } from './channel.js';
 import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
 import { type Bookmark, useHistory, checkPage } from './history.js';
+import { ToolObservation } from './observations.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -43,7 +44,7 @@ function Turn({
   inbox,
 }: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox'> & { run: Run }) {
   const { request, error, refresh, lang: en } = tools;
-  const [terminal, set] = useState<unknown>();
+  const [observing, observe] = useState(false);
   const relevant = events.filter((e) => e.run === run.id);
   const diff = run.input.lastIndexOf('\n\n[Diff reference ');
   const split = Math.max(diff, run.input.lastIndexOf('\n\n[Source reference '));
@@ -109,13 +110,14 @@ function Turn({
             {en ? 'Inspect changes' : '审查差异与证据'}
           </button>
         )}
-        {run.terminal && (
+        {run.mode === 'build' && (
           <button
             type="button"
             className="outline"
-            onClick={() => void request({ action: 'terminal', run: run.id }).then(set).catch(error)}
+            aria-expanded={observing}
+            onClick={() => observe((v) => !v)}
           >
-            {en ? 'Observe terminal' : '终端观察'}
+            {run.terminal ? (en ? 'Observe terminal' : '终端观察') : en ? 'Tool trace' : '工具轨迹'}
           </button>
         )}
         {run.state === 'approval' && (
@@ -149,7 +151,7 @@ function Turn({
           </Confirm>
         )}
       </div>
-      {!!terminal && <Detail data={terminal} />}
+      {observing && <ToolObservation key={run.revision} tools={tools} run={run.id} />}
     </article>
   );
 }

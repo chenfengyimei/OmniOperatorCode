@@ -4,6 +4,8 @@ import {
   threadPage,
   branchPage,
   modelScope,
+  readiness,
+  toolTrace,
   type Envelope,
   envelope,
   reply,
@@ -54,9 +56,13 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.4.0' };
+    const e = { ...command(body), version: '1.5.0' };
+    const v14 = { ...e, version: '1.4.0' };
+    const observation = action === 'readiness' || action === 'toolTrace';
+    if (observation) expect(() => envelope(v14)).toThrow('INVALID');
+    else expect(envelope(v14)).toEqual(v14);
     const v13 = { ...e, version: '1.3.0' };
-    const latestOnly = action === 'branchHistory';
+    const latestOnly = observation || action === 'branchHistory';
     if (latestOnly) expect(() => envelope(v13)).toThrow('INVALID');
     else expect(envelope(v13)).toEqual(v13);
     const v12 = { ...e, version: '1.2.0' };
@@ -309,4 +315,45 @@ test('WB08 history projections reject hidden metadata and allow identical exchan
   expect(threadPage(head)).toEqual(head);
   expect(() => threadPage({ ...head, current: { ...head.current, token: 'no' } })).toThrow('INVALID');
   expect(() => threadPage({ ...head, branch: [{ ...exchange, grant: 'no' }] })).toThrow('INVALID');
+});
+
+test('WB19 accepts only bounded declarations and correlated receipt markers', () => {
+  const scope = { skill: true, mcp: 'stdio', language: true };
+  const declaration = {
+    ...scope,
+    state: 'declared',
+    expires: 44000,
+    suite: 'fixed',
+    model: 'matched',
+    files: 2,
+    writable: 1,
+  };
+  expect(readiness(declaration)).toEqual(declaration);
+  for (const bad of [
+    { ...declaration, writable: 3 },
+    { ...declaration, state: 'expired' },
+    { ...declaration, port: 4000 },
+    { state: 'invalid', skill: true },
+  ])
+    expect(() => readiness(bad)).toThrow('INVALID');
+  const trace = {
+    run: randomUUID(),
+    approval: 'approved',
+    scope,
+    operations: [{ ordinal: 1, result: true, stop: true }],
+    terminal: { service: 'stopped', verified: true, expires: 44000, generation: 1, output: 'digest-only' },
+  };
+  expect(toolTrace(trace)).toEqual(trace);
+  for (const patch of [
+    { approval: 'pending' },
+    { approval: 'unavailable' },
+    { scope: null },
+    { operations: [] },
+    { operations: [{ ordinal: 2, result: true, stop: true }] },
+    { operations: [{ ordinal: 1, result: true, stop: false }] },
+    { terminal: { ...trace.terminal, verified: false } },
+    { terminal: { ...trace.terminal, output: 'stdout' } },
+    { scope: { ...scope, url: 'https://invalid' } },
+  ])
+    expect(() => toolTrace({ ...trace, ...patch })).toThrow('INVALID');
 });

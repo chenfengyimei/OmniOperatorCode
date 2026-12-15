@@ -39,7 +39,7 @@ try {
   const { origin } = web;
   const { instance, version, versions, build } = await (await fetch(origin + '/info')).json();
   assert.equal(version, '1.0.0');
-  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0']);
+  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0']);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const connection = randomUUID(),
@@ -108,6 +108,9 @@ try {
     await send({ action: 'branchHistory', session: c.id, after: 0, watermark: thread.cursor }, latest),
     { items: [], cursor: thread.cursor, total: 0, next: null },
   );
+  const health = { ...context, version: '1.5.0' };
+  assert.deepEqual(await send({ action: 'readiness' }, health), { state: 'absent' });
+  await send({ action: 'toolTrace', run: randomUUID() }, health, 403);
   web.forget(scope.id);
   assert.equal(web.list().length, 0);
   await send({ action: 'usage' }, context, 401);
@@ -118,7 +121,7 @@ try {
       build,
       versions,
       checks: [
-        'WB 1.0–1.4 + modelScope + directory hint + branchHistory',
+        'WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run',
         'assets',
         'pair',
         'SDK to web events',

@@ -93,3 +93,5 @@
 | N167、172、179、182 · OpenCode `ea5c2690` 的 `packages/app/src/session/timeline/history-machine.ts`，本项目 PD08–10 和 WB08 | 保留每次翻页的会话和尝试编号。采用用户显式分页，按实测字节与同一水位连续读取，避免自动重试或固定四轮跳页 | 中文、控制字符、十二轮分支、旧水位及双向翻页 |
 | N177、182、196–197、218 · 本项目 PD08–12、PD19、`control.ts`、`verification.ts`、`protocols/isolation-v4` 及上列历史状态机 | 正文增量与终态分离。沿用最近四份可交付限制，不从网页决定评审资格。复用原引擎执行绑定及停止证明 | 空档案、192 个增量、六份评审、真实结果损坏后两次重开 |
 | N169、170、208、216 · OpenCode `ea5c2690` 的 `packages/core/src/session/stop-tree.ts` 和本项目 `services/web/src/gateway.ts` | 借鉴先停受理再等待释放。浏览器连接只归网关管理，项目和已受理操作在产品宿主继续。其他关闭调用方等待同一次清理 | 半开正文、并发停止、离线撤权、双页隔离及跨版本关闭 |
+| N177、198 · OpenCode `ea5c2690` 的 `packages/app/src/new-session/mcp.ts`、`packages/app/src/runtime/server/health-machine.test.ts`、本项目 PD17、18、22 | 按项目绑定配置视图并分开表示静态声明和实际结果。这里没有网页开关、登录、探测或外部地址，观察只使用原有证据 | 空配置、过期、错误项目、切换、拒绝私密字段、断开再查 |
+| N193、212 · 复核 OpenCode `ea5c2690` 的 `packages/app/src/workspaces/files/tree-store.ts` 及 `packages/app/test-browser/file-tree-store.test.ts` | 采用刷新后仅认新索引，保留本机原子提交。目录项不代表可读权限，链接、文件占用和访问拒绝在打开时重验 | Windows 目录联接、同字节替换、硬链接、独占打开、单文件 ACL 及解除后重扫 |

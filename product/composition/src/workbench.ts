@@ -12,6 +12,8 @@ import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator
 import { digest, type Journal } from '@omnioperator/product-store';
 import { modelScope, threadPage, branchPage, type WorkbenchRequest } from '@omnioperator/wb-contracts';
 import { branchHistory, webConversation } from './history.js';
+import { environmentView } from './environment.js';
+import { traceView } from './observations.js';
 import { modelCheck } from './settings.js';
 import type { Plan } from './engineering.js';
 import { diffReference } from './feedback.js';
@@ -73,6 +75,7 @@ export async function dispatch(
   project: () => ProductProject,
   handle: (r: LocalRequest) => unknown,
   params: Params,
+  directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
 ) {
   const { trust, body: b, generation } = params;
@@ -171,6 +174,13 @@ export async function dispatch(
       }
       case 'usage':
         return usage();
+      case 'readiness':
+        return environmentView(directory, p.id, db.get<ModelSettings>('settings', 'model'), db.now());
+      case 'toolTrace': {
+        const run = visible(b.run);
+        requireThat(run.id === b.run && run.mode === 'build' && run.project === p.id, 'DENIED');
+        return traceView(db, run, p);
+      }
       case 'modelScope': {
         const setting = db.get<ModelSettings>('settings', 'model');
         if (setting) modelCheck(setting);

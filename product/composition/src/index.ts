@@ -34,7 +34,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   function handle(r: LocalRequest): unknown {
     if (r.method === 'workbench.v1')
       return import('./workbench.js').then(({ dispatch }) =>
-        dispatch(db, project, handle, r.params, (input, check) => {
+        dispatch(db, project, handle, r.params, directory, (input, check) => {
           const id = db.command(input.key, [input, check], () => runs.submit(input, check));
           runs.wake();
           return runs.get(id);

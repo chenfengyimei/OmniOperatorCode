@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { validate } from '@omnioperator/pd-contracts';
-import { openJournal } from '@omnioperator/product-store';
+import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import type { WorkbenchRequest, ThreadPage, BranchPage } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -682,5 +682,210 @@ test('WB08 budgets complete escaped exchanges and pages the branch at one trust 
       await expect(read({ ...branch, after: 3 })).rejects.toThrow('CONFLICT');
     } finally {
       await host.close();
+    }
+  }));
+
+test('WB19 checks only this project declaration and never probes tools, roots or the model', () =>
+  lab(async ({ p, root, client }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const read = () => call({ action: 'readiness' });
+    const file = join(root, 'projects', p.id, 'environment.json');
+    const privateName = 'private-tool';
+    const digest = 'a'.repeat(64);
+    const expires = Date.now() + 60000;
+    const ext = { project: p.id, id: privateName, enabled: true, digest, revision: 1 };
+    const skill = { ...ext, kind: 'skill' },
+      mcp = { ...ext, kind: 'stdio' };
+    const setup = {
+      project: p.id,
+      image: 'sha256:' + digest,
+      executableDigest: digest,
+      expires,
+      files: [
+        'test.sh',
+        'src.ts',
+        'skills/private-tool/SKILL.md',
+        'skills/private-tool/SKILL.json',
+        'services/private-tool.mjs',
+      ],
+      writable: ['src.ts'],
+      terminal: { entry: 'test.sh', body: digest, port: 54321 },
+      language: 'clangd',
+      extensions: [skill, mcp],
+    };
+    const change = (patch: object) =>
+      writeFileSync(file, JSON.stringify({ ...setup, ...patch }), { mode: 0o600 });
+    expect(await read()).toEqual({ state: 'absent' });
+    change({});
+    const expected = {
+      state: 'declared',
+      expires,
+      model: 'missing',
+      suite: 'service',
+      files: 5,
+      writable: 1,
+      skill: true,
+      mcp: 'stdio',
+      language: true,
+    };
+    expect(await read()).toEqual(expected);
+    const model = await localModel(client, p);
+    try {
+      const before = await call({ action: 'usage' });
+      expect(await read()).toEqual({ ...expected, model: 'matched' });
+      change({ expires: Date.now() + 13000 });
+      expect(await read()).toEqual({ state: 'expiring' });
+      change({ expires: 1 });
+      expect(await read()).toEqual({ state: 'expired' });
+      for (const patch of [
+        { project: randomUUID() },
+        { language: 'server' },
+        { writable: ['services/private-tool.mjs'] },
+        { extensions: [{ ...mcp, enabled: false }] },
+        { extensions: [{ ...skill, project: randomUUID() }] },
+        { terminal: { ...setup.terminal, program: 'cmd' } },
+        { files: ['../src.ts'] },
+        { extensions: [mcp, mcp] },
+      ]) {
+        change(patch);
+        expect(await read()).toEqual({ state: 'invalid' });
+      }
+      change({});
+      linkSync(file, file + '.other');
+      expect(await read()).toEqual({ state: 'invalid' });
+      expect(await call({ action: 'usage' })).toEqual(before);
+      expect(model.received).toHaveLength(0);
+      await expect(call({ action: 'toolTrace', run: randomUUID() })).rejects.toThrow('DENIED');
+      await p.trust(false);
+      await expect(read()).rejects.toThrow('DENIED');
+    } finally {
+      model.close();
+    }
+  }));
+test('WB19 a missing build record cannot be replaced by a non-build run or a later grant', () =>
+  lab(async ({ root, p, path, client }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const model = await localModel(client, p);
+    try {
+      const c = await p.conversations.create({ title: 'WB19' });
+      const submit = (mode: 'ask' | 'build') => c.submit({ requestKey: randomUUID(), mode, text: 'probe' });
+      const ask = await submit('ask');
+      await ask.result();
+      await expect(call({ action: 'toolTrace', run: ask.id })).rejects.toThrow('DENIED');
+      const build = await submit('build');
+      await build.result();
+      const request = { action: 'toolTrace', run: build.id } as const;
+      expect(await call(request)).toEqual({
+        run: build.id,
+        approval: 'unavailable',
+        scope: null,
+        operations: [],
+        terminal: null,
+      });
+      await p.trust(false);
+      const trusted = await (await client.projects.open({ path })).trust(true);
+      const fresh = await session(root, p.id, trusted.revision);
+      await expect(fresh(request)).rejects.toThrow('DENIED');
+      expect(model.received).toHaveLength(1);
+    } finally {
+      model.close();
+    }
+  }));
+
+test('WB file disappeared after indexing is a conflict and path is private', () =>
+  lab(async ({ root, p, path }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const file = 'missing.ts';
+    writeFileSync(join(path, file), 'export const n=1');
+    const { index } = await call<{ index: number }>({ action: 'scan', key: randomUUID() });
+    const { items } = await call<{ items: { digest: string }[] }>({ action: 'files', index, after: 0 });
+    unlinkSync(join(path, file));
+    await expect(
+      call({ action: 'source', file, index, digest: items[0]?.digest ?? '', after: 0 }),
+    ).rejects.toThrow(/^CONFLICT$/);
+  }));
+
+test('WB19 historical terminal observations cannot turn a missing proof into a verified stop', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const sessionId = (await p.conversations.create({ title: 'Archived synthetic terminal' })).id;
+    const model = await localModel(client, p);
+    const run = randomUUID();
+    try {
+      client.close();
+      await stop();
+      const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+      const expires = Date.now() - 10;
+      try {
+        db.atomic(() => {
+          const setting = db.need<{ model: string; endpoint: string; revision: number }>('settings', 'model');
+          const prompt = 'private historical disclosure';
+          const spec = {
+            project,
+            terminal: { port: 34567 },
+            extras: ['skill', 'mcp_query'],
+            extensions: [{ kind: 'https' }],
+          };
+          db.put(
+            'run',
+            run,
+            validate('pd10', {
+              id: run,
+              project,
+              session: sessionId,
+              key: randomUUID(),
+              created: db.now(),
+              mode: 'build',
+              state: 'completed',
+              revision: 4,
+            }),
+          );
+          db.put('binding', run, { trust, model: setting.revision });
+          db.put('disclosure', run, { prompt, model: setting.model, endpoint: setting.endpoint, spec });
+          db.put(
+            'approval',
+            run,
+            validate('pd12', {
+              id: run,
+              project,
+              run,
+              action: 'execute',
+              revision: 2,
+              expires,
+              state: 'approved',
+              digest: journalDigest([run, sessionId, prompt, setting, trust, spec]),
+            }),
+          );
+          db.put(
+            'terminal',
+            run,
+            validate('pd17', { project, owner: sessionId, generation: 1, expires, operation: run }),
+          );
+          db.put('operation', randomUUID(), { id: run, operation: randomUUID() });
+          db.put('execution-evidence', run, { proofs: [] });
+        });
+        db.checkpoint();
+      } finally {
+        db.close();
+      }
+      for (let cycle = 0; cycle < 2; cycle++) {
+        const reopened = await startDaemon(root);
+        try {
+          const observe = await session(root, project, trust);
+          expect(await observe({ action: 'toolTrace', run })).toEqual({
+            run,
+            approval: 'approved',
+            scope: { skill: true, mcp: 'https', language: false },
+            operations: [{ ordinal: 1, result: false, stop: false }],
+            terminal: { generation: 1, expires, verified: false, service: 'review', output: 'digest-only' },
+          });
+        } finally {
+          await reopened.close();
+        }
+      }
+      expect(model.received).toEqual([]);
+    } finally {
+      model.close();
     }
   }));

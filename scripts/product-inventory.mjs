@@ -130,6 +130,7 @@ export function inventory({ base, platform, packages, edges, web }) {
     'interfaces/web/src/workbench.css',
     'product/web/1.3.0.lock.json',
     'product/web/1.4.0.lock.json',
+    'product/web/1.5.0.lock.json',
   ];
   write('BUILD.json', {
     format: 1,

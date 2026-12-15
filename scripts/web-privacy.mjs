@@ -1,6 +1,14 @@
 // Independent, temporary profile. Every Go request is refused before model dispatch.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  unlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -127,7 +135,45 @@ try {
   assert.equal((await p.approvals()).length, 0);
   checks.push('prompt+origin+disclosure-rejected');
   await btn('本地已连接').click();
-  await tab.locator('.model-scope').waitFor();
+  const envPanel = tab.locator('.environment');
+  await envPanel.getByText(/尚未配置构建环境/).waitFor();
+  const envFile = join(root, 'projects', p.id, 'environment.json');
+  const digest = 'c'.repeat(64);
+  const eid = 'example-private-service';
+  const refreshConfig = async (patch) => {
+    writeFileSync(
+      envFile,
+      JSON.stringify({
+        project: p.id,
+        image: 'sha256:' + digest,
+        executableDigest: digest,
+        files: ['run.sh', 'work.ts', 'services/' + eid + '.mjs'],
+        writable: ['work.ts'],
+        terminal: { entry: 'run.sh', port: 55021, body: digest },
+        expires: Date.now() + 60000,
+        extensions: [{ id: eid, project: p.id, kind: 'stdio', revision: 1, enabled: true, digest }],
+        ...patch,
+      }),
+      { mode: 0o600 },
+    );
+    const captured = tab.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'readiness',
+    );
+    await btn('重新核对').click();
+    const wire = await (await captured).text();
+    for (const v of [eid, '55021', 'run.sh', 'work.ts', digest, 'opencode']) assert(!wire.includes(v));
+  };
+  await refreshConfig({ project: randomUUID() });
+  await envPanel.getByText(/配置无效/).waitFor();
+  await refreshConfig({});
+  await envPanel.getByText('stdio', { exact: true }).waitFor();
+  await envPanel.getByText(/模型不匹配/).waitFor();
+  await envPanel.getByText('受控服务', { exact: true }).waitFor();
+  await refreshConfig({ expires: Date.now() - 1 });
+  await envPanel.getByText(/配置已失效/).waitFor();
+  assert.equal(await envPanel.getByText('stdio', { exact: true }).count(), 0);
+  unlinkSync(envFile);
+  checks.push('declaration-absent-cross-project-rejected-incompatible-no-path-expired');
   await tab.locator('.support summary').click();
   await btn('预览摘要').click();
   const preview = await tab.locator('.support pre').textContent();

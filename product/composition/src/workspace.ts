@@ -85,6 +85,19 @@ function read(root: string, file: string, collect: boolean, available: number) {
     closeSync(fd);
   }
 }
+// Normalize only source I/O that occurs before publishing an index or reading
+// a preview. An unrelated write failure keeps its original recovery semantics.
+function sourceIO<T>(readSource: () => T) {
+  try {
+    return readSource();
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException | null)?.code;
+    if (code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') throw Error('DENIED');
+    if (code === 'EBUSY' || code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR' || code === 'ESTALE')
+      throw Error('CONFLICT');
+    throw e;
+  }
+}
 export function inventory(path: string) {
   const entries: WorkspaceItem[] = [],
     identities: string[] = [],
@@ -120,7 +133,7 @@ export function inventory(path: string) {
       }
     }
   }
-  walk('', 0);
+  sourceIO(() => walk('', 0));
   return {
     entries,
     identities,
@@ -130,7 +143,7 @@ export function inventory(path: string) {
 }
 export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
   requireThat(old.size <= caps.text, 'BUDGET');
-  const { item, parts, identity } = read(root, old.file, true, caps.text);
+  const { item, parts, identity } = sourceIO(() => read(root, old.file, true, caps.text));
   requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
   const bytes = Buffer.concat(parts);
   // Binary or malformed data is not public text. Keep identity and I/O failures distinct.

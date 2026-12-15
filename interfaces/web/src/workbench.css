@@ -280,3 +280,10 @@ dialog>input{margin-bottom:12px}
  .dot{border:1px solid CanvasText}
  dialog,.inspector,.rail,.pairbox{border:1px solid CanvasText}
 }
+
+.turn .tool-observation{margin-top:12px;white-space:normal}
+.tool-observation ol{padding-left:2em;font-size:13px;font-variant-numeric:tabular-nums}
+.tool-observation li{padding:6px 0;border-top:1px solid var(--line)}
+.tool-observation li span{display:inline-block;margin-right:16px}
+.tool-observation [data-paired=true] b{color:var(--brand)}
+.tool-observation [data-paired=false] b{color:var(--red)}

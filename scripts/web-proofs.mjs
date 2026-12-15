@@ -27,6 +27,11 @@ export async function exerciseProofs({ root, project, trust, pkg, job, source })
       const query = (body, generation) => workbench({ project, trust, generation, body }, root);
       const { generation } = await query({ action: 'open' }, 0);
       const read = () => query({ action: 'review', run: source }, generation);
+      for (const run of [source, job]) {
+        const trace = await query({ action: 'toolTrace', run }, generation);
+        assert(trace.operations.length > 0);
+        assert(trace.operations.every((o) => o.result === !proof && o.stop === !proof));
+      }
       if (!proof) {
         const value = await read();
         assert.equal(value.proof.state, 'passed');

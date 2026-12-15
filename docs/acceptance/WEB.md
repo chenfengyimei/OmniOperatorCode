@@ -340,3 +340,15 @@ macOS ARM64 执行 `pnpm exec vitest run tests/web tests/product`，160 通过�
 Mac WebKit 26.5 第一次配对超时。仅观察测试回环服务的来路和方法，发现收到 `Origin: null`，网关按预期拒绝并返回 403。比对 `f0e9ace` 和 `49f55db`，离页签名改造重新引入了 `same-origin` 请求模式，旧测试无法代表新代码。恢复固定相对路径的标准 Fetch 模式，保留 `connect-src 'self'`、无凭证、禁止重定向、严格 Origin、禁止跨域响应。增加对空来源字符串的明确拒绝断言。
 
 前端构建 `15a4f7dd33176266b19f6a87e5790b9feb4793fbefb4dacf13eb4016c4116355` 在 WebKit 通过 `web:connection`、`web:smoke --faults`、`web:privacy`、`web:history`。网关实测关闭 252 ms，Chromium 复测 253 ms。Mac 本机的 Playwright Firefox 启动时子进程扩展申请失败，等待 180 秒超时，未进入页面，未调整系统安全配置。测试引擎不计入正式 Safari 或 Firefox 验收。
+
+### 工程状态与工具轨迹
+
+N167、177、198。`d000274` 后工作树，Mac ARM64，Node 24.16.0、pnpm 11.25.0。见 ADR-184。WB19 的 1.5.0 新增只读动作，1.0–1.4 旧锁未动。旧版拒绝新命令，新版拒绝越界计数、夹带地址和输出、漏序、无证据的已停止等异常值。曾因 MCP 类型仍允许 Skill 而构建失败，现共用明确的枚举投影。
+
+- `check:web` 通过，6 版共存，架构 76 层、75 包。`test:web` 97 通过，`test:web-arcs` 1 通过、4 未选。`check:protocols` 和 `test:contracts` 通过，公共契约 253 项。`web:smoke --faults` 通过。
+- `web:privacy` 使用 Chromium 156 和 WebKit 26.5，测试无配置、错误项目、外发模型不符、过期隐藏及本机重读，响应无原路径、端口、服务名与摘要。预览和下载仍仅含九项计数与配置标志，外部请求为零。临时档案无实际服务，未读取项目程序或连接 MCP。不能抵扣正式浏览器、模型或隔离联验。
+- 真实 SQLite 的合成历史从两次重开均可观察同一已批准终端操作。只有完成标记而缺证明时，结果和停止均不标已关联，服务为待核查。撤权再授权后按旧编号读取被拒。正向受控操作与缺证拒绝待安装包复验。
+
+### Windows 文件错误首测
+
+N193、212。Windows x64 的 `cy` SSH 会话，R10 原包。临时 NTFS 项目的联接与符号链接未进入索引，大小写别名、目录替换、同字节替换及硬链接拒绝。独占打开后读取虽未泄漏数据，却只返回 `FAILED`，中止本轮。随后在 Mac 复现文件删除后也返回同一笼统错误。改为只有工作区索引和读取的已知原生错误转入 `CONFLICT` 或 `DENIED`。本地消失用例先失败再通过，Windows 锁、文件 ACL、原扫描单据和重扫将在新包复核。

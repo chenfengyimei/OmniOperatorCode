@@ -1,5 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import type { WebCommand, ModelScope, ThreadPage, BranchPage } from './generated.js';
+import type { WebCommand, ModelScope, ThreadPage, BranchPage, Readiness, ToolTrace } from './generated.js';
 import {
   catalogue,
   local,
@@ -10,14 +10,17 @@ import {
   second,
   third,
   fourth,
+  fifth,
+  readinessSchema,
+  toolTraceSchema,
   threadPageSchema,
   branchPageSchema,
   replySchema,
 } from './schema.js';
 
-export type { WebCommand, ModelScope, ThreadPage, BranchPage };
+export type { WebCommand, ModelScope, ThreadPage, BranchPage, Readiness, ToolTrace };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0';
   request: string;
   build: string;
   instance: string;
@@ -79,7 +82,30 @@ const first = byAction<Envelope>(original, '1.0.0');
 const prior = byAction<Envelope>(second, '1.1.0');
 const v12 = byAction<Envelope>(third, '1.2.0');
 const v13 = byAction<Envelope>(fourth, '1.3.0');
-const current = byAction<Envelope>(catalogue, '1.4.0');
+const v14 = byAction<Envelope>(fifth, '1.4.0');
+const current = byAction<Envelope>(catalogue, '1.5.0');
+const declaration = checker<Readiness>(readinessSchema);
+const trace = checker<ToolTrace>(toolTraceSchema);
+export function readiness(value: unknown) {
+  const r = declaration(value);
+  if (r.state === 'declared' && r.writable > r.files) throw Error('INVALID');
+  return r;
+}
+export function toolTrace(value: unknown) {
+  const t = trace(value);
+  if (
+    t.operations.some((op, i) => op.ordinal !== i + 1) ||
+    (t.terminal?.service === 'stopped' && !t.terminal.verified) ||
+    (t.terminal?.verified &&
+      (!t.operations.length ||
+        t.operations.some((o) => !o.result || !o.stop) ||
+        !['none', 'stopped'].includes(t.terminal.service))) ||
+    (t.approval === 'unavailable') !== (t.scope === null) ||
+    ((t.operations.length || t.terminal) && !['approved', 'unavailable'].includes(t.approval))
+  )
+    throw Error('INVALID');
+  return t;
+}
 export const threadPage = checker<ThreadPage>(threadPageSchema);
 export const branchPage = checker<BranchPage>(branchPageSchema);
 export const modelScope = checker<ModelScope>(modelScopeSchema);
@@ -89,6 +115,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.1.0') return prior(raw);
     if (raw.version === '1.2.0') return v12(raw);
     if (raw.version === '1.3.0') return v13(raw);
+    if (raw.version === '1.4.0') return v14(raw);
   }
   return current(raw);
 }

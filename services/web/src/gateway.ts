@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, join, resolve } from 'node:path';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { reply, modelScope, threadPage, branchPage } from '@omnioperator/wb-contracts';
+import { reply, modelScope, threadPage, branchPage, readiness, toolTrace } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
@@ -54,6 +54,25 @@ async function body(req: IncomingMessage) {
     chunks.push(bytes);
   }
   return Buffer.concat(chunks);
+}
+function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown) {
+  switch (body.action) {
+    case 'modelScope':
+      return modelScope(value);
+    case 'thread':
+      return threadPage(value);
+    case 'branchHistory':
+      return branchPage(value);
+    case 'readiness':
+      return readiness(value);
+    case 'toolTrace': {
+      const t = toolTrace(value);
+      ensure(body.run === t.run, 'CONFLICT');
+      return t;
+    }
+    default:
+      return value;
+  }
 }
 export async function startWeb(options: {
   assets: string;
@@ -112,7 +131,7 @@ export async function startWeb(options: {
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'],
             build,
           });
         const asset = table.get(req.url ?? '');
@@ -177,14 +196,7 @@ export async function startWeb(options: {
       await checkDaemon();
       await checkProject();
       checkSession();
-      const checked =
-        e.body.action === 'modelScope'
-          ? modelScope(value)
-          : e.body.action === 'thread'
-            ? threadPage(value)
-            : e.body.action === 'branchHistory'
-              ? branchPage(value)
-              : value;
+      const checked = projection(e.body, value);
       const result = message.finish(checked);
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
