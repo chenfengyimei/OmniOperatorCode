@@ -50,6 +50,16 @@ async function tab(ids, url = web.origin) {
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.name));
   page.on('request', (req) => {
+    if (req.method() === 'POST' && req.postDataJSON().body.action === 'lock') {
+      const envelope = req.postDataJSON();
+      if (
+        Object.keys(envelope.body).length !== 1 ||
+        'project' in envelope ||
+        !/^[a-f0-9]{128}$/.test(req.headers()['x-omni-proof'] ?? '')
+      )
+        errors.push('invalid-lock');
+      return;
+    }
     if (
       req.method() === 'POST' &&
       !['pair', 'claim', 'open', 'snapshot', 'thread', 'draft', 'events', 'tasks', 'organization'].includes(

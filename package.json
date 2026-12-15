@@ -118,6 +118,7 @@
     "test:web-gateway": "vitest run tests/web/host.test.ts",
     "test:web-arcs": "node scripts/web-arcs.mjs",
     "web:baseline": "node scripts/web-baseline.mjs",
+    "web:resources": "node scripts/web-resources.mjs",
     "web:continuity": "node scripts/web-continuity.mjs",
     "web:scale": "node scripts/web-scale.mjs",
     "web:privacy": "node scripts/web-privacy.mjs",

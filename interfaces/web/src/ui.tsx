@@ -78,6 +78,7 @@ const states: Record<string, string> = {
   restored: '已撤销',
   committed: '已提交',
   writing: '写入中',
+  expired: '已过期',
   rejected: '已拒绝',
   active: '生效中',
   settled: '已结算',

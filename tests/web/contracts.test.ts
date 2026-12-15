@@ -220,3 +220,35 @@ test('WB11 limits the response to origins and known metering fields', () => {
   ])
     expect(() => modelScope(value)).toThrow('INVALID');
 });
+
+test('a signed lock can abandon an unclaimed challenge, including the gap after terminal approval', () => {
+  const a = device();
+  expect(() => a.packet({ action: 'lock' })()).toThrow('LOCKED');
+  const abandon = a.packet({ action: 'lock' }, { version: '1.2.0' });
+  expect(() => abandon(origin + '2')).toThrow('DENIED');
+  expect(a.host.list()).toHaveLength(1);
+  expect(abandon()).toMatchObject({ response: { locked: true } });
+  expect(a.host.list()).toHaveLength(0);
+  expect(a.bind).toThrow();
+  expect(() => abandon()).toThrow('LOCKED');
+  const b = device();
+  const first = b.host.list()[0];
+  if (!first) throw Error();
+  b.host.allow(first.code, 'read', [{ id: 'project', name: 'example', trust: 1 }]);
+  b.packet({ action: 'lock' }, { version: '1.2.0' })();
+  expect(() => b.packet({ action: 'claim' })()).toThrow('LOCKED');
+  expect(b.host.list()).toHaveLength(0);
+});
+
+test('page unload fences late replies and repeated release, leaving no active grant', () => {
+  const d = device();
+  d.bind();
+  const pending = d.packet({ action: 'usage' }, { ...d.scope, generation: 5 })();
+  if (!('finish' in pending) || !pending.finish) throw Error();
+  const finish = pending.finish;
+  const leave = d.packet({ action: 'lock' });
+  leave();
+  expect(d.host.list()).toHaveLength(0);
+  expect(() => finish({})).toThrow('LOCKED');
+  expect(() => leave()).toThrow('LOCKED');
+});

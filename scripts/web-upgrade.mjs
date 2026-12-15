@@ -1,4 +1,4 @@
-// Offline, pinned N162 → R5 → R6 or N162 → R6 → R7. Only the test's private state can be opened or restored.
+// Offline, pinned N162 → two consecutive pinned Web candidates. Only the test's private state can be opened or restored.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -41,8 +41,12 @@ const root = join(base, 'state'),
 const checks = [];
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const { builds } = records('web-candidate.json');
-const previous = hash(readFileSync(process.argv[3])) === builds.R6[platform].archiveSha256 ? 'R6' : 'R5';
-const candidate = previous === 'R6' ? 'R7' : 'R6';
+const from = hash(readFileSync(process.argv[3]));
+const chain = ['R5', 'R6', 'R7', 'R8'];
+const n = chain.findIndex((name) => builds[name]?.[platform]?.archiveSha256 === from);
+assert(n >= 0 && n < chain.length - 1, 'Unknown predecessor');
+const previous = chain[n],
+  candidate = chain[n + 1];
 const pins = [
   records('N162-close/packages.json')[platform],
   builds[previous][platform],

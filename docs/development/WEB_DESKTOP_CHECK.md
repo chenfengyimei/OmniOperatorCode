@@ -11,7 +11,7 @@
 
 ## 本机浏览器的合成工程
 
-1. 从[阶段四包清单](../acceptance/web-candidate.json)选择本机包，核对 `builds.R7` 中的 SHA-256 并解压。按产品手册准备匹配的专用 Linux 执行环境和本机 Git 身份档案。将 `OMNI_CONTAINER_FIXTURE` 和 `OMNI_GIT_PROFILE` 指向本次试验的两个绝对路径。WSL2 冷启动时先核对启动标识与时钟。仅在旧任务已明确停止且无未决写入后使用新的配对和新的合成工程。
+1. 从[阶段四包清单](../acceptance/web-candidate.json)选择本机包，核对 `builds.R8` 中的 SHA-256 并解压。按产品手册准备匹配的专用 Linux 执行环境和本机 Git 身份档案。将 `OMNI_CONTAINER_FIXTURE` 和 `OMNI_GIT_PROFILE` 指向本次试验的两个绝对路径。WSL2 冷启动时先核对启动标识与时钟。仅在旧任务已明确停止且无未决写入后使用新的配对和新的合成工程。
 2. 在项目源码根目录用锁定的 Node 运行下面一条命令。手工入口不会读取真实模型配置来发起外部模型调用，不能与 `--live`、`--intervene` 或 `--single-file` 一起使用。
 
 ```sh

@@ -21,6 +21,7 @@ export async function journey({
   live,
   ledger,
   exercise,
+  staleGuest,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
@@ -98,6 +99,40 @@ export async function journey({
         .waitFor({ timeout: 141000 });
       assert.equal(await current.getAttribute('data-state'), 'completed');
     };
+    if (staleGuest) {
+      assert(!live && !ledger && !exercise);
+      await send('构建', objective);
+      await approvals();
+      await page.locator('.turn').last().locator('.status[data-state=failed]').waitFor({ timeout: 45000 });
+      const runs = await client.call('runs.list', { project });
+      const { requests, tokens, unknown, reserved } = await usage();
+      assert.equal(runs.length, 1);
+      const [failed] = runs;
+      assert.equal(failed.state, 'failed');
+      assert.equal(failed.reason, 'DENIED');
+      assert.deepEqual([requests, tokens, unknown, reserved], [0, 0, 0, 0]);
+      assert.equal((await p.inspect()).bridges.length, 0);
+      assert.equal((await p.approvals()).length, 0);
+      assert.equal(git('rev-parse', 'HEAD'), parent);
+      assert.equal(git('status', '--porcelain'), '');
+      console.log(
+        JSON.stringify({
+          platform: process.platform + '-' + process.arch,
+          browser: browser.version(),
+          live,
+          changedBoot: true,
+          state: failed.state,
+          reason: failed.reason,
+          bridges: 0,
+          requests,
+          tokens,
+          unknown,
+          reserved,
+          clean: true,
+        }),
+      );
+      return;
+    }
     const hold = ledger?.reserve({ requests: 14, tokens: 278528, cost: 278592 });
     stage('plan');
     await send(

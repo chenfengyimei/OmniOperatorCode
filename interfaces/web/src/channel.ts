@@ -29,13 +29,20 @@ export async function start(onLock: (reason: string) => void) {
   function activity(e: Event) {
     if (e.isTrusted) active = true;
   }
+  // A backgrounded document may lose the ability to sign before a fresh
+  // promise resolves. Only the one-shot, page-specific lock is signed ahead.
+  let release: RequestInit | undefined;
   function close() {
+    if (closed) return;
     closed = true;
     document.removeEventListener('keydown', activity);
     document.removeEventListener('pointerdown', activity);
+    if (release) {
+      void fetch(route, release).catch(() => undefined);
+      release = undefined;
+    }
   }
-  async function send<T>(body: WebCommand, project?: Project, generation?: number): Promise<T> {
-    if (closed) throw Error('LOCKED');
+  async function packet(body: WebCommand, project?: Project, generation?: number) {
     const req: Envelope = {
       request: key(),
       version: '1.2.0',
@@ -58,20 +65,26 @@ export async function start(onLock: (reason: string) => void) {
           new TextEncoder().encode(location.origin + '\nPOST\n' + route + '\n' + raw),
         ),
       );
-    if (closed) throw Error('LOCKED');
-    const r = await fetch(route, {
+    const init: RequestInit = {
       body: raw,
       method: 'POST',
       credentials: 'omit',
-      mode: 'cors',
+      mode: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
       headers,
-      signal: AbortSignal.timeout(18000),
-    });
+    };
+    return { req, init };
+  }
+  async function send<T>(body: WebCommand, project?: Project, generation?: number): Promise<T> {
+    if (closed) throw Error('LOCKED');
+    const { req, init } = await packet(body, project, generation);
+    if (closed) throw Error('LOCKED');
+    const r = await fetch(route, { ...init, signal: AbortSignal.timeout(18000) });
     const value = await r.json();
     if (closed) throw Error('LOCKED');
     if (value.error === 'LOCKED' || value.error === 'VERSION' || r.status === 401) {
+      release = undefined;
       close();
       onLock(value.error);
       throw Error('LOCKED');
@@ -87,6 +100,7 @@ export async function start(onLock: (reason: string) => void) {
     return value.result;
   }
   const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));
+  release = { ...(await packet({ action: 'lock' })).init, keepalive: true };
   const challenge = await send<{ code: string; expires: number }>({ action: 'pair', publicKey });
   document.addEventListener('keydown', activity);
   document.addEventListener('pointerdown', activity);
@@ -98,6 +112,7 @@ export async function start(onLock: (reason: string) => void) {
     async lock() {
       try {
         await send({ action: 'lock' });
+        release = undefined;
       } finally {
         close();
         onLock('LOCKED');

@@ -116,7 +116,15 @@ export function pairing(build: string, now: () => number, notice: (code: string)
           Buffer.from(signature, 'hex'),
         ),
     );
-    ensure(!p.requests.has(e.request) && p.requests.size < 24000);
+    ensure(!p.requests.has(e.request));
+    // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
+    // The signature and instance checks must precede this, even on pagehide.
+    if (e.body.action === 'lock') {
+      ensure((p.claimed && p.mode) || e.version === '1.2.0', 'LOCKED');
+      pages.delete(id);
+      return { response: { locked: true } };
+    }
+    ensure(p.requests.size < 24000);
     p.requests.add(e.request);
     if (e.body.action === 'claim') {
       ensure(!p.claimed);
@@ -127,10 +135,6 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     }
     ensure(p.claimed && p.mode, 'LOCKED');
     if (e.activity) p.last = now();
-    if (e.body.action === 'lock') {
-      pages.delete(id);
-      return { response: { locked: true } };
-    }
     if (e.body.action === 'projects') return { response: { projects: p.scopes, mode: p.mode } };
     ensure(e.body.action !== 'hello' && e.project && e.trust);
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);

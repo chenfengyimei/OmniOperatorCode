@@ -24,6 +24,23 @@ const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
 const manual = process.argv.includes('--manual');
 const webCuts = process.argv.includes('--web-cuts');
+const staleGuest = process.argv.includes('--web-stale-guest');
+if (staleGuest) {
+  assert(
+    process.argv.includes('--web') && !manual && !webCuts && !live && !process.argv.includes('--intervene'),
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+  const binding = (dir) => JSON.parse(readFileSync(join(dir, 'bridge.json'), 'utf8'));
+  const { boot: previous, ...old } = binding(config.directory);
+  const { boot: next, ...fresh } = binding(realpathSync(process.env.OMNI_WEB_REPAIRED));
+  assert(previous && next && previous !== next, 'Requires a different, verified boot of this test guest');
+  assert.deepEqual(old, fresh);
+}
+const upgradeCuts = process.argv.includes('--web-upgrade');
+const conflicts = process.argv.includes('--web-conflicts');
+if (conflicts) assert(!upgradeCuts && webCuts, 'Use the independent conflict fixture');
+const guardCuts = upgradeCuts || process.argv.includes('--web-guards');
+if (guardCuts) assert(webCuts, 'Use the explicit two-file recovery fixture');
 if (webCuts) {
   assert(
     process.argv.includes('--web') &&
@@ -293,17 +310,23 @@ async function lab(seq) {
         live,
         ledger,
         exercise,
+        staleGuest,
         cuts: webCuts
           ? {
               tmp,
               secondFile,
               secondOriginal,
               surcharge,
-              async restart() {
+              guardCuts,
+              conflicts,
+              upgradeCuts,
+              async restart(load = pkg) {
                 client.close();
                 await daemon.close();
-                daemon = await startDaemon(root);
-                client = await connect({ root, start: false });
+                const host = await load('product-daemon');
+                const sdk = await load('product-sdk');
+                daemon = await host.startDaemon(root);
+                client = await sdk.connect({ root, start: false });
                 const opened = await client.projects.open({ path });
                 assert.equal(opened.id, project);
                 return { client, p: opened };

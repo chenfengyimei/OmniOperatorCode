@@ -1,15 +1,33 @@
 // Only used by the synthetic two-file driver. No preload in any shipped package.
 import assert from 'node:assert/strict';
-import childProcess from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, realpathSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkDelivery } from './web-manual.mjs';
 
-async function arm({ kit, path, root, cuts }, target) {
+// The first interrupted apply can cross a local candidate upgrade. The old
+// process is stopped before starting the new daemon against the same profile.
+function installed(kit, revision) {
+  const folder = join(kit, 'lib/node_modules/@omnioperator');
+  const assets = join(folder, 'omnicode/dist/web');
+  const pins = JSON.parse(
+    readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url), 'utf8'),
+  ).builds;
+  const build = JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build;
+  assert.equal(build, pins[revision][process.platform + '-' + process.arch].web);
+  execFileSync(
+    join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
+    [join(kit, 'verify.mjs')],
+    { windowsHide: true, timeout: 30000 },
+  );
+  const pkg = (name, file = 'index') => import(pathToFileURL(join(folder, name, 'dist', file + '.js')).href);
+  return { kit, pkg, assets, build };
+}
+async function arm({ kit, path, root, cuts, pkg }, target) {
   const moduleFile = join(cuts.tmp, randomUUID() + '.mjs');
   writeFileSync(
     moduleFile,
@@ -40,7 +58,7 @@ async function arm({ kit, path, root, cuts }, target) {
   };
   try {
     syncBuiltinESMExports();
-    const current = await cuts.restart();
+    const current = await cuts.restart(pkg);
     assert(exited);
     return { ...current, exited };
   } finally {
@@ -49,29 +67,16 @@ async function arm({ kit, path, root, cuts }, target) {
   }
 }
 export async function recoverDeliveries(options) {
-  const {
-    cuts,
-    pkg,
-    path,
-    root,
-    project,
-    git,
-    parent,
-    file,
-    original,
-    browser,
-    run,
-    assets,
-    before,
-    review,
-  } = options;
+  const { cuts, path, root, project, git, parent, file, original, browser, run, before, review } = options;
   assert(!process.env.CI && !process.env.OPENCODE_GO_API_KEY);
   assert.equal(realpathSync(path), join(cuts.tmp, 'project'));
   assert.equal(realpathSync(root), join(cuts.tmp, 'profile'));
-  const { startWeb } = await pkg('web-gateway');
-  const { operate } = await pkg('product-sdk', 'operator-v1');
-  const { workbench } = await pkg('product-sdk', 'workbench-v1');
-  const local = (command) => operate(project, command, root);
+  let current = options;
+  const successor = cuts.upgradeCuts ? installed(realpathSync(process.env.OMNI_WEB_SUCCESSOR), 'R8') : null;
+  if (successor) installed(options.kit, 'R7');
+  const local = async (command) =>
+    (await current.pkg('product-sdk', 'operator-v1')).operate(project, command, root);
+  const guards = [];
   const first = join(path, file),
     second = join(path, cuts.secondFile);
   const changed = original.replace('a-b', 'a+b');
@@ -90,11 +95,12 @@ export async function recoverDeliveries(options) {
     await page?.close();
     await web?.close();
   }
-  async function open() {
+  async function open(clock = false) {
     let code;
+    const { startWeb } = await current.pkg('web-gateway');
     web = await startWeb({
       root,
-      assets,
+      assets: current.assets,
       notice: (v) => {
         code = v;
       },
@@ -106,6 +112,7 @@ export async function recoverDeliveries(options) {
       serviceWorkers: 'block',
     });
     page.setDefaultTimeout(8500);
+    if (clock) await page.clock.install();
     page.on('request', (req) => {
       if (req.method() === 'POST' && req.postDataJSON()?.body.action === 'confirm') confirmations++;
     });
@@ -118,6 +125,11 @@ export async function recoverDeliveries(options) {
     assert.equal(await pin.textContent(), code);
     web.allow(code, 'work', [project]);
     await page.locator('.rail').waitFor();
+  }
+  async function showReview() {
+    await button('Engineering acceptance').click();
+    await button('审查差异与证据').click();
+    await page.locator('.inspector .patch').first().waitFor();
   }
   async function send(label, action) {
     const reply = response(action);
@@ -135,9 +147,129 @@ export async function recoverDeliveries(options) {
     await button('按原单据核查', card).click();
     const reply = await (await res).json();
     assert(reply.ok && reply.result.id === id);
+    if (cuts.guardCuts && reply.result.state === 'review') {
+      await card.locator('.status[data-state=review]').waitFor();
+      await card.getByText(/交付结果未确认/).waitFor();
+      await showReview();
+      const buttons = page.locator('.inspector').getByRole('button', { name: /^准备(写回|提交|撤销)$/ });
+      assert.equal(await buttons.count(), 3);
+      for (const b of await buttons.all()) assert(await b.isDisabled());
+    }
     return reply.result;
   }
+  async function conflicts() {
+    const { workbench } = await current.pkg('product-sdk', 'workbench-v1');
+    const note = join(path, 'new-owner-note.txt'),
+      marker = 'synthetic: keep this local change';
+    const baselineIndex = readFileSync(index);
+    const states = [];
+    const reject = async (t) => {
+      const answer = await local({ action: 'reject', key: randomUUID(), ticket: t.id, digest: t.digest });
+      assert.equal(answer.state, 'rejected');
+    };
+    const unchanged = (content, right) => {
+      assert.equal(readFileSync(first, 'utf8'), content);
+      assert.equal(readFileSync(second, 'utf8'), right);
+      assert.deepEqual(readFileSync(index), baselineIndex);
+      assert.equal(git('rev-parse', 'HEAD'), parent);
+    };
+    let last;
+    for (const scenario of ['new-file', 'other-client', 'apply', 'owner-edited']) {
+      const undo = scenario === 'owner-edited';
+      const label = undo ? '撤销' : '写回';
+      await open();
+      await showReview();
+      const prepared = await send('准备' + label, 'prepare');
+      assert.equal(prepared.data.ok, true);
+      const t = prepared.data.result;
+      assert.equal(t.kind, undo ? 'undo' : 'apply');
+      assert(t.run === run && t.candidate === review.decision.candidate);
+      await button('确认' + label).waitFor();
+      assert(await button('准备' + label).isDisabled());
+      if (scenario === 'new-file') writeFileSync(note, marker, { flag: 'wx' });
+      if (undo) writeFileSync(first, changed + '\n// ' + marker);
+      let won = false;
+      if (scenario === 'other-client') {
+        await page.route('**/workbench/v1', async (route) => {
+          const body = route.request().postDataJSON().body;
+          if (body?.action !== 'confirm') return route.fallback();
+          assert.equal(body.ticket, t.id);
+          await reject(t);
+          won = true;
+          await route.fallback();
+        });
+      }
+      const { data, cmd } = await send('确认' + label, 'confirm');
+      assert.equal(cmd.ticket, t.id);
+      if (scenario === 'apply') {
+        assert(data.ok && data.result.state === 'applied');
+        unchanged(changed, other);
+      } else {
+        assert.equal(data.error, 'CONFLICT', scenario);
+        if (scenario === 'other-client') assert(won);
+        else {
+          assert.equal((await local({ action: 'inspect', ticket: t.id })).state, 'pending');
+          await reject(t);
+        }
+        unchanged(undo ? changed + '\n// ' + marker : original, undo ? other : cuts.secondOriginal);
+        if (scenario === 'new-file') {
+          assert.equal(readFileSync(note, 'utf8'), marker);
+          unlinkSync(note);
+        }
+      }
+      states.push({
+        scenario,
+        decision: scenario === 'apply' ? 'accepted' : 'declined',
+        key: cmd.key,
+        ticket: t.id,
+      });
+      await close();
+    }
+    for (let i = 0; i < 2; i++) {
+      const { client, p } = await cuts.restart(current.pkg);
+      const trust = p.info.revision;
+      const { generation } = await workbench(
+        { project, trust, generation: 0, body: { action: 'open' } },
+        root,
+      );
+      for (const s of states) {
+        const { intent } = await workbench(
+          { project, trust, generation, body: { action: 'lookup', intent: s.key } },
+          root,
+        );
+        assert.equal(intent.reference, s.ticket);
+        assert.equal(intent.state, s.decision);
+        assert.equal(
+          (await local({ action: 'inspect', ticket: s.ticket })).state,
+          s.scenario === 'apply' ? 'applied' : 'rejected',
+        );
+      }
+      unchanged(changed + '\n// ' + marker, other);
+      assert.deepEqual(await client.call('usage.get', { project }), before);
+      last = await checkDelivery({ ...options, client, p }, false);
+    }
+    assert.equal(confirmations, 4);
+    assert.deepEqual(last.tickets, [
+      ['apply', 'rejected'],
+      ['apply', 'rejected'],
+      ['apply', 'applied'],
+      ['undo', 'rejected'],
+    ]);
+    assert(last.unknown === 0 && last.reserved === 0);
+    console.log(
+      JSON.stringify({
+        ...last,
+        browser: browser.version(),
+        confirmations,
+        restarts: 2,
+        checks: states.map((s) => s.scenario),
+        ownerChangePreserved: true,
+        headAndIndexUnchanged: true,
+      }),
+    );
+  }
   try {
+    if (cuts.conflicts) return await conflicts();
     for (const [kind, name, settled, crash] of [
       ['apply', '写回', 'applied', true],
       ['undo', '撤销', 'restored', true],
@@ -146,11 +278,11 @@ export async function recoverDeliveries(options) {
     ]) {
       const commit = kind === 'commit',
         undo = kind === 'undo';
-      const armed = crash ? await arm(options, commit ? index : first) : await cuts.restart();
-      await open();
-      await button('Engineering acceptance').click();
-      await button('审查差异与证据').click();
-      await page.locator('.inspector .patch').first().waitFor();
+      const armed = crash
+        ? await arm({ ...options, ...current }, commit ? index : first)
+        : await cuts.restart(current.pkg);
+      await open(cuts.guardCuts && !crash);
+      await showReview();
       if (commit) {
         const originalIndex = readFileSync(index);
         git('add', '--', file);
@@ -169,11 +301,38 @@ export async function recoverDeliveries(options) {
       assert.equal(ticket.run, run);
       assert.equal(ticket.kind, kind);
       assert.equal(ticket.candidate, review.decision.candidate);
+      if (cuts.guardCuts && !crash) {
+        const count = confirmations;
+        await button('确认写回').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.waitFor();
+        await page.clock.fastForward(125000);
+        await dialog.getByText('单据已过期，不能继续确认。').waitFor();
+        assert(await button('确认写回', dialog).isDisabled());
+        assert.equal(confirmations, count);
+        assert.equal(readFileSync(first, 'utf8'), original);
+        // Only the disposable client clock advanced. A fresh client verifies
+        // the same ticket is pending and unexpired according to the host.
+        await close();
+        const held = await local({ action: 'inspect', ticket: ticket.id });
+        assert(held.state === 'pending' && held.expires > Date.now() && held.digest === ticket.digest);
+        await open();
+        await showReview();
+        guards.push('expired-dialog-no-confirm');
+      }
       const { data, cmd } = await send(commit ? '确认本地提交' : '确认' + name, 'confirm');
       assert.equal(cmd.ticket, ticket.id);
       assert.equal(cmd.digest, ticket.digest);
       if (!crash) {
         assert.equal(data.result.state, settled);
+        if (cuts.guardCuts) {
+          await assert.rejects(
+            local({ action: 'reject', ticket: ticket.id, key: randomUUID(), digest: ticket.digest }),
+            /CONFLICT/,
+          );
+          assert.equal((await local({ action: 'inspect', ticket: ticket.id })).state, settled);
+          guards.push('late-rejection-conflict');
+        }
         await close();
         continue;
       }
@@ -181,12 +340,18 @@ export async function recoverDeliveries(options) {
       assert.equal(data.error, 'REVIEW');
       assert.equal((await armed.exited)[0], 86);
       await close();
+      if (successor && current === options) {
+        assert.equal(kind, 'apply');
+        current = successor;
+        guards.push('R7-accepted-apply-to-R8');
+      }
+      const { workbench } = await current.pkg('product-sdk', 'workbench-v1');
       const head = git('rev-parse', 'HEAD');
       assert.equal(head === parent, !commit);
       const resolve = (key) => local({ action: 'resolve', key, ticket: ticket.id, digest: ticket.digest });
       const observations = [];
       for (let restart = 1; restart <= 2; restart++) {
-        const { p, client } = await cuts.restart();
+        const { p, client } = await cuts.restart(current.pkg);
         const trust = p.info.revision;
         const { generation } = await workbench(
           { project, trust, generation: 0, body: { action: 'open' } },
@@ -225,10 +390,18 @@ export async function recoverDeliveries(options) {
       await close();
       result.push({ cut: kind, observations, settled, syntheticOwnerRepair: !commit });
     }
-    const { client, p } = await cuts.restart();
-    const proof = await checkDelivery({ ...options, client, p }, true);
+    const { client, p } = await cuts.restart(current.pkg);
+    const proof = await checkDelivery({ ...options, pkg: current.pkg, client, p }, true);
+    if (cuts.guardCuts) {
+      await open();
+      await showReview();
+      await page.locator('.inspector .status[data-state=committed]').first().waitFor();
+      assert.equal(await page.locator('.inspector').getByRole('button', { name: /^准备/ }).count(), 0);
+      guards.push('review-lock-and-committed-no-undo');
+      if (successor) assert.equal(current, successor);
+    }
     assert.equal(confirmations, 4);
-    console.log(JSON.stringify({ ...proof, browser: browser.version(), confirmations, result }));
+    console.log(JSON.stringify({ ...proof, browser: browser.version(), confirmations, result, guards }));
   } finally {
     await close();
   }

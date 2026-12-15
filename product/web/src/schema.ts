@@ -283,7 +283,7 @@ export const modelScopeSchema = record({
     }),
   ),
 });
-function wire(version: string, commands: typeof catalogue) {
+export function wire(version: string, commands: typeof catalogue) {
   return record(
     {
       version: { const: version },
@@ -300,7 +300,10 @@ function wire(version: string, commands: typeof catalogue) {
     ['project', 'trust', 'generation'],
   );
 }
-function local(commands: typeof catalogue) {
+export function routed(command: (typeof catalogue)[number]) {
+  return !['pair', 'claim', 'projects', 'lock', 'hello'].includes(command.action);
+}
+export function local(commands: typeof catalogue) {
   return record({
     jsonrpc: { const: '2.0' },
     id: uuid,
@@ -310,9 +313,7 @@ function local(commands: typeof catalogue) {
       trust: pos,
       generation: nat,
       body: {
-        oneOf: commands
-          .filter((c) => !['pair', 'claim', 'projects', 'lock', 'hello'].includes(c.action))
-          .map((c) => c.schema),
+        oneOf: commands.filter(routed).map((c) => c.schema),
       },
     }),
   });

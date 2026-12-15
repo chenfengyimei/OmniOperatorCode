@@ -806,9 +806,30 @@ type Review = {
   changes: Change[];
   tickets: Ticket[];
 };
+function unresolved(t: Ticket) {
+  return t.state === 'writing' || t.state === 'review';
+}
+// Re-render an open confirmation at its deadline. The host still decides
+// against its own clock, digest, original proof and current working tree.
+function useDeadline(at?: number) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!at) return;
+    let timeout: number;
+    function check(end: number) {
+      const left = end - Date.now();
+      if (left <= 0) tick((n) => n + 1);
+      else timeout = window.setTimeout(() => check(end), Math.min(left, 2147483647));
+    }
+    check(at);
+    return () => window.clearTimeout(timeout);
+  }, [at]);
+  return at !== undefined && at <= Date.now();
+}
 function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
   const { request, error, refresh, lang: en } = tools;
-  const [record, show] = useState<unknown>();
+  const [record, show] = useState<Ticket>();
+  const expired = useDeadline(t.state === 'pending' ? t.expires : undefined);
   const label = {
     apply: en ? 'Apply' : '写回',
     undo: en ? 'Undo' : '撤销',
@@ -820,8 +841,15 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
         <b>{label}</b>
         <code>{short(t.id)}</code>
         <span className="spacer" />
-        <Status en={en} state={t.state} />
+        <Status en={en} state={unresolved(t) ? 'review' : expired ? 'expired' : t.state} />
       </div>
+      {unresolved(t) && (
+        <p className="warning" role="status">
+          {en
+            ? 'Outcome unconfirmed. Check this receipt and the files locally before settling. Do not repeat the operation.'
+            : '交付结果未确认。请按原单据核查文件及提交，在本机核销前不要重复操作。'}
+        </p>
+      )}
       <p className="muted break">
         {t.files.join(' · ')} · {t.branch ?? '—'} / {short(t.commit ?? t.parent)}
       </p>
@@ -837,8 +865,9 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
                 label={decision === 'approve' ? (en ? 'Confirm ' : '确认') + label : en ? 'Reject' : '拒绝'}
                 title={label}
                 primary={decision === 'approve'}
-                disabled={!tools.allow(t.kind === 'commit' ? 'git' : 'delivery') || t.expires <= Date.now()}
+                disabled={expired || !tools.allow(t.kind === 'commit' ? 'git' : 'delivery')}
                 run={async () => {
+                  if (t.expires <= Date.now()) return;
                   try {
                     await request({
                       action: 'confirm',
@@ -853,6 +882,11 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
                   }
                 }}
               >
+                {expired && (
+                  <p role="status" className="warning">
+                    {en ? 'This receipt has expired.' : '单据已过期，不能继续确认。'}
+                  </p>
+                )}
                 <Detail data={t} />
               </Confirm>
             ))}
@@ -861,7 +895,15 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
       )}
       <button
         type="button"
-        onClick={() => void request({ action: 'ticket', ticket: t.id }).then(show).catch(error)}
+        onClick={() =>
+          void request<Ticket>({ action: 'ticket', ticket: t.id })
+            .then((result) => {
+              if (result.id !== t.id || result.digest !== t.digest) throw Error('CONFLICT');
+              show(result);
+              if (result.state !== t.state && !(unresolved(t) && unresolved(result))) refresh();
+            })
+            .catch(error)
+        }
       >
         {en ? 'Inspect receipt' : '按原单据核查'}
       </button>
@@ -902,6 +944,10 @@ export function ReviewPane({
       ok = false;
     };
   }, [request, error, run, epoch]);
+  const latestPending = v?.tickets
+    .filter((t) => t.state === 'pending')
+    .reduce((n, t) => Math.max(n, t.expires), 0);
+  const elapsed = useDeadline(latestPending || undefined);
   if (!run || !v)
     return (
       <Empty icon={evidence ? 'shield' : 'diff'}>
@@ -910,6 +956,9 @@ export function ReviewPane({
     );
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
+  const blocked = v.tickets.some(unresolved);
+  const pending = !!latestPending && !elapsed;
+  const committed = v.tickets.some((t) => t.state === 'committed');
   return (
     <section className="contents">
       <div className="bar">
@@ -952,6 +1001,9 @@ export function ReviewPane({
               label={en ? 'Verify again' : '复验原候选'}
               title={en ? 'Run the pinned suite' : '使用原验证套件'}
               disabled={
+                blocked ||
+                pending ||
+                committed ||
                 !tools.allow('approval') ||
                 !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
               }
@@ -972,14 +1024,14 @@ export function ReviewPane({
               </p>
             </Confirm>
           </footer>
-          {proof?.state === 'passed' && proof.digest && (
+          {proof?.state === 'passed' && proof.digest && !committed && (
             <footer>
               {(['apply', 'undo', 'commit'] as const).map((kind) => (
                 <button
                   type="button"
                   className="outline"
                   key={kind}
-                  disabled={!tools.allow(kind === 'commit' ? 'git' : 'delivery')}
+                  disabled={blocked || pending || !tools.allow(kind === 'commit' ? 'git' : 'delivery')}
                   onClick={() =>
                     void request({
                       action: 'prepare',
@@ -1009,7 +1061,7 @@ export function ReviewPane({
         <p>{en ? 'Read only' : '只读记录'}</p>
       )}
       {v.tickets.toReversed().map((t) => (
-        <TicketView key={t.id} tools={tools} ticket={t} />
+        <TicketView key={t.id + t.state} tools={tools} ticket={t} />
       ))}
     </section>
   );
@@ -1050,7 +1102,7 @@ export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
         <Detail data={data?.diagnostics} />
       </details>
       {data?.tickets.map((t) => (
-        <TicketView tools={tools} key={t.id} ticket={t} />
+        <TicketView tools={tools} key={t.id + t.state} ticket={t} />
       ))}
       <h3>{en ? 'Recent intents' : '近期操作'}</h3>
       {data?.items.map((i) => (
@@ -1062,6 +1114,12 @@ export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
         >
           <code>{short(i.key)}</code>
           {i.action}
+          {i.action === 'confirm' && i.reference && (
+            <small>
+              {en ? 'Receipt ' : '原单 '}
+              {short(i.reference)}
+            </small>
+          )}
           <span className="spacer" />
           <Status state={i.state} en={en} />
         </button>
