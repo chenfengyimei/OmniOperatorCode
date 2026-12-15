@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request as http } from 'node:http';
 import { join } from 'node:path';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { openJournal } from '@omnioperator/product-store';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import type { WorkbenchRequest } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -435,5 +437,99 @@ test('a physical replacement and hard links cannot reuse an authorized file obse
         after: 0,
       });
       expect(list.items.map((x) => x.file)).not.toContain(file);
+    }
+  }));
+
+test('a project trust cycle fences copied branch data and subsequent model prompts', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const thread = await p.conversations.create({ title: 'source' });
+      const submit = async (c: typeof thread, text: string) => {
+        const r = await c.submit({ mode: 'ask', text, requestKey: randomUUID() });
+        await r.result();
+      };
+      await submit(thread, 'retired-sensitive-text');
+      const branch = await p.conversations.create({ title: 'branch', parent: thread.id });
+      const row = (id: string) => ({ action: 'thread', session: id, after: 0, watermark: 0 }) as const;
+      const before = await session(root, p.id, p.info.revision);
+      expect(await before(row(branch.id))).toMatchObject({ branch: [{ input: 'retired-sensitive-text' }] });
+      await p.trust(false);
+      const trusted = await (await client.projects.open({ path })).trust(true);
+      const fresh = await session(root, p.id, trusted.revision);
+      expect.soft(await fresh(row(branch.id))).toMatchObject({ branch: [] });
+      expect((await branch.get()).history).toMatchObject([{ input: 'retired-sensitive-text' }]);
+      const copy = await fresh<{ id: string }>({
+        action: 'create',
+        parent: branch.id,
+        title: 'copy',
+        key: randomUUID(),
+      });
+      expect.soft(await fresh(row(copy.id))).toMatchObject({ branch: [] });
+      await submit(thread, 'new input');
+      await submit(branch, 'only the branch');
+      expect(model.received).toHaveLength(3);
+      for (const body of model.received.slice(1)) expect.soft(body).not.toContain('retired-sensitive-text');
+      const current = await fresh<{ id: string }>({
+        action: 'create',
+        parent: thread.id,
+        title: 'current',
+        key: randomUUID(),
+      });
+      expect(await fresh(row(current.id))).toMatchObject({ branch: [{ input: 'new input' }] });
+    } finally {
+      model.close();
+    }
+  }));
+
+test('branch provenance survives two restarts and never upgrades missing or altered evidence', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const model = await localModel(client, p);
+    try {
+      const origin = await p.conversations.create({ title: 'origin' });
+      await (
+        await origin.submit({
+          mode: 'ask',
+          requestKey: randomUUID(),
+          text: 'kept only for the verified branch',
+        })
+      ).result();
+      const create = (title: string) => p.conversations.create({ title, parent: origin.id });
+      const valid = await create('valid'),
+        legacy = await create('no scope'),
+        altered = await create('changed');
+      await origin.change('clear');
+      client.close();
+      await stop();
+      const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+      try {
+        db.atomic(() => {
+          db.remove('branch-scope', legacy.id);
+          db.put('branch', altered.id, [{ input: 'tampered', answer: 'tampered' }]);
+        });
+        db.checkpoint();
+      } finally {
+        db.close();
+      }
+      for (let restart = 0; restart < 2; restart++) {
+        const host = await startDaemon(root);
+        try {
+          const call = await session(root, p.id, p.info.revision);
+          const head = (id: string) => call({ action: 'thread', session: id, after: 0, watermark: 0 });
+          expect(await head(valid.id)).toMatchObject({
+            branch: [{ input: 'kept only for the verified branch' }],
+          });
+          expect(await head(legacy.id)).toMatchObject({ branch: [] });
+          await expect(head(altered.id)).rejects.toThrow('REVIEW');
+          await expect(
+            call({ action: 'create', parent: altered.id, title: 'no copy', key: randomUUID() }),
+          ).rejects.toThrow('REVIEW');
+        } finally {
+          await host.close();
+        }
+      }
+      expect(model.received).toHaveLength(1);
+    } finally {
+      model.close();
     }
   }));

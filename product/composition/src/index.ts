@@ -11,6 +11,7 @@ import { openJournal } from '@omnioperator/product-store';
 import { ensureSettled, operate } from './control.js';
 import { interventions } from './interventions.js';
 import { recentReviews } from './review.js';
+import { saveBranch } from './history.js';
 import { coordinator } from './runs.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
@@ -79,7 +80,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'conversations.get') {
       const a = params(r, m);
       const c = session(a.session);
-      return { ...c, history: runs.history(c.id) };
+      return { ...c, history: runs.localHistory(c.id) };
     }
     if (m === 'conversations.create') {
       const a = params(r, m);
@@ -95,7 +96,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         });
         if (a.parent) {
           requireThat(session(a.parent).state !== 'cleared', 'CONFLICT');
-          db.put('branch', c.id, runs.history(a.parent).slice(-12));
+          saveBranch(db, c.id, p.revision, runs.context(a.parent));
         }
         db.put('conversation', c.id, c);
         db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
@@ -116,6 +117,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           db.remove('draft', c.id);
           db.remove('next-intervention', c.id);
           db.remove('branch', c.id);
+          db.remove('branch-scope', c.id);
           db.redact(c.id);
           for (const run of all) {
             db.remove('input', run.id);
@@ -216,7 +218,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'project.export')
       return {
         project: p.id,
-        conversations: sessions().map((c) => ({ ...c, history: runs.history(c.id) })),
+        conversations: sessions().map((c) => ({ ...c, history: runs.localHistory(c.id) })),
         usage: runs.usage(),
       };
     if (m === 'project.inspect') {

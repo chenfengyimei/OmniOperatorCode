@@ -1,0 +1,61 @@
+import type { ProductInput, ProductRun } from '@omnioperator/pd-contracts';
+import { pageLimit, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+
+export type Exchange = { input: string; answer: string };
+
+// This is the native owner's explicit PD08/archive read. It must never feed
+// the web projection, a new branch, or a model request.
+export function localHistory(db: Journal, session: string, all: ProductRun[]): Exchange[] {
+  const saved = db.get<{ trust: number }>('branch-scope', session);
+  const source = saved
+    ? branchHistory(db, session, saved.trust)
+    : (db.get<Exchange[]>('branch', session) ?? []);
+  return [
+    ...source,
+    ...all
+      .filter((r) => r.session === session && r.state === 'completed' && r.answer !== undefined)
+      .map((r) => ({ input: db.need<ProductInput>('input', r.id).text, answer: r.answer ?? '' })),
+  ];
+}
+
+export function branchHistory(db: Journal, session: string, trust: number): Exchange[] {
+  const binding = db.get<{ trust: number; seal: string }>('branch-scope', session);
+  // A legacy branch has no trustworthy grant provenance. Keep the archived
+  // record in place, but never adopt it into the current context.
+  if (!binding || binding.trust !== trust) return [];
+  const exchanges = db.need<Exchange[]>('branch', session);
+  requireThat(
+    exchanges.length <= 12 && binding.seal === digest([db.project, session, trust, exchanges]),
+    'REVIEW',
+  );
+  return exchanges;
+}
+
+export function saveBranch(db: Journal, session: string, trust: number, exchanges: Exchange[]) {
+  requireThat(exchanges.length <= 12, 'INVALID');
+  db.put('branch', session, exchanges);
+  db.put('branch-scope', session, { trust, seal: digest([db.project, session, trust, exchanges]) });
+}
+
+// Reuse the same trust-filtered ordering as WB08. A prompt or a new branch
+// needs the last twelve completed exchanges, not every run in the project.
+export function conversationHistory(db: Journal, session: string, trust: number, limit = 12) {
+  const history: Exchange[] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const batch = db.sessionRuns(session, trust, offset, pageLimit);
+    for (const id of batch.ids) {
+      const run = db.need<ProductRun>('run', id);
+      requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
+      if (run.state !== 'completed' || run.answer === undefined) continue;
+      const input = db.need<ProductInput>('input', id);
+      requireThat(input.project === db.project && input.session === session, 'DENIED');
+      history.push({ input: input.text, answer: run.answer });
+      if (history.length === limit) return history.reverse();
+    }
+    offset = batch.next;
+  }
+  const branch = branchHistory(db, session, trust);
+  return [...branch.slice(Math.max(0, branch.length + history.length - limit)), ...history.reverse()];
+}

@@ -14,6 +14,7 @@ import { cleanText, fault, pending, privateText, requireThat } from '@omnioperat
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { prepareBuild } from './engineering.js';
 import { checksum, restricted } from './link.js';
+import { conversationHistory, localHistory } from './history.js';
 import { issueLease } from './terminal.js';
 
 type Charge = {
@@ -28,12 +29,10 @@ export function coordinator(db: Journal, project: () => ProductProject, director
   const approvals = () => db.list<ProductApproval>('approval');
   const settings = () => db.get<ModelSettings>('settings', 'model');
   const get = (id: string) => db.need<ProductRun>('run', id);
-  const history = (session: string) => [
-    ...(db.get<{ input: string; answer: string }[]>('branch', session) ?? []),
-    ...all()
-      .filter((r) => r.session === session && r.state === 'completed' && r.answer !== undefined)
-      .map((r) => ({ input: db.need<ProductInput>('input', r.id).text, answer: r.answer ?? '' })),
-  ];
+  const context = (session: string) => {
+    const p = project();
+    return p.trusted ? conversationHistory(db, session, p.revision) : [];
+  };
   function usage(): ProductUsage {
     const total: ProductUsage = {
       project: db.project,
@@ -205,7 +204,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (!check)
-      for (const h of history(run.session).slice(-12).reverse()) {
+      for (const h of context(run.session).reverse()) {
         const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
         if (past.length + text.length > 8192) break;
         text = past + text;
@@ -383,7 +382,8 @@ export function coordinator(db: Journal, project: () => ProductProject, director
   return {
     submit,
     get,
-    history,
+    context,
+    localHistory: (session: string) => localHistory(db, session, all()),
     all,
     usage,
     approvals,

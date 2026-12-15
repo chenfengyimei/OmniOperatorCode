@@ -11,6 +11,7 @@ import type {
 import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { modelScope, type WorkbenchRequest } from '@omnioperator/wb-contracts';
+import { branchHistory } from './history.js';
 import { modelCheck } from './settings.js';
 import type { Plan } from './engineering.js';
 import { diffReference } from './feedback.js';
@@ -228,7 +229,7 @@ export async function dispatch(
           next,
           cursor,
           current,
-          branch: b.after ? [] : (db.get('branch', b.session) ?? []),
+          branch: b.after ? [] : branchHistory(db, b.session, trust),
           items: items.map((r) => ({
             ...publicRun(r),
             input: db.get<ProductInput>('input', r.id)?.text ?? '',
