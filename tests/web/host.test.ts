@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request as http } from 'node:http';
+import { once } from 'node:events';
+import { createConnection } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { validate } from '@omnioperator/pd-contracts';
@@ -166,17 +169,71 @@ test('freshly observed file bytes are required to quote source', () =>
       items: [],
     });
   }));
+function browserAssets(path: string) {
+  const dir = join(path, 'assets');
+  mkdirSync(dir);
+  const files = Object.fromEntries(
+    ['index.html', 'assets/demo.js', 'assets/demo.css'].map((file) => {
+      writeFileSync(join(path, file), file);
+      return [file, createHash('sha256').update(file).digest('hex')];
+    }),
+  );
+  writeFileSync(join(path, 'manifest.json'), JSON.stringify({ build: 'a'.repeat(64), files }));
+  return dir;
+}
+test('closing a Web gateway drains an incomplete request, even with concurrent callers', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    const gateway = await startWeb({ root, assets: path, notice: () => {} });
+    const { host, port } = new URL(gateway.origin);
+    const peer = createConnection({ host: '127.0.0.1', port: Number(port) });
+    peer.on('error', () => {});
+    peer.resume();
+    const gone = new Promise<void>((resolve) => peer.once('close', resolve));
+    const timeout = new AbortController();
+    let first: Promise<void> | undefined;
+    try {
+      await once(peer, 'connect');
+      peer.write(
+        [
+          'POST /workbench/v1 HTTP/1.1',
+          'Host: ' + host,
+          'Origin: ' + gateway.origin,
+          'Content-Type: application/json',
+          'Content-Length: 32',
+          '',
+          '{',
+        ].join('\r\n'),
+      );
+      // Complete another request so the slow connection has reached the server.
+      const check = await fetch(gateway.origin + '/info');
+      expect(check.ok).toBe(true);
+      await check.json();
+      expect(peer.destroyed).toBe(false);
+      first = gateway.close();
+      const outcomes: string[] = [];
+      await Promise.race([
+        Promise.all([
+          first.then(() => outcomes.push('first')),
+          gateway.close().then(() => outcomes.push('second')),
+          gone,
+        ]),
+        delay(1500, null, { signal: timeout.signal }),
+      ]);
+      expect(outcomes).toEqual(['first', 'second']);
+      expect(peer.destroyed).toBe(true);
+      expect(await p.conversations.list()).toHaveLength(0);
+    } finally {
+      timeout.abort();
+      peer.destroy();
+      await first;
+      await gateway.close();
+    }
+  }));
+
 test('only manifest assets and exact same-origin requests enter a loopback gateway', () =>
   lab(async ({ root, path }) => {
-    const dir = join(path, 'assets');
-    mkdirSync(dir);
-    const files = Object.fromEntries(
-      ['index.html', 'assets/demo.js', 'assets/demo.css'].map((file) => {
-        writeFileSync(join(path, file), file);
-        return [file, createHash('sha256').update(file).digest('hex')];
-      }),
-    );
-    writeFileSync(join(path, 'manifest.json'), JSON.stringify({ build: 'a'.repeat(64), files }));
+    const dir = browserAssets(path);
     const opts = { root, assets: path, notice: () => {} };
     const host = await startWeb(opts);
     try {
@@ -184,6 +241,9 @@ test('only manifest assets and exact same-origin requests enter a loopback gatew
       expect(r.status).toBe(200);
       expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
       expect(r.headers.get('cache-control')).toBe('no-store');
+      expect(r.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(r.headers.has('access-control-allow-origin')).toBe(false);
+      expect(r.headers.get('content-security-policy')).toContain("connect-src 'self'");
       expect((await fetch(host.origin + '/manifest.json')).status).toBe(404);
       const req = (method: string, headers: Record<string, string>) =>
         new Promise<number | undefined>((ok, no) => {
@@ -197,6 +257,7 @@ test('only manifest assets and exact same-origin requests enter a loopback gatew
       for (const headers of [
         { host: 'elsewhere.local' },
         { origin: 'https://example.invalid' },
+        { origin: 'null' },
         { 'x-forwarded-for': '127.0.0.1' },
         { 'sec-fetch-site': 'cross-site' },
       ]) {

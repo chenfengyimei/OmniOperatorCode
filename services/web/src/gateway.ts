@@ -66,8 +66,8 @@ export async function startWeb(options: {
   const projects = new Map<string, Scope>();
   const sessions = pairing(build, Date.now, options.notice);
   const daemon = (await client.call('daemon.status', {})).id;
-  let origin = '',
-    closing = false;
+  let origin = '';
+  let closing: Promise<void> | undefined;
   let nextHint = 0;
   async function register(path: string, trust = false, check?: (canonical: string) => void) {
     const p = await client.projects.open({ path: resolve(path) });
@@ -135,8 +135,9 @@ export async function startWeb(options: {
           !req.headers['transfer-encoding'] &&
           Number(req.headers['content-length']) <= 65536,
       );
-      const raw = await body(req),
-        e = decode(raw);
+      const raw = await body(req);
+      ensure(!closing, 'LOCKED');
+      const e = decode(raw);
       id = e.request;
       const message = sessions.accept(e, origin, req.headers['x-omni-proof']?.toString(), raw);
       if ('response' in message) return json(reply({ ok: true, request: id, result: message.response }));
@@ -150,12 +151,11 @@ export async function startWeb(options: {
           throw Error('LOCKED');
         }
       }
+      function checkSession() {
+        ensure(!closing && sessions.list().some((row) => row.id === e.connection && row.claimed), 'LOCKED');
+      }
       await checkProject();
-      // Check the page again after the asynchronous trust lookup, before sending an intent.
-      ensure(
-        sessions.list().some((row) => row.id === e.connection && row.claimed),
-        'LOCKED',
-      );
+      checkSession();
       if ('selection' in message) {
         ensure(options.requestDirectory, 'UNAVAILABLE');
         const now = Date.now();
@@ -170,15 +170,13 @@ export async function startWeb(options: {
           options.root,
         )) as { kind: string };
         ensure((t.kind === 'commit' ? 'git' : 'delivery') === message.mode);
-        ensure(
-          sessions.list().some((row) => row.id === e.connection && row.claimed),
-          'LOCKED',
-        );
+        checkSession();
       }
       sent = 'key' in e.body;
       const value = await workbench(message.params, options.root);
       await checkDaemon();
       await checkProject();
+      checkSession();
       const checked =
         e.body.action === 'modelScope'
           ? modelScope(value)
@@ -238,12 +236,19 @@ export async function startWeb(options: {
       ensure(scopes.length > 0 && (!ids || ids.length === scopes.length));
       sessions.allow(code, mode, scopes);
     },
-    async close() {
-      if (closing) return;
-      closing = true;
+    close() {
+      if (closing) return closing;
       sessions.revoke();
-      await new Promise<void>((ok) => server.close(() => ok()));
-      client.close();
+      // Drain finished responses briefly. A half-open browser connection must
+      // not retain the profile lock. Accepted operations belong to the daemon.
+      closing = new Promise<void>((resolve) => {
+        server.close(() => {
+          clearTimeout(deadline);
+          resolve();
+        });
+        const deadline = setTimeout(() => server.closeAllConnections(), 250);
+      }).finally(() => client.close());
+      return closing;
     },
   };
 }

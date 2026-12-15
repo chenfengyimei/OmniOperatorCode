@@ -329,6 +329,7 @@ export async function journey({
       await web.close();
       const { recoverDeliveries } = await import('./web-cuts.mjs');
       return await recoverDeliveries({
+        session: (await p.run(run).status()).session,
         cuts,
         pkg,
         kit,

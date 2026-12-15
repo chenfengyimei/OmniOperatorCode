@@ -121,6 +121,7 @@
     "web:baseline": "node scripts/web-baseline.mjs",
     "web:resources": "node scripts/web-resources.mjs",
     "web:continuity": "node scripts/web-continuity.mjs",
+    "web:connection": "node scripts/web-connection.mjs",
     "web:history": "node scripts/web-history.mjs",
     "web:stream-faults": "node scripts/web-stream-faults.mjs",
     "web:scale": "node scripts/web-scale.mjs",

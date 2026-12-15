@@ -69,7 +69,10 @@ export async function start(onLock: (reason: string) => void) {
       body: raw,
       method: 'POST',
       credentials: 'omit',
-      mode: 'same-origin',
+      // With no-referrer, WebKit can serialize Origin as null in same-origin
+      // mode. Use the standard fetch mode for this fixed relative URL. CSP,
+      // no redirects and the gateway's exact Origin check still apply.
+      mode: 'cors',
       redirect: 'error',
       cache: 'no-store',
       headers,

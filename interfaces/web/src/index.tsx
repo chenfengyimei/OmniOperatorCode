@@ -222,6 +222,13 @@ function ProjectView({
       menuButton.current?.focus();
     hiddenBefore.current = railHidden;
   }, [menuOpen, inDetails, narrow, railHidden, covered, navOpen, modal]);
+  // Native modal dialogs live above the page's stacking contexts. A
+  // disconnected page must discard them before painting the privacy cover.
+  useLayoutEffect(() => {
+    if (!covered) return;
+    for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
+    show('');
+  }, [covered]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || covered) return;
@@ -236,16 +243,20 @@ function ProjectView({
       }
     }
     function visible() {
-      for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
       cover(true);
-      show('');
+      // An OS network notification need not mean the loopback is down.
+      // Only a fresh, authenticated read may uncover this page.
       if (!document.hidden) refresh();
     }
     document.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', visible);
+    window.addEventListener('offline', visible);
+    window.addEventListener('online', visible);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('offline', visible);
+      window.removeEventListener('online', visible);
     };
   }, [refresh, menuOpen, inDetails, page, panel, tab, covered]);
   useEffect(() => {

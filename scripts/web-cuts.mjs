@@ -148,7 +148,13 @@ export async function recoverDeliveries(options) {
     await page.locator('.rail').waitFor();
   }
   async function showReview() {
-    await button('Engineering acceptance').click();
+    const masked =
+      current === successor &&
+      Number(predecessor.revision.slice(1)) < 10 &&
+      Number(successor.revision.slice(1)) >= 10;
+    const label = masked ? '… ' + options.session.slice(0, 8) : 'Engineering acceptance';
+    await button(label).click();
+    if (masked) assert.equal(await button('Engineering acceptance').count(), 0);
     await button('审查差异与证据').click();
     await page.locator('.inspector .patch').first().waitFor();
   }

@@ -73,7 +73,14 @@ async function loadKit(n) {
   const { startDaemon } = await lib('product-daemon');
   const { connect } = await lib('product-sdk');
   const startWeb = n && (await lib('web-gateway')).startWeb;
-  return { startDaemon, connect, startWeb, assets };
+  return {
+    startDaemon,
+    connect,
+    startWeb,
+    assets,
+    generation: [previous, candidate][n - 1],
+    scopedTitles: n > 0 && Number([previous, candidate][n - 1].slice(1)) >= 10,
+  };
 }
 
 let daemon, browser, client;
@@ -119,24 +126,33 @@ async function serve(kit) {
   return {
     web,
     scope,
+    scopedTitles: kit.scopedTitles,
+    generation: kit.generation,
     allow(digits) {
       assert(code === digits && /^\d{6}$/.test(digits));
       web.allow(code, 'chat', [scope.id]);
     },
   };
 }
-async function pair(tab, site) {
+async function pair(tab, site, sessionId) {
   await tab.goto(site.web.origin);
   const digits = tab.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
   await digits.waitFor();
   assert.equal(await tab.locator('.rail').count(), 0);
   site.allow(await digits.textContent());
-  await tab.locator('.rail').getByText('First conversation', { exact: true }).click();
+  // N162 has no trust-bound title record. Never restore a retired label
+  // just to reopen the session and recover its independently scoped draft.
+  const label = site.scopedTitles ? '… ' + sessionId.slice(0, 8) : 'First conversation';
+  await tab.locator('.rail').getByText(label, { exact: true }).click();
+  if (site.scopedTitles) {
+    assert.equal((await tab.locator('body').textContent()).includes('First conversation'), false);
+    checks.push('legacy-title-hidden-by-' + site.generation);
+  }
   await tab.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
 }
 const draft = 'Synthetic saved draft';
-async function restoreDraft(tab, site) {
-  await pair(tab, site);
+async function restoreDraft(tab, site, id) {
+  await pair(tab, site, id);
   await tab.waitForFunction(
     (expected) => document.querySelector('.composer textarea')?.value === expected,
     draft,
@@ -218,7 +234,7 @@ try {
     )
       previousRead = { body: r.postData(), proof: r.headers()['x-omni-proof'] };
   });
-  await pair(tab, initial);
+  await pair(tab, initial, first.id);
   assert(previousRead?.body && previousRead.proof);
   await tab.locator('.composer textarea').fill(draft);
   const saved = tab.waitForResponse(
@@ -253,7 +269,7 @@ try {
   const refused = await received.json();
   assert.deepEqual([received.status, refused.error, refused.accepted], [409, 'VERSION', 'no']);
   assert.equal(next.web.list().length, 0);
-  await restoreDraft(tab, next);
+  await restoreDraft(tab, next, first.id);
   checks.push('old-gateway-locked+stale-read-rejected+fresh-pair', previous + '-writer-conflict');
   const p = await project();
   assert.equal(p.id, original.id);
@@ -261,7 +277,9 @@ try {
   const fromSix = await old.connect({ root, start: false });
   try {
     const legacy = await fromSix.projects.open({ path: source });
-    assert.equal((await legacy.conversations.list())[0].id, first.id);
+    const [archived] = await legacy.conversations.list();
+    assert.equal(archived.id, first.id);
+    assert.equal(archived.title, 'First conversation');
     await p.conversations.create({ title: candidate + ' conversation' });
     assert.equal((await legacy.conversations.list()).length, 2);
     await tab
@@ -329,7 +347,7 @@ try {
   await boot(prior);
   const rollback = await serve(prior);
   allowed.add(rollback.web.origin);
-  await restoreDraft(tab, rollback);
+  await restoreDraft(tab, rollback, first.id);
   assert.equal((await (await project()).approvals()).length, 0);
   await assert.rejects((await project()).decide(decided.id, decided.revision, 'reject'), /CONFLICT/);
   assert.equal((await (await project()).conversations.list()).length, 1);

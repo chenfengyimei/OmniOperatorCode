@@ -141,7 +141,7 @@ async function prepare() {
     .result(AbortSignal.timeout(8000));
   assert.equal(finished.state, 'completed');
   assert.equal(finished.answer, retired);
-  await tab.close();
+  await closePage();
   await web.close();
   web = undefined;
   checks.push('empty-profile+no-model+first-local-answer-without-isolation');
@@ -259,6 +259,12 @@ async function checkReviews() {
 
 const select = (title) => tab.locator('.sessions').getByText(title, { exact: true }).click();
 const button = (name) => tab.getByRole('button', { name, exact: true }).first();
+async function closePage() {
+  if (!tab || tab.isClosed()) return;
+  // Finish the checks before Edge disposes the page's network context.
+  await tab.removeAllListeners('response', { behavior: 'wait' });
+  await tab.close();
+}
 async function browse(first = false) {
   web = await startWeb({
     root,
@@ -285,10 +291,15 @@ async function browse(first = false) {
       errors.push('external');
       return r.abort();
     }
-    if (req.method() !== 'POST') return r.continue();
+    return r.continue();
+  });
+  // Inspect the same bytes as the browser, without a second request or
+  // replacing responses while the page is navigating or stopping.
+  tab.on('response', async (response) => {
+    const req = response.request();
+    if (req.method() !== 'POST') return;
     const { action, after } = req.postDataJSON().body;
-    if (!['thread', 'branchHistory', 'events', 'review', 'snapshot'].includes(action)) return r.continue();
-    const response = await r.fetch();
+    if (!['thread', 'branchHistory', 'events', 'review', 'snapshot'].includes(action)) return;
     const body = await response.text();
     if (
       !response.ok() ||
@@ -308,7 +319,6 @@ async function browse(first = false) {
           size: value.items.length,
         });
     }
-    return r.fulfill({ response });
   });
   await tab.goto(web.origin);
   const digits = tab.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
@@ -396,6 +406,8 @@ async function stream() {
     .first()
     .waitFor();
   const text = await message.textContent();
+  const limit = Date.now() + 2500;
+  while (deltas.size < chunks.length && Date.now() < limit) await new Promise((ok) => setTimeout(ok, 10));
   assert.equal(deltas.size, chunks.length);
   assert(text.includes('segment-000') && text.includes('segment-095'), 'lost initial text while streaming');
   held.resolve();
@@ -437,6 +449,7 @@ try {
   await checkReviews();
   await browse();
   await stream();
+  await closePage();
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -454,6 +467,7 @@ try {
   );
 } finally {
   held.resolve();
+  await closePage();
   await browser?.close();
   await web?.close();
   await stop();

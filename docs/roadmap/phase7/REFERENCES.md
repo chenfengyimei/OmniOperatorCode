@@ -92,3 +92,4 @@
 | N172、178、182、185、218 · OpenCode `ea5c2690` 的 `packages/app/src/session/timeline/history-machine.ts` 及测试，本项目 `runs.ts`、`workbench.ts`、`product-archive.mjs` | 会话与页面游标保持绑定。单一会话标识无法说明历史输入可复用的授权，模型和分支按当前修订取可用内容，原生查档单列 | [跨授信和两次重开](../../acceptance/WEB.md#r105-修复复验) |
 | N167、172、179、182 · OpenCode `ea5c2690` 的 `packages/app/src/session/timeline/history-machine.ts`，本项目 PD08–10 和 WB08 | 保留每次翻页的会话和尝试编号。采用用户显式分页，按实测字节与同一水位连续读取，避免自动重试或固定四轮跳页 | 中文、控制字符、十二轮分支、旧水位及双向翻页 |
 | N177、182、196–197、218 · 本项目 PD08–12、PD19、`control.ts`、`verification.ts`、`protocols/isolation-v4` 及上列历史状态机 | 正文增量与终态分离。沿用最近四份可交付限制，不从网页决定评审资格。复用原引擎执行绑定及停止证明 | 空档案、192 个增量、六份评审、真实结果损坏后两次重开 |
+| N169、170、208、216 · OpenCode `ea5c2690` 的 `packages/core/src/session/stop-tree.ts` 和本项目 `services/web/src/gateway.ts` | 借鉴先停受理再等待释放。浏览器连接只归网关管理，项目和已受理操作在产品宿主继续。其他关闭调用方等待同一次清理 | 半开正文、并发停止、离线撤权、双页隔离及跨版本关闭 |
