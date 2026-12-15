@@ -1,0 +1,366 @@
+// F-E read-only browser fixture. No daemon, execution backend, real project or external HTTP.
+import assert from 'node:assert/strict';
+import { readFileSync, realpathSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { randomUUID, createHash } from 'node:crypto';
+import { chromium, firefox, webkit } from 'playwright-core';
+delete process.env.OPENCODE_GO_API_KEY;
+const kit = process.argv[2] ? realpathSync(process.argv[2]) : null;
+const dir = kit
+  ? join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web')
+  : resolve('interfaces/cli/dist/web');
+const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+const files = new Map();
+for (const [name, digest] of Object.entries(manifest.files)) {
+  assert(/^(index\.html|assets\/[\w-]+\.(js|css))$/.test(name));
+  const body = readFileSync(join(dir, name));
+  assert.equal(createHash('sha256').update(body).digest('hex'), digest);
+  files.set(name === 'index.html' ? '/' : '/' + name, {
+    body,
+    contentType: name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html',
+  });
+}
+const runtime = { chromium, firefox, webkit }[process.env.OMNI_WEB_BROWSER ?? 'chromium'];
+const lang = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+assert(runtime);
+const origin = 'http://127.0.0.1:41147';
+const project = { id: randomUUID(), name: 'F-E fixture', trust: 1 };
+const now = Date.now(),
+  instance = randomUUID();
+const session = { id: randomUUID(), revision: 1, state: 'open', title: 'Scale fixture', created: now };
+const run = {
+  id: randomUUID(),
+  revision: 1,
+  mode: 'build',
+  created: now,
+  input: 'Review the example',
+  answer: 'Synthetic read-only sample',
+  state: 'completed',
+  review: true,
+  terminal: true,
+};
+const node = (i) => 'task-' + String(i).padStart(4, '0');
+const tasks = Array.from({ length: 512 }, (_, i) => ({
+  session: session.id,
+  revision: 1,
+  generation: 2,
+  goalId: 'goal',
+  run: run.id,
+  id: node(i),
+  profile: 'Worker ' + i,
+  state: i === 511 ? 'completed' : 'waiting',
+  dependencies: {
+    goalRevision: 1,
+    planId: 'plan',
+    workstream: 'stream',
+    requires: i === 511 ? [] : [node(i + 1)],
+  },
+}));
+const workers = [
+  { id: 'fresh', run: run.id, state: 'settled', generation: 2, attempt: 2, taskId: node(0) },
+  { id: 'prior', run: run.id, state: 'cancelled', generation: 1, attempt: 1, taskId: node(0) },
+  { id: 'other-run', run: 'other', state: 'running', generation: 2, attempt: 1, taskId: node(0) },
+];
+const changes = Array.from({ length: 200 }, (_, i) => {
+  const n = i === 0 ? 4801 : 1;
+  const sample = i === 1 ? 'x'.repeat(4000) : 'before\t ';
+  const old = Array.from({ length: n }, (_, j) => '-' + sample + j + '\r\n').join('');
+  const added = Array.from({ length: n }, (_, j) => '+after' + j + '\n').join('');
+  return {
+    file: 'src/' + i + '.ts',
+    from: 'a'.repeat(64),
+    to: 'b'.repeat(64),
+    patch:
+      '@@ -9,' + n + ' +9,' + n + ' @@\n' + old + added + (i === 0 ? '\\ No newline at end of file\n' : ''),
+  };
+});
+changes[198].patch = '@@ -7,2 +7,1 @@\n-unexpected\n+bad\u202e\n';
+changes[199].patch = '@@ -12,1 +12,1 @@\n-a\t\n+🌲\u2066\n\\ No newline at end of file\n';
+const totalLines = changes.reduce((n, c) => n + c.patch.split('\n').filter((l) => /^[+-]/.test(l)).length, 0);
+assert.equal(totalLines, 10000);
+const review = {
+  changes,
+  tests: [],
+  decision: { base: 'd'.repeat(64), candidate: 'e'.repeat(64), evidence: [] },
+  proof: null,
+  tickets: [],
+  eligible: false,
+};
+const edges = [];
+for (let i = 1; i <= 800; i++) edges.push([i <= 100 ? 0 : 1 + (i % 100), i]);
+for (let i = 1; i <= 200; i++) edges.push([i, i + 200]);
+assert.equal(edges.length, 1000);
+const ref = (i) => 'module-' + i;
+const index = edges.map((_, i) => ({ action: 'propose', id: 'edge-' + i }));
+function paths({ subject, offset, depth }) {
+  const queue = new Map([[subject, [subject]]]);
+  let finished = true;
+  for (const [id, path] of queue)
+    for (const [from, to] of edges) {
+      const next = id === ref(from) ? ref(to) : id === ref(to) ? ref(from) : null;
+      if (!next || queue.has(next)) continue;
+      if (path.length > depth) {
+        finished = false;
+        continue;
+      }
+      queue.set(next, [...path, next]);
+    }
+  const end = offset + 64,
+    more = queue.size > end;
+  return {
+    subjects: [...queue.keys()].slice(offset, end),
+    paths: [...queue.values()].slice(offset, end),
+    complete: !more && finished,
+    more,
+  };
+}
+const cursor = 1;
+function page(items, after = 0) {
+  const end = after + 32;
+  return {
+    items: items.slice(after, end),
+    next: items.length > end ? end : null,
+    total: items.length,
+    cursor,
+  };
+}
+let fault = '',
+  reads = 0;
+const unexpected = [];
+function result(b) {
+  switch (b.action) {
+    case 'pair':
+      return { code: '000000', expires: Date.now() + 90000 };
+    case 'claim':
+      return { waiting: false, mode: 'read', projects: [project] };
+    case 'open':
+      return { generation: 1, trust: 1, cursor };
+    case 'snapshot':
+      return {
+        ...page([session]),
+        index: 0,
+        pending: 0,
+        model: null,
+        usage: { requests: 0, tokens: 0, cost: 0, unknown: 0, reserved: 0 },
+      };
+    case 'events':
+      return { cursor, events: [], more: false };
+    case 'thread':
+      return { ...page([run]), current: session, branch: [] };
+    case 'draft':
+      return { revision: 0, text: '' };
+    case 'review':
+      return review;
+    case 'organization': {
+      reads++;
+      const value = page(tasks, b.after);
+      if (!b.after) {
+        const edge = (i, ...requires) => {
+          value.items[i] = {
+            ...tasks[i],
+            dependencies: { ...tasks[i].dependencies, requires: requires.map(node) },
+          };
+        };
+        if (fault === 'cycle') edge(1, 0);
+        if (fault === 'other') value.items[1] = { ...tasks[1], run: 'different' };
+        if (fault === 'diamond') {
+          edge(1, 2, 3);
+          edge(2, 4);
+          edge(3, 4);
+          edge(4);
+        }
+      }
+      if (fault === 'cursor' && b.after) value.cursor++;
+      if (fault === 'duplicate' && b.after) value.items[0] = tasks[0];
+      if (fault === 'loop' && b.after) value.next = b.after;
+      return { ...value, workers, cases: [] };
+    }
+    case 'ar.list':
+      return { value: { items: index.slice(b.offset, b.offset + 64), total: index.length } };
+    case 'ar.graph':
+      return { value: paths(b) };
+    default:
+      unexpected.push(b.action);
+      return {};
+  }
+}
+const samples = { review: [], tasks: [], graph: [] };
+const checks = [];
+const browser = await runtime.launch({
+  headless: true,
+  ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
+});
+try {
+  const tab = await browser.newPage({
+    serviceWorkers: 'block',
+    locale: 'zh-CN',
+    viewport: { width: 1440, height: 900 },
+  });
+  tab.on('pageerror', (e) => unexpected.push(e.name + ': ' + e.message));
+  tab.setDefaultTimeout(6000);
+  await tab.route('**/*', async (r) => {
+    const req = r.request(),
+      url = new URL(req.url());
+    if (url.origin === origin) {
+      if (files.has(url.pathname)) return r.fulfill(files.get(url.pathname));
+      if (url.pathname === '/info')
+        return r.fulfill({
+          json: { build: manifest.build, versions: ['1.0.0', '1.1.0', '1.2.0'], instance },
+        });
+      if (url.pathname === '/workbench/v1') {
+        const { request, body } = req.postDataJSON();
+        const value = result(body);
+        return r.fulfill({ json: { request, ok: true, result: value } });
+      }
+    }
+    unexpected.push('out-of-scope request');
+    return r.abort();
+  });
+  const btn = (name, container = tab) => container.getByRole('button', { name, exact: true }).first();
+  const click = (name, container) => btn(name, container).click();
+  const shot = async (name) => {
+    if (!process.env.OMNI_WEB_SCREENSHOTS) return;
+    mkdirSync(process.env.OMNI_WEB_SCREENSHOTS, { recursive: true });
+    await tab.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, name + '.png') });
+  };
+  const measured = async (group, action, until) => {
+    const start = performance.now();
+    await action();
+    await until.waitFor();
+    await tab.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    samples[group].push(Math.round((performance.now() - start) * 100) / 100);
+  };
+  await tab.goto(origin);
+  await tab.locator('.rail').getByText(session.title, { exact: true }).click();
+  for (let i = 0; i < 5; i++) {
+    await measured('review', () => click('审查差异与证据'), tab.locator('.patch .minus').first());
+    assert.equal(await tab.locator('.review-files details').count(), 8);
+    assert.equal(await tab.locator('.patch span').count(), 80);
+    assert.equal(await tab.locator('.patch button').count(), 0);
+    if (i === 0) {
+      await click('显示空白');
+      assert.match(await tab.locator('.patch span').first().textContent(), /⇥·0CRLF/);
+      await click('下一段');
+      assert.equal(await tab.locator('.patch small').first().textContent(), '89');
+      await click('末段');
+      await tab.locator('.patch .plus').filter({ hasText: '末行无换行' }).waitFor();
+      assert.equal(await tab.locator('.patch small').last().textContent(), '4809');
+      await click('首段');
+      assert.equal(await tab.locator('.patch small').first().textContent(), '9');
+      await click('并排');
+      assert.equal(await tab.locator('.patch-pair .patch').count(), 2);
+      await shot('diff');
+      await click('下一组文件');
+      await tab.locator('summary').filter({ hasText: 'src/8.ts' }).waitFor();
+      const filter = tab.getByLabel('Filter changed files');
+      await filter.fill('198.ts');
+      await tab.getByText('无法验证行号，仅显示预览。').waitFor();
+      assert((await tab.locator('.patch').textContent()).includes('⟦U+202E⟧'));
+      assert.equal(await tab.locator('.patch .plus,.patch .minus').count(), 0);
+      await filter.fill('199.ts');
+      await tab.locator('summary').filter({ hasText: 'src/199.ts' }).waitFor();
+      assert.equal(await tab.locator('.review-files details').count(), 1);
+      await tab.locator('.patch .plus').filter({ hasText: '🌲⟦U+2066⟧末行无换行' }).waitFor();
+      checks.push('malformed-no-position+hidden-controls+emoji+eof+first-last');
+      checks.push('200-files+10000-lines+window+split+crlf+filter+readonly');
+    }
+    await click('Close');
+    await tab.locator('.review-files').waitFor({ state: 'detached' });
+    await measured('tasks', () => click('OWA 工作台'), tab.locator('.contents .lineage').first());
+    assert.equal(await tab.locator('.contents .lineage').count(), 32);
+    assert.equal(await tab.getByText(/other-run/).count(), 0);
+    if (i === 0) {
+      await click('追踪依赖');
+      const trace = tab.locator('.trace-view');
+      await trace.getByText('512 / 512', { exact: true }).waitFor();
+      await tab.getByLabel('Search dependencies').fill(node(511));
+      await trace.locator('.trace-item').click();
+      await trace.getByText(/当前任务 · 511/).waitFor();
+      assert.equal(await trace.locator('.chain button').count(), 12);
+      await shot('dependencies');
+      await click('返回任务列表');
+      checks.push('512-task-deep-chain+worker-scope+path-collapse');
+      for (const problem of ['cursor', 'duplicate', 'loop']) {
+        fault = problem;
+        await click('追踪依赖');
+        await trace.getByRole('alert').waitFor();
+        assert.equal(await trace.locator('.trace-item').count(), 0);
+        await click('返回任务列表');
+      }
+      for (const problem of ['cycle', 'other', 'diamond']) {
+        fault = problem;
+        await click('追踪依赖');
+        if (problem === 'cycle') await trace.getByText(/发现硬依赖环/).waitFor();
+        else if (problem === 'other') {
+          await trace.getByText(/缺少记录/).waitFor();
+          await trace.getByText('未回传', { exact: true }).waitFor();
+        } else {
+          await trace.getByText('5 / 5', { exact: true }).waitFor();
+          assert.equal(await trace.locator('.warning').count(), 0);
+        }
+        await click('返回任务列表');
+      }
+      fault = '';
+      checks.push('hard-cycle+diamond+foreign-run-missing');
+      checks.push('watermark+duplicate+stalled-page-refused');
+    }
+    await click('ARCS 协作');
+    await click('关系图');
+    await tab.locator('input[name=subject]').fill(ref(0));
+    await measured('graph', () => click('查询'), tab.locator('.arcs .chain').first());
+    assert.equal(await tab.locator('.arcs .chain').count(), 12);
+    if (i === 0) {
+      await click('下一批路径');
+      await tab
+        .locator('.lineage')
+        .getByText(/65–128/)
+        .waitFor();
+      assert.equal(await tab.locator('input[name=offset]').inputValue(), '64');
+      assert(!tab.url().includes('module-') && tab.url().includes('/at/'));
+      await tab.goBack();
+      await tab.locator('.lineage').getByText(/1–64/).waitFor();
+      assert.equal(await tab.locator('input[name=offset]').inputValue(), '0');
+      await tab.goForward();
+      await tab
+        .locator('.lineage')
+        .getByText(/65–128/)
+        .waitFor();
+      checks.push('opaque-graph-back-forward-read-only');
+      await click('下一页登记');
+      await tab.locator('.arcs aside').getByText('edge-64', { exact: true }).waitFor();
+      await shot('relationships');
+      await tab.locator('input[name=depth]').fill('1');
+      await tab.locator('input[name=offset]').fill('64');
+      await click('查询');
+      await tab.getByText(/分析未完整/).waitFor();
+      assert.equal(await btn('下一批路径').count(), 0);
+      checks.push('1000-edges+cyclic-network+bounded-depth+separate-batches');
+    }
+    await click('Chat');
+  }
+  assert.deepEqual(unexpected, []);
+  const ms = Object.fromEntries(
+    Object.entries(samples).map(([k, raw]) => {
+      const a = raw.toSorted((x, y) => x - y);
+      const p = (q) => a[Math.ceil(a.length * q) - 1];
+      return [k, { n: raw.length, p50: p(0.5), p95: p(0.95), p99: p(0.99), max: a.at(-1), raw }];
+    }),
+  );
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      browser: browser.version(),
+      engine: lang,
+      build: manifest.build,
+      packaged: !!kit,
+      fixture: 'F-E synthetic views',
+      checks,
+      ms,
+      reads,
+      externalModel: false,
+      externalEffects: false,
+    }),
+  );
+} finally {
+  await browser.close();
+}

@@ -253,6 +253,36 @@ add(
   },
   true,
 );
+export const second = catalogue.slice();
+const approvalRef = record({ id, revision, digest });
+add(11, 'modelScope', { approval: approvalRef }, false, ['approval']);
+const amount = num(0, Number.MAX_SAFE_INTEGER);
+const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] });
+export const modelScopeSchema = record({
+  model: nullable(
+    record({
+      revision,
+      provider: choice('local', 'go'),
+      model: { type: 'string', pattern: '^[A-Za-z0-9_./:-]{1,128}$' },
+      origin: { type: 'string', pattern: '^(https://opencode[.]ai|http://127[.]0[.]0[.]1:[0-9]{1,5})$' },
+      rate: amount,
+      tokens: amount,
+      cost: amount,
+    }),
+  ),
+  usage: record({ requests: amount, tokens: amount, reserved: amount, unknown: amount, cost: amount }),
+  approval: nullable(
+    record({
+      id,
+      revision,
+      digest,
+      expires: until,
+      mode: choice('ask', 'plan', 'build'),
+      promptUnits: nat,
+      contextUnits: nullable(nat),
+    }),
+  ),
+});
 function wire(version: string, commands: typeof catalogue) {
   return record(
     {
@@ -289,7 +319,9 @@ function local(commands: typeof catalogue) {
 }
 export const originalRequest = wire('1.0.0', original);
 export const originalIPC = local(original);
-export const requestSchema = wire('1.1.0', catalogue);
+export const secondRequest = wire('1.1.0', second);
+export const secondIPC = local(second);
+export const requestSchema = wire('1.2.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

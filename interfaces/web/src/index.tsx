@@ -10,10 +10,11 @@ import {
   start,
   type Timeline,
 } from './channel.js';
-import { Collaboration } from './collaboration.js';
+import { Health } from './privacy.js';
+import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import type { Bookmark } from './history.js';
-import { Files, Inbox, Organization, Recovery, ReviewPane } from './inspect.js';
+import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
 import {
   home,
   type Location,
@@ -25,7 +26,7 @@ import {
   type View,
 } from './navigation.js';
 import { ConversationMatches } from './search.js';
-import { Detail, format, Icon, type IconName, Mark, Modal, short } from './ui.js';
+import { Detail, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
 const nav: [Page, IconName, string, string][] = [
   ['chat', 'chat', '对话', 'Chat'],
@@ -85,6 +86,26 @@ function ProjectView({
     [epoch, bump] = useState(0),
     [tick, advance] = useState(0);
   const [anchor, attach] = useState<Reference>();
+  // Opaque page-local references cannot become a source read or a mutation by editing a fragment.
+  type Position =
+    | { page: 'files'; index: number; item: Item }
+    | { page: 'collaboration'; query: GraphRequest };
+  const positions = useRef(new Map<string, { session: string; data: Position }>()).current;
+  const ref = view.point ? positions.get(view.point) : undefined;
+  const location = ref?.session === session && ref.data.page === page ? ref.data : undefined;
+  function remember(data?: Position) {
+    if (!data) {
+      navigate({ ...view, point: undefined });
+      return;
+    }
+    const point = crypto.randomUUID();
+    if (positions.size >= 64) {
+      const oldest = positions.keys().next().value;
+      if (oldest) positions.delete(oldest);
+    }
+    positions.set(point, { session, data });
+    navigate({ ...view, page: data.page, point });
+  }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
   const [threadTitle, setTitle] = useState('');
@@ -137,7 +158,7 @@ function ProjectView({
     [navigate, session, run],
   );
   const route = (v: Page) => {
-    navigate({ ...view, page: v });
+    navigate({ ...view, page: v, point: undefined });
     drawer(false);
     show('');
   };
@@ -495,6 +516,11 @@ function ProjectView({
               <Files
                 key={snapshot.index}
                 index={snapshot.index}
+                file={
+                  location?.page === 'files' && location.index === snapshot.index ? location.item : undefined
+                }
+                expired={!!view.point && (location?.page !== 'files' || location.index !== snapshot.index)}
+                open={(item) => remember(item ? { page: 'files', index: snapshot.index, item } : undefined)}
                 tools={controls}
                 attach={(a) => {
                   attach(a);
@@ -507,8 +533,13 @@ function ProjectView({
             {page === 'recovery' && <Recovery tools={controls} epoch={epoch} />}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
-                key={page}
-                initial={page === 'intervention' ? 'pending' : 'list'}
+                key={page + (view.point ?? '')}
+                initial={
+                  page === 'intervention' ? 'pending' : location?.page === 'collaboration' ? 'graph' : 'list'
+                }
+                start={location?.page === 'collaboration' ? location.query : undefined}
+                expired={!!view.point && location?.page !== 'collaboration'}
+                locate={(query) => remember({ page: 'collaboration', query })}
                 tools={controls}
                 session={session}
               />
@@ -516,6 +547,7 @@ function ProjectView({
             {page === 'health' && (
               <section className="contents">
                 <h2>{en ? 'Local connection' : '当前连接'}</h2>
+                <Health tools={controls} epoch={epoch} snapshot={snapshot} synced={synced} />
                 <Detail
                   data={{
                     project: project.name,
@@ -525,15 +557,8 @@ function ProjectView({
                     connection: channel.connection,
                     cursor: snapshot.cursor,
                     eventsThrough: synced,
-                    model: snapshot.model,
-                    usage: snapshot.usage,
                   }}
                 />
-                <p className="muted">
-                  {format(snapshot.usage.tokens)} tokens · {snapshot.usage.requests}{' '}
-                  {en ? 'requests' : '次请求'} · {en ? 'Unknown' : '用量未知'}{' '}
-                  {format(snapshot.usage.unknown)}
-                </p>
                 <p>
                   {en
                     ? 'Manage credentials, environment setup, backups and publication in the local CLI.'

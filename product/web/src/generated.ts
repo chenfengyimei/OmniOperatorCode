@@ -635,4 +635,40 @@ export type WebCommand =
         line: number;
         end: number;
       };
+    }
+  | {
+      action: 'modelScope';
+      approval?: {
+        id: string;
+        revision: number;
+        digest: string;
+      };
     };
+
+export interface ModelScope {
+  model: {
+    revision: number;
+    provider: 'local' | 'go';
+    model: string;
+    origin: string;
+    rate: number;
+    tokens: number;
+    cost: number;
+  } | null;
+  usage: {
+    requests: number;
+    tokens: number;
+    reserved: number;
+    unknown: number;
+    cost: number;
+  };
+  approval: {
+    id: string;
+    revision: number;
+    digest: string;
+    expires: number;
+    mode: 'ask' | 'plan' | 'build';
+    promptUnits: number;
+    contextUnits: number | null;
+  } | null;
+}

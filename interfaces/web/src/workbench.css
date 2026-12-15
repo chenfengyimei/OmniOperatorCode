@@ -226,3 +226,46 @@ dialog>input{margin-bottom:12px}
 .turn .text ul,.turn .text ol{padding-left:1.6em;white-space:normal}
 .turn .text :first-child{margin-top:0}
 .turn .text p code,.turn .text li code{font-size:.94em;padding:.1em .3em;border:1px solid var(--line);border-radius:4px}
+
+/* Keep views with wide source lines and deep task graphs inside their own pane. */
+.range-nav{flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.range-nav button,.range-nav small{font-size:12px}
+.range-nav button[aria-pressed=true],.trace-item[aria-pressed=true]{background:var(--tint);color:var(--brand);font-weight:600}
+.range-nav code{font-size:11px;overflow-wrap:anywhere}
+.review-files,.review-files details,.trace-info,.trace-grid>div{min-width:0}
+.review-files .range-nav code,.review-files .range-nav .filter{flex-basis:100%;min-width:0}
+.review-files summary{padding:6px 0;cursor:pointer}
+.review-files pre.patch{max-height:48vh;overflow:auto;overscroll-behavior:contain}
+.patch bdi{unicode-bidi:isolate;tab-size:4}
+.patch i{font:11px/1.5 system-ui,sans-serif;padding:1px 5px;border:1px solid currentColor;border-radius:4px;margin-left:1em;opacity:.82}
+.patch-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.patch-pair .patch button,.patch-pair .patch small{min-width:3.5em;padding-right:5px;margin-right:4px}
+.chain.downstream span+span:before{content:"→ "}
+.trace-view{container-type:inline-size}
+.trace-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:16px;align-items:start}
+.trace-item{display:grid;grid-template-columns:3em 1fr auto;gap:8px;width:100%;text-align:left;border-bottom:1px solid var(--line);border-radius:0;padding:10px 8px}
+.trace-item span,.trace-info,.chain span{overflow-wrap:anywhere}
+.trace-info{position:sticky;top:6px;border:1px solid var(--line);border-radius:10px;background:var(--sub);padding:14px}
+.trace-info h4{margin-bottom:6px}
+.trace-info .chain button{overflow-wrap:anywhere;white-space:normal;line-height:1.3}
+@container(max-width:560px){
+ .trace-grid{grid-template-columns:minmax(0,1fr)}
+ .trace-info{position:static;grid-row:1}
+}
+
+.model-scope,.support{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--sub);overflow-wrap:anywhere}
+.model-scope progress{display:block;width:100%;height:8px;margin:14px 0;accent-color:var(--btn)}
+.model-scope .ledger{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0;font-size:13px;color:var(--muted)}
+.ledger b{color:var(--text);font-variant-numeric:tabular-nums}
+.model-scope p,.support p{font-size:13px;margin:8px 0}
+.outbound{margin-top:6px;color:var(--muted);font-size:12px;max-height:20vh;overflow:auto;padding:0 6px}
+.outbound p{margin:6px 0}
+.support summary,.outbound summary{cursor:pointer}
+.composer textarea[aria-invalid=true]{box-shadow:inset 2px 0 var(--red)}
+
+.files .toolbar,.quote-range{flex-wrap:wrap}
+.files .toolbar select{min-width:0;max-width:100%}
+.quote-range{display:flex;align-items:center;gap:6px 10px;padding:0 10px 9px;font-size:12px}
+.quote-range input{width:7em;font:inherit;padding:5px}
+.quote-range button{font-size:12px;min-height:30px}
+.quote-range small{color:var(--muted)}

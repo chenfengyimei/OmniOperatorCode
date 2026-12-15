@@ -23,6 +23,19 @@ const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
 const manual = process.argv.includes('--manual');
+const webCuts = process.argv.includes('--web-cuts');
+if (webCuts) {
+  assert(
+    process.argv.includes('--web') &&
+      !manual &&
+      !live &&
+      process.argv.includes('--intervene') &&
+      !process.argv.includes('--single-file') &&
+      !process.argv.includes('--publish-lab'),
+    'Web cuts require the synthetic dual-file test',
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 if (manual)
   assert(
     process.argv.includes('--web') &&
@@ -280,9 +293,28 @@ async function lab(seq) {
         live,
         ledger,
         exercise,
+        cuts: webCuts
+          ? {
+              tmp,
+              secondFile,
+              secondOriginal,
+              surcharge,
+              async restart() {
+                client.close();
+                await daemon.close();
+                daemon = await startDaemon(root);
+                client = await connect({ root, start: false });
+                const opened = await client.projects.open({ path });
+                assert.equal(opened.id, project);
+                return { client, p: opened };
+              },
+            }
+          : undefined,
       }).catch(async (error) => {
         preserveForReview = true;
-        const history = await client.call('runs.list', { project }).catch(() => null);
+        const history = await Promise.resolve()
+          .then(() => client.call('runs.list', { project }))
+          .catch(() => null);
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });

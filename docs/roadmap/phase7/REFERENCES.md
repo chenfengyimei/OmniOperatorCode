@@ -75,3 +75,13 @@
 | N174、N178、N208 · `packages/client/src/shared-events.ts` | 参考重连和订阅清理。项目内复用已读快照，页面私钥和游标各自独立，拒绝跨页面共享正文 | 正常页与两慢页、两次失联、第四页独立操作、清除旧链接 |
 | N181、N185–186 · 本项目 PD09、PD10、`runs.ts` | 以现有每会话队首和两个执行槽为准。浏览器不另建队列或补发未知写入 | 保持 A 的第一笔请求不返回，暂停、恢复、取消 B，另一会话的 C 先完成 |
 | N169、N184、N206、N216–217 · OpenCode `packages/core/test/database-migration.test.ts`，本项目 `scripts/product-install.test.mjs`、`services/web/src/{gateway,security}.ts`、`services/daemon/src/index.ts` | 参考旧状态及重复执行的断言。PD 格式未变化，直接运行三代归档，采用本项目的独占写锁、构建号、实例标识和冷备规则，避免为升级测试增加虚构迁移 | 旧 SDK 读取、同修订双拒绝、旧网关失效、重新配对、未知格式拒写、冷备和原包回退 |
+
+## R7 复查
+
+固定提交沿用本表，仅读对象。下列三组参考源码和相邻测试均未参加构建与测试。
+
+| 节点和来源 | 在本项目的取舍 | 复验 |
+| --- | --- | --- |
+| N176、N193–195 · OpenCode `ea5c2690` 的 `packages/app/src/workspaces/files/tree-store.ts`、`packages/app/test-browser/file-tree-store.test.ts` | 借鉴异步返回与重新装载分离。读取由宿主重新核对扫描修订、文件身份和内容，浏览器导航只存临时索引，避免把实际路径或正文留在 URL | 链接、同字节替换、不可读文件、前进后退及重新扫描 |
+| N188、N191、N196、N207 · DSH `bb6cdc38` 的 `packages/client/ui-deliverables/{src/client/changes-diff.ts,tests/changes-diff.client.spec.ts}`，OpenCode `packages/session-ui/src/components/session-review.tsx`，本项目 `arcs/{core,sdk}` | 保留双侧行号、末行和文本边界。按文件、行和路径分窗，超量只读或明确提示。真实依赖与合法关系环分开，拒绝把当前页当整张图 | `web:scale` 的长差异、菱形、循环、外部节点、页水位、重复页及 1,000 边 |
+| N180、N183–186、N199–205、N218 · OpenCode `packages/app/src/session/requests/permission-machine{,.test}.ts`，本项目 `product/composition/src/{settings,workspace,runs,workbench,control}.ts` 和 `scripts/product-candidate.mjs` | 借鉴迟到结果失效。授权每次重查，不继承长期允许。审批、单据、真实效果和本机核销保留各自的权威 | 四端争用、过期弹窗、诊断下载、WF33–36 实际中断并两次恢复 |

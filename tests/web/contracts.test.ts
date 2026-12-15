@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import {
   descriptions,
+  modelScope,
   type Envelope,
   envelope,
   reply,
@@ -51,9 +52,13 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.1.0' };
+    const e = { ...command(body), version: '1.2.0' };
+    const prior = { ...e, version: '1.1.0' };
+    if (action === 'modelScope') expect(() => envelope(prior)).toThrow('INVALID');
+    else expect(envelope(prior)).toEqual(prior);
     const legacy = command(body);
-    if (action === 'find' || action === 'feedback') expect(() => envelope(legacy)).toThrow();
+    if (action === 'find' || action === 'feedback' || action === 'modelScope')
+      expect(() => envelope(legacy)).toThrow();
     else expect(envelope(legacy)).toEqual(legacy);
     expect(envelope(e)).toEqual(e);
     expect('key' in body).toBe(write);
@@ -188,4 +193,30 @@ test('a clock rollback invalidates existing page approvals', () => {
   a.packet({ action: 'projects' })();
   a.advance(-1000);
   expect(() => a.packet({ action: 'projects' })()).toThrow('LOCKED');
+});
+
+test('WB11 limits the response to origins and known metering fields', () => {
+  const valid = {
+    model: {
+      model: 'local',
+      provider: 'local',
+      origin: 'http://127.0.0.1:1234',
+      revision: 1,
+      tokens: 50000,
+      cost: 4000,
+      rate: 1,
+    },
+    usage: { requests: 1, tokens: 0, reserved: 0, unknown: 2048, cost: 12 },
+    approval: null,
+  };
+  expect(modelScope(valid)).toEqual(valid);
+  for (const value of [
+    { ...valid, model: { ...valid.model, origin: 'http://127.0.0.1:1234/private' } },
+    { ...valid, model: { ...valid.model, origin: 'https://example.org' } },
+    { ...valid, model: { ...valid.model, credentials: 'no' } },
+    { ...valid, usage: { ...valid.usage, unknown: -1 } },
+    { ...valid, usage: { ...valid.usage, project: 'id' } },
+    { ...valid, approval: { id: 'a', prompt: 'hidden' } },
+  ])
+    expect(() => modelScope(value)).toThrow('INVALID');
 });

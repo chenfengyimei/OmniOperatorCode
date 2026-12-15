@@ -30,7 +30,9 @@ try {
   });
   const scope = await web.register(path);
   const { origin } = web;
-  const { instance, version, build } = await (await fetch(origin + '/info')).json();
+  const { instance, version, versions, build } = await (await fetch(origin + '/info')).json();
+  assert.equal(version, '1.0.0');
+  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0']);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const connection = randomUUID(),
@@ -80,6 +82,13 @@ try {
   const c = await p.conversations.create({ title: 'local verification' });
   assert.equal((await send({ action: 'snapshot', after: 0, watermark: 0 }, context)).items[0].id, c.id);
   assert((await send({ action: 'events', after: cursor }, context)).events.length);
+  assert.equal(
+    (await send({ action: 'snapshot', after: 0, watermark: 0 }, { ...context, version: '1.1.0' })).items[0]
+      .id,
+    c.id,
+  );
+  const model = await send({ action: 'modelScope' }, { ...context, version: '1.2.0' });
+  assert.deepEqual([model.model, model.approval, model.usage.requests], [null, null, 0]);
   await send({ action: 'scan', key: randomUUID() }, context, 403);
   web.revoke(connection);
   await send({ action: 'usage' }, context, 401);
@@ -88,7 +97,8 @@ try {
       platform: process.platform + '-' + process.arch,
       version,
       build,
-      checks: ['assets', 'pair', 'SDK to web events', 'read-only', 'revocation'],
+      versions,
+      checks: ['WB 1.0–1.2 + modelScope', 'assets', 'pair', 'SDK to web events', 'read-only', 'revocation'],
       browser: false,
       externalModel: false,
     }),

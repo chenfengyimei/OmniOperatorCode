@@ -1,0 +1,178 @@
+import type { ModelScope } from '@omnioperator/wb-contracts';
+import { useEffect, useState } from 'react';
+import type { Snapshot, Tools } from './channel.js';
+import { format } from './ui.js';
+
+export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
+  const { usage: u, model: m, approval: a } = scope;
+  const left = m ? Math.max(0, m.tokens - u.tokens - u.reserved - u.unknown) : 0;
+  return (
+    <section className="model-scope">
+      {m && (
+        <div className="bar range-nav">
+          <strong className="break">{m.model}</strong>
+          <small>r{m.revision}</small>
+          <span className="spacer" />
+          <code className="break">{m.origin}</code>
+        </div>
+      )}
+      {m && (
+        <p>
+          {m.provider === 'go'
+            ? en
+              ? 'External model · disclosure requires approval.'
+              : '外部模型 · 发送前须批准本次披露。'
+            : en
+              ? 'Local loopback · check any forwarding by the service.'
+              : '本机回环服务 · 请核实本机服务是否再转发。'}
+        </p>
+      )}
+      {a && (
+        <p>
+          {en ? 'Prompt size' : '提示长度'} {format(a.promptUnits)} ·{' '}
+          {en ? 'History and instruction prefix' : '其中历史和指令前缀'}{' '}
+          {a.contextUnits === null ? (en ? 'unknown' : '未知') : format(a.contextUnits)}{' '}
+          {en ? 'UTF-16 units' : '个 UTF-16 码元'}
+        </p>
+      )}
+      {m && (
+        <progress
+          aria-label={en ? 'Committed tokens' : '已用及占用额度'}
+          max={Math.max(m.tokens, 1)}
+          value={m.tokens - left}
+        />
+      )}
+      <div className="ledger">
+        <span>
+          {en ? 'Settled' : '已结算'} <b>{format(u.tokens)}</b>
+        </span>
+        <span>
+          {en ? 'Reserved' : '已预留'} <b>{format(u.reserved)}</b>
+        </span>
+        <span>
+          {en ? 'Unknown' : '待核销'} <b>{format(u.unknown)}</b>
+        </span>
+        {m && (
+          <span>
+            {en ? 'Available' : '可用'} <b>{format(left)}</b>
+          </span>
+        )}
+      </div>
+      <small>
+        {en ? 'Model requests' : '模型请求'} {format(u.requests)} ·{' '}
+        {en ? 'Cost including holds' : '费用含占用'} {format(u.cost)}
+        {m ? ' / ' + format(m.cost) : ''}
+        {m && (
+          <>
+            {' '}
+            · {format(m.rate)} {en ? 'units per million tokens' : '配置单位 / 百万 Token'}
+          </>
+        )}
+      </small>
+      {!!u.unknown && (
+        <p className="warning">
+          {en
+            ? 'Unknown usage stays reserved. Inspect before retrying.'
+            : '未知用量仍占额度，请按原请求核查。'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Build a new allowlist, never spread a server response into a download.
+function counts(snapshot: Snapshot, synced: number) {
+  const u = snapshot.usage;
+  const safe = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
+  return JSON.stringify(
+    {
+      version: 1,
+      sessions: safe(snapshot.total),
+      pending: safe(snapshot.pending),
+      eventsBehind: safe(Math.max(0, snapshot.cursor - synced)),
+      modelConfigured: !!snapshot.model,
+      requests: safe(u.requests),
+      tokens: safe(u.tokens),
+      reserved: safe(u.reserved),
+      unknown: safe(u.unknown),
+    },
+    null,
+    2,
+  );
+}
+
+export function Health({
+  tools,
+  epoch,
+  snapshot,
+  synced,
+}: {
+  tools: Tools;
+  epoch: number;
+  snapshot: Snapshot;
+  synced: number;
+}) {
+  const { request, error, lang: en } = tools;
+  const [scope, show] = useState<ModelScope>();
+  const [preview, prepare] = useState<string>();
+  useEffect(() => {
+    if (!epoch) return;
+    let live = true;
+    show(undefined);
+    void request<ModelScope>({ action: 'modelScope' })
+      .then((s) => {
+        if (live) show(s);
+      })
+      .catch((e) => {
+        if (live) error(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [epoch, request, error]);
+  const current = counts(snapshot, synced);
+  return (
+    <>
+      {scope && <BudgetView en={en} scope={scope} />}
+      <details
+        className="support"
+        onToggle={(e) => {
+          if (!e.currentTarget.open) prepare(undefined);
+        }}
+      >
+        <summary>{en ? 'Local diagnostic summary' : '本机诊断摘要'}</summary>
+        <p>
+          {en
+            ? 'Only the following counters will be saved. No upload.'
+            : '仅保存下方计数和配置状态，不上传。'}
+        </p>
+        <button type="button" onClick={() => prepare(current)}>
+          {en ? 'Preview summary' : '预览摘要'}
+        </button>
+        {preview && (
+          <>
+            <pre>{preview}</pre>
+            {preview !== current ? (
+              <p role="status">{en ? 'Data changed. Refresh preview.' : '计数已变化，请重新预览。'}</p>
+            ) : (
+              <button
+                className="outline"
+                type="button"
+                onClick={() => {
+                  const file = new Blob([preview + '\n'], { type: 'application/json' });
+                  const link = document.createElement('a');
+                  link.href = URL.createObjectURL(file);
+                  link.download = 'omnicode-diagnostics.json';
+                  link.click();
+                  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                }}
+              >
+                {en ? 'Save summary' : '保存诊断摘要'}
+              </button>
+            )}
+          </>
+        )}
+      </details>
+    </>
+  );
+}

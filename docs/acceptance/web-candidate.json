@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-14",
+  "date": "2026-12-15",
   "node": "24.16.0",
   "pnpm": "11.25.0",
   "builds": {
@@ -91,6 +91,24 @@
       "linux-arm64": {
         "archiveSha256": "dba9cd09f53b4123569bcc712c8d2ef409fc0835f4fdf5e06b1b8d22d1335361",
         "web": "6db9c9848f58a92501cd764b2355a7aae8a12ca6fbe912d76e15b19ca679f01f"
+      }
+    },
+    "R7": {
+      "darwin-arm64": {
+        "archiveSha256": "71f88e2719eb3f8fffdcbe427d1f55638e9924b1d9e83b4e5b82a24b8d134124",
+        "web": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28"
+      },
+      "win32-x64": {
+        "archiveSha256": "bded84a6063ea5224980e2faf212ee2fa196cfdce9ec614e10505e0ba1d2e90f",
+        "web": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28"
+      },
+      "linux-x64": {
+        "archiveSha256": "7b80b86f5542282bb63a50e9e3dff9077ab22394034d9df90d5519a5642678a8",
+        "web": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28"
+      },
+      "linux-arm64": {
+        "archiveSha256": "350850358212ba6b7da780e8053f16a1798a4e9b1d83a5ca005920c584a6d515",
+        "web": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28"
       }
     }
   },
@@ -407,6 +425,70 @@
       "unknown": 0,
       "reserved": 0,
       "fixtureCommit": "f95297dedb07a0576c10cbad85de49329ed488a2"
+    },
+    {
+      "candidate": "R7",
+      "backend": "VZ",
+      "platform": "darwin",
+      "arch": "arm64",
+      "surface": "Chromium Headless Shell",
+      "browser": "156.0.8078.4",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "683fe8d81badcc0f2dfc1141401973a98bc21635"
+    },
+    {
+      "candidate": "R7",
+      "backend": "WSL2",
+      "platform": "win32",
+      "arch": "x64",
+      "surface": "Microsoft Edge",
+      "browser": "158.0.4370.45",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "7657f38640b3832257e3653fda831c2714aa260f"
     }
   ],
   "r4": {
@@ -2756,5 +2838,1269 @@
         "externalModel": false
       }
     ]
+  },
+  "r7": {
+    "sourceChanges": {
+      "base": "27d901acd40c9aa46ba3c73fd10dc428d7a04c8c",
+      "sha256": {
+        "interfaces/web/src/changes.tsx": "bec20f882ecd850d2a334d98ab662925e3f5722df22bbfc551de7e4d98022c22",
+        "interfaces/web/src/channel.ts": "e7140d77db047fdcb8c2e5b81bbac6953e15398776cd080e4f893e5ead50120b",
+        "interfaces/web/src/collaboration.tsx": "f7796fa352f93bb27c5a4f987afcfe7b5838c8d651bf39a1b69873b040d9ac89",
+        "interfaces/web/src/conversation.tsx": "5feb5efa28447132ae40fdff37751a721582d23a06a033f48558b5a03eff5052",
+        "interfaces/web/src/index.tsx": "68e0c5b3b50a649bf2ce853630cda6652cc4ed6a3d1ead28206b07ba5700da02",
+        "interfaces/web/src/inspect.tsx": "7ea918cdad206ac7ba008f1df0a2abedfe76781c045777dfaec7ccc2b35af063",
+        "interfaces/web/src/navigation.ts": "248edd865f1ff52c4fff29877a2dbd023ab2b54060d6bd1961f77b660b1252ea",
+        "interfaces/web/src/privacy.tsx": "2b4e3ddfff2e3de7a3c0d8048fc5eed13645906e3ba8faf32e07228a044dc6b3",
+        "interfaces/web/src/trace.tsx": "2b5e563b86b2918f229dded355fef3ffd3c2f649d95a8444987c81c675fbd05a",
+        "interfaces/web/src/workbench.css": "026e29442dfeb98c33437e0f13c103a10a7d4209d1300838d2e7a829c871dd8a",
+        "package.json": "778b89d1894450d6756825dc6197a16a14160bd1bfe74f5911f12c7067e87429",
+        "product/composition/src/workbench.ts": "f286b104af3918299c00e159ff06bc063d44650bd4b67097cdfb26428f5818d0",
+        "product/composition/src/workspace.ts": "201ec280e0b33be8a0c8dd2792c5d53ef68e2a4b58e7fddc79a3be25deafd228",
+        "product/web/1.2.0.lock.json": "8611e88ae34a5b93a73fac9053812268a9917d1d65e8ab756727d7cc87f016ff",
+        "product/web/src/generated.ts": "78db4e648290de40a77bcf3627a11daab3ecbc70db76f767446d09cf6b935899",
+        "product/web/src/index.ts": "a18d7158cdc34dbee97836608ff20bbcba4047433877b0351f5f4928f1e4809e",
+        "product/web/src/schema.ts": "d15ad333ee38fd36392c5a475d39e13189742518fb3f0f65fb38293894eb65c3",
+        "scripts/product-candidate.mjs": "0190c1dce8e394345555afb3cc50231fe04856aa6ba3590fa92fc7d554228b32",
+        "scripts/web-build.mjs": "ac286fb8b1e477688ca446ec508f87d5db4d9020e7889f01832275e9fec6e410",
+        "scripts/web-clients.mjs": "99eb8a41af5187f758774e21cc1b0556ac819821590737b95dc76cc2aafc4270",
+        "scripts/web-contracts.mjs": "dc9c6aa5c1e0647caa93379fc6ce4a18e2986c82dfe1f8d379da414b81a4a507",
+        "scripts/web-cuts.mjs": "668d70e54dbce40ff640d47ea946a6ed3207b0116a8f27f58ab276f7fc8d0d6f",
+        "scripts/web-journey.mjs": "d7512e4d5e34ca4be4b1d32ffb73afd425d726ce5b3a1a858e181ff7bbbff5c5",
+        "scripts/web-kit.mjs": "5bc8dc4268fb20569ddeda1dba0c186c023bb593a15615eea056b29e1139b159",
+        "scripts/web-privacy.mjs": "8f3cb3297313238a2714667a44696c4b4709ea3a6b57745780907e4a1704e34f",
+        "scripts/web-scale.mjs": "c22bf7485810972f95500ab5e5b3a334c6c4db0ff249f5e7fa664ce6b31ed4f3",
+        "scripts/web-smoke.mjs": "1c675b969adebe6bde5c9c8c73a3f0e3f33a56bd6eff0fef3fd7a949b0ec42d1",
+        "scripts/web-upgrade.mjs": "62d88c6215923429d44a6678f53d24454b76b099eace296a9fab2b17c32de95d",
+        "services/web/src/gateway.ts": "9b3ebf6e9db9ca29c8a3acdde145e484551b41c849566bc74298b9ddcb035474",
+        "tests/web/contracts.test.ts": "a49d63ef05590aa9079ee8a332f8f1767202a87d523f90197637313cce77faf4",
+        "tests/web/host.test.ts": "a905b52d31e2877c2ef0c372818707604324467c7deedaddff910f8a3f7ea092"
+      }
+    },
+    "smoke": [
+      {
+        "surface": "Chromium Headless Shell",
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "readyMs": 773,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright WebKit",
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "readyMs": 1462,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "readyMs": 2036,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      {
+        "surface": "Playwright Firefox",
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "readyMs": 2474,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      }
+    ],
+    "privacy": [
+      {
+        "surface": "Chromium Headless Shell",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      {
+        "surface": "Playwright WebKit",
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      {
+        "surface": "Playwright Firefox",
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      }
+    ],
+    "scale": [
+      {
+        "surface": "Chromium Headless Shell",
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 80.44,
+            "p95": 193.21,
+            "p99": 193.21,
+            "max": 193.21,
+            "raw": [193.21, 79.78, 80.44, 80.97, 80.17]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 80.1,
+            "p95": 97.49,
+            "p99": 97.49,
+            "max": 97.49,
+            "raw": [79.49, 97.49, 79.67, 80.1, 80.11]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 77.86,
+            "p95": 95.88,
+            "p99": 95.88,
+            "max": 95.88,
+            "raw": [77.33, 77.87, 77.86, 95.88, 77.81]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      {
+        "surface": "Playwright WebKit",
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "engine": "webkit",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 81.73,
+            "p95": 108.66,
+            "p99": 108.66,
+            "max": 108.66,
+            "raw": [108.66, 77.15, 96.42, 81.73, 70.46]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 77.8,
+            "p95": 78.12,
+            "p99": 78.12,
+            "max": 78.12,
+            "raw": [78.12, 77.8, 76.81, 76.93, 77.83]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 94.66,
+            "p95": 105.88,
+            "p99": 105.88,
+            "max": 105.88,
+            "raw": [105.88, 94.77, 93.76, 92.37, 94.66]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      {
+        "surface": "Microsoft Edge",
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "engine": "chromium",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 91.74,
+            "p95": 170.93,
+            "p99": 170.93,
+            "max": 170.93,
+            "raw": [170.93, 91.74, 90.38, 107.77, 89.44]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 89.44,
+            "p95": 90.23,
+            "p99": 90.23,
+            "max": 90.23,
+            "raw": [90.1, 89.02, 90.23, 89.44, 87.7]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 91.76,
+            "p95": 108.07,
+            "p99": 108.07,
+            "max": 108.07,
+            "raw": [102.21, 74.47, 91.76, 108.07, 91.76]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      {
+        "surface": "Playwright Firefox",
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "engine": "firefox",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 163.95,
+            "p95": 243.61,
+            "p99": 243.61,
+            "max": 243.61,
+            "raw": [243.61, 164.22, 162.31, 162.9, 163.95]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 160.95,
+            "p95": 164.07,
+            "p99": 164.07,
+            "max": 164.07,
+            "raw": [162.18, 144.65, 160.95, 147.6, 164.07]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 163.38,
+            "p95": 235.14,
+            "p99": 235.14,
+            "max": 235.14,
+            "raw": [235.14, 146.37, 146.73, 163.38, 174.27]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      }
+    ],
+    "mixed": [
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "TUI+CLI+SDK+web-one-decision",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "CLI+SDK+web-one-decision",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      }
+    ],
+    "baseline": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.15,
+            "p95": 6.24,
+            "p99": 6.24,
+            "max": 6.24
+          },
+          "shell": {
+            "n": 9,
+            "p50": 80.61,
+            "p95": 233.85,
+            "p99": 233.85,
+            "max": 233.85
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 177.11,
+            "p95": 794.74,
+            "p99": 794.74,
+            "max": 794.74
+          },
+          "switch": {
+            "n": 18,
+            "p50": 57.93,
+            "p95": 208.01,
+            "p99": 208.01,
+            "max": 208.01
+          }
+        },
+        "samples": {
+          "server": [
+            6.241250000000036, 3.3983330000000933, 1.528874999999971, 0.962666999999783, 1.2722920000001068,
+            0.9464159999997719, 0.8761250000006839, 1.1529580000005808, 0.9675419999994119
+          ],
+          "shell": [
+            233.85254099999997, 80.86812499999996, 82.05720800000017, 80.61000000000013, 80.95908400000008,
+            80.23616700000002, 79.23133299999972, 79.8090000000002, 79.60462499999994
+          ],
+          "authorized": [
+            794.7392499999999, 177.74066600000015, 176.68862499999977, 177.11416699999972, 177.05304100000012,
+            173.27270800000042, 177.87795900000037, 177.6935000000003, 176.7895409999992
+          ],
+          "switch": [
+            208.0062499999999, 57.603875000000244, 66.6707080000001, 56.43737500000043, 63.58341599999994,
+            57.28970900000013, 57.93395899999996, 56.05195800000001, 61.08495800000037, 55.65508299999965,
+            62.919584000000214, 55.85570900000039, 60.53770900000018, 55.8540839999996, 60.9535420000002,
+            58.676916999999776, 64.42929200000071, 55.67183399999976
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 258834432,
+            "heapUsed": 141272888,
+            "external": 4751654
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 261586944,
+            "heapUsed": 102943456,
+            "external": 5394177
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 263995392,
+            "heapUsed": 118362832,
+            "external": 6261033
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 277168128,
+            "heapUsed": 133585856,
+            "external": 7127480
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 286900224,
+            "heapUsed": 96881688,
+            "external": 6776199
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 287752192,
+            "heapUsed": 111455080,
+            "external": 7646855
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 289259520,
+            "heapUsed": 125880672,
+            "external": 8515484
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 291028992,
+            "heapUsed": 140271984,
+            "external": 9386317
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 292618240,
+            "heapUsed": 103036016,
+            "external": 8975445
+          }
+        ],
+        "jsGzip": 91792,
+        "rssDelta": 78610432,
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 3.36,
+            "p95": 7.67,
+            "p99": 7.67,
+            "max": 7.67
+          },
+          "shell": {
+            "n": 9,
+            "p50": 117.37,
+            "p95": 238.69,
+            "p99": 238.69,
+            "max": 238.69
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 186.68,
+            "p95": 814.69,
+            "p99": 814.69,
+            "max": 814.69
+          },
+          "switch": {
+            "n": 18,
+            "p50": 64.79,
+            "p95": 343.78,
+            "p99": 343.78,
+            "max": 343.78
+          }
+        },
+        "samples": {
+          "server": [
+            7.667099999999891, 4.812900000000354, 3.045900000000074, 4.793800000000374, 3.355999999999767,
+            3.0064000000002125, 2.95259999999962, 3.5515000000004875, 3.1920000000000073
+          ],
+          "shell": [
+            238.6923999999999, 121.78499999999985, 125.5613999999996, 100.88820000000032, 97.99249999999938,
+            103.40680000000066, 117.36569999999938, 107.6176000000005, 117.85310000000027
+          ],
+          "authorized": [
+            814.6887000000002, 187.73779999999988, 184.90439999999944, 200.8825999999999, 185.92010000000028,
+            186.6794, 189.34780000000046, 184.3107, 186.03200000000106
+          ],
+          "switch": [
+            343.7761999999998, 125.20979999999963, 58.39330000000018, 124.26080000000002, 56.86229999999978,
+            115.1331999999993, 57.45930000000044, 129.9987000000001, 121.70229999999992, 65.36659999999938,
+            57.471700000000055, 64.78570000000036, 59.26469999999972, 62.76469999999972, 117.08359999999993,
+            63.805199999999786, 122.32679999999891, 62.32500000000073
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 223854592,
+            "heapUsed": 124938256,
+            "external": 4901776
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 226856960,
+            "heapUsed": 86868768,
+            "external": 5522120
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 230047744,
+            "heapUsed": 102490096,
+            "external": 6430046
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 243843072,
+            "heapUsed": 117907008,
+            "external": 7329428
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 252203008,
+            "heapUsed": 80810184,
+            "external": 6865118
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 253423616,
+            "heapUsed": 95379176,
+            "external": 7752161
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 254963712,
+            "heapUsed": 109756888,
+            "external": 8655722
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 256417792,
+            "heapUsed": 124211128,
+            "external": 9551214
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 254951424,
+            "heapUsed": 87453680,
+            "external": 9020959
+          }
+        ],
+        "jsGzip": 91792,
+        "rssDelta": 71921664,
+        "externalModel": false
+      }
+    ],
+    "continuity": [
+      {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 60.22,
+            "p95": 110.92,
+            "p99": 114.48,
+            "max": 114.48,
+            "raw": [
+              42.37, 59.83, 59.22, 61.09, 61.76, 61.29, 61.27, 59.4, 58.97, 59.49, 60.22, 59.79, 61.67, 60.89,
+              59.51, 61.03, 110.92, 59.71, 109.98, 114.48
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 48.4,
+            "p95": 48.8,
+            "p99": 65,
+            "max": 65,
+            "raw": [
+              48.4, 48.3, 48.3, 48.3, 48.4, 48.4, 48.4, 48.5, 48.5, 48.6, 48.4, 48.5, 48.4, 48.3, 48.3, 48.4,
+              48.4, 48.5, 48.8, 65
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 31.1,
+            "p95": 31.2,
+            "p99": 32.8,
+            "max": 32.8,
+            "raw": [
+              30.6, 31, 31.2, 31.2, 31.1, 31.1, 31, 22.7, 30.9, 31.2, 30.6, 31.1, 31.1, 31.2, 31.2, 30.9,
+              19.9, 31.2, 21, 32.8
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 71,
+            "p95": 159,
+            "p99": 168,
+            "max": 168,
+            "raw": [
+              168, 152, 140, 123, 111, 97, 83, 71, 14, 13, 6, 159, 148, 130, 115, 105, 91, 80, 70, 46, 36, 24,
+              10, 112, 88, 66, 42, 13, 46, 21, 23, 17
+            ]
+          },
+          "catchUpMs": [719, 2987, 6502],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 13,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 243.59,
+            "p95": 253.8,
+            "p99": 255.66,
+            "max": 255.66,
+            "raw": [
+              236.01, 246.79, 244, 243.82, 242.91, 241.79, 241.18, 241.75, 240.44, 255.66, 253.8, 250.21,
+              246.07, 243.96, 242.53, 243.64, 242.23, 244.18, 243.59, 241.46
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 147.3,
+            "p95": 165,
+            "p99": 165.1,
+            "max": 165.1,
+            "raw": [
+              147.2, 146.9, 165.1, 147.3, 164.6, 145.9, 146.5, 147.6, 164, 163.7, 145.9, 148.3, 146.6, 147.3,
+              147.7, 163.9, 146.9, 165, 164.5, 147.1
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 2.5,
+            "p95": 32.4,
+            "p99": 32.6,
+            "max": 32.6,
+            "raw": [
+              29.3, 32.4, 1.4, 2.1, 2.5, 4.1, 4.9, 4.9, 1.6, 21.5, 24.4, 29.1, 32.6, 1.2, 2.4, 2.2, 2.4, 2,
+              3.1, 2.4
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 58,
+            "p95": 192,
+            "p99": 200,
+            "max": 200,
+            "raw": [
+              117, 58, 151, 15, 144, 11, 146, 19, 114, 55, 156, 26, 200, 76, 8, 35, 98, 37, 147, 22, 192, 74,
+              32, 104, 46, 161, 44, 8, 93, 35, 139, 16
+            ]
+          },
+          "catchUpMs": [4612, 4719, 7365],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 70,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 41,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 33,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 6,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    ],
+    "guests": [
+      {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "versions": ["1.0.0", "1.1.0", "1.2.0"],
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false,
+        "modelScope": true
+      },
+      {
+        "platform": "linux-x64",
+        "version": "1.0.0",
+        "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+        "versions": ["1.0.0", "1.1.0", "1.2.0"],
+        "checks": ["assets", "pair", "SDK to web events", "read-only", "revocation"],
+        "browser": false,
+        "externalModel": false,
+        "modelScope": true
+      }
+    ],
+    "release": {
+      "darwin-arm64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed",
+      "win32-x64": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+    },
+    "upgrade": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "archives": [
+          "0333f83387f7eaa7d28ab9207cf9b649c282fb16a8f9a6eb572708c468cff586",
+          "d3e4b5adcaa9a7f65517bd750fe5bac3a24fc266d54ea7933ffbcf7eeab8c7a1",
+          "71f88e2719eb3f8fffdcbe427d1f55638e9924b1d9e83b4e5b82a24b8d134124"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "R6-authorized-draft+revoked-project",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R6-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R7-web+R7-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "R6-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "archives": [
+          "f1ff52cef628f896561ccf97ef669638e5efaf065ff3b1138c2e48e38ffe827e",
+          "e8378a71302bd030af6fb246340d36744c7b9dd311412c7f3323a8a78db19716",
+          "bded84a6063ea5224980e2faf212ee2fa196cfdce9ec614e10505e0ba1d2e90f"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "R6-authorized-draft+revoked-project",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R6-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R7-web+R7-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "R6-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      }
+    ],
+    "safari": {
+      "surface": "Safari 27.2",
+      "backend": "VZ",
+      "model": "loopback",
+      "interaction": "native window",
+      "platform": "darwin",
+      "arch": "arm64",
+      "live": false,
+      "states": [["plan", "completed"], ["build", "completed"], ["build", "completed"]],
+      "tickets": [["apply", "applied"], ["undo", "restored"], ["apply", "applied"], ["commit", "committed"]],
+      "requests": 10,
+      "tokens": 400,
+      "unknown": 0,
+      "reserved": 0,
+      "verified": true,
+      "commit": "4d39a5ebe6aebbe3172523279e2a5b788929dbbe",
+      "proof": 1,
+      "receipts": 6
+    },
+    "cuts": [
+      {
+        "platform": "darwin",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "5e86124aed251e94887fe714d3c13d909e6df206",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "156.0.8078.4",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ]
+      },
+      {
+        "platform": "win32",
+        "arch": "x64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "0645e4705f0f26f64cc13ed0e20ea7f3ba9b0a07",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "158.0.4370.45",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ]
+      }
+    ],
+    "secondWindows": {
+      "platform": "win32-x64",
+      "browser": "158.0.4370.45",
+      "build": "1371aafd92692f42495e85da5a1702adacc684fbfa5e4b1bf2363e2e15f82d28",
+      "packaged": true,
+      "profile": "9 fresh contexts / 2 same-name projects",
+      "ms": {
+        "server": {
+          "n": 9,
+          "p50": 3.58,
+          "p95": 7.73,
+          "p99": 7.73,
+          "max": 7.73
+        },
+        "shell": {
+          "n": 9,
+          "p50": 118.41,
+          "p95": 267.84,
+          "p99": 267.84,
+          "max": 267.84
+        },
+        "authorized": {
+          "n": 9,
+          "p50": 186.91,
+          "p95": 814.05,
+          "p99": 814.05,
+          "max": 814.05
+        },
+        "switch": {
+          "n": 18,
+          "p50": 115.83,
+          "p95": 355.96,
+          "p99": 355.96,
+          "max": 355.96
+        }
+      },
+      "samples": {
+        "server": [
+          7.725999999999885, 5.641099999999824, 4.504700000000412, 3.4800999999997657, 5.1909999999998035,
+          2.8852999999999156, 3.578200000000834, 3.0448999999998705, 2.9754999999986467
+        ],
+        "shell": [
+          267.8364999999999, 111.95039999999972, 113.38410000000022, 119.58799999999974, 113.38879999999972,
+          100.84790000000066, 129.16330000000016, 118.41350000000057, 129.54879999999866
+        ],
+        "authorized": [
+          814.0540999999998, 186.91229999999996, 200.84780000000046, 182.08739999999943, 185.23839999999927,
+          202.26029999999992, 186.61829999999918, 186.76510000000053, 199.21559999999954
+        ],
+        "switch": [
+          355.9621000000002, 128.00340000000006, 128.7582999999995, 124.89140000000043, 60.51389999999992,
+          61.58510000000024, 115.3766999999998, 129.4943000000003, 121.24209999999948, 115.07840000000033,
+          110.69879999999921, 123.14210000000003, 59.36630000000059, 127.53319999999985, 115.82990000000063,
+          114.30500000000029, 124.9273000000012, 63.54880000000048
+        ]
+      },
+      "released": [
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 234655744,
+          "heapUsed": 141721640,
+          "external": 4909116
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 238022656,
+          "heapUsed": 103708408,
+          "external": 5567369
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 241205248,
+          "heapUsed": 119038712,
+          "external": 6462202
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 255938560,
+          "heapUsed": 134640408,
+          "external": 7361795
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 266018816,
+          "heapUsed": 98278128,
+          "external": 6932808
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 267546624,
+          "heapUsed": 113156592,
+          "external": 7840607
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 268988416,
+          "heapUsed": 127710648,
+          "external": 8740085
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 270344192,
+          "heapUsed": 142316824,
+          "external": 9648006
+        },
+        {
+          "pages": 0,
+          "contexts": 0,
+          "rss": 271462400,
+          "heapUsed": 105524784,
+          "external": 9132372
+        }
+      ],
+      "jsGzip": 91792,
+      "rssDelta": 88932352,
+      "externalModel": false
+    }
   }
 }

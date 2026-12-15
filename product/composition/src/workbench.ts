@@ -5,11 +5,13 @@ import type {
   ProductInput,
   ProductProject,
   ProductRun,
+  ProductUsage,
   WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import type { WorkbenchRequest } from '@omnioperator/wb-contracts';
+import { modelScope, type WorkbenchRequest } from '@omnioperator/wb-contracts';
+import { modelCheck } from './settings.js';
 import type { Plan } from './engineering.js';
 import { diffReference } from './feedback.js';
 import { interventions } from './interventions.js';
@@ -151,6 +153,66 @@ export async function dispatch(
       }
       case 'usage':
         return usage();
+      case 'modelScope': {
+        const setting = db.get<ModelSettings>('settings', 'model');
+        if (setting) modelCheck(setting);
+        const { tokens, requests, unknown, reserved, cost } = pd('usage.get') as ProductUsage;
+        let approval = null;
+        if (b.approval) {
+          const { id, revision, digest: expected } = b.approval;
+          const run = visible(id);
+          const a = db.need<ProductApproval>('approval', id);
+          const d = db.need<{ prompt: string; model: string; endpoint: string; spec?: Plan['spec'] }>(
+            'disclosure',
+            id,
+          );
+          requireThat(
+            setting &&
+              setting.project === p.id &&
+              run.project === p.id &&
+              a.project === p.id &&
+              run.id === id &&
+              run.state === 'approval' &&
+              a.id === id &&
+              a.run === id &&
+              a.revision === revision &&
+              a.state === 'pending' &&
+              a.expires > db.now() &&
+              a.digest === expected &&
+              db.need<{ model: number }>('binding', id).model === setting.revision &&
+              d.model === setting.model &&
+              d.endpoint === setting.endpoint &&
+              a.digest === digest([id, run.session, d.prompt, setting, trust, d.spec ?? null]),
+            'CONFLICT',
+          );
+          const input = db.need<ProductInput>('input', id);
+          const latest = input.text;
+          approval = {
+            id,
+            revision,
+            digest: expected,
+            mode: run.mode,
+            expires: a.expires,
+            promptUnits: d.prompt.length,
+            contextUnits: d.prompt.endsWith(latest) ? d.prompt.length - latest.length : null,
+          };
+        }
+        return modelScope({
+          model: setting
+            ? {
+                model: setting.model,
+                provider: setting.provider,
+                revision: setting.revision,
+                tokens: setting.tokens,
+                rate: setting.rate,
+                cost: setting.cost,
+                origin: new URL(setting.endpoint).origin,
+              }
+            : null,
+          usage: { tokens, requests, unknown, reserved, cost },
+          approval,
+        });
+      }
       case 'thread': {
         matches(b.watermark, b.after);
         const current = db.need<Conversation>('conversation', b.session);

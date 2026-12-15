@@ -9,7 +9,7 @@ import {
   type Tools,
 } from './channel.js';
 import { type Bookmark, useHistory } from './history.js';
-import { Confirm, Detail, Icon, Mark, Status, short, Text, when } from './ui.js';
+import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
@@ -294,6 +294,7 @@ export function Chat(props: Props) {
       sending.current ||
       conflict ||
       !value.trim() ||
+      value.length > 8000 ||
       ime.current ||
       !snapshot.model ||
       !tools.allow('chat') ||
@@ -538,8 +539,20 @@ export function Chat(props: Props) {
                   {'run' in anchor &&
                     (anchor.side === 'base' ? (en ? 'Base · ' : '基准 · ') : en ? 'Candidate · ' : '候选 · ')}
                   {anchor.file} · L{anchor.line}
+                  {anchor.end > anchor.line ? '–' + anchor.end : ''}
                   <Icon name="close" />
                 </button>
+              )}
+              {value.length > 4096 && (
+                <p className={value.length > 8000 ? 'warning' : 'muted'} role="status">
+                  {value.length > 8000
+                    ? (en ? 'Shorten by ' : '请缩短 ') +
+                      format(value.length - 8000) +
+                      (en ? ' UTF-16 units before sending.' : ' 个 UTF-16 码元，原文已保留。')
+                    : (en
+                        ? 'Draft saving is limited to 4,096 units. Remaining before references: '
+                        : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - value.length)}
+                </p>
               )}
               <textarea
                 ref={input}
@@ -547,7 +560,7 @@ export function Chat(props: Props) {
                 placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
                 rows={3}
                 value={value}
-                maxLength={8000}
+                aria-invalid={value.length > 8000}
                 onChange={(e) => {
                   write(e.target.value, mode);
                 }}
@@ -602,12 +615,53 @@ export function Chat(props: Props) {
                   type="submit"
                   className="primary send"
                   aria-label={en ? 'Send' : '发送'}
-                  disabled={unavailable || !!conflict || !value.trim() || !snapshot.model || waitingForDraft}
+                  disabled={
+                    unavailable ||
+                    !!conflict ||
+                    !value.trim() ||
+                    value.length > 8000 ||
+                    !snapshot.model ||
+                    waitingForDraft
+                  }
                 >
                   <Icon name="send" size={21} />
                 </button>
               </div>
             </form>
+          )}
+          {snapshot.model && (
+            <details className="outbound">
+              <summary>
+                {snapshot.model.provider === 'go'
+                  ? en
+                    ? 'External model · review disclosure'
+                    : '外部模型 · 查看披露范围'
+                  : en
+                    ? 'Local model · review inputs'
+                    : '本机模型 · 查看输入范围'}
+              </summary>
+              <p>
+                {en
+                  ? 'The prompt may include your text, selected lines and up to 12 previous exchanges, including branch context.'
+                  : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
+              </p>
+              {mode === 'build' && (
+                <p>
+                  {en
+                    ? 'Building requires separate approval for the file scope and isolated tests.'
+                    : '构建还需核准文件清单、可写范围及隔离测试。'}
+                </p>
+              )}
+              <p>
+                {snapshot.model.provider === 'go'
+                  ? en
+                    ? 'Check the exact scope in the approval inbox before anything is sent.'
+                    : '发送前请在审批中心核对实际披露内容。'
+                  : en
+                    ? 'The local service receives the request on submit. Check its forwarding policy.'
+                    : '提交后由回环服务接收，请确认该服务的转发策略。'}
+              </p>
+            </details>
           )}
           <div className="bar caption">
             <span>{snapshot.model?.model ?? '—'}</span>

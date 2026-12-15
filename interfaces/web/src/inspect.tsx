@@ -1,9 +1,13 @@
+import type { ModelScope } from '@omnioperator/wb-contracts';
+import { BudgetView } from './privacy.js';
+import { Trace, type Task, type View } from './trace.js';
+import { Changes, type Change } from './changes.js';
 import { useEffect, useState } from 'react';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key } from './channel.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
-type Item = { file: string; digest: string; size?: number; line?: number };
+export type Item = { file: string; digest: string; size?: number; line?: number };
 type Source = Page<string> &
   Item & { symbols: { name: string; line: number }[]; truncated: boolean; start: number };
 function FileTree({
@@ -61,12 +65,95 @@ function FileTree({
   );
 }
 
+function QuoteRange({
+  source,
+  index,
+  initial,
+  open,
+  attach,
+  en,
+}: {
+  source: Source;
+  index: number;
+  initial: number;
+  open: (item: Item) => void;
+  attach: (a: Anchor) => void;
+  en: boolean;
+}) {
+  const [start, setStart] = useState(String(initial)),
+    [end, setEnd] = useState(String(initial));
+  const first = Number(start),
+    last = Number(end);
+  const locatable = Number.isInteger(first) && first >= 1 && first <= source.total;
+  const valid =
+    locatable && Number.isInteger(last) && last >= first && last - first < 32 && last <= source.total;
+  const { file, digest } = source;
+  return (
+    <form
+      className="quote-range"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (locatable) open({ file, digest, line: first });
+      }}
+    >
+      <label>
+        {en ? 'Line' : '起始行'}{' '}
+        <input
+          type="number"
+          value={start}
+          min={1}
+          max={source.total}
+          onChange={(e) => {
+            setStart(e.target.value);
+            setEnd(e.target.value);
+          }}
+        />
+      </label>
+      <button type="submit" disabled={!locatable}>
+        {en ? 'Go' : '跳转'}
+      </button>
+      <label>
+        {en ? 'Through' : '结束行'}{' '}
+        <input
+          type="number"
+          value={end}
+          min={first}
+          max={Math.min(first + 31, source.total)}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={!valid}
+        onClick={() => attach({ file, digest, index, line: first, end: last })}
+      >
+        {en ? 'Quote range' : '引用选段'}
+      </button>
+      <small role="status">
+        {valid
+          ? en
+            ? 'Up to 32 lines'
+            : '最多 32 行'
+          : en
+            ? 'Select 1–32 lines within this file.'
+            : '请选择文件内连续 1–32 行。'}
+      </small>
+    </form>
+  );
+}
+
 export function Files({
   tools,
   index,
   attach,
+  file,
+  open,
+  expired,
 }: {
   tools: Tools;
+  file: Item | undefined;
+  open: (item?: Item) => void;
+  expired: boolean;
   index: number;
   attach: (ref: Anchor) => void;
 }) {
@@ -75,9 +162,17 @@ export function Files({
     [submitted, commit] = useState(''),
     [offset, move] = useState(0);
   const [list, setList] = useState<{ items: Item[]; next: number | null }>(),
-    [file, open] = useState<Item>(),
-    [source, show] = useState<Source>(),
+    [result, show] = useState<Source>(),
+    [unreadable, reject] = useState(''),
+    [pages, track] = useState<number[]>([]),
     [busy, setBusy] = useState(false);
+  const source =
+    result &&
+    file?.file === result.file &&
+    result.digest === file.digest &&
+    result.start === Math.floor(Math.max(0, (file.line ?? 1) - 1) / 200) * 200
+      ? result
+      : undefined;
   useEffect(() => {
     if (!index) return;
     let active = true;
@@ -93,21 +188,31 @@ export function Files({
         : await request<Page<Item>>({ action: 'files', index, after: offset });
       if (active) setList(result);
     };
-    void load().catch(error);
+    void load().catch((e) => {
+      if (active) error(e);
+    });
     return () => {
       active = false;
     };
   }, [request, index, offset, submitted, error]);
   useEffect(() => {
     show(undefined);
+    reject('');
     if (!file) return;
     let active = true;
     const after = Math.floor(Math.max(0, (file.line ?? 1) - 1) / 200) * 200;
     void request<Source>({ action: 'source', file: file.file, digest: file.digest, index, after })
       .then((x) => {
-        if (active) show({ ...x, start: after });
+        if (!active) return;
+        if (x.file !== file.file || x.digest !== file.digest || (file.line && file.line > x.total))
+          throw Error('CONFLICT');
+        show({ ...x, start: after });
       })
-      .catch(error);
+      .catch((e: unknown) => {
+        if (!active) return;
+        reject(e instanceof Error ? e.message : 'FAILED');
+        error(e);
+      });
     return () => {
       active = false;
     };
@@ -141,6 +246,7 @@ export function Files({
           onSubmit={(e) => {
             e.preventDefault();
             commit(query.trim());
+            track([]);
             move(0);
           }}
         >
@@ -154,6 +260,13 @@ export function Files({
           />
           <button type="submit">↵</button>
         </form>
+        {expired && (
+          <p className="warning" role="status">
+            {en
+              ? 'Source location expired. Select a current file.'
+              : '源码定位已失效，请从当前索引重新选择。'}
+          </p>
+        )}
         {!index ? (
           <Empty icon="folder">
             {en ? 'Scan the authorized workspace first.' : '先扫描已获准的项目，建立本地索引。'}
@@ -170,18 +283,37 @@ export function Files({
                   {offset + 1}
                 </small>
               )}
+              {submitted && (
+                <small>
+                  {en
+                    ? 'Names and first text match per readable file up to 64 KiB.'
+                    : '匹配文件名及每个可读文件的首处文本，正文范围限 64 KiB 以内文件。'}
+                </small>
+              )}
               <FileTree items={list.items} selected={file} choose={open} flat={!!submitted} />
               {!list.items.length && (
                 <Empty icon="search">{en ? 'No matches in this page' : '本页未匹配'}</Empty>
               )}
               <footer>
                 {offset > 0 && (
-                  <button type="button" onClick={() => move(0)}>
-                    {en ? 'First' : '首页'}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      move(pages.at(-1) ?? 0);
+                      track(pages.slice(0, -1));
+                    }}
+                  >
+                    ← {en ? 'Previous' : '上一页'}
                   </button>
                 )}
                 {list.next !== null && (
-                  <button type="button" onClick={() => move(list.next ?? 0)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      track([...pages, offset]);
+                      move(list.next ?? 0);
+                    }}
+                  >
                     {en ? 'Next' : '下一页'} →
                   </button>
                 )}
@@ -207,6 +339,21 @@ export function Files({
               <span className="spacer" />
               <small>{short(file.digest)}</small>
             </header>
+            {unreadable && (
+              <p className="warning" role="alert">
+                {unreadable === 'DENIED'
+                  ? en
+                    ? 'Content unavailable. Binary, invalid or restricted text cannot be displayed.'
+                    : '内容不可读。二进制、编码异常或受保护文本不提供预览。'
+                  : unreadable === 'BUDGET'
+                    ? en
+                      ? 'This file exceeds the preview limit.'
+                      : '文件超过预览上限。'
+                    : en
+                      ? 'File unavailable. Rescan the workspace.'
+                      : '文件不可用，请重新扫描工作区。'}
+              </p>
+            )}
             {source && (
               <>
                 <div className="toolbar">
@@ -228,6 +375,15 @@ export function Files({
                   <span className="spacer" />
                   <small>{en ? 'Select a line to quote it' : '选择行号即可引用该行'}</small>
                 </div>
+                <QuoteRange
+                  key={file.file + ':' + file.line}
+                  source={source}
+                  index={index}
+                  initial={file.line || 1}
+                  open={open}
+                  attach={attach}
+                  en={en}
+                />
                 <div className="code">
                   {source.items.map((s, i) => {
                     const line = source.start + i + 1;
@@ -286,21 +442,53 @@ type Approval = {
 };
 export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
   const { request, error, lang: en, refresh } = tools;
+  const [scope, preview] = useState<ModelScope>();
+  const [expired, expire] = useState(false);
   const [page, update] = useState<Page<Approval>>(),
     [pos, set] = useState({ after: 0, watermark: 0 });
   useEffect(() => {
     if (!epoch) return;
     let alive = true;
+    let timer: number | undefined;
     void request<Page<Approval>>({ action: 'inbox', ...pos })
-      .then((x) => {
-        if (alive) update(x);
+      .then(async (x) => {
+        if (!alive) return;
+        update(x);
+        preview(undefined);
+        expire(false);
+        const row = x.items[0];
+        if (!row) return;
+        const { id, digest, revision, expires } = row;
+        timer = window.setTimeout(
+          () => {
+            if (alive) expire(true);
+          },
+          Math.max(0, expires - Date.now()),
+        );
+        const s = await request<ModelScope>({ action: 'modelScope', approval: { id, digest, revision } });
+        if (!alive) return;
+        if (
+          !s.approval ||
+          s.approval.id !== id ||
+          s.approval.digest !== digest ||
+          s.approval.expires !== expires ||
+          s.approval.revision !== revision ||
+          s.model?.provider !== row.provider ||
+          s.model?.model !== row.model ||
+          s.approval.promptUnits !== row.prompt.length
+        )
+          throw Error('CONFLICT');
+        preview(s);
       })
       .catch((e) => {
+        if (!alive) return;
+        preview(undefined);
         if (pos.after) set({ after: 0, watermark: 0 });
         else error(e);
       });
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
   }, [pos, epoch, request, error]);
   const a = page?.items[0];
@@ -338,19 +526,33 @@ export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
       <p className="warning">
         {a.provider} · {a.model} · {en ? 'Expires' : '到期'} {when(a.expires)}
       </p>
+      {expired ? (
+        <p role="alert" className="warning">
+          {en ? 'Approval expired' : '已过期，不能继续审批'}
+        </p>
+      ) : scope ? (
+        <BudgetView scope={scope} en={en} />
+      ) : (
+        <p role="status">{en ? 'Scope not verified.' : '尚未核实披露和额度。'}</p>
+      )}
+      <h3>{en ? 'Request text, including referenced context' : '请求正文及引用内容'}</h3>
       <pre>{a.prompt}</pre>
       {a.scope !== null && <Detail data={a.scope} />}
       <p className="mono">{a.digest}</p>
       <footer>
         {(['reject', 'approve'] as const).map((decision) => (
           <Confirm
-            key={decision + a.id}
+            key={decision + a.id + a.revision + a.digest}
             title={en ? 'Confirm this decision' : '确认本次决定'}
             primary={decision === 'approve'}
             label={decision === 'approve' ? (en ? 'Approve once' : '仅批准本次') : en ? 'Reject' : '拒绝'}
-            disabled={!tools.allow('approval') || a.expires <= Date.now()}
+            disabled={!scope || expired || !tools.allow('approval') || a.expires <= Date.now()}
             run={async () => {
               try {
+                if (!scope || Date.now() >= a.expires) {
+                  expire(true);
+                  return;
+                }
                 await request({
                   action: 'decide',
                   decision,
@@ -367,7 +569,7 @@ export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
             }}
           >
             <p>
-              {a.provider} · {a.model} · {short(a.id)}
+              {scope?.model?.origin} · {a.model} · {short(a.id)} · {short(a.digest)}
             </p>
             <p>
               {en
@@ -391,39 +593,38 @@ export function Organization({
   compact?: boolean;
   choose: (id: string) => void;
 }) {
-  type Task = {
-    session: string | null;
-    revision: number;
-    dependencies: { goalRevision: number; planId: string; workstream: string; requires: string[] } | null;
-    run: string;
-    id: string;
-    goalId: string;
-    profile: string;
-    generation: number;
-    state: string;
-  };
-  type View = Page<Task> & {
-    workers: { id: string; state: string; generation: number; taskId: string; attempt: number }[];
-    cases: unknown;
-  };
+  const [trace, openTrace] = useState<{ row: Task; focus: string; cursor: number }>();
   const [filter, search] = useState('');
   const [offset, move] = useState(0),
-    [v, set] = useState<View>();
+    [data, set] = useState<{ offset: number; view: View }>(),
+    [failed, fail] = useState(false),
+    [attempt, retry] = useState(0);
+  const v = data?.offset === offset ? data.view : undefined;
+  const matches = v?.items.filter((t) =>
+    [t.profile, t.run, t.goalId, t.id, t.state].some((s) =>
+      s.toLowerCase().includes(filter.trim().toLowerCase()),
+    ),
+  );
   const { request, error, lang: en } = tools;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt repeats the current page read.
   useEffect(() => {
     if (!epoch) return;
     let ok = true;
-    const load = () =>
-      request<View>({ action: 'organization', after: offset })
-        .then((x) => {
-          if (ok) set(x);
-        })
-        .catch(error);
-    void load();
+    fail(false);
+    void request<View>({ action: 'organization', after: offset })
+      .then((view) => {
+        if (ok) set({ offset, view });
+      })
+      .catch((e) => {
+        if (!ok) return;
+        set(undefined);
+        fail(true);
+        error(e);
+      });
     return () => {
       ok = false;
     };
-  }, [request, offset, epoch, error]);
+  }, [request, offset, epoch, error, attempt]);
   return (
     <section className="contents">
       <div className="bar">
@@ -433,14 +634,44 @@ export function Organization({
           {v?.total ?? '—'} {en ? 'tasks' : '项任务'}
         </small>
       </div>
-      {!v?.items.length && (
+      {trace &&
+        v &&
+        (v.cursor === trace.cursor ? (
+          <Trace
+            origin={trace.row}
+            cursor={trace.cursor}
+            focus={trace.focus}
+            choose={choose}
+            en={en}
+            request={request}
+            close={() => openTrace(undefined)}
+          />
+        ) : (
+          <div className="warning">
+            {en ? 'Snapshot changed. Reopen the task.' : '任务快照已更新，请重新打开。'}
+            <button type="button" onClick={() => openTrace(undefined)}>
+              {en ? 'Back to list' : '返回任务列表'}
+            </button>
+          </div>
+        ))}
+      {failed ? (
+        <p role="alert" className="warning">
+          {en ? 'Could not load tasks.' : '任务读取失败。'}
+          <button type="button" onClick={() => retry((n) => n + 1)}>
+            {en ? 'Try again' : '重新读取'}
+          </button>
+        </p>
+      ) : (
+        !v && <p aria-live="polite">{en ? 'Loading tasks…' : '正在同步任务…'}</p>
+      )}
+      {v && !v.items.length && (
         <Empty icon="graph">
           {en
             ? 'No reported tasks yet. Guest progress appears on sync.'
             : '暂无已回传的工程任务，隔离环境进度以同步结果为准。'}
         </Empty>
       )}
-      {!!v?.items.length && (
+      {!trace && !!v?.items.length && (
         <input
           className="filter"
           type="search"
@@ -450,14 +681,13 @@ export function Organization({
           onChange={(e) => search(e.target.value)}
         />
       )}
-      {v?.items
-        .filter((t) =>
-          [t.profile, t.run, t.goalId, t.id, t.state].some((s) =>
-            s.toLowerCase().includes(filter.toLowerCase()),
-          ),
-        )
-        .map((t) => (
-          <article className="record" key={t.id}>
+      {!trace && !!v?.items.length && !matches?.length && (
+        <p role="status">{en ? 'No matches on this page.' : '本页没有符合条件的任务。'}</p>
+      )}
+      {!trace &&
+        v &&
+        matches?.map((t) => (
+          <article className="record" key={t.run + '/' + t.id}>
             <small>
               Goal · {short(t.goalId)} / Run · {short(t.run)}
             </small>
@@ -488,7 +718,12 @@ export function Organization({
                 </small>
                 <div className="chain">
                   {t.dependencies.requires.map((id) => (
-                    <button key={id} type="button" title={id} onClick={() => search(id)}>
+                    <button
+                      key={id}
+                      type="button"
+                      title={id}
+                      onClick={() => openTrace({ row: t, focus: id, cursor: v.cursor })}
+                    >
                       {short(id)} ↦
                     </button>
                   ))}
@@ -496,6 +731,9 @@ export function Organization({
                     <small>{en ? 'No prerequisites' : '无前置依赖'} ↦</small>
                   )}
                   <b>{t.profile}</b>
+                  <button type="button" onClick={() => openTrace({ row: t, focus: t.id, cursor: v.cursor })}>
+                    {en ? 'Trace dependencies' : '追踪依赖'}
+                  </button>
                 </div>
               </div>
             ) : (
@@ -504,24 +742,36 @@ export function Organization({
               </p>
             )}
             {v.workers
-              .filter((w) => w.taskId === t.id)
+              .filter((w) => w.taskId === t.id && w.run === t.run)
               .map((w) => (
                 <div className="node" key={w.id}>
+                  {w.generation !== t.generation && <small>{en ? 'Other generation' : '其他代次'} · </small>}
                   Worker {short(w.id)} · G{w.generation} · #{w.attempt} <Status state={w.state} en={en} />
                 </div>
               ))}
           </article>
         ))}
-      {v && (
+      {v && !trace && (
         <>
           <footer>
             {offset > 0 && (
-              <button type="button" onClick={() => move(0)}>
+              <button
+                type="button"
+                aria-label={en ? 'Previous tasks' : '上一页任务'}
+                onClick={() => move(Math.max(0, offset - 32))}
+              >
                 ←
               </button>
             )}
+            <small>
+              {v.total ? offset + 1 : 0}–{offset + v.items.length} / {v.total}
+            </small>
             {v.next !== null && (
-              <button type="button" onClick={() => move(v.next ?? 0)}>
+              <button
+                type="button"
+                aria-label={en ? 'Next tasks' : '下一页任务'}
+                onClick={() => move(v.next ?? 0)}
+              >
                 →
               </button>
             )}
@@ -553,7 +803,7 @@ type Review = {
   proof: null | { job: string; state: string; digest: string | null };
   eligible: boolean;
   tests: unknown;
-  changes: { file: string; patch: string; from: string; to: string }[];
+  changes: Change[];
   tickets: Ticket[];
 };
 function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
@@ -619,66 +869,6 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
     </article>
   );
 }
-function DiffLines({
-  change,
-  review,
-  run,
-  attach,
-  en,
-}: {
-  change: Review['changes'][number];
-  review: Review;
-  run: string;
-  attach?: ((anchor: ChangeAnchor) => void) | undefined;
-  en: boolean;
-}) {
-  const { file, from, to, patch } = change;
-  const lines = patch.split('\n');
-  const header = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(lines[0] ?? '');
-  if (!header) return <pre className="patch">{patch}</pre>;
-  let old = Number(header[1]),
-    next = Number(header[3]);
-  const { base, candidate } = review.decision;
-  return (
-    <pre className="patch">
-      {lines.map((text) => {
-        const added = text.startsWith('+');
-        if (!added && !text.startsWith('-'))
-          return text ? <span key={text + ':' + old + ':' + next}>{text}</span> : null;
-        const side = added ? 'candidate' : 'base',
-          line = added ? next++ : old++;
-        const label =
-          (en ? 'Quote ' : '引用') +
-          (added ? (en ? 'candidate' : '候选') : en ? 'base' : '基准') +
-          ' L' +
-          line;
-        const anchor: ChangeAnchor = {
-          run,
-          file,
-          base,
-          candidate,
-          side,
-          digest: added ? to : from,
-          line,
-          end: line,
-        };
-        return (
-          <span key={side + line} className={added ? 'plus' : 'minus'}>
-            {attach ? (
-              <button type="button" title={label} aria-label={label} onClick={() => attach(anchor)}>
-                {line}
-              </button>
-            ) : (
-              <small>{line}</small>
-            )}
-            {text}
-          </span>
-        );
-      })}
-    </pre>
-  );
-}
-
 export function ReviewPane({
   tools,
   run,
@@ -741,18 +931,13 @@ export function ReviewPane({
           {proof && <Detail data={proof} />}
         </>
       ) : (
-        changes.map((change) => (
-          <details key={change.file} open>
-            <summary>{change.file}</summary>
-            <DiffLines
-              change={change}
-              review={v}
-              run={run}
-              en={en}
-              attach={tools.allow('chat') ? attach : undefined}
-            />
-          </details>
-        ))
+        <Changes
+          key={run + ':' + candidate}
+          changes={changes}
+          link={{ run, base: decision.base, candidate }}
+          en={en}
+          attach={tools.allow('chat') ? attach : undefined}
+        />
       )}
       {proof && (
         <p className="bar">

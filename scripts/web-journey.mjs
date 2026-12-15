@@ -21,6 +21,7 @@ export async function journey({
   live,
   ledger,
   exercise,
+  cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
   const { startWeb } = await pkg('web-gateway');
@@ -270,6 +271,29 @@ export async function journey({
     assert.equal(check.tests[0].status, 'passed');
     assert.deepEqual(await usage(), before);
     await click('审查差异与证据');
+    if (cuts) {
+      assert(!live && exercise && before.unknown === 0 && before.reserved === 0);
+      await page.close();
+      await web.close();
+      const { recoverDeliveries } = await import('./web-cuts.mjs');
+      return await recoverDeliveries({
+        cuts,
+        pkg,
+        kit,
+        root,
+        path,
+        project,
+        git,
+        parent,
+        file,
+        original,
+        browser,
+        run,
+        assets,
+        before,
+        review,
+      });
+    }
     const deliver = async (kind, action, target) => {
       stage(kind);
       await click('准备' + action);
@@ -321,6 +345,7 @@ export async function journey({
       }),
     );
   } catch (e) {
+    if (cuts) throw e;
     const usageRecord = await usage().catch(() => null);
     const runs = await client.call('runs.list', { project }).catch(() => []);
     console.error(

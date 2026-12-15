@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import {
   constants,
@@ -131,9 +132,10 @@ export function readItem(root: string, old: WorkspaceItem, expected: string | un
   requireThat(old.size <= caps.text, 'BUDGET');
   const { item, parts, identity } = read(root, old.file, true, caps.text);
   requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
-  const text = cleanText(
-    new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts)).replaceAll('\r\n', '\n'),
-  );
+  const bytes = Buffer.concat(parts);
+  // Binary or malformed data is not public text. Keep identity and I/O failures distinct.
+  requireThat(isUtf8(bytes), 'DENIED');
+  const text = cleanText(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replaceAll('\r\n', '\n'));
   requireThat(Buffer.byteLength(text) <= caps.chunk, 'BUDGET');
   return { ...item, text, content: textDigest(text) };
 }

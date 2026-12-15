@@ -1,10 +1,18 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import type { WebCommand } from './generated.js';
-import { catalogue, ipcSchema, originalRequest, replySchema, requestSchema } from './schema.js';
+import type { WebCommand, ModelScope } from './generated.js';
+import {
+  catalogue,
+  ipcSchema,
+  modelScopeSchema,
+  originalRequest,
+  secondRequest,
+  replySchema,
+  requestSchema,
+} from './schema.js';
 
-export type { WebCommand };
+export type { WebCommand, ModelScope };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0';
   request: string;
   build: string;
   instance: string;
@@ -35,11 +43,15 @@ function checker<T>(schema: object) {
   };
 }
 const first = checker<Envelope>(originalRequest);
+const prior = checker<Envelope>(secondRequest);
 const current = checker<Envelope>(requestSchema);
+export const modelScope = checker<ModelScope>(modelScopeSchema);
 export function envelope(raw: unknown) {
-  return raw && typeof raw === 'object' && 'version' in raw && raw.version === '1.0.0'
-    ? first(raw)
-    : current(raw);
+  if (raw && typeof raw === 'object' && 'version' in raw) {
+    if (raw.version === '1.0.0') return first(raw);
+    if (raw.version === '1.1.0') return prior(raw);
+  }
+  return current(raw);
 }
 export const workbenchRequest = checker<WorkbenchRequest>(ipcSchema);
 export const reply = checker<unknown>(replySchema);

@@ -1,0 +1,184 @@
+// Independent, temporary profile. Every Go request is refused before model dispatch.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+for (const key of ['OPENCODE_GO_API_KEY', 'OMNI_CONTAINER_FIXTURE', 'OMNI_GIT_PROFILE', 'OMNICODE_HOME'])
+  delete process.env[key];
+const args = process.argv.slice(2);
+const mixed = args.includes('--mixed');
+const release = args.find((a) => a !== '--mixed');
+const kit = release ? realpathSync(release) : null;
+if (mixed) assert(kit, 'Pass the local package to the multi-client test');
+const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
+const pkg = (name) =>
+  import(kit ? pathToFileURL(join(prefix, name, 'dist/index.js')).href : '@omnioperator/' + name);
+const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
+const { startDaemon } = await pkg('product-daemon'),
+  { startWeb } = await pkg('web-gateway'),
+  { connect } = await pkg('product-sdk');
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-private-')));
+const root = join(base, 'state'),
+  path = join(base, 'private-name');
+const checks = [],
+  unexpected = [];
+let daemon, client, web, browser, code;
+try {
+  mkdirSync(path);
+  daemon = await startDaemon(root);
+  client = await connect({ root, start: false });
+  const p = await client.projects.open({ path });
+  await p.trust(true);
+  await client.call('model.set', {
+    project: p.id,
+    provider: 'go',
+    model: 'deepseek-v4.1-flash',
+    endpoint: 'https://opencode.ai/inference/go/openai/v1',
+    key: randomUUID(),
+    tokens: 50000,
+    cost: 100000,
+    rate: 4,
+    revision: 0,
+  });
+  const c = await p.conversations.create({ title: 'hidden-history-title' });
+  web = await startWeb({
+    root,
+    assets,
+    notice: (x) => {
+      code = x;
+    },
+  });
+  await web.register(path);
+  const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+  const browserType = { chromium, webkit, firefox }[engine];
+  assert(browserType);
+  browser = await browserType.launch({
+    headless: true,
+    ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
+  });
+  const tab = await browser.newPage({ locale: 'zh-CN', acceptDownloads: true, serviceWorkers: 'block' });
+  tab.setDefaultTimeout(8000);
+  await tab.clock.install({ time: new Date() });
+  tab.on('pageerror', (e) => unexpected.push(e.name));
+  let sent = 0;
+  await tab.route('**/*', (r) => {
+    const req = r.request();
+    if (new URL(req.url()).origin !== web.origin) {
+      unexpected.push('external');
+      return r.abort();
+    }
+    if (req.method() === 'POST') {
+      const b = req.postDataJSON().body;
+      if (b.action === 'submit') sent++;
+      if (b.action === 'decide' && b.decision !== 'reject') {
+        unexpected.push('approval');
+        return r.abort();
+      }
+    }
+    return r.continue();
+  });
+  await tab.goto(web.origin);
+  const pin = tab.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+  await pin.waitFor();
+  assert((await pin.textContent()) === code);
+  web.allow(code, 'work', [p.id]);
+  const btn = (name, scope = tab) => scope.getByRole('button', { name, exact: true }).first();
+  await tab.locator('.rail').getByText('hidden-history-title', { exact: true }).click();
+  await tab.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
+  const text = tab.locator('.composer textarea');
+  const long = '长文'.repeat(4000) + '🌲末';
+  await text.fill(long);
+  assert.equal(await text.inputValue(), long);
+  await text.press('Enter');
+  await tab.getByText(/请缩短/).waitFor();
+  assert((await btn('发送').isDisabled()) && (await btn('保存草稿').isDisabled()));
+  assert.equal(sent, 0);
+  await text.fill('字'.repeat(8000));
+  assert(await btn('发送').isEnabled());
+  assert(await btn('保存草稿').isDisabled());
+  await text.fill('字'.repeat(4096));
+  assert(await btn('保存草稿').isEnabled());
+  checks.push('4096+8000+overflow-preserved-no-submit');
+  const secret = 'Synthetic-example-not-for-export';
+  await text.fill(secret);
+  await tab.locator('.outbound summary').click();
+  await tab.getByText(/最近至多 12 轮/).waitFor();
+  await btn('规划').click();
+  await btn('发送').click();
+  await btn('查看审批范围').click();
+  await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
+  await tab.locator('pre').filter({ hasText: secret }).waitFor();
+  await btn('拒绝').click();
+  await btn('拒绝', tab.getByRole('dialog')).click();
+  await tab.getByText('暂无待审批操作', { exact: true }).waitFor();
+  assert.equal((await p.approvals()).length, 0);
+  checks.push('prompt+origin+disclosure-rejected');
+  await btn('本地已连接').click();
+  await tab.locator('.model-scope').waitFor();
+  await tab.locator('.support summary').click();
+  await btn('预览摘要').click();
+  const preview = await tab.locator('.support pre').textContent();
+  const [download] = await Promise.all([tab.waitForEvent('download'), btn('保存诊断摘要').click()]);
+  assert.equal(download.suggestedFilename(), 'omnicode-diagnostics.json');
+  const json = readFileSync(await download.path(), 'utf8').trim();
+  assert.equal(json, preview);
+  const values = JSON.parse(json);
+  assert.deepEqual(Object.keys(values).sort(), [
+    'eventsBehind',
+    'modelConfigured',
+    'pending',
+    'requests',
+    'reserved',
+    'sessions',
+    'tokens',
+    'unknown',
+    'version',
+  ]);
+  assert(Object.values(values).every((x) => typeof x === 'boolean' || Number.isSafeInteger(x)));
+  for (const s of [p.id, c.id, code, secret, path, 'deepseek', 'opencode', 'hidden-history-title'])
+    assert(!json.includes(s));
+  await download.delete();
+  checks.push('local-download-exact-preview+allowlisted-counters-only');
+  if (mixed) {
+    const { compete } = await import('./web-clients.mjs');
+    checks.push(await compete({ kit, root, path, p, c, client, tab, btn }));
+  }
+  const job = await c.submit({ mode: 'ask', text: secret, requestKey: randomUUID() });
+  assert.equal((await job.result(AbortSignal.timeout(5000))).state, 'approval');
+  const [a] = await p.approvals();
+  await tab.locator('.rail button').filter({ hasText: '审批中心' }).first().click();
+  await btn('仅批准本次').click();
+  await tab.getByRole('dialog').waitFor();
+  await tab.clock.fastForward(301000);
+  await tab.getByText('已过期，不能继续审批', { exact: true }).waitFor();
+  assert(await btn('仅批准本次', tab.getByRole('dialog')).isDisabled());
+  // Only the client clock advanced. Explicitly settle the real pending request.
+  await p.decide(a.id, a.revision, 'reject');
+  assert.equal((await job.status()).state, 'cancelled');
+  checks.push('open-dialog-client-expiry+native-reject');
+  const u = await client.call('usage.get', { project: p.id });
+  assert.deepEqual([u.requests, u.tokens, u.reserved, u.unknown, sent], [0, 0, 0, 0, 1]);
+  assert.deepEqual(unexpected, []);
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      engine,
+      browser: browser.version(),
+      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      packaged: !!kit,
+      checks,
+      modelRequests: u.requests,
+      externalModel: false,
+    }),
+  );
+} finally {
+  await browser?.close();
+  await web?.close();
+  client?.close();
+  await daemon?.close();
+  rmSync(base, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+}

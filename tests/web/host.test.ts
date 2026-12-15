@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { request as http } from 'node:http';
 import { join } from 'node:path';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
@@ -287,5 +287,153 @@ test('history cannot cross a stale cursor, cleared conversation or trust cycle',
       await expect(fresh(head)).rejects.toThrow('DENIED');
     } finally {
       model.close();
+    }
+  }));
+
+test('model scope tracks the original disclosure, guards revisions and never discloses a private route', () =>
+  lab(async ({ root, client, p }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const scope = { action: 'modelScope' } as const;
+    await expect(call(scope)).resolves.toMatchObject({ model: null, approval: null });
+    const policy = { project: p.id, tokens: 50000, rate: 1, cost: 100000 };
+    await client.call('model.set', {
+      ...policy,
+      key: 'loop',
+      revision: 0,
+      model: 'local',
+      provider: 'local',
+      endpoint: 'http://127.0.0.1:3210/private_gateway/v1',
+    });
+    const local = await call(scope);
+    expect(local).toMatchObject({ model: { origin: 'http://127.0.0.1:3210', revision: 1 } });
+    expect(JSON.stringify(local)).not.toContain('private_gateway');
+    await client.call('model.set', {
+      ...policy,
+      key: 'external',
+      revision: 1,
+      provider: 'go',
+      model: 'deepseek-v4.1-flash',
+      endpoint: 'https://opencode.ai/inference/go/openai/v1',
+    });
+    const thread = await p.conversations.create({ title: 'fixture-only' });
+    const text = 'Stop at the approval boundary';
+    const run = await thread.submit({ text, mode: 'plan', requestKey: randomUUID() });
+    expect((await run.result(AbortSignal.timeout(4000))).state).toBe('approval');
+    const [a] = await p.approvals();
+    if (!a) throw Error('Missing disclosure');
+    const { id, digest, revision } = a;
+    const approval = { id, digest, revision };
+    const data = await call({ ...scope, approval });
+    expect(data).toMatchObject({
+      model: { origin: 'https://opencode.ai', revision: 2 },
+      usage: { requests: 0, tokens: 0 },
+      approval: {
+        ...approval,
+        mode: 'plan',
+        promptUnits: a.scope.prompt.length,
+        contextUnits: a.scope.prompt.length - text.length,
+      },
+    });
+    expect(JSON.stringify(data)).not.toContain(text);
+    await expect(call({ ...scope, approval: { ...approval, digest: '0'.repeat(64) } })).rejects.toThrow(
+      'CONFLICT',
+    );
+    await expect(call({ ...scope, approval: { ...approval, revision: revision + 1 } })).rejects.toThrow(
+      'CONFLICT',
+    );
+    await expect(call({ ...scope, approval: { ...approval, id: randomUUID() } })).rejects.toThrow('DENIED');
+    await p.decide(id, revision, 'reject');
+    await expect(call({ ...scope, approval })).rejects.toThrow('CONFLICT');
+    await expect(call(scope)).resolves.toMatchObject({ usage: { requests: 0, tokens: 0, unknown: 0 } });
+    await p.trust(false);
+    await expect(call(scope)).rejects.toThrow('DENIED');
+  }));
+
+test('workspace text search passes binary data without disclosing it or losing later matches', () =>
+  lab(async ({ root, p, path }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const text = Array.from({ length: 205 }, (_, i) => 'export const word' + i + ' = ' + i).join('\r\n');
+    writeFileSync(join(path, 'a.bin'), Buffer.from([0xfe, 0x00, 0xff]));
+    writeFileSync(join(path, 'b.txt'), 'A\0B');
+    writeFileSync(join(path, 'c.ts'), 'token=synthetic-local-fixture');
+    writeFileSync(join(path, '.env'), 'ignored');
+    writeFileSync(join(path, 'z.ts'), text);
+    const { index } = await call<{ index: number }>({ action: 'scan', key: randomUUID() });
+    const { items } = await call<{ items: { file: string; digest: string }[] }>({
+      action: 'files',
+      index,
+      after: 0,
+    });
+    expect(items.map((item) => item.file)).not.toContain('.env');
+    for (const name of ['a.bin', 'b.txt', 'c.ts']) {
+      const item = items.find((x) => x.file === name);
+      if (!item) throw Error('fixture missing');
+      await expect(
+        call({ action: 'source', index, after: 0, file: item.file, digest: item.digest }),
+      ).rejects.toThrow('DENIED');
+    }
+    const z = items.find((x) => x.file === 'z.ts');
+    if (!z) throw Error('fixture missing');
+    expect(await call({ action: 'search', index, query: 'word204', after: 0 })).toMatchObject({
+      matches: [{ file: 'z.ts', line: 205, digest: z.digest }],
+    });
+    const input = { action: 'source', index, file: z.file, digest: z.digest, after: 0 } as const;
+    const first = await call<{ items: string[]; symbols: unknown[]; next: number; truncated: boolean }>(
+      input,
+    );
+    expect([first.items.length, first.symbols.length, first.next, first.truncated]).toEqual([
+      200,
+      128,
+      200,
+      true,
+    ]);
+    expect(await call({ ...input, after: first.next })).toMatchObject({
+      items: text.split('\r\n').slice(200),
+      next: null,
+    });
+    await call({ action: 'scan', key: randomUUID() });
+    await expect(call(input)).rejects.toThrow('CONFLICT');
+    await expect(call({ action: 'search', index, after: 0, query: 'word204' })).rejects.toThrow('CONFLICT');
+  }));
+test('a physical replacement and hard links cannot reuse an authorized file observation', () =>
+  lab(async ({ root, p, path }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const file = 'name.ts',
+      target = join(path, file),
+      body = 'const result = 7;\n';
+    writeFileSync(target, body);
+    const scan = () => call<{ index: number }>({ action: 'scan', key: randomUUID() });
+    const { index } = await scan();
+    const { items } = await call<{ items: { file: string; digest: string }[] }>({
+      action: 'files',
+      index,
+      after: 0,
+    });
+    const entry = items.find((x) => x.file === file);
+    if (!entry) throw Error('fixture missing');
+    const read = { action: 'source', index, file, digest: entry.digest, after: 0 } as const;
+    await expect(call({ ...read, file: 'NAME.ts' })).rejects.toThrow();
+    writeFileSync(join(path, 'new.ts'), body);
+    renameSync(join(path, 'new.ts'), target);
+    await expect(call(read)).rejects.toThrow('CONFLICT');
+    const alias = join(path, 'alias.ts');
+    linkSync(target, alias);
+    await expect(scan()).rejects.toThrow('DENIED');
+    unlinkSync(alias);
+    const next = await scan();
+    expect(next.index).toBe(index + 1);
+    const again = { ...read, index: next.index };
+    expect(await call(again)).toMatchObject({ file, digest: entry.digest });
+    if (process.platform !== 'win32') {
+      renameSync(target, alias);
+      symlinkSync(alias, target);
+      await expect(call(again)).rejects.toThrow();
+      const latest = await scan();
+      const list = await call<{ items: { file: string }[] }>({
+        action: 'files',
+        index: latest.index,
+        after: 0,
+      });
+      expect(list.items.map((x) => x.file)).not.toContain(file);
     }
   }));

@@ -1,4 +1,4 @@
-// Offline, pinned N162 → R5 → R6. Only the test's private state can be opened or restored.
+// Offline, pinned N162 → R5 → R6 or N162 → R6 → R7. Only the test's private state can be opened or restored.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,7 +18,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
-assert.equal(process.argv.length, 5, 'Expected N162, R5 and R6 native archives');
+assert.equal(process.argv.length, 5, 'Expected N162 and the previous and candidate native archives');
 for (const key of [
   'OPENCODE_GO_API_KEY',
   'OMNI_GIT_PROFILE',
@@ -41,7 +41,13 @@ const root = join(base, 'state'),
 const checks = [];
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const { builds } = records('web-candidate.json');
-const pins = [records('N162-close/packages.json')[platform], builds.R5[platform], builds.R6[platform]];
+const previous = hash(readFileSync(process.argv[3])) === builds.R6[platform].archiveSha256 ? 'R6' : 'R5';
+const candidate = previous === 'R6' ? 'R7' : 'R6';
+const pins = [
+  records('N162-close/packages.json')[platform],
+  builds[previous][platform],
+  builds[candidate][platform],
+];
 async function loadKit(n) {
   const bytes = readFileSync(process.argv[n + 2]);
   assert.equal(hash(bytes), pins[n].archiveSha256, 'Unexpected archive or platform');
@@ -216,7 +222,7 @@ try {
   assert.equal((await (await saved).json()).ok, true);
   await stop();
   const five = cold('backup-five');
-  checks.push('R5-authorized-draft+revoked-project');
+  checks.push(previous + '-authorized-draft+revoked-project');
 
   // Leave the old gateway and tab up through the change of product host.
   await boot(current);
@@ -242,7 +248,7 @@ try {
   assert.deepEqual([received.status, refused.error, refused.accepted], [409, 'VERSION', 'no']);
   assert.equal(next.web.list().length, 0);
   await restoreDraft(tab, next);
-  checks.push('old-gateway-locked+stale-read-rejected+fresh-pair', 'R5-writer-conflict');
+  checks.push('old-gateway-locked+stale-read-rejected+fresh-pair', previous + '-writer-conflict');
   const p = await project();
   assert.equal(p.id, original.id);
   assert.equal((await p.conversations.list())[0].id, first.id);
@@ -250,9 +256,12 @@ try {
   try {
     const legacy = await fromSix.projects.open({ path: source });
     assert.equal((await legacy.conversations.list())[0].id, first.id);
-    await p.conversations.create({ title: 'R6 conversation' });
+    await p.conversations.create({ title: candidate + ' conversation' });
     assert.equal((await legacy.conversations.list()).length, 2);
-    await tab.locator('.rail').getByText('R6 conversation', { exact: true }).waitFor();
+    await tab
+      .locator('.rail')
+      .getByText(candidate + ' conversation', { exact: true })
+      .waitFor();
     assert.equal((await legacy.approvals()).length, 0);
     await assert.rejects(legacy.decide(decided.id, decided.revision, 'reject'), /CONFLICT/);
     assert.equal((await p.run(decided.run).status()).state, 'cancelled');
@@ -277,7 +286,7 @@ try {
   } finally {
     fromSix.close();
   }
-  checks.push('N162-SDK+R6-web+R6-host');
+  checks.push('N162-SDK+' + candidate + '-web+' + candidate + '-host');
   await tab.goto('about:blank');
   await next.web.close();
   gateways.delete(next.web);
@@ -329,7 +338,7 @@ try {
   assert.equal((await client.projects.open({ path: revoked })).info.trusted, false);
   assert.equal(readFileSync(marker, 'utf8'), 'unchanged');
   await stop();
-  checks.push('R5-re-paired-page+matching-cold-copy', 'N162-cold-rollback+workspace-intact');
+  checks.push(previous + '-re-paired-page+matching-cold-copy', 'N162-cold-rollback+workspace-intact');
   console.log(
     JSON.stringify({
       platform,

@@ -16,6 +16,7 @@ export type View = 'changes' | 'tasks' | 'evidence';
 export type Location = {
   session: string;
   page: Page;
+  point?: string | undefined;
   panel: View | undefined;
   run: string;
 };
@@ -31,13 +32,17 @@ export function projectPath(project: Project) {
 }
 export function pathFor(project: Project, generation: number, view: Location) {
   const base = [projectPath(project), generation, paths[view.page], view.session || 'new'];
+  if ((view.page === 'files' || view.page === 'collaboration') && view.point) base.push('at', view.point);
   if (view.panel) base.push(view.panel, view.run || 'none');
   else if (view.run) base.push('closed', view.run);
   return base.join('/');
 }
 export function locate(hash: string, projects: Project[]) {
   if (hash.length > 200) return;
-  const [prefix, kind, id, trust, generation, slug, conversation, inspector, run] = hash.split('/');
+  const [prefix, kind, id, trust, generation, slug, conversation, ...tail] = hash.split('/');
+  const point = tail[0] === 'at' ? tail[1] : undefined;
+  if (point && !uuid.test(point)) return;
+  const [inspector, run] = point ? tail.slice(2) : tail;
   const project = !hash ? projects[0] : projects.find((p) => p.id === id && String(p.trust) === trust);
   if (!project || !uuid.test(project.id)) return;
   if (!hash || hash === projectPath(project)) return { project, generation: 0, view: home };
@@ -55,6 +60,7 @@ export function locate(hash: string, projects: Project[]) {
   if (run && run !== 'none' && (!uuid.test(run) || conversation === 'new')) return;
   const view: Location = {
     page,
+    point,
     session: conversation === 'new' ? '' : conversation,
     panel: inspector && inspector !== 'closed' ? inspector : undefined,
     run: run && run !== 'none' ? run : '',

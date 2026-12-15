@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { basename, join, resolve } from 'node:path';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { reply } from '@omnioperator/wb-contracts';
+import { reply, modelScope } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
@@ -101,7 +101,12 @@ export async function startWeb(options: { assets: string; root?: string; notice:
       );
       if (req.method === 'GET') {
         if (req.url === '/info')
-          return json({ instance: sessions.instance, version: '1.0.0', versions: ['1.0.0', '1.1.0'], build });
+          return json({
+            instance: sessions.instance,
+            version: '1.0.0',
+            versions: ['1.0.0', '1.1.0', '1.2.0'],
+            build,
+          });
         const asset = table.get(req.url ?? '');
         if (!asset) {
           res.writeHead(404);
@@ -158,7 +163,7 @@ export async function startWeb(options: { assets: string; root?: string; notice:
       const value = await workbench(message.params, options.root);
       await checkDaemon();
       await checkProject();
-      const result = message.finish(value);
+      const result = message.finish(e.body.action === 'modelScope' ? modelScope(value) : value);
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
       const reason = error instanceof Error ? error.message : '';

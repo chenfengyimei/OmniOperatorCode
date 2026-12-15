@@ -26,6 +26,11 @@ writeFileSync(join(source, 'math.ts'), 'export function add(a:number,b:number){r
 if (faults) {
   mkdirSync(join(source, 'src', 'math'), { recursive: true });
   writeFileSync(join(source, 'src', 'math', 'sum.ts'), 'export const sum = 2 + 3;\n');
+  writeFileSync(
+    join(source, 'long.ts'),
+    Array.from({ length: 225 }, (_, n) => 'export const mark' + (n + 1) + ' = 7;').join('\r\n'),
+  );
+  writeFileSync(join(source, 'bad.bin'), Buffer.from([0xff, 0x00, 0xfd]));
 }
 let calls = 0;
 const held = Promise.withResolvers();
@@ -140,6 +145,34 @@ try {
       .getByText(/export const sum/)
       .waitFor();
     checks.push('file-tree');
+    await page.getByTitle('bad.bin', { exact: true }).click();
+    await page.getByText(/编码异常/).waitFor();
+    await page.getByTitle('long.ts', { exact: true }).click();
+    await page.locator('.code #line-1').waitFor();
+    const first = page.url();
+    assert(!first.includes('long.ts') && /\/at\/[a-f0-9-]+$/.test(first));
+    await page.getByLabel('起始行').fill('193');
+    await page.getByLabel('结束行').fill('225');
+    assert(await page.getByRole('button', { name: '引用选段', exact: true }).isDisabled());
+    await page.getByLabel('结束行').fill('224');
+    await click('引用选段');
+    await page.locator('.chip').filter({ hasText: 'L193–224' }).click();
+    await page.goBack();
+    await page.locator('.code #line-1').waitFor();
+    assert.equal(page.url(), first);
+    await page.getByLabel('起始行').fill('215');
+    await click('跳转');
+    await page.locator('.code #line-215.highlight').waitFor();
+    assert(!page.url().includes('long.ts') && !page.url().includes('mark215') && page.url() !== first);
+    await page.goBack();
+    await page.locator('.code #line-1').waitFor();
+    await page.goForward();
+    await page.locator('.code #line-215.highlight').waitFor();
+    await click('重新扫描');
+    await page.getByText(/源码定位已失效/).waitFor();
+    assert.equal(await page.locator('.code').count(), 0);
+    assert.equal(calls, 0);
+    checks.push('binary-refused+32-lines+opaque-location+back-forward+rescan');
   }
   await page.getByText('math.ts', { exact: true }).click();
   await page.getByRole('button', { name: 'L1', exact: true }).click();
