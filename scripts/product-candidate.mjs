@@ -80,6 +80,25 @@ if (live)
 if (publishLab)
   assert(!live && dual && process.env.OMNI_GIT_PROFILE && !process.argv.includes('--interrupt-delivery'));
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
+const partialTool = process.argv.includes('--web-partial-tool');
+if (partialTool) {
+  assert(
+    process.argv.includes('--web') &&
+      process.platform === 'linux' &&
+      !config.directory &&
+      !live &&
+      !manual &&
+      !exercise &&
+      !staleGuest &&
+      !webCuts &&
+      !interruptDelivery &&
+      !publishLab &&
+      dual &&
+      multi,
+    'Partial stream test requires a direct, dedicated Linux engine and offline Web fixture',
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 if (interruptDelivery) {
   assert(multi && !live && process.env.OMNI_GIT_PROFILE, 'Requires a synthetic multi-file Git fixture');
   delete process.env.OPENCODE_GO_API_KEY;
@@ -103,6 +122,7 @@ async function lab(seq) {
   let daemon,
     client,
     seen = 0,
+    truncated = 0,
     index = 0;
   const server = createServer(async (req, res) => {
     assert.equal(req.url, '/v1/chat/completions');
@@ -190,6 +210,16 @@ async function lab(seq) {
       );
     }
     seen++;
+    if (partialTool && action) {
+      // This is a real Worker with the test capability. A complete and
+      // schema-valid tool request still needs the final stream marker.
+      assert.equal(action, 'test');
+      assert.equal(++truncated, 1);
+      assert(body.tools.some((tool) => tool.function.name === 'test'));
+      for (const f of frames.slice(0, 2)) res.write('data: ' + JSON.stringify(f) + '\n\n');
+      res.end();
+      return;
+    }
     for (const fr of frames) res.write('data: ' + JSON.stringify(fr) + '\n\n');
     res.end('data: [DONE]\n\n');
   });
@@ -294,6 +324,17 @@ async function lab(seq) {
       const { journey } = manual ? await import('./web-manual.mjs') : await import('./web-journey.mjs');
       // Keep the original private profile and operation keys if a Web trial
       // stops after submission but before a proven end to the workflow.
+      async function restart(load = pkg) {
+        client.close();
+        await daemon.close();
+        const host = await load('product-daemon');
+        const sdk = await load('product-sdk');
+        daemon = await host.startDaemon(root);
+        client = await sdk.connect({ root, start: false });
+        const opened = await client.projects.open({ path });
+        assert.equal(opened.id, project);
+        return { client, p: opened };
+      }
       const result = await journey({
         pkg,
         kit,
@@ -311,6 +352,7 @@ async function lab(seq) {
         ledger,
         exercise,
         staleGuest,
+        partialTool,
         cuts: webCuts
           ? {
               tmp,
@@ -320,17 +362,7 @@ async function lab(seq) {
               guardCuts,
               conflicts,
               upgradeCuts,
-              async restart(load = pkg) {
-                client.close();
-                await daemon.close();
-                const host = await load('product-daemon');
-                const sdk = await load('product-sdk');
-                daemon = await host.startDaemon(root);
-                client = await sdk.connect({ root, start: false });
-                const opened = await client.projects.open({ path });
-                assert.equal(opened.id, project);
-                return { client, p: opened };
-              },
+              restart,
             }
           : undefined,
       }).catch(async (error) => {
@@ -341,6 +373,54 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (partialTool) {
+        preserveForReview = true;
+        assert.equal(truncated, 1);
+        const { browser, run } = result;
+        const initial = await client.call('usage.get', { project });
+        assert.equal(initial.unknown, 262144);
+        assert.equal(initial.reserved, 0);
+        const observations = [];
+        for (let round = 0; round < 3; round++) {
+          const host = round ? (await restart()).p : p;
+          const info = await host.inspect();
+          const rows = await client.call('runs.list', { project });
+          assert.deepEqual(rows, [run]);
+          assert.deepEqual(info.unresolved, [run.id]);
+          assert.equal(info.operations.length, 0);
+          assert.equal(info.reviews.length, 0);
+          assert.equal(info.bridges.length, 0);
+          assert.equal((await host.approvals()).length, 0);
+          assert.deepEqual(await client.call('usage.get', { project }), initial);
+          assert.equal(initial.requests, seen);
+          assert.equal(git('rev-parse', 'HEAD'), parent);
+          assert.equal(git('status', '--porcelain'), '');
+          observations.push({
+            round,
+            state: rows[0].state,
+            operations: info.operations.length,
+            deliverables: info.reviews.length,
+            requests: seen,
+            unresolved: info.unresolved.length,
+          });
+        }
+        assert.equal(git('rev-list', '--count', 'HEAD'), '1');
+        console.log(
+          JSON.stringify({
+            platform: process.platform + '-' + process.arch,
+            browser,
+            live,
+            truncated,
+            observations,
+            unknown: initial.unknown,
+            reserved: initial.reserved,
+            originalRun: true,
+            clean: true,
+          }),
+        );
+        // This synthetic review holds no provider charges or submitted tools.
+        preserveForReview = false;
+      }
       return result;
     }
     const session = await p.conversations.create({ title: 'Synthetic ' + seq });

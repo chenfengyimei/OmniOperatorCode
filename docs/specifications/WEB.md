@@ -77,3 +77,9 @@ WSL2 必须运行独立客户机。仅为新建的专用发行环境选用 Hyper
 - 在源仓库用 `pnpm run web:resources <解压包>` 做双项目十次正常离页、约两分钟的本地短测。`--short` 只跑两次。`--observe` 用于记录旧包的历史差异，不能算清理验收。
 - 对前述专用双文件中断驱动，每次只加一个参数。`--web-guards` 复验过期与待核查锁定，`--web-conflicts` 检查用户改动和另一客户端抢先作答。跨版时传入 R7 解压目录并加 `--web-upgrade`，将 `OMNI_WEB_SUCCESSOR` 设为 R8 解压目录。
 - 仅在专用客户机已无未决执行并已安全重启时验证旧绑定。保留旧 `OMNI_CONTAINER_FIXTURE`，把 `OMNI_WEB_REPAIRED` 指向重新核实的同一客户机桥接目录，运行 `node scripts/product-candidate.mjs --web --web-stale-guest <解压包>`。应在模型请求前拒绝。用新绑定只开新的合成工程。保留历史核查记录。
+
+## 流中断复验
+
+在仓库中运行 `pnpm run web:stream-faults <本机解压包>`。在临时项目通过浏览器测试无结束帧、无用量、取消、撤权及两次重开，模型服务只绑定回环地址。若看到“未知用量仍占额度”，请保留原请求记录。不要手工将未知改为零。
+
+`node scripts/product-candidate.mjs --web --web-partial-tool <解压包>` 仅供已配置专用 Linux 隔离引擎的测试机使用。按[专用工程要求](../development/WEB_DESKTOP_CHECK.md)准备两项配置。只允许直连 Linux 专用引擎，不能同时使用桥接、实网模型、手工模式或其他交付切点。用完整的仓库测试目录，预先核验所有检查器均已传输。

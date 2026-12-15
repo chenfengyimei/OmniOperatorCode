@@ -571,6 +571,38 @@
       "unknown": 0,
       "reserved": 0,
       "fixtureCommit": "25bfa50aa34070fee6d61b6559a3b5a5e960e043"
+    },
+    {
+      "candidate": "R8",
+      "backend": "Docker inside VZ",
+      "platform": "linux",
+      "arch": "arm64",
+      "surface": "Chromium Headless Shell",
+      "browser": "149.0.7827.0",
+      "model": "loopback",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "interventions": 8,
+      "receipts": 6,
+      "workers": 3,
+      "proof": 1,
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "fixtureCommit": "f896b99c821a0cfa9260dad0e8857e656594040c"
     }
   ],
   "r4": {
@@ -6897,6 +6929,669 @@
           ]
         }
       ]
-    }
+    },
+    "arm64": {
+      "host": "VZ",
+      "os": "Ubuntu 24.04.5 LTS",
+      "display": "headless",
+      "engine": "Chromium Headless Shell",
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "readyMs": 550,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "privacy": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "packaged": true,
+        "checks": [
+          "4096+8000+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "engine": "chromium",
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 93.87,
+            "p95": 127.75,
+            "p99": 127.75,
+            "max": 127.75,
+            "raw": [127.75, 91.93, 93.27, 93.87, 96.5]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 94.48,
+            "p95": 95.6,
+            "p99": 95.6,
+            "max": 95.6,
+            "raw": [95.6, 94.95, 93.54, 94.48, 93.78]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 90.46,
+            "p95": 106.57,
+            "p99": 106.57,
+            "max": 106.57,
+            "raw": [91.26, 90.46, 89.8, 73.44, 106.57]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "baseline": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 0.79,
+            "p95": 4.94,
+            "p99": 4.94,
+            "max": 4.94
+          },
+          "shell": {
+            "n": 9,
+            "p50": 56.43,
+            "p95": 88.53,
+            "p99": 88.53,
+            "max": 88.53
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 185.04,
+            "p95": 189.82,
+            "p99": 189.82,
+            "max": 189.82
+          },
+          "switch": {
+            "n": 18,
+            "p50": 55.87,
+            "p95": 105.15,
+            "p99": 105.15,
+            "max": 105.15
+          }
+        },
+        "samples": {
+          "server": [
+            4.943529999999896, 1.8788969999998244, 0.9406989999999951, 0.9127819999998792, 0.661909999999807,
+            0.6796589999999014, 0.6199929999997948, 0.79386599999998, 0.7186599999999999
+          ],
+          "shell": [
+            88.53400199999999, 56.037019999999984, 54.84637100000009, 56.07839899999999, 63.7023250000002,
+            56.42627600000014, 60.430157000000236, 54.79017399999975, 58.56442600000037
+          ],
+          "authorized": [
+            186.91031500000008, 185.03526899999997, 186.35458900000003, 189.82347200000027,
+            185.02103699999998, 181.5596569999998, 183.41590499999984, 185.136845, 181.9516020000001
+          ],
+          "switch": [
+            105.14648899999997, 56.45130700000004, 54.52749999999992, 57.43238500000007, 55.86552699999993,
+            59.913900999999896, 60.338276999999835, 52.877522000000226, 54.0958840000003, 51.101958000000195,
+            54.15659199999982, 55.619204999999965, 61.552728000000116, 50.622383999999784, 53.13819199999989,
+            57.00760900000023, 56.08587400000033, 58.23739299999943
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 211636224,
+            "heapUsed": 68706464,
+            "external": 4575601
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 212684800,
+            "heapUsed": 83533920,
+            "external": 5422525
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 212602880,
+            "heapUsed": 66657016,
+            "external": 4570356
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 213258240,
+            "heapUsed": 81114144,
+            "external": 5429359
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 213090304,
+            "heapUsed": 68468504,
+            "external": 5640614
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 213745664,
+            "heapUsed": 82057784,
+            "external": 6497676
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 213336064,
+            "heapUsed": 69936544,
+            "external": 6673733
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 214384640,
+            "heapUsed": 83368720,
+            "external": 7533077
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 213995520,
+            "heapUsed": 71390488,
+            "external": 7693500
+          }
+        ],
+        "jsGzip": 92338,
+        "rssDelta": 11800576,
+        "externalModel": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 60.91,
+            "p95": 64.01,
+            "p99": 64.24,
+            "max": 64.24,
+            "raw": [
+              31.26, 61.08, 59.94, 62.69, 59.88, 63.54, 58.69, 64.24, 61.94, 62.83, 59.59, 59.5, 62.58, 60.91,
+              59.77, 57.61, 60.72, 62.15, 62.72, 64.01
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 47.2,
+            "p95": 50,
+            "p99": 50.7,
+            "max": 50.7,
+            "raw": [
+              50.7, 49.2, 47.2, 48.9, 46.1, 45.7, 47.8, 45.3, 45.5, 50, 47.2, 48.3, 46.8, 45.6, 47.8, 48.8,
+              48.8, 46.7, 45.3, 47.3
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 30.3,
+            "p95": 32.9,
+            "p99": 33.1,
+            "max": 33.1,
+            "raw": [
+              30.2, 30.3, 29.5, 29.5, 30.4, 33.1, 29.5, 31.4, 29.4, 30.1, 30.7, 30.9, 29.8, 32.9, 32.5, 30.1,
+              28.4, 30.9, 31.4, 30.6
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 85,
+            "p95": 168,
+            "p99": 171,
+            "max": 171,
+            "raw": [
+              155, 130, 105, 81, 59, 28, 11, 89, 168, 148, 133, 110, 95, 77, 64, 50, 34, 24, 102, 76, 45, 22,
+              41, 14, 6, 171, 150, 135, 123, 108, 96, 85
+            ]
+          },
+          "catchUpMs": [954, 3067, 7107],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 11,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      "upgrade": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "archives": [
+          "384f837d31b50942d06f7c35114e68088ee85cbaa9b02a57debcc536e33df804",
+          "350850358212ba6b7da780e8053f16a1798a4e9b1d83a5ca005920c584a6d515",
+          "b15efe0cefce5547ab06720b19953d8722037bd754105618f8e832631a1c68a1"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "R7-authorized-draft+revoked-project",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R7-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R8-web+R8-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "R7-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      "rehearsal": "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed",
+      "firstRecovery": {
+        "platform": "linux",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "23db5218552e40531691ce64b24ebf2751e62d00",
+        "proof": 1,
+        "receipts": 6,
+        "workers": 4,
+        "restarts": 2,
+        "isolated": true,
+        "localCommits": 1
+      },
+      "partialTool": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "live": false,
+        "truncated": 1,
+        "observations": [
+          {
+            "round": 0,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          },
+          {
+            "round": 1,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          },
+          {
+            "round": 2,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          }
+        ],
+        "unknown": 262144,
+        "reserved": 0,
+        "originalRun": true,
+        "clean": true,
+        "independentSamples": 2
+      }
+    },
+    "streams": [
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      },
+      {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      },
+      {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "7f28281d74787a2089c9f06e8c71b0e5298fe64fb71808e2005cb5f5a3207631",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      }
+    ]
   }
 }

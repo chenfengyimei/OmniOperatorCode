@@ -22,9 +22,13 @@ export async function journey({
   ledger,
   exercise,
   staleGuest,
+  partialTool,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
+  // A partial offline transfer must fail before opening a page or dispatching work.
+  const { checkDelivery } = await import('./web-manual.mjs');
+  assert.equal(typeof checkDelivery, 'function');
   const { startWeb } = await pkg('web-gateway');
   const assets = join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web');
   let code,
@@ -99,6 +103,18 @@ export async function journey({
         .waitFor({ timeout: 141000 });
       assert.equal(await current.getAttribute('data-state'), 'completed');
     };
+    if (partialTool) {
+      assert(!live && !exercise && !cuts && !staleGuest);
+      await send('构建', objective);
+      await approvals();
+      await page.locator('.turn').last().locator('.status[data-state=review]').waitFor({ timeout: 65000 });
+      const [run] = await client.call('runs.list', { project });
+      assert.equal(run.state, 'review');
+      assert.equal(run.reason, 'REVIEW');
+      await click('本地已连接');
+      await page.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
+      return { browser: browser.version(), run };
+    }
     if (staleGuest) {
       assert(!live && !ledger && !exercise);
       await send('构建', objective);
@@ -356,7 +372,6 @@ export async function journey({
       assert.deepEqual(await usage(), before);
     }
     if (exercise && !live && !process.argv.includes('--single-file')) {
-      const { checkDelivery } = await import('./web-manual.mjs');
       const chain = await checkDelivery(
         { pkg, client, project, path, p, root, git, original, file, parent },
         true,
