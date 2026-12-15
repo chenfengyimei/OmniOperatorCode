@@ -23401,6 +23401,86 @@
         "treeClean": true,
         "commitsBeyondFixture": 0
       }
+    },
+    "linkChecks": {
+      "drivers": {
+        "scripts/web-bridge-fault.mjs": "576e4315265c6d2a6c330f16990540d4484068f6ede81dae4912f4458801921b",
+        "scripts/product-candidate.mjs": "665f3a6bb308ff933acca40852883815e67e6a935a964960f9daa00e2296315b",
+        "scripts/web-journey.mjs": "753cbadbcb12a99e96910cd22ace54ab0bc0df36eb25443fbb79dcf73031af61"
+      },
+      "activeDisconnect": {
+        "browser": "156.0.8078.4",
+        "platform": "darwin",
+        "transport": "vz",
+        "activeTest": true,
+        "connections": 2,
+        "requests": 3,
+        "tokens": 120,
+        "unknown": 0,
+        "reserved": 0,
+        "observations": [
+          {
+            "reopen": 0,
+            "state": "review",
+            "originalRun": true,
+            "verified": false,
+            "candidates": 0,
+            "clean": true
+          },
+          {
+            "reopen": 1,
+            "state": "review",
+            "originalRun": true,
+            "verified": false,
+            "candidates": 0,
+            "clean": true
+          },
+          {
+            "reopen": 2,
+            "state": "review",
+            "originalRun": true,
+            "verified": false,
+            "candidates": 0,
+            "clean": true
+          }
+        ]
+      },
+      "partialTool": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "live": false,
+        "truncated": 1,
+        "observations": [
+          {
+            "round": 0,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          },
+          {
+            "round": 1,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          },
+          {
+            "round": 2,
+            "state": "review",
+            "operations": 0,
+            "deliverables": 0,
+            "requests": 2,
+            "unresolved": 1
+          }
+        ],
+        "unknown": 262144,
+        "reserved": 0,
+        "originalRun": true,
+        "clean": true
+      }
     }
   }
 }

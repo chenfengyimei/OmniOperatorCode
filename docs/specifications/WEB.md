@@ -143,3 +143,9 @@ Windows 的项目宿主使用固定的系统 Windows PowerShell 对本机源文�
 在具有专用执行环境及合成 Git 档案的离线试验机，从源码根目录运行 `node scripts/product-candidate.mjs --web --intervene --inspect-governance --web-extensions <已解压包>`。此驱动使用产品包注册接口、合成双文件工程及本地模型。附加 `--web-extension-tls` 时另需本机 OpenSSL，使用新生成的临时证书与回环 MCP 服务，结束后删除临时档案。不得与实网、对外发布或故障注入参数混用。
 
 普通构建回到原轮次点“工具轨迹”，含终端的构建点“终端观察”。声明栏只说明允许的类别。运行结论另查证据配对、服务停止状态和复验单。页面不能直接连接服务、输入终端命令或显示服务原文。试验驱动还从本地模型核对 Skill、MCP 的真实回传，并从临时仓库核对交付结果。失败时记录阶段和原操作编号，未核销前保留私有试验档案。
+
+### 专用 VZ 的在途失联试验
+
+仅在 macOS 的专用测试机使用 `node scripts/product-candidate.mjs --web --web-link-cut <解压包>`。沿用[合成工程配置](../development/WEB_DESKTOP_CHECK.md)，确认 `OMNI_CONTAINER_FIXTURE` 指向当前已核对的 VZ 绑定，`OMNI_GIT_PROFILE` 为合成仓库固定身份，`LIMA_HOME` 与该绑定一致。另从专用环境登记中取得引擎 ID 设置 `OMNI_WEB_TEST_ENGINE`。不要使用个人引擎或与其他测试共用。
+
+夹具只改临时副本。在确认引擎身份和空闲后，观察合成测试进程启动，断开本次传输，检查新连接、原任务、未知状态、Git 及用量。未命中必须判为测试失败。成功时也会提示保留私有档案，按原任务核查，禁止将客户机进程退出、无容器或本地工作树干净当作效果已核销。不要在工单中附原始绑定或账户文件。

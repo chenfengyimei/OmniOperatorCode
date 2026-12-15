@@ -24,6 +24,7 @@ export async function journey({
   exercise,
   staleGuest,
   partialTool,
+  disconnect,
   proofCuts,
   extension,
   cuts,
@@ -129,14 +130,27 @@ export async function journey({
         .waitFor({ timeout: 141000 });
       assert.equal(await current.getAttribute('data-state'), 'completed');
     };
-    if (partialTool) {
+    if (partialTool || disconnect) {
       assert(!live && !exercise && !cuts && !staleGuest);
+      stage(disconnect ? 'bridge-cut' : 'partial-tool');
       await send('构建', objective);
       await approvals();
-      await page.locator('.turn').last().locator('.status[data-state=review]').waitFor({ timeout: 65000 });
+      await page
+        .locator('.turn')
+        .last()
+        .locator(
+          '.status:is([data-state=completed],[data-state=review],[data-state=failed],[data-state=cancelled])',
+        )
+        .waitFor({ timeout: 65000 });
+      await page.locator('.turn').last().locator('.status[data-state=review]').waitFor({ timeout: 2000 });
       const [run] = await client.call('runs.list', { project });
       assert.equal(run.state, 'review');
       assert.equal(run.reason, 'REVIEW');
+      if (disconnect) {
+        assert.equal((await client.call('runs.list', { project })).length, 1);
+        assert.equal(await page.getByRole('button', { name: '准备写回', exact: true }).count(), 0);
+        return { browser: browser.version(), run };
+      }
       await click('本地已连接');
       await page.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
       return { browser: browser.version(), run };

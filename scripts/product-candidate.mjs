@@ -82,6 +82,29 @@ if (publishLab)
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
 const partialTool = process.argv.includes('--web-partial-tool');
 const extensions = process.argv.includes('--web-extensions');
+const disconnect = process.argv.includes('--web-link-cut');
+if (disconnect) {
+  assert(
+    process.platform === 'darwin' &&
+      config.directory &&
+      process.env.OMNI_GIT_PROFILE &&
+      process.env.OMNI_WEB_TEST_ENGINE &&
+      process.argv.includes('--web') &&
+      !manual &&
+      !live &&
+      !extensions &&
+      !exercise &&
+      dual &&
+      multi &&
+      !webCuts &&
+      !staleGuest &&
+      !partialTool &&
+      !interruptDelivery &&
+      !publishLab &&
+      !process.argv.includes('--web-proof-cuts'),
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 const tlsExtensions = process.argv.includes('--web-extension-tls');
 assert(!tlsExtensions || extensions);
 if (extensions) {
@@ -164,7 +187,7 @@ async function lab(seq) {
     seen = 0,
     truncated = 0,
     index = 0;
-  let checkInFlight, takeover, probeFailure, extension;
+  let checkInFlight, takeover, probeFailure, extension, link;
   const firstTools = extensions ? ['skill', 'mcp_query'] : [];
   const server = createServer(async (req, res) => {
     assert.equal(req.url, '/v1/chat/completions');
@@ -184,6 +207,7 @@ async function lab(seq) {
         probeFailure = e;
       }
     }
+    if (link && action === 'test' && index === 1) link.arm();
     if (body.tools) extension?.observe(index, body.messages.at(-1));
     const other = multi && index > firstTools.length + 3;
     const reviewer =
@@ -287,6 +311,7 @@ async function lab(seq) {
       ...(multi ? { [secondFile]: secondOriginal } : {}),
       ...extension?.files,
       'packages/check/check.cjs':
+        (disconnect ? 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1450);' : '') +
         "if(require('../math/add.cjs')(2,3)!==5)process.exit(1);" +
         (multi
           ? "for(const [a,b] of [[2,3],[0,-4],[-5,2],[0,0],[2.5,0.25]])for(const f of ['../net/total.cjs','../math/add.cjs'])if(require(f)(a,b)!==a+b)process.exit(1);"
@@ -347,6 +372,7 @@ async function lab(seq) {
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
+    if (disconnect) link = (await import('./web-bridge-fault.mjs')).linkCut(dir, tmp);
     if (!live) {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
@@ -429,6 +455,7 @@ async function lab(seq) {
         exercise,
         staleGuest,
         partialTool,
+        disconnect,
         proofCuts,
         extension,
         cuts: webCuts
@@ -451,6 +478,55 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (link) {
+        preserveForReview = true;
+        mark('link-review');
+        await link.check();
+        const { run, browser } = result;
+        const initial = await client.call('usage.get', { project });
+        const observations = [];
+        for (let n = 0; n < 3; n++) {
+          const h = n ? (await restart()).p : p;
+          assert.deepEqual(await client.call('runs.list', { project }), [run]);
+          const info = await h.inspect();
+          assert.deepEqual(info.unresolved, [run.id]);
+          assert.deepEqual(info.bridges, [{ run: run.id, reconnected: true, verified: false }]);
+          assert.equal(info.reviews.length, 0);
+          assert.equal(info.operations.length, 0);
+          assert.deepEqual(await h.approvals(), []);
+          assert.deepEqual(await client.call('usage.get', { project }), initial);
+          assert.equal(initial.requests, seen);
+          assert.equal(git('rev-parse', 'HEAD'), parent);
+          assert.equal(git('status', '--porcelain'), '');
+          observations.push({
+            reopen: n,
+            state: run.state,
+            originalRun: true,
+            verified: false,
+            candidates: 0,
+            clean: true,
+          });
+        }
+        await link.check();
+        const { requests, tokens, unknown, reserved } = initial;
+        console.log(
+          JSON.stringify({
+            browser,
+            platform: process.platform,
+            transport: 'vz',
+            activeTest: true,
+            connections: 2,
+            requests,
+            tokens,
+            unknown,
+            reserved,
+            observations,
+          }),
+        );
+        // The private profile holds the unresolved operation and must survive.
+        preserveForReview = 'expected';
+        return result;
+      }
       if (partialTool) {
         preserveForReview = true;
         assert.equal(truncated, 1);
@@ -917,7 +993,9 @@ async function lab(seq) {
       server.close();
     }
     if (daemon) await delay(30);
-    if (preserveForReview)
+    if (preserveForReview === 'expected')
+      console.error('Expected review. Keep the private fixture for reconciliation:', tmp);
+    else if (preserveForReview)
       console.error('Incomplete Web test. Keep the private fixture for reconciliation:', tmp);
     else rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
   }
