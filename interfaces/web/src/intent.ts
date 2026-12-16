@@ -16,7 +16,12 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
   if (!reply || reply.key !== original.key || reply.action !== original.action) return;
   if (reply.state !== 'accepted' && reply.state !== 'declined') return;
   if (original.action === 'confirm' && (!original.ticket || original.ticket !== reply.reference)) return;
-  if (original.action === 'prepare' && reply.state === 'accepted' && !hasId(reply.reference)) return;
+  if (
+    reply.state === 'accepted' &&
+    ['prepare', 'create', 'submit', 'feedback'].includes(original.action) &&
+    !hasId(reply.reference)
+  )
+    return;
   return reply;
 }
 

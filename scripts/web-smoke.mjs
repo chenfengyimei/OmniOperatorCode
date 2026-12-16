@@ -1,5 +1,13 @@
 import { strict as assert } from 'node:assert';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -71,6 +79,7 @@ let browser, web, client, daemon, page;
 const begin = performance.now();
 const checks = [],
   errors = [];
+let receipts;
 try {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   daemon = await startDaemon(root);
@@ -291,6 +300,11 @@ try {
     let tries = 0,
       droppedKey,
       external = 0;
+    let creates = 0,
+      originalCreate,
+      createLookups = 0,
+      refuse = false,
+      refused = 0;
     const receipt = Promise.withResolvers();
     // Forward the signed command exactly once. Discard its acknowledgement after
     // the host accepts it. The normal page must discover the intent after reload.
@@ -300,27 +314,110 @@ try {
         external++;
         return r.abort();
       }
+      if (req.method() === 'POST') {
+        const { body } = req.postDataJSON();
+        if (body.action === 'lookup' && body.intent === originalCreate) createLookups++;
+      }
+      if (req.method() === 'POST' && req.postDataJSON()?.body?.action === 'create') {
+        creates++;
+        if (refuse && creates === 2) return r.continue();
+        if (creates > 1) return r.abort();
+        const { request, body } = req.postDataJSON();
+        originalCreate = body.key;
+        // The host really created the session. Only this disposable page
+        // receives an ambiguous error instead of the acknowledgement.
+        try {
+          const rr = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
+          try {
+            assert.equal((await rr.json()).ok, true);
+            return await r.fulfill({
+              status: 409,
+              json: { ok: false, request, error: 'BUDGET', accepted: 'unknown' },
+            });
+          } finally {
+            await rr.dispose();
+          }
+        } catch {
+          errors.push('creation probe failed');
+          return r.abort();
+        }
+      }
       if (req.method() === 'POST' && req.postDataJSON()?.body?.action === 'submit') {
+        if (refuse) {
+          refused++;
+          return r.fulfill({
+            status: 409,
+            json: { ok: false, request: req.postDataJSON().request, error: 'UNAVAILABLE', accepted: 'no' },
+          });
+        }
         tries++;
         if (tries === 1) {
           droppedKey = req.postDataJSON().body.key;
           try {
-            const rr = await r.fetch({ maxRetries: 0, timeout: 9000 });
+            const rr = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
             try {
               receipt.resolve(await rr.json());
             } finally {
               await rr.dispose();
             }
-          } catch (error) {
-            receipt.reject(error);
+          } catch {
+            receipt.reject(Error('Submit probe failed'));
           }
           return r.abort('connectionreset');
         }
       }
       return r.continue();
     });
-    await page.locator('.composer textarea').fill('解释本地加法测试 WF18');
+    const composer = page.locator('.composer textarea');
+    const prompt = '解释本地加法测试 WF18';
+    await composer.fill(prompt);
     await click('规划');
+    const [creation] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'create',
+      ),
+      click('发送'),
+    ]);
+    assert.equal((await creation.json()).accepted, 'unknown');
+    await page.waitForFunction(() =>
+      document.querySelector('.composer .draft-conflict button, .composer .send:enabled'),
+    );
+    assert(
+      await page.getByRole('button', { name: '按原请求核查' }).isVisible(),
+      'Unknown creation must remain pending',
+    );
+    assert.equal(tries, 0);
+    assert.equal(await composer.inputValue(), prompt);
+    assert(await page.getByRole('button', { name: '拆解需求', exact: true }).isDisabled());
+    await page.locator('.rail').getByText('请解释这个函数应如何测试', { exact: true }).click();
+    await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
+    await click('新建会话');
+    await page.getByRole('button', { name: '按原请求核查' }).waitFor();
+    assert(await composer.isDisabled());
+    assert.equal(await composer.inputValue(), prompt);
+    const [found] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'lookup',
+      ),
+      click('按原请求核查'),
+    ]);
+    const made = (await found.json()).result.intent;
+    assert(made.key === originalCreate && made.action === 'create' && made.state === 'accepted');
+    const sessionsAfterCreate = await p.conversations.list();
+    assert.equal(sessionsAfterCreate.length, 2);
+    assert(sessionsAfterCreate.some((s) => s.id === made.reference && s.title === prompt));
+    await page.locator('.composer .send:enabled').waitFor();
+    assert.equal(await composer.inputValue(), prompt);
+    assert.equal(creates, 1);
+    assert.equal(tries, 0);
+    assert.equal(createLookups, 1);
+    const automaticSubmits = tries;
+    assert.equal(calls, 1);
+    assert.equal(
+      await page.getByRole('button', { name: '规划', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    );
+    if (await page.getByRole('button', { name: 'Dismiss' }).isVisible()) await click('Dismiss');
     const [fetched] = await Promise.all([
       receipt.promise,
       page.waitForEvent(
@@ -335,11 +432,13 @@ try {
     ]);
     assert(fetched?.ok);
     // Observe the loss on the page before navigating away, especially on WebKit.
-    await page.getByRole('alert').filter({ hasText: '请核查原操作' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: '结果需要核查' }).waitFor();
     assert(await page.getByRole('button', { name: '发送', exact: true }).isDisabled());
     await click('按原请求核查');
     await page.getByText('MARKDOWN-PROBE', { exact: false }).first().waitFor();
     assert.equal(tries, 1);
+    assert.equal(creates, 1);
+    receipts = { creates, createLookups, submits: tries, automaticSubmits };
     const previous = fetched.result.id;
     assert.equal(typeof previous, 'string');
 
@@ -434,6 +533,26 @@ try {
     assert.equal(calls, 4);
     assert.equal(external, 0);
     checks.push('double-submit+pause-resume-cancel+parallel-session');
+    // The session is already durable, but the gateway did not dispatch
+    // its first message. Keep that draft in the new session without a retry.
+    refuse = true;
+    await click('新建会话');
+    await composer.fill('WF17 unsent draft');
+    await click('发送');
+    await page.getByRole('alert').filter({ hasText: '连接暂不可用' }).waitFor();
+    await page.locator('.composer .send:enabled').waitFor();
+    await page.locator('.rail').getByText('WF17 unsent draft', { exact: true }).waitFor();
+    assert.equal(await composer.inputValue(), 'WF17 unsent draft');
+    assert.equal(await page.getByRole('button', { name: '按原请求核查' }).count(), 0);
+    assert.equal(creates, 2);
+    assert.equal(refused, 1);
+    const last = (await p.conversations.list()).filter((s) => s.title === 'WF17 unsent draft');
+    assert.equal(last.length, 1);
+    assert(new URL(page.url()).hash.endsWith('/c/' + last[0].id));
+    assert.equal((await client.call('runs.list', { project: p.id, session: last[0].id })).length, 0);
+    assert.equal(calls, 4);
+    receipts.firstMessageRefused = refused;
+    receipts.draftKept = true;
     await (await client.projects.open({ path: source })).trust(false);
     await page.getByText('连接已锁定').waitFor();
     assert.equal(await page.getByText('MARKDOWN-PROBE', { exact: false }).count(), 0);
@@ -447,10 +566,12 @@ try {
       checks,
       platform: process.platform + '-' + process.arch,
       browser: browser.version(),
+      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
       readyMs: Math.round(readyMs),
       calls,
       packaged: !!kit,
       live: false,
+      receipts,
     }),
   );
 } catch (e) {

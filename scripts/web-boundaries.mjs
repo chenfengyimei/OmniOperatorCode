@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -36,6 +36,7 @@ const plain =
 const controls = 'WF47-STREAM-\u001b[31m' + '测试' + '\u001b[0m';
 const seen = [];
 const held = Promise.withResolvers();
+const releaseSave = Promise.withResolvers();
 let duplicates = 0;
 const server = createServer(async (req, res) => {
   let raw = '';
@@ -114,7 +115,9 @@ try {
   const button = (name) => tab.getByRole('button', { name, exact: true }).first();
   let cut = false,
     attempts = 0,
+    lookups = 0,
     original;
+  const mismatches = ['wrong-key', 'wrong-action', 'checking', 'missing-reference', 'wrong-decline'];
   tab.on('console', (m) => inspect(m.text()));
   tab.on('pageerror', () => errors.push('page error'));
   tab.on('popup', () => errors.push('unexpected window'));
@@ -152,10 +155,37 @@ try {
         }
         return;
       }
+      if (cut && b.action === 'save') {
+        // Delay only this acknowledgement until the subsequent send has
+        // lost its reply. The saved text and pending text are identical.
+        try {
+          const saved = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
+          try {
+            await releaseSave.promise;
+            return await r.fulfill({ response: saved });
+          } finally {
+            await saved.dispose();
+          }
+        } catch {
+          errors.push('draft response failed');
+          return r.abort();
+        }
+      }
       if (cut && b.action === 'submit') {
         attempts++;
         original ??= b.key;
         return r.abort('connectionreset');
+      }
+      if (cut && b.action === 'lookup') {
+        const probe = mismatches[lookups++ - 2];
+        if (!probe) return r.continue();
+        const intent = {
+          action: probe === 'wrong-action' ? 'feedback' : 'submit',
+          key: probe === 'wrong-key' || probe === 'wrong-decline' ? randomUUID() : b.intent,
+          state: probe === 'checking' ? 'checking' : probe === 'wrong-decline' ? 'declined' : 'accepted',
+          ...(probe === 'missing-reference' ? {} : { reference: randomUUID() }),
+        };
+        return r.fulfill({ json: { ok: true, request: req.postDataJSON().request, result: { intent } } });
       }
     }
     return r.continue();
@@ -201,9 +231,19 @@ try {
   const used = () => client.call('usage.get', { project: project.id });
   const before = await used();
   cut = true;
-  await send(4);
-  await tab.getByRole('alert').filter({ hasText: '请核查原操作' }).waitFor();
-  for (let i = 0; i < 2; i++) {
+  await text.fill('boundary-4');
+  const isSave = (r) => r.method() === 'POST' && r.postDataJSON().body.action === 'save';
+  await Promise.all([tab.waitForRequest(isSave), button('保存草稿').click()]);
+  await button('发送').click();
+  await button('按原请求核查').waitFor();
+  const saved = tab.waitForResponse((r) => isSave(r.request()));
+  releaseSave.resolve();
+  assert.equal((await (await saved).json()).result.revision, 1);
+  await button('新建会话').click();
+  await tab.locator('.composer textarea:enabled').waitFor();
+  await tab.locator('.rail').getByText('F-F', { exact: true }).click();
+  await button('按原请求核查').waitFor();
+  for (let i = 0; i < 2 + mismatches.length; i++) {
     const [r] = await Promise.all([
       tab.waitForResponse(
         (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'lookup',
@@ -211,16 +251,25 @@ try {
       button('按原请求核查').click(),
     ]);
     assert(original && r.request().postDataJSON().body.intent === original);
-    assert.equal((await r.json()).result.intent, null);
+    if (i < 2) assert.equal((await r.json()).result.intent, null);
+    await tab.waitForFunction(
+      () =>
+        !document.querySelector('.composer textarea:disabled') ||
+        !!document.querySelector('.composer .draft-conflict button'),
+    );
+    assert(await button('按原请求核查').isVisible(), 'Unresolved submit lost its original key');
     await tab.getByRole('alert').filter({ hasText: '结果需要核查' }).waitFor();
+    for (const name of ['分支', '归档', '清除', '保存草稿'])
+      assert(await tab.locator('section.chat').getByRole('button', { name, exact: true }).isDisabled());
     assert(await button('发送').isDisabled());
     assert.equal(await text.inputValue(), 'boundary-4');
   }
   assert.deepEqual(await runs(), facts);
   assert.deepEqual(await used(), before);
   assert.equal(attempts, 1);
+  assert.equal(lookups, 2 + mismatches.length);
   assert.equal(seen.length, 3);
-  assert.deepEqual(writes, Array(4).fill('submit'));
+  assert.deepEqual(writes, ['submit', 'submit', 'submit', 'save', 'submit']);
   assert.deepEqual(await project.approvals(), []);
   const info = await project.inspect();
   assert.equal(info.operations.length, 0);
@@ -260,12 +309,13 @@ try {
       requests: seen.length,
       duplicates,
       operations: info.operations.length,
-      preSend: { attempts, lookups: 2 },
+      preSend: { attempts, lookups, empty: 2, mismatches, delayedSave: true, remounted: true },
       external: false,
       leaks: 0,
     }),
   );
 } finally {
+  releaseSave.resolve();
   await browser?.close();
   await web?.close();
   client?.close();

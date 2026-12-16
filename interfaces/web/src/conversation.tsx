@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   key,
+  NotSent,
   type Reference,
   type Run,
   type Snapshot,
@@ -10,12 +11,15 @@ import {
   type Tools,
 } from './channel.js';
 import { type Bookmark, checkPage, useHistory } from './history.js';
+import { type Intent, resolvedIntent } from './intent.js';
 import { ToolObservation } from './observations.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
-type Pending = { key: string; target?: string };
+type Pending =
+  | { key: string; action: 'create' }
+  | { key: string; action: 'submit' | 'feedback'; target: string };
 export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
@@ -320,7 +324,8 @@ export function Chat(props: Props) {
       if (!mounted.current) return;
       revision(result.revision);
       const local = drafts.get(session);
-      if (local?.text === text) drafts.delete(session);
+      // Saving can finish after a send has pinned its own receipt.
+      if (local?.text === text && !local.pending) drafts.delete(session);
       else if (local) local.base = result.revision;
     } catch (e) {
       if (!mounted.current) return;
@@ -340,28 +345,48 @@ export function Chat(props: Props) {
     }
     if (mounted.current) track(command);
   }
+  // A session can exist even if its first message was not dispatched. Keep
+  // the draft there for a deliberate send, without creating another session.
+  function keepDraft(target?: string) {
+    pin();
+    if (!target || target === session) return;
+    if (drafts.has(target)) {
+      // The user may already have selected the newly listed conversation
+      // and edited its draft while the original receipt was pending.
+      error(Error('CONFLICT'));
+      return;
+    }
+    drafts.set(target, { text: value, mode, base: 0 });
+    drafts.delete(session);
+    clear();
+    choose(target);
+    refresh();
+  }
   async function reconcile() {
     if (!pending || busy) return;
     setBusy(true);
     try {
-      const { intent } = await request<{ intent: null | { state: string; reference?: string } }>({
+      const { intent } = await request<{ intent: Intent | null }>({
         action: 'lookup',
         intent: pending.key,
       });
       if (!mounted.current) return;
-      if (!intent || intent.state === 'checking') throw Error('REVIEW');
-      if (intent.state === 'declined') {
-        pin();
+      const result = resolvedIntent(pending, intent);
+      if (!result) throw Error('REVIEW');
+      if (result.state === 'declined') {
+        keepDraft(pending.action === 'create' ? undefined : pending.target);
+        if (result.reason) error(Error(result.reason));
         return;
       }
-      if (intent.state !== 'accepted' || !intent.reference) throw Error('REVIEW');
-      const target = pending.target ?? intent.reference;
-      if (!pending.target) drafts.set(target, { text: value, mode, base: 0 });
+      if (pending.action === 'create') {
+        keepDraft(result.reference);
+        return;
+      }
       drafts.delete(session);
       track(undefined);
       edit('');
       clear();
-      choose(target);
+      choose(pending.target);
       refresh();
     } catch (e) {
       if (mounted.current) error(e);
@@ -394,7 +419,7 @@ export function Chat(props: Props) {
     try {
       if (!target) {
         const createKey = key();
-        pin({ key: createKey });
+        pin({ key: createKey, action: 'create' });
         target = await request<Conversation>({
           action: 'create',
           title: Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 48).join(''),
@@ -403,11 +428,14 @@ export function Chat(props: Props) {
       }
       if (!mounted.current) return;
       const body = { key: key(), text: value, mode, revision: target.revision, session: target.id };
-      pin({ key: body.key, target: target.id });
       if (anchor && 'run' in anchor) {
+        pin({ key: body.key, action: 'feedback', target: target.id });
         const { run, ...change } = anchor;
         await request({ action: 'feedback', ...body, run, change });
-      } else await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
+      } else {
+        pin({ key: body.key, action: 'submit', target: target.id });
+        await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
+      }
       if (!mounted.current) return;
       drafts.delete(session);
       track(undefined);
@@ -419,9 +447,10 @@ export function Chat(props: Props) {
       refresh();
     } catch (e) {
       if (mounted.current) {
-        if (e instanceof Error && ['INVALID', 'CONFLICT', 'BUDGET', 'DENIED', 'APPROVAL'].includes(e.message))
-          pin();
-        error(e);
+        if (e instanceof NotSent) {
+          keepDraft(target?.id);
+          error(e);
+        } else error(Error('REVIEW'));
       }
       refresh();
     } finally {
@@ -467,7 +496,7 @@ export function Chat(props: Props) {
               <span className="spacer" />
               <button
                 type="button"
-                disabled={!tools.allow('chat')}
+                disabled={unavailable || !tools.allow('chat')}
                 onClick={() =>
                   void request<Conversation>({
                     action: 'create',
@@ -487,7 +516,7 @@ export function Chat(props: Props) {
               </button>
               <button
                 type="button"
-                disabled={!tools.allow('chat')}
+                disabled={unavailable || !tools.allow('chat')}
                 onClick={() => void change(archived ? 'resume' : 'archive')}
               >
                 {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
@@ -495,7 +524,7 @@ export function Chat(props: Props) {
               <Confirm
                 label={en ? 'Clear' : '清除'}
                 title={en ? 'Clear session content?' : '清除会话内容？'}
-                disabled={!tools.allow('chat')}
+                disabled={unavailable || !tools.allow('chat')}
                 run={() => change('clear')}
               >
                 <p>
@@ -537,6 +566,7 @@ export function Chat(props: Props) {
                   <button
                     key={m}
                     type="button"
+                    disabled={unavailable}
                     onClick={() => {
                       write(value || (tips[m][enIndex] ?? ''), m);
                       input.current?.focus();

@@ -42,9 +42,21 @@ for (const command of [
   confirm,
   { action: 'scan', key: randomUUID() },
   { action: 'ar.publish', key: randomUUID() },
+  { action: 'create', key: randomUUID() },
+  { action: 'submit', key: randomUUID() },
+  { action: 'feedback', key: randomUUID() },
 ]) {
   const original = { action: command.action, key: command.key };
-  const reference = command === prepare || command === confirm ? { reference: ticket.id } : {};
+  const chat = ['create', 'submit', 'feedback'].includes(command.action);
+  const reference = command === prepare || command === confirm || chat ? { reference: ticket.id } : {};
+  if (chat) {
+    for (const invalid of [undefined, '', false, 7, {}])
+      assert.equal(
+        resolvedIntent(command, { ...original, state: 'accepted', reference: invalid }),
+        undefined,
+      );
+    assert.equal(resolvedIntent(command, { ...original, state: 'declined' })?.state, 'declined');
+  }
   for (const state of ['accepted', 'declined']) {
     const reply = { ...original, ...reference, state };
     assert.equal(resolvedIntent(command, reply), reply);

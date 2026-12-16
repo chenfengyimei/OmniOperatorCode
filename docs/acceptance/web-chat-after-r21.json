@@ -1,0 +1,141 @@
+{
+  "base": "311cdd893817f5417c38256d66e58e9609706bcc",
+  "modified": true,
+  "files": {
+    "scripts/web-boundaries.mjs": "a353c92ff150a7644229c0aa1eece2a4e9788bdcc5f9027f26a9f595524bf85b",
+    "scripts/web-smoke.mjs": "e99f16a0195c1b752a0c0494f45d62b468eeb005c1c710235f8a3b5c4363762d",
+    "scripts/web-receipt.test.mjs": "07f204e7c71bab08ec50414ae217d938a56359a5e1952407f8830d975fadb0f4",
+    "interfaces/web/src/conversation.tsx": "6309cf35543cbb1f4e5609495a8729ffd7bd116ce076e87efa72bdc40fc91bc8",
+    "interfaces/web/src/intent.ts": "71c866b4bfe2440466da7ae96d98ec24ede899a22fca5c8a3bfe9f3463218832"
+  },
+  "platform": "macOS 27.2.1 ARM64 hardware, local profiles, headless",
+  "original": {
+    "candidate": "R21",
+    "build": "1787fd33695196413550c3bc3714be743e830d2f4af40d9365c109d001f2326f",
+    "browser": "Chromium Headless Shell 156.0.8078.4",
+    "failures": [
+      "before adding the delayed save probe, two real empty responses then a synthetic wrong key cleared the pending submission",
+      "after a late save acknowledgement and session switch, the original lookup button did not return",
+      "after actual creation, a simulated unknown budget response did not keep the original creation key on screen"
+    ]
+  },
+  "web": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+  "sourceTests": {
+    "chromium": {
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+        "readyMs": 871,
+        "calls": 4,
+        "packaged": false,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      }
+    },
+    "webkit": {
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "build": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+        "readyMs": 1583,
+        "calls": 4,
+        "packaged": false,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      }
+    }
+  },
+  "limits": [
+    "No new package. No live model. No WSL2 or desktop user test.",
+    "Feedback key and action correlation was checked in the shared helper. No new isolated engineering run for this build."
+  ]
+}
