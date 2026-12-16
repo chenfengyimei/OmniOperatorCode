@@ -16,7 +16,19 @@ type Result = {
   kit: { platform: string; manifest: string; status: string; cleanup: string };
   web: { platform: string; build: string };
   upgrade?: { archives: string[] };
+  bridgeReview?: {
+    guestManifest: string;
+    guest: string;
+    planned: string;
+    width: number;
+    build: string;
+    stopConfirmed: boolean;
+    deliveryCutReached: boolean;
+    counts: Record<string, number>;
+  };
 };
+
+type Guest = { version?: string; guest: string; manifestSha256: string; transport?: string };
 
 export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, index: CandidateIndex) {
   assert.equal(pointer.record, `web-${label.toLowerCase()}.json`);
@@ -25,6 +37,7 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     source: string;
     status: string;
     platforms: Record<string, Result>;
+    guestExecution?: Record<string, Guest>;
   };
   assert.match(pointer.source, /^[a-f0-9]{40}$/);
   assert.equal(evidence.source, pointer.source);
@@ -49,6 +62,41 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert.equal(item.web.build, build.web);
     if (item.upgrade) assert.equal(item.upgrade.archives.at(-1), build.archiveSha256);
   }
+  // The independently self-tested Linux package need not be the package
+  // installed on a bridge. Only R16 predates explicit guest versions.
+  const guests = evidence.guestExecution ?? {};
+  const bridges = [];
+  for (const host of Object.keys(guests)) {
+    assert(host === 'win32-x64' || host === 'darwin-arm64');
+    const guest = guests[host];
+    assert(guest);
+    const version = guest.version ?? (label === 'R16' ? label : undefined);
+    assert(version && /^R[1-9]\d*$/.test(version));
+    const transport = host === 'win32-x64' ? 'wsl2' : 'vz';
+    if (guest.transport !== undefined) assert.equal(guest.transport, transport);
+    assert.equal(guest.guest, host === 'win32-x64' ? 'linux-x64' : 'linux-arm64');
+    const pin = index.builds[version]?.[guest.guest];
+    assert(pin && pin.manifestSha256 === guest.manifestSha256, 'Guest manifest mismatch');
+    bridges.push({ host, transport, version, sameVersion: label === version });
+  }
+  const interruptedKeyboardTrials = [];
+  for (const host of targets) {
+    const item = evidence.platforms[host];
+    const review = item?.bridgeReview;
+    if (!review) continue;
+    const guest = guests[host];
+    assert(guest?.transport && guest.transport === review.guest);
+    assert.equal(review.guestManifest, guest.manifestSha256);
+    assert.equal(review.build, 'review');
+    assert.equal(review.stopConfirmed, false);
+    assert.equal(review.counts['bridge-stop'], 0);
+    assert.equal(review.deliveryCutReached, false);
+    assert(review.planned === 'loss' || review.planned === 'keys');
+    assert(review.width === 320 || review.width === 1420);
+    assert(!Object.hasOwn(item, review.planned + '-' + review.width), 'Unresolved trial counted as passed');
+    interruptedKeyboardTrials.push({ host, trial: review.planned, width: review.width });
+  }
+  return { bridges, interruptedKeyboardTrials };
 }
 
 export function verifyCandidate(label: string, directory: string, index: CandidateIndex) {
@@ -69,7 +117,7 @@ export function verifyCandidate(label: string, directory: string, index: Candida
   // Other candidate entries can be added to the repository after this directory was assembled.
   assert.deepEqual(copy[key], pointer, 'Candidate index report mismatch');
   assert.deepEqual(copy.builds[label], builds, 'Candidate index pins mismatch');
-  checkRecord(label, pointer, read(`web-${key}.json`, 4 << 20), index);
+  const scope = checkRecord(label, pointer, read(`web-${key}.json`, 4 << 20), index);
   const archives = targets.map((target) => {
     const build: Build | undefined = builds[target];
     assert(build);
@@ -83,7 +131,7 @@ export function verifyCandidate(label: string, directory: string, index: Candida
   for (const { name, sha256 } of archives) {
     assert.equal(digest(read(name, 256 << 20)), sha256, `Archive digest mismatch for ${name}`);
   }
-  return { label, ...pointer, archives };
+  return { label, ...pointer, archives, ...scope };
 }
 
 if (import.meta.main) {

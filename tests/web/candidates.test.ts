@@ -11,7 +11,7 @@ const index = JSON.parse(readFileSync(new URL('web-candidate.json', directory), 
 
 test('N210 N221 local candidate evidence matches all four package pins', () => {
   const labels = Object.keys(index.builds).filter((k) => /^R\d+$/.test(k) && Number(k.slice(1)) >= 15);
-  assert(['R15', 'R16', 'R17', 'R18', 'R19'].every((label) => labels.includes(label)));
+  assert(['R15', 'R16', 'R17', 'R18', 'R19', 'R20'].every((label) => labels.includes(label)));
   for (const label of labels) {
     const key = label.toLowerCase() as `r${string}`;
     const pointer = index[key];
@@ -222,5 +222,171 @@ test('N209 N218 R19 verifies input on the packaged UI and WSL2 handoff independe
       assert(entry.onlyQuotedLine && entry.revoked);
       assert.equal(entry.steps.find((s) => s.name === 'reverse')?.tabs, -1);
     }
+  }
+});
+
+type Trial = {
+  browser: string;
+  platform: string;
+  arch: string;
+  live: boolean;
+  receipts: number;
+  paired: number;
+  used: { requests: number; tokens: number; reserved: number; unknown: number };
+  keyboard: {
+    width: number;
+    accepted: number;
+    cancels: number;
+    actions: string[];
+    lost: string[];
+    blocked: string[];
+    lookups: number;
+  };
+};
+
+type Guest = { guest: string; version: string; manifestSha256: string };
+
+function candidate(label: 'R19' | 'R20') {
+  const key = label.toLowerCase() as `r${string}`;
+  const pointer = index[key];
+  assert(pointer, 'Missing ' + label + ' record');
+  const original = readFileSync(new URL(pointer.record, directory));
+  const scope = checkRecord(label, pointer, original, index);
+  const report = JSON.parse(original.toString('utf8')) as {
+    guestExecution: Record<string, Guest>;
+    platforms: Record<
+      string,
+      InputRun &
+        Partial<Record<`${'loss' | 'keys'}-${number}`, Trial>> & {
+          bridgeReview?: {
+            width: number;
+            build: string;
+            stopConfirmed: boolean;
+            deliveryCutReached: boolean;
+            counts: Record<string, number>;
+            accepted: string[];
+            usage: { requests: number; tokens: number };
+            retained: boolean;
+            originalBinding: boolean;
+          };
+        }
+    >;
+  };
+  // Rehash the changed bytes to test provenance and outcome checks independently of hashing.
+  const rejects = (change: (copy: typeof report) => void) => {
+    const copy = structuredClone(report);
+    change(copy);
+    const bytes = Buffer.from(JSON.stringify(copy));
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    assert.throws(() => checkRecord(label, { ...pointer, sha256 }, bytes, index));
+  };
+  return { report, rejects, scope };
+}
+
+test('N219 rejects a foreign guest or mislabeled version even with a matching report digest', () => {
+  const { rejects } = candidate('R19');
+  rejects(({ guestExecution }) => {
+    const win = guestExecution['win32-x64'];
+    assert(win);
+    win.version = 'R18';
+  });
+  rejects(({ guestExecution }) => {
+    const win = guestExecution['win32-x64'];
+    const linux = index.builds['R19']?.['linux-arm64'];
+    assert(win && linux);
+    win.guest = 'linux-arm64';
+    win.manifestSha256 = linux.manifestSha256;
+  });
+});
+
+test('N203 N218 R20 separates eleven keyboard deliveries from the interrupted WSL2 build', () => {
+  const { report, rejects, scope } = candidate('R20');
+  assert.equal(scope.bridges.length, 2);
+  assert(scope.bridges.every((e) => !e.sameVersion && e.version === 'R18'));
+  assert.deepEqual(scope.interruptedKeyboardTrials, [{ host: 'win32-x64', trial: 'loss', width: 1420 }]);
+  for (const [platform, guest] of [
+    ['darwin-arm64', 'linux-arm64'],
+    ['win32-x64', 'linux-x64'],
+  ] as const) {
+    const actual = report.guestExecution[platform];
+    assert(actual && actual.version === 'R18' && actual.guest === guest);
+    assert.equal(actual.manifestSha256, index.builds['R18']?.[guest]?.manifestSha256);
+  }
+  const windows = report.platforms['win32-x64'];
+  assert(windows);
+  const cut = windows.bridgeReview;
+  assert(cut?.originalBinding && cut.retained && !cut.stopConfirmed && !cut.deliveryCutReached);
+  assert.equal(cut.width, 1420);
+  assert.equal(cut.build, 'review');
+  assert.equal(cut.counts['bridge-intent'], 1);
+  assert.equal(cut.counts['bridge-lost'], 1);
+  for (const field of ['bridge-stop', 'review', 'ticket', 'candidate']) assert.equal(cut.counts[field], 0);
+  assert.deepEqual(cut.accepted, ['create', 'submit', 'create', 'submit', 'decide']);
+  assert.equal(cut.usage.requests, 4);
+  assert.equal(cut.usage.tokens, 160);
+  assert(!windows['loss-1420']);
+  rejects(({ platforms }) => {
+    const win = platforms['win32-x64'];
+    const other = platforms['linux-arm64']?.['loss-1420'];
+    assert(win && other);
+    win['loss-1420'] = other;
+  });
+  rejects(({ platforms }) => {
+    const win = platforms['win32-x64']?.bridgeReview;
+    assert(win);
+    win.stopConfirmed = true;
+  });
+  rejects(({ guestExecution }) => {
+    delete guestExecution['win32-x64'];
+  });
+  for (const platform of ['darwin-arm64', 'win32-x64', 'linux-arm64']) {
+    const p = report.platforms[platform];
+    assert(p);
+    for (const width of [320, 1420])
+      for (const mode of ['keys', 'loss'] as const) {
+        if (platform === 'win32-x64' && width === 1420 && mode === 'loss') continue;
+        const trial: Trial | undefined = p[`${mode}-${width}`];
+        assert(trial && !trial.live && trial.browser === p.keyboard.browser);
+        assert.equal(trial.platform + '-' + trial.arch, platform);
+        assert.equal(trial.receipts, 6);
+        assert.equal(trial.paired, 6);
+        assert(!('project' in trial.used));
+        assert.equal(trial.used.tokens, 440);
+        assert.equal(trial.used.requests, 11);
+        assert.equal(trial.used.unknown, 0);
+        assert.equal(trial.used.reserved, 0);
+        const k: Trial['keyboard'] = trial.keyboard;
+        assert.equal(k.width, width);
+        assert.equal(k.accepted, 16);
+        assert.equal(k.cancels, 7);
+        assert.deepEqual(k.actions, [
+          'create',
+          'submit',
+          'create',
+          'submit',
+          'decide',
+          'feedback',
+          'verify',
+          'decide',
+          ...Array(4).fill(['prepare', 'confirm']).flat(),
+        ]);
+        assert.equal(k.lookups, mode === 'loss' ? 8 : 0);
+        assert.deepEqual(k.lost, mode === 'loss' ? ['prepare', 'confirm'] : []);
+        assert.deepEqual(
+          k.blocked,
+          mode === 'loss'
+            ? [
+                'missing',
+                'wrong-key',
+                'missing-ticket',
+                'wrong-action',
+                'checking',
+                'wrong-ticket',
+                'stale-recent',
+                'stale-review',
+              ]
+            : [],
+        );
+      }
   }
 });
