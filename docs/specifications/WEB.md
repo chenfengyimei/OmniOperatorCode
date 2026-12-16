@@ -74,6 +74,8 @@ WSL2 必须运行独立客户机。仅为新建的专用发行环境选用 Hyper
 
 运行 `node scripts/web-chat-cycle.mjs --clear-races` 在独立合成档案复验双页归档、恢复、另存、预览乱序与键盘取消。核对新候选时在命令末尾追加候选编号和解压目录。旧包反例使用 `--clear-races --observe R31 <解压目录>`，会实际删除测试档案中的合成草稿。全程使用本机回环模型。
 
+正式 Firefox 复验对话时，设置 `OMNI_WEB_BROWSER=firefox`，用 `OMNI_WEB_EXECUTABLE` 指向已核验的浏览器，再运行 `node scripts/web-chat-cycle.mjs --moz-firefox --clear-races R32 <解压目录>`。测试只观察合成网关的收发。普通流程核对三笔保存，带竞争时共五笔。长文本由自动化输入，未检查系统粘贴。
+
 在构建后用 `node scripts/web-startup.mjs --scope --revoke --browser`，可在命令末尾追加解压目录。测试在隔离档案中启动真实终端和两个只读浏览器页面，另用签名客户端核对撤销前后的权限。一页模拟离页锁丢失，一页核对刷新及锁定。省略 `--browser` 只跑终端和签名客户端。用 `--scope --revoke --browser --observe <R32 解压目录>` 记录旧包反例，不能当作修复通过。
 
 在对应系统用 `node scripts/web-clear-restart.mjs R32 <解压目录>` 核对清除的两种丢信。脚本先核对包与网页摘要，再在临时合成档案中截断一次拒绝和一次受理回信。正常重启两次，每次用新配对的只读页查两个原号。应保留冲突草稿，已清会话拒读，事件水位不再变化。设置 `OMNI_WEB_BROWSER=firefox` 并用 `OMNI_WEB_EXECUTABLE` 指定正式 Firefox 时，在版本号前加 `--moz-firefox`。该脚本使用包内宿主和网页，需在含对应候选索引的源码目录运行。

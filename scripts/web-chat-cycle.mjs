@@ -20,6 +20,8 @@ for (const k of [
 ])
   delete process.env[k];
 const args = process.argv.slice(2);
+const moz = args[0] === '--moz-firefox';
+if (moz) args.shift();
 const races = args[0] === '--clear-races';
 if (races) args.shift();
 const paste = args[0] === '--guest-paste';
@@ -32,6 +34,7 @@ assert(!args.length || (args.length === 2 && /^R\d+$/.test(label) && directory))
 const kit = directory && realpathSync(directory);
 const platform = process.platform + '-' + process.arch;
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+if (moz) assert(engine === 'firefox' && process.env.OMNI_WEB_EXECUTABLE);
 const legacy = !!label && Number(label.slice(1)) <= 31;
 assert(!races || observe === legacy, 'Only use --observe for the pre-guard package');
 if (paste)
@@ -74,8 +77,12 @@ let browser,
   client,
   daemon,
   web,
+  watcher,
+  previewProbe,
   code,
   stage = 'setup';
+const saveRequests = new Set();
+let savesMatched = 0;
 const messages = [],
   requests = [],
   errors = [];
@@ -119,6 +126,7 @@ async function pageFor(id, en = false) {
       return r.abort();
     }
     if (r.request().method() === 'POST') {
+      if (moz) return r.continue();
       const { body } = r.request().postDataJSON();
       if ('key' in body) requests.push({ key: body.key, action: body.action });
     }
@@ -144,9 +152,14 @@ async function submit(page, prompt, reply) {
   assert.equal(await input(page).inputValue(), '');
 }
 async function save(page) {
-  const read = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'save',
-  );
+  const read = page.waitForResponse(async (r) => {
+    if (r.request().method() !== 'POST') return false;
+    if (!moz) return r.request().postDataJSON().body.action === 'save';
+    const reply = await r.json();
+    if (!saveRequests.delete(reply.request)) return false;
+    savesMatched++;
+    return true;
+  });
   await enabled(page).click();
   return (await read).json();
 }
@@ -288,43 +301,69 @@ async function previewRaces(p, read) {
     releaseDraft = Promise.withResolvers();
   let count = 0;
   const bounded = (promise) => Promise.race([promise, delay(8000, false, { ref: false })]);
-  async function intercept(route) {
-    const req = route.request();
-    if (req.method() !== 'POST') return route.fallback();
-    const { body } = req.postDataJSON();
+  async function select(body) {
     if (body.action === 'draft' && body.session === row.id) {
       draftRequested.resolve(true);
       await releaseDraft.promise;
     }
-    if (body.action !== 'clearPreview') return route.fallback();
-    assert.equal(new URL(req.url()).origin, web.origin);
+    if (body.action !== 'clearPreview' || body.session !== row.id) return;
     const i = ++count;
-    const response = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 8000 });
-    try {
-      const reply = await response.json();
+    return async (reply, deliver) => {
       assert(reply.ok && reply.result.session === row.id && reply.result.draftRevision === 1);
       if (i === 1) {
         received.resolve(true);
         await hold.promise;
-        await route.fulfill({ response });
-        delivered.resolve(true);
-      } else if (i === 2) {
-        await route.fulfill({
-          json: { ...reply, result: { ...reply.result, session: crypto.randomUUID() } },
-        });
-      } else await route.fulfill({ response });
+      }
+      await deliver(
+        i === 2 ? { ...reply, result: { ...reply.result, session: crypto.randomUUID() } } : reply,
+      );
+      if (i === 1) delivered.resolve(true);
+    };
+  }
+  function failed() {
+    errors.push('preview route failed');
+    received.resolve(false);
+    delivered.resolve(false);
+  }
+  async function intercept(route) {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fallback();
+    assert.equal(new URL(req.url()).origin, web.origin);
+    const inspect = await select(req.postDataJSON().body);
+    if (!inspect) return route.fallback();
+    const response = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 8000 });
+    try {
+      const reply = await response.json();
+      await inspect(reply, (data) => route.fulfill(data === reply ? { response } : { json: data }));
     } finally {
       await response.dispose();
     }
   }
-  await page.route('**/*', (r) =>
-    intercept(r).catch(async () => {
-      errors.push('preview route failed');
-      received.resolve(false);
-      delivered.resolve(false);
-      await r.abort().catch(() => {});
-    }),
-  );
+  if (moz) {
+    previewProbe = async ({ packet, response }) => {
+      const inspect = await select(packet.body);
+      if (!inspect) return;
+      const end = response.end.bind(response);
+      response.end = (data) => {
+        const send = async () => {
+          const reply = JSON.parse(data);
+          assert.equal(reply.request, packet.request);
+          await inspect(reply, (value) => end(value === reply ? data : JSON.stringify(value)));
+        };
+        void send().catch(() => {
+          failed();
+          response.destroy();
+        });
+        return response;
+      };
+    };
+  } else
+    await page.route('**/*', (r) =>
+      intercept(r).catch(async () => {
+        failed();
+        await r.abort().catch(() => {});
+      }),
+    );
   const keyboardOpen = async () => {
     await trigger.focus();
     await page.keyboard.press('Enter');
@@ -406,6 +445,7 @@ async function previewRaces(p, read) {
       writes: requests.length - writes,
     };
   } finally {
+    previewProbe = undefined;
     hold.resolve();
     releaseDraft.resolve();
     await page.context().close();
@@ -442,9 +482,21 @@ try {
     },
   });
   await web.register(path);
+  if (moz) {
+    // Firefox BiDi may omit POST bodies. Count only packets actually read by
+    // this temporary gateway, matching save replies on the requesting page.
+    const { watchWorkbench } = await import('../tests/web/bidi.ts');
+    watcher = watchWorkbench(web.origin, (event) => {
+      const { body, request } = event.packet;
+      if ('key' in body) requests.push({ key: body.key, action: body.action });
+      if (body.action === 'save') saveRequests.add(request);
+      if (body.action === 'draft' || body.action === 'clearPreview') return previewProbe?.(event);
+    });
+  }
   browser = await { chromium, firefox, webkit }[engine].launch({
     headless: true,
     executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
+    ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
   });
   stage = 'two independent pages';
   const a = await pageFor(project),
@@ -573,6 +625,10 @@ try {
   assert.equal(revision, 2);
   const concurrent = races ? await clearRaces(p, read) : undefined;
   const previews = races && !legacy ? await previewRaces(p, read) : undefined;
+  if (moz) {
+    assert.equal(saveRequests.size, 0);
+    assert.equal(savesMatched, races ? 5 : 3);
+  }
   assert.equal(messages.length, 2);
   assert.deepEqual(errors, []);
   console.log(
@@ -581,6 +637,7 @@ try {
       platform,
       engine,
       browser: browser.version(),
+      ...(moz && { channel: 'moz-firefox', observedAt: 'temporary gateway', savesMatched }),
       paste,
       observe,
       concurrent,
@@ -614,6 +671,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  watcher?.close();
   await web?.close();
   client?.close();
   await daemon?.close();

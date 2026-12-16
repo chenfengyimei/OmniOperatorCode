@@ -1,0 +1,688 @@
+{
+  "base": "aa141b1da6f300bf98f7a275dc0798144c8a0e69",
+  "scope": "macOS arm64, isolated headless browsers, synthetic loopback only",
+  "distribution": {
+    "channel": "Mozilla Firefox stable, read-only mounted image",
+    "dmgSha256": "f992f44077efb801d011b7930d8767683281653d1b7ca8c17c0e8251c2b65835",
+    "executableSha256": "5beb0d2c47ce732c871adb2dd9252205cbe7a37ed33a1ca489c92c8f36952100"
+  },
+  "inputs": {
+    "scripts/web-chat-cycle.mjs": "2ef018ac10ed276061869abaef87fb4fbe289a54323dbca05ba9a1ba16777142",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "tests/web/bidi.ts": "4d0adf85b9e6969ee903b4334e2d476c364b2a5dc3279dee58f13e31164f49f1",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299"
+  },
+  "previousDriver": "7d9109d573c95c051b2ac1e4d4db844ec0a5ad61c192004bfcc03e8c127b80d7",
+  "manifests": {
+    "R31": "f07821cc23389db0f57a7b6ee2c7181af1200a406f24eb325eb4be1a224d9516",
+    "R32": "504b8b3968dee6334e8845afff1fc28136d200d96fd72fecd489394effd9147b"
+  },
+  "records": {
+    "r31": "bcaccac3a21348a55ab7251635b8002cca82538c3a94e805bdecfe98cf893d8f",
+    "r32": "3b43fc9babe25a893c5bbe95c8fd259ce654e641a1a781fafa62ae6cec52eee7",
+    "revoke-after-r32": "c77eae78572d3ddfee6400d601f2a36804c50e8fe2d3720f0999c190a9b2f874"
+  },
+  "setup": {
+    "launchStoppedBeforeBrowser": true,
+    "firstFirefox": "BiDi request body unavailable",
+    "counted": false
+  },
+  "reports": {
+    "legacy": "34a5c01d7d3cf68a85111fd399b13fb7829bccbc2946d737a7306529088255c0",
+    "candidate": "345ea966156d86864468df33c7cec8d717473ae7f5f87e836b3042db30484ef5",
+    "repeat": "345ea966156d86864468df33c7cec8d717473ae7f5f87e836b3042db30484ef5",
+    "workspace": "bc7584dbb3dee9ff8728b039cf54f02f8db1793ff522067fc6fd7aa224dcfb31",
+    "normal": "9a2a0948eefbd9bccfa41c15b6597eeb6129bf33f771d4a70c39bfa4ac8c8c52",
+    "macos-chrome": "0594cd9c8442c1d0fb071677a4728d48e53a9dcffe9f91c1c35db93fdde99f07",
+    "macos-chromium": "66806b530535341111a0b58c0cb13bd3990dbbf9fdb78046126db7127b79996f",
+    "macos-webkit": "857a8b710e628d45a844b2fe618d50797bcfe933648b02fd4e663599b90143a9"
+  },
+  "firefox": {
+    "legacy": {
+      "source": "R31",
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "observedAt": "temporary gateway",
+      "savesMatched": 5,
+      "paste": false,
+      "observe": true,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": true,
+          "actions": ["change", "change", "save", "change"],
+          "state": "cleared",
+          "revision": 4,
+          "draftPreserved": false
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "change"],
+          "state": "cleared",
+          "revision": 2,
+          "draftPreserved": false
+        }
+      ],
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 0,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 0,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 6
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "candidate": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "observedAt": "temporary gateway",
+      "savesMatched": 5,
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "repeat": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "observedAt": "temporary gateway",
+      "savesMatched": 5,
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "workspace": {
+      "source": "workspace",
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "observedAt": "temporary gateway",
+      "savesMatched": 5,
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "normal": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "observedAt": "temporary gateway",
+      "savesMatched": 3,
+      "paste": false,
+      "observe": false,
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    }
+  },
+  "controls": {
+    "macos-chrome": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "159.0.8154.108",
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "macos-chromium": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "macos-webkit": {
+      "source": "R32",
+      "platform": "darwin-arm64",
+      "engine": "webkit",
+      "browser": "26.5",
+      "paste": false,
+      "observe": false,
+      "concurrent": [
+        {
+          "cycle": true,
+          "before": 1,
+          "at": 3,
+          "retained": false,
+          "actions": ["change", "change", "save"],
+          "state": "open",
+          "revision": 3,
+          "draftPreserved": true
+        },
+        {
+          "cycle": false,
+          "before": 1,
+          "at": 1,
+          "retained": true,
+          "actions": ["save", "clearSession"],
+          "state": "open",
+          "revision": 1,
+          "draftPreserved": true
+        }
+      ],
+      "previews": {
+        "count": 4,
+        "width": 320,
+        "blockedUntilDraft": true,
+        "delayedIgnored": true,
+        "mismatchBlocked": true,
+        "keyboard": true,
+        "steps": [
+          {
+            "name": "cancel",
+            "tabs": 1
+          },
+          {
+            "name": "confirm",
+            "tabs": 1
+          }
+        ],
+        "focusRestored": true,
+        "closedOnNavigation": true,
+        "draftPreserved": true,
+        "writes": 0
+      },
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "warnings": [
+        {
+          "lang": "zh",
+          "width": 1360,
+          "notice": 1,
+          "fits": true
+        },
+        {
+          "lang": "en",
+          "width": 320,
+          "notice": 1,
+          "fits": true
+        }
+      ],
+      "units": 6000,
+      "bytes": 18000,
+      "overLimitWrites": 0,
+      "counts": {
+        "create-accepted": 2,
+        "submit-accepted": 2,
+        "save-accepted": 2,
+        "save-declined": 1,
+        "change-accepted": 4,
+        "clearSession-accepted": 2
+      },
+      "revision": 2,
+      "archiveCycles": 2,
+      "branchAfterParentClear": 2,
+      "cleared": 2,
+      "requests": 2,
+      "tokens": 42,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    }
+  }
+}

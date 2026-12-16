@@ -945,3 +945,54 @@ test('N170 N205 N208 N218 terminal revocation agrees with the live page list in 
     } else assert(!workspace && !pairing);
   }
 });
+
+test('N179 N180 N215 Firefox stable correlates five saves and detects both stale clear variants', () => {
+  const evidence = read(
+    'web-firefox-after-r32.json',
+    'b020cb11011555e1f9de4e46ce604f307e9d93510ab87025e2bbc54f2c45370c',
+  );
+  const { legacy, candidate, repeat, workspace, normal } = evidence.firefox;
+  assert.deepEqual(evidence.distribution, kit32.firefoxDistribution);
+  assert.equal(evidence.records.r32, r32?.sha256);
+  assert.equal(evidence.records.r31, r31?.sha256);
+  for (const label of ['R31', 'R32']) {
+    assert.equal(evidence.manifests[label], index.builds[label]?.['darwin-arm64']?.manifestSha256);
+  }
+  assert.equal(evidence.previousDriver, kit32.drivers['scripts/web-chat-cycle.mjs']);
+  assert.notEqual(evidence.previousDriver, evidence.inputs['scripts/web-chat-cycle.mjs']);
+  assert.equal(evidence.reports.candidate, evidence.reports.repeat);
+  assert.deepEqual(candidate, repeat);
+  assert.equal(evidence.setup.counted, false);
+  const revoke = read('web-revoke-after-r32.json', evidence.records['revoke-after-r32']);
+  assert.equal(workspace.build, revoke.diagnostics['darwin-arm64'].web);
+  assert.deepEqual(Object.keys(evidence.controls).sort(), ['macos-chrome', 'macos-chromium', 'macos-webkit']);
+  for (const name of Object.keys(evidence.controls)) {
+    assert.deepEqual(evidence.controls[name], kit32.engines[name].chat);
+  }
+  const fixed = evidence.controls['macos-chrome'];
+  const old = clearReview.engines.chrome.original;
+  for (const t of [legacy, candidate, workspace, normal]) {
+    const expected = t === legacy ? old : fixed;
+    assert.equal(t.source, t === workspace ? 'workspace' : expected.source);
+    assert.equal(t.channel, 'moz-firefox');
+    assert.equal(t.browser, kit32.firefox.restart.browser);
+    assert.equal(t.observedAt, 'temporary gateway');
+    assert.equal(t.savesMatched, t === normal ? 3 : 5);
+    assert(!t.paste && !t.externalModel);
+    if (t !== workspace) assert.equal(t.build, expected.build);
+    for (const k of [
+      'counts',
+      'warnings',
+      'branchAfterParentClear',
+      'cleared',
+      'requests',
+      'tokens',
+      'unknown',
+      'reserved',
+      'overLimitWrites',
+    ])
+      assert.deepEqual(t[k], expected[k]);
+    assert.deepEqual(t.concurrent, t === normal ? undefined : expected.concurrent);
+    assert.deepEqual(t.previews, t === normal ? undefined : expected.previews);
+  }
+});
