@@ -5,6 +5,9 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 const targets = ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64'];
+const n162 = JSON.parse(
+  readFileSync(new URL('../../docs/acceptance/N162-close/packages.json', import.meta.url), 'utf8'),
+) as Record<string, { archiveSha256: string }>;
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 type Pointer = {
   source: string;
@@ -21,7 +24,7 @@ export type CandidateIndex = { builds: Record<string, Record<string, Build>> } &
 type Result = {
   kit: { platform: string; manifest: string; status: string; cleanup: string };
   web: { platform: string; build: string };
-  upgrade?: { archives: string[] };
+  upgrade?: { platform: string; archives: string[]; externalModel: boolean; checks: string[] };
   bridgeReview?: {
     guestManifest: string;
     guest: string;
@@ -86,7 +89,24 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert.equal(item.kit.manifest, build.manifestSha256);
     assert.equal(item.web.platform, target);
     assert.equal(item.web.build, build.web);
-    if (item.upgrade) assert.equal(item.upgrade.archives.at(-1), build.archiveSha256);
+    if ('upgrade' in item) {
+      const previous = `R${Number(label.slice(1)) - 1}`;
+      const prior = index.builds[previous]?.[target];
+      const base = n162[target];
+      const upgrade = item.upgrade;
+      assert(base && prior && upgrade, 'Missing upgrade evidence or predecessor');
+      assert.equal(upgrade.platform, target);
+      assert.equal(upgrade.externalModel, false);
+      assert.deepEqual(
+        upgrade.archives,
+        [base.archiveSha256, prior.archiveSha256, build.archiveSha256],
+        'Upgrade archives mismatch',
+      );
+      // Bind the SDK coexistence and rollback observations without fixing the total check count.
+      assert(Array.isArray(upgrade.checks));
+      assert(upgrade.checks.includes(`N162-SDK+${label}-web+${label}-host`));
+      assert(upgrade.checks.includes(`${previous}-re-paired-page+matching-cold-copy`));
+    }
   }
   // The independently self-tested Linux package need not be the package
   // installed on a bridge. Only R16 predates explicit guest versions.

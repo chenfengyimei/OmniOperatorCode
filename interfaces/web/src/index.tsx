@@ -26,7 +26,7 @@ import {
   type View,
 } from './navigation.js';
 import { Health } from './privacy.js';
-import { useDelivery, useOperationReceipt } from './receipt.js';
+import { useBranchCreation, useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
 import { Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
@@ -117,6 +117,7 @@ function ProjectView({
   const controls = { request, lang: en, error, refresh, allow };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
+  const branch = useBranchCreation(controls, session);
   const delivery = useDelivery(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
@@ -563,6 +564,7 @@ function ProjectView({
               <Chat
                 key={session}
                 drafts={drafts}
+                branch={branch}
                 bookmarks={bookmarks}
                 unavailable={missing}
                 title={setTitle}

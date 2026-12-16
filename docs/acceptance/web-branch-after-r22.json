@@ -1,0 +1,4302 @@
+{
+  "base": "bc2a130604fc44704e7e35f3f1cafa8743351386",
+  "modified": true,
+  "platform": "macOS 27.2.1 arm64, disposable browser contexts, Node 24.16.0, pnpm 11.25.0",
+  "files": {
+    "interfaces/web/src/index.tsx": "6c24b48b38cfcad1707d340bedffd28717f66b51c0120754e6f66e82b5abd08b",
+    "interfaces/web/src/conversation.tsx": "23c994311cff0bc8260aca667000dd6909ced7a6f3650d52d3ffcbe500f2873f",
+    "interfaces/web/src/receipt.ts": "1a854f3b6aa6d84948b83754f20405dc0fb323e2c09a3d199f070ca83c1d7f42",
+    "interfaces/web/src/intent.ts": "71c866b4bfe2440466da7ae96d98ec24ede899a22fca5c8a3bfe9f3463218832",
+    "scripts/web-branch.mjs": "bffe14a266337a8307ca42983df9e229c489fe150ed1d4194ee5ba8142e06c1b",
+    "scripts/web-smoke.mjs": "e99f16a0195c1b752a0c0494f45d62b468eeb005c1c710235f8a3b5c4363762d",
+    "scripts/web-boundaries.mjs": "a353c92ff150a7644229c0aa1eece2a4e9788bdcc5f9027f26a9f595524bf85b",
+    "scripts/web-arcs-keys.mjs": "75caf762d1c088a556791a54db2012d9b584052aa83f9c3551651ffc1d0a2a2b",
+    "scripts/web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+    "scripts/web-continuity.mjs": "86d2142dc514581cff7f20c308ab037188421b1fa4f43ac2cd0b0a6a9103855e",
+    "scripts/web-continuity-probe.mjs": "844cb153cba42c7b2b1e30ca88c688a4e2a3aa6139bbc3ded33c06b3c4e5b254"
+  },
+  "original": {
+    "candidate": "R22",
+    "manifestSha256": "21bc8deb398c106cc82d41e0303e81142ef6c646bb0e8c13e33c50c89d99e18d",
+    "build": "fcbe0510c34c4a5eba89d4006bf1dc7460e42f9e0cb4e2d1f9eba58a80fba9e6",
+    "engine": "chromium",
+    "browser": "156.0.8078.4",
+    "failures": [
+      {
+        "width": 320,
+        "language": "zh",
+        "stage": "lost-reply",
+        "line": 162,
+        "attempts": 2,
+        "keys": 2,
+        "children": 2,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "stage": "lost-reply",
+        "line": 162,
+        "attempts": 2,
+        "keys": 2,
+        "children": 2,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "zh",
+        "stage": "lost-reply",
+        "line": 162,
+        "attempts": 2,
+        "keys": 2,
+        "children": 2,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "en",
+        "stage": "lost-reply",
+        "line": 162,
+        "attempts": 2,
+        "keys": 2,
+        "children": 2,
+        "lookups": 0,
+        "errors": []
+      }
+    ]
+  },
+  "web": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+  "sourceTests": {
+    "chromium": {
+      "branch": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "readyMs": 700,
+        "calls": 4,
+        "packaged": false,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "arcs": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "response": "unknown-budget",
+            "steps": [
+              {
+                "name": "menu",
+                "tabs": -1
+              },
+              {
+                "name": "navigate",
+                "tabs": 6
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "menu",
+                "tabs": -4
+              },
+              {
+                "name": "navigate",
+                "tabs": 7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "response": "mismatched-no",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "menu",
+                "tabs": -1
+              },
+              {
+                "name": "navigate",
+                "tabs": 6
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "menu",
+                "tabs": -4
+              },
+              {
+                "name": "navigate",
+                "tabs": 7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "response": "unknown-budget",
+            "steps": [
+              {
+                "name": "navigate",
+                "tabs": -5
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "navigate",
+                "tabs": -7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "response": "mismatched-no",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "navigate",
+                "tabs": -5
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "navigate",
+                "tabs": -7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "keyboard": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          }
+        ],
+        "externalModel": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 63.07,
+            "p95": 70.87,
+            "p99": 83.33,
+            "max": 83.33,
+            "raw": [
+              83.33, 58.87, 58.17, 64.15, 64.32, 67.4, 62.96, 61.32, 64.21, 62.7, 70.87, 58.96, 60.3, 59.25,
+              63.34, 63.81, 63.07, 61.63, 65, 63.87
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 47.7,
+            "p95": 49.3,
+            "p99": 49.5,
+            "max": 49.5,
+            "raw": [
+              48.8, 48.2, 49.5, 47.6, 48.2, 46.2, 48.1, 47.4, 47.7, 47.3, 47.4, 49.3, 48.4, 49.3, 47.7, 47.9,
+              47.6, 48.7, 46.3, 47.4
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 30.7,
+            "p95": 31.8,
+            "p99": 32.5,
+            "max": 32.5,
+            "raw": [
+              19.4, 31.8, 30.7, 29.5, 29.7, 31.4, 30.3, 31.5, 29.7, 30.7, 27.3, 31.4, 31, 30.1, 29.9, 31.2,
+              30.8, 30.8, 32.5, 29.6
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 62,
+            "p95": 142,
+            "p99": 167,
+            "max": 167,
+            "raw": [
+              142, 121, 107, 95, 84, 72, 61, 50, 141, 130, 119, 105, 95, 85, 74, 60, 51, 40, 26, 17, 6, 105,
+              84, 62, 45, 22, 48, 26, 5, 10, 3, 167
+            ]
+          },
+          "eventTiming": {
+            "clockBefore": {
+              "samples": [[0, 0], [0, 0], [0, 0], [0, 1], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "clockAfter": {
+              "samples": [[0, 1], [0, 1], [0, 0], [-1, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "cycles": [
+              {
+                "through": 34,
+                "startMs": 2000.11,
+                "acknowledgedMs": 2035.62,
+                "slowestChange": 1,
+                "slowestMs": 11.09
+              },
+              {
+                "through": 66,
+                "startMs": 2035.67,
+                "acknowledgedMs": 2055.95,
+                "slowestChange": 26,
+                "slowestMs": 1.6
+              },
+              {
+                "through": 98,
+                "startMs": 2055.96,
+                "acknowledgedMs": 2070.29,
+                "slowestChange": 1,
+                "slowestMs": 1.01
+              },
+              {
+                "through": 130,
+                "startMs": 2070.33,
+                "acknowledgedMs": 2081.9,
+                "slowestChange": 24,
+                "slowestMs": 0.54
+              },
+              {
+                "through": 162,
+                "startMs": 2081.91,
+                "acknowledgedMs": 2093.44,
+                "slowestChange": 17,
+                "slowestMs": 0.64
+              },
+              {
+                "through": 194,
+                "startMs": 2093.44,
+                "acknowledgedMs": 2105.35,
+                "slowestChange": 15,
+                "slowestMs": 0.56
+              },
+              {
+                "through": 226,
+                "startMs": 2105.36,
+                "acknowledgedMs": 2116.08,
+                "slowestChange": 20,
+                "slowestMs": 0.59
+              },
+              {
+                "through": 258,
+                "startMs": 2116.09,
+                "acknowledgedMs": 2127.04,
+                "slowestChange": 5,
+                "slowestMs": 1.51
+              },
+              {
+                "through": 290,
+                "startMs": 2248.14,
+                "acknowledgedMs": 2266.27,
+                "slowestChange": 31,
+                "slowestMs": 1.29
+              },
+              {
+                "through": 322,
+                "startMs": 2266.27,
+                "acknowledgedMs": 2277.43,
+                "slowestChange": 3,
+                "slowestMs": 0.75
+              },
+              {
+                "through": 354,
+                "startMs": 2277.43,
+                "acknowledgedMs": 2288.64,
+                "slowestChange": 4,
+                "slowestMs": 0.66
+              },
+              {
+                "through": 386,
+                "startMs": 2288.64,
+                "acknowledgedMs": 2302.34,
+                "slowestChange": 14,
+                "slowestMs": 1.36
+              },
+              {
+                "through": 418,
+                "startMs": 2302.34,
+                "acknowledgedMs": 2311.72,
+                "slowestChange": 25,
+                "slowestMs": 0.41
+              },
+              {
+                "through": 450,
+                "startMs": 2311.72,
+                "acknowledgedMs": 2322.53,
+                "slowestChange": 9,
+                "slowestMs": 1.12
+              },
+              {
+                "through": 482,
+                "startMs": 2322.53,
+                "acknowledgedMs": 2332.91,
+                "slowestChange": 31,
+                "slowestMs": 0.8
+              },
+              {
+                "through": 514,
+                "startMs": 2332.92,
+                "acknowledgedMs": 2347.11,
+                "slowestChange": 1,
+                "slowestMs": 1.39
+              },
+              {
+                "through": 546,
+                "startMs": 2347.11,
+                "acknowledgedMs": 2356.66,
+                "slowestChange": 31,
+                "slowestMs": 0.56
+              },
+              {
+                "through": 578,
+                "startMs": 2356.67,
+                "acknowledgedMs": 2367.07,
+                "slowestChange": 5,
+                "slowestMs": 0.63
+              },
+              {
+                "through": 610,
+                "startMs": 2367.07,
+                "acknowledgedMs": 2381.21,
+                "slowestChange": 21,
+                "slowestMs": 1.14
+              },
+              {
+                "through": 642,
+                "startMs": 2381.21,
+                "acknowledgedMs": 2390.22,
+                "slowestChange": 30,
+                "slowestMs": 0.38
+              },
+              {
+                "through": 674,
+                "startMs": 2390.23,
+                "acknowledgedMs": 2400.98,
+                "slowestChange": 31,
+                "slowestMs": 0.9
+              },
+              {
+                "through": 706,
+                "startMs": 2400.98,
+                "acknowledgedMs": 2423.43,
+                "slowestChange": 20,
+                "slowestMs": 2.12
+              },
+              {
+                "through": 738,
+                "startMs": 2423.43,
+                "acknowledgedMs": 2444.13,
+                "slowestChange": 17,
+                "slowestMs": 1.68
+              },
+              {
+                "through": 770,
+                "startMs": 2444.14,
+                "acknowledgedMs": 2465.81,
+                "slowestChange": 14,
+                "slowestMs": 1.27
+              },
+              {
+                "through": 802,
+                "startMs": 2465.82,
+                "acknowledgedMs": 2483.13,
+                "slowestChange": 13,
+                "slowestMs": 1.03
+              },
+              {
+                "through": 834,
+                "startMs": 2483.13,
+                "acknowledgedMs": 2506.03,
+                "slowestChange": 1,
+                "slowestMs": 1.7
+              },
+              {
+                "through": 866,
+                "startMs": 2506.03,
+                "acknowledgedMs": 2533.5,
+                "slowestChange": 21,
+                "slowestMs": 5.83
+              },
+              {
+                "through": 898,
+                "startMs": 2533.5,
+                "acknowledgedMs": 2555.14,
+                "slowestChange": 2,
+                "slowestMs": 1.45
+              },
+              {
+                "through": 930,
+                "startMs": 2555.15,
+                "acknowledgedMs": 2576.2,
+                "slowestChange": 26,
+                "slowestMs": 1.21
+              },
+              {
+                "through": 962,
+                "startMs": 2576.2,
+                "acknowledgedMs": 2594.27,
+                "slowestChange": 9,
+                "slowestMs": 1.12
+              },
+              {
+                "through": 994,
+                "startMs": 2594.27,
+                "acknowledgedMs": 2615.81,
+                "slowestChange": 27,
+                "slowestMs": 1.3
+              },
+              {
+                "through": 1026,
+                "startMs": 2615.81,
+                "acknowledgedMs": 2631.8,
+                "slowestChange": 19,
+                "slowestMs": 0.88
+              }
+            ],
+            "fetches": [
+              {
+                "after": 2,
+                "through": 18,
+                "startMs": 1759.09,
+                "endMs": 2172.2
+              },
+              {
+                "after": 18,
+                "through": 34,
+                "startMs": 2177.54,
+                "endMs": 2180.62
+              },
+              {
+                "after": 34,
+                "through": 50,
+                "startMs": 2181.63,
+                "endMs": 2183.82
+              },
+              {
+                "after": 50,
+                "through": 66,
+                "startMs": 2185.39,
+                "endMs": 2191.45
+              },
+              {
+                "after": 66,
+                "through": 82,
+                "startMs": 2192.85,
+                "endMs": 2197.12
+              },
+              {
+                "after": 82,
+                "through": 98,
+                "startMs": 2199.63,
+                "endMs": 2203.23
+              },
+              {
+                "after": 98,
+                "through": 114,
+                "startMs": 2204.54,
+                "endMs": 2207.64
+              },
+              {
+                "after": 114,
+                "through": 130,
+                "startMs": 2208.73,
+                "endMs": 2210.68
+              },
+              {
+                "after": 130,
+                "through": 146,
+                "startMs": 2212.03,
+                "endMs": 2214.7
+              },
+              {
+                "after": 146,
+                "through": 162,
+                "startMs": 2215.88,
+                "endMs": 2219.37
+              },
+              {
+                "after": 162,
+                "through": 178,
+                "startMs": 2220.35,
+                "endMs": 2222.46
+              },
+              {
+                "after": 178,
+                "through": 194,
+                "startMs": 2223.67,
+                "endMs": 2225.48
+              },
+              {
+                "after": 194,
+                "through": 210,
+                "startMs": 2226.23,
+                "endMs": 2228.61
+              },
+              {
+                "after": 210,
+                "through": 226,
+                "startMs": 2229.86,
+                "endMs": 2232.29
+              },
+              {
+                "after": 226,
+                "through": 242,
+                "startMs": 2233.32,
+                "endMs": 2235.53
+              },
+              {
+                "after": 242,
+                "through": 258,
+                "startMs": 2236.35,
+                "endMs": 2237.95
+              },
+              {
+                "after": 258,
+                "through": 274,
+                "startMs": 2399.6,
+                "endMs": 2402.49
+              },
+              {
+                "after": 274,
+                "through": 290,
+                "startMs": 2408.27,
+                "endMs": 2413.14
+              },
+              {
+                "after": 290,
+                "through": 306,
+                "startMs": 2414.65,
+                "endMs": 2419.17
+              },
+              {
+                "after": 306,
+                "through": 322,
+                "startMs": 2420.29,
+                "endMs": 2423.22
+              },
+              {
+                "after": 322,
+                "through": 338,
+                "startMs": 2424.36,
+                "endMs": 2426.43
+              },
+              {
+                "after": 338,
+                "through": 354,
+                "startMs": 2427.48,
+                "endMs": 2430.45
+              },
+              {
+                "after": 354,
+                "through": 370,
+                "startMs": 2431.63,
+                "endMs": 2435.44
+              },
+              {
+                "after": 370,
+                "through": 386,
+                "startMs": 2436.62,
+                "endMs": 2439.48
+              },
+              {
+                "after": 386,
+                "through": 402,
+                "startMs": 2440.71,
+                "endMs": 2443.16
+              },
+              {
+                "after": 402,
+                "through": 418,
+                "startMs": 2443.99,
+                "endMs": 2446.79
+              },
+              {
+                "after": 418,
+                "through": 434,
+                "startMs": 2447.61,
+                "endMs": 2450.18
+              },
+              {
+                "after": 434,
+                "through": 450,
+                "startMs": 2451.55,
+                "endMs": 2455.45
+              },
+              {
+                "after": 450,
+                "through": 466,
+                "startMs": 2456.92,
+                "endMs": 2459.68
+              },
+              {
+                "after": 466,
+                "through": 482,
+                "startMs": 2460.62,
+                "endMs": 2463.85
+              },
+              {
+                "after": 482,
+                "through": 498,
+                "startMs": 2465.16,
+                "endMs": 2468.43
+              },
+              {
+                "after": 498,
+                "through": 514,
+                "startMs": 2469.49,
+                "endMs": 2471.83
+              },
+              {
+                "after": 514,
+                "through": 530,
+                "startMs": 2472.82,
+                "endMs": 2475.05
+              },
+              {
+                "after": 530,
+                "through": 546,
+                "startMs": 2475.85,
+                "endMs": 2478.47
+              },
+              {
+                "after": 546,
+                "through": 562,
+                "startMs": 2479.63,
+                "endMs": 2481.86
+              },
+              {
+                "after": 562,
+                "through": 578,
+                "startMs": 2482.84,
+                "endMs": 2486.84
+              },
+              {
+                "after": 578,
+                "through": 594,
+                "startMs": 2487.99,
+                "endMs": 2491.07
+              },
+              {
+                "after": 594,
+                "through": 610,
+                "startMs": 2492.22,
+                "endMs": 2495.87
+              },
+              {
+                "after": 610,
+                "through": 626,
+                "startMs": 2497.26,
+                "endMs": 2499.71
+              },
+              {
+                "after": 626,
+                "through": 642,
+                "startMs": 2500.97,
+                "endMs": 2504.58
+              },
+              {
+                "after": 642,
+                "through": 658,
+                "startMs": 2505.87,
+                "endMs": 2508.73
+              },
+              {
+                "after": 658,
+                "through": 674,
+                "startMs": 2509.78,
+                "endMs": 2513.4
+              },
+              {
+                "after": 674,
+                "through": 690,
+                "startMs": 2514.42,
+                "endMs": 2517.27
+              },
+              {
+                "after": 690,
+                "through": 706,
+                "startMs": 2529.08,
+                "endMs": 2533.69
+              },
+              {
+                "after": 706,
+                "through": 722,
+                "startMs": 2535.1,
+                "endMs": 2538.21
+              },
+              {
+                "after": 722,
+                "through": 738,
+                "startMs": 2539.42,
+                "endMs": 2541.95
+              },
+              {
+                "after": 738,
+                "through": 754,
+                "startMs": 2542.8,
+                "endMs": 2546.51
+              },
+              {
+                "after": 754,
+                "through": 770,
+                "startMs": 2547.61,
+                "endMs": 2550.18
+              },
+              {
+                "after": 770,
+                "through": 786,
+                "startMs": 2551.67,
+                "endMs": 2555.56
+              },
+              {
+                "after": 786,
+                "through": 802,
+                "startMs": 2556.86,
+                "endMs": 2558.93
+              },
+              {
+                "after": 802,
+                "through": 818,
+                "startMs": 2559.81,
+                "endMs": 2563.55
+              },
+              {
+                "after": 818,
+                "through": 834,
+                "startMs": 2565.09,
+                "endMs": 2567.84
+              },
+              {
+                "after": 834,
+                "through": 850,
+                "startMs": 2568.88,
+                "endMs": 2572.65
+              },
+              {
+                "after": 850,
+                "through": 866,
+                "startMs": 2573.84,
+                "endMs": 2576.48
+              },
+              {
+                "after": 866,
+                "through": 882,
+                "startMs": 2581.68,
+                "endMs": 2584.94
+              },
+              {
+                "after": 882,
+                "through": 898,
+                "startMs": 2585.99,
+                "endMs": 2588.5
+              },
+              {
+                "after": 898,
+                "through": 914,
+                "startMs": 2589.68,
+                "endMs": 2592.08
+              },
+              {
+                "after": 914,
+                "through": 930,
+                "startMs": 2592.91,
+                "endMs": 2595.9
+              },
+              {
+                "after": 930,
+                "through": 946,
+                "startMs": 2597.25,
+                "endMs": 2599.75
+              },
+              {
+                "after": 946,
+                "through": 962,
+                "startMs": 2604.53,
+                "endMs": 2607.47
+              },
+              {
+                "after": 962,
+                "through": 978,
+                "startMs": 2608.52,
+                "endMs": 2613.15
+              },
+              {
+                "after": 978,
+                "through": 994,
+                "startMs": 2619,
+                "endMs": 2621.82
+              },
+              {
+                "after": 994,
+                "through": 1009,
+                "startMs": 2623.12,
+                "endMs": 2625.33
+              },
+              {
+                "after": 1009,
+                "through": 1025,
+                "startMs": 2791.3,
+                "endMs": 2793.74
+              },
+              {
+                "after": 1025,
+                "through": 1026,
+                "startMs": 2799.29,
+                "endMs": 2802.45
+              }
+            ],
+            "upperCommitToFrame": {
+              "n": 32,
+              "p50": 64,
+              "p95": 144,
+              "p99": 169,
+              "max": 169,
+              "raw": [
+                144, 123, 109, 97, 86, 74, 63, 52, 143, 132, 121, 107, 97, 87, 76, 62, 53, 42, 28, 19, 8, 107,
+                86, 64, 47, 24, 50, 28, 7, 12, 5, 169
+              ]
+            },
+            "batch31": {
+              "n": 32,
+              "p50": 13.85,
+              "p95": 26.85,
+              "p99": 32.07,
+              "max": 32.07,
+              "raw": [
+                32.07, 19.35, 13.96, 11.02, 11.06, 11.55, 10.38, 10.6, 17.55, 10.81, 10.91, 13.4, 9.06, 10.43,
+                9.62, 13.88, 9.14, 9.96, 13.85, 8.7, 9.99, 21.63, 19.8, 21.3, 16.2, 22.15, 26.85, 21.05,
+                20.36, 17.68, 20.85, 15.66
+              ]
+            },
+            "create": {
+              "n": 32,
+              "p50": 0.41,
+              "p95": 1.11,
+              "p99": 3.44,
+              "max": 3.44,
+              "raw": [
+                3.44, 0.92, 0.37, 0.55, 0.47, 0.36, 0.35, 0.35, 0.58, 0.34, 0.3, 0.29, 0.32, 0.38, 0.76, 0.31,
+                0.41, 0.44, 0.29, 0.31, 0.77, 0.82, 0.91, 0.37, 1.11, 0.75, 0.62, 0.58, 0.69, 0.39, 0.69, 0.33
+              ]
+            },
+            "nonemptyEventFetch": {
+              "n": 65,
+              "p50": 2.86,
+              "p95": 4.62,
+              "p99": 413.11,
+              "max": 413.11,
+              "raw": [
+                413.11, 3.09, 2.18, 6.06, 4.27, 3.6, 3.1, 1.95, 2.67, 3.49, 2.11, 1.81, 2.39, 2.43, 2.22,
+                1.61, 2.88, 4.88, 4.52, 2.94, 2.07, 2.97, 3.81, 2.86, 2.46, 2.8, 2.58, 3.9, 2.76, 3.22, 3.27,
+                2.34, 2.23, 2.62, 2.23, 4, 3.08, 3.65, 2.45, 3.61, 2.86, 3.62, 2.85, 4.6, 3.11, 2.53, 3.71,
+                2.58, 3.89, 2.06, 3.74, 2.75, 3.78, 2.65, 3.26, 2.51, 2.39, 2.99, 2.51, 2.94, 4.62, 2.82,
+                2.21, 2.43, 3.17
+              ]
+            },
+            "mutationToFrame": {
+              "n": 32,
+              "p50": 0.5,
+              "p95": 0.6,
+              "p99": 0.8,
+              "max": 0.8,
+              "raw": [
+                0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.5, 0.5,
+                0.5, 0.5, 0.4, 0.4, 0.4, 0.4, 0.4, 0.5, 0.5, 0.5, 0.6, 0.5, 0.8
+              ]
+            },
+            "signedCommitToFrame": {
+              "n": 32,
+              "p50": 62,
+              "p95": 142,
+              "p99": 167,
+              "max": 167,
+              "raw": [
+                142, 121, 107, 95, 84, 72, 61, 50, 141, 130, 119, 105, 95, 85, 74, 60, 51, 40, 26, 17, 6, 105,
+                84, 62, 45, 22, 48, 26, 5, 10, 3, 167
+              ]
+            }
+          },
+          "catchUpMs": [807, 2919, 6943],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 8,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    },
+    "webkit": {
+      "branch": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "readyMs": 1049,
+        "calls": 4,
+        "packaged": false,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "arcs": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "response": "unknown-budget",
+            "steps": [
+              {
+                "name": "menu",
+                "tabs": -1
+              },
+              {
+                "name": "navigate",
+                "tabs": 6
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 21
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "menu",
+                "tabs": -4
+              },
+              {
+                "name": "navigate",
+                "tabs": 7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "response": "mismatched-no",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "menu",
+                "tabs": -1
+              },
+              {
+                "name": "navigate",
+                "tabs": 6
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 21
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "menu",
+                "tabs": -4
+              },
+              {
+                "name": "navigate",
+                "tabs": 7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "response": "unknown-budget",
+            "steps": [
+              {
+                "name": "navigate",
+                "tabs": -5
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 20
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "navigate",
+                "tabs": -7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "response": "mismatched-no",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "navigate",
+                "tabs": -5
+              },
+              {
+                "name": "subject",
+                "tabs": 10
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "dismiss",
+                "tabs": -1
+              },
+              {
+                "name": "id",
+                "tabs": 20
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              },
+              {
+                "name": "id",
+                "tabs": 17
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "leave",
+                "tabs": 8
+              },
+              {
+                "name": "id",
+                "tabs": 9
+              },
+              {
+                "name": "review",
+                "tabs": 2
+              },
+              {
+                "name": "open",
+                "tabs": 1
+              },
+              {
+                "name": "reopen",
+                "tabs": 0
+              },
+              {
+                "name": "confirm",
+                "tabs": 2
+              },
+              {
+                "name": "navigate",
+                "tabs": -7
+              },
+              {
+                "name": "intervene",
+                "tabs": 10
+              },
+              {
+                "name": "lookup",
+                "tabs": -7
+              },
+              {
+                "name": "lookup",
+                "tabs": 1
+              }
+            ],
+            "observed": [
+              {
+                "trial": "no",
+                "host": "absent",
+                "locked": false,
+                "check": false,
+                "heading": true
+              },
+              {
+                "trial": "unknown",
+                "host": "accepted",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "duplicate",
+                "host": "declined",
+                "locked": true,
+                "check": true,
+                "heading": true
+              },
+              {
+                "trial": "late",
+                "host": "accepted",
+                "locked": false,
+                "check": false,
+                "heading": false
+              },
+              {
+                "trial": "disconnect",
+                "host": "absent",
+                "locked": true,
+                "check": true,
+                "heading": true
+              }
+            ],
+            "attempts": 5,
+            "lookups": 8,
+            "registrations": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "keyboard": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          }
+        ],
+        "externalModel": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 60.88,
+            "p95": 74.59,
+            "p99": 109.94,
+            "max": 109.94,
+            "raw": [
+              109.94, 74.59, 58.99, 61.81, 65.11, 62.32, 61.65, 60.51, 62.46, 60.01, 59.24, 60.55, 60.56,
+              60.88, 58.95, 58.78, 62.46, 61.37, 62.38, 59.88
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 31,
+            "p95": 41,
+            "p99": 47,
+            "max": 47,
+            "raw": [47, 41, 31, 28, 28, 28, 28, 32, 29, 32, 32, 32, 31, 31, 32, 32, 28, 29, 31, 32]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 30,
+            "p95": 31,
+            "p99": 31,
+            "max": 31,
+            "raw": [30, 31, 31, 29, 30, 31, 30, 30, 29, 29, 29, 31, 31, 30, 30, 30, 30, 30, 30, 31]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 76,
+            "p95": 159,
+            "p99": 175,
+            "max": 175,
+            "raw": [
+              175, 159, 147, 134, 110, 99, 88, 76, 22, 11, 96, 74, 44, 24, 3, 30, 12, 20, 21, 14, 159, 147,
+              132, 118, 108, 94, 86, 77, 68, 55, 46, 37
+            ]
+          },
+          "eventTiming": {
+            "clockBefore": {
+              "samples": [[0, 0], [-1, 0], [0, 0], [0, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "clockAfter": {
+              "samples": [[0, 1], [0, 1], [0, 0], [-1, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "cycles": [
+              {
+                "through": 34,
+                "startMs": 1870.68,
+                "acknowledgedMs": 1913.29,
+                "slowestChange": 1,
+                "slowestMs": 16.54
+              },
+              {
+                "through": 66,
+                "startMs": 1913.32,
+                "acknowledgedMs": 1929.21,
+                "slowestChange": 27,
+                "slowestMs": 1.08
+              },
+              {
+                "through": 98,
+                "startMs": 1929.22,
+                "acknowledgedMs": 1942.11,
+                "slowestChange": 9,
+                "slowestMs": 0.72
+              },
+              {
+                "through": 130,
+                "startMs": 1942.12,
+                "acknowledgedMs": 1954.79,
+                "slowestChange": 1,
+                "slowestMs": 0.7
+              },
+              {
+                "through": 162,
+                "startMs": 1954.8,
+                "acknowledgedMs": 1978.49,
+                "slowestChange": 10,
+                "slowestMs": 2.49
+              },
+              {
+                "through": 194,
+                "startMs": 1978.5,
+                "acknowledgedMs": 1990.02,
+                "slowestChange": 11,
+                "slowestMs": 0.85
+              },
+              {
+                "through": 226,
+                "startMs": 1990.02,
+                "acknowledgedMs": 2000.69,
+                "slowestChange": 28,
+                "slowestMs": 0.54
+              },
+              {
+                "through": 258,
+                "startMs": 2000.69,
+                "acknowledgedMs": 2012.14,
+                "slowestChange": 31,
+                "slowestMs": 1.1
+              },
+              {
+                "through": 290,
+                "startMs": 2051.54,
+                "acknowledgedMs": 2066.92,
+                "slowestChange": 1,
+                "slowestMs": 1.17
+              },
+              {
+                "through": 322,
+                "startMs": 2066.92,
+                "acknowledgedMs": 2077.27,
+                "slowestChange": 14,
+                "slowestMs": 0.56
+              },
+              {
+                "through": 354,
+                "startMs": 2077.28,
+                "acknowledgedMs": 2101.59,
+                "slowestChange": 22,
+                "slowestMs": 1.72
+              },
+              {
+                "through": 386,
+                "startMs": 2101.59,
+                "acknowledgedMs": 2123.79,
+                "slowestChange": 6,
+                "slowestMs": 1.28
+              },
+              {
+                "through": 418,
+                "startMs": 2123.79,
+                "acknowledgedMs": 2153.13,
+                "slowestChange": 2,
+                "slowestMs": 2.65
+              },
+              {
+                "through": 450,
+                "startMs": 2153.13,
+                "acknowledgedMs": 2173.76,
+                "slowestChange": 31,
+                "slowestMs": 1.02
+              },
+              {
+                "through": 482,
+                "startMs": 2173.77,
+                "acknowledgedMs": 2194.67,
+                "slowestChange": 12,
+                "slowestMs": 1.11
+              },
+              {
+                "through": 514,
+                "startMs": 2194.67,
+                "acknowledgedMs": 2221.48,
+                "slowestChange": 21,
+                "slowestMs": 2.05
+              },
+              {
+                "through": 546,
+                "startMs": 2221.49,
+                "acknowledgedMs": 2239.85,
+                "slowestChange": 16,
+                "slowestMs": 0.92
+              },
+              {
+                "through": 578,
+                "startMs": 2239.85,
+                "acknowledgedMs": 2262.75,
+                "slowestChange": 7,
+                "slowestMs": 1.61
+              },
+              {
+                "through": 610,
+                "startMs": 2262.75,
+                "acknowledgedMs": 2278.7,
+                "slowestChange": 23,
+                "slowestMs": 0.9
+              },
+              {
+                "through": 642,
+                "startMs": 2278.7,
+                "acknowledgedMs": 2301.88,
+                "slowestChange": 6,
+                "slowestMs": 1.57
+              },
+              {
+                "through": 674,
+                "startMs": 2301.88,
+                "acknowledgedMs": 2321.22,
+                "slowestChange": 4,
+                "slowestMs": 4
+              },
+              {
+                "through": 706,
+                "startMs": 2321.22,
+                "acknowledgedMs": 2333.22,
+                "slowestChange": 31,
+                "slowestMs": 0.7
+              },
+              {
+                "through": 738,
+                "startMs": 2333.22,
+                "acknowledgedMs": 2348.62,
+                "slowestChange": 8,
+                "slowestMs": 1.65
+              },
+              {
+                "through": 770,
+                "startMs": 2348.63,
+                "acknowledgedMs": 2362.31,
+                "slowestChange": 15,
+                "slowestMs": 1.03
+              },
+              {
+                "through": 802,
+                "startMs": 2362.32,
+                "acknowledgedMs": 2372.14,
+                "slowestChange": 13,
+                "slowestMs": 0.56
+              },
+              {
+                "through": 834,
+                "startMs": 2372.15,
+                "acknowledgedMs": 2386.31,
+                "slowestChange": 15,
+                "slowestMs": 1.29
+              },
+              {
+                "through": 866,
+                "startMs": 2386.32,
+                "acknowledgedMs": 2394.84,
+                "slowestChange": 20,
+                "slowestMs": 0.34
+              },
+              {
+                "through": 898,
+                "startMs": 2394.85,
+                "acknowledgedMs": 2404.12,
+                "slowestChange": 20,
+                "slowestMs": 0.58
+              },
+              {
+                "through": 930,
+                "startMs": 2404.12,
+                "acknowledgedMs": 2412.9,
+                "slowestChange": 15,
+                "slowestMs": 0.41
+              },
+              {
+                "through": 962,
+                "startMs": 2412.91,
+                "acknowledgedMs": 2425.38,
+                "slowestChange": 8,
+                "slowestMs": 0.85
+              },
+              {
+                "through": 994,
+                "startMs": 2425.39,
+                "acknowledgedMs": 2434.54,
+                "slowestChange": 27,
+                "slowestMs": 0.46
+              },
+              {
+                "through": 1026,
+                "startMs": 2434.54,
+                "acknowledgedMs": 2443.14,
+                "slowestChange": 5,
+                "slowestMs": 0.36
+              }
+            ],
+            "fetches": [
+              {
+                "after": 2,
+                "through": 18,
+                "startMs": 1044.72,
+                "endMs": 2080.46
+              },
+              {
+                "after": 18,
+                "through": 34,
+                "startMs": 2088.57,
+                "endMs": 2095.08
+              },
+              {
+                "after": 34,
+                "through": 50,
+                "startMs": 2096.46,
+                "endMs": 2100.23
+              },
+              {
+                "after": 50,
+                "through": 66,
+                "startMs": 2101.39,
+                "endMs": 2104.44
+              },
+              {
+                "after": 66,
+                "through": 82,
+                "startMs": 2105.96,
+                "endMs": 2109.06
+              },
+              {
+                "after": 82,
+                "through": 98,
+                "startMs": 2110.53,
+                "endMs": 2113.15
+              },
+              {
+                "after": 98,
+                "through": 114,
+                "startMs": 2114.34,
+                "endMs": 2118.62
+              },
+              {
+                "after": 114,
+                "through": 130,
+                "startMs": 2120.1,
+                "endMs": 2124.4
+              },
+              {
+                "after": 130,
+                "through": 146,
+                "startMs": 2127.29,
+                "endMs": 2132.22
+              },
+              {
+                "after": 146,
+                "through": 162,
+                "startMs": 2133.71,
+                "endMs": 2138.77
+              },
+              {
+                "after": 162,
+                "through": 178,
+                "startMs": 2139.99,
+                "endMs": 2144.15
+              },
+              {
+                "after": 178,
+                "through": 194,
+                "startMs": 2145.69,
+                "endMs": 2149.97
+              },
+              {
+                "after": 194,
+                "through": 210,
+                "startMs": 2151.57,
+                "endMs": 2154.42
+              },
+              {
+                "after": 210,
+                "through": 226,
+                "startMs": 2155.71,
+                "endMs": 2158.47
+              },
+              {
+                "after": 226,
+                "through": 242,
+                "startMs": 2159.62,
+                "endMs": 2162.36
+              },
+              {
+                "after": 242,
+                "through": 258,
+                "startMs": 2163.5,
+                "endMs": 2166.6
+              },
+              {
+                "after": 258,
+                "through": 274,
+                "startMs": 2167.96,
+                "endMs": 2171.23
+              },
+              {
+                "after": 274,
+                "through": 290,
+                "startMs": 2172.71,
+                "endMs": 2177.18
+              },
+              {
+                "after": 290,
+                "through": 306,
+                "startMs": 2178.6,
+                "endMs": 2182.53
+              },
+              {
+                "after": 306,
+                "through": 322,
+                "startMs": 2184.04,
+                "endMs": 2187.95
+              },
+              {
+                "after": 322,
+                "through": 338,
+                "startMs": 2189.13,
+                "endMs": 2192.09
+              },
+              {
+                "after": 338,
+                "through": 354,
+                "startMs": 2197.66,
+                "endMs": 2201.8
+              },
+              {
+                "after": 354,
+                "through": 370,
+                "startMs": 2203.17,
+                "endMs": 2208.16
+              },
+              {
+                "after": 370,
+                "through": 386,
+                "startMs": 2210.02,
+                "endMs": 2215.9
+              },
+              {
+                "after": 386,
+                "through": 402,
+                "startMs": 2217.4,
+                "endMs": 2220.71
+              },
+              {
+                "after": 402,
+                "through": 418,
+                "startMs": 2221.86,
+                "endMs": 2224.16
+              },
+              {
+                "after": 418,
+                "through": 434,
+                "startMs": 2225.26,
+                "endMs": 2228.3
+              },
+              {
+                "after": 434,
+                "through": 450,
+                "startMs": 2229.34,
+                "endMs": 2232.01
+              },
+              {
+                "after": 450,
+                "through": 466,
+                "startMs": 2233.55,
+                "endMs": 2236.43
+              },
+              {
+                "after": 466,
+                "through": 482,
+                "startMs": 2237.52,
+                "endMs": 2239.91
+              },
+              {
+                "after": 482,
+                "through": 498,
+                "startMs": 2240.96,
+                "endMs": 2243.86
+              },
+              {
+                "after": 498,
+                "through": 514,
+                "startMs": 2251.64,
+                "endMs": 2256.88
+              },
+              {
+                "after": 514,
+                "through": 530,
+                "startMs": 2258.14,
+                "endMs": 2260.9
+              },
+              {
+                "after": 530,
+                "through": 546,
+                "startMs": 2261.99,
+                "endMs": 2264.3
+              },
+              {
+                "after": 546,
+                "through": 562,
+                "startMs": 2265.54,
+                "endMs": 2268.27
+              },
+              {
+                "after": 562,
+                "through": 578,
+                "startMs": 2273.54,
+                "endMs": 2276.5
+              },
+              {
+                "after": 578,
+                "through": 594,
+                "startMs": 2277.85,
+                "endMs": 2281.46
+              },
+              {
+                "after": 594,
+                "through": 610,
+                "startMs": 2283.13,
+                "endMs": 2287.45
+              },
+              {
+                "after": 610,
+                "through": 626,
+                "startMs": 2294.07,
+                "endMs": 2297.48
+              },
+              {
+                "after": 626,
+                "through": 641,
+                "startMs": 2298.89,
+                "endMs": 2302.91
+              },
+              {
+                "after": 641,
+                "through": 657,
+                "startMs": 2472.82,
+                "endMs": 2475.39
+              },
+              {
+                "after": 657,
+                "through": 673,
+                "startMs": 2480.27,
+                "endMs": 2483.72
+              },
+              {
+                "after": 673,
+                "through": 689,
+                "startMs": 2485.04,
+                "endMs": 2487.1
+              },
+              {
+                "after": 689,
+                "through": 705,
+                "startMs": 2488.32,
+                "endMs": 2490.24
+              },
+              {
+                "after": 705,
+                "through": 721,
+                "startMs": 2491.26,
+                "endMs": 2494.76
+              },
+              {
+                "after": 721,
+                "through": 737,
+                "startMs": 2496.47,
+                "endMs": 2498.81
+              },
+              {
+                "after": 737,
+                "through": 753,
+                "startMs": 2500.33,
+                "endMs": 2502.47
+              },
+              {
+                "after": 753,
+                "through": 769,
+                "startMs": 2503.59,
+                "endMs": 2505.86
+              },
+              {
+                "after": 769,
+                "through": 785,
+                "startMs": 2506.74,
+                "endMs": 2508.52
+              },
+              {
+                "after": 785,
+                "through": 801,
+                "startMs": 2509.49,
+                "endMs": 2511.35
+              },
+              {
+                "after": 801,
+                "through": 817,
+                "startMs": 2512.15,
+                "endMs": 2514.28
+              },
+              {
+                "after": 817,
+                "through": 833,
+                "startMs": 2515.99,
+                "endMs": 2518.53
+              },
+              {
+                "after": 833,
+                "through": 849,
+                "startMs": 2519.67,
+                "endMs": 2521.63
+              },
+              {
+                "after": 849,
+                "through": 865,
+                "startMs": 2522.52,
+                "endMs": 2524.17
+              },
+              {
+                "after": 865,
+                "through": 881,
+                "startMs": 2525.07,
+                "endMs": 2527.19
+              },
+              {
+                "after": 881,
+                "through": 897,
+                "startMs": 2528.14,
+                "endMs": 2529.99
+              },
+              {
+                "after": 897,
+                "through": 913,
+                "startMs": 2530.94,
+                "endMs": 2534.49
+              },
+              {
+                "after": 913,
+                "through": 929,
+                "startMs": 2535.62,
+                "endMs": 2538.69
+              },
+              {
+                "after": 929,
+                "through": 945,
+                "startMs": 2539.88,
+                "endMs": 2541.72
+              },
+              {
+                "after": 945,
+                "through": 961,
+                "startMs": 2542.69,
+                "endMs": 2544.86
+              },
+              {
+                "after": 961,
+                "through": 977,
+                "startMs": 2545.68,
+                "endMs": 2547.43
+              },
+              {
+                "after": 977,
+                "through": 993,
+                "startMs": 2548.61,
+                "endMs": 2550.69
+              },
+              {
+                "after": 993,
+                "through": 1009,
+                "startMs": 2551.73,
+                "endMs": 2553.44
+              },
+              {
+                "after": 1009,
+                "through": 1025,
+                "startMs": 2554.4,
+                "endMs": 2555.89
+              },
+              {
+                "after": 1025,
+                "through": 1026,
+                "startMs": 2556.72,
+                "endMs": 2558.08
+              }
+            ],
+            "upperCommitToFrame": {
+              "n": 32,
+              "p50": 78,
+              "p95": 161,
+              "p99": 177,
+              "max": 177,
+              "raw": [
+                177, 161, 149, 136, 112, 101, 90, 78, 24, 13, 98, 76, 46, 26, 5, 32, 14, 22, 23, 16, 161, 149,
+                134, 120, 110, 96, 88, 79, 70, 57, 48, 39
+              ]
+            },
+            "batch31": {
+              "n": 32,
+              "p50": 13.89,
+              "p95": 28.79,
+              "p99": 39.16,
+              "max": 39.16,
+              "raw": [
+                39.16, 15.48, 12.49, 12.31, 23.21, 11.21, 10.36, 10.76, 15.03, 10.01, 23.58, 21.67, 28.79,
+                18.74, 20.29, 25.96, 17.89, 22.27, 15.57, 22.52, 18.96, 11.37, 15.05, 13.31, 9.51, 13.89,
+                8.24, 8.98, 8.5, 12.05, 8.85, 8.32
+              ]
+            },
+            "create": {
+              "n": 32,
+              "p50": 0.38,
+              "p95": 1.89,
+              "p99": 3.45,
+              "max": 3.45,
+              "raw": [
+                3.45, 0.42, 0.4, 0.37, 0.49, 0.31, 0.31, 0.69, 0.36, 0.34, 0.73, 0.53, 0.54, 1.89, 0.62, 0.85,
+                0.47, 0.63, 0.38, 0.66, 0.37, 0.63, 0.35, 0.38, 0.31, 0.28, 0.29, 0.29, 0.28, 0.43, 0.31, 0.28
+              ]
+            },
+            "nonemptyEventFetch": {
+              "n": 65,
+              "p50": 2.9,
+              "p95": 5.24,
+              "p99": 1035.73,
+              "max": 1035.73,
+              "raw": [
+                1035.73, 6.52, 3.77, 3.05, 3.1, 2.62, 4.28, 4.3, 4.93, 5.06, 4.16, 4.28, 2.85, 2.77, 2.74,
+                3.1, 3.26, 4.46, 3.93, 3.91, 2.96, 4.15, 4.99, 5.88, 3.31, 2.29, 3.04, 2.67, 2.89, 2.39, 2.9,
+                5.24, 2.76, 2.31, 2.72, 2.97, 3.61, 4.32, 3.41, 4.02, 2.57, 3.46, 2.06, 1.92, 3.5, 2.35, 2.15,
+                2.28, 1.77, 1.86, 2.13, 2.54, 1.96, 1.65, 2.12, 1.84, 3.55, 3.07, 1.85, 2.17, 1.75, 2.08, 1.7,
+                1.49, 1.36
+              ]
+            },
+            "mutationToFrame": {
+              "n": 32,
+              "p50": 1,
+              "p95": 7,
+              "p99": 10,
+              "max": 10,
+              "raw": [
+                1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 10, 7, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                1
+              ]
+            },
+            "signedCommitToFrame": {
+              "n": 32,
+              "p50": 76,
+              "p95": 159,
+              "p99": 175,
+              "max": 175,
+              "raw": [
+                175, 159, 147, 134, 110, 99, 88, 76, 22, 11, 96, 74, 44, 24, 3, 30, 12, 20, 21, 14, 159, 147,
+                132, 118, 108, 94, 86, 77, 68, 55, 46, 37
+              ]
+            }
+          },
+          "catchUpMs": [748, 2862, 6894],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 7,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    }
+  },
+  "limits": [
+    "R22 original used Chromium Headless Shell. The modified working tree used Chromium Headless Shell and Playwright WebKit.",
+    "No native desktop, real provider, deployment or cross-platform acceptance. The branch test used no model and no engineering backend."
+  ]
+}

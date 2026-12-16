@@ -554,3 +554,93 @@ test('N208 N210 R21 records the failed first read alongside all five repeat runs
     );
   }
 });
+
+test('N173 N207 N218 R22 keeps receipt counts and initial latency outliers separate from repeats', () => {
+  const bytes = readFileSync(new URL('web-r22.json', directory));
+  const pointer = index['r22'];
+  assert(pointer && pointer.status === 'local materials only');
+  const scope = checkRecord('R22', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, [
+    { host: 'darwin-arm64', transport: 'vz', version: 'R18', sameVersion: false },
+  ]);
+  type Timing = { samples: { commitToFrame: { p95: number; raw: number[] } } };
+  type Comparison = { pooled: { nPerVersion: number; investigate: string[] } };
+  const report = JSON.parse(bytes.toString('utf8')) as {
+    platforms: {
+      'linux-arm64': Comparison & { isolatedRepeat: Comparison };
+      'win32-x64': { delivery?: Trial[] };
+    };
+    engines: Record<
+      string,
+      {
+        smoke: { build: string; platform: string; packaged: boolean; live: boolean; receipts: unknown };
+        boundaries: { build: string; preSend: unknown; operations: number; leaks: number };
+        arcs: {
+          build: string;
+          results: {
+            attempts: number;
+            lookups: number;
+            registrations: number;
+            modelRequests: number;
+            approvals: number;
+          }[];
+        };
+        continuity: Timing;
+        'ff-repeat'?: Timing;
+        'ff-detailed'?: Timing;
+      }
+    >;
+  };
+  assert(!report.platforms['win32-x64'].delivery);
+  assert.deepEqual(Object.keys(report.engines).sort(), [
+    'arm-chromium',
+    'macos-chromium',
+    'macos-webkit',
+    'win-edge',
+    'win-firefox',
+  ]);
+  for (const { smoke, boundaries, arcs } of Object.values(report.engines)) {
+    const pin = index.builds['R22']?.[smoke.platform];
+    assert(pin && smoke.packaged && !smoke.live);
+    assert([smoke, boundaries, arcs].every((r) => r.build === pin.web));
+    assert.deepEqual(smoke.receipts, {
+      creates: 1,
+      createLookups: 1,
+      submits: 1,
+      automaticSubmits: 0,
+      firstMessageRefused: 1,
+      draftKept: true,
+    });
+    assert.equal(boundaries.operations, 0);
+    assert.equal(boundaries.leaks, 0);
+    assert.deepEqual(boundaries.preSend, {
+      attempts: 1,
+      lookups: 7,
+      empty: 2,
+      mismatches: ['wrong-key', 'wrong-action', 'checking', 'missing-reference', 'wrong-decline'],
+      delayedSave: true,
+      remounted: true,
+    });
+    assert.equal(arcs.results.length, 4);
+    for (const r of arcs.results)
+      assert.deepEqual(
+        [r.attempts, r.lookups, r.registrations, r.modelRequests, r.approvals],
+        [5, 8, 2, 0, 0],
+      );
+  }
+  const ff = report.engines['win-firefox'];
+  assert(ff);
+  for (const [i, trial] of [ff.continuity, ff['ff-repeat'], ff['ff-detailed']].entries()) {
+    assert(trial);
+    const { raw, p95 } = trial.samples.commitToFrame;
+    assert.equal(raw.length, 32);
+    assert.equal(raw.toSorted((a, b) => a - b)[30], p95);
+    assert.equal(p95 > 500, i === 0);
+  }
+  const arm = report.platforms['linux-arm64'];
+  assert.equal(arm.pooled.nPerVersion, 45);
+  assert.equal(arm.isolatedRepeat.pooled.nPerVersion, 45);
+  assert.deepEqual(arm.pooled.investigate, ['open', 'firstScan', 'status', 'usage', 'drain']);
+  assert.deepEqual(arm.isolatedRepeat.pooled.investigate, []);
+});

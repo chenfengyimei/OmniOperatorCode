@@ -32,7 +32,6 @@ function fixture(run: (root: string, index: CandidateIndex, sums: string) => voi
         {
           kit: { platform, manifest: sha(`kit-${platform}`), status: 'passed', cleanup: 'passed' },
           web: { platform, build: web },
-          ...(platform === 'linux-x64' ? {} : { upgrade: { archives: [sha(platform)] } }),
         },
       ]),
     );
@@ -90,6 +89,58 @@ test('N221 refuses blocked candidates and altered or missing reports', () => {
     assert.throws(() => verifyCandidate('R18', root, index), /digest/);
     rmSync(join(root, 'web-r18.json'));
     assert.throws(() => verifyCandidate('R18', root, index));
+  });
+});
+
+test('N216 N221 binds offline upgrade and rollback to N162 and adjacent Web archives', () => {
+  fixture((root, index) => {
+    const target = 'darwin-arm64';
+    const pointer = index['r18'];
+    const current = index.builds['R18']?.[target];
+    assert(pointer && current);
+    const previous = { ...current, source: 'b'.repeat(40), archiveSha256: sha('previous') };
+    index.builds['R17'] = { [target]: previous };
+    const base = JSON.parse(
+      readFileSync(new URL('../../docs/acceptance/N162-close/packages.json', import.meta.url), 'utf8'),
+    )[target].archiveSha256;
+    const original = JSON.parse(readFileSync(join(root, pointer.record), 'utf8'));
+    const upgrade = {
+      platform: target,
+      archives: [base, previous.archiveSha256, current.archiveSha256],
+      externalModel: false,
+      checks: ['N162-SDK+R18-web+R18-host', 'R17-re-paired-page+matching-cold-copy', 'added-check'],
+    };
+    // Rehash each record so that an unrelated report digest failure cannot mask misattribution.
+    const verify = (item: unknown, copiedPrior = previous) => {
+      original.platforms[target].upgrade = item;
+      const record = JSON.stringify(original);
+      index['r18'] = { ...pointer, sha256: sha(record) };
+      const copy = structuredClone(index);
+      copy.builds['R17'] = { [target]: copiedPrior };
+      writeFileSync(join(root, pointer.record), record);
+      writeFileSync(join(root, 'web-candidate.json'), JSON.stringify(copy));
+      return verifyCandidate('R18', root, index);
+    };
+    assert.equal(verify(upgrade).archives.length, 4);
+    for (const archives of [
+      [current.archiveSha256],
+      [previous.archiveSha256, base, current.archiveSha256],
+      [sha('foreign base'), previous.archiveSha256, current.archiveSha256],
+      [base, previous.archiveSha256, sha('foreign candidate')],
+    ])
+      assert.throws(() => verify({ ...upgrade, archives }), /Upgrade archives/);
+    const foreign = { ...previous, archiveSha256: sha('foreign predecessor') };
+    const archives = [base, foreign.archiveSha256, current.archiveSha256];
+    assert.throws(() => verify({ ...upgrade, archives }, foreign), /Upgrade archives/);
+    assert.throws(() => verify({ ...upgrade, platform: 'win32-x64' }));
+    assert.throws(() => verify({ ...upgrade, externalModel: true }));
+    for (const version of ['R17', 'R18']) {
+      const checks = upgrade.checks.map((c) => c.replaceAll(version, 'R16'));
+      assert.throws(() => verify({ ...upgrade, checks }));
+    }
+    assert.throws(() => verify(null));
+    delete index.builds['R17'];
+    assert.throws(() => verify(upgrade));
   });
 });
 

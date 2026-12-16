@@ -13,6 +13,7 @@ import {
 import { type Bookmark, checkPage, useHistory } from './history.js';
 import { type Intent, resolvedIntent } from './intent.js';
 import { ToolObservation } from './observations.js';
+import type { useBranchCreation } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -28,6 +29,7 @@ type Props = {
   epoch: number;
   anchor: Reference | undefined;
   drafts: Map<string, ComposerDraft>;
+  branch: ReturnType<typeof useBranchCreation>;
   bookmarks: Map<string, Bookmark>;
   unavailable: () => void;
   title: (name: string) => void;
@@ -394,7 +396,14 @@ export function Chat(props: Props) {
       setBusy(false);
     }
   }
-  const unavailable = busy || !!pending;
+  const { branch } = props;
+  const unavailable = busy || !!pending || !!branch.pending;
+  async function openBranch(operation: Promise<string | undefined>) {
+    const child = await operation;
+    // A late result still belongs to the original parent. Never pull a user
+    // back from a different conversation or a different workbench page.
+    if (child && scroller.current && !scroller.current.closest('[hidden]')) choose(child);
+  }
   // Count only the free text here. The host checks the assembled reference
   // and model prompt independently before it queues the run.
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
@@ -498,22 +507,36 @@ export function Chat(props: Props) {
                 type="button"
                 disabled={unavailable || !tools.allow('chat')}
                 onClick={() =>
-                  void request<Conversation>({
-                    action: 'create',
-                    title: current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支'),
-                    parent: session,
-                    key: key(),
-                  })
-                    .then((c) => {
-                      if (mounted.current) choose(c.id);
-                      refresh();
-                    })
-                    .catch(error)
+                  void openBranch(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')))
                 }
               >
                 <Icon name="branch" />
                 {en ? 'Branch' : '分支'}
               </button>
+              {branch.pending && (
+                <div className="wrap" role="status">
+                  <span>
+                    {branch.pending.state === 'sending'
+                      ? en
+                        ? 'Creating branch…'
+                        : '正在创建分支…'
+                      : en
+                        ? 'Branch unconfirmed'
+                        : '分支待核查'}{' '}
+                    · <code>{short(branch.pending.key)}</code>
+                  </span>
+                  {branch.pending.state !== 'sending' && (
+                    <button
+                      type="button"
+                      data-testid="branch-lookup"
+                      disabled={branch.pending.state === 'checking'}
+                      onClick={() => void openBranch(branch.inspect())}
+                    >
+                      {en ? 'Check original branch' : '核查原分支'}
+                    </button>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 disabled={unavailable || !tools.allow('chat')}

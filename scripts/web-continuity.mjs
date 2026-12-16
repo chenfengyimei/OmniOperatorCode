@@ -454,7 +454,11 @@ async function measureEvents(page, readers, separate, q, initial) {
   const clockBefore = timings && (await clockRange(page));
   const eventReads = [],
     writes = [],
-    creates = [];
+    creates = [],
+    cycles = [],
+    fetches = [];
+  const baseline = timings && performance.now();
+  const ms = (n) => Number(n.toFixed(2));
   const streams = [];
   for (const [index, reader] of readers.entries()) {
     const stream = { cursor: initial, batches: 0, missed: 0, breaks: 0, reads: 0, overlaps: 0 };
@@ -474,7 +478,16 @@ async function measureEvents(page, readers, separate, q, initial) {
             errors.push('stream');
             return await r.abort();
           }
-          if (started && result.events.length) eventReads.push(performance.now() - started);
+          if (started && result.events.length) {
+            const end = performance.now();
+            eventReads.push(end - started);
+            fetches.push({
+              after,
+              through: result.cursor,
+              startMs: ms(started - baseline),
+              endMs: ms(end - baseline),
+            });
+          }
           if (index) await delay(index * 34);
           if (
             index === 2 &&
@@ -531,7 +544,9 @@ async function measureEvents(page, readers, separate, q, initial) {
   const start = performance.now();
   for (let cycle = 0; cycle < 32; cycle++) {
     const batch = timings && performance.now();
+    const changes = [];
     for (let n = 0; n < 31; n++) {
+      const before = timings && performance.now();
       toggle = await client.call('conversations.change', {
         project: q.id,
         session: toggle.id,
@@ -539,6 +554,7 @@ async function measureEvents(page, readers, separate, q, initial) {
         key: randomUUID(),
         action: toggle.state === 'archived' ? 'resume' : 'archive',
       });
+      if (timings) changes.push(performance.now() - before);
     }
     const title = 'Marker-' + cycle;
     const create = timings && performance.now();
@@ -546,7 +562,16 @@ async function measureEvents(page, readers, separate, q, initial) {
     marks.push([title, Date.now()]);
     if (timings) {
       writes.push(create - batch);
-      creates.push(performance.now() - create);
+      const end = performance.now();
+      creates.push(end - create);
+      const longest = Math.max(...changes);
+      cycles.push({
+        through: initial + (cycle + 1) * 32,
+        startMs: ms(batch - baseline),
+        acknowledgedMs: ms(end - baseline),
+        slowestChange: changes.indexOf(longest) + 1,
+        slowestMs: ms(longest),
+      });
     }
     if (cycle === 7) {
       await choose(separate, 'Beta');
@@ -574,9 +599,20 @@ async function measureEvents(page, readers, separate, q, initial) {
     assert(clockBefore.low <= clockAfter.high && clockAfter.low <= clockBefore.high, 'Browser clock moved');
     const lowerOffset = Math.min(clockBefore.low, clockAfter.low);
     const raw = marks.map(([title, at]) => times[title] - at);
+    assert.equal(cycles.length, marks.length);
+    assert.equal(fetches.length, eventReads.length);
+    assert.equal(fetches.at(-1).through, cycles.at(-1).through);
+    for (const [i, cycle] of cycles.entries()) {
+      assert(cycle.slowestMs <= ms(writes[i]));
+      assert(cycle.acknowledgedMs >= cycle.startMs);
+    }
     samples.eventTiming = {
       clockBefore,
       clockAfter,
+      // Driver-relative milliseconds only. A snapshot may already contain
+      // the marker before the corresponding event request returns.
+      cycles,
+      fetches,
       upperCommitToFrame: stats(raw.map((value) => value - lowerOffset)),
       batch31: stats(writes),
       create: stats(creates),

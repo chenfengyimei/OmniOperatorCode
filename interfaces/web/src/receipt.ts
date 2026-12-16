@@ -1,6 +1,68 @@
 import { useRef, useState } from 'react';
-import { NotSent, type Tools } from './channel.js';
+import { type Conversation, key, NotSent, type Tools } from './channel.js';
 import { type DeliveryCommand, type Intent, matchesTicket, type Pending, resolvedIntent } from './intent.js';
+
+// Branching never transfers the parent's draft. Keep each outstanding create
+// with the project binding so that changing conversations cannot drop its key.
+type Branch = { key: string; state: 'sending' | 'unknown' | 'checking' };
+export function useBranchCreation(tools: Tools, parent: string) {
+  const [entries, set] = useState(() => new Map<string, Branch>());
+  const active = useRef(new Set<string>());
+  const pending = entries.get(parent);
+  function update(entry?: Branch) {
+    set((previous) => {
+      const next = new Map(previous);
+      if (entry) next.set(parent, entry);
+      else next.delete(parent);
+      return next;
+    });
+  }
+  async function create(title: string) {
+    if (!parent || pending || active.current.has(parent) || !tools.allow('chat')) return;
+    const original = key();
+    active.current.add(parent);
+    update({ key: original, state: 'sending' });
+    try {
+      const child = await tools.request<Conversation>({ action: 'create', key: original, parent, title });
+      if (child.parent !== parent || !child.id || child.id === parent) throw Error('REVIEW');
+      update();
+      return child.id;
+    } catch (e) {
+      if (e instanceof NotSent) {
+        update();
+        tools.error(e);
+      } else update({ key: original, state: 'unknown' });
+    } finally {
+      active.current.delete(parent);
+      tools.refresh();
+    }
+    return undefined;
+  }
+  async function inspect() {
+    if (pending?.state !== 'unknown' || active.current.has(parent)) return;
+    active.current.add(parent);
+    update({ ...pending, state: 'checking' });
+    try {
+      const { intent } = await tools.request<{ intent: Intent | null }>({
+        action: 'lookup',
+        intent: pending.key,
+      });
+      const result = resolvedIntent({ action: 'create', key: pending.key }, intent);
+      if (!result || (result.state === 'accepted' && result.reference === parent)) throw Error('REVIEW');
+      update();
+      tools.refresh();
+      if (result.state === 'accepted') return result.reference;
+      tools.error(Error(result.reason || 'DENIED'));
+    } catch (e) {
+      update(pending);
+      tools.error(e);
+    } finally {
+      active.current.delete(parent);
+    }
+    return undefined;
+  }
+  return { pending, create, inspect };
+}
 
 // Owned by the current project binding. Each independent operation group
 // keeps its own pending key across tab changes and index refreshes.

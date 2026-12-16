@@ -1,0 +1,328 @@
+// WB05, WB08. Branch creation uses the real local project host. Interrupt
+// only the reply to the page, then compare its lookups with the host record.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+for (const name of [
+  'OPENCODE_GO_API_KEY',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+  'OMNICODE_HOME',
+])
+  delete process.env[name];
+const kit = process.argv[2] && realpathSync(process.argv[2]);
+const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
+const pkg = (name, file = 'index') =>
+  import(
+    kit
+      ? pathToFileURL(join(base, name, 'dist', file + '.js')).href
+      : '@omnioperator/' + name + (file === 'index' ? '' : '/' + file)
+  );
+const { startDaemon } = await pkg('product-daemon');
+const { connect } = await pkg('product-sdk');
+const { workbench } = await pkg('product-sdk', 'workbench-v1');
+const { startWeb } = await pkg('web-gateway');
+const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
+const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+const browser = await { chromium, firefox, webkit }[engine].launch({
+  headless: true,
+  executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
+});
+const results = [];
+try {
+  for (const width of [320, 1420]) for (const en of [false, true]) await journey(width, en);
+  assert.equal(results.length, 4, 'Branch receipt check failed');
+  console.log(
+    JSON.stringify({
+      platform: process.platform + '-' + process.arch,
+      engine,
+      browser: browser.version(),
+      packaged: !!kit,
+      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      results,
+      externalModel: false,
+    }),
+  );
+} finally {
+  await browser.close();
+}
+
+async function journey(width, en) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-branch-')));
+  const root = join(dir, 'state'),
+    path = join(dir, 'project');
+  const hold = Promise.withResolvers();
+  const delayed = Promise.withResolvers();
+  const attempts = [],
+    lookups = [],
+    errors = [];
+  const probes = ['empty', 'wrong-key', 'wrong-action', 'checking', 'missing-reference', 'wrong-decline'];
+  const info = { width, language: en ? 'en' : 'zh' };
+  let daemon, client, web, code, context, project, parent;
+  let stage = 'setup';
+  try {
+    mkdirSync(path);
+    daemon = await startDaemon(root);
+    client = await connect({ root, start: false });
+    project = await client.projects.open({ path });
+    await project.trust(true);
+    parent = await project.conversations.create({ title: 'Parent' });
+    const trust = (await project.status()).revision;
+    const read = (body, generation) => workbench({ project: project.id, trust, generation, body }, root);
+    const { generation } = await read({ action: 'open' }, 0);
+    const children = async () => (await project.conversations.list()).filter((c) => c.parent === parent.id);
+    web = await startWeb({
+      root,
+      assets,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    await web.register(path);
+    context = await browser.newContext({
+      viewport: { width, height: width === 320 ? 480 : 850 },
+      locale: 'zh-CN',
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', () => errors.push('page error'));
+    page.on('popup', () => errors.push('unexpected window'));
+    async function handle(route) {
+      const req = route.request();
+      if (new URL(req.url()).origin !== web.origin) throw Error('external');
+      if (req.method() !== 'POST') return route.continue();
+      const { body, request } = req.postDataJSON();
+      if (body.action === 'lookup') {
+        assert.equal(body.intent, attempts.at(-1));
+        const probe = probes[lookups.length];
+        lookups.push(body.intent);
+        if (!probe) return route.continue();
+        const intent =
+          probe === 'empty'
+            ? null
+            : {
+                key: probe === 'wrong-key' || probe === 'wrong-decline' ? randomUUID() : body.intent,
+                action: probe === 'wrong-action' ? 'submit' : 'create',
+                state:
+                  probe === 'checking' ? 'checking' : probe === 'wrong-decline' ? 'declined' : 'accepted',
+                ...(probe !== 'missing-reference' && { reference: (await children())[0].id }),
+              };
+        return route.fulfill({ json: { ok: true, request, result: { intent } } });
+      }
+      if (!body.key) return route.continue();
+      assert.equal(body.action, 'create');
+      assert.equal(body.parent, parent.id);
+      attempts.push(body.key);
+      if (stage === 'direct') return route.continue();
+      if (stage === 'not-sent')
+        return route.fulfill({ json: { ok: false, request, accepted: 'no', error: 'BUDGET' } });
+      // Keep the page on the parent until both clicks have landed. Each
+      // request it actually sent goes through the local gateway exactly once.
+      await hold.promise;
+      const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+      try {
+        const value = await reply.json();
+        assert(value.ok && value.result.id && value.result.parent === parent.id);
+        if (stage === 'late') await delayed.promise;
+      } finally {
+        await reply.dispose();
+      }
+      return route.abort('connectionreset');
+    }
+    await context.route('**/*', (route) =>
+      handle(route).catch(async () => {
+        errors.push('route failed');
+        await route.abort().catch(() => {});
+      }),
+    );
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const branch = button(en ? 'Branch' : '分支');
+    const inspect = page.getByTestId('branch-lookup');
+    const input = page.getByRole('textbox', { name: en ? 'Message' : '消息', exact: true });
+    const plan = button(en ? 'Plan' : '规划');
+    const text = 'Unsaved parent draft';
+    async function select(name) {
+      if (width === 320) await button('Menu').click();
+      await button(name).click();
+      await input.waitFor();
+    }
+    async function preserved() {
+      assert.equal(await input.inputValue(), text);
+      assert.equal(await plan.getAttribute('aria-pressed'), 'true');
+    }
+    async function locked() {
+      await inspect.waitFor();
+      assert(await branch.isDisabled());
+      await preserved();
+    }
+    stage = 'pair';
+    await page.goto(web.origin);
+    const pin = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+    await pin.waitFor();
+    assert(code && (await pin.textContent()) === code);
+    if (en) await button('EN').click();
+    web.allow(code, 'chat', [project.id]);
+    await select(parent.info.title);
+    await input.fill(text);
+    await plan.click();
+    stage = 'double-click';
+    const lost = page.waitForEvent(
+      'requestfailed',
+      (r) => r.method() === 'POST' && r.postDataJSON().body.parent === parent.id,
+    );
+    await Promise.all([lost, branch.dblclick().finally(() => hold.resolve())]);
+    stage = 'lost-reply';
+    await locked();
+    assert.equal(attempts.length, 1);
+    const first = await children();
+    assert.equal(first.length, 1);
+    const { intent } = await read({ action: 'lookup', intent: attempts[0] }, generation);
+    assert(intent.key === attempts[0] && intent.action === 'create' && intent.state === 'accepted');
+    assert.equal(intent.reference, first[0].id);
+    stage = 'remount';
+    await select(en ? 'New conversation' : '新建会话');
+    assert.equal(await input.inputValue(), '');
+    await select(parent.info.title);
+    await locked();
+    const check = async () => {
+      const [reply] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'lookup',
+        ),
+        inspect.click(),
+      ]);
+      return (await reply.json()).result.intent;
+    };
+    for (const probe of probes) {
+      stage = probe;
+      await check();
+      await locked();
+    }
+    stage = 'confirmed';
+    const accepted = await check();
+    assert(accepted.key === intent.key && accepted.action === 'create' && accepted.state === 'accepted');
+    assert.equal(accepted.reference, first[0].id);
+    await inspect.waitFor({ state: 'hidden' });
+    assert.equal(lookups.length, probes.length + 1);
+    assert.equal(attempts.length, 1);
+    assert.equal((await children()).length, 1);
+    await select(parent.info.title);
+    await preserved();
+    stage = 'not-sent';
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.parent === parent.id,
+      ),
+      branch.click(),
+    ]);
+    await page
+      .locator('.tools button:enabled')
+      .filter({ hasText: en ? 'Branch' : '分支' })
+      .waitFor();
+    assert.equal((await read({ action: 'lookup', intent: attempts.at(-1) }, generation)).intent, null);
+    assert.equal((await children()).length, 1);
+    await preserved();
+    stage = 'direct';
+    const [reply] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.parent === parent.id,
+      ),
+      branch.click(),
+    ]);
+    const second = (await reply.json()).result;
+    assert(second.id && second.id !== first[0].id && second.parent === parent.id);
+    await page.waitForURL((url) => url.hash.endsWith('/c/' + second.id));
+    assert.equal(await input.inputValue(), '');
+    await select(parent.info.title);
+    await preserved();
+    // A second client archives the parent while the accepted reply is in
+    // flight. The draft in the unrelated editor must remain in the foreground.
+    stage = 'late';
+    const late = page.waitForEvent(
+      'requestfailed',
+      (r) => r.method() === 'POST' && r.postDataJSON().body.parent === parent.id,
+    );
+    await Promise.all([
+      page.waitForRequest((r) => r.method() === 'POST' && r.postDataJSON().body.parent === parent.id),
+      branch.click(),
+    ]);
+    await select(en ? 'New conversation' : '新建会话');
+    await input.fill('Unrelated draft');
+    await parent.change('archive');
+    delayed.resolve();
+    await late;
+    assert.equal(await input.inputValue(), 'Unrelated draft');
+    assert.equal(await inspect.count(), 0);
+    stage = 'archived';
+    if (width === 320) await button('Menu').click();
+    await button(en ? 'Archive' : '归档').click();
+    await button(parent.info.title).click();
+    await inspect.waitFor();
+    assert(await branch.isDisabled());
+    assert(await button(en ? 'Restore' : '恢复').isDisabled());
+    const archived = await check();
+    assert(archived.key === attempts.at(-1) && archived.state === 'accepted');
+    await page.waitForURL((url) => url.hash.endsWith('/c/' + archived.reference));
+    assert((await children()).some((c) => c.id === archived.reference));
+    stage = 'host';
+    const rows = await project.conversations.list();
+    assert.equal(rows.length, 4);
+    assert.equal((await children()).length, 3);
+    assert.equal(attempts.length, 4);
+    assert.equal(new Set(attempts).size, 4);
+    assert.equal(lookups.length, probes.length + 2);
+    assert.equal((await client.call('runs.list', { project: project.id })).length, 0);
+    assert.equal((await client.call('usage.get', { project: project.id })).requests, 0);
+    assert.equal((await project.approvals()).length, 0);
+    assert.deepEqual(errors, []);
+    results.push({
+      ...info,
+      doubleClickCreates: 1,
+      lostReplies: 2,
+      remounted: true,
+      probes,
+      lookups: lookups.length,
+      draftKept: true,
+      directCreates: 1,
+      notSent: 1,
+      unrelatedDraftKept: true,
+      archivedRecovery: true,
+      children: 3,
+      modelRequests: 0,
+      approvals: 0,
+    });
+  } catch (error) {
+    // Keep signed requests, temporary paths, page contents and identifiers out of logs.
+    const line = Number(error.stack?.match(/web-branch\.mjs:(\d+):/)?.[1]) || null;
+    const rows = await project?.conversations.list().catch(() => undefined);
+    const children = rows?.filter((c) => c.parent === parent?.id).length;
+    console.error(
+      JSON.stringify({
+        ...info,
+        stage,
+        line,
+        attempts: attempts.length,
+        keys: new Set(attempts).size,
+        children,
+        lookups: lookups.length,
+        errors,
+      }),
+    );
+  } finally {
+    hold.resolve();
+    delayed.resolve();
+    await context?.close();
+    await web?.close();
+    client?.close();
+    await daemon?.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
