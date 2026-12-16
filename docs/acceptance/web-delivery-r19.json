@@ -1,0 +1,2896 @@
+{
+  "date": "2026-12-16",
+  "scope": "N173, N199–203, N209, N218 · post-R19 local diagnostics",
+  "base": "cb192573cf7792ebe7972d31e6b9f432ed92051a",
+  "environment": {
+    "host": "macOS arm64",
+    "guest": "Ubuntu 24.04.5 LTS arm64 in VZ, direct dedicated Docker",
+    "kernel": "6.8.0-147-generic",
+    "browser": "Chromium headless 149.0.7827.0",
+    "language": "zh-CN",
+    "node": "24.16.0",
+    "model": "synthetic loopback",
+    "project": "disposable two-file Git repository",
+    "live": false
+  },
+  "builds": {
+    "R19": {
+      "archiveSha256": "46ec89196ea80b21cf951f666d5232c7153215bf460e83bfd1213cb8b44ad8b7",
+      "manifestSha256": "9f223b99c40961fb177811ec627b368eb8fe72752bf35334562583c95de2f113",
+      "web": "341f16fb489e35ecc555a3feeebdf269bee51d019ff588960422817b7f422660",
+      "source": "adfde01d8afef53880094451960f72f19ed3e866",
+      "sbomSha256": "18dc1317bbb36b8d1888863380a0f982f3215a4f2ac0a69436eac8774d2521a3",
+      "components": 80,
+      "files": 1165
+    },
+    "d01": {
+      "archiveSha256": "324c19a0f4a94d4d52d9c7ee0b6a48c800e31ca717c43ef0fed170b2aab58fd8",
+      "manifestSha256": "cb7e9dff85c9ae9d5c1a8c3ac4147c41bc50e8dc96c7705633afeb3e21f9b2ba",
+      "web": "3664501596ce95b2a1c874f88c808269d529922f630edb6e7e37e18c75b362ad",
+      "revision": {
+        "commit": "cb192573cf7792ebe7972d31e6b9f432ed92051a",
+        "modified": true
+      },
+      "buildSha256": "7a5b38d3cc8f4b726079bee4b97a7a678dd4d9c2b6b32db42edac3addc4f1c31",
+      "sbomSha256": "18dc1317bbb36b8d1888863380a0f982f3215a4f2ac0a69436eac8774d2521a3"
+    },
+    "d02": {
+      "archiveSha256": "f43179d6c11d89a0eb641aff94841e0bb5bbd9b9f04d4db10c2c746964e807bf",
+      "manifestSha256": "ceca709a1629dbed96277ec0cc33e4147963d69adf1b1044dd14503733b9edef",
+      "web": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "revision": {
+        "commit": "cb192573cf7792ebe7972d31e6b9f432ed92051a",
+        "modified": true
+      },
+      "buildSha256": "ccf9350a0223c250554754944d37a5d668cbd14cb92e2acb82d84281095636ae",
+      "sbomSha256": "18dc1317bbb36b8d1888863380a0f982f3215a4f2ac0a69436eac8774d2521a3"
+    }
+  },
+  "inputs": {
+    "interfaces/web/src/focus.ts": "68d1bef4b04b8fa43a197ffd3635b81ef3a6019bb407f6145e5469fde8c61602",
+    "interfaces/web/src/index.tsx": "f9a3f91b825b9e6ecd9a3ebe2ba43c1bc9b3f03ff3e0108fb7d629437e40ba50",
+    "interfaces/web/src/inspect.tsx": "ad096dbd5f9bdcbd4e91d1302c1ef0bc00d1ed5d3fbb5f94e38086115d4772a7",
+    "interfaces/web/src/receipt.ts": "bb9dc0e583c19caaa53a0c336df380b3b2fd275a81d3af5935efce2dd42513a8",
+    "interfaces/web/src/intent.ts": "8786f6da3d69a07a32f2ded27d435ed3ce5c12cc7b3aa1236a2dcd5ea3d6817c",
+    "interfaces/web/src/workbench.css": "1d5a100a0e00e6e2a56d5ed372a0b58c635b6d819f2a690f7e2a08e32bbb38d3",
+    "scripts/web-receipt.test.mjs": "678ef4cb26b1f3ba4ca79b66f25e84d80556ead3cb96e97cdfa579a8acd0420b"
+  },
+  "drivers": {
+    "keys01": {
+      "sha256": "f1db823feb0b2cccc6149d4d35d3dd16b18aec322b5fdf394fa372de56427041",
+      "files": {
+        "product-candidate.mjs": "e2964e4161d15733244d3a10186edab83098805f34dc5ae2c416ee825af5bfe7",
+        "web-key-driver.mjs": "52641fe6bdf406e3616815247d36f4a6ad2eee5123ac7e886fd1e0cd03ff68eb",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "135f1aa4414767d1a8c30842b3122a54587e756b186eb1051587119fd4c73c04",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce"
+      }
+    },
+    "keys02": {
+      "sha256": "b73f2fdc498150e755c6d4eb0c32ade64b795281cc9931e6aeb2fa882a8156b6",
+      "files": {
+        "product-candidate.mjs": "e2964e4161d15733244d3a10186edab83098805f34dc5ae2c416ee825af5bfe7",
+        "web-key-driver.mjs": "2753eb83dd24e6cdc06ec41253d9d78e3a8620d8845f333e36071b523bb80848",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "135f1aa4414767d1a8c30842b3122a54587e756b186eb1051587119fd4c73c04",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce"
+      }
+    },
+    "keys03": {
+      "sha256": "5b8e7b8c145cddf99c99ac8c69acfd7fd94d2cf44e84fe826f1a4fc974786e7b",
+      "files": {
+        "product-candidate.mjs": "684de7442910072d12ac8ba6f37290a6da27a1210125e8bbedd1d6611c20f908",
+        "web-key-driver.mjs": "1daac57623161be95efaf0d91224ca17f2f931d37af7585f26d888323ce2b11e",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "1aabccace865b4ef03e02a1073c57687db8921e1efbfbee00bea20a9e764a707",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce"
+      }
+    },
+    "keys04": {
+      "sha256": "f711b8a26b4eddf1ff872d24a965bdd987c274ce386a21dfa32d0dce661a2057",
+      "files": {
+        "product-candidate.mjs": "684de7442910072d12ac8ba6f37290a6da27a1210125e8bbedd1d6611c20f908",
+        "web-key-driver.mjs": "d6e693d8d7e605c5143f386e48917e28fd8135874e68c41e2c0aef61ae7c9a53",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "1aabccace865b4ef03e02a1073c57687db8921e1efbfbee00bea20a9e764a707",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce"
+      }
+    },
+    "keys05": {
+      "sha256": "7ea5adaac10c6a4f8fa8d70dd1d50058c2701cf9a8a89409dcb13d6277d08341",
+      "files": {
+        "product-candidate.mjs": "684de7442910072d12ac8ba6f37290a6da27a1210125e8bbedd1d6611c20f908",
+        "web-key-driver.mjs": "86920057ee59fcdd8752a4b38de8b363950a94b932fc746467144a35a06707ec",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "1aabccace865b4ef03e02a1073c57687db8921e1efbfbee00bea20a9e764a707",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "web-cuts.mjs": "583fc6134449084d9bf68cb3d7936e1ad942e355db8552f120cbad80e327fb46",
+        "web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+        "web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a"
+      }
+    },
+    "keys06": {
+      "sha256": "8b34eaf258cc64fcb621008125ac72f740e43168ae0112fe0094229138e1fc67",
+      "files": {
+        "product-candidate.mjs": "684de7442910072d12ac8ba6f37290a6da27a1210125e8bbedd1d6611c20f908",
+        "web-key-driver.mjs": "86ad398fbe1f94457b3470b49f5efdba3a66055ee06073ae9dac2fc02d90bb01",
+        "web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+        "web-journey.mjs": "1aabccace865b4ef03e02a1073c57687db8921e1efbfbee00bea20a9e764a707",
+        "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "web-cuts.mjs": "e44d14cee3d8a60690419e5ea5b7d1f9e817fa4a826497a85628f7e84086ea26",
+        "web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+        "web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a"
+      }
+    }
+  },
+  "inputScope": "UI hashes are for d02. Driver archive hashes refer to private test transfers only.",
+  "failures": [
+    {
+      "build": "R19",
+      "driver": "keys01",
+      "width": 320,
+      "stage": "same-candidate",
+      "completedRuns": 3,
+      "failure": "two matching dialogs, driver stopped before recheck",
+      "retained": true
+    },
+    {
+      "build": "R19",
+      "driver": "keys03",
+      "stage": "apply",
+      "completedRuns": 4,
+      "failure": "prepare controls active in flight, pending receipt returned to interceptor, no second dispatch",
+      "retained": true
+    },
+    {
+      "build": "d01",
+      "driver": "keys04",
+      "width": 320,
+      "stage": "apply",
+      "completedRuns": 4,
+      "failure": "wrong ticket accepted during confirm lookup, timeout waiting for check button",
+      "retained": true
+    }
+  ],
+  "journeys": [
+    {
+      "build": "R19",
+      "driver": "keys01",
+      "commit": "7c9460253c02fb7c82513acdc72638a44b2f5ffc",
+      "width": 1420,
+      "tabs": 525,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 9],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 52],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 52],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 55],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "R19",
+      "driver": "keys02",
+      "commit": "77a20b3db080ac6ea353273c0e4cacbdef9eeb36",
+      "width": 320,
+      "tabs": 352,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 15],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 16],
+        ["确认撤销", 15],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 15],
+        ["确认写回", 15],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 17],
+        ["确认本地提交", 15],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d01",
+      "driver": "keys03",
+      "commit": "ce26df1a9f46fbcefcef9b46c5d2cbdcf6ba9df6",
+      "width": 1420,
+      "lost": ["prepare", "confirm"],
+      "lookups": 4,
+      "tabs": 389,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["reopen", 0],
+        ["inconclusive", 13],
+        ["check", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["inconclusive", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d01",
+      "driver": "keys03",
+      "commit": "20fa323edcbe805bfc2acb79ee4a98acf4823513",
+      "width": 320,
+      "lost": ["prepare", "confirm"],
+      "lookups": 4,
+      "tabs": 274,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["reopen", 0],
+        ["inconclusive", 13],
+        ["check", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["inconclusive", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys04",
+      "commit": "12d00aafb3bcaa981dc7ddb9416fe2ed90bce756",
+      "width": 320,
+      "lost": ["prepare", "confirm"],
+      "lookups": 7,
+      "blocked": [
+        "missing",
+        "wrong-key",
+        "wrong-action",
+        "checking",
+        "wrong-ticket",
+        "stale-recent",
+        "stale-review"
+      ],
+      "tabs": 328,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["Menu", 19],
+        ["recovery", 8],
+        ["missing", 3],
+        ["wrong-key", 1],
+        ["check", 1],
+        ["Chat", 19],
+        ["reopen", 3],
+        ["确认写回", 14],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["wrong-action", 1],
+        ["checking", 1],
+        ["wrong-ticket", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys05",
+      "commit": "951138d5e11e3de5f93cc4ade85362661de8b95d",
+      "width": 1420,
+      "lost": [],
+      "lookups": 0,
+      "blocked": [],
+      "tabs": 373,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys05",
+      "commit": "baec4dcd1cbe42cec21998047144966345dc88ca",
+      "width": 320,
+      "lost": [],
+      "lookups": 0,
+      "blocked": [],
+      "tabs": 258,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys05",
+      "commit": "5b4aedfcbc6abefcd82be886637b9b7991322b73",
+      "width": 1420,
+      "lost": ["prepare", "confirm"],
+      "lookups": 8,
+      "blocked": [
+        "missing",
+        "wrong-key",
+        "missing-ticket",
+        "wrong-action",
+        "checking",
+        "wrong-ticket",
+        "stale-recent",
+        "stale-review"
+      ],
+      "tabs": 458,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["recovery", 28],
+        ["missing", 3],
+        ["wrong-key", 1],
+        ["missing-ticket", 1],
+        ["check", 1],
+        ["Chat", 32],
+        ["reopen", 3],
+        ["确认写回", 14],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["wrong-action", 1],
+        ["checking", 1],
+        ["wrong-ticket", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys05",
+      "commit": "434a95e8191f14d2e76828637f601102e20aeabb",
+      "width": 320,
+      "lost": ["prepare", "confirm"],
+      "lookups": 8,
+      "blocked": [
+        "missing",
+        "wrong-key",
+        "missing-ticket",
+        "wrong-action",
+        "checking",
+        "wrong-ticket",
+        "stale-recent",
+        "stale-review"
+      ],
+      "tabs": 344,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["Menu", 19],
+        ["recovery", 8],
+        ["missing", 3],
+        ["wrong-key", 1],
+        ["missing-ticket", 1],
+        ["check", 1],
+        ["Chat", 19],
+        ["reopen", 3],
+        ["确认写回", 14],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["wrong-action", 1],
+        ["checking", 1],
+        ["wrong-ticket", 1],
+        ["check", 1],
+        ["准备撤销", 17],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys06",
+      "commit": "69e72dc970b4e908ccd11c865669d1a0f33b37d9",
+      "width": 1420,
+      "lost": [],
+      "lookups": 0,
+      "blocked": [],
+      "tabs": 373,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys06",
+      "commit": "4e7bb31588de261d19a4cafe4ba657f5e6bdd34a",
+      "width": 320,
+      "lost": [],
+      "lookups": 0,
+      "blocked": [],
+      "tabs": 258,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys06",
+      "commit": "ab37fbf5fe1cd60b83a96f8c099f7b2375599075",
+      "width": 1420,
+      "lost": ["prepare", "confirm"],
+      "lookups": 8,
+      "blocked": [
+        "missing",
+        "wrong-key",
+        "missing-ticket",
+        "wrong-action",
+        "checking",
+        "wrong-ticket",
+        "stale-recent",
+        "stale-review"
+      ],
+      "tabs": 458,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["新建会话", 18],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["trace", 9],
+        ["OWA 工作台", 15],
+        ["Chat", 24],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 29],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 24],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 40],
+        ["latest", 10],
+        ["查看审批范围", 37],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 15],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["recovery", 28],
+        ["missing", 3],
+        ["wrong-key", 1],
+        ["missing-ticket", 1],
+        ["check", 1],
+        ["Chat", 32],
+        ["reopen", 3],
+        ["确认写回", 14],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["wrong-action", 1],
+        ["checking", 1],
+        ["wrong-ticket", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    },
+    {
+      "build": "d02",
+      "driver": "keys06",
+      "commit": "aaae1a1484210cc33a890ce2a4158162f5544100",
+      "width": 320,
+      "lost": ["prepare", "confirm"],
+      "lookups": 8,
+      "blocked": [
+        "missing",
+        "wrong-key",
+        "missing-ticket",
+        "wrong-action",
+        "checking",
+        "wrong-ticket",
+        "stale-recent",
+        "stale-review"
+      ],
+      "tabs": 329,
+      "traversal": [
+        ["compose", 7],
+        ["规划", 3],
+        ["发送", 2],
+        ["Menu", 16],
+        ["新建会话", 1],
+        ["compose", 7],
+        ["构建", 4],
+        ["发送", 1],
+        ["查看审批范围", 10],
+        ["仅批准本次", 5],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["trace", 9],
+        ["Menu", 9],
+        ["OWA 工作台", 5],
+        ["Chat", 11],
+        ["审查差异与证据", 8],
+        ["base", 8],
+        ["remove", 0],
+        ["审查差异与证据", 16],
+        ["candidate", 9],
+        ["compose", 1],
+        ["咨询", 2],
+        ["发送", 4],
+        ["审查差异与证据", 11],
+        ["复验原候选", 13],
+        ["复验原候选", 0],
+        ["confirm 复验原候选", 2],
+        ["Close", 4],
+        ["latest", 10],
+        ["查看审批范围", 24],
+        ["仅批准本次", 4],
+        ["仅批准本次", 0],
+        ["confirm 仅批准本次", 2],
+        ["Chat", 2],
+        ["审查差异与证据", 8],
+        ["准备写回", 14],
+        ["Menu", 19],
+        ["recovery", 8],
+        ["missing", 3],
+        ["wrong-key", 1],
+        ["missing-ticket", 1],
+        ["check", 1],
+        ["Chat", 19],
+        ["reopen", 3],
+        ["确认写回", 14],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["wrong-action", 1],
+        ["checking", 1],
+        ["wrong-ticket", 1],
+        ["check", 1],
+        ["准备撤销", 2],
+        ["确认撤销", 2],
+        ["确认撤销", 0],
+        ["confirm 确认撤销", 2],
+        ["准备写回", 1],
+        ["确认写回", 2],
+        ["确认写回", 0],
+        ["confirm 确认写回", 2],
+        ["准备提交", 3],
+        ["确认本地提交", 2],
+        ["确认本地提交", 0],
+        ["confirm 确认本地提交", 2]
+      ]
+    }
+  ],
+  "referenceFlow": {
+    "browser": "149.0.7827.0",
+    "platform": "linux",
+    "arch": "arm64",
+    "steps": [
+      "pair",
+      "plan",
+      "build",
+      "trace",
+      "verify",
+      "diff-feedback",
+      "same-candidate",
+      "resume-latest",
+      "apply",
+      "undo",
+      "apply",
+      "commit",
+      "stale-feedback"
+    ],
+    "live": false,
+    "interventions": 0,
+    "receipts": 6,
+    "paired": 6,
+    "workers": 2,
+    "proof": 1,
+    "used": {
+      "tokens": 440,
+      "requests": 11,
+      "reserved": 0,
+      "unknown": 0,
+      "cost": 440
+    },
+    "actions": [
+      "create",
+      "submit",
+      "create",
+      "submit",
+      "decide",
+      "feedback",
+      "verify",
+      "decide",
+      "prepare",
+      "confirm",
+      "prepare",
+      "confirm",
+      "prepare",
+      "confirm",
+      "prepare",
+      "confirm"
+    ],
+    "accepted": 16,
+    "cancels": 7
+  },
+  "guards": {
+    "d2cuts": {
+      "build": "d02",
+      "driver": "keys05",
+      "platform": "linux",
+      "arch": "arm64",
+      "live": false,
+      "states": [
+        ["plan", "completed"],
+        ["build", "cancelled"],
+        ["build", "completed"],
+        ["ask", "completed"],
+        ["build", "completed"]
+      ],
+      "tickets": [["apply", "applied"], ["undo", "restored"], ["apply", "applied"], ["commit", "committed"]],
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "verified": true,
+      "commit": "bc111e6cb46bbe5df2aaa21556e2bc1df110e09d",
+      "proof": 1,
+      "receipts": 6,
+      "browser": "149.0.7827.0",
+      "confirmations": 4,
+      "result": [
+        {
+          "cut": "apply",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            }
+          ],
+          "settled": "applied",
+          "syntheticOwnerRepair": true
+        },
+        {
+          "cut": "undo",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            }
+          ],
+          "settled": "restored",
+          "syntheticOwnerRepair": true
+        },
+        {
+          "cut": "staged-index",
+          "refused": "CONFLICT"
+        },
+        {
+          "cut": "commit",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": true
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": true
+            }
+          ],
+          "settled": "committed",
+          "syntheticOwnerRepair": false
+        }
+      ],
+      "guards": ["expired-dialog-no-confirm", "late-rejection-conflict", "review-lock-and-committed-no-undo"],
+      "refusals": ["prepare"]
+    },
+    "d2refuse": {
+      "build": "d02",
+      "driver": "keys05",
+      "platform": "linux",
+      "arch": "arm64",
+      "live": false,
+      "states": [
+        ["plan", "completed"],
+        ["build", "cancelled"],
+        ["build", "completed"],
+        ["ask", "completed"],
+        ["build", "completed"]
+      ],
+      "tickets": [["apply", "rejected"], ["apply", "rejected"], ["apply", "applied"], ["undo", "rejected"]],
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "refusals": ["confirm", "confirm", "confirm"],
+      "browser": "149.0.7827.0",
+      "confirmations": 4,
+      "restarts": 2,
+      "checks": ["new-file", "other-client", "apply", "owner-edited"],
+      "ownerChangePreserved": true,
+      "headAndIndexUnchanged": true
+    },
+    "d2fail": {
+      "build": "d02",
+      "driver": "keys05",
+      "platform": "linux-arm64",
+      "browser": "149.0.7827.0",
+      "live": false,
+      "original": "432ff305905a22b0d4c728ec2a28f9c5d1f907d37107c9292a2a624dc1932db2",
+      "corrected": "dbe50620b9f9ec246228886b5c3d8330a3cf6550b3a8f30fbbd25da2cd2bcfe1",
+      "exits": [0, 31, 0],
+      "refusedOldProof": true,
+      "staleTicket": "blocked-web-and-operator-then-rejected",
+      "extraModelRequestsDuringChecks": 0,
+      "receipts": 3,
+      "clean": true,
+      "requests": 20,
+      "tokens": 800,
+      "reopens": 2,
+      "cuts": {
+        "cases": [
+          "stop-absent",
+          "stop-changed",
+          "result-changed",
+          "original-result",
+          "other-boot",
+          "different-suite",
+          "other-approval",
+          "other-input",
+          "seal-lost",
+          "pointer-lost",
+          "previous-pass",
+          "exit-zero",
+          "exit-other",
+          "wrong-key",
+          "wrong-reason",
+          "wrong-state"
+        ],
+        "reopens": 2,
+        "extraTickets": 0,
+        "extraOperations": 0,
+        "extraCharges": 0
+      }
+    },
+    "d2cutsb": {
+      "build": "d02",
+      "driver": "keys06",
+      "platform": "linux",
+      "arch": "arm64",
+      "live": false,
+      "states": [
+        ["plan", "completed"],
+        ["build", "cancelled"],
+        ["build", "completed"],
+        ["ask", "completed"],
+        ["build", "completed"]
+      ],
+      "tickets": [["apply", "applied"], ["undo", "restored"], ["apply", "applied"], ["commit", "committed"]],
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "verified": true,
+      "commit": "6012fe1698f0bf7c08c6188c9303477af9a1d0a6",
+      "proof": 1,
+      "receipts": 6,
+      "browser": "149.0.7827.0",
+      "confirmations": 4,
+      "result": [
+        {
+          "cut": "apply",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            }
+          ],
+          "settled": "applied",
+          "syntheticOwnerRepair": true
+        },
+        {
+          "cut": "undo",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": false
+            }
+          ],
+          "settled": "restored",
+          "syntheticOwnerRepair": true
+        },
+        {
+          "cut": "staged-index",
+          "refused": "CONFLICT"
+        },
+        {
+          "cut": "commit",
+          "observations": [
+            {
+              "restart": 1,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": true
+            },
+            {
+              "restart": 2,
+              "originalKey": true,
+              "review": true,
+              "gitVerified": true
+            }
+          ],
+          "settled": "committed",
+          "syntheticOwnerRepair": false
+        }
+      ],
+      "guards": [
+        "prepare-not-dispatched",
+        "expired-dialog-no-confirm",
+        "late-rejection-conflict",
+        "review-lock-and-committed-no-undo"
+      ],
+      "refusals": ["prepare"]
+    },
+    "d2refuseb": {
+      "build": "d02",
+      "driver": "keys06",
+      "platform": "linux",
+      "arch": "arm64",
+      "live": false,
+      "states": [
+        ["plan", "completed"],
+        ["build", "cancelled"],
+        ["build", "completed"],
+        ["ask", "completed"],
+        ["build", "completed"]
+      ],
+      "tickets": [["apply", "rejected"], ["apply", "rejected"], ["apply", "applied"], ["undo", "rejected"]],
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "refusals": ["confirm", "confirm", "confirm"],
+      "browser": "149.0.7827.0",
+      "confirmations": 4,
+      "restarts": 2,
+      "checks": ["new-file", "other-client", "apply", "owner-edited"],
+      "ownerChangePreserved": true,
+      "headAndIndexUnchanged": true
+    }
+  },
+  "macWorkingTree": {
+    "connection-1": {
+      "platform": "darwin-arm64",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "checks": [
+        "disconnect-covered+dialog-dismissed+fresh-read",
+        "offline-revocation+no-confirmation+peer-unaffected",
+        "slow-body+concurrent-stop+daemon-retained"
+      ],
+      "closeMs": 251,
+      "mutations": 0,
+      "externalModel": false
+    },
+    "continuity-1": {
+      "checks": [
+        "back-forward+focus+inspector",
+        "re-pair+invalid-link+scope",
+        "10000-history+20-switches",
+        "window+bookmark+unrelated-event",
+        "late-response+same-name-projects",
+        "1024-contiguous+two-slow+two-lost-reads+independent-project",
+        "clear+stale-bookmark"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "packaged": false,
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "live": false,
+      "samples": {
+        "switch": {
+          "n": 20,
+          "p50": 59.26,
+          "p95": 60.75,
+          "p99": 62.46,
+          "max": 62.46,
+          "raw": [
+            47.54, 59.26, 60.75, 59.76, 59.42, 60.22, 58.61, 62.46, 59.08, 57.93, 58.3, 59.79, 58.92, 57.71,
+            59.76, 59.79, 59.77, 59.32, 59.21, 58.57
+          ]
+        },
+        "switchFrames": {
+          "n": 20,
+          "p50": 48.5,
+          "p95": 48.7,
+          "p99": 49,
+          "max": 49,
+          "raw": [
+            48.6, 48.5, 48, 48.6, 48.7, 48.7, 48.5, 46.9, 48.4, 48.6, 48.3, 48.7, 48.7, 49, 48.7, 48.5, 48,
+            48.1, 48.5, 48.4
+          ]
+        },
+        "inputFrames": {
+          "n": 20,
+          "p50": 31.1,
+          "p95": 31.7,
+          "p99": 31.9,
+          "max": 31.9,
+          "raw": [
+            30.9, 30.9, 28.8, 30.9, 31.5, 30.9, 31.5, 31.2, 31.3, 31.3, 30.5, 31.3, 31, 31.5, 31.4, 31.1,
+            30.9, 31.9, 31, 31.7
+          ]
+        },
+        "anchorDrift": 0,
+        "commitToFrame": {
+          "n": 32,
+          "p50": 64,
+          "p95": 147,
+          "p99": 158,
+          "max": 158,
+          "raw": [
+            112, 95, 69, 56, 44, 29, 14, 82, 122, 104, 87, 67, 41, 20, 94, 58, 23, 38, 18, 7, 158, 147, 130,
+            111, 96, 77, 64, 43, 30, 14, 76, 55
+          ]
+        },
+        "catchUpMs": [878, 3089, 6099],
+        "streams": [
+          {
+            "cursor": 1026,
+            "batches": 65,
+            "missed": 0,
+            "breaks": 0,
+            "reads": 9,
+            "overlaps": 0
+          },
+          {
+            "cursor": 1026,
+            "batches": 65,
+            "missed": 0,
+            "breaks": 0,
+            "reads": 3,
+            "overlaps": 0
+          },
+          {
+            "cursor": 1026,
+            "batches": 64,
+            "missed": 0,
+            "breaks": 2,
+            "reads": 3,
+            "overlaps": 0
+          }
+        ]
+      }
+    },
+    "contrast-cr1": {
+      "platform": "darwin-arm64",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "version": "156.0.8078.4",
+      "engine": "chromium",
+      "viewports": [320, 1400],
+      "checks": [
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 179,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 179,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 150.40625,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 150.40625,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 547,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 547,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 547,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 547,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        }
+      ],
+      "hints": 0,
+      "externalModel": false
+    },
+    "contrast-wk1": {
+      "platform": "darwin-arm64",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "version": "26.5",
+      "engine": "webkit",
+      "viewports": [320, 1400],
+      "checks": [
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 194,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 194,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 165.40625,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 165.40625,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 562,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 562,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 562,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 562,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        }
+      ],
+      "hints": 0,
+      "externalModel": false
+    },
+    "focus-cr1": {
+      "platform": "darwin-arm64",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "version": "156.0.8078.4",
+      "engine": "chromium",
+      "viewports": [320, 640, 1024, 1400],
+      "checks": [
+        {
+          "language": "zh",
+          "forcedColors": false,
+          "reducedMotion": true
+        },
+        {
+          "language": "en",
+          "forcedColors": true,
+          "reducedMotion": true
+        }
+      ],
+      "hints": 1,
+      "externalModel": false
+    },
+    "focus-wk1": {
+      "platform": "darwin-arm64",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "version": "26.5",
+      "engine": "webkit",
+      "viewports": [320, 640, 1024, 1400],
+      "checks": [
+        {
+          "language": "zh",
+          "forcedColors": false,
+          "reducedMotion": true
+        },
+        {
+          "language": "en",
+          "forcedColors": false,
+          "reducedMotion": true
+        }
+      ],
+      "hints": 1,
+      "externalModel": false
+    },
+    "keyboard-cr1": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "keyboard-wk1": {
+      "platform": "darwin-arm64",
+      "engine": "webkit",
+      "browser": "26.5",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "privacy-1": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "packaged": false,
+      "checks": [
+        "4096+8000+16384-utf8+overflow-preserved-no-submit",
+        "prompt+origin+disclosure-rejected",
+        "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+        "local-download-exact-preview+allowlisted-counters-only",
+        "open-dialog-client-expiry+native-reject"
+      ],
+      "modelRequests": 0,
+      "externalModel": false
+    },
+    "scan-1": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "build": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+      "checks": [
+        "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+        "same-page-jump+stale-preview-hidden+focus-retained",
+        "unavailable-preview+explicit-read",
+        "declined-after-unknown+old-index+explicit-rescan",
+        "correlated-not-sent",
+        "before-send+two-missing-lookups+no-retry"
+      ],
+      "attempts": 5,
+      "lookups": 7,
+      "host": [1, "DENIED", 2],
+      "modelRequests": 0
+    },
+    "smoke-1": {
+      "checks": [
+        "pair",
+        "file-tree",
+        "binary-refused+32-lines+opaque-location+back-forward+rescan",
+        "index+quote",
+        "plan+SSE+IPC",
+        "OWA+ARCS",
+        "layout",
+        "IME+two-client-drafts+history-search",
+        "read-only+revoke",
+        "lost-reply+two-lookups",
+        "inert-markup",
+        "double-submit+pause-resume-cancel+parallel-session",
+        "trust-revocation"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "readyMs": 1067,
+      "calls": 4,
+      "packaged": false,
+      "live": false
+    }
+  }
+}

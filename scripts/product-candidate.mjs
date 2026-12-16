@@ -23,6 +23,19 @@ const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
 const manual = process.argv.includes('--manual');
+const keyArgs = process.argv.slice(2).filter((v) => v.startsWith('--web-keys'));
+const keyWidth = keyArgs.length ? Number(keyArgs[0].split('=')[1]) : undefined;
+if (keyArgs.length) {
+  assert(
+    keyArgs.length === 1 &&
+      /^--web-keys(-loss)?=(320|1420)$/.test(keyArgs[0]) &&
+      process.argv.length === 5 &&
+      process.argv.includes('--web') &&
+      process.env.OMNI_GIT_PROFILE &&
+      !process.env.OPENCODE_GO_API_KEY,
+    'Use --web with a single keyboard trial width and the offline two-file test kit',
+  );
+}
 const webCuts = process.argv.includes('--web-cuts');
 const staleGuest = process.argv.includes('--web-stale-guest');
 if (staleGuest) {
@@ -497,6 +510,8 @@ async function lab(seq) {
         checkInFlight = () => lateIntervention({ pkg, root, project, client, p });
       }
       const result = await journey({
+        keyWidth,
+        loseReplies: keyArgs[0]?.startsWith('--web-keys-loss='),
         mark,
         pkg,
         kit,

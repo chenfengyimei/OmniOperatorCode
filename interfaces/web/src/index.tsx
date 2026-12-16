@@ -13,7 +13,7 @@ import {
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { Health } from './privacy.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
-import { useOperationReceipt } from './receipt.js';
+import { useDelivery, useOperationReceipt } from './receipt.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
@@ -135,6 +135,7 @@ function ProjectView({
   const controls = { request, lang: en, error, refresh, allow };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
+  const delivery = useDelivery(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
   const known = useRef(-1);
@@ -616,7 +617,7 @@ function ProjectView({
             )}
             {page === 'approval' && <Inbox tools={controls} epoch={epoch} />}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
-            {page === 'recovery' && <Recovery tools={controls} epoch={epoch} />}
+            {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
                 edits={edits}
@@ -703,6 +704,7 @@ function ProjectView({
               }}
               key={candidate}
               run={candidate}
+              delivery={delivery}
               tools={controls}
               epoch={epoch}
               evidence={panel === 'evidence'}

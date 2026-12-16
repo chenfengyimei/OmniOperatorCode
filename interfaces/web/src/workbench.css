@@ -130,6 +130,10 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .tabs .active{background:transparent;border-radius:0;box-shadow:0 2px var(--brand)}
 .contents{max-width:1030px;padding:var(--gap);margin:0 auto;display:flex;flex-direction:column;gap:var(--pad)}
 .inspector .contents{padding:18px;width:100%}
+.delivery-heading{scroll-margin-block:74px 12px}
+.delivery-heading:focus{outline:2px solid var(--brand);outline-offset:3px}
+.delivery-receipt{display:grid;gap:8px;min-width:0}
+.delivery-receipt code{overflow-wrap:anywhere}
 .contents>footer{justify-content:flex-start}
 .empty{margin:auto;min-height:210px;padding:32px;display:grid;gap:15px;justify-items:center;align-content:center;text-align:center;color:var(--muted)}
 .record,details,fieldset{border:1px solid var(--line);border-radius:12px;background:var(--bg);min-width:0}

@@ -18,16 +18,18 @@ export function useNarrow(width: number) {
 export function wrapTab(event: KeyboardEvent, root: HTMLElement | null) {
   if (!root || event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
   const selectable = 'button,input,textarea,select,a[href],summary,[tabindex]';
+  const active = document.activeElement;
   const stops = [...root.querySelectorAll<HTMLElement>(selectable)].filter(
     (el) =>
-      el.tabIndex >= 0 &&
+      // A programmatically focused heading starts traversal at its own
+      // position without adding a permanent tab stop to the panel.
+      (el.tabIndex >= 0 || el === active) &&
       !el.matches(':disabled') &&
       !el.closest('[inert],[hidden]') &&
       el.getClientRects().length &&
       getComputedStyle(el).visibility === 'visible',
   );
   if (!stops.length) return;
-  const active = document.activeElement;
   const index = stops.findIndex((el) => el === active);
   const direction = event.shiftKey ? -1 : 1;
   let current = index < 0 && event.shiftKey ? 0 : index;

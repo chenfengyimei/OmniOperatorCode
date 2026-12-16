@@ -4,7 +4,7 @@ import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
 import { BudgetView } from './privacy.js';
-import type { useOperationReceipt } from './receipt.js';
+import type { useDelivery, useOperationReceipt } from './receipt.js';
 import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
@@ -1022,13 +1022,90 @@ function useDeadline(at?: number) {
   }, [at]);
   return at !== undefined && at <= Date.now();
 }
+type Delivery = ReturnType<typeof useDelivery>;
+
+function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const active = delivery.sending || delivery.checking;
+  const previous = useRef(active);
+  useLayoutEffect(() => {
+    // The submit button is disabled or removed when the dialog closes.
+    // Focus a non-action at dispatch, never on a late response or a remount.
+    if (active && !previous.current) heading.current?.focus();
+    previous.current = active;
+  }, [active]);
+  const { unconfirmed, receipt } = delivery;
+  return (
+    <>
+      <h3 ref={heading} tabIndex={-1} className="delivery-heading">
+        {en ? 'Delivery and receipts' : '交付与单据'}
+      </h3>
+      {(unconfirmed || active || receipt) && (
+        <div className="delivery-receipt" role="status">
+          {unconfirmed ? (
+            <>
+              <p>
+                {receipt === 'checking'
+                  ? en
+                    ? 'Still unconfirmed. Keep the original reference.'
+                    : '交付请求仍待核查，请保留原编号。'
+                  : en
+                    ? 'No reply. Check the original request before continuing.'
+                    : '未收到明确回执，请先核查原交付请求。'}
+              </p>
+              <span>
+                {unconfirmed.action === 'prepare'
+                  ? en
+                    ? 'Prepare receipt'
+                    : '准备单据'
+                  : (en ? 'Decision on receipt ' : '单据决定 ') + short(unconfirmed.ticket ?? '')}
+              </span>
+              <code>{unconfirmed.key}</code>
+              <button
+                type="button"
+                className="outline"
+                disabled={active}
+                onClick={() => void delivery.inspectOriginal()}
+              >
+                {en ? 'Check original delivery request' : '核查原交付请求'}
+              </button>
+            </>
+          ) : active ? (
+            <p>{en ? 'Waiting for a receipt…' : '正在等待交付回执…'}</p>
+          ) : receipt === 'accepted' ? (
+            <p>
+              {en
+                ? 'Request accepted. Check the receipt for the actual outcome.'
+                : '原交付请求已受理，实际结果请核对单据。'}{' '}
+              <code>{short(delivery.reference ?? '')}</code>
+            </p>
+          ) : (
+            <p>
+              {delivery.reason === 'CONFLICT'
+                ? en
+                  ? 'Request declined. Check the receipt, changed files and Git index before continuing.'
+                  : '原交付请求已拒绝。请先核对单据、文件变动与暂存区。'
+                : en
+                  ? 'Request declined. Check the latest state before continuing.'
+                  : '原交付请求已拒绝，请先核对最新状态。'}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 function TicketView({
   tools,
+  delivery,
+  stale,
   ticket: t,
   review,
   epoch,
 }: {
   tools: Tools;
+  delivery: Delivery;
+  stale: boolean;
   ticket: Ticket;
   review?: Review;
   epoch: number;
@@ -1095,23 +1172,20 @@ function TicketView({
                 primary={decision === 'approve'}
                 disabled={
                   expired ||
+                  delivery.busy ||
+                  stale ||
                   (decision === 'approve' && !canApprove) ||
                   !tools.allow(t.kind === 'commit' ? 'git' : 'delivery')
                 }
                 run={async () => {
                   if (t.expires <= Date.now() || (decision === 'approve' && !canApprove)) return;
-                  try {
-                    await request({
-                      action: 'confirm',
-                      decision,
-                      ticket: t.id,
-                      digest: t.digest,
-                      key: key(),
-                    });
-                    refresh();
-                  } catch (e) {
-                    error(e);
-                  }
+                  await delivery.submit({
+                    action: 'confirm',
+                    decision,
+                    ticket: t.id,
+                    digest: t.digest,
+                    key: key(),
+                  });
                 }}
               >
                 {expired && (
@@ -1145,26 +1219,31 @@ function TicketView({
 }
 export function ReviewPane({
   tools,
+  delivery,
   run,
   epoch,
   attach,
   evidence = false,
 }: {
   tools: Tools;
+  delivery: Delivery;
   run: string;
   epoch: number;
   attach: (anchor: ChangeAnchor) => void;
   evidence?: boolean;
 }) {
   const { request, error, refresh, lang: en } = tools;
-  const [v, set] = useState<Review>();
+  const [page, set] = useState<{ review: Review; revision: number }>();
+  const v = page?.review;
+  const revision = delivery.revision;
+  const stale = page?.revision !== revision;
   useEffect(() => {
     if (!epoch) return;
     if (!run) return;
     let ok = true;
     void request<Review>({ action: 'review', run })
       .then((x) => {
-        if (ok) set(x);
+        if (ok) set({ review: x, revision });
       })
       .catch((e) => {
         if (ok) {
@@ -1175,7 +1254,7 @@ export function ReviewPane({
     return () => {
       ok = false;
     };
-  }, [request, error, run, epoch]);
+  }, [request, error, run, epoch, revision]);
   const latestPending = v?.tickets
     .filter((t) => t.state === 'pending')
     .reduce((n, t) => Math.max(n, t.expires), 0);
@@ -1188,7 +1267,7 @@ export function ReviewPane({
     );
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
-  const blocked = v.tickets.some(unresolved);
+  const blocked = delivery.busy || stale || v.tickets.some(unresolved);
   const pending = !!latestPending && !elapsed;
   const committed = v.tickets.some((t) => t.state === 'committed');
   return (
@@ -1234,79 +1313,95 @@ export function ReviewPane({
         </p>
       )}
       {v.eligible && changes.length > 0 ? (
-        <>
-          <footer>
-            <Confirm
-              label={en ? 'Verify again' : '复验原候选'}
-              title={en ? 'Run the pinned suite' : '使用原验证套件'}
-              disabled={
-                blocked ||
-                pending ||
-                committed ||
-                !tools.allow('approval') ||
-                !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
+        <footer>
+          <Confirm
+            label={en ? 'Verify again' : '复验原候选'}
+            title={en ? 'Run the pinned suite' : '使用原验证套件'}
+            disabled={
+              blocked ||
+              pending ||
+              committed ||
+              !tools.allow('approval') ||
+              !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
+            }
+            run={async () => {
+              try {
+                await request({ action: 'verify', run, key: key(), candidate });
+                refresh();
+              } catch (e) {
+                error(e);
               }
-              run={async () => {
-                try {
-                  await request({ action: 'verify', run, key: key(), candidate });
-                  refresh();
-                } catch (e) {
-                  error(e);
-                }
-              }}
-            >
-              <p className="mono">{candidate}</p>
-              <p>
-                {en
-                  ? 'Only the original test suite will run. Approve it in the inbox.'
-                  : '提交后请在审批中心核准固定测试。不会重新生成候选。'}
-              </p>
-            </Confirm>
-          </footer>
-          {proof?.state === 'passed' && proof.digest && proof.candidate === candidate && !committed && (
-            <footer>
-              {(['apply', 'undo', 'commit'] as const).map((kind) => (
-                <button
-                  type="button"
-                  className="outline"
-                  key={kind}
-                  disabled={blocked || pending || !tools.allow(kind === 'commit' ? 'git' : 'delivery')}
-                  onClick={() =>
-                    void request({
-                      action: 'prepare',
-                      kind,
-                      key: key(),
-                      candidate,
-                      run,
-                      proof: proof.digest ?? '',
-                    })
-                      .then(refresh)
-                      .catch(error)
-                  }
-                >
-                  {
-                    {
-                      apply: en ? 'Prepare write' : '准备写回',
-                      undo: en ? 'Prepare undo' : '准备撤销',
-                      commit: en ? 'Prepare commit' : '准备提交',
-                    }[kind]
-                  }
-                </button>
-              ))}
-            </footer>
-          )}
-        </>
+            }}
+          >
+            <p className="mono">{candidate}</p>
+            <p>
+              {en
+                ? 'Only the original test suite will run. Approve it in the inbox.'
+                : '提交后请在审批中心核准固定测试。不会重新生成候选。'}
+            </p>
+          </Confirm>
+        </footer>
       ) : (
         <p>{en ? 'Read only' : '只读记录'}</p>
       )}
+      {(delivery.unconfirmed ||
+        v.tickets.length > 0 ||
+        (v.eligible && changes.length > 0 && proof?.state === 'passed')) && (
+        <DeliveryNotice delivery={delivery} en={en} />
+      )}
+      {v.eligible &&
+        changes.length > 0 &&
+        proof?.state === 'passed' &&
+        proof.digest &&
+        proof.candidate === candidate &&
+        !committed && (
+          <footer>
+            {(['apply', 'undo', 'commit'] as const).map((kind) => (
+              <button
+                type="button"
+                className="outline"
+                key={kind}
+                disabled={blocked || pending || !tools.allow(kind === 'commit' ? 'git' : 'delivery')}
+                onClick={() =>
+                  void delivery.submit({
+                    action: 'prepare',
+                    kind,
+                    key: key(),
+                    candidate,
+                    run,
+                    proof: proof.digest ?? '',
+                  })
+                }
+              >
+                {
+                  {
+                    apply: en ? 'Prepare write' : '准备写回',
+                    undo: en ? 'Prepare undo' : '准备撤销',
+                    commit: en ? 'Prepare commit' : '准备提交',
+                  }[kind]
+                }
+              </button>
+            ))}
+          </footer>
+        )}
       {v.tickets.toReversed().map((t) => (
-        <TicketView key={t.id + t.state} tools={tools} ticket={t} review={v} epoch={epoch} />
+        <TicketView
+          key={t.id + t.state}
+          tools={tools}
+          delivery={delivery}
+          stale={stale}
+          ticket={t}
+          review={v}
+          epoch={epoch}
+        />
       ))}
     </section>
   );
 }
-export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
+export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: number; delivery: Delivery }) {
+  const revision = delivery.revision;
   const [data, set] = useState<{
+    revision: number;
     diagnostics: unknown;
     tickets: Ticket[];
     items: { key: string; action: string; state: string; at: number; reference?: string }[];
@@ -1321,13 +1416,13 @@ export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
       request<NonNullable<typeof data>>({ action: 'recent', after: 0 }),
     ])
       .then(([diagnostics, v]) => {
-        if (live) set({ ...v, diagnostics });
+        if (live) set({ ...v, diagnostics, revision });
       })
       .catch(error);
     return () => {
       live = false;
     };
-  }, [epoch, request, error]);
+  }, [epoch, request, error, revision]);
   return (
     <section className="contents">
       <h2>{en ? 'Verification & recovery' : '核查与恢复'}</h2>
@@ -1336,13 +1431,21 @@ export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
           ? 'Check the original receipt after a disconnect. Resolve uncertain results locally.'
           : '断线后按原单据核查。未知效果请在本机核销，避免重复操作。'}
       </p>
+      <DeliveryNotice delivery={delivery} en={en} />
+      {data?.tickets.map((t) => (
+        <TicketView
+          tools={tools}
+          key={t.id + t.state}
+          delivery={delivery}
+          stale={data.revision !== revision}
+          ticket={t}
+          epoch={epoch}
+        />
+      ))}
       <details open>
         <summary>{en ? 'Environment and checkpoint' : '环境与检查点'}</summary>
         <Detail data={data?.diagnostics} />
       </details>
-      {data?.tickets.map((t) => (
-        <TicketView tools={tools} key={t.id + t.state} ticket={t} epoch={epoch} />
-      ))}
       <h3>{en ? 'Recent intents' : '近期操作'}</h3>
       {data?.items.map((i) => (
         <button

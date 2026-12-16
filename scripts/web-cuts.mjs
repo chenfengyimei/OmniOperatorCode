@@ -98,6 +98,7 @@ export async function recoverDeliveries(options) {
   const local = async (command) =>
     (await current.pkg('product-sdk', 'operator-v1')).operate(project, command, root);
   const guards = [];
+  const refusals = [];
   const first = join(path, file),
     second = join(path, cuts.secondFile);
   const changed = original.replace('a-b', 'a+b');
@@ -106,6 +107,7 @@ export async function recoverDeliveries(options) {
   const result = [];
   let web,
     page,
+    refusedBeforeDispatch,
     confirmations = 0;
   const button = (label, scope = page) => scope.getByRole('button', { name: label, exact: true }).first();
   const response = (action) =>
@@ -137,9 +139,18 @@ export async function recoverDeliveries(options) {
     page.on('request', (req) => {
       if (req.method() === 'POST' && req.postDataJSON()?.body.action === 'confirm') confirmations++;
     });
-    await page.route('**/*', (r) =>
-      new URL(r.request().url()).origin === web.origin ? r.continue() : r.abort(),
-    );
+    await page.route('**/*', (r) => {
+      const req = r.request();
+      if (new URL(req.url()).origin !== web.origin) return r.abort();
+      if (refusedBeforeDispatch && req.method() === 'POST') {
+        const { request, body, trust, generation } = req.postDataJSON();
+        if (body.action === 'prepare') {
+          refusedBeforeDispatch.push({ key: body.key, trust, generation });
+          return r.fulfill({ status: 409, json: { request, ok: false, accepted: 'no', error: 'BUDGET' } });
+        }
+      }
+      return r.continue();
+    });
     await page.goto(web.origin);
     const pin = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
     await pin.waitFor();
@@ -159,11 +170,62 @@ export async function recoverDeliveries(options) {
     await page.locator('.inspector .patch').first().waitFor();
   }
   async function send(label, action) {
-    const reply = response(action);
-    await button(label).click();
-    if (action === 'confirm') await button(label, page.getByRole('dialog')).click();
-    const r = await reply;
+    const [r] = await Promise.all([
+      response(action),
+      (async () => {
+        await button(label).click();
+        if (action === 'confirm') await button(label, page.getByRole('dialog')).click();
+      })(),
+    ]);
     return { cmd: r.request().postDataJSON().body, data: await r.json() };
+  }
+  async function checkRefusal(original) {
+    // Older installed clients have no receipt notice. Keep them usable as
+    // predecessors, without counting them as evidence for this check.
+    if (!(await page.locator('.inspector .delivery-heading').count())) return;
+    const check = button('核查原交付请求');
+    await check.waitFor();
+    const controls = page
+      .locator('.inspector footer > button')
+      .filter({ hasText: /^(准备|确认|拒绝|复验原候选)/ });
+    assert(await controls.evaluateAll((list) => list.length > 0 && list.every((b) => b.disabled)));
+    const { cmd, data } = await send('核查原交付请求', 'lookup');
+    assert.equal(cmd.intent, original.key);
+    assert(data.ok);
+    const { intent } = data.result;
+    assert.equal(intent.key, original.key);
+    assert.equal(intent.action, original.action);
+    assert.equal(intent.state, 'declined');
+    if (original.action === 'confirm') assert.equal(intent.reference, original.ticket);
+    await page.getByText(/原交付请求已拒绝/).waitFor();
+    refusals.push(original.action);
+  }
+  async function beforeDispatch() {
+    refusedBeforeDispatch = [];
+    try {
+      const { cmd, data } = await send('准备写回', 'prepare');
+      assert.equal(data.accepted, 'no');
+      await page
+        .getByRole('alert')
+        .filter({ hasText: /超过请求或执行预算/ })
+        .waitFor();
+      assert.equal(await button('核查原交付请求').count(), 0);
+      assert(await button('准备写回').isEnabled());
+      const { workbench } = await current.pkg('product-sdk', 'workbench-v1');
+      const { key, trust, generation } = refusedBeforeDispatch[0];
+      assert.equal(cmd.key, key);
+      const { intent } = await workbench(
+        { project, trust, generation, body: { action: 'lookup', intent: key } },
+        root,
+      );
+      assert.equal(intent, null);
+      await button('Dismiss').click();
+      assert.equal(refusedBeforeDispatch.length, 1);
+      guards.push('prepare-not-dispatched');
+      return key;
+    } finally {
+      refusedBeforeDispatch = undefined;
+    }
   }
   async function inspect(id) {
     await button('核查与恢复').click();
@@ -233,6 +295,7 @@ export async function recoverDeliveries(options) {
         unchanged(changed, other);
       } else {
         assert.equal(data.error, 'CONFLICT', scenario);
+        await checkRefusal(cmd);
         if (scenario === 'other-client') assert(won);
         else {
           assert.equal((await local({ action: 'inspect', ticket: t.id })).state, 'pending');
@@ -286,6 +349,7 @@ export async function recoverDeliveries(options) {
     console.log(
       JSON.stringify({
         ...last,
+        refusals,
         browser: browser.version(),
         confirmations,
         restarts: 2,
@@ -310,12 +374,18 @@ export async function recoverDeliveries(options) {
         : await cuts.restart(current.pkg);
       await open(cuts.guardCuts && !crash);
       await showReview();
+      const unsent =
+        cuts.guardCuts && !crash && (await page.locator('.inspector .delivery-heading').count())
+          ? await beforeDispatch()
+          : undefined;
       if (commit) {
         const originalIndex = readFileSync(index);
         git('add', '--', file);
         const staged = readFileSync(index);
         const rejected = await send('准备提交', 'prepare');
         assert.equal(rejected.data.ok, false);
+        assert.equal(rejected.data.error, 'CONFLICT');
+        await checkRefusal(rejected.cmd);
         assert.equal(git('diff', '--cached', '--name-only'), file);
         assert.equal(git('rev-parse', 'HEAD'), parent);
         assert.deepEqual(readFileSync(index), staged);
@@ -323,6 +393,7 @@ export async function recoverDeliveries(options) {
         result.push({ cut: 'staged-index', refused: rejected.data.error });
       }
       const prepared = await send('准备' + name, 'prepare');
+      assert.notEqual(prepared.cmd.key, unsent);
       assert(prepared.data.ok, prepared.data.error);
       const ticket = prepared.data.result;
       assert.equal(ticket.run, run);
@@ -428,7 +499,9 @@ export async function recoverDeliveries(options) {
       if (successor) assert.equal(current, successor);
     }
     assert.equal(confirmations, 4);
-    console.log(JSON.stringify({ ...proof, browser: browser.version(), confirmations, result, guards }));
+    console.log(
+      JSON.stringify({ ...proof, browser: browser.version(), confirmations, result, guards, refusals }),
+    );
   } finally {
     await close();
   }

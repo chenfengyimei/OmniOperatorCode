@@ -1,0 +1,70 @@
+// N173 / N199–203. Check the browser correlation rules without a daemon or
+// an engine. Physical outcomes are tested separately on disposable projects.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { matchesTicket, resolvedIntent } from '../interfaces/web/src/intent.ts';
+
+const ticket = {
+  id: randomUUID(),
+  kind: 'apply',
+  run: randomUUID(),
+  candidate: 'a'.repeat(64),
+  digest: 'b'.repeat(64),
+  state: 'pending',
+};
+const prepare = {
+  action: 'prepare',
+  key: randomUUID(),
+  kind: ticket.kind,
+  run: ticket.run,
+  candidate: ticket.candidate,
+  proof: 'c'.repeat(64),
+};
+const confirm = {
+  action: 'confirm',
+  key: randomUUID(),
+  ticket: ticket.id,
+  digest: ticket.digest,
+  decision: 'approve',
+};
+assert(matchesTicket(prepare, ticket));
+for (const field of ['run', 'kind', 'candidate'])
+  assert(!matchesTicket(prepare, { ...ticket, [field]: 'other' }));
+for (const field of ['id', 'digest']) {
+  assert(!matchesTicket(prepare, { ...ticket, [field]: '' }));
+  assert(!matchesTicket(confirm, { ...ticket, [field]: 'other' }));
+}
+// A review result is correlated, but still requires local investigation.
+assert(matchesTicket(confirm, { ...ticket, state: 'review' }));
+assert(matchesTicket({ ...confirm, decision: 'reject' }, { ...ticket, state: 'rejected' }));
+for (const command of [
+  prepare,
+  confirm,
+  { action: 'scan', key: randomUUID() },
+  { action: 'ar.publish', key: randomUUID() },
+]) {
+  const original = { action: command.action, key: command.key };
+  const reference = command === prepare || command === confirm ? { reference: ticket.id } : {};
+  for (const state of ['accepted', 'declined']) {
+    const reply = { ...original, ...reference, state };
+    assert.equal(resolvedIntent(command, reply), reply);
+    for (const invalid of [
+      null,
+      { key: randomUUID() },
+      { action: 'save' },
+      { state: 'checking' },
+      { state: 'applied' },
+    ])
+      assert.equal(resolvedIntent(command, invalid && { ...reply, ...invalid }), undefined);
+    if (command === confirm) {
+      assert.equal(resolvedIntent(command, { ...reply, reference: randomUUID() }), undefined);
+      assert.equal(resolvedIntent(command, { ...original, state }), undefined);
+    }
+  }
+}
+assert.equal(resolvedIntent(prepare, { ...prepare, state: 'accepted' }), undefined);
+assert.equal(
+  resolvedIntent(prepare, { ...prepare, state: 'declined', reference: ticket.run })?.state,
+  'declined',
+);
+console.log('Web intent and delivery receipt correlation passed');

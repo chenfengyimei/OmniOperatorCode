@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { keyboardSteps } from './web-key-driver.mjs';
 
 for (const name of [
   'OPENCODE_GO_API_KEY',
@@ -131,27 +132,7 @@ async function journey(width, en) {
         keys.push(body.key);
       }
     });
-    const key = (k) => page.keyboard.press(k);
-    // WebKit on macOS uses Option-Tab to include push buttons and links.
-    const tab = engine === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
-    const selectedControl = (control) => control.evaluate((el) => el === document.activeElement);
-    async function reach(name, control, reverse = false) {
-      await control.waitFor();
-      let n = 0;
-      while (!(await selectedControl(control)) && n < 36) {
-        await key(reverse ? 'Shift+' + tab : tab);
-        n++;
-      }
-      assert(await selectedControl(control), name + ' is unreachable at ' + width);
-      const visible = await control.evaluate((el) => {
-        const rect = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        const css = getComputedStyle(el);
-        return !!hit && el.contains(hit) && css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) >= 1;
-      });
-      assert(visible, name + ' is obscured or has no visible keyboard focus at ' + width);
-      steps.push({ name, tabs: reverse ? -n : n });
-    }
+    const { key, tab, selectedControl, reach } = keyboardSteps(page, engine, steps);
     const button = (name) => page.getByRole('button', { name, exact: true });
     await page.goto(web.origin);
     const pairing = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });

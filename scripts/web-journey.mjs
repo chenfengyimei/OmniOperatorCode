@@ -18,6 +18,8 @@ export function verifyFeedback(quote, { text, run, change }, original) {
 
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
 export async function journey({
+  keyWidth,
+  loseReplies,
   mark,
   pkg,
   kit,
@@ -80,13 +82,16 @@ export async function journey({
     browser = await runtime.launch({ env, ...(executablePath ? { executablePath } : {}), headless: true });
     page = await browser.newPage({
       locale: 'zh-CN',
-      viewport: { width: 1420, height: 940 },
+      viewport: { width: keyWidth ?? 1420, height: keyWidth === 320 ? 480 : 940 },
       serviceWorkers: 'block',
     });
     page.setDefaultTimeout(15000);
-    await page.route('**/*', (r) =>
-      new URL(r.request().url()).origin === web.origin ? r.continue() : r.abort(),
-    );
+    const keyboard =
+      keyWidth && (await import('./web-key-driver.mjs')).deliveryKeys(page, keyWidth, loseReplies);
+    await page.route('**/*', (r) => {
+      if (new URL(r.request().url()).origin !== web.origin) return r.abort();
+      return keyboard ? keyboard.handle(r) : r.continue();
+    });
     await page.goto(web.origin);
     await page
       .getByTestId('pairing')
@@ -95,7 +100,12 @@ export async function journey({
     assert.equal(code, await page.getByTestId('pairing').textContent());
     web.allow(code, 'work');
     const button = (name) => page.getByRole('button', { name, exact: true }).first();
-    const click = (name) => button(name).click();
+    const activate = (control, name) => (keyboard ? keyboard.press(control, name) : control.click());
+    const click = async (name) => {
+      if (keyWidth === 320 && ['新建会话', 'OWA 工作台'].includes(name))
+        await keyboard.press(button('Menu'), 'Menu');
+      await activate(button(name), name);
+    };
     // Attach handlers to the action and response together. A missing button
     // must not let a timeout escape reconciliation and fixture cleanup.
     async function responseFor(action, dispatch) {
@@ -108,6 +118,7 @@ export async function journey({
       return response;
     }
     const confirm = async (label) => {
+      if (keyboard) return keyboard.confirm(button(label), label);
       await click(label);
       await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
     };
@@ -118,18 +129,20 @@ export async function journey({
         const newer = page.locator('.latest');
         await pending.or(newer).first().waitFor();
         if (await newer.isVisible()) {
-          await newer.click();
+          await activate(newer, 'latest');
           stage('resume-latest');
         }
       }
       await pending.waitFor();
-      await turn.getByRole('button', { name: '查看审批范围', exact: true }).click();
+      await activate(turn.getByRole('button', { name: '查看审批范围', exact: true }), '查看审批范围');
       await confirm('仅批准本次');
       await page.getByText('暂无待审批操作', { exact: true }).waitFor();
       await click('Chat');
     };
     const send = async (mode, text) => {
-      await page.locator('.composer textarea').fill(text);
+      const editor = page.locator('.composer textarea');
+      if (keyboard) await keyboard.type(editor, text);
+      else await editor.fill(text);
       await click(mode);
       await click('发送');
     };
@@ -360,7 +373,10 @@ export async function journey({
       stage('trace');
       const turn = page.locator('[data-turn="' + run + '"]');
       const loaded = await responseFor('toolTrace', () =>
-        turn.getByRole('button', { name: extension ? '终端观察' : '工具轨迹', exact: true }).click(),
+        activate(
+          turn.getByRole('button', { name: extension ? '终端观察' : '工具轨迹', exact: true }),
+          'trace',
+        ),
       );
       const view = (await loaded.json()).result;
       assert.equal(view.run, run);
@@ -434,10 +450,10 @@ export async function journey({
         .filter({ has: page.locator('.patch') })
         .filter({ hasText: file })
         .first();
-      await detail.locator('.minus button').first().click();
-      await page.locator('.chip').filter({ hasText: '基准' }).click();
+      await activate(detail.locator('.minus button').first(), 'base');
+      await activate(page.locator('.chip').filter({ hasText: '基准' }), 'remove');
       await click('审查差异与证据');
-      await detail.locator('.plus button').first().click();
+      await activate(detail.locator('.plus button').first(), 'candidate');
       await page.locator('.chip').filter({ hasText: '候选' }).waitFor();
       const response = await responseFor('feedback', () => send('咨询', 'Review the quoted line only.'));
       const { body, trust, generation } = response.request().postDataJSON();
@@ -538,7 +554,9 @@ export async function journey({
     const deliver = async (kind, action, target) => {
       stage(kind);
       await click('准备' + action);
+      if (keyboard) await keyboard.checkDispatch('prepare');
       await confirm('确认' + (kind === 'commit' ? '本地提交' : action));
+      if (keyboard) await keyboard.checkDispatch('confirm');
       await page
         .locator('.inspector .record')
         .first()
@@ -561,7 +579,7 @@ export async function journey({
       await rejectStale();
       assert.deepEqual(await usage(), before);
     }
-    if (exercise && !live && !process.argv.includes('--single-file')) {
+    if ((exercise || keyboard) && !live && !process.argv.includes('--single-file')) {
       const chain = await checkDelivery(
         { pkg, client, project, path, p, root, git, original, file, parent },
         true,
@@ -582,6 +600,7 @@ export async function journey({
       workers: workers.length,
       proof: check.tests.length,
       used: before,
+      ...(keyboard ? { keyboard: await keyboard.check({ p, root, pkg, project }) } : {}),
       commit: oid,
     };
     if (handoff) return { ...record, originalIntents };
