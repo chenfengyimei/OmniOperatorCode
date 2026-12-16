@@ -1,10 +1,11 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
-import type { useOperationReceipt } from './receipt.js';
-import { key, type Tools } from './channel.js';
-import { Confirm, Detail, Icon } from './ui.js';
-import { Revisions } from './revisions.js';
 import { Presets, SchemaField } from './agreement-fields.js';
+import { key, NotSent, type Tools } from './channel.js';
+import { useReceiptHeading } from './focus.js';
+import type { useOperationReceipt } from './receipt.js';
+import { Revisions } from './revisions.js';
+import { Confirm, Detail, describe, Icon } from './ui.js';
 
 type Field = {
   type: string;
@@ -382,6 +383,7 @@ export function Collaboration({
   initial?: string;
 }) {
   const { unconfirmed, checking, receipt, inspectOriginal } = edits;
+  const heading = useReceiptHeading(edits.sending || checking);
   const sequence = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
   const [registryOffset, registryPage] = useState(0);
@@ -415,7 +417,7 @@ export function Collaboration({
     return () => {
       live = false;
     };
-  }, [request, error, output, registryOffset]);
+  }, [request, error, output, registryOffset, receipt]);
   // The parent remounts this view for each location. History can re-read only ar.graph.
   // biome-ignore lint/correctness/useExhaustiveDependencies: changing tabs or editing a query must not replay it.
   useEffect(() => {
@@ -448,13 +450,9 @@ export function Collaboration({
         show(result.value ?? null);
       }
     } catch (e) {
-      if (
-        edit &&
-        !(
-          e instanceof Error &&
-          ['INVALID', 'DENIED', 'CONFLICT', 'BUDGET', 'APPROVAL', 'LOCKED', 'VERSION'].includes(e.message)
-        )
-      ) {
+      // A gateway error code alone cannot tell whether the host committed.
+      // Only a correlated pre-dispatch refusal can release the editor here.
+      if (edit && !(e instanceof NotSent)) {
         edits.track(edit);
       } else if (edit || thisQuery === sequence.current) error(e);
     } finally {
@@ -469,7 +467,9 @@ export function Collaboration({
           {en ? 'This graph location has expired. Query again.' : '关系图定位已失效，请重新查询。'}
         </p>
       )}
-      <h2>ARCS · {en ? 'Collaboration' : '协作网络'}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        ARCS · {en ? 'Collaboration' : '协作网络'}
+      </h2>
       {unconfirmed && (
         <div className="warning" role="status">
           <p>
@@ -501,6 +501,7 @@ export function Collaboration({
             : en
               ? 'Original operation declined.'
               : '原操作已被拒绝。'}
+          {receipt === 'declined' && edits.reason && ' ' + describe(edits.reason, en)}
         </p>
       )}
       <div className="bar tabs">
@@ -538,6 +539,12 @@ export function Collaboration({
               className="fields"
               ref={formRef}
               key={active}
+              onFocus={(e) => {
+                // WebKit can leave a newly focused input below a long receipt
+                // until after typing has started. Scroll only as far as needed.
+                if (e.target.matches(':focus-visible'))
+                  e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+              }}
               onClickCapture={(e) => {
                 if (e.target instanceof Element && e.target.closest('button[type=button]')) set(undefined);
               }}

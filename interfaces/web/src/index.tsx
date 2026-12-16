@@ -28,7 +28,7 @@ import {
 import { Health } from './privacy.js';
 import { useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
-import { Detail, Icon, type IconName, Mark, Modal, short } from './ui.js';
+import { Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
 const nav: [Page, IconName, string, string][] = [
   ['chat', 'chat', '对话', 'Chat'],
@@ -40,24 +40,6 @@ const nav: [Page, IconName, string, string][] = [
   ['recovery', 'history', '核查与恢复', 'Recovery'],
   ['health', 'shield', '环境与用量', 'Health & usage'],
 ];
-const reasons: Record<string, string[]> = {
-  DENIED: ['访问被拒绝，请核对本页权限和项目授权', 'Check your page permissions and project trust.'],
-  INVALID: ['输入格式不符合当前操作要求', 'Check the input format.'],
-  CONFLICT: ['状态已变化，请刷新并核对最新修订', 'State changed. Refresh before continuing.'],
-  BUDGET: ['超过请求或执行预算，请缩小范围', 'Request or execution budget exceeded.'],
-  APPROVAL: ['尚缺必要的同意或审批，请先核对审批状态', 'Check the required consent and approvals first.'],
-  REVIEW: ['结果需要核查，请勿重复操作', 'Review the original operation before continuing.'],
-  LOCKED: ['页面已锁定，请重新配对', 'Page locked. Pair again.'],
-  VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],
-  UNAVAILABLE: ['连接暂不可用，请检查本机服务', 'Check the local service.'],
-};
-function describe(reason: unknown, en: boolean) {
-  const code = reason instanceof Error ? reason.message : String(reason);
-  return (
-    reasons[code]?.[en ? 1 : 0] ??
-    (en ? 'No confirmed result. Inspect the original request.' : '尚未取得确定结果，请核查原操作。')
-  );
-}
 
 function ProjectView({
   channel,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 export function useNarrow(width: number) {
   const [media] = useState(() => matchMedia('(max-width:' + width + 'px)'));
@@ -47,4 +47,16 @@ export function panelSemantics(label: string, role: 'navigation' | 'complementar
   return overlaid
     ? { role: 'dialog', 'aria-label': label, 'aria-modal': true }
     : { role, 'aria-label': label };
+}
+
+export function useReceiptHeading(active: boolean) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef(active);
+  useLayoutEffect(() => {
+    // The submit button is disabled or removed when the dialog closes.
+    // Focus a non-action at dispatch, never on a late response or a remount.
+    if (active && !previous.current) heading.current?.focus();
+    previous.current = active;
+  }, [active]);
+  return heading;
 }

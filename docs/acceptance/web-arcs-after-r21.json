@@ -1,0 +1,1380 @@
+{
+  "base": "4060210502bd17baba7fe690b36a99230e604d7f",
+  "modified": true,
+  "date": "2026-12-16",
+  "web": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+  "scope": "Local diagnostic kits only. No new candidate or external model.",
+  "inputs": {
+    "scripts/web-key-driver.mjs": "a29f12aa1920a761177707407ea22a327c6f8eeda8931f1ed0d8c81ce8cfb69a",
+    "scripts/web-arcs-keys.mjs": "75caf762d1c088a556791a54db2012d9b584052aa83f9c3551651ffc1d0a2a2b",
+    "tests/web/forms.ts": "dd8cba7db66f50a9ac254a967e736f83da08316dc967ff46cf6346e6ac7bfbe1",
+    "scripts/web-arcs.mjs": "d37254bba60917803f4e682e2582f24aa4503ebc7024053968cd175ad83c16d9",
+    "tests/product/collaboration.test.ts": "338d6d23b170e0e48de12fc18d4d796a716ed00f65b2ad70979eec1ebab55d2a",
+    "scripts/product-candidate.mjs": "94542a0e71196dd574ee813a53274bdefc2d83a0a0a171e976e043f49cbdc078",
+    "scripts/web-journey.mjs": "4c6aa969f716bb63dceebf9b63ea861078e3c974ffebeb19d8a0de07f8ae600a",
+    "interfaces/web/src/collaboration.tsx": "d20827f29d1b3dbc0384c6e55cca2ab09e016e8bdef7da33b152e558af46eb3d",
+    "interfaces/web/src/index.tsx": "c82e21e50aad2701455078bf03e6ca6f1dffeaf4cbcf52e492cb1de402c6161f",
+    "interfaces/web/src/inspect.tsx": "6d68f8033bb992584610a5f332b5693fa78143fb49cec943b2398e8c8598d318",
+    "interfaces/web/src/focus.ts": "6f7d91c81ea8345f6c920a462e43913161262984000ae00be8c5f478957f9035",
+    "interfaces/web/src/ui.tsx": "d0f345cc850cc1355cd4bd3dffce37c2f546f2b543d75b4fa98683507a5e0a0c",
+    "interfaces/web/src/workbench.css": "88790ce93b802dafb7048b7ea33d457370d25954e03a7c6f0f2e6142fb18c2f8"
+  },
+  "original": {
+    "build": "1787fd33695196413550c3bc3714be743e830d2f4af40d9365c109d001f2326f",
+    "manifestSha256": "3654b7565e2b99af574b723dd08f46cda6365c6998b9179bb6365486ae8919ac",
+    "browser": "156.0.8078.4",
+    "platform": "darwin-arm64",
+    "injected": "zh after host accepted, unknown with BUDGET. en before dispatch, matching no with UNAVAILABLE. No repeat submission.",
+    "failures": [
+      {
+        "width": 320,
+        "language": "zh",
+        "observed": [
+          {
+            "trial": "unknown",
+            "host": "accepted",
+            "locked": false,
+            "check": false,
+            "heading": false
+          }
+        ],
+        "attempts": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "observed": [
+          {
+            "trial": "no",
+            "host": "absent",
+            "locked": true,
+            "check": true,
+            "heading": false
+          }
+        ],
+        "attempts": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "zh",
+        "observed": [
+          {
+            "trial": "unknown",
+            "host": "accepted",
+            "locked": false,
+            "check": false,
+            "heading": false
+          }
+        ],
+        "attempts": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "en",
+        "observed": [
+          {
+            "trial": "no",
+            "host": "absent",
+            "locked": true,
+            "check": true,
+            "heading": false
+          }
+        ],
+        "attempts": 1,
+        "lookups": 0,
+        "errors": []
+      }
+    ]
+  },
+  "kits": {
+    "darwin-arm64": {
+      "archiveSha256": "4be121f2ac2e07501bc4c43469e89c2046daad8293706f7a5441b18a42b9e6f7",
+      "manifestSha256": "34a4e6798f94191b135db1c352b47ef4a5c5c38fd223bfa98635cf30f865ff99"
+    },
+    "linux-arm64": {
+      "archiveSha256": "ce57651fad5b1c467c7678cc81f1a64f7d60c0a1d9157bdb0a50efda98e9903c",
+      "manifestSha256": "7c1a51db987799a7984d809b888962f35f7208b683e0fccf4b99389e424e909c"
+    },
+    "win32-x64": {
+      "archiveSha256": "20d14baeab2824f32ed57f7cdc30ebd9a857f3142f366fcbec8ff4f03a8b9cdd",
+      "manifestSha256": "97dfdbb2f73ae552b17ae3feee182163005b60bdf830ae1e297d7394950eaace"
+    }
+  },
+  "environments": {
+    "darwin-arm64": "macOS 27.2.1 hardware, headless Chromium Headless Shell and Playwright WebKit",
+    "win32-x64": "Windows 10.0.26300 hardware, elevated SSH, headless Edge and Playwright Firefox, no engineering trial",
+    "linux-arm64": "Ubuntu 24.04.5 VZ guest, headless Chromium"
+  },
+  "cases": {
+    "zh": "successful registration then synthetic BUDGET / unknown",
+    "en": "successful registration then synthetic no with wrong request",
+    "no": "matching no with UNAVAILABLE without dispatch",
+    "duplicate": "real duplicate rejected by host, matched original reason CONFLICT",
+    "late": "held success until focus moved",
+    "disconnect": "disconnect before dispatch, change view and two empty lookups",
+    "unknownLookups": ["absent", "wrong-key", "wrong-action", "checking", "accepted"]
+  },
+  "engines": {
+    "mac-chromium": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "packaged": true,
+      "build": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -1, 6, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -1, 6, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2,
+            8, 9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -5, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8, 9,
+            2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -5, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        }
+      ],
+      "externalModel": false,
+      "logSha256": "f81357a0ddbacebb0176465d31f19226570d57862b4ade1201952e5521af917a"
+    },
+    "mac-webkit": {
+      "platform": "darwin-arm64",
+      "engine": "webkit",
+      "browser": "26.5",
+      "packaged": true,
+      "build": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -1, 6, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 21, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -1, 6, 10, 9, 2, 1, 0, 2, -1, 21, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2,
+            8, 9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -5, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 20, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8, 9,
+            2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -5, 10, 9, 2, 1, 0, 2, -1, 20, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        }
+      ],
+      "externalModel": false,
+      "logSha256": "21caf51c5e1f24aa822a20aed3850a0b544b1ac4acbda2d35e7e28edf5a65f4d"
+    },
+    "windows-edge": {
+      "platform": "win32-x64",
+      "engine": "chromium",
+      "browser": "158.0.4370.45",
+      "packaged": true,
+      "build": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -1, 6, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -1, 6, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2,
+            8, 9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -5, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8, 9,
+            2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -5, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        }
+      ],
+      "externalModel": false,
+      "logSha256": "4a3963c5e9bcaf427948a77ae52e583c006e953a8576906201eaac6cddce1545"
+    },
+    "windows-firefox": {
+      "platform": "win32-x64",
+      "engine": "firefox",
+      "browser": "151.0",
+      "packaged": true,
+      "build": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -1, 6, 11, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -2, 22, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -5, 7, 11, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            2, -1, 6, 11, 9, 2, 1, 0, 2, -2, 22, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2,
+            8, 9, 2, 1, 0, 2, -5, 7, 11, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -5, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8, 9,
+            2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -5, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        }
+      ],
+      "externalModel": false,
+      "logSha256": "abbc29d62a296127ad8422ac5fa749cc597c8cb51c227611e852ca0d2734f362"
+    },
+    "guest-chromium": {
+      "platform": "linux-arm64",
+      "engine": "chromium",
+      "browser": "149.0.7827.0",
+      "packaged": true,
+      "build": "a3ac1f34cfa66babd0af58b72640d8c28fe45e2fd829cec4a520538b8e5db1ef",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -1, 6, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -1, 6, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2,
+            8, 9, 2, 1, 0, 2, -4, 7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "response": "unknown-budget",
+          "steps": [
+            -5, 10, 9, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8, 9,
+            2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "response": "mismatched-no",
+          "steps": [
+            1, -5, 10, 9, 2, 1, 0, 2, -1, 17, 2, 1, 0, 2, 1, 1, 1, 1, 1, 17, 2, 1, 0, 2, 1, 17, 2, 1, 0, 2, 8,
+            9, 2, 1, 0, 2, -7, 10, -7, 1
+          ],
+          "observed": [
+            {
+              "trial": "no",
+              "host": "absent",
+              "locked": false,
+              "check": false,
+              "heading": true
+            },
+            {
+              "trial": "unknown",
+              "host": "accepted",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "duplicate",
+              "host": "declined",
+              "locked": true,
+              "check": true,
+              "heading": true
+            },
+            {
+              "trial": "late",
+              "host": "accepted",
+              "locked": false,
+              "check": false,
+              "heading": false
+            },
+            {
+              "trial": "disconnect",
+              "host": "absent",
+              "locked": true,
+              "check": true,
+              "heading": true
+            }
+          ],
+          "attempts": 5,
+          "lookups": 8,
+          "registrations": 2,
+          "modelRequests": 0,
+          "approvals": 0,
+          "lookupTabs": [1, 1, 1, 1, 1, 1, -7, 1]
+        }
+      ],
+      "externalModel": false,
+      "logSha256": "95401eb7a60d1263eb38bb59cac8327089148cff352403adefb6ce69b5bebeb5"
+    }
+  },
+  "delivery": {
+    "darwin-arm64": {
+      "browser": "26.5",
+      "platform": "darwin",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "build",
+        "trace",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 0,
+      "receipts": 6,
+      "paired": 6,
+      "workers": 2,
+      "proof": 1,
+      "used": {
+        "tokens": 440,
+        "requests": 11,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 440
+      },
+      "keyboard": {
+        "width": 320,
+        "language": "en",
+        "cancels": 7,
+        "actions": [
+          "create",
+          "submit",
+          "create",
+          "submit",
+          "decide",
+          "feedback",
+          "verify",
+          "decide",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm"
+        ],
+        "accepted": 16,
+        "steps": [
+          1, 7, 3, 2, 16, 1, 7, 4, 1, 10, 4, 0, 2, 0, 9, 9, 5, 11, 8, 8, 0, 16, 9, 1, 2, 4, 11, 13, 0, 2, 0,
+          10, 11, 4, 0, 2, 0, 8, 14, 19, 8, 3, 1, 1, 1, 19, 3, 14, 0, 2, 1, 1, 1, 1, 2, 2, 0, 2, 1, 2, 0, 2,
+          3, 2, 0, 2
+        ],
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ]
+      },
+      "commit": "5d670352e3ac3c70b909b650a3b498d8188db2be",
+      "logSha256": "a8b9c291577f4013274fad0ebcf7e3eb28a023f6ccbcea9f37649a40fbb24f36",
+      "isolation": "R18 VZ guest"
+    },
+    "linux-arm64": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "build",
+        "trace",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 0,
+      "receipts": 6,
+      "paired": 6,
+      "workers": 2,
+      "proof": 1,
+      "used": {
+        "tokens": 440,
+        "requests": 11,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 440
+      },
+      "keyboard": {
+        "width": 1420,
+        "language": "zh",
+        "cancels": 7,
+        "actions": [
+          "create",
+          "submit",
+          "create",
+          "submit",
+          "decide",
+          "feedback",
+          "verify",
+          "decide",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm",
+          "prepare",
+          "confirm"
+        ],
+        "accepted": 16,
+        "steps": [
+          7, 3, 2, 18, 7, 4, 1, 10, 4, 0, 2, 0, 9, 15, 24, 8, 8, 0, 29, 9, 1, 2, 4, 24, 13, 0, 2, 0, 10, 37,
+          4, 0, 2, 0, 8, 14, 28, 3, 1, 1, 1, 32, 3, 14, 0, 2, 1, 1, 1, 1, 2, 2, 0, 2, 1, 2, 0, 2, 3, 2, 0, 2
+        ],
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ]
+      },
+      "commit": "a483797a6cf82bc3d2264ac74a845c76088dc37e",
+      "logSha256": "0eed57bdc3fdc63b77636080419b17e03d1d0af676edbcbc064733aec1445bb6",
+      "isolation": "dedicated Docker in ARM64 guest"
+    }
+  },
+  "limitations": [
+    "Working tree kits only. R21 unmodified and still restricted to material review.",
+    "Initial Windows Firefox driver stopped before the first edit in four layouts. Reverse navigation used in all reported passes.",
+    "No WSL2, Linux x64, desktop session, native assistive technology or external provider run."
+  ]
+}

@@ -83,6 +83,28 @@ export async function browserEditor(root: string, path: string) {
         else await node.fill(String(v));
       }
     }
+    async function inspectOriginal(original: string, action: string) {
+      const check = ui.getByRole('button', { name: 'Check original operation', exact: true });
+      await check.waitFor();
+      const [lookup] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url() === host.origin + '/workbench/v1' &&
+            r.request().postDataJSON()?.body?.action === 'lookup',
+        ),
+        check.click(),
+      ]);
+      expect(lookup.request().postDataJSON().body.intent === original).toBe(true);
+      const response = reply(await lookup.json()) as {
+        ok: boolean;
+        result: { intent: { key: string; action: string; state: string; reason?: string } };
+      };
+      expect(response.ok).toBe(true);
+      const intent = response.result.intent;
+      expect(intent.key === original).toBe(true);
+      expect(intent.action).toBe('ar.' + action);
+      return intent;
+    }
     async function submit(cmd: Collaboration) {
       const active = cmd.action;
       const tab = Object.entries(groups).find(([, actions]) => actions.split(' ').includes(active))?.[0];
@@ -143,8 +165,12 @@ export async function browserEditor(root: string, path: string) {
           if (edits > 1) return route.abort();
           original = body.key;
           const committed = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
-          expect(reply(await committed.json())).toMatchObject({ ok: true });
-          await route.abort('connectionfailed');
+          try {
+            expect(reply(await committed.json())).toMatchObject({ ok: true });
+            await route.abort('connectionfailed');
+          } finally {
+            await committed.dispose();
+          }
         });
         try {
           await target.click();
@@ -159,17 +185,9 @@ export async function browserEditor(root: string, path: string) {
           expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
           await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).click();
           await check.waitFor();
-          const [lookup] = await Promise.all([
-            page.waitForResponse(
-              (r) => r.url() === url && r.request().postDataJSON()?.body?.action === 'lookup',
-            ),
-            check.click(),
-          ]);
-          expect(lookup.request().postDataJSON().body.intent).toBe(original);
-          expect(reply(await lookup.json())).toMatchObject({
-            ok: true,
-            result: { intent: { state: 'accepted', key: original, action: 'ar.' + active } },
-          });
+          // This view opens on ar.list. Pending edits do not block authorized reads.
+          expect(await form.getByRole('button', { name: 'Query', exact: true }).isEnabled()).toBe(true);
+          expect((await inspectOriginal(original, active)).state).toBe('accepted');
           await ui.getByText(/^Original operation accepted/).waitFor();
           expect(edits).toBe(1);
           expect(errors).toEqual([]);
@@ -192,8 +210,19 @@ export async function browserEditor(root: string, path: string) {
       const result = reply(await response.json()) as {
         ok: boolean;
         error?: string;
+        accepted?: 'no' | 'unknown';
         result: { value: unknown };
       };
+      if (!result.ok && write && result.accepted === 'unknown') {
+        const original = response.request().postDataJSON().body.key;
+        await ui.getByRole('button', { name: 'Check original operation', exact: true }).waitFor();
+        expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
+        const intent = await inspectOriginal(original, active);
+        expect(intent.state).toBe('declined');
+        expect(intent.reason).toBe(result.error);
+        await ui.getByText(/^Original operation declined/).waitFor();
+        expect(await form.locator('button[type=submit]').isEnabled()).toBe(true);
+      }
       if (!result.ok) throw Error(result.error);
       await ui.locator('article .record').waitFor();
       if (active === 'changes' && Array.isArray(result.result.value) && result.result.value.length === 2) {

@@ -134,7 +134,7 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .contents{max-width:1030px;padding:var(--gap);margin:0 auto;display:flex;flex-direction:column;gap:var(--pad)}
 .inspector .contents{padding:18px;width:100%}
 .delivery-heading{scroll-margin-block:74px 12px}
-.delivery-heading:focus{outline:2px solid var(--brand);outline-offset:3px}
+.delivery-heading:focus,.arcs>h2:focus{outline:2px solid var(--brand);outline-offset:3px}
 .delivery-receipt{display:grid;gap:8px;min-width:0}
 .delivery-receipt code{overflow-wrap:anywhere}
 .contents>footer{justify-content:flex-start}
@@ -181,6 +181,7 @@ details>dl{padding:0 14px 15px}
 .split>*{min-width:0}
 .split article{background:var(--sub);border-radius:14px;padding:var(--pad)}
 .fields,fieldset{display:grid;gap:13px}
+.arcs .fields :focus-visible{scroll-margin-block:8px}
 .fields label{color:var(--muted);font-size:13px}
 .fields input:not([type=checkbox]),.fields textarea,.fields select,dialog>input{display:block;width:100%;color:var(--text);margin-top:4px}
 dialog{padding:24px;max-width:min(530px,94%);width:100%;max-height:86vh;color:var(--text);background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:16px}

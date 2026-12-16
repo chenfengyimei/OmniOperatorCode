@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
+import { useReceiptHeading } from './focus.js';
 import { BudgetView } from './privacy.js';
 import type { useDelivery, useOperationReceipt } from './receipt.js';
 import { type Task, Trace, type View } from './trace.js';
@@ -1049,15 +1050,8 @@ function useDeadline(at?: number) {
 type Delivery = ReturnType<typeof useDelivery>;
 
 function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
-  const heading = useRef<HTMLHeadingElement>(null);
   const active = delivery.sending || delivery.checking;
-  const previous = useRef(active);
-  useLayoutEffect(() => {
-    // The submit button is disabled or removed when the dialog closes.
-    // Focus a non-action at dispatch, never on a late response or a remount.
-    if (active && !previous.current) heading.current?.focus();
-    previous.current = active;
-  }, [active]);
+  const heading = useReceiptHeading(active);
   const { unconfirmed, receipt } = delivery;
   return (
     <>
