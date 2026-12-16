@@ -8,9 +8,11 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { clockBounds, probeRoutes } from './web-continuity-probe.mjs';
 
 delete process.env.OPENCODE_GO_API_KEY;
-const target = process.argv.slice(2).find((arg) => arg !== '--switch-timings');
+const timings = process.argv.includes('--event-timings');
+const target = process.argv.slice(2).find((arg) => !['--switch-timings', '--event-timings'].includes(arg));
 const kit = target && realpathSync(target);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (n) => import(kit ? pathToFileURL(join(prefix, n, 'dist/index.js')).href : '@omnioperator/' + n);
@@ -28,8 +30,9 @@ const errors = [],
   checks = [],
   samples = {};
 let daemon, client, web, browser, code;
-const origin = (r) => new URL(r.request().url()).origin === web.origin;
+const { observe: intercept, finish, routeFor } = probeRoutes(errors);
 const action = (r) => (r.request().method() === 'POST' ? r.request().postDataJSON().body.action : '');
+const readOnce = (route) => route.fetch({ maxRetries: 0, maxRedirects: 0 });
 const click = (page, label) => page.getByRole('button', { name: label, exact: true }).first().click();
 const conversation = (page, title) => page.locator('.sessions').getByText(title, { exact: true });
 const choose = (page, title) => conversation(page, title).click();
@@ -46,8 +49,8 @@ async function tab(ids, url = web.origin) {
     locale: 'zh-CN',
     viewport: { width: 1360, height: 840 },
   });
-  await ctx.route('**/*', (r) => (origin(r) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
+  await ctx.route('**/*', routeFor(page, web.origin));
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.name));
   page.on('request', (req) => {
@@ -322,10 +325,10 @@ async function historyProbe(page, p, q) {
   const heldWindow = Promise.withResolvers(),
     releaseWindow = Promise.withResolvers();
   let waiting = false;
-  await page.route('**/workbench/v1', async (r) => {
+  intercept(page, async (r) => {
     if (action(r) === 'thread' && r.request().postDataJSON().body.after > 0 && !waiting) {
       waiting = true;
-      const reply = await r.fetch({ maxRetries: 0 });
+      const reply = await readOnce(r);
       heldWindow.resolve();
       await releaseWindow.promise;
       try {
@@ -338,28 +341,31 @@ async function historyProbe(page, p, q) {
       await r.continue();
     }
   });
-  await p.conversations.create({ title: 'Unrelated' });
-  await conversation(page, 'Unrelated').waitFor();
-  await Promise.race([
-    heldWindow.promise,
-    delay(5000, undefined, { ref: false }).then(() => {
-      throw Error('window read timeout');
-    }),
-  ]);
-  assert(Math.abs((await top(9944)) - before) <= 2, 'unrelated event changed the anchor');
-  await page.locator('.latest').click();
-  releaseWindow.resolve();
+  try {
+    await p.conversations.create({ title: 'Unrelated' });
+    await conversation(page, 'Unrelated').waitFor();
+    await Promise.race([
+      heldWindow.promise,
+      delay(5000, undefined, { ref: false }).then(() => {
+        throw Error('window read timeout');
+      }),
+    ]);
+    assert(Math.abs((await top(9944)) - before) <= 2, 'unrelated event changed the anchor');
+    await page.locator('.latest').click();
+  } finally {
+    releaseWindow.resolve();
+    await finish(page);
+  }
   await turn(9998).waitFor();
-  await page.unrouteAll({ behavior: 'wait' });
   checks.push('window+bookmark+unrelated-event');
 
   const delayed = Promise.withResolvers(),
     release = Promise.withResolvers();
   let first = true;
-  await page.route('**/workbench/v1', async (r) => {
+  intercept(page, async (r) => {
     if (!first || action(r) !== 'thread') return r.continue();
     first = false;
-    const rr = await r.fetch({ maxRetries: 0 });
+    const rr = await readOnce(r);
     delayed.resolve();
     await release.promise;
     try {
@@ -368,21 +374,24 @@ async function historyProbe(page, p, q) {
       await rr.dispose();
     }
   });
-  await choose(page, 'Beta');
-  await Promise.race([
-    delayed.promise,
-    delay(5000, undefined, { ref: false }).then(() => {
-      throw Error('project delay timeout');
-    }),
-  ]);
-  await page.locator('.project').click();
-  await page
-    .locator('dialog button')
-    .filter({ hasText: q.id.slice(0, 10) })
-    .click();
-  await conversation(page, 'Delta').waitFor();
-  release.resolve();
-  await page.unrouteAll({ behavior: 'wait' });
+  try {
+    await choose(page, 'Beta');
+    await Promise.race([
+      delayed.promise,
+      delay(5000, undefined, { ref: false }).then(() => {
+        throw Error('project delay timeout');
+      }),
+    ]);
+    await page.locator('.project').click();
+    await page
+      .locator('dialog button')
+      .filter({ hasText: q.id.slice(0, 10) })
+      .click();
+    await conversation(page, 'Delta').waitFor();
+  } finally {
+    release.resolve();
+    await finish(page);
+  }
   assert.equal(await page.locator('.turn').count(), 0);
   assert.equal(await conversation(page, 'Alpha').count(), 0);
   await page.goBack();
@@ -390,6 +399,20 @@ async function historyProbe(page, p, q) {
   await page.goForward();
   await conversation(page, 'Delta').waitFor();
   checks.push('late-response+same-name-projects');
+}
+
+// Bound the offset of the browser's wall clock against this driver's clock
+// without assuming equal transport latency in both directions.
+async function clockRange(page) {
+  const samples = [];
+  for (let n = 0; n < 5; n++) {
+    const start = Date.now();
+    const wall = await page.evaluate(() => Date.now());
+    const end = Date.now();
+    assert(end >= start);
+    samples.push([wall - end, wall - start]);
+  }
+  return clockBounds(samples);
 }
 
 async function pressure(page, p, q) {
@@ -404,24 +427,52 @@ async function pressure(page, p, q) {
     await reader.locator('main[data-events-through]:not([data-events-through="0"])').waitFor();
   const initial = await cursor(page);
   assert(initial > 0);
+  let streams;
+  try {
+    streams = await measureEvents(page, readers, separate, q, initial);
+  } finally {
+    // An assertion must not dispose an in-flight long poll or hide the
+    // original failure behind a second exception from the request context.
+    await Promise.all(readers.map(finish));
+  }
+  samples.streams = streams;
+  for (const stream of streams) {
+    assert.equal(stream.cursor, initial + 1024);
+    assert.equal(stream.missed, 0);
+    assert.equal(stream.overlaps, 0);
+  }
+  assert.equal(streams[2].breaks, 2);
+  assert.equal(await conversation(separate, 'Marker-31').count(), 0);
+  assert.equal((await q.conversations.list()).length, 33);
+  assert.equal((await client.call('usage.get', { project: q.id })).requests, 0);
+  checks.push('1024-contiguous+two-slow+two-lost-reads+independent-project');
+}
+
+async function measureEvents(page, readers, separate, q, initial) {
+  const clockBefore = timings && (await clockRange(page));
+  const eventReads = [],
+    writes = [],
+    creates = [];
   const streams = [];
   for (const [index, reader] of readers.entries()) {
     const stream = { cursor: initial, batches: 0, missed: 0, breaks: 0, reads: 0, overlaps: 0 };
     streams.push(stream);
     let reading = false;
-    await reader.route('**/workbench/v1', async (r) => {
+    intercept(reader, async (r) => {
       if (action(r) === 'snapshot') stream.reads++;
       if (action(r) !== 'events') return r.continue();
       if (reading) stream.overlaps++;
       reading = true;
       const after = r.request().postDataJSON().body.after;
-      const rr = await r.fetch({ maxRetries: 0 });
+      const started = timings && !index && performance.now();
+      const rr = await readOnce(r);
       try {
         const { result } = await rr.json();
         if (!result) {
           errors.push('stream');
           return await r.abort();
         }
+        if (started && result.events.length) eventReads.push(performance.now() - started);
         if (index) await delay(index * 34);
         if (
           index === 2 &&
@@ -446,22 +497,25 @@ async function pressure(page, p, q) {
       }
     });
   }
-  await page.evaluate(() => {
+  await page.evaluate((timed) => {
     const list = document.querySelector('.sessions');
     const seen = {};
     window.seenMarkers = seen;
+    if (timed) window.markerFrames = {};
     new MutationObserver(() => {
       for (const row of list.querySelectorAll('button[title^="Marker-"]')) {
         const title = row.title;
         if (!(title in seen)) {
           seen[title] = 0;
+          const start = timed && performance.now();
           requestAnimationFrame(() => {
             seen[title] = Date.now();
+            if (timed) window.markerFrames[title] = performance.now() - start;
           });
         }
       }
     }).observe(list, { childList: true, subtree: true, attributes: true });
-  });
+  }, timings);
   const marks = [];
   const [baseRow] = await q.conversations.list();
   let toggle = baseRow;
@@ -476,6 +530,7 @@ async function pressure(page, p, q) {
   for (const request of ready) assert.equal(request.postDataJSON().body.after, initial);
   const start = performance.now();
   for (let cycle = 0; cycle < 32; cycle++) {
+    const batch = timings && performance.now();
     for (let n = 0; n < 31; n++) {
       toggle = await client.call('conversations.change', {
         project: q.id,
@@ -486,8 +541,13 @@ async function pressure(page, p, q) {
       });
     }
     const title = 'Marker-' + cycle;
+    const create = timings && performance.now();
     await q.conversations.create({ title });
     marks.push([title, Date.now()]);
+    if (timings) {
+      writes.push(create - batch);
+      creates.push(performance.now() - create);
+    }
     if (cycle === 7) {
       await choose(separate, 'Beta');
       await separate.locator('.question').filter({ hasText: 'Turn 9999' }).waitFor();
@@ -504,19 +564,29 @@ async function pressure(page, p, q) {
   await page.waitForFunction(() => Object.values(window.seenMarkers).filter(Boolean).length === 32);
   const times = await page.evaluate(() => window.seenMarkers);
   samples.commitToFrame = stats(marks.map(([title, at]) => Math.max(0, times[title] - at)));
-  samples.catchUpMs = elapsed;
-  for (const reader of readers) await reader.unrouteAll({ behavior: 'wait' });
-  samples.streams = streams;
-  for (const stream of streams) {
-    assert.equal(stream.cursor, target);
-    assert.equal(stream.missed, 0);
-    assert.equal(stream.overlaps, 0);
+  if (timings) {
+    const frame = await page.evaluate(() => window.markerFrames);
+    assert.equal(eventReads.length, streams[0].batches);
+    assert.equal(Object.keys(frame).length, marks.length);
+    // These samples overlap. A marker can appear in a snapshot ahead of
+    // its event batch. Do not add their quantiles or infer a delivery path.
+    const clockAfter = await clockRange(page);
+    assert(clockBefore.low <= clockAfter.high && clockAfter.low <= clockBefore.high, 'Browser clock moved');
+    const lowerOffset = Math.min(clockBefore.low, clockAfter.low);
+    const raw = marks.map(([title, at]) => times[title] - at);
+    samples.eventTiming = {
+      clockBefore,
+      clockAfter,
+      upperCommitToFrame: stats(raw.map((value) => value - lowerOffset)),
+      batch31: stats(writes),
+      create: stats(creates),
+      nonemptyEventFetch: stats(eventReads),
+      mutationToFrame: stats(marks.map(([title]) => frame[title])),
+      signedCommitToFrame: stats(raw),
+    };
   }
-  assert.equal(streams[2].breaks, 2);
-  assert.equal(await conversation(separate, 'Marker-31').count(), 0);
-  assert.equal((await q.conversations.list()).length, 33);
-  assert.equal((await client.call('usage.get', { project: q.id })).requests, 0);
-  checks.push('1024-contiguous+two-slow+two-lost-reads+independent-project');
+  samples.catchUpMs = elapsed;
+  return streams;
 }
 try {
   await seed();

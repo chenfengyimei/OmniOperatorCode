@@ -1,4 +1,4 @@
-// WF25–26. Only the child of this disposable, direct Linux project has
+// WF25–26. Only the child of this disposable project has
 // in-memory observation points. Nothing is written into the installed kit.
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
@@ -141,32 +141,9 @@ export function handoffProbe({ kit, tmp, root, path }) {
     assert(m.files[name]);
     return { name, sha: m.files[name] };
   });
-  const moduleFile = join(tmp, 'handoff.mjs');
-  const init =
-    'import {install} from ' +
-    JSON.stringify(import.meta.url) +
-    ';install(' +
-    JSON.stringify({ kit, tmp, root, pins }) +
-    ');';
-  writeFileSync(moduleFile, init, { flag: 'wx', mode: 0o600 });
-  const original = childProcess.fork;
-  let attached = 0;
-  childProcess.fork = (url, args, options) => {
-    assert.equal(
-      url.href,
-      pathToFileURL(join(kit, 'lib/node_modules/@omnioperator/product-daemon/dist/child.js')).href,
-    );
-    assert.equal(args[0], root);
-    assert.equal(JSON.parse(args[1]).path, path);
-    assert.equal(++attached, 1);
-    return original(url, args, { ...options, execArgv: ['--import', pathToFileURL(moduleFile).href] });
-  };
-  syncBuiltinESMExports();
+  const child = attachProject({ kit, tmp, root, path }, import.meta.url, { pins });
   return {
-    restore() {
-      childProcess.fork = original;
-      syncBuiltinESMExports();
-    },
+    restore: child.restore,
     async inspect(page, response, run) {
       const { result } = await response.json();
       const row = result.cases.recent.find((r) => r.run === run);
@@ -210,7 +187,7 @@ export function handoffProbe({ kit, tmp, root, path }) {
       assert.equal(await facts.getByText('resolved', { exact: true }).count(), 8);
     },
     async cut(page) {
-      assert.equal(attached, 1);
+      child.confirm();
       await wait(tmp, 'stopped');
       await page.context().setOffline(true);
       await page.locator('.curtain').waitFor();
@@ -222,6 +199,47 @@ export function handoffProbe({ kit, tmp, root, path }) {
       assert(await page.locator('.curtain').isVisible());
       await page.context().setOffline(false);
       await page.locator('.curtain').waitFor({ state: 'hidden' });
+    },
+  };
+}
+
+// Arm only the one project child started by this test. Restore fork before
+// opening any subsequent project, including read-only recovery.
+export function attachProject({ kit, tmp, root, path }, observer, settings) {
+  assert.equal(realpathSync(path), join(tmp, 'project'));
+  assert.equal(root, join(tmp, 'profile'));
+  assert(!process.env.CI && !process.env.OPENCODE_GO_API_KEY);
+  const moduleFile = join(tmp, 'handoff.mjs');
+  const init =
+    'import {install} from ' +
+    JSON.stringify(observer) +
+    ';install(' +
+    JSON.stringify({ kit, tmp, root, ...settings }) +
+    ');';
+  writeFileSync(moduleFile, init, { flag: 'wx', mode: 0o600 });
+  const original = childProcess.fork;
+  let attached = 0;
+  childProcess.fork = (url, args, options) => {
+    assert.equal(
+      url.href,
+      pathToFileURL(join(kit, 'lib/node_modules/@omnioperator/product-daemon/dist/child.js')).href,
+    );
+    assert.equal(args[0], root);
+    assert.equal(options.cwd, root);
+    assert.deepEqual(options.execArgv, []);
+    assert(!options.env.OPENCODE_GO_API_KEY);
+    assert.equal(JSON.parse(args[1]).path, path);
+    assert.equal(++attached, 1);
+    return original(url, args, { ...options, execArgv: ['--import', pathToFileURL(moduleFile).href] });
+  };
+  syncBuiltinESMExports();
+  return {
+    restore() {
+      childProcess.fork = original;
+      syncBuiltinESMExports();
+    },
+    confirm() {
+      assert.equal(attached, 1);
     },
   };
 }

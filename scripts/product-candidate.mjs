@@ -93,7 +93,8 @@ if (stops.length)
 const disconnect = !!stop || process.argv.includes('--web-link-cut');
 if (disconnect) {
   assert(
-    process.platform === 'darwin' &&
+    (process.platform === 'darwin' ||
+      (process.platform === 'win32' && stop && process.env.OMNI_WEB_TEST_GUEST)) &&
       config.directory &&
       process.env.OMNI_GIT_PROFILE &&
       process.env.OMNI_WEB_TEST_ENGINE &&
@@ -404,6 +405,10 @@ async function lab(seq) {
       const { handoffProbe } = await import('./web-handoff.mjs');
       handoff = handoffProbe({ kit, tmp, root, path });
     }
+    if (disconnect && process.platform === 'win32') {
+      const { linkCut } = await import('./web-bridge-fault.mjs');
+      link = linkCut(config.directory, tmp, { kit, phase: stop, root, path });
+    }
     daemon = await startDaemon(root);
     mark('connect');
     client = await connect({ root, start: false });
@@ -414,6 +419,7 @@ async function lab(seq) {
     mark('trust');
     await p.trust(true);
     handoff?.restore();
+    link?.restore?.();
     if (pin) writeFileSync(join(dir, 'git.json'), JSON.stringify({ ...pin, project }), { mode: 0o600 });
     mark('scan');
     await client.call('workspace.scan', { project });
@@ -421,7 +427,7 @@ async function lab(seq) {
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
-    if (disconnect)
+    if (disconnect && !link)
       link = (await import('./web-bridge-fault.mjs')).linkCut(
         dir,
         tmp,
@@ -689,7 +695,7 @@ async function lab(seq) {
           JSON.stringify({
             browser,
             platform: process.platform,
-            transport: 'vz',
+            transport: link.transport,
             ...(stop
               ? { handoffStop, originalIntents: result.originalIntents.length, developerResponses }
               : { activeTest: true }),
@@ -1164,6 +1170,7 @@ async function lab(seq) {
     throw e;
   } finally {
     handoff?.restore();
+    link?.restore?.();
     client?.close();
     await daemon?.close();
     extension?.close();

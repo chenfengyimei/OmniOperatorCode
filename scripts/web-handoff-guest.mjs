@@ -1,4 +1,4 @@
-// WF25. Executed only as the first bridge child in a disposable Mac/VZ test.
+// WF25. Executed only as the first bridge child in a disposable VZ or WSL2 test.
 // The kit and the subsequent read-only inspection use their original files.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -9,10 +9,17 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [phase, expected] = process.argv.slice(2);
-assert(process.platform === 'linux' && process.arch === 'arm64' && process.getuid() !== 0);
+assert(process.platform === 'linux' && process.getuid() !== 0);
 assert(['before', 'after'].includes(phase) && /^[a-f0-9]{64}$/.test(expected));
 const base = import.meta.dirname;
-assert.match(base, /^\/tmp\/web-handoff\.[a-zA-Z0-9]{10}$/);
+if (process.arch === 'x64') {
+  assert.match(readFileSync('/proc/sys/kernel/osrelease', 'utf8'), /microsoft/i);
+  assert.equal(homedir(), '/home/omnicode');
+  assert.match(base, /^\/home\/omnicode\/web-handoff\.[a-zA-Z0-9]{10}$/);
+} else {
+  assert.equal(process.arch, 'arm64');
+  assert.match(base, /^\/tmp\/web-handoff\.[a-zA-Z0-9]{10}$/);
+}
 const owner = lstatSync(base);
 assert(realpathSync(base) === base && owner.uid === process.getuid() && !(owner.mode & 0o077));
 const kit = join(homedir(), 'omnicode-v2');
