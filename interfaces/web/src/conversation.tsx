@@ -1,12 +1,15 @@
 import type { BranchPage, ClearPreview, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  type Anchor,
   type Conversation,
   key,
+  matchesSource,
   NotSent,
   type Reference,
   type Run,
   type Snapshot,
+  type SourcePage,
   type Timeline,
   type Tools,
 } from './channel.js';
@@ -39,6 +42,7 @@ type Submission = {
   action: 'submit' | 'feedback';
   binding: WriteBinding;
   target: string;
+  source?: Anchor;
   draft: number | undefined | Promise<DraftOutcome>;
 };
 type Pending = { key: string; action: 'create'; binding: WriteBinding } | Submission | Save;
@@ -50,6 +54,8 @@ type Props = {
   session: string;
   epoch: number;
   anchor: Reference | undefined;
+  expired: boolean;
+  expire: (source: Anchor, target: string) => void;
   drafts: Map<string, ComposerDraft>;
   branch: ReturnType<typeof useBranchCreation>;
   followChat: (operation: Promise<string | undefined>) => Promise<void>;
@@ -675,7 +681,7 @@ export function Chat(props: Props) {
   }
   // A session can exist even if its first message was not dispatched. Keep
   // the draft there for a deliberate send, without creating another session.
-  function keepDraft(target?: string) {
+  function keepDraft(target?: string, source?: Anchor) {
     pin();
     if (!target || target === session) return;
     if (drafts.has(target)) {
@@ -686,7 +692,10 @@ export function Chat(props: Props) {
     }
     drafts.set(target, { text: value, mode, base: 0 });
     drafts.delete(session);
-    clear();
+    // A refused first submit can still have created its conversation. Keep
+    // the original selection visible, but never transfer it as ready to send.
+    if (source) props.expire(source, target);
+    else clear();
     choose(target);
     refresh();
   }
@@ -716,8 +725,9 @@ export function Chat(props: Props) {
   async function keepAfterRefusal(command: Submission) {
     const outcome = await command.draft;
     if (!active(command)) return;
+    if (command.source && command.target === session) props.expire(command.source, session);
     if (typeof outcome === 'object') pin(outcome);
-    else keepDraft(command.target);
+    else keepDraft(command.target, command.source);
   }
   async function reconcile() {
     if (!pending || busy) return;
@@ -742,7 +752,7 @@ export function Chat(props: Props) {
         return;
       }
       if (pending.action === 'create') {
-        keepDraft(result.reference);
+        keepDraft(result.reference, source);
         return;
       }
       await accepted(pending);
@@ -762,24 +772,60 @@ export function Chat(props: Props) {
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
   const tooLong = value.length > 8000 || bytes > 16384;
   const waitingForDraft = !!session && (!current || rev === undefined);
+  const source = anchor && !('run' in anchor) ? anchor : undefined;
+  const expired = source && (props.expired || source.index !== snapshot.index);
+  // Navigation or a different selection ends a read-only check. A late
+  // reply cannot start a write, even on a return to the same conversation.
+  const checking = useRef(0);
+  const canRead = props.active && tools.allow('chat');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bind the read to this view and selection.
+  useLayoutEffect(() => {
+    return () => {
+      checking.current++;
+    };
+  }, [canRead, source, snapshot.index, current?.revision, conflict]);
   async function send() {
     if (
       unavailable ||
+      expired ||
+      !canRead ||
       sending.current ||
       conflict ||
       !value.trim() ||
       tooLong ||
       ime.current ||
       !snapshot.model ||
-      !tools.allow('chat') ||
       waitingForDraft
     )
       return;
     sending.current = true;
     setPhase('sending');
+    const draft = saving.current ?? rev;
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
     try {
+      if (source) {
+        const visit = checking.current;
+        const { file, digest, index, line, end } = source;
+        try {
+          const page = await request<SourcePage>({
+            action: 'source',
+            file,
+            digest,
+            index,
+            after: line - 1,
+          });
+          if (visit !== checking.current || document.hidden) return;
+          if (!matchesSource(source, line - 1, end, page)) throw Error('CONFLICT');
+        } catch (reason) {
+          if (visit !== checking.current) return;
+          if (reason instanceof Error && ['CONFLICT', 'DENIED'].includes(reason.message)) {
+            props.expire(source, session);
+            refresh();
+          } else error(reason);
+          return;
+        }
+      }
       if (!target) {
         const create = {
           action: 'create',
@@ -801,7 +847,8 @@ export function Chat(props: Props) {
         action: message.action,
         binding: bindWrite(tools.project, message),
         target: target.id,
-        draft: saving.current ?? rev,
+        ...(source && { source }),
+        draft,
       };
       submission = command;
       pin(command);
@@ -812,7 +859,7 @@ export function Chat(props: Props) {
       if (mounted.current) {
         if (e instanceof NotSent) {
           if (submission) await keepAfterRefusal(submission);
-          else keepDraft(target?.id);
+          else keepDraft(target?.id, source);
           error(e);
         } else error(Error('REVIEW'));
       }
@@ -1069,6 +1116,13 @@ export function Chat(props: Props) {
                   <Icon name="close" />
                 </button>
               )}
+              {expired && (
+                <p className="warning" role="status">
+                  {en
+                    ? 'Reference expired. Rescan and select the lines again, or remove the reference.'
+                    : '引用已失效。请重新扫描并选行，或移除引用。'}
+                </p>
+              )}
               {value.length > 4096 && (
                 <p className={tooLong ? 'warning' : 'muted'} role="status">
                   {value.length > 8000
@@ -1156,6 +1210,7 @@ export function Chat(props: Props) {
                   aria-label={en ? 'Send' : '发送'}
                   disabled={
                     unavailable ||
+                    !!expired ||
                     !!conflict ||
                     !value.trim() ||
                     tooLong ||

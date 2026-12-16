@@ -1,8 +1,8 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Change, Changes } from './changes.js';
-import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
-import { key, NotSent } from './channel.js';
+import type { Anchor, ChangeAnchor, Page, SourcePage, Tools } from './channel.js';
+import { key, matchesSource, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
 import { type RecentPage, type Ticket, validRecent } from './intent.js';
 import { BudgetView } from './privacy.js';
@@ -13,8 +13,7 @@ import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
 export type Item = { file: string; digest: string; size?: number; line?: number };
-type Source = Page<string> &
-  Item & { symbols: { name: string; line: number }[]; truncated: boolean; start: number };
+type Source = SourcePage & { symbols: { name: string; line: number }[]; truncated: boolean; start: number };
 function FileTree({
   items,
   selected,
@@ -326,12 +325,14 @@ export function Files({
     reject('');
     if (!file) return;
     let active = true;
-    const after = Math.floor(Math.max(0, (file.line ?? 1) - 1) / 200) * 200;
+    // File name matches carry line zero. Open the first page without
+    // pretending that a text match selected a particular line.
+    const first = file.line || 1;
+    const after = Math.floor((first - 1) / 200) * 200;
     void request<Source>({ action: 'source', file: file.file, digest: file.digest, index, after })
       .then((x) => {
         if (!active) return;
-        if (x.file !== file.file || x.digest !== file.digest || (file.line && file.line > x.total))
-          throw Error('CONFLICT');
+        if (!matchesSource({ ...file, index }, after, first, x)) throw Error('CONFLICT');
         show({ selection: file, preview: { ...x, start: after } });
       })
       .catch((e: unknown) => {

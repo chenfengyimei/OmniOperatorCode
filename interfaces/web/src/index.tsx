@@ -70,7 +70,8 @@ function ProjectView({
   const [snapshot, set] = useState<Snapshot>(),
     [epoch, bump] = useState(0),
     [tick, advance] = useState(0);
-  const [anchor, attach] = useState<Reference>();
+  const [quote, setQuote] = useState<{ session: string; value: Reference; expired?: boolean }>();
+  const attach = (value: Reference) => setQuote({ session, value });
   // Opaque page-local references cannot become a source read or a mutation by editing a fragment.
   type Position =
     | { page: 'files'; index: number; item: Item }
@@ -208,7 +209,7 @@ function ProjectView({
       last.current = undefined;
       ack(0);
       setTitle('');
-      attach(undefined);
+      setQuote((current) => (current?.session === session ? current : undefined));
       timeline([]);
     }
     drawer(false);
@@ -681,8 +682,16 @@ function ProjectView({
                 snapshot={snapshot}
                 tools={controls}
                 events={events}
-                anchor={anchor}
-                clear={() => attach(undefined)}
+                anchor={quote?.session === session ? quote.value : undefined}
+                expired={quote?.session === session && !!quote.expired}
+                expire={(source, target) =>
+                  setQuote((current) =>
+                    current?.session === session && current.value === source
+                      ? { session: target, value: source, expired: true }
+                      : current,
+                  )
+                }
+                clear={() => setQuote(undefined)}
                 choose={openChat}
                 files={() => route('files')}
                 inbox={() => route('approval')}

@@ -996,3 +996,99 @@ test('N179 N180 N215 Firefox stable correlates five saves and detects both stale
     assert.deepEqual(t.previews, t === normal ? undefined : expected.previews);
   }
 });
+
+test('N193–195 E09 reassembles each baseline and diagnostic report without promoting a mixed kit', () => {
+  const evidence = read(
+    'web-source-after-r32.json',
+    'd1474fbb6a88780185caa79d8bf886558b5508811d47d4329a72b214da77cece',
+  );
+  assert.equal(evidence.record, r32?.sha256);
+  assert.equal(evidence.source, kit32.source);
+  assert.deepEqual(
+    Object.keys(evidence.engines).sort(),
+    [...Object.keys(kit32.engines), 'macos-firefox'].sort(),
+  );
+  assert.deepEqual(Object.keys(evidence.manifests).sort(), ['darwin-arm64', 'linux-arm64', 'win32-x64']);
+  assert(
+    !evidence.scope.nativeLinuxX64 &&
+      !evidence.scope.safari &&
+      !evidence.scope.execution &&
+      !evidence.scope.release,
+  );
+  assert.equal(evidence.fixture.files, 7);
+  assert(evidence.fixture.readOnly && evidence.fixture.crlf && !evidence.fixture.remotes);
+  assert.notEqual(evidence.fixture.fingerprint, evidence.fixture.final);
+  const hashes: Record<string, string> = {};
+  for (const name of Object.keys(evidence.engines)) {
+    const engine = evidence.engines[name];
+    const platform = engine.platform;
+    const pin = index.builds['R32']?.[platform];
+    assert.equal(pin?.manifestSha256, evidence.manifests[platform]);
+    assert.equal(
+      engine.browser,
+      name === 'macos-firefox' ? kit32.firefox.restart.browser : kit32.engines[name].smoke.browser,
+    );
+    if (name === 'macos-firefox') assert.equal(engine.channel, 'moz-firefox');
+    for (const mode of ['original', 'overlay', ...(name === 'macos-chromium' ? ['workspace'] : [])]) {
+      const { build, host, originalBuild, packaged, overlay, observe, ...outcome } = evidence.samples[mode];
+      assert.equal(packaged, mode === 'original');
+      assert.equal(overlay, mode === 'overlay');
+      assert.equal(observe, packaged);
+      assert.notEqual(evidence.workspaceWeb, pin?.web);
+      assert.equal(build, packaged ? pin?.web : evidence.workspaceWeb);
+      assert.equal(originalBuild, overlay ? pin?.web : undefined);
+      assert.equal(host, overlay ? 'R32' : undefined);
+      for (const size of ['wide', 'narrow']) {
+        const trial = {
+          ...engine,
+          build,
+          ...(overlay && { host, originalBuild }),
+          packaged,
+          overlay,
+          observe,
+          narrow: size === 'narrow',
+          fixture: evidence.fixture,
+          ...outcome,
+        };
+        const key = name + '/' + mode + '/' + size;
+        hashes[key] = createHash('sha256')
+          .update(JSON.stringify(trial) + '\n')
+          .digest('hex');
+      }
+    }
+  }
+  assert.equal(Object.keys(hashes).length, 34);
+  assert.deepEqual(hashes, evidence.reports);
+  for (const name of ['original', 'overlay', 'workspace']) {
+    const s = evidence.samples[name];
+    const old = name === 'original';
+    assert.equal(s.beforeReselect, old ? 1 : 0);
+    assert.deepEqual(
+      s.declined,
+      (old ? [1, 2, 3] : [3]).map((index) => ({
+        index,
+        line: index + 1,
+        original: true,
+        kept: index !== 1,
+        reason: 'CONFLICT',
+      })),
+    );
+    const scan = 'scan-accepted',
+      create = 'create-accepted',
+      refused = 'submit-declined';
+    assert.deepEqual(s.receipts, [
+      scan,
+      scan,
+      ...(old ? [create, refused, refused, scan] : [scan, create]),
+      refused,
+      scan,
+      'submit-accepted',
+    ]);
+    assert.deepEqual(s.checks, old ? [] : ['left-and-returned', 'wrong-index']);
+    assert.equal(s.sourceReads, old ? 8 : 15);
+    assert.deepEqual(
+      [s.selected, s.onlySelected, s.requests, s.tokens, s.unknown, s.reserved, s.externalModel],
+      [5, true, 1, 21, 0, 0, false],
+    );
+  }
+});

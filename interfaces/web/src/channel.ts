@@ -233,6 +233,25 @@ export type Timeline = {
   cursor: number;
 };
 export type Anchor = NonNullable<Extract<WebCommand, { action: 'submit' }>['anchor']>;
+type SourceIdentity = Pick<Anchor, 'index' | 'file' | 'digest'>;
+export type SourcePage = SourceIdentity & Pick<Page<string>, 'items' | 'total' | 'next'>;
+
+// WB15 binds the returned page to both the selected bytes and the scan.
+// A rescan can invalidate a quote even if the bytes happened to stay equal.
+export function matchesSource(expected: SourceIdentity, after: number, last: number, page: SourcePage) {
+  return (
+    page.index === expected.index &&
+    page.file === expected.file &&
+    page.digest === expected.digest &&
+    Number.isSafeInteger(page.total) &&
+    Array.isArray(page.items) &&
+    page.items.every((item) => typeof item === 'string') &&
+    after < last &&
+    last <= after + page.items.length &&
+    after + page.items.length <= page.total &&
+    page.next === (after + page.items.length === page.total ? null : after + page.items.length)
+  );
+}
 export type ChangeAnchor = Extract<WebCommand, { action: 'feedback' }>['change'] & { run: string };
 export type Reference = Anchor | ChangeAnchor;
 export type Tools = {

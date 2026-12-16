@@ -1,0 +1,275 @@
+{
+  "base": "d51b90ead7a78593e6a5ef3e9ccd6df35db1c047",
+  "source": "08c38d1da59f69d0ae3c3f79717ed1b630d815d3",
+  "record": "3b43fc9babe25a893c5bbe95c8fd259ce654e641a1a781fafa62ae6cec52eee7",
+  "workspaceWeb": "70784ae3eabd6bde58b0b45fa1a9a10a39e976bae47b1c52d4c6a8345bfa1997",
+  "manifests": {
+    "darwin-arm64": "504b8b3968dee6334e8845afff1fc28136d200d96fd72fecd489394effd9147b",
+    "win32-x64": "268837d1874bdec633d28de2e4584f0bc13051a4bb2cad658654241365d02b58",
+    "linux-arm64": "f7492eb755faf26c994989cb1c28cfbb9067162b886e038db511749d6509826a"
+  },
+  "probeSha256": "b9156f5279ef9a53a2af8577834627b842cabc09f14524aa60550c50ea955059",
+  "inputs": {
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "scripts/web-source-reference.mjs": "a9e507942373e9c4e5a59895989abef1718a292cf089f0d9a8f6749f565e4575",
+    "tests/web/amount-fixture.ts": "d21afd3cfac8ac1428388376e0dc20ec8d9a1ea07280d77df949997375e7d310",
+    "tests/web/bidi.ts": "4d0adf85b9e6969ee903b4334e2d476c364b2a5dc3279dee58f13e31164f49f1",
+    "docs/acceptance/web-candidate.json": "fb31f0080e223f4857bd3b10074312c52c2c54600ea9e23d733691992700e82a",
+    "interfaces/cli/dist/web/assets/index-BQthPHj7.js": "003231d66ffe88e706549544c67b8605d49450ecbf2c997a2f7b176043dd7c4e",
+    "interfaces/cli/dist/web/assets/index-DozyqvBu.css": "ebbdea4a000e846ec6ec2c30d116eb3899a0869fed3fc9877da535350dcaac76",
+    "interfaces/cli/dist/web/index.html": "0f902cb5e84eee2508457aab72cae3940fb7b514b6750ad4c05c0728049d41ca",
+    "interfaces/cli/dist/web/licenses/components.json": "30f63c5ceab9327fdb0e69afd4124aa344ec6e7456c6463477213988a4e96f1b",
+    "interfaces/cli/dist/web/licenses/react-dom.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "interfaces/cli/dist/web/licenses/react.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "interfaces/cli/dist/web/licenses/scheduler.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+    "interfaces/cli/dist/web/manifest.json": "ca7a02f8ab65c41f80fecdc070587b10bd38b1a2d640e952266eb639b45eb450",
+    "interfaces/web/src/channel.ts": "33871cc39f4991ef138eb68c6269df28a9160e30c032ec161a1b4cc24937a833",
+    "interfaces/web/src/conversation.tsx": "0120060d6d158936bf4b3249291fce6526be45186efb1c850b337343fdc9d06d",
+    "interfaces/web/src/index.tsx": "27e843d0a35e4c32b228fea76fb8d05a8884d9b03483e5ad0913cd9b9cb5ef63",
+    "interfaces/web/src/inspect.tsx": "5112b654f10b5c24a99338a88bc653c5a98472918a6eb96389ed193f822d7338",
+    "scripts/web-receipt.test.mjs": "3a78fdef55a12664b487f21f557cb4a058f8dde2fdc76fcb58ad27b924301b3a",
+    "tests/web/host.test.ts": "dfaf7bac3404e708c8287ec484518722c3055562647f448c0580d9a094108778",
+    "scripts/web-build.mjs": "c855c7a7e0fbe98800db2426d0e1a6eed2300e079e58bb4a16126cb090327421",
+    "product/web/1.6.0.lock.json": "9cc37831c031af3b6eaec9e1d604f3f0d4de1b96e38582a3bc1d0664d4fc5ff4"
+  },
+  "scope": {
+    "original": "R32 host and page",
+    "overlay": "R32 host and workspace page outside the archive",
+    "workspace": "built workspace host and page",
+    "views": {
+      "wide": [1380, 810, "zh"],
+      "narrow": [320, 480, "en"]
+    },
+    "macos": "physical ARM64 headless",
+    "windows": "physical x64 administrator SSH headless",
+    "linux": "ARM64 VZ guest headless",
+    "nativeLinuxX64": false,
+    "safari": false,
+    "execution": false,
+    "externalModel": false,
+    "release": false
+  },
+  "excluded": [
+    "wrong executable for initial WebKit setup, no command or model request",
+    "working page rejected line zero for path search, corrected before final comparison",
+    "first root type check rejected dot access to SystemRoot, fixed in test fixture"
+  ],
+  "engines": {
+    "macos-chrome": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "159.0.8154.108"
+    },
+    "macos-chromium": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4"
+    },
+    "macos-webkit": {
+      "platform": "darwin-arm64",
+      "engine": "webkit",
+      "browser": "26.5"
+    },
+    "win-edge": {
+      "platform": "win32-x64",
+      "engine": "chromium",
+      "browser": "158.0.4370.45"
+    },
+    "win-chrome": {
+      "platform": "win32-x64",
+      "engine": "chromium",
+      "browser": "159.0.8154.108"
+    },
+    "win-firefox": {
+      "platform": "win32-x64",
+      "engine": "firefox",
+      "browser": "151.0"
+    },
+    "arm-chromium": {
+      "platform": "linux-arm64",
+      "engine": "chromium",
+      "browser": "149.0.7827.0"
+    },
+    "macos-firefox": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox"
+    }
+  },
+  "samples": {
+    "original": {
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "packaged": true,
+      "overlay": false,
+      "observe": true,
+      "beforeReselect": 1,
+      "declined": [
+        {
+          "index": 1,
+          "line": 2,
+          "original": true,
+          "kept": false,
+          "reason": "CONFLICT"
+        },
+        {
+          "index": 2,
+          "line": 3,
+          "original": true,
+          "kept": true,
+          "reason": "CONFLICT"
+        },
+        {
+          "index": 3,
+          "line": 4,
+          "original": true,
+          "kept": true,
+          "reason": "CONFLICT"
+        }
+      ],
+      "receipts": [
+        "scan-accepted",
+        "scan-accepted",
+        "create-accepted",
+        "submit-declined",
+        "submit-declined",
+        "scan-accepted",
+        "submit-declined",
+        "scan-accepted",
+        "submit-accepted"
+      ],
+      "checks": [],
+      "sourceReads": 8,
+      "selected": 5,
+      "onlySelected": true,
+      "requests": 1,
+      "tokens": 21,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "overlay": {
+      "build": "70784ae3eabd6bde58b0b45fa1a9a10a39e976bae47b1c52d4c6a8345bfa1997",
+      "host": "R32",
+      "originalBuild": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "packaged": false,
+      "overlay": true,
+      "observe": false,
+      "beforeReselect": 0,
+      "declined": [
+        {
+          "index": 3,
+          "line": 4,
+          "original": true,
+          "kept": true,
+          "reason": "CONFLICT"
+        }
+      ],
+      "receipts": [
+        "scan-accepted",
+        "scan-accepted",
+        "scan-accepted",
+        "create-accepted",
+        "submit-declined",
+        "scan-accepted",
+        "submit-accepted"
+      ],
+      "checks": ["left-and-returned", "wrong-index"],
+      "sourceReads": 15,
+      "selected": 5,
+      "onlySelected": true,
+      "requests": 1,
+      "tokens": 21,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    },
+    "workspace": {
+      "build": "70784ae3eabd6bde58b0b45fa1a9a10a39e976bae47b1c52d4c6a8345bfa1997",
+      "packaged": false,
+      "overlay": false,
+      "observe": false,
+      "beforeReselect": 0,
+      "declined": [
+        {
+          "index": 3,
+          "line": 4,
+          "original": true,
+          "kept": true,
+          "reason": "CONFLICT"
+        }
+      ],
+      "receipts": [
+        "scan-accepted",
+        "scan-accepted",
+        "scan-accepted",
+        "create-accepted",
+        "submit-declined",
+        "scan-accepted",
+        "submit-accepted"
+      ],
+      "checks": ["left-and-returned", "wrong-index"],
+      "sourceReads": 15,
+      "selected": 5,
+      "onlySelected": true,
+      "requests": 1,
+      "tokens": 21,
+      "unknown": 0,
+      "reserved": 0,
+      "externalModel": false
+    }
+  },
+  "reports": {
+    "macos-chrome/original/wide": "62fd797a6c2b48d70efb88ae0815130d4da7cef82f02119ba5f414d1bf07e55a",
+    "macos-chrome/original/narrow": "455373b1ad046ce8be72f5717a63d963d105a229083604882107d0f1194dc383",
+    "macos-chrome/overlay/wide": "1ddb19892e548537fe9dc7767d374dd33e8589fe7674bf585ea6f1a3f1d75a71",
+    "macos-chrome/overlay/narrow": "db241dc5caf2c52748fe4f08795b61c733d7620bf78c8a7f7fe884348d01c1b3",
+    "macos-chromium/original/wide": "0b675088c8b51056e711f380c36982546c0b81e40e935783462b589e2eb570ea",
+    "macos-chromium/original/narrow": "5a8945d9217f1809cf9d13d3fb6cf54176c6bf48cac43741550220bdd3dd028c",
+    "macos-chromium/overlay/wide": "85ff043caa74f27d7f927794abc44b1e52709b76c3c1f6c49f77ea757a405b31",
+    "macos-chromium/overlay/narrow": "2783001051e27cb4a475e3bbf1bf0687a837ca1ee2d277875fb34bb227e6ad9f",
+    "macos-chromium/workspace/wide": "a5d69812c3b59b32917cafd10342eb3eb35623dcbd11555cfdfd52c313092dd7",
+    "macos-chromium/workspace/narrow": "1121dc6acc5b1cea62052f3350c4e9ae1e34da4e0a91a6ff1c45e10f299f941f",
+    "macos-webkit/original/wide": "05d60f501827ece1f641d2afbc59a86a7c399ff3a88d579750d37711b43b5d42",
+    "macos-webkit/original/narrow": "565648ab0f3e43e2d3012f474e34456e832bed47022e29b34a2b53e565def0ca",
+    "macos-webkit/overlay/wide": "2572671c1b03e9ac0ec965ea9e7b131d7a8f3111ccaafca87d75b9c7b74d2b80",
+    "macos-webkit/overlay/narrow": "6e520c3477b665bf2f0421dd80ebbb981342ba84e1fad540f008fd895c866978",
+    "win-edge/original/wide": "841650c3b7f1371f48e180938c64772d4f2c7647554825fb44d6e5d8bc83c8f1",
+    "win-edge/original/narrow": "7f5c95abb56571084c9a3d53689a9392141d6c89d886b19ad99ec237254dd953",
+    "win-edge/overlay/wide": "fe3f4df24a9cd82de5731b6c9a39ac9309e249a04a3663047ab2b6ef94906183",
+    "win-edge/overlay/narrow": "180e484039682dcbafe30366cb0d60cc7f56d329e4d8e58f110d7bee114bb78a",
+    "win-chrome/original/wide": "706ea8b38bcf2ef961dc089b7d9e9654d828eaac87d3a6427d7e919dc2862509",
+    "win-chrome/original/narrow": "0b92de55b58c746cc659d6267a703d04bdebf1c80b537b25f6dff737789d1790",
+    "win-chrome/overlay/wide": "b6afcc8e87fc4ccb5ef953237bd7ebba4c77b7d799ae49561aaf52e914d70040",
+    "win-chrome/overlay/narrow": "cb3142f471d92358178cb8570e6b6e7823662878e2e5e95ac5fac54cfdd621f9",
+    "win-firefox/original/wide": "c44af95c4f00a37bfb1ea917890914c3c08b4480f025fdf92b472e484b0a4088",
+    "win-firefox/original/narrow": "1a190a8d4c3bf0d698d18f65872fb240110775455d1dd592c2044733b775cc10",
+    "win-firefox/overlay/wide": "8d92aba55728886149f20852251a38b5669b149cc6be998e37aeabbfe40fde7d",
+    "win-firefox/overlay/narrow": "0a446f792d15afd16002bb5a6b9c56828b00e7d2d3254b65a8cdfdc66a235545",
+    "arm-chromium/original/wide": "27db8670a04e6857f13e76ba7e8593b37da28a9f8c76353b0e42501a1f376a5b",
+    "arm-chromium/original/narrow": "009dbefbbc6af861f542a28eba467055f527125538e6842146e1b5e1ac725f67",
+    "arm-chromium/overlay/wide": "95d044a35187eadb292d2b137cd6ca7c57b7af5dab9ddc366386e4487e43a587",
+    "arm-chromium/overlay/narrow": "8d1c866ba746033771e6c5752bcd397031fab8823c657a30f4bab52e99b8b99b",
+    "macos-firefox/original/wide": "4641db4fab3a94304d3e87dd05b7e1b016bc4dbefc063f368743b8e77e234839",
+    "macos-firefox/original/narrow": "e70b49fc6c0658ea334246340e0f5c66d9c93e678e73ce37c87e5ae816742b0a",
+    "macos-firefox/overlay/wide": "908861aa5cd09e34615123c8f0894a81be6cad565364d2f7b95d52186a1d6912",
+    "macos-firefox/overlay/narrow": "3d7dbf89f4836af23538767cdedca50dc113263b2704db0c63de666e8f4160ff"
+  },
+  "fixture": {
+    "files": 7,
+    "fingerprint": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+    "final": "458c115b25d88d3ac0403d8a23823c72d72940565ce2b471a261d907ad9b4956",
+    "readOnly": true,
+    "crlf": true,
+    "remotes": 0
+  },
+  "localChecks": {
+    "keys": "e028fcae8ddc0f047473d8ff4cd95abf070d0aa917d7239027e4da3f3dfdc034",
+    "scan": "4f15fd0b96443b65b9ca11e9c08a579625618a59e27659f436e1951fd8f5aa23",
+    "smoke": "5e47fa0c0788ea1dd6ebc724b29c9a577e7418a3a48141ade8c9ebdcdf2a2d09",
+    "focus": "27bcda1f6e76358c1b9a135a6313a08960f66eee8ebc76bec014bcf88783e7fe",
+    "chat": "544d61929274fd79aecd372b9a2f6d4bb7d8832f327d542e7ea91380adfbd4ac",
+    "arcs": "7ca43c74297d3d447b58c3f6a19b28c6e6396aec648494634701c47b820ceeba",
+    "checks": "0a26a69e3386afe7aa5ae2a5e629afca86dae70221daac51f18ffacf872ffbfe"
+  }
+}

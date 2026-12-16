@@ -159,6 +159,52 @@ test('feedback cannot quote another conversation or an unverified run', () =>
       model.close();
     }
   }));
+test('a new scan retires a source reference even when file bytes are identical', () =>
+  lab(async ({ root, p, path, client }) => {
+    const file = 'fees.mjs';
+    const code = '// not selected\r\nexport function fee() {}\r\n';
+    writeFileSync(join(path, file), code);
+    const digest = createHash('sha256').update(code).digest('hex');
+    const call = await session(root, p.id, p.info.revision);
+    const model = await localModel(client, p);
+    try {
+      const scan = () => call<{ index: number }>({ action: 'scan', key: randomUUID() });
+      const { index } = await scan();
+      const location = { action: 'source', file, digest, index, after: 1 } as const;
+      const expected = { file, digest, items: ['export function fee() {}', ''], total: 3, next: null };
+      expect(await call(location)).toMatchObject({ ...expected, index });
+      const newer = await scan();
+      expect(newer.index).toBeGreaterThan(index);
+      await expect(call(location)).rejects.toThrow('CONFLICT');
+      expect(await call({ ...location, ...newer })).toMatchObject({ ...expected, ...newer });
+      const { id, revision } = await call<{ id: string; revision: number }>({
+        action: 'create',
+        key: randomUUID(),
+        title: 'line check',
+      });
+      const key = randomUUID();
+      await expect(
+        call({
+          action: 'submit',
+          session: id,
+          revision,
+          key,
+          text: 'review',
+          mode: 'ask',
+          anchor: { file, digest, index, line: 2, end: 2 },
+        }),
+      ).rejects.toThrow('CONFLICT');
+      expect(await call({ action: 'lookup', intent: key })).toMatchObject({
+        intent: { key, action: 'submit', state: 'declined', reason: 'CONFLICT' },
+      });
+      expect(await call({ action: 'thread', session: id, after: 0, watermark: 0 })).toMatchObject({
+        total: 0,
+      });
+      expect(model.received).toEqual([]);
+    } finally {
+      model.close();
+    }
+  }));
 test('freshly observed file bytes are required to quote source', () =>
   lab(async ({ root, p, path }) => {
     const file = 'math.ts';

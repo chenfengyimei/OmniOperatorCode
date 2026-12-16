@@ -2,7 +2,7 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { checkedClaim } from '../interfaces/web/src/channel.ts';
+import { checkedClaim, matchesSource } from '../interfaces/web/src/channel.ts';
 import {
   bindWrite,
   linkedTicket,
@@ -15,6 +15,26 @@ import {
   validRecent,
   verifiedIntent,
 } from '../interfaces/web/src/intent.ts';
+
+const source = { index: 3, file: 'example.mjs', digest: 'f'.repeat(64) };
+const lines = { ...source, items: ['a', 'b'], total: 202, next: null };
+assert(matchesSource(source, 200, 202, lines));
+assert(matchesSource(source, 200, 201, { ...lines, total: 203, next: 202 }));
+for (const change of [
+  { file: 'other.mjs' },
+  { index: 2 },
+  { digest: 'e'.repeat(64) },
+  { total: 201 },
+  { total: 202.5 },
+  { next: 202 },
+  { items: [] },
+  { items: ['a'] },
+  { items: null },
+  { items: ['a', 1] },
+])
+  assert(!matchesSource(source, 200, 202, { ...lines, ...change }));
+assert(!matchesSource(source, 200, 203, lines));
+assert(!matchesSource(source, 200, 200, lines));
 
 const claimProject = { id: randomUUID(), name: 'sample', trust: 1 };
 const grant = {
