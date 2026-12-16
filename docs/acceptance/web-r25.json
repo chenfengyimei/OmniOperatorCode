@@ -1,0 +1,2787 @@
+{
+  "source": "986582699711934f6b966154950d3dc19af92c89",
+  "status": "local materials only",
+  "platforms": {
+    "linux-x64": {
+      "platform": "linux-x64",
+      "archiveSha256": "4227586c9074f242160c651930e12d3906be9c8699f66d791057a3ef2ab3e0e1",
+      "manifestSha256": "3cfa14a439aac4647d2ba653fd99fdc77ed004464868aa21d6e221423fb478c7",
+      "webBuild": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+      "runtime": "not run"
+    },
+    "darwin-arm64": {
+      "environment": "macOS 27.2.1 ARM64 hardware, no engineering trial",
+      "kit": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "27.2.0",
+        "manifest": "f04adc97c5fda3639914c07958ad0249d29a652af1611d6a300315b628a222eb",
+        "started": "2026-12-16T13:58:38.384Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1306,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-16T13:58:43.535Z"
+      },
+      "web": {
+        "platform": "darwin-arm64",
+        "version": "1.0.0",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "darwin-arm64",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "darwin",
+        "connections": 6,
+        "pages": 35,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "archives": [
+          "0333f83387f7eaa7d28ab9207cf9b649c282fb16a8f9a6eb572708c468cff586",
+          "980cb7981f421b2f67f836fe340f26cba0e5f322679424e82cd11298089c86ee",
+          "d53e4745606c5912a7832c04c1c5acd90e116ac0ce8e5c6c303f5e237fe1177d"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R24",
+          "R24-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R25",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R24-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R25-web+R25-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R24",
+          "R24-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      }
+    },
+    "win32-x64": {
+      "environment": "Windows 10.0.26300 hardware, elevated SSH, no guest or engineering trial",
+      "kit": {
+        "platform": "win32-x64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "10.0.26300",
+        "manifest": "d18ed9f4a5ce1f05d1c059578833e429e17bbe69c3854835bc49fcaa221a0882",
+        "started": "2026-12-16T13:59:39.150Z",
+        "wslLauncherPresent": true,
+        "wsl2": "not-run",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1307,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-16T13:59:50.268Z"
+      },
+      "web": {
+        "platform": "win32-x64",
+        "version": "1.0.0",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "win32-x64",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "win32",
+        "connections": 24,
+        "pages": 47,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Windows initial switch · concurrent destination preserved, transient EPERM recovered",
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "archives": [
+          "f1ff52cef628f896561ccf97ef669638e5efaf065ff3b1138c2e48e38ffe827e",
+          "d51ab8d8f11fe258454e3cdf10d2ea966ca133bad211519e7e93059e1f5302c4",
+          "280d2ff2907ceb383ec06d700ab275c7b06832647536c4faa0d4f31f48039632"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R24",
+          "R24-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R25",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R24-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R25-web+R25-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R24",
+          "R24-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      }
+    },
+    "linux-arm64": {
+      "environment": "Ubuntu 24.04.5 ARM64 in VZ with dedicated Docker",
+      "kit": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "6.8.0-147-generic",
+        "manifest": "a642bf352ff0ad43d47870e75268c267806633b4f0f4cf9195c8e9ba1c84a518",
+        "started": "2026-12-16T13:59:58.332Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1165,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-16T14:00:02.504Z"
+      },
+      "web": {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "linux-arm64",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "linux",
+        "connections": 6,
+        "pages": 35,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "archives": [
+          "384f837d31b50942d06f7c35114e68088ee85cbaa9b02a57debcc536e33df804",
+          "d85c0f99dc2b66f3bb2eadbaab66381d5caab2b4a99f3948ecddbe6ea1166d14",
+          "b327e8060035ed098d923956ad6e5de44529fced7950252872c589f99136cca9"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R24",
+          "R24-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R25",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R24-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R25-web+R25-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R24",
+          "R24-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      "delivery": [
+        {
+          "browser": "149.0.7827.0",
+          "platform": "linux",
+          "arch": "arm64",
+          "steps": [
+            "pair",
+            "plan",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 0,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 2,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "keyboard": {
+            "width": 320,
+            "language": "zh",
+            "cancels": 7,
+            "actions": [
+              "create",
+              "submit",
+              "create",
+              "submit",
+              "decide",
+              "feedback",
+              "verify",
+              "decide",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm"
+            ],
+            "accepted": 16,
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "规划",
+                "tabs": 3
+              },
+              {
+                "name": "发送",
+                "tabs": 2
+              },
+              {
+                "name": "Menu",
+                "tabs": 16
+              },
+              {
+                "name": "新建会话",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "构建",
+                "tabs": 4
+              },
+              {
+                "name": "发送",
+                "tabs": 1
+              },
+              {
+                "name": "查看审批范围",
+                "tabs": 10
+              },
+              {
+                "name": "仅批准本次",
+                "tabs": 5
+              },
+              {
+                "name": "仅批准本次",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 仅批准本次",
+                "tabs": 2
+              },
+              {
+                "name": "Chat",
+                "tabs": 0
+              },
+              {
+                "name": "trace",
+                "tabs": 9
+              },
+              {
+                "name": "Menu",
+                "tabs": 9
+              },
+              {
+                "name": "OWA 工作台",
+                "tabs": 5
+              },
+              {
+                "name": "Chat",
+                "tabs": 11
+              },
+              {
+                "name": "审查差异与证据",
+                "tabs": 8
+              },
+              {
+                "name": "base",
+                "tabs": 8
+              },
+              {
+                "name": "remove",
+                "tabs": 0
+              },
+              {
+                "name": "审查差异与证据",
+                "tabs": 16
+              },
+              {
+                "name": "candidate",
+                "tabs": 9
+              },
+              {
+                "name": "compose",
+                "tabs": 1
+              },
+              {
+                "name": "咨询",
+                "tabs": 2
+              },
+              {
+                "name": "发送",
+                "tabs": 4
+              },
+              {
+                "name": "审查差异与证据",
+                "tabs": 11
+              },
+              {
+                "name": "复验原候选",
+                "tabs": 13
+              },
+              {
+                "name": "复验原候选",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 复验原候选",
+                "tabs": 2
+              },
+              {
+                "name": "Close",
+                "tabs": 0
+              },
+              {
+                "name": "latest",
+                "tabs": 10
+              },
+              {
+                "name": "查看审批范围",
+                "tabs": 24
+              },
+              {
+                "name": "仅批准本次",
+                "tabs": 4
+              },
+              {
+                "name": "仅批准本次",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 仅批准本次",
+                "tabs": 2
+              },
+              {
+                "name": "Chat",
+                "tabs": 0
+              },
+              {
+                "name": "审查差异与证据",
+                "tabs": 8
+              },
+              {
+                "name": "准备写回",
+                "tabs": 14
+              },
+              {
+                "name": "确认写回",
+                "tabs": 2
+              },
+              {
+                "name": "确认写回",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 确认写回",
+                "tabs": 2
+              },
+              {
+                "name": "准备撤销",
+                "tabs": 2
+              },
+              {
+                "name": "确认撤销",
+                "tabs": 2
+              },
+              {
+                "name": "确认撤销",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 确认撤销",
+                "tabs": 2
+              },
+              {
+                "name": "准备写回",
+                "tabs": 1
+              },
+              {
+                "name": "确认写回",
+                "tabs": 2
+              },
+              {
+                "name": "确认写回",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 确认写回",
+                "tabs": 2
+              },
+              {
+                "name": "准备提交",
+                "tabs": 3
+              },
+              {
+                "name": "确认本地提交",
+                "tabs": 2
+              },
+              {
+                "name": "确认本地提交",
+                "tabs": 0
+              },
+              {
+                "name": "confirm 确认本地提交",
+                "tabs": 2
+              }
+            ],
+            "lost": [],
+            "lookups": 0,
+            "blocked": []
+          },
+          "commit": "2c90bff83224c11c6dc9b58ce7ff6773305a4f2b"
+        },
+        {
+          "browser": "149.0.7827.0",
+          "platform": "linux",
+          "arch": "arm64",
+          "steps": [
+            "pair",
+            "plan",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 0,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 2,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "keyboard": {
+            "width": 1420,
+            "language": "en",
+            "cancels": 7,
+            "actions": [
+              "create",
+              "submit",
+              "create",
+              "submit",
+              "decide",
+              "feedback",
+              "verify",
+              "decide",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm",
+              "prepare",
+              "confirm"
+            ],
+            "accepted": 16,
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "Plan",
+                "tabs": 3
+              },
+              {
+                "name": "Send",
+                "tabs": 2
+              },
+              {
+                "name": "New conversation",
+                "tabs": 18
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "Build",
+                "tabs": 4
+              },
+              {
+                "name": "Send",
+                "tabs": 1
+              },
+              {
+                "name": "View approval",
+                "tabs": 10
+              },
+              {
+                "name": "Approve once",
+                "tabs": 4
+              },
+              {
+                "name": "Approve once",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Approve once",
+                "tabs": 2
+              },
+              {
+                "name": "Chat",
+                "tabs": 0
+              },
+              {
+                "name": "trace",
+                "tabs": 9
+              },
+              {
+                "name": "Orchestration",
+                "tabs": 15
+              },
+              {
+                "name": "Chat",
+                "tabs": 24
+              },
+              {
+                "name": "Inspect changes",
+                "tabs": 8
+              },
+              {
+                "name": "base",
+                "tabs": 8
+              },
+              {
+                "name": "remove",
+                "tabs": 0
+              },
+              {
+                "name": "Inspect changes",
+                "tabs": 29
+              },
+              {
+                "name": "candidate",
+                "tabs": 9
+              },
+              {
+                "name": "compose",
+                "tabs": 1
+              },
+              {
+                "name": "Ask",
+                "tabs": 2
+              },
+              {
+                "name": "Send",
+                "tabs": 4
+              },
+              {
+                "name": "Inspect changes",
+                "tabs": 24
+              },
+              {
+                "name": "Verify again",
+                "tabs": 13
+              },
+              {
+                "name": "Verify again",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Verify again",
+                "tabs": 2
+              },
+              {
+                "name": "Close",
+                "tabs": 0
+              },
+              {
+                "name": "latest",
+                "tabs": 10
+              },
+              {
+                "name": "View approval",
+                "tabs": 37
+              },
+              {
+                "name": "Approve once",
+                "tabs": 4
+              },
+              {
+                "name": "Approve once",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Approve once",
+                "tabs": 2
+              },
+              {
+                "name": "Chat",
+                "tabs": 0
+              },
+              {
+                "name": "Inspect changes",
+                "tabs": 8
+              },
+              {
+                "name": "Prepare write",
+                "tabs": 14
+              },
+              {
+                "name": "recovery",
+                "tabs": 28
+              },
+              {
+                "name": "missing",
+                "tabs": 3
+              },
+              {
+                "name": "wrong-key",
+                "tabs": 1
+              },
+              {
+                "name": "missing-ticket",
+                "tabs": 1
+              },
+              {
+                "name": "check",
+                "tabs": 1
+              },
+              {
+                "name": "Chat",
+                "tabs": 32
+              },
+              {
+                "name": "reopen",
+                "tabs": 3
+              },
+              {
+                "name": "Confirm Apply",
+                "tabs": 14
+              },
+              {
+                "name": "Confirm Apply",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Confirm Apply",
+                "tabs": 2
+              },
+              {
+                "name": "wrong-action",
+                "tabs": 1
+              },
+              {
+                "name": "checking",
+                "tabs": 1
+              },
+              {
+                "name": "wrong-ticket",
+                "tabs": 1
+              },
+              {
+                "name": "check",
+                "tabs": 1
+              },
+              {
+                "name": "Prepare undo",
+                "tabs": 2
+              },
+              {
+                "name": "Confirm Undo",
+                "tabs": 2
+              },
+              {
+                "name": "Confirm Undo",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Confirm Undo",
+                "tabs": 2
+              },
+              {
+                "name": "Prepare write",
+                "tabs": 1
+              },
+              {
+                "name": "Confirm Apply",
+                "tabs": 2
+              },
+              {
+                "name": "Confirm Apply",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Confirm Apply",
+                "tabs": 2
+              },
+              {
+                "name": "Prepare commit",
+                "tabs": 3
+              },
+              {
+                "name": "Confirm Local commit",
+                "tabs": 2
+              },
+              {
+                "name": "Confirm Local commit",
+                "tabs": 0
+              },
+              {
+                "name": "confirm Confirm Local commit",
+                "tabs": 2
+              }
+            ],
+            "lost": ["prepare", "confirm"],
+            "lookups": 8,
+            "blocked": [
+              "missing",
+              "wrong-key",
+              "missing-ticket",
+              "wrong-action",
+              "checking",
+              "wrong-ticket",
+              "stale-recent",
+              "stale-review"
+            ]
+          },
+          "commit": "2ddf99630acedbb26a000c3582ead6f669cd1003"
+        }
+      ]
+    }
+  },
+  "engines": {
+    "macos-chrome": {
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 821,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    },
+    "macos-chromium": {
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 622,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    },
+    "macos-webkit": {
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "firstBoundaries": {
+        "result": "timeout",
+        "stage": "preview summary",
+        "line": 279,
+        "limitMs": 10000
+      },
+      "repeatCount": 2,
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 1094,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    },
+    "win-edge": {
+      "receipts": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 1313,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    },
+    "win-firefox": {
+      "receipts": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 2119,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    },
+    "arm-chromium": {
+      "receipts": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "observe": false,
+        "results": [
+          {
+            "scenario": "lost",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-same",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "newer-different",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": false,
+            "inputEmpty": false,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "late-save",
+            "lostReply": false,
+            "delayedSave": true,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 0,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "wrong-session",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "missing-id",
+            "lostReply": false,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "lost-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "remount-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 2,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "before-clear",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": true,
+            "submits": 1,
+            "lookups": 3,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 1,
+            "hostEmpty": false,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          },
+          {
+            "scenario": "archived",
+            "lostReply": true,
+            "delayedSave": false,
+            "cleanupPending": false,
+            "submits": 1,
+            "lookups": 1,
+            "modelRequests": 1,
+            "clearRevisions": [1],
+            "hostRevision": 2,
+            "hostEmpty": true,
+            "inputEmpty": true,
+            "hostMatches": true,
+            "remountMatches": true,
+            "revisionGuard": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "externalModel": false
+      },
+      "read": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "draftRead": true,
+        "observe": false,
+        "passed": true,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "delayedRevision": 1,
+            "saveBases": [0, 1, 2],
+            "keptNewer": true,
+            "finalSave": "accepted",
+            "hostRevision": 3,
+            "modelRequests": 0,
+            "approvals": 0,
+            "passed": true
+          }
+        ],
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "readyMs": 575,
+        "calls": 4,
+        "packaged": true,
+        "live": false,
+        "receipts": {
+          "creates": 1,
+          "createLookups": 1,
+          "submits": 1,
+          "automaticSubmits": 0,
+          "firstMessageRefused": 1,
+          "draftKept": true
+        }
+      }
+    }
+  },
+  "drivers": {
+    "scripts/product-candidate.mjs": "94542a0e71196dd574ee813a53274bdefc2d83a0a0a171e976e043f49cbdc078",
+    "scripts/product-install.test.mjs": "7b53e92218314c28e8a84f9d5c19d063a78e35722b009606148833fe97902718",
+    "scripts/product-backpressure.test.mjs": "ff120ecdc9a8e357ffe669af85e0f8c502249fe9a7f06dee509ca7ec125cb662",
+    "scripts/web-baseline.mjs": "a16ec2f5ed8000022aef2ab5c3c65ae2dfda431d5f3fd700bf8c28285c3a1ed8",
+    "scripts/web-clients.mjs": "99eb8a41af5187f758774e21cc1b0556ac819821590737b95dc76cc2aafc4270",
+    "scripts/web-continuity.mjs": "86d2142dc514581cff7f20c308ab037188421b1fa4f43ac2cd0b0a6a9103855e",
+    "scripts/web-cuts.mjs": "e44d14cee3d8a60690419e5ea5b7d1f9e817fa4a826497a85628f7e84086ea26",
+    "scripts/web-focus.mjs": "10432a14d471203bffe61ebb97f97fb55791a1f2787540b9c11f39fe121545e0",
+    "scripts/web-journey.mjs": "4c6aa969f716bb63dceebf9b63ea861078e3c974ffebeb19d8a0de07f8ae600a",
+    "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+    "scripts/web-privacy.mjs": "697c1e6247211cfa195af9bf539c36ce6a329ad3bbabc5c4f8a5de5706947260",
+    "scripts/web-rehearsal.mjs": "f6e23c931b28104d39afdcd5cbb7fd4b07d8d5f3ec66ad5a132b81f8d3228977",
+    "scripts/web-resources.mjs": "ed7ed4027e152b672f6d02e3c1fb73a11d3f01409c3882a06ab346e67891f395",
+    "scripts/web-scale.mjs": "5067a7236d132ff7007d31cd2af2c05eb7d98378c708147ebc6c173926f43497",
+    "scripts/web-smoke.mjs": "e99f16a0195c1b752a0c0494f45d62b468eeb005c1c710235f8a3b5c4363762d",
+    "scripts/web-startup.mjs": "9eba639782116651b6a939835f42424750cd70a45386681ea0cfe5ee16390c1d",
+    "scripts/web-stream-faults.mjs": "b988c243f9c3b7b41b776c0d4a03577490b475c1c75fc8382f950edff1a8c129",
+    "scripts/web-upgrade.mjs": "06ae945300eaadd43d1311a6131f5bc9272cb3bb5e30f96a55922d335190098a",
+    "docs/acceptance/N162-close/packages.json": "6ca06133a3208a0e34bb8022127430ef8b2c6678f776c73f5027ceec34099661",
+    "scripts/web-history.mjs": "f16aaccb5038c5e4f979c50d9b503e9b876bcd351e682472260adb0352d59faf",
+    "scripts/web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a",
+    "scripts/web-windows.mjs": "385077123a636a25288e68b08b4578681ea16b2dbc49f9d6d0fa07fabe91ea61",
+    "scripts/web-connection.mjs": "a43c62f34fa56bc12aa29b1ec1bf3ceda4215de98a460ecbd84d93c96bec5777",
+    "scripts/product-system.test.mjs": "ed0b0530456b429e0e3b18d5e7f9b4318b8ff7f452160e256e6a798986787e55",
+    "scripts/product-rotation.test.mjs": "ba5303b0685451d2fb3ba0cf4e33dad3bc3fc3ac9e48c30f199cc2e4d13e3aef",
+    "scripts/web-scan.mjs": "527b1b6b9c125208627cf0399477845f7adbca044095fb1f26167886848ccac0",
+    "scripts/web-compare.mjs": "62fb84215389dd4cdb698982f6944d6fcb053d52ee61b0defe94a01aeea855f5",
+    "scripts/web-windows-helper.mjs": "95cd72f7946fa4a11ae30d5720e31398547254411eff3957f65f78260c26ad90",
+    "scripts/web-boundaries.mjs": "a353c92ff150a7644229c0aa1eece2a4e9788bdcc5f9027f26a9f595524bf85b",
+    "scripts/web-extensions.mjs": "4f6306b021893e5da7845d97a3c7f5798dfb670562f99e734a2837fcc63483b3",
+    "scripts/web-bridge-fault.mjs": "0437636ad922687828351af44920b2bfa38d4675cf4361919c7573f9c63e07ea",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "tests/engineering/stdio-fixture.ts": "6e9f1bc90a9af73363cf539b1f7325f1f5a35135c6584f803ab85fe713658d5f",
+    "scripts/web-resume.mjs": "9c8279446f630fd6b7339ac35fa6d194a9f984c055ab66103a6168d74b90d2c6",
+    "scripts/web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+    "scripts/web-handoff.mjs": "61e22c3108e19948b1789d6c1649446684fef2c9d88839a601cc6a19d75273ab",
+    "scripts/web-restore.mjs": "ef9296b189259220a42758aede152e12de2eae6e6900db5e6dffcb0ee3124fa1",
+    "tests/web/contrast.ts": "1cfb2d16888086f8ee902c6742811f3883cf43fdb65b1f52904485d3a5ea17dd",
+    "scripts/web-handoff-guest.mjs": "eedd9fc7a7747d448226223a8bd2450d97261b14f303b2c7012a8159146b6226",
+    "scripts/web-keyboard.mjs": "65c579921d5347b98af6ea363ff6ef152d4e9d502ae100612f640eae2ba77b43",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "scripts/web-continuity-probe.mjs": "844cb153cba42c7b2b1e30ca88c688a4e2a3aa6139bbc3ded33c06b3c4e5b254",
+    "scripts/web-key-failure.mjs": "2a66aabae710342c4805dcec8267691a1317959dac56135aa94054d76cfe05ff",
+    "scripts/web-key-failure.test.mjs": "5ff47c00b12b744e4792f5e2a80f999f8b22085bf81d72e695ae02ad47f88acf",
+    "interfaces/web/src/intent.ts": "0e0898cf971223f1f85a71087dfddb0cd120d82dafd878a9c22c4c2fbf8cba7a",
+    "scripts/web-arcs-keys.mjs": "75caf762d1c088a556791a54db2012d9b584052aa83f9c3551651ffc1d0a2a2b",
+    "scripts/web-continuity-probe.test.mjs": "bbb92db4abc825eaffaa6bf7c21d99649e4e56e0dadda8e5e7beea0c4de2dd98",
+    "scripts/web-receipt.test.mjs": "24e5ff57861e2dcfb868efa5754b53853b98e289e00688fe8ad7a794b34d21fe",
+    "scripts/web-branch.mjs": "617b0c00d684340353e0c6e05ce75b4039f175d9897bd3eecb5ae311e2b95b51",
+    "scripts/web-approval-receipts.mjs": "ea859917dec8d5f03540d1b44cab6b4d2a5d9905e36a8e9f1f7deb5338a0c96b",
+    "scripts/web-draft-receipts.mjs": "86f960ff1c11155e8f67fe5f92f3156ad74e076dcf76e35801ff1d77c3118102"
+  },
+  "guestExecution": {},
+  "driverArchiveSha256": "50daa6f092ae7d7769f2b8ce35bf16183024ed841cb24f349e1a352dfb63bf8c",
+  "observations": [
+    "Local candidate only. All six browser groups were headless. Real browser distributions on Mac and Windows were Chrome and Edge respectively. No new Safari or official Firefox result.",
+    "The first Playwright WebKit boundaries run timed out waiting for the diagnostic preview button. Two independent repetitions passed with identical output. Cause undetermined.",
+    "Only the ARM64 guest ran the isolated engineering trials. Original Windows incident records and both unavailable instances remain untouched. No native Linux x64 test.",
+    "No external model, public deployment, CI, signing or owner acceptance."
+  ]
+}

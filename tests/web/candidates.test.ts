@@ -910,3 +910,115 @@ test('R24 offline supplement pins all six form runs and separates the ARM64 revi
     })),
   );
 });
+
+test('N180 N181 R25 keeps a separate cleanup key and never advances to a late draft revision', () => {
+  const pointer = index['r25'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r25.json', directory));
+  const scope = checkRecord('R25', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  type Base = {
+    platform: string;
+    build: string;
+    packaged: boolean;
+    passed: boolean;
+    observe: boolean;
+    browser: string;
+  };
+  type Receipts = Base & {
+    results: {
+      scenario: string;
+      passed: boolean;
+      submits: number;
+      modelRequests: number;
+      lookups: number;
+      clearRevisions: number[];
+      cleanupPending: boolean;
+      hostRevision: number;
+      hostEmpty: boolean;
+      inputEmpty: boolean;
+      hostMatches: boolean;
+      remountMatches: boolean;
+      revisionGuard: boolean;
+    }[];
+  };
+  type Reads = Base & {
+    results: {
+      language: string;
+      width: number;
+      saveBases: number[];
+      hostRevision: number;
+      keptNewer: boolean;
+      modelRequests: number;
+    }[];
+  };
+  const { engines } = JSON.parse(bytes.toString('utf8')) as {
+    engines: Record<
+      string,
+      { receipts: Receipts; read: Reads; firstBoundaries?: { result: string }; repeatCount?: number }
+    >;
+  };
+  const platforms = {
+    'macos-chrome': 'darwin-arm64',
+    'macos-chromium': 'darwin-arm64',
+    'macos-webkit': 'darwin-arm64',
+    'arm-chromium': 'linux-arm64',
+    'win-edge': 'win32-x64',
+    'win-firefox': 'win32-x64',
+  };
+  assert.deepEqual(Object.keys(engines).sort(), Object.keys(platforms).sort());
+  for (const [name, platform] of Object.entries(platforms)) {
+    const group = engines[name];
+    assert(group);
+    if (name === 'macos-webkit') {
+      assert.equal(group.firstBoundaries?.result, 'timeout');
+      assert.equal(group.repeatCount, 2);
+    }
+    for (const run of [group.receipts, group.read]) {
+      assert(run.passed && run.packaged && !run.observe);
+      assert.equal(run.platform, platform);
+      assert.equal(run.build, index.builds['R25']?.[platform]?.web);
+      assert.equal(run.browser, group.receipts.browser);
+    }
+    assert.deepEqual(
+      group.receipts.results.map((r) => r.scenario),
+      [
+        'lost',
+        'newer-same',
+        'newer-different',
+        'late-save',
+        'wrong-session',
+        'missing-id',
+        'lost-clear',
+        'remount-clear',
+        'before-clear',
+        'archived',
+      ],
+    );
+    for (const r of group.receipts.results) {
+      const pending = r.scenario === 'before-clear';
+      const newer = r.scenario.startsWith('newer-');
+      assert(r.passed && r.hostMatches && r.remountMatches && r.revisionGuard);
+      assert.deepEqual([r.submits, r.modelRequests, r.clearRevisions], [1, 1, [1]]);
+      assert.deepEqual(
+        [r.cleanupPending, r.hostRevision, r.hostEmpty, r.inputEmpty],
+        [pending, pending ? 1 : 2, !pending && !newer, !newer],
+      );
+      assert.equal(
+        r.lookups,
+        pending ? 3 : r.scenario.endsWith('-clear') ? 2 : r.scenario === 'late-save' ? 0 : 1,
+      );
+    }
+    assert.deepEqual(
+      group.read.results.map((r) => [r.width, r.language]),
+      [
+        [320, 'zh'],
+        [320, 'en'],
+        [1420, 'zh'],
+        [1420, 'en'],
+      ],
+    );
+    for (const r of group.read.results)
+      assert.deepEqual([r.keptNewer, r.saveBases, r.hostRevision, r.modelRequests], [true, [0, 1, 2], 3, 0]);
+  }
+});
