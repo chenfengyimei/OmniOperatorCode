@@ -644,3 +644,85 @@ test('N173 N207 N218 R22 keeps receipt counts and initial latency outliers separ
   assert.deepEqual(arm.pooled.investigate, ['open', 'firstScan', 'status', 'usage', 'drain']);
   assert.deepEqual(arm.isolatedRepeat.pooled.investigate, []);
 });
+
+test('N179 N215 R23 reconciles a single branch after double activation, including archived parents', () => {
+  const pointer = index['r23'];
+  const bytes = readFileSync(new URL('web-r23.json', directory));
+  assert(pointer && pointer.status === 'local materials only');
+  const scope = checkRecord('R23', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, [
+    { host: 'darwin-arm64', transport: 'vz', version: 'R18', sameVersion: false },
+  ]);
+  type Branch = {
+    platform: string;
+    build: string;
+    browser: string;
+    packaged: boolean;
+    externalModel: boolean;
+    results: {
+      language: string;
+      width: number;
+      doubleClickCreates: number;
+      lostReplies: number;
+      notSent: number;
+      remounted: boolean;
+      draftKept: boolean;
+      unrelatedDraftKept: boolean;
+      archivedRecovery: boolean;
+      probes: string[];
+      lookups: number;
+      children: number;
+      modelRequests: number;
+      approvals: number;
+    }[];
+  };
+  const report = JSON.parse(bytes.toString('utf8')) as {
+    engines: Record<string, { branch: Branch; continuity: { browser: string; build: string } }>;
+  };
+  const expected = {
+    'macos-chrome': ['darwin-arm64', '159.0.8154.108'],
+    'macos-chromium': ['darwin-arm64', '156.0.8078.4'],
+    'macos-webkit': ['darwin-arm64', '26.5'],
+    'win-edge': ['win32-x64', '158.0.4370.45'],
+    'win-firefox': ['win32-x64', '151.0'],
+    'arm-chromium': ['linux-arm64', '149.0.7827.0'],
+  } as const;
+  assert.deepEqual(Object.keys(report.engines).sort(), Object.keys(expected).sort());
+  for (const [name, [platform, version]] of Object.entries(expected)) {
+    const run = report.engines[name];
+    assert(run);
+    const { branch, continuity } = run;
+    assert(branch.packaged && !branch.externalModel);
+    assert.equal(branch.platform, platform);
+    assert.equal(branch.browser, version);
+    assert.equal(continuity.browser, version);
+    assert.equal(branch.build, index.builds['R23']?.[platform]?.web);
+    assert.equal(continuity.build, branch.build);
+    assert.deepEqual(
+      branch.results.map((r) => [r.width, r.language]),
+      [
+        [320, 'zh'],
+        [320, 'en'],
+        [1420, 'zh'],
+        [1420, 'en'],
+      ],
+    );
+    for (const r of branch.results) {
+      assert(r.remounted && r.draftKept && r.unrelatedDraftKept && r.archivedRecovery);
+      assert.deepEqual(
+        [r.doubleClickCreates, r.lostReplies, r.notSent, r.lookups, r.children],
+        [1, 2, 1, 8, 3],
+      );
+      assert.deepEqual(r.probes, [
+        'empty',
+        'wrong-key',
+        'wrong-action',
+        'checking',
+        'missing-reference',
+        'wrong-decline',
+      ]);
+      assert.deepEqual([r.modelRequests, r.approvals], [0, 0]);
+    }
+  }
+});

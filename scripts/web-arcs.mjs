@@ -1,5 +1,18 @@
 // Explicit UI run in a synthetic project. Never part of offline verify.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { verifyKit } from './product-integrity.mjs';
 
 const env = { ...process.env, OMNI_WEB_TEST_FORMS: '1' };
 for (const k of [
@@ -8,10 +21,84 @@ for (const k of [
   'OMNI_PRODUCT_ACCOUNT',
   'OMNICODE_HOME',
   'OMNI_CONTAINER_FIXTURE',
+  'NODE_PATH',
+  'NODE_OPTIONS',
 ])
   delete env[k];
-execFileSync(
-  process.execPath,
-  ['node_modules/vitest/vitest.mjs', 'run', 'tests/product/collaboration.test.ts', '-t', 'via browser'],
-  { env, stdio: 'inherit' },
-);
+const scenario = 'tests/product/collaboration.test.ts';
+const runner = [resolve('node_modules/vitest/vitest.mjs'), 'run', scenario, '-t', 'via browser'];
+const [label, directory] = process.argv.slice(2);
+if (process.argv.length === 2) {
+  execFileSync(process.execPath, runner, { env, stdio: 'inherit' });
+} else {
+  assert(process.argv.length === 4 && /^R[1-9]\d*$/.test(label), 'Expected R<number> and unpacked kit');
+  const index = JSON.parse(readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)));
+  const platform = process.platform + '-' + process.arch;
+  const pin = index.builds[label]?.[platform];
+  const record = index[label.toLowerCase()];
+  assert(pin && record && pin.source === record.source, 'Unknown candidate');
+  assert(
+    ['local review only', 'local materials only'].includes(record.status) &&
+      !record.unverifiedRuntimes?.includes(platform) &&
+      label !== 'R21',
+    'Unavailable collaboration candidate',
+  );
+  const kit = realpathSync(directory);
+  const { id } = verifyKit(kit);
+  assert.equal(id, pin.manifestSha256, 'Wrong candidate manifest');
+  const packages = join(kit, 'lib/node_modules/@omnioperator');
+  const cli = join(packages, 'omnicode/dist');
+  assert.equal(JSON.parse(readFileSync(join(cli, 'web/manifest.json'))).build, pin.web);
+  // Reuse the owner scenario and its form driver verbatim. Keep all test tools
+  // outside the kit and give this test root no fallback to workspace packages.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wb-forms-')));
+  try {
+    function mount(name, from) {
+      const dest = join(root, name);
+      mkdirSync(dirname(dest), { recursive: true });
+      symlinkSync(realpathSync(from), dest, process.platform === 'win32' ? 'junction' : 'dir');
+      assert.equal(realpathSync(dest), realpathSync(from));
+    }
+    for (const name of [scenario, 'tests/product/fixture.ts', 'tests/web/forms.ts', 'tests/web/editor.ts']) {
+      const file = join(root, name);
+      mkdirSync(dirname(file), { recursive: true });
+      copyFileSync(resolve(name), file);
+    }
+    for (const tool of ['vitest', 'playwright-core', '@omnioperator/testing'])
+      mount('node_modules/' + tool, resolve('node_modules', tool));
+    for (const name of ['product-daemon', 'product-sdk', 'web-gateway', 'wb-contracts'])
+      mount('node_modules/@omnioperator/' + name, join(packages, name));
+    mount('interfaces/cli/dist', cli);
+    const output = join(root, 'results.json');
+    try {
+      execFileSync(
+        join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
+        [...runner, '--reporter=json', '--outputFile=' + output],
+        { cwd: root, env, stdio: 'pipe' },
+      );
+    } catch (failure) {
+      // Browser exceptions may contain the original request. Only expose
+      // the exit status, never the captured runner output or test profile.
+      throw Error('Packaged collaboration scenario failed, exit ' + (failure.status ?? 'unknown'));
+    }
+    const result = JSON.parse(readFileSync(output));
+    assert(result.success && result.numPassedTests === 1 && result.numFailedTests === 0);
+    const [passed] = result.testResults.flatMap((suite) =>
+      suite.assertionResults.filter((item) => item.status === 'passed'),
+    );
+    assert(passed?.fullName.endsWith('via browser'), 'Filtered out the browser scenario');
+    assert.equal(verifyKit(kit).id, id);
+    console.log(
+      JSON.stringify({
+        label,
+        platform,
+        manifest: id,
+        build: pin.web,
+        passed: result.numPassedTests,
+        filtered: result.numPendingTests,
+      }),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
