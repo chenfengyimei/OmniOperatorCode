@@ -62,6 +62,30 @@ function verifyTiming(metric: Timing, n: number, raw = metric.raw) {
   }
 }
 
+function verifyContinuity(s: ReturnType<typeof read>) {
+  assert(Math.abs(s.anchorDrift) <= 2);
+  for (const k of ['switch', 'switchFrames', 'inputFrames']) verifyTiming(s[k], 20);
+  verifyTiming(s.commitToFrame, 32);
+  assert.deepEqual(
+    s.streams.map((r: Record<string, number>) => [r['cursor'], r['missed'], r['overlaps'], r['breaks']]),
+    [0, 0, 2].map((b) => [1026, 0, 0, b]),
+  );
+  const e = s.eventTiming;
+  assert.equal(e.cycles.length, 32);
+  for (const clock of [e.clockBefore, e.clockAfter]) {
+    assert.equal(clock.samples.length, 5);
+    assert.equal(clock.low, Math.max(...clock.samples.map(([lo]: number[]) => lo)) - 2);
+    assert.equal(clock.high, Math.min(...clock.samples.map(([, hi]: number[]) => hi)) + 2);
+  }
+  const low = Math.min(e.clockBefore.low, e.clockAfter.low);
+  assert.deepEqual(
+    e.upperCommitToFrame.raw,
+    e.signedCommitToFrame.raw.map((v: number) => v - low),
+  );
+  verifyTiming(e.upperCommitToFrame, 32);
+  assert(s.inputFrames.p95 <= 100 && s.switch.p95 <= 300 && e.upperCommitToFrame.p95 <= 500);
+}
+
 test('N207 N208 R30 measures all readers and both clock bounds on the original seven browser groups', () => {
   assert.deepEqual(Object.keys(extra.engines).sort(), Object.keys(main.engines).sort());
   for (const name of Object.keys(extra.engines)) {
@@ -70,28 +94,7 @@ test('N207 N208 R30 measures all readers and both clock bounds on the original s
     const c = g.continuity;
     assert(c.packaged && c.live === false);
     assert.deepEqual([c.platform, c.browser, c.build], [ref.platform, ref.browser, ref.build]);
-    const s = c.samples;
-    assert(Math.abs(s.anchorDrift) <= 2);
-    for (const k of ['switch', 'switchFrames', 'inputFrames']) verifyTiming(s[k], 20);
-    verifyTiming(s.commitToFrame, 32);
-    assert.deepEqual(
-      s.streams.map((r: Record<string, number>) => [r['cursor'], r['missed'], r['overlaps'], r['breaks']]),
-      [0, 0, 2].map((b) => [1026, 0, 0, b]),
-    );
-    const e = s.eventTiming;
-    assert.equal(e.cycles.length, 32);
-    for (const clock of [e.clockBefore, e.clockAfter]) {
-      assert.equal(clock.samples.length, 5);
-      assert.equal(clock.low, Math.max(...clock.samples.map(([lo]: number[]) => lo)) - 2);
-      assert.equal(clock.high, Math.min(...clock.samples.map(([, hi]: number[]) => hi)) + 2);
-    }
-    const low = Math.min(e.clockBefore.low, e.clockAfter.low);
-    assert.deepEqual(
-      e.upperCommitToFrame.raw,
-      e.signedCommitToFrame.raw.map((v: number) => v - low),
-    );
-    verifyTiming(e.upperCommitToFrame, 32);
-    assert(s.inputFrames.p95 <= 100 && s.switch.p95 <= 300 && e.upperCommitToFrame.p95 <= 500);
+    verifyContinuity(c.samples);
     if (!['macos-chrome', 'win-edge', 'win-chrome'].includes(name)) {
       assert(!g.foreground && !g.restore);
       continue;
@@ -1307,5 +1310,163 @@ test('N196 N207 separates real history reads from the synthetic ticket and timin
     assert.equal(s.streams.length, 3);
     for (const entry of s.streams)
       assert.deepEqual([entry.cursor, entry.missed, entry.overlaps], [1026, 0, 0]);
+  }
+});
+
+const r33 = index['r33'];
+assert(r33);
+const kit33 = read(r33.record, r33.sha256);
+const groups33 = {
+  'mac-chrome': 'darwin-arm64',
+  'mac-chromium': 'darwin-arm64',
+  'mac-webkit': 'darwin-arm64',
+  'arm-chromium': 'linux-arm64',
+  'win-edge': 'win32-x64',
+  'win-chrome': 'win32-x64',
+  'win-firefox': 'win32-x64',
+};
+
+test('N170 N195 N196 R33 checks exact revocations, selected lines and unproven reviews in seven groups', () => {
+  assert.deepEqual(Object.keys(kit33.engines).sort(), Object.keys(groups33).sort());
+  assert.equal(Object.keys(kit33.raw).length, 88);
+  assert.equal(kit33.inputs['web-r32.json'], index['r32']?.sha256);
+  for (const [name, target] of Object.entries(groups33)) {
+    const g = kit33.engines[name];
+    const build = index.builds['R33']?.[target];
+    assert(build && g.restart.manifest === build.manifestSha256);
+    for (const k of [
+      'revoke',
+      'source-wide',
+      'source-narrow',
+      'history',
+      'scale',
+      'smoke',
+      'restart',
+      'continuity',
+    ]) {
+      assert.deepEqual([g[k].platform, g[k].build], [target, build.web]);
+      assert.equal(k === 'revoke' ? g[k].revocation.browser.version : g[k].browser, g.smoke.browser);
+    }
+    const rev = g.revoke.revocation;
+    assert(!rev.observe && rev.peerRetained && rev.browser.locked && !rev.browser.writes);
+    assert.equal(rev.results.length, 14);
+    for (const row of rev.results) {
+      assert.equal(
+        row.removed,
+        ['claimed', 'pending', 'approved', 'exact', 'lost-lock-id', 'active-id'].includes(row.name),
+      );
+      assert.equal(row.reported, row.removed);
+    }
+    for (const width of ['wide', 'narrow']) {
+      const r = g['source-' + width];
+      assert(r.packaged && !r.overlay && !r.observe && !r.externalModel);
+      assert.equal(r.narrow, width === 'narrow');
+      assert(r.fixture.files === 7 && r.fixture.readOnly && r.fixture.crlf && r.fixture.remotes === 0);
+      assert.deepEqual(r.declined, [{ index: 3, line: 4, original: true, kept: true, reason: 'CONFLICT' }]);
+      assert.deepEqual(
+        [r.beforeReselect, r.selected, r.onlySelected, r.requests, r.tokens, r.unknown, r.reserved],
+        [0, 5, true, 1, 21, 0, 0],
+      );
+    }
+    assert(g.history.checks.includes('six-reviews-without-receipts-refused'));
+    assert(g.history.checks.includes('oldest-and-latest-read-only'));
+    assert.equal(g.history.deltas, 192);
+    assert.equal(g.scale.locks, 3);
+    assert.equal(g.smoke.receipts.automaticSubmits, 0);
+    assert.deepEqual(g.restart.lost, ['declined', 'accepted']);
+    assert.deepEqual(
+      g.restart.rounds.map((r: Record<string, number>) => [r['writes'], r['lookups']]),
+      [
+        [2, 0],
+        [0, 2],
+        [0, 2],
+      ],
+    );
+  }
+});
+
+test('N207 N208 N216 R33 replays startup, rendering and event measurements without claiming a fourth runtime', () => {
+  assert.deepEqual(r33.unverifiedRuntimes, ['linux-x64']);
+  assert.equal(kit33.platforms['linux-x64'].runtime, 'not run');
+  assert.deepEqual(kit33.guestExecution, {});
+  for (const target of new Set(Object.values(groups33))) {
+    const p = kit33.platforms[target];
+    assert(p.upgrade.checks.length === 15 && p.startup.writers === 1 && p.startup.decoyRequests === 0);
+    assert(p.backpressure.contiguous && p.backpressure.reopened && p.backpressure.events === 1024);
+    assert(p.system.isolatedDaemonStart && !p.system.sessionStart);
+    const b = p.baseline;
+    assert(b.packaged && !b.externalModel && b.build === p.web.build);
+    for (const k of ['shell', 'authorized', 'server', 'switch'])
+      verifyTiming(b.ms[k], k === 'switch' ? 18 : 9, b.samples[k]);
+    assert(b.ms.shell.p95 <= 1500 && b.ms.authorized.p95 <= 2000);
+    assert(b.released.every((r: { pages: number; contexts: number }) => r.pages === 0 && r.contexts === 0));
+  }
+  for (const name of Object.keys(groups33)) {
+    const g = kit33.engines[name];
+    verifyContinuity(g.continuity.samples);
+    for (const k of ['review', 'tasks', 'graph']) {
+      verifyTiming(g.scale.ms[k], 5);
+      assert(g.scale.ms[k].p95 <= 1000);
+    }
+  }
+});
+
+test('N184 N197 N198 R33 does not synthesize old proofs, duplicate actions or claim a stop after damage', () => {
+  const d = kit33.direct;
+  assert(d.emptyBeforeAndAfter && d.manifest === index.builds['R33']?.['linux-arm64']?.manifestSha256);
+  assert(d.first.sealed && d.first.unchanged && d.first.results.length === 13);
+  for (const r of d.first.results.slice(1, 11)) {
+    assert(!r.eligible && !r.verified && r.service === 'review');
+    assert.deepEqual(r.refused, ['prepare', 'approve', 'verify']);
+  }
+  for (const r of d.first.results.slice(-2)) assert(r.verified && r.eligible && r.service === 'stopped');
+  for (const kind of ['initial', 'pending', 'passed']) {
+    const u = d['upgrade-' + kind];
+    assert(u.from === index.builds['R32']?.['linux-arm64']?.manifestSha256 && u.to === d.manifest);
+    assert(u.unchanged && !u.backfilled && u.results.length === 3);
+    for (const r of u.results.slice(1)) {
+      assert.equal(r.eligible, kind === 'passed');
+      assert.equal(r.verified, r.eligible);
+      assert.equal(r.proof, kind === 'initial' ? null : kind === 'pending' ? 'approval' : 'passed');
+    }
+  }
+  assert.equal(d['upgrade-pending'].approval, 'rejected');
+  assert(d.terminal.reopened.generations === 10 && d.terminal.reopened.unchanged);
+  assert.equal(d.terminal.extensionTrace.reads.writes, 0);
+  for (const t of [d.terminal, d.paired]) {
+    assert(!t.live && t.paired === t.receipts && !t.used.unknown && !t.used.reserved);
+    assert.deepEqual(
+      t.steps.filter((s: string) => ['apply', 'commit', 'undo'].includes(s)),
+      ['apply', 'undo', 'apply', 'commit'],
+    );
+  }
+  assert.equal(d.paired.proofCuts.cases.length, 13);
+});
+
+test('E10 E11 R33 binds the selected candidate to a new approved build and preserves both rechecks', () => {
+  const { recheck, e10a } = kit33.direct;
+  assert(!recheck.feedback);
+  assert.notEqual(kit33.supplement['scripts/web-recheck.mjs'], kit33.drivers['scripts/web-recheck.mjs']);
+  assert.deepEqual(e10a.feedback, {
+    side: 'candidate',
+    line: 1,
+    end: 1,
+    candidate: e10a.original,
+    quoted: true,
+    distinctApproval: true,
+    requestsBeforeApproval: 0,
+    newOperations: 6,
+    tests: ['failed', 'passed'],
+  });
+  for (const r of [recheck, e10a]) {
+    assert.notEqual(r.corrected, r.original);
+    assert.deepEqual(r.exits, [0, 31, 0]);
+    assert(r.clean && !r.live && r.refusedOldProof && r.reopens === 2);
+    assert.deepEqual([r.requests, r.tokens, r.extraModelRequestsDuringChecks], [20, 800, 0]);
+    const c = r.cuts;
+    assert.deepEqual(
+      [c.cases.length, c.reopens, c.extraTickets, c.extraOperations, c.extraCharges],
+      [19, 2, 0, 0, 0],
+    );
   }
 });

@@ -1040,6 +1040,44 @@
         "components": 80,
         "files": 1165
       }
+    },
+    "R33": {
+      "darwin-arm64": {
+        "archiveSha256": "5242015bcd13f5287a606fc710d19d8f1bb1a563ad245d07c0119e266acc0cc6",
+        "manifestSha256": "b254eaa2b092845c86b5e5405f645ed4b47042f2a19eb666c7ef5f0b18d8de4b",
+        "web": "287849f315cc9f5215dae6c8f022d39763d6087abc95c1d6969a50af59789730",
+        "source": "a2afe4c66663dc67114bb41a9e0d53785ee8ab9e",
+        "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+        "components": 81,
+        "files": 1306
+      },
+      "win32-x64": {
+        "archiveSha256": "aea5a5e87a211cb2e1192ef1843d72454da67175bf9a73940184ab4a7068e6e0",
+        "manifestSha256": "0204c36f078ed204f76d8eb8e066b84fdf06fa2f559f4abf34db34b2a06e37eb",
+        "web": "287849f315cc9f5215dae6c8f022d39763d6087abc95c1d6969a50af59789730",
+        "source": "a2afe4c66663dc67114bb41a9e0d53785ee8ab9e",
+        "sbomSha256": "a0ce851e56dd29d5f54e2761ccb171644500eff3988e1d7888de3481a3ffc009",
+        "components": 81,
+        "files": 1307
+      },
+      "linux-x64": {
+        "archiveSha256": "b6900af6de61594e59c464783b682755e502225546e23effca6ba4da95c0054b",
+        "manifestSha256": "35cad569b8b09bfa8a7c2c67125cd4cae6a62e0440e050276ffd0749af0b5814",
+        "web": "287849f315cc9f5215dae6c8f022d39763d6087abc95c1d6969a50af59789730",
+        "source": "a2afe4c66663dc67114bb41a9e0d53785ee8ab9e",
+        "sbomSha256": "386f7968606e8d637df4133b8b26207aaf61fdf73e37dc0d3aaaf4280bba61bb",
+        "components": 80,
+        "files": 1165
+      },
+      "linux-arm64": {
+        "archiveSha256": "1c0b000195fac8aca818dd7e913c6f6be7450b1a826f12299785cd7315e2db19",
+        "manifestSha256": "84dcafbf1ca518f66eb43a26d628c08670cf6ffd6a6a7b9cd6ff46485cdc04ca",
+        "web": "287849f315cc9f5215dae6c8f022d39763d6087abc95c1d6969a50af59789730",
+        "source": "a2afe4c66663dc67114bb41a9e0d53785ee8ab9e",
+        "sbomSha256": "18dc1317bbb36b8d1888863380a0f982f3215a4f2ac0a69436eac8774d2521a3",
+        "components": 80,
+        "files": 1165
+      }
     }
   },
   "journeys": [
@@ -31632,6 +31670,13 @@
     "status": "local materials only",
     "record": "web-r32.json",
     "sha256": "3b43fc9babe25a893c5bbe95c8fd259ce654e641a1a781fafa62ae6cec52eee7",
+    "unverifiedRuntimes": ["linux-x64"]
+  },
+  "r33": {
+    "source": "a2afe4c66663dc67114bb41a9e0d53785ee8ab9e",
+    "status": "local materials only",
+    "record": "web-r33.json",
+    "sha256": "df5dfa4b5719ea769d189cf63b31f09fcdb9b265277d23dcd426577d3856daac",
     "unverifiedRuntimes": ["linux-x64"]
   }
 }

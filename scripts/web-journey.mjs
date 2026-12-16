@@ -514,7 +514,7 @@ export async function journey({
       return { ...report, job };
     }
     if (directory && !live) await page.screenshot({ path: join(directory, 'review.png') });
-    let rejectStale;
+    let rejectStale, feedback;
     if (!live) {
       stage('diff-feedback');
       const detail = page
@@ -525,11 +525,14 @@ export async function journey({
       await activate(detail.locator('.minus button').first(), 'base');
       await activate(page.locator('.chip').filter({ hasText: en ? 'Base' : '基准' }), 'remove');
       await inspectChanges();
-      await activate(detail.locator('.plus button').first(), 'candidate');
-      await page
-        .locator('.chip')
-        .filter({ hasText: en ? 'Candidate' : '候选' })
-        .waitFor();
+      const select = async () => {
+        await activate(detail.locator('.plus button').first(), 'candidate');
+        await page
+          .locator('.chip')
+          .filter({ hasText: en ? 'Candidate' : '候选' })
+          .waitFor();
+      };
+      await select();
       const response = await responseFor('feedback', () =>
         send(en ? 'Ask' : '咨询', 'Review the quoted line only.'),
       );
@@ -561,6 +564,11 @@ export async function journey({
       await reject({ candidate: '0'.repeat(64) });
       await reject({ end: body.change.line + 32 });
       rejectStale = () => reject({});
+      feedback = {
+        body,
+        verify: (input, command) => verifyFeedback(input, command, original),
+        select,
+      };
       const after = await usage();
       assert.equal(after.requests, before.requests + 1);
       before = after;
@@ -586,6 +594,7 @@ export async function journey({
     if (failure) {
       const { failedRecheck } = await import('./web-recheck.mjs');
       return await failedRecheck({
+        feedback,
         failure,
         page,
         browser,

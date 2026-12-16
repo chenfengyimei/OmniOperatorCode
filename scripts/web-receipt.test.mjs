@@ -2,6 +2,7 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { assertCorrection } from './web-recheck.mjs';
 import { checkedClaim, matchesSource } from '../interfaces/web/src/channel.ts';
 import {
   bindWrite,
@@ -17,6 +18,38 @@ import {
 } from '../interfaces/web/src/intent.ts';
 
 const source = { index: 3, file: 'example.mjs', digest: 'f'.repeat(64) };
+// E10. A later successful build in the same conversation is insufficient.
+{
+  const run = randomUUID();
+  const change = {
+    file: 'packages/math/add.cjs',
+    base: '1'.repeat(64),
+    candidate: '2'.repeat(64),
+    digest: '3'.repeat(64),
+    line: 1,
+    end: 1,
+    side: 'candidate',
+  };
+  const old = { action: 'feedback', mode: 'ask', session: randomUUID(), key: randomUUID(), run, change };
+  const build = { ...old, key: randomUUID(), mode: 'build' };
+  const next = randomUUID();
+  const receipt = { key: build.key, state: 'accepted', action: 'feedback', reference: next };
+  assertCorrection(old, build, receipt, next);
+  for (const invalid of [
+    { action: 'submit' },
+    { mode: 'ask' },
+    { session: randomUUID() },
+    { key: old.key },
+    { run: next },
+    { change: { ...change, line: 2 } },
+    { change: { ...change, side: 'base' } },
+    { change: { ...change, candidate: change.base } },
+  ])
+    assert.throws(() => assertCorrection(old, { ...build, ...invalid }, receipt, next));
+  for (const bad of [{ action: 'submit' }, { key: old.key }, { reference: run }, { state: 'checking' }])
+    assert.throws(() => assertCorrection(old, build, { ...receipt, ...bad }, next));
+  assert.throws(() => assertCorrection(old, build, { ...receipt, reference: run }, run));
+}
 const lines = { ...source, items: ['a', 'b'], total: 202, next: null };
 assert(matchesSource(source, 200, 202, lines));
 assert(matchesSource(source, 200, 201, { ...lines, total: 203, next: 202 }));
