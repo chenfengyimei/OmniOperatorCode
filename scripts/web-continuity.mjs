@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
-import { clockBounds, probeRoutes } from './web-continuity-probe.mjs';
+import { clockBounds, probeRoutes, trackReads } from './web-continuity-probe.mjs';
 
 delete process.env.OPENCODE_GO_API_KEY;
 const timings = process.argv.includes('--event-timings');
@@ -436,7 +436,9 @@ async function pressure(page, p, q) {
     await Promise.all(readers.map(finish));
   }
   samples.streams = streams;
-  for (const stream of streams) {
+  for (const [reader, stream] of streams.entries()) {
+    if (stream.overlaps)
+      console.error(JSON.stringify({ reader, overlaps: stream.overlaps, ...stream.firstOverlap }));
     assert.equal(stream.cursor, initial + 1024);
     assert.equal(stream.missed, 0);
     assert.equal(stream.overlaps, 0);
@@ -457,44 +459,42 @@ async function measureEvents(page, readers, separate, q, initial) {
   for (const [index, reader] of readers.entries()) {
     const stream = { cursor: initial, batches: 0, missed: 0, breaks: 0, reads: 0, overlaps: 0 };
     streams.push(stream);
-    let reading = false;
+    const track = trackReads(stream);
     intercept(reader, async (r) => {
       if (action(r) === 'snapshot') stream.reads++;
       if (action(r) !== 'events') return r.continue();
-      if (reading) stream.overlaps++;
-      reading = true;
       const after = r.request().postDataJSON().body.after;
       const started = timings && !index && performance.now();
-      const rr = await readOnce(r);
-      try {
-        const { result } = await rr.json();
-        if (!result) {
-          errors.push('stream');
-          return await r.abort();
-        }
-        if (started && result.events.length) eventReads.push(performance.now() - started);
-        if (index) await delay(index * 34);
-        if (
-          index === 2 &&
-          (stream.batches === 3 || stream.batches === 25) &&
-          stream.breaks === (stream.batches === 3 ? 0 : 1)
-        ) {
-          stream.breaks++;
-          reading = false;
-          return await r.abort('connectionreset');
-        }
-        if (after !== stream.cursor) stream.missed++;
-        for (const event of result.events) {
-          if (event.sequence !== ++stream.cursor || 'text' in event) stream.missed++;
-        }
-        if (result.cursor !== stream.cursor) stream.missed++;
-        if (result.events.length) stream.batches++;
-        reading = false;
-        await r.fulfill({ response: rr });
-      } finally {
-        reading = false;
-        await rr.dispose();
-      }
+      return track(
+        after,
+        () => readOnce(r),
+        async (rr, done) => {
+          const { result } = await rr.json();
+          if (!result) {
+            errors.push('stream');
+            return await r.abort();
+          }
+          if (started && result.events.length) eventReads.push(performance.now() - started);
+          if (index) await delay(index * 34);
+          if (
+            index === 2 &&
+            (stream.batches === 3 || stream.batches === 25) &&
+            stream.breaks === (stream.batches === 3 ? 0 : 1)
+          ) {
+            stream.breaks++;
+            done();
+            return await r.abort('connectionreset');
+          }
+          if (after !== stream.cursor) stream.missed++;
+          for (const event of result.events) {
+            if (event.sequence !== ++stream.cursor || 'text' in event) stream.missed++;
+          }
+          if (result.cursor !== stream.cursor) stream.missed++;
+          if (result.events.length) stream.batches++;
+          done();
+          await r.fulfill({ response: rr });
+        },
+      );
     });
   }
   await page.evaluate((timed) => {

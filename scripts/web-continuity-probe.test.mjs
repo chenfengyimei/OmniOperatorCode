@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { clockBounds, probeRoutes } from './web-continuity-probe.mjs';
+import { clockBounds, probeRoutes, trackReads } from './web-continuity-probe.mjs';
 
 // A wall read rounded to a different tick can give disjoint point estimates.
 const samples = [
@@ -60,3 +60,45 @@ await route({ ...wb, abort: fail });
 await finish(page);
 assert.deepEqual(calls.slice(5), ['error', 'error']);
 assert.deepEqual(errors, ['unexpected origin', 'intercepted read failed', 'route closed']);
+
+const stream = { overlaps: 0, batches: 2, breaks: 1 };
+const track = trackReads(stream);
+const reply = { dispose() {} };
+const respond = async (_, done) => done();
+const first = Promise.withResolvers();
+const second = Promise.withResolvers();
+const handingOff = Promise.withResolvers();
+const handedOff = Promise.withResolvers();
+const one = track(
+  1,
+  () => first.promise,
+  async (_, done) => {
+    done();
+    handedOff.resolve();
+    await handingOff.promise;
+  },
+);
+first.resolve(reply);
+await handedOff.promise;
+const two = track(2, () => second.promise, respond);
+handingOff.resolve();
+await one;
+assert.equal(stream.overlaps, 0);
+// Finishing the first callback must not mask the still outstanding second read.
+await track(2, () => reply, respond);
+await track(3, () => reply, respond);
+assert.equal(stream.overlaps, 2);
+assert.equal(stream.firstOverlap.sameCursor, true);
+assert.equal(stream.firstOverlap.pending, 1);
+assert(stream.firstOverlap.elapsedMs >= 0);
+second.resolve(reply);
+await two;
+// A failed fetch used to leave the shared flag true and falsely count
+// the next read as an overlap.
+await assert.rejects(track(4, fail, respond));
+let disposed = 0;
+await assert.rejects(track(4, () => ({ dispose: () => disposed++ }), fail));
+assert.equal(disposed, 1);
+await track(4, () => reply, respond);
+assert.equal(stream.overlaps, 2);
+assert(!JSON.stringify(stream).includes('private header marker'));

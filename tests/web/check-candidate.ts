@@ -6,7 +6,13 @@ import { join } from 'node:path';
 
 const targets = ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64'];
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-type Pointer = { source: string; record: string; status: string; sha256: string };
+type Pointer = {
+  source: string;
+  record: string;
+  status: string;
+  sha256: string;
+  unverifiedRuntimes?: string[];
+};
 type Build = { source: string; manifestSha256: string; archiveSha256: string; web: string };
 export type CandidateIndex = { builds: Record<string, Record<string, Build>> } & Record<
   `r${string}`,
@@ -47,6 +53,14 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
   assert.deepEqual(Object.keys(builds).sort(), targets);
   assert.deepEqual(Object.keys(evidence.platforms).sort(), targets);
   assert.equal(new Set(Object.values(builds).map((b) => b.web)).size, 1);
+  const unverifiedRuntimes = pointer.unverifiedRuntimes ?? [];
+  if (pointer.status === 'local materials only') {
+    assert(Array.isArray(unverifiedRuntimes) && unverifiedRuntimes.length > 0);
+    assert.deepEqual(
+      unverifiedRuntimes,
+      targets.filter((t) => unverifiedRuntimes.includes(t)),
+    );
+  } else assert.equal(pointer.unverifiedRuntimes, undefined);
   for (const target of targets) {
     const build: Build | undefined = builds[target];
     const item: Result | undefined = evidence.platforms[target];
@@ -54,6 +68,18 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     for (const hash of [build.web, build.archiveSha256, build.manifestSha256])
       assert.match(hash, /^[a-f0-9]{64}$/);
     assert.equal(build.source, evidence.source);
+    if (unverifiedRuntimes.includes(target)) {
+      // An unexecuted package cannot provide any self-test or cleanup result.
+      assert.deepEqual(item, {
+        platform: target,
+        archiveSha256: build.archiveSha256,
+        manifestSha256: build.manifestSha256,
+        webBuild: build.web,
+        runtime: 'not run',
+      });
+      assert(!Object.hasOwn(evidence.guestExecution ?? {}, target));
+      continue;
+    }
     assert.equal(item.kit.platform, target);
     assert.equal(item.kit.status, 'passed');
     assert.equal(item.kit.cleanup, 'passed');
@@ -77,6 +103,7 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert.equal(guest.guest, host === 'win32-x64' ? 'linux-x64' : 'linux-arm64');
     const pin = index.builds[version]?.[guest.guest];
     assert(pin && pin.manifestSha256 === guest.manifestSha256, 'Guest manifest mismatch');
+    assert(version !== label || !unverifiedRuntimes.includes(guest.guest));
     bridges.push({ host, transport, version, sameVersion: label === version });
   }
   const interruptedKeyboardTrials = [];
@@ -96,16 +123,23 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert(!Object.hasOwn(item, review.planned + '-' + review.width), 'Unresolved trial counted as passed');
     interruptedKeyboardTrials.push({ host, trial: review.planned, width: review.width });
   }
-  return { bridges, interruptedKeyboardTrials };
+  return { bridges, interruptedKeyboardTrials, unverifiedRuntimes };
 }
 
-export function verifyCandidate(label: string, directory: string, index: CandidateIndex) {
+export function verifyCandidate(
+  label: string,
+  directory: string,
+  index: CandidateIndex,
+  materialsOnly = false,
+) {
   assert.match(label, /^R[1-9]\d*$/);
   const key = label.toLowerCase() as `r${string}`;
   const pointer = index[key];
   const builds = index.builds[label];
   assert(pointer && builds, 'Candidate has no independent report');
-  assert.equal(pointer.status, 'local review only');
+  if (pointer.status === 'local materials only') {
+    assert(materialsOnly, 'Unverified runtimes. Only --materials-only can compare archives.');
+  } else assert.equal(pointer.status, 'local review only');
   const root = realpathSync(directory);
   function read(name: string, limit: number) {
     const file = join(root, name);
@@ -131,17 +165,21 @@ export function verifyCandidate(label: string, directory: string, index: Candida
   for (const { name, sha256 } of archives) {
     assert.equal(digest(read(name, 256 << 20)), sha256, `Archive digest mismatch for ${name}`);
   }
-  return { label, ...pointer, archives, ...scope };
+  return { label, ...pointer, materialsOnly, archives, ...scope };
 }
 
 if (import.meta.main) {
-  const [label, directory] = process.argv.slice(2);
+  const [label, directory, option] = process.argv.slice(2);
   assert(
-    process.argv.length === 4 && label && directory,
-    'Expected R<number> and a local candidate directory',
+    (process.argv.length === 4 || (process.argv.length === 5 && option === '--materials-only')) &&
+      label &&
+      directory,
+    'Expected R<number> and a local candidate directory, optionally followed by --materials-only',
   );
   const index = JSON.parse(
     readFileSync(new URL('../../docs/acceptance/web-candidate.json', import.meta.url), 'utf8'),
   ) as CandidateIndex;
-  console.log(JSON.stringify(verifyCandidate(label, directory, index), null, 2));
+  console.log(
+    JSON.stringify(verifyCandidate(label, directory, index, option === '--materials-only'), null, 2),
+  );
 }

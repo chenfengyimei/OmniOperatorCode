@@ -486,3 +486,71 @@ test('N184 N209 approval regressions keep interrupted builds and test engines se
     }
   }
 });
+
+test('N208 N210 R21 records the failed first read alongside all five repeat runs', () => {
+  const bytes = readFileSync(new URL('web-r21.json', directory));
+  const pointer = index['r21'];
+  assert(pointer && pointer.status === 'local materials only');
+  const scope = checkRecord('R21', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, [
+    { host: 'darwin-arm64', transport: 'vz', version: 'R18', sameVersion: false },
+  ]);
+  const report = JSON.parse(bytes.toString('utf8')) as {
+    platforms: Record<string, { delivery?: Trial[] }>;
+    engines: Record<
+      string,
+      {
+        approval: {
+          modelRequests: number;
+          checks: [{ approvalKeys: { rejections: number; requests: number }[] }];
+        };
+        firstFailure?: { check: string; actual: number; expected: number; completed: boolean };
+        tracked: {
+          platform: string;
+          build: string;
+          samples: { streams: { cursor: number; missed: number; overlaps: number; breaks: number }[] };
+        };
+      }
+    >;
+  };
+  assert(!report.platforms['win32-x64']?.delivery);
+  const deliveries = [
+    ...(report.platforms['darwin-arm64']?.delivery ?? []),
+    ...(report.platforms['linux-arm64']?.delivery ?? []),
+  ];
+  assert.equal(deliveries.length, 10);
+  for (const delivery of deliveries) {
+    assert(!delivery.live && delivery.paired === 6 && delivery.receipts === 6);
+    assert(delivery.keyboard.accepted === 16 && delivery.keyboard.cancels === 7);
+    assert(!('project' in delivery.used));
+    assert.deepEqual(
+      [delivery.used.requests, delivery.used.tokens, delivery.used.reserved, delivery.used.unknown],
+      [11, 440, 0, 0],
+    );
+  }
+  const failure = report.engines['win-firefox']?.firstFailure;
+  assert(failure && failure.check === 'overlaps' && failure.actual === 1 && failure.expected === 0);
+  assert.equal(failure.completed, false);
+  assert.deepEqual(Object.keys(report.engines).sort(), [
+    'arm-chromium',
+    'macos-chromium',
+    'macos-webkit',
+    'win-edge',
+    'win-firefox',
+  ]);
+  for (const { approval, tracked } of Object.values(report.engines)) {
+    const trials = approval.checks[0].approvalKeys;
+    assert.equal(approval.modelRequests, 0);
+    assert.equal(trials.length, 4);
+    assert(trials.every((r) => r.rejections === 2 && r.requests === 0));
+    assert.equal(tracked.build, index.builds['R21']?.[tracked.platform]?.web);
+    const streams = tracked.samples.streams;
+    assert.equal(streams.length, 3);
+    assert(streams.every((r) => r.cursor === 1026 && r.missed === 0 && r.overlaps === 0));
+    assert.deepEqual(
+      streams.map((r) => r.breaks),
+      [0, 0, 2],
+    );
+  }
+});

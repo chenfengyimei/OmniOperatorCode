@@ -1,6 +1,37 @@
 // Test transport only. Never emit a Playwright exception from a signed read.
 import assert from 'node:assert/strict';
 
+// Count until handoff to the browser. A new long poll can begin while
+// Playwright is still disposing the previous reply. Each route releases only
+// its own slot, even if fetch failed before returning a response.
+export function trackReads(stream) {
+  const pending = new Set();
+  return async (after, read, handle) => {
+    const slot = { after, start: performance.now() };
+    if (pending.size) {
+      stream.overlaps++;
+      const prior = pending.values().next().value;
+      stream.firstOverlap ??= {
+        pending: pending.size,
+        sameCursor: prior.after === after,
+        elapsedMs: Math.round(slot.start - prior.start),
+        batches: stream.batches,
+        breaks: stream.breaks,
+      };
+    }
+    pending.add(slot);
+    const done = () => pending.delete(slot);
+    let reply;
+    try {
+      reply = await read();
+      return await handle(reply, done);
+    } finally {
+      done();
+      await reply?.dispose();
+    }
+  };
+}
+
 export function probeRoutes(errors) {
   const readers = new WeakMap();
   function observe(page, handle) {
