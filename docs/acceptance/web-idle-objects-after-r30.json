@@ -1,0 +1,3399 @@
+{
+  "previous": "f3d403481e8ec4d507f257e609b97f482c8d687b3fd341bdecf1a91b61a9a905",
+  "source": "6a20d283c65b4433c3386c4d63bbea4213d3af9c",
+  "driverBase": "3da8d6c52a35dc6e79e26d7b3524c457cf2efba8",
+  "originalDriver": "7610f452e7dbdb44a1e8fee78171420920f2dd49efd8a3cd09a6abc4bc2888d9",
+  "driver": "78393143e251ca424b8564e44afeec5ed0dd2d20f07d526a6e26d985b4be5b10",
+  "platforms": {
+    "darwin-arm64": {
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "control": {
+        "platform": "darwin-arm64",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "packaged": true,
+        "browser": "159.0.8154.108",
+        "observe": false,
+        "gcControl": {
+          "passes": 2,
+          "initial": {
+            "daemon": {
+              "rss": 105168896,
+              "heapUsed": 14200928,
+              "external": 3831478,
+              "arrayBuffers": 49416,
+              "pipes": 10,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0,
+              "inspection": {
+                "counts": {
+                  "Socket": 8,
+                  "IncomingMessage": 0,
+                  "ServerResponse": 0,
+                  "ClientRequest": 0,
+                  "AbortController": 1,
+                  "AbortSignal": 1
+                },
+                "spaces": {
+                  "read_only_space": 0,
+                  "new_space": 2456,
+                  "old_space": 9993912,
+                  "code_space": 1445088,
+                  "shared_space": 0,
+                  "trusted_space": 1671328,
+                  "shared_trusted_space": 0,
+                  "new_large_object_space": 0,
+                  "large_object_space": 262160,
+                  "code_large_object_space": 0,
+                  "shared_large_object_space": 0,
+                  "shared_trusted_large_object_space": 0,
+                  "trusted_large_object_space": 0
+                },
+                "codeAndMetadataBytes": 1563649,
+                "bytecodeAndMetadataBytes": 997568
+              }
+            },
+            "gateway": {
+              "rss": 101433344,
+              "heapUsed": 13084408,
+              "external": 4258718,
+              "arrayBuffers": 424501,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0,
+              "inspection": {
+                "counts": {
+                  "Socket": 2,
+                  "IncomingMessage": 0,
+                  "ServerResponse": 0,
+                  "ClientRequest": 0,
+                  "AbortController": 1,
+                  "AbortSignal": 1
+                },
+                "spaces": {
+                  "read_only_space": 0,
+                  "new_space": 2456,
+                  "old_space": 9120272,
+                  "code_space": 1214560,
+                  "shared_space": 0,
+                  "trusted_space": 1687840,
+                  "shared_trusted_space": 0,
+                  "new_large_object_space": 0,
+                  "large_object_space": 262160,
+                  "code_large_object_space": 0,
+                  "shared_large_object_space": 0,
+                  "shared_trusted_large_object_space": 0,
+                  "trusted_large_object_space": 0
+                },
+                "codeAndMetadataBytes": 1311359,
+                "bytecodeAndMetadataBytes": 955432
+              }
+            }
+          },
+          "afterRelease": [
+            {
+              "daemon": {
+                "rss": 95404032,
+                "heapUsed": 14009176,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1560,
+                    "old_space": 10240056,
+                    "code_space": 1639296,
+                    "shared_space": 0,
+                    "trusted_space": 1764568,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1766005,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 95813632,
+                "heapUsed": 13692216,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1560,
+                    "old_space": 9613696,
+                    "code_space": 1722400,
+                    "shared_space": 0,
+                    "trusted_space": 1961976,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1846571,
+                  "bytecodeAndMetadataBytes": 1101504
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92225536,
+                "heapUsed": 14021672,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10248688,
+                    "code_space": 1694208,
+                    "shared_space": 0,
+                    "trusted_space": 1772632,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1823452,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91062272,
+                "heapUsed": 13873592,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9648456,
+                    "code_space": 1906016,
+                    "shared_space": 0,
+                    "trusted_space": 1987288,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2036601,
+                  "bytecodeAndMetadataBytes": 1101504
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92307456,
+                "heapUsed": 14117264,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10259704,
+                    "code_space": 1753440,
+                    "shared_space": 0,
+                    "trusted_space": 1783936,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1886019,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91439104,
+                "heapUsed": 13975496,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9659968,
+                    "code_space": 1968736,
+                    "shared_space": 0,
+                    "trusted_space": 2003368,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2105180,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14113224,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10259824,
+                    "code_space": 1755232,
+                    "shared_space": 0,
+                    "trusted_space": 1785632,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1888705,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 92323840,
+                "heapUsed": 14017224,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9665544,
+                    "code_space": 1999392,
+                    "shared_space": 0,
+                    "trusted_space": 2008976,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2137347,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14128064,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10261088,
+                    "code_space": 1761664,
+                    "shared_space": 0,
+                    "trusted_space": 1792760,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1898857,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91504640,
+                "heapUsed": 14029592,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9666296,
+                    "code_space": 2004256,
+                    "shared_space": 0,
+                    "trusted_space": 2014464,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2145084,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92798976,
+                "heapUsed": 14129288,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10260752,
+                    "code_space": 1762528,
+                    "shared_space": 0,
+                    "trusted_space": 1793416,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1900120,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91619328,
+                "heapUsed": 14090136,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9672992,
+                    "code_space": 2051424,
+                    "shared_space": 0,
+                    "trusted_space": 2022064,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2194676,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92831744,
+                "heapUsed": 14130856,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10261504,
+                    "code_space": 1762880,
+                    "shared_space": 0,
+                    "trusted_space": 1793776,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1900602,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91635712,
+                "heapUsed": 14125208,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9677400,
+                    "code_space": 2076000,
+                    "shared_space": 0,
+                    "trusted_space": 2025304,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2220352,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92946432,
+                "heapUsed": 14162760,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10263736,
+                    "code_space": 1787232,
+                    "shared_space": 0,
+                    "trusted_space": 1798584,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1926411,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91602944,
+                "heapUsed": 14134224,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9677760,
+                    "code_space": 2080544,
+                    "shared_space": 0,
+                    "trusted_space": 2030488,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2227643,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92749824,
+                "heapUsed": 14160280,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10264984,
+                    "code_space": 1784672,
+                    "shared_space": 0,
+                    "trusted_space": 1796896,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1922843,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 92487680,
+                "heapUsed": 14169248,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9682408,
+                    "code_space": 2102368,
+                    "shared_space": 0,
+                    "trusted_space": 2037552,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2251961,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 92880896,
+                "heapUsed": 14167424,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10264472,
+                    "code_space": 1788736,
+                    "shared_space": 0,
+                    "trusted_space": 1800760,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1929154,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 91455488,
+                "heapUsed": 14175824,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9682760,
+                    "code_space": 2108288,
+                    "shared_space": 0,
+                    "trusted_space": 2039040,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2258278,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            }
+          ],
+          "quiet": [
+            {
+              "daemon": {
+                "rss": 91242496,
+                "heapUsed": 14122864,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10264472,
+                    "code_space": 1788736,
+                    "shared_space": 0,
+                    "trusted_space": 1800760,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1929154,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 89882624,
+                "heapUsed": 14098896,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9682760,
+                    "code_space": 2108288,
+                    "shared_space": 0,
+                    "trusted_space": 2039040,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2258278,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 91389952,
+                "heapUsed": 14126096,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10264472,
+                    "code_space": 1788736,
+                    "shared_space": 0,
+                    "trusted_space": 1800760,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1929154,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 89899008,
+                "heapUsed": 14101888,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9682760,
+                    "code_space": 2108288,
+                    "shared_space": 0,
+                    "trusted_space": 2039040,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2258278,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 91389952,
+                "heapUsed": 14122864,
+                "external": 3826727,
+                "arrayBuffers": 50150,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 8,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10264472,
+                    "code_space": 1788736,
+                    "shared_space": 0,
+                    "trusted_space": 1800760,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 1929154,
+                  "bytecodeAndMetadataBytes": 1050264
+                }
+              },
+              "gateway": {
+                "rss": 89899008,
+                "heapUsed": 14098896,
+                "external": 4253967,
+                "arrayBuffers": 425235,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 2,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9682760,
+                    "code_space": 2108288,
+                    "shared_space": 0,
+                    "trusted_space": 2039040,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 2258278,
+                  "bytecodeAndMetadataBytes": 1101744
+                }
+              }
+            }
+          ]
+        },
+        "seconds": 128.09,
+        "initial": {
+          "projects": [95453184, 95813632],
+          "daemon": {
+            "rss": 104169472,
+            "heapUsed": 24801176,
+            "external": 3877706,
+            "arrayBuffers": 95703,
+            "pipes": 10,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 101318656,
+            "heapUsed": 20301080,
+            "external": 4265354,
+            "arrayBuffers": 431196,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5498585 },
+            "active": {
+              "projects": [116178944, 116391936],
+              "daemon": {
+                "rss": 95404032,
+                "heapUsed": 16603552,
+                "external": 3909650,
+                "arrayBuffers": 133092,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94814208,
+                "heapUsed": 17571208,
+                "external": 4341012,
+                "arrayBuffers": 512299,
+                "pipes": 1,
+                "tcp": 1,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [116178944, 116424704],
+              "daemon": {
+                "rss": 95404032,
+                "heapUsed": 16617152,
+                "external": 3909668,
+                "arrayBuffers": 133110,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 95813632,
+                "heapUsed": 18713944,
+                "external": 4341317,
+                "arrayBuffers": 512604,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5385666 },
+            "active": {
+              "projects": [116490240, 116539392],
+              "daemon": {
+                "rss": 92209152,
+                "heapUsed": 14809400,
+                "external": 3888002,
+                "arrayBuffers": 111444,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 90963968,
+                "heapUsed": 14449712,
+                "external": 4317263,
+                "arrayBuffers": 488550,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [116473856, 116539392],
+              "daemon": {
+                "rss": 92209152,
+                "heapUsed": 14822496,
+                "external": 3888020,
+                "arrayBuffers": 111462,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 90980352,
+                "heapUsed": 14560328,
+                "external": 4317568,
+                "arrayBuffers": 488855,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5399342 },
+            "active": {
+              "projects": [116752384, 116736000],
+              "daemon": {
+                "rss": 92291072,
+                "heapUsed": 14883008,
+                "external": 3896194,
+                "arrayBuffers": 119636,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91389952,
+                "heapUsed": 14479232,
+                "external": 4315723,
+                "arrayBuffers": 487010,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [116752384, 116736000],
+              "daemon": {
+                "rss": 92307456,
+                "heapUsed": 14905048,
+                "external": 3896212,
+                "arrayBuffers": 119654,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91406336,
+                "heapUsed": 14566360,
+                "external": 4316028,
+                "arrayBuffers": 487315,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5422066 },
+            "active": {
+              "projects": [117047296, 116834304],
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14899360,
+                "external": 3896194,
+                "arrayBuffers": 119636,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 92323840,
+                "heapUsed": 14491952,
+                "external": 4322250,
+                "arrayBuffers": 493537,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117096448, 116834304],
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14910672,
+                "external": 3896212,
+                "arrayBuffers": 119654,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 92323840,
+                "heapUsed": 14569064,
+                "external": 4322555,
+                "arrayBuffers": 493842,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5400518 },
+            "active": {
+              "projects": [117374976, 116965376],
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14913888,
+                "external": 3896194,
+                "arrayBuffers": 119636,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91439104,
+                "heapUsed": 14603216,
+                "external": 4316268,
+                "arrayBuffers": 487555,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117374976, 116981760],
+              "daemon": {
+                "rss": 92241920,
+                "heapUsed": 14924920,
+                "external": 3896212,
+                "arrayBuffers": 119654,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91439104,
+                "heapUsed": 14680344,
+                "external": 4316573,
+                "arrayBuffers": 487860,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5401511 },
+            "active": {
+              "projects": [117604352, 117129216],
+              "daemon": {
+                "rss": 92798976,
+                "heapUsed": 14916048,
+                "external": 3888002,
+                "arrayBuffers": 111444,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91602944,
+                "heapUsed": 14583888,
+                "external": 4315723,
+                "arrayBuffers": 487010,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117604352, 117129216],
+              "daemon": {
+                "rss": 92798976,
+                "heapUsed": 14927272,
+                "external": 3888020,
+                "arrayBuffers": 111462,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91619328,
+                "heapUsed": 14661512,
+                "external": 4316028,
+                "arrayBuffers": 487315,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5397790 },
+            "active": {
+              "projects": [117932032, 117293056],
+              "daemon": {
+                "rss": 92831744,
+                "heapUsed": 14917144,
+                "external": 3896194,
+                "arrayBuffers": 119636,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91553792,
+                "heapUsed": 14669224,
+                "external": 4316268,
+                "arrayBuffers": 487555,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117932032, 117309440],
+              "daemon": {
+                "rss": 92831744,
+                "heapUsed": 14928176,
+                "external": 3896212,
+                "arrayBuffers": 119654,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91553792,
+                "heapUsed": 14776128,
+                "external": 4316573,
+                "arrayBuffers": 487860,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5391810 },
+            "active": {
+              "projects": [118259712, 117440512],
+              "daemon": {
+                "rss": 92946432,
+                "heapUsed": 14922488,
+                "external": 3896194,
+                "arrayBuffers": 119636,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91537408,
+                "heapUsed": 14629216,
+                "external": 4315053,
+                "arrayBuffers": 486340,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [118259712, 117440512],
+              "daemon": {
+                "rss": 92946432,
+                "heapUsed": 14961952,
+                "external": 3896212,
+                "arrayBuffers": 119654,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91537408,
+                "heapUsed": 14706952,
+                "external": 4315358,
+                "arrayBuffers": 486645,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5399146 },
+            "active": {
+              "projects": [118489088, 117538816],
+              "daemon": {
+                "rss": 92749824,
+                "heapUsed": 15008392,
+                "external": 3897054,
+                "arrayBuffers": 120496,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 92405760,
+                "heapUsed": 14624424,
+                "external": 4322250,
+                "arrayBuffers": 493537,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [84639744, 83361792],
+              "daemon": {
+                "rss": 92749824,
+                "heapUsed": 15019456,
+                "external": 3897072,
+                "arrayBuffers": 120514,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 92422144,
+                "heapUsed": 14702096,
+                "external": 4322555,
+                "arrayBuffers": 493842,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5428303 },
+            "active": {
+              "projects": [84901888, 83378176],
+              "daemon": {
+                "rss": 92880896,
+                "heapUsed": 14984632,
+                "external": 3888002,
+                "arrayBuffers": 111444,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91455488,
+                "heapUsed": 14715056,
+                "external": 4316268,
+                "arrayBuffers": 487555,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [84901888, 83378176],
+              "daemon": {
+                "rss": 92880896,
+                "heapUsed": 14995952,
+                "external": 3888020,
+                "arrayBuffers": 111462,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 91455488,
+                "heapUsed": 14792952,
+                "external": 4316573,
+                "arrayBuffers": 487860,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          }
+        ],
+        "switches": [
+          { "click": 29.37, "locator": 75.54, "total": 104.91, "frame": 83.5, "post": [42.2, 9.8, 4.1] },
+          { "click": 31.91, "locator": 21.68, "total": 53.59, "frame": 49.9, "post": [5.4, 4.5, 3.3] },
+          { "click": 25.06, "locator": 22.31, "total": 47.38, "frame": 48.6, "post": [4, 4.3, 2.6] },
+          { "click": 33.89, "locator": 21.08, "total": 54.97, "frame": 49, "post": [5, 4.6, 3.4] },
+          { "click": 24.42, "locator": 21.36, "total": 45.79, "frame": 47.9, "post": [4, 3.7, 3.3] },
+          { "click": 33.2, "locator": 21.18, "total": 54.38, "frame": 48.5, "post": [4, 4, 2.9] },
+          { "click": 30.98, "locator": 21.75, "total": 52.73, "frame": 45, "post": [3.6, 3.8, 2.3] },
+          { "click": 32.14, "locator": 73.44, "total": 105.58, "frame": 48.7, "post": [5.1, 4.6, 3.5] },
+          { "click": 27.72, "locator": 21.42, "total": 49.14, "frame": 46.2, "post": [3.9, 3.6, 2.6] },
+          { "click": 32.05, "locator": 21.54, "total": 53.58, "frame": 49.6, "post": [4.9, 4.4, 3.1] },
+          { "click": 25.09, "locator": 21.1, "total": 46.19, "frame": 45.8, "post": [3.6, 3.8, 2.5] },
+          { "click": 32.77, "locator": 21.47, "total": 54.24, "frame": 49, "post": [5, 4.7, 3.3] },
+          { "click": 24.5, "locator": 20.73, "total": 45.23, "frame": 47.2, "post": [3.8, 4, 2.8] },
+          { "click": 32.82, "locator": 21.89, "total": 54.72, "frame": 49.1, "post": [5.1, 4.6, 2.9] },
+          { "click": 24.24, "locator": 20.56, "total": 44.8, "frame": 46.3, "post": [3.8, 3.8, 3.3] },
+          { "click": 33.61, "locator": 20.56, "total": 54.18, "frame": 48.7, "post": [4.2, 4, 3] },
+          { "click": 26.44, "locator": 21.64, "total": 48.08, "frame": 47.9, "post": [3.6, 3.7, 2.7] },
+          { "click": 33.06, "locator": 22.79, "total": 55.86, "frame": 50.3, "post": [5.1, 5.3, 3.7] },
+          { "click": 24.45, "locator": 22.42, "total": 46.88, "frame": 45.7, "post": [4, 4, 2.8] },
+          { "click": 30.57, "locator": 74.2, "total": 104.77, "frame": 49.8, "post": [4.8, 4.9, 3.1] }
+        ],
+        "ms": {
+          "click": { "n": 20, "p50": 30.57, "p95": 33.61, "p99": 33.89, "max": 33.89 },
+          "locator": { "n": 20, "p50": 21.54, "p95": 74.2, "p99": 75.54, "max": 75.54 },
+          "total": { "n": 20, "p50": 53.58, "p95": 104.91, "p99": 105.58, "max": 105.58 },
+          "frame": { "n": 20, "p50": 48.6, "p95": 50.3, "p99": 83.5, "max": 83.5 },
+          "hostRoundtrip": { "n": 60, "p50": 3.8, "p95": 5.3, "p99": 42.2, "max": 42.2 }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 89849856,
+            "heapUsed": 14145936,
+            "external": 4253965,
+            "arrayBuffers": 425252,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 91340800,
+            "heapUsed": 14227792,
+            "external": 3826725,
+            "arrayBuffers": 50167,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false
+      }
+    },
+    "win32-x64": {
+      "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+      "control": {
+        "platform": "win32-x64",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "packaged": true,
+        "browser": "158.0.4370.45",
+        "observe": false,
+        "gcControl": {
+          "passes": 2,
+          "initial": {
+            "daemon": {
+              "rss": 88805376,
+              "heapUsed": 14595552,
+              "external": 3964578,
+              "arrayBuffers": 49416,
+              "pipes": 9,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0,
+              "inspection": {
+                "counts": {
+                  "Socket": 9,
+                  "IncomingMessage": 0,
+                  "ServerResponse": 0,
+                  "ClientRequest": 0,
+                  "AbortController": 1,
+                  "AbortSignal": 1
+                },
+                "spaces": {
+                  "read_only_space": 0,
+                  "new_space": 2456,
+                  "old_space": 10194400,
+                  "code_space": 1376768,
+                  "shared_space": 0,
+                  "trusted_space": 1930848,
+                  "shared_trusted_space": 0,
+                  "new_large_object_space": 0,
+                  "large_object_space": 262160,
+                  "code_large_object_space": 0,
+                  "shared_large_object_space": 0,
+                  "shared_trusted_large_object_space": 0,
+                  "trusted_large_object_space": 0
+                },
+                "codeAndMetadataBytes": 3764610,
+                "bytecodeAndMetadataBytes": 999328
+              }
+            },
+            "gateway": {
+              "rss": 87429120,
+              "heapUsed": 13499568,
+              "external": 4393758,
+              "arrayBuffers": 424501,
+              "pipes": 2,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0,
+              "inspection": {
+                "counts": {
+                  "Socket": 3,
+                  "IncomingMessage": 0,
+                  "ServerResponse": 0,
+                  "ClientRequest": 0,
+                  "AbortController": 1,
+                  "AbortSignal": 1
+                },
+                "spaces": {
+                  "read_only_space": 0,
+                  "new_space": 2456,
+                  "old_space": 9325680,
+                  "code_space": 1171072,
+                  "shared_space": 0,
+                  "trusted_space": 1944552,
+                  "shared_trusted_space": 0,
+                  "new_large_object_space": 0,
+                  "large_object_space": 262160,
+                  "code_large_object_space": 0,
+                  "shared_large_object_space": 0,
+                  "shared_trusted_large_object_space": 0,
+                  "trusted_large_object_space": 0
+                },
+                "codeAndMetadataBytes": 3532585,
+                "bytecodeAndMetadataBytes": 957016
+              }
+            }
+          },
+          "afterRelease": [
+            {
+              "daemon": {
+                "rss": 67825664,
+                "heapUsed": 14391120,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1560,
+                    "old_space": 10441024,
+                    "code_space": 1553088,
+                    "shared_space": 0,
+                    "trusted_space": 2032296,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 3956765,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 68210688,
+                "heapUsed": 14073592,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1560,
+                    "old_space": 9823280,
+                    "code_space": 1627840,
+                    "shared_space": 0,
+                    "trusted_space": 2239512,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4035431,
+                  "bytecodeAndMetadataBytes": 1103840
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69193728,
+                "heapUsed": 14431776,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10454448,
+                    "code_space": 1624960,
+                    "shared_space": 0,
+                    "trusted_space": 2045768,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4034901,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70119424,
+                "heapUsed": 14294440,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9862144,
+                    "code_space": 1820032,
+                    "shared_space": 0,
+                    "trusted_space": 2274832,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4242269,
+                  "bytecodeAndMetadataBytes": 1103840
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69378048,
+                "heapUsed": 14478648,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10459432,
+                    "code_space": 1654272,
+                    "shared_space": 0,
+                    "trusted_space": 2054704,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4067388,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70270976,
+                "heapUsed": 14357016,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9867664,
+                    "code_space": 1847296,
+                    "shared_space": 0,
+                    "trusted_space": 2291016,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4277349,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69648384,
+                "heapUsed": 14496720,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10461328,
+                    "code_space": 1660160,
+                    "shared_space": 0,
+                    "trusted_space": 2062848,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4077488,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70676480,
+                "heapUsed": 14397856,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9873224,
+                    "code_space": 1875392,
+                    "shared_space": 0,
+                    "trusted_space": 2298264,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4308236,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69246976,
+                "heapUsed": 14498648,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10460928,
+                    "code_space": 1661312,
+                    "shared_space": 0,
+                    "trusted_space": 2064424,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4079421,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70471680,
+                "heapUsed": 14410728,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9874536,
+                    "code_space": 1879872,
+                    "shared_space": 0,
+                    "trusted_space": 2304528,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4315974,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 14511984,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10462104,
+                    "code_space": 1662400,
+                    "shared_space": 0,
+                    "trusted_space": 2065496,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4081122,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70230016,
+                "heapUsed": 14692216,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9881256,
+                    "code_space": 1923008,
+                    "shared_space": 0,
+                    "trusted_space": 2313816,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4362935,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69464064,
+                "heapUsed": 14510848,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10461896,
+                    "code_space": 1668224,
+                    "shared_space": 0,
+                    "trusted_space": 2068568,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4087885,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70619136,
+                "heapUsed": 14513488,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9886232,
+                    "code_space": 1950400,
+                    "shared_space": 0,
+                    "trusted_space": 2322896,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4394753,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 78454784,
+                "heapUsed": 14534728,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465088,
+                    "code_space": 1684800,
+                    "shared_space": 0,
+                    "trusted_space": 2071688,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4105942,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 70127616,
+                "heapUsed": 14511632,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9886992,
+                    "code_space": 1949184,
+                    "shared_space": 0,
+                    "trusted_space": 2321696,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4392797,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 79343616,
+                "heapUsed": 14538016,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465024,
+                    "code_space": 1686400,
+                    "shared_space": 0,
+                    "trusted_space": 2073528,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4108581,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 77041664,
+                "heapUsed": 14553840,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9892152,
+                    "code_space": 1974720,
+                    "shared_space": 0,
+                    "trusted_space": 2332384,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4422637,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 78966784,
+                "heapUsed": 14537768,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465696,
+                    "code_space": 1685824,
+                    "shared_space": 0,
+                    "trusted_space": 2073008,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4107730,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 78221312,
+                "heapUsed": 14560736,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9892272,
+                    "code_space": 1980096,
+                    "shared_space": 0,
+                    "trusted_space": 2333848,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4428539,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            }
+          ],
+          "quiet": [
+            {
+              "daemon": {
+                "rss": 68284416,
+                "heapUsed": 14493536,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465696,
+                    "code_space": 1685824,
+                    "shared_space": 0,
+                    "trusted_space": 2073008,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4107730,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 68513792,
+                "heapUsed": 14474784,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9892272,
+                    "code_space": 1980096,
+                    "shared_space": 0,
+                    "trusted_space": 2333848,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4428539,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 76959744,
+                "heapUsed": 14496256,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465008,
+                    "code_space": 1685824,
+                    "shared_space": 0,
+                    "trusted_space": 2073008,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4107730,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 77524992,
+                "heapUsed": 14477776,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9892272,
+                    "code_space": 1980096,
+                    "shared_space": 0,
+                    "trusted_space": 2333848,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4428539,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            },
+            {
+              "daemon": {
+                "rss": 77008896,
+                "heapUsed": 14492784,
+                "external": 3959619,
+                "arrayBuffers": 50150,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 9,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 10465008,
+                    "code_space": 1685824,
+                    "shared_space": 0,
+                    "trusted_space": 2073008,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4107730,
+                  "bytecodeAndMetadataBytes": 1051824
+                }
+              },
+              "gateway": {
+                "rss": 76328960,
+                "heapUsed": 14474784,
+                "external": 4388799,
+                "arrayBuffers": 425235,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0,
+                "inspection": {
+                  "counts": {
+                    "Socket": 3,
+                    "IncomingMessage": 0,
+                    "ServerResponse": 0,
+                    "ClientRequest": 0,
+                    "AbortController": 1,
+                    "AbortSignal": 1
+                  },
+                  "spaces": {
+                    "read_only_space": 0,
+                    "new_space": 1544,
+                    "old_space": 9892272,
+                    "code_space": 1980096,
+                    "shared_space": 0,
+                    "trusted_space": 2333848,
+                    "shared_trusted_space": 0,
+                    "new_large_object_space": 0,
+                    "large_object_space": 262160,
+                    "code_large_object_space": 0,
+                    "shared_large_object_space": 0,
+                    "shared_trusted_large_object_space": 0,
+                    "trusted_large_object_space": 0
+                  },
+                  "codeAndMetadataBytes": 4428539,
+                  "bytecodeAndMetadataBytes": 1104080
+                }
+              }
+            }
+          ]
+        },
+        "seconds": 131.62,
+        "initial": {
+          "projects": [83980288, 83492864],
+          "daemon": {
+            "rss": 88813568,
+            "heapUsed": 20878952,
+            "external": 3980921,
+            "arrayBuffers": 65818,
+            "pipes": 9,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 87252992,
+            "heapUsed": 19673120,
+            "external": 4399887,
+            "arrayBuffers": 430689,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5598832 },
+            "active": {
+              "projects": [98877440, 98553856],
+              "daemon": {
+                "rss": 72437760,
+                "heapUsed": 17173344,
+                "external": 4039413,
+                "arrayBuffers": 129963,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 73474048,
+                "heapUsed": 16351360,
+                "external": 4456751,
+                "arrayBuffers": 493206,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [65683456, 65765376],
+              "daemon": {
+                "rss": 67727360,
+                "heapUsed": 14400376,
+                "external": 3959618,
+                "arrayBuffers": 50168,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 68108288,
+                "heapUsed": 14085800,
+                "external": 4388798,
+                "arrayBuffers": 425253,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5599548 },
+            "active": {
+              "projects": [66195456, 67018752],
+              "daemon": {
+                "rss": 69173248,
+                "heapUsed": 15301640,
+                "external": 4029768,
+                "arrayBuffers": 120318,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70021120,
+                "heapUsed": 14597232,
+                "external": 4447663,
+                "arrayBuffers": 484118,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [66195456, 67112960],
+              "daemon": {
+                "rss": 69181440,
+                "heapUsed": 14666904,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70107136,
+                "heapUsed": 14973544,
+                "external": 4450525,
+                "arrayBuffers": 486980,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5563421 },
+            "active": {
+              "projects": [67018752, 67387392],
+              "daemon": {
+                "rss": 69414912,
+                "heapUsed": 15286352,
+                "external": 4028972,
+                "arrayBuffers": 119522,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70180864,
+                "heapUsed": 14690400,
+                "external": 4447520,
+                "arrayBuffers": 483975,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [66957312, 67330048],
+              "daemon": {
+                "rss": 69361664,
+                "heapUsed": 14707384,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70189056,
+                "heapUsed": 14945472,
+                "external": 4458574,
+                "arrayBuffers": 495029,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5601017 },
+            "active": {
+              "projects": [67481600, 67096576],
+              "daemon": {
+                "rss": 69607424,
+                "heapUsed": 15345512,
+                "external": 4029856,
+                "arrayBuffers": 120406,
+                "pipes": 14,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70385664,
+                "heapUsed": 15444720,
+                "external": 4462144,
+                "arrayBuffers": 498599,
+                "pipes": 6,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67481600, 67137536],
+              "daemon": {
+                "rss": 69607424,
+                "heapUsed": 14744016,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70656000,
+                "heapUsed": 15698584,
+                "external": 4473198,
+                "arrayBuffers": 509653,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5589976 },
+            "active": {
+              "projects": [67399680, 67280896],
+              "daemon": {
+                "rss": 69230592,
+                "heapUsed": 15345784,
+                "external": 4029856,
+                "arrayBuffers": 120406,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70459392,
+                "heapUsed": 14756520,
+                "external": 4447663,
+                "arrayBuffers": 484118,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67399680, 67280896],
+              "daemon": {
+                "rss": 69230592,
+                "heapUsed": 14745512,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70402048,
+                "heapUsed": 15006280,
+                "external": 4450525,
+                "arrayBuffers": 486980,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5551948 },
+            "active": {
+              "projects": [67489792, 67424256],
+              "daemon": {
+                "rss": 69591040,
+                "heapUsed": 15257528,
+                "external": 4028972,
+                "arrayBuffers": 119522,
+                "pipes": 24,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70135808,
+                "heapUsed": 14775304,
+                "external": 4455855,
+                "arrayBuffers": 492310,
+                "pipes": 16,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67469312, 67403776],
+              "daemon": {
+                "rss": 69685248,
+                "heapUsed": 14722592,
+                "external": 4017055,
+                "arrayBuffers": 107605,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70135808,
+                "heapUsed": 15047984,
+                "external": 4458717,
+                "arrayBuffers": 495172,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5591009 },
+            "active": {
+              "projects": [67497984, 67493888],
+              "daemon": {
+                "rss": 69398528,
+                "heapUsed": 15342600,
+                "external": 4029768,
+                "arrayBuffers": 120318,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70254592,
+                "heapUsed": 15549952,
+                "external": 4462287,
+                "arrayBuffers": 498742,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67497984, 67493888],
+              "daemon": {
+                "rss": 69439488,
+                "heapUsed": 14752128,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70594560,
+                "heapUsed": 15831208,
+                "external": 4473341,
+                "arrayBuffers": 509796,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5581898 },
+            "active": {
+              "projects": [67530752, 67563520],
+              "daemon": {
+                "rss": 78422016,
+                "heapUsed": 15380376,
+                "external": 4029856,
+                "arrayBuffers": 120406,
+                "pipes": 13,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70029312,
+                "heapUsed": 14850288,
+                "external": 4447663,
+                "arrayBuffers": 484118,
+                "pipes": 6,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67534848, 67563520],
+              "daemon": {
+                "rss": 78438400,
+                "heapUsed": 14806560,
+                "external": 4018514,
+                "arrayBuffers": 109064,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70029312,
+                "heapUsed": 15106800,
+                "external": 4458717,
+                "arrayBuffers": 495172,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5578643 },
+            "active": {
+              "projects": [67534848, 67563520],
+              "daemon": {
+                "rss": 79339520,
+                "heapUsed": 15402112,
+                "external": 4029856,
+                "arrayBuffers": 120406,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 77033472,
+                "heapUsed": 14882208,
+                "external": 4447663,
+                "arrayBuffers": 484118,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67534848, 67563520],
+              "daemon": {
+                "rss": 79339520,
+                "heapUsed": 14787432,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 77033472,
+                "heapUsed": 15139656,
+                "external": 4450525,
+                "arrayBuffers": 486980,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5592913 },
+            "active": {
+              "projects": [67534848, 67563520],
+              "daemon": {
+                "rss": 78962688,
+                "heapUsed": 15388160,
+                "external": 4029856,
+                "arrayBuffers": 120406,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 77942784,
+                "heapUsed": 15619464,
+                "external": 4470336,
+                "arrayBuffers": 506791,
+                "pipes": 12,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67534848, 67563520],
+              "daemon": {
+                "rss": 78962688,
+                "heapUsed": 14787120,
+                "external": 4017718,
+                "arrayBuffers": 108268,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 78200832,
+                "heapUsed": 15871584,
+                "external": 4473198,
+                "arrayBuffers": 509653,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          }
+        ],
+        "switches": [
+          { "click": 34.67, "locator": 199.78, "total": 234.45, "frame": 164.4, "post": [113, 17.5, 11.7] },
+          { "click": 31.73, "locator": 88.99, "total": 120.72, "frame": 64.7, "post": [13.2, 12, 8.8] },
+          { "click": 36.59, "locator": 83.25, "total": 119.85, "frame": 63.7, "post": [12.1, 13, 9] },
+          { "click": 31.55, "locator": 91.18, "total": 122.73, "frame": 63.7, "post": [12.1, 13.4, 10.7] },
+          { "click": 34.76, "locator": 79.45, "total": 114.21, "frame": 47.1, "post": [10.5, 12.8, 9.5] },
+          { "click": 31, "locator": 84.15, "total": 115.15, "frame": 47.7, "post": [11.7, 12.2, 7.6] },
+          { "click": 35.9, "locator": 83.47, "total": 119.37, "frame": 64, "post": [13.5, 14, 7.8] },
+          { "click": 32.07, "locator": 78.93, "total": 110.99, "frame": 48.7, "post": [12, 11.8, 9.3] },
+          { "click": 33.93, "locator": 83.81, "total": 117.75, "frame": 63.4, "post": [11.1, 12.7, 9.6] },
+          { "click": 33.57, "locator": 92.41, "total": 125.98, "frame": 64.5, "post": [11.4, 12.1, 8.4] },
+          { "click": 24.58, "locator": 97.63, "total": 122.2, "frame": 61.8, "post": [15, 15.7, 11.6] },
+          { "click": 45.18, "locator": 31.59, "total": 76.77, "frame": 61.6, "post": [14.8, 14.4, 10.1] },
+          { "click": 35.37, "locator": 80.61, "total": 115.98, "frame": 64.5, "post": [10.9, 13.5, 10.2] },
+          { "click": 32.52, "locator": 88.13, "total": 120.65, "frame": 64.3, "post": [12, 13.6, 7.8] },
+          { "click": 35.06, "locator": 85.82, "total": 120.89, "frame": 63.8, "post": [11.6, 13.1, 8.1] },
+          { "click": 34.36, "locator": 79.78, "total": 114.14, "frame": 64.6, "post": [12, 11.4, 7.9] },
+          { "click": 36.34, "locator": 91.18, "total": 127.52, "frame": 63.5, "post": [12.2, 12.5, 7.6] },
+          { "click": 31.23, "locator": 83.19, "total": 114.42, "frame": 63.8, "post": [11.1, 12.1, 7.6] },
+          { "click": 35.34, "locator": 77.72, "total": 113.07, "frame": 48.3, "post": [12, 11.6, 8.2] },
+          { "click": 33.31, "locator": 83.27, "total": 116.59, "frame": 64.2, "post": [11.4, 12.7, 7.7] }
+        ],
+        "ms": {
+          "click": { "n": 20, "p50": 33.93, "p95": 36.59, "p99": 45.18, "max": 45.18 },
+          "locator": { "n": 20, "p50": 83.47, "p95": 97.63, "p99": 199.78, "max": 199.78 },
+          "total": { "n": 20, "p50": 117.75, "p95": 127.52, "p99": 234.45, "max": 234.45 },
+          "frame": { "n": 20, "p50": 63.7, "p95": 64.7, "p99": 164.4, "max": 164.4 },
+          "hostRoundtrip": { "n": 60, "p50": 11.7, "p95": 15, "p99": 113, "max": 113 }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 76304384,
+            "heapUsed": 14520456,
+            "external": 4388797,
+            "arrayBuffers": 425252,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 67907584,
+            "heapUsed": 14589952,
+            "external": 3959617,
+            "arrayBuffers": 50167,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false
+      }
+    }
+  },
+  "scope": [
+    "Separate diagnostic using experimental Node 24.16.0 v8.queryObjects counts in the two measurement processes only. No object contents or heap dumps retained. No guest or production process sampled.",
+    "The counters precede the object queries. Space and code sizes follow them. Do not sum across these metrics or merge them with the ordinary measurement."
+  ]
+}

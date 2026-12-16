@@ -191,3 +191,48 @@ test('N207 N208 collection controls remain separate from normal release measurem
     assert.equal(control.closed.children + control.closed.grants, 0);
   }
 });
+
+test('N207 N208 the two hardware profiles count idle HTTP objects separately from the GC control', () => {
+  const d = read(
+    'web-idle-objects-after-r30.json',
+    '9eeafb80fe11d75722b18c750dbb74539727b823e80660050c0679a27b5db47d',
+  );
+  const previous = read('web-memory-after-r30.json', d.previous);
+  assert.equal(d.source, extra.source);
+  assert.equal(d.originalDriver, previous.after);
+  assert.equal(d.driver, '78393143e251ca424b8564e44afeec5ed0dd2d20f07d526a6e26d985b4be5b10');
+  assert.deepEqual(Object.keys(d.platforms).sort(), ['darwin-arm64', 'win32-x64']);
+  for (const platform of Object.keys(d.platforms)) {
+    const { manifest, control } = d.platforms[platform];
+    const baseline = previous.platforms[platform];
+    assert.equal(manifest, baseline.manifest);
+    assert.equal(control.browser, baseline.control.browser);
+    assert.equal(control.build, baseline.control.build);
+    assert.equal(control.platform, platform);
+    assert(control.packaged && !control.observe && control.externalModel === false);
+    const gc = control.gcControl;
+    assert(!baseline.control.gcControl.initial.gateway.inspection);
+    assert.equal(gc.passes, 2);
+    assert.equal(gc.afterRelease.length, 10);
+    assert.equal(gc.quiet.length, 3);
+    for (const service of ['daemon', 'gateway']) {
+      const expected = gc.initial[service].inspection.counts;
+      const sockets = platform === 'darwin-arm64' ? [8, 2] : [9, 3];
+      assert.deepEqual(expected, {
+        Socket: sockets[service === 'daemon' ? 0 : 1],
+        IncomingMessage: 0,
+        ServerResponse: 0,
+        ClientRequest: 0,
+        AbortController: 1,
+        AbortSignal: 1,
+      });
+      for (const sample of [...gc.afterRelease, ...gc.quiet]) {
+        const point = sample[service].inspection;
+        assert.deepEqual(point.counts, expected);
+        assert(point.codeAndMetadataBytes > 0 && point.bytecodeAndMetadataBytes > 0);
+        for (const field of ['code_space', 'old_space', 'trusted_space']) assert(point.spaces[field] > 0);
+      }
+    }
+    assert.equal(control.closed.grants + control.closed.children, 0);
+  }
+});

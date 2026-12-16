@@ -137,7 +137,7 @@ R19 后的工作台在准备、确认或拒绝单据时，把键盘焦点放在�
 ## R8 复验选项
 
 - 在源仓库用 `pnpm run web:resources <解压包>` 做双项目十次正常离页、约两分钟的本地短测。`--short` 只跑两次。`--observe` 用于记录旧包的历史差异，不能算清理验收。
-- 在验收仓库运行 `pnpm run web:resources --collect-idle <解压包>` 做[空闲内存对照](../acceptance/WEB.md#r30-空闲内存对照)。保持同样的十轮操作。初始、每次确认已释放和最后三次无页面采样时，仅在两个测量进程中分别触发两次垃圾回收。记录堆、外部内存和数组缓冲区。此模式影响下一轮样本，应与默认结果分开。不能和 `--observe` 合用。
+- 在验收仓库运行 `pnpm run web:resources --collect-idle <解压包>` 做[空闲内存对照](../acceptance/WEB.md#r30-空闲内存对照)。保持同样的十轮操作。初始、每次确认已释放和最后三次无页面采样时，仅在两个测量进程中分别触发两次垃圾回收。记录堆、外部内存和数组缓冲区。此模式影响下一轮样本，应与默认结果分开。不能和 `--observe` 合用。 若要区分代码空间与常见连接对象，可在 `--collect-idle` 后再加 `--count-idle`。该项使用 Node 实验接口，只返回计数及字节统计，会引入额外回收。见[取样说明](../acceptance/WEB.md#r30-空闲对象与代码空间)。
 - 对前述专用双文件中断驱动，每次只加一个参数。`--web-guards` 复验过期与待核查锁定，`--web-conflicts` 检查用户改动和另一客户端抢先作答。跨版时传入 R7 解压目录并加 `--web-upgrade`，将 `OMNI_WEB_SUCCESSOR` 设为 R8 解压目录。
 - 同版专用工程还可在 `--web-cuts --web-guards` 上追加 `--web-check-tickets`，逐次核对原单和近期操作指向的实际结果。只在关联入口切至 320 宽，按回车查证，保持原操作次数。不要和跨版、独立冲突试验混用。
 - 仅在专用客户机已无未决执行并已安全重启时验证旧绑定。保留旧 `OMNI_CONTAINER_FIXTURE`，把 `OMNI_WEB_REPAIRED` 指向重新核实的同一客户机桥接目录，运行 `node scripts/product-candidate.mjs --web --web-stale-guest <解压包>`。应在模型请求前拒绝。用新绑定只开新的合成工程。保留历史核查记录。

@@ -20,6 +20,8 @@ for (const name of [
   delete process.env[name];
 const args = process.argv.slice(2);
 const collectIdle = args.includes('--collect-idle');
+const countIdle = args.includes('--count-idle');
+assert(!countIdle || collectIdle, '--count-idle requires --collect-idle');
 assert(!collectIdle || !args.includes('--observe'), 'Only collect after verifying page release');
 const path = args.find((a) => !a.startsWith('--'));
 const kit = path && realpathSync(path);
@@ -44,7 +46,25 @@ function counters() {
   };
 }
 
+// queryObjects can itself cause collection. Keep this separate from both
+// normal timing and the GC control, and never return objects or heap dumps.
+async function idleInspector() {
+  const { getHeapCodeStatistics, getHeapSpaceStatistics, queryObjects } = await import('node:v8');
+  const { Socket } = await import('node:net');
+  const { IncomingMessage, ServerResponse, ClientRequest } = await import('node:http');
+  const classes = { Socket, IncomingMessage, ServerResponse, ClientRequest, AbortController, AbortSignal };
+  return () => {
+    const counts = Object.fromEntries(
+      Object.entries(classes).map(([name, ctor]) => [name, queryObjects(ctor, { format: 'count' })]),
+    );
+    const spaces = Object.fromEntries(getHeapSpaceStatistics().map((s) => [s.space_name, s.space_used_size]));
+    const { code_and_metadata_size: code, bytecode_and_metadata_size: bytecode } = getHeapCodeStatistics();
+    return { counts, spaces, code, bytecode };
+  };
+}
+
 async function worker(role, base) {
+  const inspect = countIdle && (await idleInspector());
   const root = join(base, 'state'),
     paths = ['one', 'two'].map((n) => join(base, n, 'lab'));
   const touched = new Set();
@@ -109,7 +129,9 @@ async function worker(role, base) {
           await new Promise((resolve) => setImmediate(resolve));
         }
       }
-      process.send({ state: counters(), children: [...touched], pages: server.list?.().length });
+      const state = counters();
+      if (inspect && cmd.type === 'collect') state.inspection = inspect();
+      process.send({ state, children: [...touched], pages: server.list?.().length });
     }
   } finally {
     if (role === 'daemon') channel('child_process').unsubscribe(record);
