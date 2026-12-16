@@ -12,6 +12,37 @@ for (const invalid of [undefined, '', 7, false, {}, []]) {
   assert(!matchesRun(session, { ...run, session: invalid }));
 }
 assert(!matchesRun(randomUUID(), run));
+for (const action of ['control', 'change']) {
+  const key = randomUUID();
+  const target = action === 'control' ? run.id : session;
+  const original = { action, key, target, base: 3 };
+  const accepted = { action, key, reference: target, state: 'accepted', revision: 4 };
+  const declined = {
+    action,
+    key,
+    state: 'declined',
+    reason: 'CONFLICT',
+    ...(action === 'control' && { reference: target }),
+  };
+  for (const reply of [accepted, declined]) {
+    assert.equal(resolvedIntent(original, reply), reply);
+    for (const change of [
+      { key: randomUUID() },
+      { action: 'save' },
+      { state: 'checking' },
+      { reference: randomUUID() },
+    ])
+      assert.equal(resolvedIntent(original, { ...reply, ...change }), undefined);
+    for (const base of [undefined, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER, '3'])
+      assert.equal(resolvedIntent({ ...original, base }, reply), undefined);
+    assert.equal(resolvedIntent({ ...original, target: '' }, reply), undefined);
+  }
+  assert.equal(resolvedIntent(original, { ...accepted, reference: undefined }), undefined);
+  if (action === 'control')
+    assert.equal(resolvedIntent(original, { ...declined, reference: undefined }), undefined);
+  for (const revision of [3, 5, '4', undefined])
+    assert.equal(resolvedIntent(original, { ...accepted, revision }), undefined);
+}
 const cleanup = { action: 'save', key: randomUUID(), base: 1 };
 const saved = { key: cleanup.key, action: 'save', state: 'accepted', revision: 2 };
 assert.equal(resolvedIntent(cleanup, saved), saved);

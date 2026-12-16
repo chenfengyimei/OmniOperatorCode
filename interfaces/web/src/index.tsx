@@ -26,7 +26,7 @@ import {
   type View,
 } from './navigation.js';
 import { Health } from './privacy.js';
-import { useApprovalDecisions, useBranchCreation, useDelivery, useOperationReceipt } from './receipt.js';
+import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
 import { Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
@@ -118,7 +118,11 @@ function ProjectView({
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
-  const decisions = useApprovalDecisions(controls);
+  const commands = useChatCommands(controls, (id) => {
+    drafts.delete(id);
+    bookmarks.delete(id);
+  });
+  const { decisions } = commands;
   const delivery = useDelivery(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
@@ -155,7 +159,7 @@ function ProjectView({
     },
     [navigate],
   );
-  // Only the original visit may follow a new branch. A user can open and
+  // Only the original visit may follow a branch or leave an archived chat. A user can open and
   // dismiss an overlay before a reply arrives, leaving the same URL.
   const visit = useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each committed navigation ends the preceding visit.
@@ -164,18 +168,18 @@ function ProjectView({
       visit.current++;
     };
   }, [session, page, panel, run, menuOpen, modal, covered]);
-  async function followBranch(operation: Promise<string | undefined>) {
+  async function followChat(operation: Promise<string | undefined>) {
     const original = visit.current;
     const hash = window.location.hash;
-    const child = await operation;
+    const destination = await operation;
     if (
-      child &&
+      destination !== undefined &&
       original === visit.current &&
       hash === window.location.hash &&
       !document.hidden &&
       !document.querySelector('dialog[open]')
     )
-      openChat(child);
+      openChat(destination);
   }
   const missing = useCallback(() => {
     drafts.delete(session);
@@ -581,6 +585,69 @@ function ProjectView({
             </button>
           </div>
         )}
+        {(commands.entries.length > 0 || commands.receipt) && (
+          <div className="command-receipts" role="status">
+            {commands.entries.map((entry) => {
+              const { command, phase } = entry;
+              const chat = command.action === 'change';
+              const label = chat
+                ? {
+                    archive: en ? 'Archive' : '归档',
+                    resume: en ? 'Restore' : '恢复',
+                    clear: en ? 'Clear' : '清除',
+                  }[command.state]
+                : {
+                    pause: en ? 'Pause' : '暂停',
+                    resume: en ? 'Resume' : '继续',
+                    cancel: en ? 'Cancel run' : '取消运行',
+                  }[command.command];
+              return (
+                <div className="wrap warning" key={entry.key} data-testid="command-receipt">
+                  <span>
+                    {label} · {short(chat ? command.session : command.run)} ·{' '}
+                    {phase === 'unresolved'
+                      ? en
+                        ? 'Still unconfirmed'
+                        : '仍待核查'
+                      : en
+                        ? 'Reply unconfirmed'
+                        : '回信待核查'}
+                  </span>
+                  <code>{entry.key}</code>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={phase === 'checking'}
+                    onClick={() => void commands.inspect(entry)}
+                  >
+                    {en ? 'Check original request' : '核查原请求'}
+                  </button>
+                </div>
+              );
+            })}
+            {commands.receipt && (
+              <div className="wrap warning">
+                <span>
+                  {commands.receipt.state === 'accepted'
+                    ? en
+                      ? 'Request accepted. Check current status.'
+                      : '原请求已受理，请核对当前状态。'
+                    : en
+                      ? 'Request declined'
+                      : '原请求被拒绝'}
+                </span>
+                <code>{commands.receipt.key}</code>
+                <button
+                  type="button"
+                  aria-label={en ? 'Dismiss receipt' : '关闭回执'}
+                  onClick={commands.dismiss}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {snapshot && (
           <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
             <div hidden={page !== 'chat'} className="thread">
@@ -588,7 +655,8 @@ function ProjectView({
                 key={session}
                 drafts={drafts}
                 branch={branch}
-                followBranch={followBranch}
+                followChat={followChat}
+                commands={commands}
                 bookmarks={bookmarks}
                 unavailable={missing}
                 title={setTitle}

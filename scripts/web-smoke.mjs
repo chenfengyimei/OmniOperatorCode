@@ -16,7 +16,9 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 const args = process.argv.slice(2);
 const faults = args.includes('--faults');
-const release = args.find((arg) => arg !== '--faults');
+const moz = args.includes('--moz-firefox');
+const patterns = args.includes('--patterns');
+const release = args.find((arg) => !['--faults', '--moz-firefox', '--patterns'].includes(arg));
 const kit = release ? realpathSync(release) : null;
 const path = kit ? join(kit, 'lib', 'node_modules', '@omnioperator') : resolve('interfaces');
 const pkg = async (n) =>
@@ -73,9 +75,10 @@ const server = createServer(async (req, res) => {
 const runtime = { chromium, firefox, webkit }[process.env.OMNI_WEB_BROWSER ?? 'chromium'];
 assert(runtime, 'Choose chromium, firefox or webkit');
 const executablePath = process.env.OMNI_WEB_EXECUTABLE;
+if (moz) assert(runtime === firefox && executablePath, 'Select the verified Firefox executable');
 const screenshots = process.env.OMNI_WEB_SCREENSHOTS;
 if (screenshots) mkdirSync(screenshots, { recursive: true });
-let browser, web, client, daemon, page;
+let browser, web, client, daemon, page, bidi;
 const begin = performance.now();
 const checks = [],
   errors = [];
@@ -106,8 +109,14 @@ try {
     },
   });
   await web.register(source);
+  if (moz && faults) bidi = (await import('./web-bidi-faults.mjs')).bidiFaults(web.origin);
+  const responseFor = (action) => (r) =>
+    r.request().method() === 'POST' &&
+    r.url() === web.origin + '/workbench/v1' &&
+    (bidi ? bidi.matches(r, action) : r.request().postDataJSON()?.body?.action === action);
   assert(!executablePath || existsSync(executablePath), 'Browser unavailable');
   browser = await runtime.launch({
+    ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
     ...(executablePath ? { executablePath } : {}),
     headless: true,
     timeout: 16000,
@@ -210,6 +219,17 @@ try {
   await click('查询');
   await page.locator('.arcs .split article .record').waitFor();
   await click('登记主体');
+  if (patterns) {
+    const id = page.locator('input[name=id]');
+    const accepted = [];
+    for (const value of ['a-b.c_0', 'A'.repeat(96), '-leading', 'a/b', 'A'.repeat(97), 'a b', 'a中']) {
+      await id.fill(value);
+      assert.equal(await id.inputValue(), value);
+      accepted.push(await id.evaluate((input) => !input.validity.patternMismatch));
+    }
+    assert.deepEqual(accepted, [true, true, false, false, false, false, false], 'Native ID validation');
+    checks.push('identifier-pattern');
+  }
   await page.locator('input[name=id]').fill('foundation');
   await click('核对变更');
   await click('确认变更');
@@ -244,9 +264,7 @@ try {
       const draft = (tab) => tab.locator('.composer textarea');
       const save = (tab) => tab.getByRole('button', { name: '保存草稿', exact: true });
       const persist = async (tab) => {
-        const response = tab.waitForResponse(
-          (r) => r.request().method() === 'POST' && r.request().postDataJSON()?.body?.action === 'save',
-        );
+        const response = tab.waitForResponse(responseFor('save'));
         await save(tab).click();
         return (await response).json();
       };
@@ -306,78 +324,78 @@ try {
       refuse = false,
       refused = 0;
     const receipt = Promise.withResolvers();
-    // Forward the signed command exactly once. Discard its acknowledgement after
-    // the host accepts it. The normal page must discover the intent after reload.
+    // Both transports cut the same commands at the same host boundary.
+    function plan(body) {
+      if (body.action === 'lookup' && body.intent === originalCreate) createLookups++;
+      if (body.action === 'create') {
+        creates++;
+        if (refuse && creates === 2) return;
+        if (creates > 1) {
+          errors.push('unexpected create');
+          return 'refuse';
+        }
+        originalCreate = body.key;
+        return 'unknown';
+      }
+      if (body.action === 'submit') {
+        if (droppedKey && body.key === droppedKey) {
+          errors.push('duplicate submit');
+          return 'refuse';
+        }
+        if (refuse) {
+          refused++;
+          return 'refuse';
+        }
+        tries++;
+        if (tries === 1) {
+          droppedKey = body.key;
+          return (reply) => receipt.resolve(reply);
+        }
+      }
+    }
+    bidi?.arm(plan);
     await ctx.route('**/*', async (r) => {
       const req = r.request();
       if (new URL(req.url()).origin !== web.origin) {
         external++;
         return r.abort();
       }
-      if (req.method() === 'POST') {
-        const { body } = req.postDataJSON();
-        if (body.action === 'lookup' && body.intent === originalCreate) createLookups++;
-      }
-      if (req.method() === 'POST' && req.postDataJSON()?.body?.action === 'create') {
-        creates++;
-        if (refuse && creates === 2) return r.continue();
-        if (creates > 1) return r.abort();
-        const { request, body } = req.postDataJSON();
-        originalCreate = body.key;
-        // The host really created the session. Only this disposable page
-        // receives an ambiguous error instead of the acknowledgement.
+      if (bidi || req.method() !== 'POST') return r.continue();
+      const { body, request } = req.postDataJSON();
+      const cut = plan(body);
+      if (!cut) return r.continue();
+      if (cut === 'refuse')
+        return r.fulfill({
+          status: 409,
+          json: { ok: false, request, error: 'UNAVAILABLE', accepted: 'no' },
+        });
+      try {
+        const rr = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
         try {
-          const rr = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
-          try {
-            assert.equal((await rr.json()).ok, true);
+          const reply = await rr.json();
+          if (cut === 'unknown') {
+            assert.equal(reply.ok, true);
             return await r.fulfill({
               status: 409,
               json: { ok: false, request, error: 'BUDGET', accepted: 'unknown' },
             });
-          } finally {
-            await rr.dispose();
           }
-        } catch {
-          errors.push('creation probe failed');
-          return r.abort();
+          cut(reply);
+        } finally {
+          await rr.dispose();
         }
+      } catch {
+        if (cut === 'unknown') errors.push('creation probe failed');
+        else receipt.reject(Error('Submit probe failed'));
       }
-      if (req.method() === 'POST' && req.postDataJSON()?.body?.action === 'submit') {
-        if (refuse) {
-          refused++;
-          return r.fulfill({
-            status: 409,
-            json: { ok: false, request: req.postDataJSON().request, error: 'UNAVAILABLE', accepted: 'no' },
-          });
-        }
-        tries++;
-        if (tries === 1) {
-          droppedKey = req.postDataJSON().body.key;
-          try {
-            const rr = await r.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
-            try {
-              receipt.resolve(await rr.json());
-            } finally {
-              await rr.dispose();
-            }
-          } catch {
-            receipt.reject(Error('Submit probe failed'));
-          }
-          return r.abort('connectionreset');
-        }
-      }
-      return r.continue();
+      return r.abort('connectionreset');
     });
     const composer = page.locator('.composer textarea');
     const prompt = '解释本地加法测试 WF18';
     await composer.fill(prompt);
     await click('规划');
-    const [creation] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'create',
-      ),
-      click('发送'),
-    ]);
+    const [creation] = await Promise.all([page.waitForResponse(responseFor('create')), click('发送')]);
+    assert.equal(creation.status(), 409);
     assert.equal((await creation.json()).accepted, 'unknown');
     await page.waitForFunction(() =>
       document.querySelector('.composer .draft-conflict button, .composer .send:enabled'),
@@ -395,12 +413,7 @@ try {
     await page.getByRole('button', { name: '按原请求核查' }).waitFor();
     assert(await composer.isDisabled());
     assert.equal(await composer.inputValue(), prompt);
-    const [found] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'lookup',
-      ),
-      click('按原请求核查'),
-    ]);
+    const [found] = await Promise.all([page.waitForResponse(responseFor('lookup')), click('按原请求核查')]);
     const made = (await found.json()).result.intent;
     assert(made.key === originalCreate && made.action === 'create' && made.state === 'accepted');
     const sessionsAfterCreate = await p.conversations.list();
@@ -418,27 +431,37 @@ try {
       'true',
     );
     if (await page.getByRole('button', { name: 'Dismiss' }).isVisible()) await click('Dismiss');
-    const [fetched] = await Promise.all([
+    const [fetched, lost] = await Promise.all([
       receipt.promise,
-      page.waitForEvent(
-        'requestfailed',
-        (req) =>
-          req.method() === 'POST' &&
-          req.url() === web.origin + '/workbench/v1' &&
-          req.postDataJSON()?.body?.key === droppedKey &&
-          !!droppedKey,
-      ),
+      bidi
+        ? bidi.waitForLoss()
+        : page.waitForEvent(
+            'requestfailed',
+            (req) =>
+              req.method() === 'POST' &&
+              req.url() === web.origin + '/workbench/v1' &&
+              req.postDataJSON()?.body?.key === droppedKey &&
+              !!droppedKey,
+          ),
       click('发送'),
     ]);
+    if (bidi) assert(lost === droppedKey);
     assert(fetched?.ok);
     // Observe the loss on the page before navigating away, especially on WebKit.
-    await page.getByRole('alert').filter({ hasText: '结果需要核查' }).waitFor();
+    // The local gateway can close before Firefox sees any reply bytes.
+    // Allow the page's own 18 s fetch deadline to report this loss.
+    const startLoss = performance.now();
+    await page
+      .getByRole('alert')
+      .filter({ hasText: '结果需要核查' })
+      .waitFor({ timeout: bidi ? 22000 : 9000 });
+    const lossMs = Math.round(performance.now() - startLoss);
     assert(await page.getByRole('button', { name: '发送', exact: true }).isDisabled());
     await click('按原请求核查');
     await page.getByText('MARKDOWN-PROBE', { exact: false }).first().waitFor();
     assert.equal(tries, 1);
     assert.equal(creates, 1);
-    receipts = { creates, createLookups, submits: tries, automaticSubmits };
+    receipts = { creates, createLookups, submits: tries, automaticSubmits, ...(bidi && { lossMs }) };
     const previous = fetched.result.id;
     assert.equal(typeof previous, 'string');
 
@@ -447,10 +470,7 @@ try {
       await click('核查与恢复');
       const original = page.locator('button').filter({ hasText: droppedKey.slice(0, 8) });
       await original.first().waitFor();
-      const response = page.waitForResponse(
-        (r) =>
-          r.url() === web.origin + '/workbench/v1' && r.request().postDataJSON()?.body?.action === 'lookup',
-      );
+      const response = page.waitForResponse(responseFor('lookup'));
       await original.first().click();
       const lookup = await (await response).json();
       assert.equal(lookup.result.intent.key, droppedKey);
@@ -561,11 +581,15 @@ try {
     checks.push('trust-revocation');
   }
   assert.deepEqual(errors, []);
+  for (const repeat of bidi?.repeats ?? [])
+    assert.deepEqual(repeat, { samePacket: true, accepted: 'unknown', error: 'DENIED' });
   console.log(
     JSON.stringify({
       checks,
       platform: process.platform + '-' + process.arch,
       browser: browser.version(),
+      ...(moz && { channel: 'moz-firefox' }),
+      ...(bidi && { faultsAt: 'temporary gateway', transportRepeats: bidi.repeats }),
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
       readyMs: Math.round(readyMs),
       calls,
@@ -575,6 +599,22 @@ try {
     }),
   );
 } catch (e) {
+  if (bidi)
+    console.error(
+      'BiDi observation',
+      JSON.stringify({
+        transportRepeats: bidi.repeats,
+        calls,
+        originalCheck: await page
+          ?.getByRole('button', { name: '按原请求核查', exact: true })
+          .isVisible()
+          .catch(() => false),
+        canSend: await page
+          ?.locator('.composer .send:enabled')
+          .isVisible()
+          .catch(() => false),
+      }),
+    );
   if (page && screenshots) await page.screenshot({ path: join(screenshots, 'failure.png') }).catch(() => {});
   console.error(
     'Browser checks before failure',
@@ -585,6 +625,7 @@ try {
 } finally {
   held.resolve();
   await browser?.close();
+  bidi?.close();
   await web?.close();
   client?.close();
   await daemon?.close();

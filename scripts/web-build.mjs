@@ -22,12 +22,20 @@ const forms = catalogue
     fields: Object.entries(c.schema.properties).filter(([key]) => key !== 'action' && key !== 'key'),
     required: c.schema.required,
   }));
+// HTML pattern uses Unicode Sets. A trailing literal hyphen in a JSON
+// Schema character class needs escaping here, including in nested fields.
+const browserForms = JSON.stringify(forms, (key, value) => {
+  if (key !== 'pattern' || typeof value !== 'string') return value;
+  const pattern = value.replaceAll(/(?<!\\)-\]/g, '\\x2d]');
+  RegExp(pattern, 'v');
+  return pattern;
+});
 const result = await build({
   root,
   publicDir: false,
   envDir: false,
   configFile: false,
-  define: { __FORMS__: JSON.stringify(forms) },
+  define: { __FORMS__: browserForms },
   build: {
     target: ['chrome110', 'safari17', 'firefox115', 'edge110'],
     outDir,

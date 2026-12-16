@@ -6,6 +6,9 @@ export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
 }
 export type Scope = { id: string; name: string; trust: number };
 export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' | 'work';
+// Internal to the gateway. A second copy cannot tell the caller whether
+// the first copy of this write reached the project host.
+export class RepeatedWrite extends Error {}
 type Page = {
   key: KeyObject;
   code: string;
@@ -13,7 +16,7 @@ type Page = {
   mode?: Mode;
   claimed: number;
   last: number;
-  requests: Set<string>;
+  requests: Map<string, 'used' | 'write'>;
   scopes: Scope[];
   opened: Map<string, number>;
 };
@@ -97,7 +100,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
         created: now(),
         claimed: 0,
         last: 0,
-        requests: new Set([e.request]),
+        requests: new Map([[e.request, 'used']]),
         scopes: [],
         opened: new Map(),
       });
@@ -116,7 +119,9 @@ export function pairing(build: string, now: () => number, notice: (code: string)
           Buffer.from(signature, 'hex'),
         ),
     );
-    ensure(!p.requests.has(e.request));
+    const previous = p.requests.get(e.request);
+    if (previous === 'write') throw new RepeatedWrite('DENIED');
+    ensure(!previous);
     // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
     // The signature and instance checks must precede this, even on pagehide.
     if (e.body.action === 'lock') {
@@ -132,7 +137,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
       return { response: { locked: true } };
     }
     ensure(p.requests.size < 24000);
-    p.requests.add(e.request);
+    p.requests.set(e.request, 'used');
     if (e.body.action === 'claim') {
       ensure(!p.claimed);
       if (!p.mode) return { response: { waiting: true } };
@@ -168,6 +173,9 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     const gen = p.opened.get(scope.id);
     ensure(e.body.action === 'open' ? e.generation === undefined : !!gen && e.generation === gen, 'CONFLICT');
     if (e.body.action === 'chooseProject') return { scope, selection: true as const };
+    // Reserve before the first asynchronous check: a repeat can arrive
+    // while the original is still waiting for project verification.
+    if ('key' in e.body) p.requests.set(e.request, 'write');
     return {
       scope,
       mode: p.mode,

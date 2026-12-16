@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function approvalReceipts({ browser, web, getCode, p, client, width, en }) {
+export async function approvalReceipts({ browser, web, getCode, p, client, width, en, controls }) {
   const page = await browser.newPage({
     viewport: { width, height: width === 320 ? 480 : 940 },
     serviceWorkers: 'block',
@@ -27,6 +27,8 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
   ];
   const info = { width, language: en ? 'en' : 'zh' };
   const locks = {};
+  const cross = {};
+  let cancelled;
   let stage = 'setup';
   const button = (name) => page.getByRole('button', { name, exact: true });
   const reject = button(en ? 'Reject' : '拒绝');
@@ -34,7 +36,7 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
   const lookup = page.getByTestId('approval-lookup');
   const command = (req, action) => req.method() === 'POST' && req.postDataJSON().body.action === action;
   const waitForResponse = (action) => page.waitForResponse((r) => command(r.request(), action));
-  const label = (n) => 'Approval receipt ' + n;
+  const label = (n) => 'Approval receipt ' + n + (controls ? ' ' + width + ' ' + info.language : '');
   async function prepare(n) {
     const session = await p.conversations.create({ title: label(n) });
     const job = await session.submit({ mode: 'plan', text: label(n), requestKey: randomUUID() });
@@ -49,7 +51,18 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     assert(new URL(req.url()).origin === web.origin);
     if (req.method() !== 'POST') return route.continue();
     const { request, body } = req.postDataJSON();
+    if (controls && body.action === 'control') {
+      // Disconnect before dispatch. The approval must stay pending even
+      // though cancelling this run would otherwise reject it.
+      assert(!cancelled && body.command === 'cancel' && body.run === jobs[3].job.id && body.key);
+      cancelled = body.key;
+      return route.abort('connectionreset');
+    }
     if (body.action === 'lookup') {
+      if (cancelled) {
+        assert.equal(body.intent, cancelled);
+        return route.continue();
+      }
       const first = attempts.length === 3;
       assert(body.intent === attempts[first ? 0 : 3]);
       const probe = first && probes[lookups.length];
@@ -109,6 +122,16 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
       .waitFor();
     await page.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
   }
+  async function chat(n) {
+    if (width === 320) await button('Menu').click();
+    await page.locator('.rail').getByTitle(label(n), { exact: true }).click();
+    const cancel = page
+      .locator('.turn')
+      .filter({ hasText: label(n) })
+      .getByRole('button', { name: en ? 'Cancel run' : '取消运行', exact: true });
+    await cancel.waitFor();
+    return cancel;
+  }
   async function submit() {
     await reject.click();
     await page
@@ -145,6 +168,10 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     await Promise.all([page.waitForRequest((r) => command(r, 'decide')), submit()]);
     locks.inFlight = await locked();
     await button('Chat').click();
+    if (controls) {
+      cross.decisionBlocksCancel = await (await chat(0)).isDisabled();
+      cross.independent = await (await chat(1)).isEnabled();
+    }
     await inbox(2);
     await card(0);
     locks.remounted = await locked();
@@ -197,11 +224,44 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     assert.equal(attempts.length, 4);
     assert.equal(lookups.length, probes.length + 2);
     assert.equal((await jobs[2].job.status()).state, 'approval');
+    if (controls) {
+      await button('Chat').click();
+      cross.unknownBlocksCancel = await (await chat(2)).isDisabled();
+    }
     // No automatic replay. The independent local client settles the outstanding card.
     stage = 'host';
     const { ticket } = jobs[2];
     await p.decide(ticket.id, ticket.revision, 'reject');
     assert.equal((await jobs[2].job.status()).state, 'cancelled');
+    if (controls) {
+      stage = 'cancel-before-dispatch';
+      await prepare(3);
+      const cancel = await chat(3);
+      await cancel.click();
+      const confirm = page
+        .getByRole('dialog')
+        .getByRole('button', { name: en ? 'Cancel run' : '取消运行', exact: true });
+      await Promise.all([page.waitForEvent('requestfailed', (r) => command(r, 'control')), confirm.click()]);
+      await inbox(1);
+      await card(3);
+      const { reject, approve } = await locked();
+      cross.cancelBlocksReject = reject;
+      cross.cancelBlocksApprove = approve;
+      if (reject && approve) {
+        const [response] = await Promise.all([
+          waitForResponse('lookup'),
+          page.getByTestId('command-receipt').getByRole('button').click(),
+        ]);
+        assert.equal((await response.json()).result.intent, null);
+        assert.deepEqual(await locked(), { reject: true, approve: true });
+      }
+      assert.equal((await jobs[3].job.status()).state, 'approval');
+      const last = jobs[3].ticket;
+      await p.decide(last.id, last.revision, 'reject');
+      assert.equal((await jobs[3].job.status()).state, 'cancelled');
+      stage = 'cross-check';
+      assert(Object.values(cross).every(Boolean));
+    }
     assert.equal((await p.approvals()).length, 0);
     assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
     assert.deepEqual(errors, []);
@@ -215,7 +275,8 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
       notSent: 1,
       interruptedBeforeDispatch: 1,
       webRejections: 2,
-      nativeRejections: 1,
+      nativeRejections: controls ? 2 : 1,
+      ...(controls && { cross }),
       modelRequests: 0,
     };
   } catch (e) {
@@ -229,6 +290,7 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
       ...info,
       failed: true,
       stage,
+      ...(controls && { cross }),
       line,
       locks,
       states,

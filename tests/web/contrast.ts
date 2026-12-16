@@ -136,9 +136,18 @@ async function navigate(page: Page, line: Locator) {
   // Older builds briefly re-used the previous page of rows for a new highlight.
   // Compare the actual response and its rendered selection on both versions.
   const [reply] = await Promise.all([
-    page.waitForResponse((r) => {
+    page.waitForResponse(async (r) => {
       const req = r.request();
-      return req.method() === 'POST' && req.postDataJSON()?.body?.action === 'source';
+      if (req.method() !== 'POST' || r.url() !== new URL('/workbench/v1', page.url()).href) return false;
+      // Playwright's Firefox BiDi transport omits POST bodies. Identify this
+      // response by its exact fixture and page instead of matching any POST.
+      if (req.postData() !== null) return req.postDataJSON()?.body?.action === 'source';
+      const data = (await r.json()).result;
+      return (
+        data?.digest === createHash('sha256').update(contents).digest('hex') &&
+        data.items?.length === 10 &&
+        data.items[0] === 'export const x200 = 1;'
+      );
     }),
     start.press('Enter'),
   ]);
@@ -183,6 +192,68 @@ export async function contrast(page: Page, en: boolean) {
   const first = await measure(page, en, initial);
   await page.getByRole('button', { name: 'Theme', exact: true }).press('Enter');
   return [first, await measure(page, en, alternate)];
+}
+
+export async function themeFrames(page: Page, en: boolean) {
+  const selected = page.locator('.composer .seg button[aria-pressed=true]');
+  await selected.waitFor();
+  const button = page.getByRole('button', { name: 'Theme', exact: true });
+  const results = [];
+  for (let direction = 0; direction < 2; direction++) {
+    const { theme, initial, rows } = await button.evaluate(async (toggle) => {
+      if (matchMedia('(prefers-reduced-motion:reduce)').matches) throw Error('Expected normal motion');
+      const initial = document.documentElement.dataset['theme'];
+      const next = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      const active = document.querySelector('.composer .seg button[aria-pressed=true]');
+      const other = document.querySelector('.composer .seg button[aria-pressed=false]');
+      if (!active || !other || !active.parentElement) throw Error('Missing mode controls');
+      const segment = getComputedStyle(active.parentElement);
+      const on = getComputedStyle(active);
+      const off = getComputedStyle(other);
+      await next();
+      if (!(toggle instanceof HTMLButtonElement)) throw Error('Missing theme button');
+      toggle.click();
+      const start = performance.now();
+      const rows = [];
+      let first: number | undefined;
+      for (;;) {
+        const t = await next();
+        if (t - start > 3000) throw Error('Theme change timeout');
+        if (document.documentElement.dataset['theme'] === initial) continue;
+        first ??= t;
+        rows.push({
+          active: on.color,
+          bg: on.backgroundColor,
+          border: on.borderTopColor,
+          mode: off.color,
+          bar: segment.backgroundColor,
+        });
+        if (t - first >= 220) break;
+      }
+      return { theme: document.documentElement.dataset['theme'], initial, rows };
+    });
+    assert.equal(theme, initial === 'light' ? 'dark' : 'light');
+    const samples = rows.map((s) => ({
+      selected: ratio(s.active, s.bg),
+      mode: ratio(s.mode, s.bar),
+      edge: Math.min(ratio(s.border, s.bg), ratio(s.border, s.bar)),
+    }));
+    assert(samples.length >= 3);
+    const failed = samples.filter(
+      (s) => s.selected < limits.selected || s.mode < limits.mode || s.edge < limits.selectedEdge,
+    ).length;
+    results.push({
+      width: page.viewportSize()?.width,
+      language: en ? 'en' : 'zh',
+      theme,
+      frames: samples.length,
+      failed,
+      selected: Math.min(...samples.map((s) => s.selected)),
+      mode: Math.min(...samples.map((s) => s.mode)),
+      edge: Math.min(...samples.map((s) => s.edge)),
+    });
+  }
+  return results;
 }
 
 async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {

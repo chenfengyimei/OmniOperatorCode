@@ -1163,3 +1163,112 @@ test('N182 N209 a new reply leaves the Clear button in view and cancellation kee
     }
   }
 });
+
+test('N173 N185 R26 keeps dispatch uncertainty and same-run locks distinct from replay rejection', () => {
+  type FrameCheck = {
+    cases: number;
+    affected: number;
+    samples: number;
+    failed: number;
+    minimum: { selected: number; mode: number; edge: number };
+  };
+  type Result = {
+    attempts: number;
+    locked?: boolean;
+    receipt?: number;
+    fault: string;
+    lookups?: number;
+    hostRevisionDelta?: number;
+  };
+  const json = readFileSync(new URL('web-controls-after-r26.json', directory), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  assert.equal(
+    createHash('sha256').update(json).digest('hex'),
+    'b91591f526679f3b90aa4be3cde614d22ef166af5fb7ae0e7a627fc0605c10f1',
+  );
+  const report = JSON.parse(json) as {
+    original: { base: string; manifest: string; build: string };
+    workingTree: { build: string; packaged: boolean };
+    firefox: {
+      transport: {
+        before: { transportRepeats: unknown; canSend: boolean; originalCheck: boolean };
+        signedPacketComparison: { repeats: unknown };
+      };
+    };
+    controls: { before: Result[]; after: Result[]; totals: Record<string, number> };
+    browsers: Record<
+      string,
+      {
+        pattern: { before: boolean[]; after: boolean[] };
+        approval?: {
+          before: Record<string, boolean>;
+          after: Record<string, boolean>;
+          groups: number;
+          modelRequests: number;
+        };
+        theme: { before: FrameCheck; after: FrameCheck };
+        smoke: { checks: number; automaticSubmits: number; submits: number; draftKept: boolean };
+      }
+    >;
+  };
+  const pin = index.builds['R26']?.['darwin-arm64'];
+  assert(pin);
+  const { base, manifest, build } = report.original;
+  assert.deepEqual([base, manifest, build], [pin.source, pin.manifestSha256, pin.web]);
+  assert(!report.workingTree.packaged && report.workingTree.build !== build);
+  const { before, signedPacketComparison } = report.firefox.transport;
+  assert(before.canSend && !before.originalCheck);
+  assert.deepEqual(before.transportRepeats, [{ samePacket: true, accepted: 'no', error: 'DENIED' }]);
+  assert.deepEqual(signedPacketComparison.repeats, [
+    { samePacket: true, accepted: 'unknown', error: 'DENIED' },
+  ]);
+  const controls = report.controls;
+  assert.equal(controls.before.length, 2);
+  assert(
+    controls.before.every(
+      (r) => r.attempts === 2 && !r.locked && r.receipt === 0 && r.hostRevisionDelta === 1,
+    ),
+  );
+  assert.equal(controls.after.length, 10);
+  for (const r of controls.after) {
+    assert.equal(r.attempts, 1);
+    if (r.fault !== 'no') {
+      assert(r.locked);
+      assert.equal(r.hostRevisionDelta, r.fault === 'declined' ? 0 : 1);
+    }
+    assert.equal(r.lookups, ['wrong', 'lost', 'declined'].includes(r.fault) ? 7 : 0);
+  }
+  assert.deepEqual(controls.totals, {
+    groups: 12,
+    trials: 120,
+    attempts: 120,
+    accepted: 96,
+    notSent: 12,
+    declined: 12,
+    lookups: 588,
+    confirmed: 84,
+  });
+  assert.deepEqual(Object.keys(report.browsers).sort(), ['chrome', 'chromium', 'moz', 'webkit']);
+  for (const [id, { pattern, theme, smoke, approval }] of Object.entries(report.browsers)) {
+    assert.deepEqual(pattern.before, Array(7).fill(true));
+    assert.deepEqual(pattern.after, [true, true, false, false, false, false, false]);
+    assert(theme.before.affected === 8 && theme.before.failed > 0);
+    assert(theme.after.cases === 8 && theme.after.samples > 8 && theme.after.failed === 0);
+    const { selected, mode, edge } = theme.after.minimum;
+    assert(selected >= limits.selected && mode >= limits.mode && edge >= limits.selectedEdge);
+    assert(smoke.checks === 14 && smoke.submits === 1 && !smoke.automaticSubmits && smoke.draftKept);
+    if (id === 'moz') {
+      assert(!approval);
+      continue;
+    }
+    assert(approval && approval.groups === 4 && approval.modelRequests === 0);
+    assert.deepEqual(Object.keys(approval.before), Object.keys(approval.after));
+    assert.equal(Object.keys(approval.before).length, 5);
+    for (const [key, result] of Object.entries(approval.before)) {
+      assert.equal(result, key === 'independent');
+      assert.equal(approval.after[key], true);
+    }
+  }
+});

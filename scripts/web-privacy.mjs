@@ -26,8 +26,11 @@ for (const key of [
 const args = process.argv.slice(2);
 const mixed = args.includes('--mixed');
 const keyboard = args.includes('--approval-keys');
-const receipts = args.includes('--approval-receipts');
-const release = args.find((a) => !['--mixed', '--approval-keys', '--approval-receipts'].includes(a));
+const controls = args.includes('--approval-controls');
+const receipts = controls || args.includes('--approval-receipts');
+const release = args.find(
+  (a) => !['--mixed', '--approval-keys', '--approval-receipts', '--approval-controls'].includes(a),
+);
 const kit = release ? realpathSync(release) : null;
 if (mixed) assert(kit, 'Pass the local package to the multi-client test');
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -90,7 +93,9 @@ try {
     const results = [];
     for (const width of [320, 1420])
       for (const en of [false, true])
-        results.push(await approvalReceipts({ browser, web, getCode: () => code, p, client, width, en }));
+        results.push(
+          await approvalReceipts({ browser, web, getCode: () => code, p, client, width, en, controls }),
+        );
     if (results.some((r) => r.failed)) {
       for (const result of results) console.error(JSON.stringify(result));
       throw Error('Approval receipt check failed');

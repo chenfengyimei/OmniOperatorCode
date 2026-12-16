@@ -18,7 +18,9 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 textarea{resize:vertical}
 /* A file transition can move focus after pointer input, before the next Tab. */
 :focus-visible,:where(.files) :focus,:where(.composer .chip):focus{outline:2px solid var(--brand);outline-offset:2px}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted);transition:background-color .14s,color .14s}
+/* The surrounding surface changes immediately with the theme. Interpolating
+   only the buttons can make their text and focus border disappear mid-frame. */
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted)}
 button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 button:disabled{opacity:.48;cursor:default}
 button.active,button[aria-pressed=true],button.selected{color:var(--brand);background:var(--tint);font-weight:550}
@@ -137,6 +139,8 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .delivery-heading:focus,.arcs>h2:focus{outline:2px solid var(--brand);outline-offset:3px}
 .delivery-receipt{display:grid;gap:8px;min-width:0}
 .delivery-receipt code{overflow-wrap:anywhere}
+.command-receipts{max-height:30vh;overflow:auto;flex:none}
+.command-receipts code{overflow-wrap:anywhere;min-width:0}
 .contents>footer{justify-content:flex-start}
 .empty{margin:auto;min-height:210px;padding:32px;display:grid;gap:15px;justify-items:center;align-content:center;text-align:center;color:var(--muted)}
 .record,details,fieldset{border:1px solid var(--line);border-radius:12px;background:var(--bg);min-width:0}

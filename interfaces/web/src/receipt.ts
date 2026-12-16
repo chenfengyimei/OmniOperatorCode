@@ -1,6 +1,6 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useRef, useState } from 'react';
-import { type Conversation, key, NotSent, type Tools } from './channel.js';
+import { type Conversation, key, NotSent, type Run, type Thread, type Tools } from './channel.js';
 import { type DeliveryCommand, type Intent, matchesTicket, type Pending, resolvedIntent } from './intent.js';
 
 // Branching never transfers the parent's draft. Keep each outstanding create
@@ -65,14 +65,169 @@ export function useBranchCreation(tools: Tools, parent: string) {
   return { pending, create, inspect };
 }
 
+type Change = Extract<WebCommand, { action: 'change' }>;
+type Control = Extract<WebCommand, { action: 'control' }>;
+type Command = Omit<Change, 'key'> | Omit<Control, 'key'>;
+type ChatEntry = {
+  session: string;
+  command: Command;
+  key: string;
+  phase: 'sending' | 'unknown' | 'checking' | 'unresolved';
+};
+const subject = (cmd: Command) => (cmd.action === 'change' ? cmd.session : cmd.run);
+const slot = (cmd: Command) => cmd.action + ':' + subject(cmd);
+
+// A run can settle or a conversation disappear before the reply arrives.
+// Keep its original key with the project, outside the lifetime of either row.
+export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
+  const active = useRef(new Map<string, ChatEntry>());
+  // Cancelling a run awaiting approval also rejects that approval. Both
+  // views consult the same in-flight entries, including before a re-render.
+  const decisions = useApprovalDecisions(tools, (run) => active.current.has('control:' + run));
+  const [entries, show] = useState<ChatEntry[]>([]);
+  const [receipt, report] = useState<{ key: string; state: 'declined' | 'accepted' }>();
+  // Once accepted, the old projection cannot be used again during refresh.
+  const applied = useRef(new Map<string, number>());
+  function update(entry: ChatEntry, phase?: ChatEntry['phase']) {
+    const id = slot(entry.command);
+    if (phase) active.current.set(id, { ...entry, phase });
+    else active.current.delete(id);
+    show(Array.from(active.current.values()).filter((v) => v.phase !== 'sending'));
+  }
+  function busy(action: Command['action'], id: string, revision: number) {
+    const k = action + ':' + id;
+    return (
+      active.current.has(k) ||
+      (action === 'control' && decisions.pendingRun(id)) ||
+      (applied.current.get(k) ?? -1) >= revision
+    );
+  }
+  // Only a still-rendered, stale row can submit its old revision. Reopening a
+  // conversation or paging in another run requires a fresh thread read.
+  function observe(thread: Thread | undefined) {
+    if (!applied.current.size) return;
+    const visible = new Map<string, number>();
+    if (thread) {
+      visible.set('change:' + thread.current.id, thread.current.revision);
+      for (const run of thread.items) visible.set('control:' + run.id, run.revision);
+    }
+    for (const [id, base] of applied.current) {
+      const revision = visible.get(id);
+      if (revision === undefined || revision > base) applied.current.delete(id);
+    }
+  }
+  function hasControl(session: string) {
+    for (const entry of active.current.values())
+      if (entry.session === session && entry.command.action === 'control') return true;
+    return false;
+  }
+  function clearing(session: string) {
+    const command = active.current.get('change:' + session)?.command;
+    return command?.action === 'change' && command.state === 'clear';
+  }
+  function finish(entry: ChatEntry) {
+    const { command } = entry;
+    applied.current.set(slot(command), command.revision);
+    if (command.action === 'change' && command.state === 'clear') cleared(command.session);
+    update(entry);
+    tools.refresh();
+  }
+  async function submit(session: string, command: Command) {
+    const target = subject(command);
+    if (!tools.allow('chat') || busy(command.action, target, command.revision)) return false;
+    if (command.action === 'control' ? clearing(session) : command.state === 'clear' && hasControl(session))
+      return false;
+    const entry: ChatEntry = { session, command, key: key(), phase: 'sending' };
+    update(entry, 'sending');
+    report(undefined);
+    try {
+      const reply = await tools.request<{ id: string; revision: number; session?: string }>({
+        ...command,
+        key: entry.key,
+      });
+      if (
+        reply.id !== target ||
+        reply.revision !== command.revision + 1 ||
+        (command.action === 'control' && reply.session !== session)
+      )
+        throw Error('REVIEW');
+      finish(entry);
+      return true;
+    } catch (e) {
+      if (e instanceof NotSent) {
+        update(entry);
+        tools.error(e);
+      } else {
+        update(entry, 'unknown');
+        tools.refresh();
+      }
+      return false;
+    }
+  }
+  async function inspect(entry: ChatEntry) {
+    const { command } = entry;
+    if (
+      active.current.get(slot(command)) !== entry ||
+      entry.phase === 'checking' ||
+      entry.phase === 'sending'
+    )
+      return;
+    update(entry, 'checking');
+    try {
+      const { intent } = await tools.request<{ intent: Intent | null }>({
+        action: 'lookup',
+        intent: entry.key,
+      });
+      const result = resolvedIntent(
+        { key: entry.key, action: command.action, target: subject(command), base: command.revision },
+        intent,
+      );
+      if (!result || result.state === 'checking') {
+        update(entry, 'unresolved');
+        return;
+      }
+      report({ key: entry.key, state: result.state });
+      if (result.state === 'accepted') finish(entry);
+      else {
+        update(entry);
+        tools.refresh();
+        tools.error(Error(result.reason || 'DENIED'));
+      }
+    } catch (e) {
+      update(entry, 'unresolved');
+      tools.error(e);
+    }
+  }
+  function control(run: Run, command: Control['command']) {
+    return submit(run.session, { action: 'control', run: run.id, revision: run.revision, command });
+  }
+  function change(current: Conversation, state: Change['state']) {
+    return submit(current.id, { action: 'change', session: current.id, revision: current.revision, state });
+  }
+  return {
+    decisions,
+    busy,
+    hasControl,
+    clearing,
+    observe,
+    entries,
+    inspect,
+    control,
+    change,
+    receipt,
+    dismiss: () => report(undefined),
+  };
+}
+
 type Decision = Extract<WebCommand, { action: 'decide' }>;
 type ApprovalEntry = Pick<Decision, 'approval' | 'key' | 'decision'> & {
+  run: string;
   state: 'sending' | 'unknown' | 'checking';
 };
 
 // A card may disappear before its reply, or be mounted again while a
 // decision is in flight. Keep both choices behind the same per-approval lock.
-export function useApprovalDecisions(tools: Tools) {
+export function useApprovalDecisions(tools: Tools, controlling: (run: string) => boolean) {
   const current = useRef(new Map<string, ApprovalEntry>());
   const [entries, set] = useState(() => new Map<string, ApprovalEntry>());
   const [revision, invalidate] = useState(0);
@@ -89,10 +244,14 @@ export function useApprovalDecisions(tools: Tools) {
     invalidate((v) => v + 1);
     tools.refresh();
   }
-  async function decide(command: Omit<Decision, 'key' | 'action'>) {
+  function pendingRun(run: string) {
+    for (const item of current.current.values()) if (item.run === run) return true;
+    return false;
+  }
+  async function decide(run: string, command: Omit<Decision, 'key' | 'action'>) {
     const { approval, decision } = command;
-    if (current.current.has(approval) || !tools.allow('approval')) return;
-    const original = { approval, decision, key: key() };
+    if (!run || controlling(run) || current.current.has(approval) || !tools.allow('approval')) return;
+    const original = { approval, decision, run, key: key() };
     update(approval, { ...original, state: 'sending' });
     report(undefined);
     try {
@@ -128,7 +287,7 @@ export function useApprovalDecisions(tools: Tools) {
       tools.error(e);
     }
   }
-  return { entries, revision, receipt, decide, inspect };
+  return { entries, revision, receipt, decide, inspect, controlling, pendingRun };
 }
 
 // Owned by the current project binding. Each independent operation group

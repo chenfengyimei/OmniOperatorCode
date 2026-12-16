@@ -1,7 +1,14 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 
 export type DeliveryCommand = Extract<WebCommand, { action: 'prepare' | 'confirm' }>;
-export type Pending = { action: string; key: string; ticket?: string; approval?: string; base?: number };
+export type Pending = {
+  action: string;
+  key: string;
+  ticket?: string;
+  approval?: string;
+  base?: number;
+  target?: string;
+};
 export type Intent = {
   key: string;
   action: string;
@@ -18,6 +25,24 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
   if (reply.state !== 'accepted' && reply.state !== 'declined') return;
   if (original.action === 'confirm' && (!original.ticket || original.ticket !== reply.reference)) return;
   if (original.action === 'decide' && (!original.approval || original.approval !== reply.reference)) return;
+  if (original.action === 'change' || original.action === 'control') {
+    // Rejected conversation changes have no reference in the original WB05
+    // journal. Run controls always carry one, even on a rejection.
+    if (
+      !hasId(original.target) ||
+      original.base === undefined ||
+      !Number.isSafeInteger(original.base) ||
+      original.base < 0 ||
+      !Number.isSafeInteger(original.base + 1)
+    )
+      return;
+    if (
+      reply.reference !== original.target &&
+      !(original.action === 'change' && reply.state === 'declined' && reply.reference === undefined)
+    )
+      return;
+    if (reply.state === 'accepted' && reply.revision !== original.base + 1) return;
+  }
   if (
     original.action === 'save' &&
     original.base !== undefined &&

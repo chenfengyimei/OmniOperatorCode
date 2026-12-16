@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { reply, modelScope, threadPage, branchPage, readiness, toolTrace } from '@omnioperator/wb-contracts';
-import { decode, ensure, type Mode, pairing, route, type Scope } from './security.js';
+import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
 
@@ -268,7 +268,12 @@ export async function startWeb(options: {
         ? reason
         : 'FAILED';
       return json(
-        reply({ ok: false, request: id, error: code, accepted: sent ? 'unknown' : 'no' }),
+        reply({
+          ok: false,
+          request: id,
+          error: code,
+          accepted: sent || error instanceof RepeatedWrite ? 'unknown' : 'no',
+        }),
         code === 'LOCKED' ? 401 : code === 'DENIED' ? 403 : 409,
       );
     }

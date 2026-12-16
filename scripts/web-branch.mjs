@@ -18,13 +18,15 @@ for (const name of [
 ])
   delete process.env[name];
 const navigation = process.argv.includes('--navigation');
+const earlyInput = process.argv.includes('--early-input');
+assert(!earlyInput || navigation, '--early-input requires --navigation');
 const draftRead = process.argv.includes('--draft-read');
 const observe = process.argv.includes('--observe');
 assert(!draftRead || !navigation, 'Choose either --draft-read or --navigation');
 assert(!observe || draftRead, '--observe requires --draft-read');
 const directory = process.argv
   .slice(2)
-  .find((s) => !['--navigation', '--draft-read', '--observe'].includes(s));
+  .find((s) => !['--navigation', '--draft-read', '--observe', '--early-input'].includes(s));
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
@@ -79,6 +81,7 @@ async function journey(width, en) {
   const probes = ['empty', 'wrong-key', 'wrong-action', 'checking', 'missing-reference', 'wrong-decline'];
   const info = { width, language: en ? 'en' : 'zh' };
   let daemon, client, web, code, context, project, parent;
+  let diagnostic;
   let stage = 'setup';
   try {
     mkdirSync(path);
@@ -108,6 +111,19 @@ async function journey(width, en) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    await page.addInitScript(() => {
+      const events = [];
+      for (const type of ['focusin', 'focusout', 'beforeinput', 'input', 'change'])
+        document.addEventListener(
+          type,
+          (e) => {
+            if (e.target.matches?.('.composer textarea') && events.length < 16)
+              events.push([e.type, e.target.value.length]);
+          },
+          true,
+        );
+      window.editorEvents = events;
+    });
     page.on('pageerror', () => errors.push('page error'));
     page.on('popup', () => errors.push('unexpected window'));
     async function handle(route) {
@@ -115,8 +131,8 @@ async function journey(width, en) {
       if (new URL(req.url()).origin !== web.origin) throw Error('external');
       if (req.method() !== 'POST') return route.continue();
       const { body, request } = req.postDataJSON();
-      if (draftRead) {
-        if (body.key) {
+      if (draftRead || (earlyInput && gate?.initial && body.action === 'draft')) {
+        if (draftRead && body.key) {
           assert(body.action === 'save' && body.session === parent.id);
           attempts.push(body.key);
           saves.push(body.revision);
@@ -216,9 +232,35 @@ async function journey(width, en) {
     const input = page.getByRole('textbox', { name: en ? 'Message' : '消息', exact: true });
     const plan = button(en ? 'Plan' : '规划');
     const text = 'Unsaved parent draft';
+    diagnostic = () =>
+      page
+        .evaluate(
+          ({ session, text }) => {
+            const editor = document.querySelector('.composer textarea');
+            return {
+              onParent: location.hash.endsWith('/c/' + session),
+              parentSelected: document.querySelector('.sessions [aria-current]')?.title === 'Parent',
+              dialog: !!document.querySelector('dialog[open]'),
+              inert: !!document.querySelector('main[inert]'),
+              editor: !!editor,
+              focused: document.activeElement === editor,
+              events: window.editorEvents,
+              length: editor?.value.length,
+              matches: editor?.value === text,
+            };
+          },
+          { session: parent.id, text },
+        )
+        .catch(() => undefined);
     async function select(name) {
       if (width === 320) await button('Menu').click();
       await button(name).click();
+      // Wait for this editor, without waiting for its WB08 draft read.
+      const id =
+        name === parent.info.title ? parent.id : other && name === other.info.title ? other.id : 'new';
+      await page.waitForURL((url) => url.hash.endsWith('/c/' + id));
+      if (id !== 'new')
+        await page.locator('.sessions [aria-current][title="' + name + '"]').waitFor({ state: 'attached' });
       await input.waitFor();
     }
     async function preserved() {
@@ -316,8 +358,23 @@ async function journey(width, en) {
       });
       return;
     }
+    stage = 'first-edit';
+    if (earlyInput)
+      gate = { initial: true, received: Promise.withResolvers(), release: Promise.withResolvers() };
     await select(parent.info.title);
-    await input.fill(text);
+    if (earlyInput) {
+      const empty = await Promise.race([gate.received.promise, delay(8500, null, { ref: false })]);
+      assert(empty?.revision === 0 && empty.text === '');
+      const save = button(en ? 'Save draft' : '保存草稿');
+      assert(await save.isDisabled());
+      await input.pressSequentially(text);
+      assert.equal(await input.inputValue(), text);
+      stage = 'first-draft-reply';
+      gate.release.resolve();
+      await save.and(page.locator(':enabled')).waitFor();
+      gate = undefined;
+    } else await input.fill(text);
+    assert.equal(await input.inputValue(), text);
     await plan.click();
     if (other) {
       async function intercept(target, lose = false, prior) {
@@ -351,6 +408,8 @@ async function journey(width, en) {
       assert.equal(page.url(), origin);
       assert(await search.evaluate((n) => n === document.activeElement && n.value === 'Parent'));
       await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await page.locator('main[inert]').waitFor({ state: 'detached' });
       await preserved();
       stage = 'two-parents';
       const a = await intercept(parent, true);
@@ -392,6 +451,7 @@ async function journey(width, en) {
       assert.deepEqual(errors, []);
       results.push({
         ...info,
+        ...(earlyInput && { editedBeforeDraft: true }),
         searchKept: true,
         inspectorReturnKept: true,
         parents: 2,
@@ -540,6 +600,8 @@ async function journey(width, en) {
         ...info,
         stage,
         line,
+        failure: error.name,
+        view: await diagnostic?.(),
         attempts: attempts.length,
         keys: new Set(attempts).size,
         children,

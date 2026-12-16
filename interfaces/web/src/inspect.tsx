@@ -621,6 +621,7 @@ export function Files({
 
 type Approval = {
   id: string;
+  run: string;
   digest: string;
   revision: number;
   expires: number;
@@ -809,7 +810,13 @@ export function Inbox({
             primary={decision === 'approve'}
             label={decision === 'approve' ? (en ? 'Approve once' : '仅批准本次') : en ? 'Reject' : '拒绝'}
             disabled={
-              entries.has(a.id) || !scope || expired || !tools.allow('approval') || a.expires <= Date.now()
+              !a.run ||
+              decisions.controlling(a.run) ||
+              entries.has(a.id) ||
+              !scope ||
+              expired ||
+              !tools.allow('approval') ||
+              a.expires <= Date.now()
             }
             run={async () => {
               if (!scope || Date.now() >= a.expires) {
@@ -817,7 +824,12 @@ export function Inbox({
                 return;
               }
               deciding.current = a.id;
-              await decisions.decide({ decision, approval: a.id, revision: a.revision, digest: a.digest });
+              await decisions.decide(a.run, {
+                decision,
+                approval: a.id,
+                revision: a.revision,
+                digest: a.digest,
+              });
             }}
           >
             <p>

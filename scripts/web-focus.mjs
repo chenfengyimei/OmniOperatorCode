@@ -14,8 +14,14 @@ for (const name of [
   'OMNICODE_HOME',
 ])
   delete process.env[name];
-const audit = process.argv[2] === '--contrast' ? await import('../tests/web/contrast.ts') : undefined;
-const input = process.argv[audit ? 3 : 2];
+const args = process.argv.slice(2);
+const frames = args.includes('--theme-frames');
+const observe = args.includes('--observe');
+const audit = frames || args.includes('--contrast') ? await import('../tests/web/contrast.ts') : undefined;
+const moz = args.includes('--moz-firefox');
+const input = args.find((arg) => !arg.startsWith('--'));
+assert(!observe || (frames && input), 'Observe only a packaged theme trial');
+assert(!frames || !args.includes('--contrast'));
 const kit = input && realpathSync(input);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name) =>
@@ -36,6 +42,8 @@ let daemon,
 const errors = [],
   checks = [];
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+if (moz)
+  assert(engine === 'firefox' && process.env.OMNI_WEB_EXECUTABLE, 'Select the verified Firefox executable');
 try {
   mkdirSync(source);
   daemon = await startDaemon(root);
@@ -59,6 +67,7 @@ try {
   });
   await web.register(source);
   browser = await { chromium, firefox, webkit }[engine].launch({
+    ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
     headless: true,
     executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
   });
@@ -69,7 +78,7 @@ try {
       viewport: { width, height: width === 320 ? 480 : 810 },
       locale: 'zh-CN',
       serviceWorkers: 'block',
-      reducedMotion: 'reduce',
+      reducedMotion: frames ? 'no-preference' : 'reduce',
       colorScheme: en ? 'dark' : 'light',
       ...(!audit && en && engine === 'chromium' ? { forcedColors: 'active' } : {}),
     });
@@ -131,7 +140,7 @@ try {
     await page.locator('.top').waitFor();
     await fits('.top');
     if (audit) {
-      checks.push(...(await audit.contrast(page, en)));
+      checks.push(...(frames ? await audit.themeFrames(page, en) : await audit.contrast(page, en)));
       await ctx.close();
       web.revoke();
       continue;
@@ -202,6 +211,8 @@ try {
       platform: process.platform + '-' + process.arch,
       build: (await (await fetch(web.origin + '/info')).json()).build,
       version: browser.version(),
+      ...(moz && { channel: 'moz-firefox' }),
+      ...(frames && { frames, observe, packaged: !!kit }),
       engine,
       viewports,
       checks,
@@ -209,7 +220,14 @@ try {
       externalModel: false,
     }),
   );
-  if (audit) {
+  if (frames) {
+    assert.equal(checks.length, viewports.length * 4);
+    if (!observe)
+      assert(
+        checks.every((c) => c.failed === 0),
+        'Theme switch contrast failed',
+      );
+  } else if (audit) {
     const failures = checks.flatMap((row) =>
       Object.entries(audit.limits)
         .filter(([k, min]) => !(row[k] >= min))

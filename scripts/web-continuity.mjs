@@ -51,6 +51,14 @@ async function tab(ids, url = web.origin) {
   });
   const page = await ctx.newPage();
   await ctx.route('**/*', routeFor(page, web.origin));
+  // Save only known navigation categories, never a locator or a session ID.
+  const visits = [];
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) return;
+    const view = new URL(page.url()).hash.split('/')[5];
+    visits.push(['c', 'source', 'inbox'].includes(view) ? view : 'other');
+    if (visits.length > 5) visits.shift();
+  });
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.name));
   page.on('request', (req) => {
@@ -70,7 +78,11 @@ async function tab(ids, url = web.origin) {
         req.postDataJSON().body.action,
       )
     )
-      errors.push(req.postDataJSON().body.action);
+      errors.push({
+        action: req.postDataJSON().body.action,
+        completed: checks.length,
+        visits: visits.slice(),
+      });
   });
   await page.goto(url);
   await authorize(page, ids);

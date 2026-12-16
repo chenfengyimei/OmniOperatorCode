@@ -13,7 +13,7 @@ import {
 import { type Bookmark, checkPage, useHistory } from './history.js';
 import { type Intent, matchesRun, resolvedIntent } from './intent.js';
 import { ToolObservation } from './observations.js';
-import type { useBranchCreation } from './receipt.js';
+import type { useBranchCreation, useChatCommands } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -35,7 +35,8 @@ type Props = {
   anchor: Reference | undefined;
   drafts: Map<string, ComposerDraft>;
   branch: ReturnType<typeof useBranchCreation>;
-  followBranch: (operation: Promise<string | undefined>) => Promise<void>;
+  followChat: (operation: Promise<string | undefined>) => Promise<void>;
+  commands: ReturnType<typeof useChatCommands>;
   bookmarks: Map<string, Bookmark>;
   unavailable: () => void;
   title: (name: string) => void;
@@ -50,12 +51,15 @@ type Props = {
 const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };
 function Turn({
   run,
+  commands,
   tools,
   events,
   inspect,
   inbox,
-}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox'> & { run: Run }) {
-  const { request, error, refresh, lang: en } = tools;
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands'> & { run: Run }) {
+  const { lang: en } = tools;
+  const blocked =
+    !tools.allow('chat') || commands.clearing(run.session) || commands.busy('control', run.id, run.revision);
   const [observing, observe] = useState(false);
   const relevant = events.filter((e) => e.run === run.id);
   const diff = run.input.lastIndexOf('\n\n[Diff reference ');
@@ -63,12 +67,7 @@ function Turn({
   const text = run.answer || (run.state === 'running' ? relevant.map((e) => e.text ?? '').join('') : '');
   const timeline = relevant.filter((e) => !e.text);
   async function control(command: 'pause' | 'resume' | 'cancel') {
-    try {
-      await request({ action: 'control', run: run.id, revision: run.revision, command, key: key() });
-      refresh();
-    } catch (e) {
-      error(e);
-    }
+    await commands.control(run, command);
   }
   return (
     <article className="turn" data-turn={run.id}>
@@ -147,7 +146,7 @@ function Turn({
           <button
             type="button"
             className="outline"
-            disabled={!tools.allow('chat')}
+            disabled={blocked}
             onClick={() => void control(run.state === 'paused' ? 'resume' : 'pause')}
           >
             {run.state === 'paused' ? (en ? 'Resume' : '继续') : en ? 'Pause' : '暂停'}
@@ -157,7 +156,7 @@ function Turn({
           <Confirm
             label={en ? 'Cancel run' : '取消运行'}
             title={en ? 'Cancel this run?' : '取消本次运行？'}
-            disabled={!tools.allow('chat')}
+            disabled={blocked}
             run={() => control('cancel')}
           >
             <p>
@@ -484,8 +483,10 @@ export function Chat(props: Props) {
       setBusy(false);
     }
   }
-  const { branch, followBranch } = props;
-  const unavailable = busy || !!pending || !!branch.pending;
+  const { branch, followChat, commands } = props;
+  useLayoutEffect(() => commands.observe(thread));
+  const changing = !!current && commands.busy('change', session, current.revision);
+  const unavailable = busy || !!pending || !!branch.pending || changing;
   // Count only the free text here. The host checks the assembled reference
   // and model prompt independently before it queues the run.
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
@@ -550,14 +551,9 @@ export function Chat(props: Props) {
   }
   async function change(state: 'archive' | 'resume' | 'clear') {
     if (!current) return;
-    try {
-      await request({ action: 'change', session, revision: current.revision, state, key: key() });
-      refresh();
-      if (state === 'clear') drafts.delete(session);
-      if (mounted.current && state !== 'resume') choose('');
-    } catch (e) {
-      error(e);
-    }
+    await followChat(
+      commands.change(current, state).then((accepted) => (accepted && state !== 'resume' ? '' : undefined)),
+    );
   }
   const archived = current?.state === 'archived';
   const tips: Record<Mode, string[]> = {
@@ -588,9 +584,7 @@ export function Chat(props: Props) {
                 type="button"
                 disabled={unavailable || !tools.allow('chat')}
                 onClick={() =>
-                  void followBranch(
-                    branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')),
-                  )
+                  void followChat(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')))
                 }
               >
                 <Icon name="branch" />
@@ -613,7 +607,7 @@ export function Chat(props: Props) {
                       type="button"
                       data-testid="branch-lookup"
                       disabled={branch.pending.state === 'checking'}
-                      onClick={() => void followBranch(branch.inspect())}
+                      onClick={() => void followChat(branch.inspect())}
                     >
                       {en ? 'Check original branch' : '核查原分支'}
                     </button>
@@ -622,7 +616,9 @@ export function Chat(props: Props) {
               )}
               <button
                 type="button"
-                disabled={busy || !!branch.pending || (!archived && !!pending) || !tools.allow('chat')}
+                disabled={
+                  changing || busy || !!branch.pending || (!archived && !!pending) || !tools.allow('chat')
+                }
                 onClick={() => void change(archived ? 'resume' : 'archive')}
               >
                 {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
@@ -637,7 +633,7 @@ export function Chat(props: Props) {
               <Confirm
                 label={en ? 'Clear' : '清除'}
                 title={en ? 'Clear session content?' : '清除会话内容？'}
-                disabled={unavailable || !tools.allow('chat')}
+                disabled={unavailable || commands.hasControl(session) || !tools.allow('chat')}
                 run={() => change('clear')}
               >
                 <p>
@@ -659,6 +655,7 @@ export function Chat(props: Props) {
             <Turn
               key={r.id}
               run={r}
+              commands={commands}
               tools={tools}
               inbox={props.inbox}
               inspect={props.inspect}

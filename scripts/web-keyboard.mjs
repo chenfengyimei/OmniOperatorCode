@@ -20,6 +20,7 @@ for (const name of [
   delete process.env[name];
 const args = process.argv.slice(2);
 const follow = args.includes('--stream-focus');
+const moz = args.includes('--moz-firefox');
 const observe = args.includes('--observe');
 const directory = args.find((a) => !a.startsWith('--'));
 assert(!observe || (follow && directory), 'Observation requires a packaged stream focus trial');
@@ -37,7 +38,10 @@ const { workbench } = await pkg('product-sdk', 'workbench-v1');
 const { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+if (moz)
+  assert(engine === 'firefox' && process.env.OMNI_WEB_EXECUTABLE, 'Select the verified Firefox executable');
 const browser = await { chromium, firefox, webkit }[engine].launch({
+  ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
   headless: true,
   executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
 });
@@ -60,6 +64,7 @@ try {
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
+      ...(moz && { channel: 'moz-firefox', keysFrom: 'recent', packaged: !!kit }),
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
       ...(follow ? { observe, packaged: !!kit } : {}),
       results,
@@ -146,14 +151,31 @@ async function journey(width, height, en) {
     const page = await context.newPage();
     page.setDefaultTimeout(5500);
     page.on('pageerror', (e) => errors.push(e.name));
-    page.on('request', (r) => {
-      if (r.method() !== 'POST') return;
-      const { body } = r.postDataJSON();
-      if (body.key) {
-        writes.push(body.action);
-        keys.push(body.key);
+    // Firefox BiDi does not expose request bodies. For this fresh project,
+    // enumerate the entire intent journal and check every key independently.
+    const trust = (await p.status()).revision;
+    const read = (body, generation) => workbench({ project, trust, generation, body }, root);
+    const { generation } = await read({ action: 'open' }, 0);
+    async function readWrites() {
+      if (!moz) return;
+      const recent = await read({ action: 'recent', after: 0 }, generation);
+      assert.equal(recent.next, null);
+      assert.equal(recent.items.length, recent.total);
+      for (const row of recent.items.reverse()) {
+        assert.equal(row.state, 'accepted');
+        writes.push(row.action);
+        keys.push(row.key);
       }
-    });
+    }
+    if (!moz)
+      page.on('request', (r) => {
+        if (r.method() !== 'POST') return;
+        const { body } = r.postDataJSON();
+        if (body.key) {
+          writes.push(body.action);
+          keys.push(body.key);
+        }
+      });
     const { key, tab, selectedControl, reach } = keyboardSteps(page, engine, steps);
     const button = (name) => page.getByRole('button', { name, exact: true });
     await page.goto(web.origin);
@@ -236,6 +258,7 @@ async function journey(width, height, en) {
       stream = { height, before, after };
       assert(before.active && before.visible && after.active && after.remaining + after.scroll > 400);
       if (observe && !after.visible) {
+        await readWrites();
         assert.deepEqual(writes, ['scan', 'create', 'submit']);
         assert.equal(received.length, 1);
         return { width, language: en ? 'en' : 'zh', stream, writes, requests: received.length };
@@ -267,19 +290,20 @@ async function journey(width, height, en) {
     const draft = 'Keep this draft';
     await page.keyboard.type(draft);
     await reach('save', button(en ? 'Save draft' : '保存草稿'));
-    const saved = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'save',
-    );
+    const saved = page.waitForResponse(async (r) => {
+      if (r.request().method() !== 'POST' || r.url() !== web.origin + '/workbench/v1') return false;
+      if (!moz) return r.request().postDataJSON().body.action === 'save';
+      const { ok, result } = await r.json();
+      return ok && result?.revision === 1 && Object.keys(result).length === 1;
+    });
     await key('Enter');
     assert((await saved).ok());
     const list = await p.conversations.list();
     assert.equal(list.length, 1);
     assert.equal(list[0].state, 'open');
+    await readWrites();
     assert.deepEqual(writes, ['scan', 'create', 'submit', 'save']);
     assert.equal(new Set(keys).size, writes.length);
-    const trust = (await p.status()).revision;
-    const read = (body, generation) => workbench({ project, trust, generation, body }, root);
-    const { generation } = await read({ action: 'open' }, 0);
     for (const [index, key] of keys.entries()) {
       const { intent } = await read({ action: 'lookup', intent: key }, generation);
       assert.equal(intent.action, writes[index]);

@@ -203,6 +203,96 @@ function browserAssets(path: string) {
   writeFileSync(join(path, 'manifest.json'), JSON.stringify({ build: 'a'.repeat(64), files }));
   return dir;
 }
+async function signedPage(
+  host: Awaited<ReturnType<typeof startWeb>>,
+  path: string,
+  getCode: () => string,
+  mode: 'chat' | 'read',
+) {
+  const { id: project, trust } = await host.register(path);
+  const connection = randomUUID();
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  let generation = 0;
+  const packet = (body: WebCommand, prefer = '') => {
+    const raw = JSON.stringify({
+      version: '1.5.0',
+      build: 'a'.repeat(64),
+      instance: host.instance,
+      connection,
+      request: randomUUID(),
+      activity: false,
+      ...(body.action === 'claim' || body.action === 'pair' ? {} : { project, trust }),
+      ...(generation ? { generation } : {}),
+      body,
+    });
+    const signature = sign('sha256', Buffer.from(host.origin + '\nPOST\n/workbench/v1\n' + raw), {
+      key: privateKey,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('hex');
+    return async () => {
+      const response = await fetch(host.origin + '/workbench/v1', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: host.origin,
+          ...(body.action === 'pair' ? {} : { 'X-Omni-Proof': signature }),
+          ...(prefer ? { Prefer: prefer } : {}),
+        },
+        body: raw,
+      });
+      return (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        result: { generation: number; cursor: number; events: unknown[]; id: string };
+      };
+    };
+  };
+  const call = (body: WebCommand, prefer = '') => packet(body, prefer)();
+  const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
+  expect((await call({ action: 'pair', publicKey: data })).ok).toBe(true);
+  host.allow(getCode(), mode);
+  expect((await call({ action: 'claim' })).ok).toBe(true);
+  generation = (await call({ action: 'open' })).result.generation;
+  return { call, packet, connection };
+}
+test('WB05 a repeated signed write is denied without claiming its original was never dispatched', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    try {
+      const { packet, call } = await signedPage(host, path, () => code, 'chat');
+      const key = randomUUID();
+      const write = packet({ action: 'create', key, title: 'only once' });
+      const results = await Promise.all([write(), write()]);
+      const original = results.find((r) => r.ok);
+      expect(original).toBeDefined();
+      const repeated = { ok: false, error: 'DENIED', accepted: 'unknown' };
+      expect(results.filter((r) => !r.ok)).toMatchObject([repeated]);
+      expect(await write()).toMatchObject(repeated);
+      expect(await call({ action: 'lookup', intent: key })).toMatchObject({
+        result: { intent: { key, state: 'accepted', reference: original?.result.id } },
+      });
+      expect(await p.conversations.list()).toHaveLength(1);
+      const read = packet({ action: 'usage' });
+      expect((await read()).ok).toBe(true);
+      const notSent = { ok: false, error: 'DENIED', accepted: 'no' };
+      expect(await read()).toMatchObject(notSent);
+      const viewer = await signedPage(host, path, () => code, 'read');
+      const denied = viewer.packet({ action: 'create', key: randomUUID(), title: 'never sent' });
+      expect(await denied()).toMatchObject(notSent);
+      expect(await denied()).toMatchObject(notSent);
+      expect(await p.conversations.list()).toHaveLength(1);
+    } finally {
+      await host.close();
+    }
+  }));
 test.each(['page', 'trust', 'shutdown'])('WB07 waits only at the watermark and stops on %s', (end) =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);
@@ -215,47 +305,7 @@ test.each(['page', 'trust', 'shutdown'])('WB07 waits only at the watermark and s
       },
     });
     try {
-      const { id: project, trust } = await host.register(path);
-      const connection = randomUUID();
-      const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-      let generation = 0;
-      const call = async (body: WebCommand, prefer = '') => {
-        const raw = JSON.stringify({
-          version: '1.5.0',
-          build: 'a'.repeat(64),
-          instance: host.instance,
-          connection,
-          request: randomUUID(),
-          activity: false,
-          ...(body.action === 'claim' || body.action === 'pair' ? {} : { project, trust }),
-          ...(generation ? { generation } : {}),
-          body,
-        });
-        const signature = sign('sha256', Buffer.from(host.origin + '\nPOST\n/workbench/v1\n' + raw), {
-          key: privateKey,
-          dsaEncoding: 'ieee-p1363',
-        }).toString('hex');
-        const response = await fetch(host.origin + '/workbench/v1', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Origin: host.origin,
-            ...(body.action === 'pair' ? {} : { 'X-Omni-Proof': signature }),
-            ...(prefer ? { Prefer: prefer } : {}),
-          },
-          body: raw,
-        });
-        return (await response.json()) as {
-          ok: boolean;
-          error?: string;
-          result: { generation: number; cursor: number; events: unknown[] };
-        };
-      };
-      const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
-      expect((await call({ action: 'pair', publicKey: data })).ok).toBe(true);
-      host.allow(code, 'read');
-      expect((await call({ action: 'claim' })).ok).toBe(true);
-      generation = (await call({ action: 'open' })).result.generation;
+      const { call, connection } = await signedPage(host, path, () => code, 'read');
       const after = (await call({ action: 'snapshot', after: 0, watermark: 0 })).result.cursor;
       const body = { action: 'events' as const, after };
       const pending = call(body, 'wait=2');
