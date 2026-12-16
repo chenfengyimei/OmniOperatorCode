@@ -327,3 +327,11 @@ dialog>input{margin-bottom:12px}
 .arcs .builder .wrap{align-items:end}
 .arcs .builder label{min-width:0}
 .schema-builder textarea{width:100%;font-size:12px;background:var(--sub);overflow-wrap:anywhere}
+.recent{min-width:0}
+.recent>.wrap{margin-bottom:12px}
+.recent h3:focus{outline:2px solid var(--brand);outline-offset:3px}
+.recent-row{border-top:1px solid var(--line);padding-block:3px}
+.recent .nav .recent-info{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.recent-detail{overflow-wrap:anywhere}
+.recent-detail{padding:10px 12px}
+.recent-detail .warning{margin:0}

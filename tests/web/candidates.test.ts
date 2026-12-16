@@ -1272,3 +1272,74 @@ test('N173 N185 R26 keeps dispatch uncertainty and same-run locks distinct from 
     }
   }
 });
+
+test('N203 only the selected original receipt may populate Recovery across page changes', () => {
+  type Visit = {
+    width: number;
+    language: string;
+    canPage: boolean;
+    lateReplaced: boolean;
+    wrongShown: boolean;
+    writes: number;
+    modelRequests: number;
+    lookups: number;
+    pages: number[];
+    revoked: boolean;
+    oldestVerified?: boolean;
+    mismatchesBlocked?: number;
+    sameKeyKept?: boolean;
+    keyboardFocus?: boolean;
+    changedPageBlocked?: boolean;
+    repeatedRowBlocked?: boolean;
+    pageKept?: boolean;
+    concurrentInsert?: boolean;
+  };
+  const json = readFileSync(new URL('web-recent-after-r26.json', directory), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(
+    createHash('sha256').update(json).digest('hex'),
+    'fab998d567e3a43df4a37c03e32ff2d7a5e21f31817253553ce6e8da8cf89e15',
+  );
+  const record = JSON.parse(json) as {
+    original: { source: string; manifest: string; build: string };
+    base: { build: string };
+    updatedBuild: string;
+    probes: string[];
+    engines: Record<string, { original: Visit[]; base: Visit[]; after: Visit[] }>;
+  };
+  const pin = index.builds['R26']?.['darwin-arm64'];
+  assert(pin);
+  const { source, manifest, build } = record.original;
+  assert.deepEqual([source, manifest, build], [pin.source, pin.manifestSha256, pin.web]);
+  const prior = JSON.parse(readFileSync(new URL('web-controls-after-r26.json', directory), 'utf8')) as {
+    workingTree: { build: string };
+  };
+  assert.equal(record.base.build, prior.workingTree.build);
+  assert.equal(new Set([record.base.build, record.updatedBuild, build]).size, 3);
+  assert.equal(new Set(record.probes).size, 8);
+  assert.deepEqual(Object.keys(record.engines).sort(), ['chrome', 'chromium', 'webkit']);
+  for (const { original, base, after } of Object.values(record.engines)) {
+    assert.deepEqual(original, base);
+    for (const group of [base, after]) {
+      assert.deepEqual(
+        group.map((r) => [r.width, r.language]),
+        [
+          [320, 'zh'],
+          [320, 'en'],
+          [1420, 'zh'],
+          [1420, 'en'],
+        ],
+      );
+      assert(group.every((r) => r.revoked && r.writes === 0 && r.modelRequests === 0));
+    }
+    assert(original.every((r) => !r.canPage && r.lateReplaced && r.wrongShown));
+    for (const r of after) {
+      assert(r.canPage && r.oldestVerified && !r.wrongShown && !r.lateReplaced && r.sameKeyKept);
+      assert(
+        r.changedPageBlocked && r.repeatedRowBlocked && r.concurrentInsert && r.pageKept && r.keyboardFocus,
+      );
+      assert.deepEqual(r.pages, [0, 32, 32, 32, 0, 32, 0, 32]);
+      assert.equal(r.lookups, 17);
+      assert.equal(r.mismatchesBlocked, record.probes.length);
+    }
+  }
+});

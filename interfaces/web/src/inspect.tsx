@@ -4,6 +4,8 @@ import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
+import { type RecentPage, validRecent } from './intent.js';
+import { RecentIntents } from './recent.js';
 import { BudgetView } from './privacy.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
 import { type Task, Trace, type View } from './trace.js';
@@ -1469,31 +1471,40 @@ export function ReviewPane({
     </section>
   );
 }
-export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: number; delivery: Delivery }) {
+export function Recovery({
+  tools,
+  epoch,
+  delivery,
+  trust,
+}: {
+  tools: Tools;
+  epoch: number;
+  delivery: Delivery;
+  trust: number;
+}) {
   const revision = delivery.revision;
-  const [data, set] = useState<{
-    revision: number;
-    diagnostics: unknown;
-    tickets: Ticket[];
-    items: { key: string; action: string; state: string; at: number; reference?: string }[];
-  }>();
-  const [detail, show] = useState<unknown>();
+  type RecoveryPage = RecentPage & { tickets: Ticket[] };
+  const [data, set] = useState<RecoveryPage & { revision: number; epoch: number; diagnostics: unknown }>();
   const { request, error, lang: en } = tools;
   useEffect(() => {
     if (!epoch) return;
     let live = true;
     void Promise.all([
       request({ action: 'diagnostics' }),
-      request<NonNullable<typeof data>>({ action: 'recent', after: 0 }),
+      request<RecoveryPage>({ action: 'recent', after: 0 }),
     ])
       .then(([diagnostics, v]) => {
-        if (live) set({ ...v, diagnostics, revision });
+        if (!live) return;
+        if (!validRecent(v, 0, trust) || !Array.isArray(v.tickets)) throw Error('REVIEW');
+        set({ ...v, diagnostics, revision, epoch });
       })
-      .catch(error);
+      .catch((reason) => {
+        if (live) error(reason);
+      });
     return () => {
       live = false;
     };
-  }, [epoch, request, error, revision]);
+  }, [epoch, request, error, revision, trust]);
   return (
     <section className="contents">
       <h2>{en ? 'Verification & recovery' : '核查与恢复'}</h2>
@@ -1508,7 +1519,7 @@ export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: numb
           tools={tools}
           key={t.id + t.state}
           delivery={delivery}
-          stale={data.revision !== revision}
+          stale={data.revision !== revision || data.epoch !== epoch}
           ticket={t}
           epoch={epoch}
         />
@@ -1517,27 +1528,9 @@ export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: numb
         <summary>{en ? 'Environment and checkpoint' : '环境与检查点'}</summary>
         <Detail data={data?.diagnostics} />
       </details>
-      <h3>{en ? 'Recent intents' : '近期操作'}</h3>
-      {data?.items.map((i) => (
-        <button
-          type="button"
-          className="nav"
-          key={i.key}
-          onClick={() => void request({ action: 'lookup', intent: i.key }).then(show).catch(error)}
-        >
-          <code>{short(i.key)}</code>
-          {i.action}
-          {i.action === 'confirm' && i.reference && (
-            <small>
-              {en ? 'Receipt ' : '原单 '}
-              {short(i.reference)}
-            </small>
-          )}
-          <span className="spacer" />
-          <Status state={i.state} en={en} />
-        </button>
-      ))}
-      {!!detail && <Detail data={detail} />}
+      {data && data.epoch === epoch && data.revision === revision && (
+        <RecentIntents key={epoch + '/' + revision} initial={data} tools={tools} trust={trust} />
+      )}
     </section>
   );
 }

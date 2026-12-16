@@ -2,10 +2,72 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { matchesRun, matchesTicket, resolvedIntent } from '../interfaces/web/src/intent.ts';
+import {
+  matchesRecent,
+  matchesRun,
+  matchesTicket,
+  resolvedIntent,
+  validRecent,
+} from '../interfaces/web/src/intent.ts';
 
 const session = randomUUID();
 const run = { session, id: randomUUID() };
+const recent = {
+  action: 'save',
+  hash: 'a'.repeat(64),
+  key: randomUUID(),
+  trust: 2,
+  at: 1000,
+  state: 'accepted',
+  revision: 3,
+};
+const page = { items: [recent], total: 2, next: 1 };
+assert(validRecent(page, 0, 2));
+assert(validRecent({ ...page, next: null }, 1, 2, 2));
+assert(validRecent({ items: [], total: 0, next: null }, 0, 2));
+assert(!validRecent(page, 0, 3));
+assert(!validRecent(page, 0, 2, 3));
+for (const invalid of [
+  { total: 1 },
+  { total: 1.5 },
+  { next: 0 },
+  { next: null },
+  { items: [] },
+  { items: [recent, recent], next: null },
+  ...[{ key: '' }, { hash: '' }, { at: '1000' }, { action: null }, { state: 'invalid' }].map((change) => ({
+    items: [{ ...recent, ...change }],
+  })),
+])
+  assert(!validRecent({ ...page, ...invalid }, 0, 2));
+assert(matchesRecent(recent, { ...recent }));
+assert(!matchesRecent(recent, null));
+const inProgress = { ...recent, state: 'checking', revision: undefined };
+assert(matchesRecent(inProgress, inProgress));
+assert(matchesRecent(inProgress, recent));
+const refused = { ...inProgress, state: 'declined', reason: 'CONFLICT' };
+assert(matchesRecent(inProgress, refused));
+assert(matchesRecent(refused, refused));
+assert(!matchesRecent(refused, { ...refused, reason: 'DENIED' }));
+for (const change of [
+  { key: randomUUID() },
+  { action: 'change' },
+  { at: 1 },
+  { trust: 3 },
+  { hash: 'b'.repeat(64) },
+  { state: 'other' },
+  { revision: '3' },
+  { reference: 4 },
+]) {
+  assert(!matchesRecent(recent, { ...recent, ...change }));
+  assert(!matchesRecent(inProgress, { ...recent, ...change }));
+}
+for (const change of [
+  { revision: 4 },
+  { reference: randomUUID() },
+  { state: 'checking' },
+  { state: 'declined' },
+])
+  assert(!matchesRecent(recent, { ...recent, ...change }));
 assert(matchesRun(session, run));
 for (const invalid of [undefined, '', 7, false, {}, []]) {
   assert(!matchesRun(session, { ...run, id: invalid }));

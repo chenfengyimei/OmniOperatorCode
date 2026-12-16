@@ -18,6 +18,60 @@ export type Intent = {
   revision?: number;
 };
 
+export type RecentIntent = Intent & { at: number; trust: number; hash: string };
+export type RecentPage = { items: RecentIntent[]; total: number; next: number | null };
+
+// WB05 recent uses offsets, without WB08's event watermark. An insertion
+// shifts all older offsets. Never splice a changed page into the old list.
+export function validRecent(page: RecentPage, after: number, trust: number, total = page.total) {
+  if (!Number.isSafeInteger(total) || page.total !== total || !Array.isArray(page.items)) return false;
+  const end = after + page.items.length;
+  const keys = new Set<string>();
+  for (const row of page.items) {
+    if (
+      !row ||
+      !hasId(row.key) ||
+      keys.has(row.key) ||
+      !hasId(row.action) ||
+      !hasId(row.hash) ||
+      row.trust !== trust ||
+      !Number.isSafeInteger(row.at) ||
+      !['checking', 'accepted', 'declined'].includes(row.state)
+    )
+      return false;
+    keys.add(row.key);
+  }
+  return (
+    Number.isSafeInteger(after) &&
+    after >= 0 &&
+    end <= total &&
+    (page.items.length > 0 || total === 0) &&
+    page.next === (end === total ? null : end)
+  );
+}
+
+// A checking entry may acquire its final reference on settlement.
+// A terminal receipt cannot change identity, outcome or evidence.
+export function matchesRecent(row: RecentIntent, result: RecentIntent | null): result is RecentIntent {
+  return (
+    !!result &&
+    (result.reference === undefined || hasId(result.reference)) &&
+    (result.reason === undefined || hasId(result.reason)) &&
+    (result.revision === undefined || Number.isSafeInteger(result.revision)) &&
+    row.key === result.key &&
+    row.action === result.action &&
+    row.hash === result.hash &&
+    row.at === result.at &&
+    row.trust === result.trust &&
+    (row.state === 'checking'
+      ? ['checking', 'accepted', 'declined'].includes(result.state)
+      : row.state === result.state &&
+        row.reference === result.reference &&
+        row.revision === result.revision &&
+        row.reason === result.reason)
+  );
+}
+
 // Receipt correlation only. The result of a write always comes from the host's
 // current ticket, even when the original intent was accepted.
 export function resolvedIntent(original: Pending, reply: Intent | null) {

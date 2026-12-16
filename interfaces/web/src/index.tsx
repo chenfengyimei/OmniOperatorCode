@@ -697,7 +697,9 @@ function ProjectView({
               <Inbox tools={controls} epoch={epoch} decisions={decisions} returnToChat={returnToChat} />
             )}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
-            {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
+            {page === 'recovery' && (
+              <Recovery tools={controls} epoch={epoch} delivery={delivery} trust={project.trust} />
+            )}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
                 edits={edits}
