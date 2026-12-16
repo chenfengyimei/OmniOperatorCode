@@ -2341,3 +2341,168 @@ test('N176 N180 N209 R29 checks text insertion and selection after search separa
     }
   }
 });
+
+test('N176 N180 N209 N221 R30 restores typing and selection in seven packaged browser groups', () => {
+  const pointer = index['r30'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r30.json', directory));
+  const scope = checkRecord('R30', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, []);
+  const record = JSON.parse(bytes.toString());
+  assert.equal(
+    record.driverArchiveSha256,
+    'a83706c7913e31d99beb01e26dd91a24af3ae1273915f44b21054a24ce5eadec',
+  );
+  assert.equal(Object.keys(record.drivers).length, 59);
+  function reference(file: string) {
+    const raw = readFileSync(new URL(file, directory), 'utf8').replaceAll('\r\n', '\n');
+    assert.equal(createHash('sha256').update(raw).digest('hex'), record.references[file]);
+    return JSON.parse(raw);
+  }
+  const editing = reference('web-editing-after-r29.json');
+  const pairing = reference('web-pairing-after-r28.json').common;
+  const send = reference('web-submission-after-r28.json').identical;
+  assert.equal(record.drivers['scripts/web-keyboard.mjs'], editing.files['scripts/web-keyboard.mjs']);
+  assert.deepEqual(Object.keys(record.engines).sort(), Object.keys(editing.environments).sort());
+  assert.deepEqual(record.startupFailure, {
+    group: 'macos-chromium',
+    trial: 'caret',
+    error: 'No default executable',
+    pageStarted: false,
+    failedLaunches: 1,
+    repeat: 'Retried with the previously verified Chromium test shell.',
+  });
+  for (const name of Object.keys(record.engines)) {
+    const g = record.engines[name];
+    const ref = editing.environments[name];
+    const pin = index.builds['R30']?.[ref.platform];
+    assert(pin && pin.web === editing.updatedWeb && pin.source === pointer.source);
+    assert.notEqual(pin.manifestSha256, editing.diagnosticKits[ref.platform]?.manifestSha256);
+    for (const key of ['caret', 'composition', 'stream', 'smoke', 'approvals', 'send']) {
+      const trial = g[key];
+      assert(trial.packaged && !trial.observe && (trial.externalModel ?? trial.live) === false);
+      assert.deepEqual([trial.platform, trial.build, trial.browser], [ref.platform, pin.web, ref.browser]);
+    }
+    assert.deepEqual(g.caret.results, ref.caret.new);
+    assert.deepEqual(g.composition.results, editing.composition.new);
+    assert.deepEqual(g.send.results, send.after);
+    assert.equal(g.stream.results.length, 6);
+    assert.equal(g.smoke.receipts.automaticSubmits, 0);
+    assert.equal(g.approvals.checks[0].approvalKeys.length, 4);
+    assert.equal(g.approvals.checks[1].approvalReceipts.length, 4);
+    if (['win-chrome', 'win-firefox'].includes(name)) {
+      assert(!g.pair && !g.release && !g.pointer);
+    } else {
+      assert.deepEqual(g.pair.lost, pairing.pairLoss.after);
+      assert.deepEqual(g.release.exits, send.pageExit);
+      assert.deepEqual(g.pointer.checks[0].approvalPointer, pairing.pointer.after);
+      for (const t of [g.pair, g.pointer, g.release]) {
+        assert(t.packaged && t.build === pin.web && t.platform === ref.platform && t.browser === ref.browser);
+        assert(!t.externalModel && t.modelRequests === 0);
+      }
+    }
+  }
+  for (const platform of ['darwin-arm64', 'win32-x64', 'linux-arm64']) {
+    const p = record.platforms[platform];
+    assert.equal(p.upgrade.checks.length, 15);
+    assert.equal(p.web.versions.length, 6);
+    assert.equal(p.startup.writers, 1);
+    assert.equal(p.startup.decoyRequests, 0);
+    assert(p.backpressure.contiguous && p.backpressure.reopened && p.backpressure.events === 1024);
+    assert(p.mixed.checks.includes((platform === 'darwin-arm64' ? 'TUI+' : '') + 'CLI+SDK+web-one-decision'));
+    assert.equal(p.mixed.modelRequests, 0);
+    if (platform !== 'linux-arm64') assert(!p.delivery && !p.direct);
+  }
+  assert.equal(record.platforms['win32-x64'].kit.wsl2, 'not-run');
+  const guest = record.platforms['linux-arm64'];
+  assert.equal(guest.delivery.length, 4);
+  const commits = new Set<string>();
+  for (const d of guest.delivery) {
+    assert(!d.live && d.paired === 6 && d.receipts === 6 && d.keyboard.accepted === 16);
+    assert.equal(d.keyboard.lookups, d.keyboard.width === 1420 ? 8 : 0);
+    assert.equal(d.used.unknown + d.used.reserved, 0);
+    assert.match(d.commit, /^[0-9a-f]{40}$/);
+    commits.add(d.commit);
+  }
+  assert.equal(commits.size, 4);
+  const direct = guest.direct;
+  assert.equal(direct.manifest, index.builds['R30']?.['linux-arm64']?.manifestSha256);
+  assert(direct.emptyBeforeAndAfter && direct.engineType === 'dedicated Docker');
+  assert(direct.cross.guards.includes('R29-accepted-apply-to-R30'));
+  for (const run of [direct.guards, direct.cross]) {
+    assert.equal(run.confirmations, 4);
+    for (const item of run.result) {
+      if (item.cut === 'staged-index') assert.equal(item.refused, 'CONFLICT');
+      else {
+        assert.equal(item.observations.length, 2);
+        for (const o of item.observations) assert(o.originalKey && o.review);
+      }
+    }
+  }
+  assert(direct.conflicts.ownerChangePreserved && direct.conflicts.headAndIndexUnchanged);
+  assert.deepEqual(direct.failure.exits, [0, 31, 0]);
+  assert.deepEqual(direct.handoff.handoff.staleReports, ['running', 'settled']);
+  assert.equal(direct.handoff.handoff.extraWrites + direct.handoff.handoff.extraDispatches, 0);
+  assert.deepEqual([direct.extensions.extensionTrace.mcp, direct.tls.extensionTrace.mcp], ['stdio', 'https']);
+  assert.equal(direct.partial.unknown, 262144);
+  assert.equal(direct.partial.observations.length, 3);
+  for (const row of direct.partial.observations)
+    assert.deepEqual([row.unresolved, row.requests, row.operations, row.deliverables], [1, 2, 0, 0]);
+});
+
+test('N192 N209 N215 R30 keeps official Firefox BiDi observations separate from packaged form runs', () => {
+  const text = readFileSync(new URL('web-macos-after-r30.json', directory), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(
+    createHash('sha256').update(text).digest('hex'),
+    'adbe51afcde692874976c16c0c8a8753e060933cd9d36d86832bd0dec14960c8',
+  );
+  const extra = JSON.parse(text);
+  const editing = JSON.parse(readFileSync(new URL('web-editing-after-r29.json', directory), 'utf8'));
+  const previous = JSON.parse(readFileSync(new URL('web-r29.json', directory), 'utf8'));
+  assert.equal(extra.source, index['r30']?.source);
+  assert.deepEqual(extra.distribution, previous.engines['macos-moz'].distribution);
+  assert.equal(extra.drivers['scripts/web-keyboard.mjs'], editing.files['scripts/web-keyboard.mjs']);
+  for (const label of ['R29', 'R30'] as const) {
+    const g = extra.firefox[label];
+    const old = label === 'R29';
+    assert.equal(extra.records[label], index[old ? 'r29' : 'r30']?.sha256);
+    for (const key of Object.keys(g)) {
+      const t = g[key];
+      assert.equal(t.channel, 'moz-firefox');
+      assert.equal(t.browser ?? t.version, '162.0.1');
+      assert.equal(t.platform, 'darwin-arm64');
+      assert.equal(t.build, index.builds[label]?.['darwin-arm64']?.web);
+      assert.equal(t.externalModel ?? t.live, false);
+      assert.equal(t.observe ?? false, old);
+    }
+    assert.deepEqual(g.composition.results, editing.composition[old ? 'old' : 'new']);
+    assert.equal(g.caret.results.length, 4);
+    for (const row of g.caret.results) {
+      assert(row.appended && row.replaced && row.revoked && !row.requests && !row.writes.length);
+      assert.deepEqual(row.after, row.before);
+      assert.deepEqual(row.restored, row.selection);
+    }
+  }
+  const g = extra.firefox.R30;
+  assert.equal(g.stream.results.length, 6);
+  assert.equal(g.smoke.receipts.automaticSubmits, 0);
+  assert.deepEqual(g.smoke.transportRepeats, [{ samePacket: true, accepted: 'unknown', error: 'DENIED' }]);
+  for (const t of g.theme.checks) assert(t.frames > 0 && t.failed === 0);
+  for (const [trial, blocked] of [
+    [g.tickets, 9],
+    [g.recent, 8],
+  ]) {
+    assert.equal(trial.results.length, 4);
+    for (const r of trial.results) {
+      assert(r.revoked && !r.writes && !r.modelRequests);
+      assert.equal(r.blocked ?? r.mismatchesBlocked, blocked);
+    }
+  }
+  assert.deepEqual(Object.keys(extra.forms).sort(), ['macos-chrome', 'macos-chromium', 'macos-webkit']);
+  for (const browser of Object.keys(extra.forms)) {
+    const form = extra.forms[browser];
+    assert.equal(form.manifest, index.builds['R30']?.['darwin-arm64']?.manifestSha256);
+    assert.deepEqual([form.label, form.passed, form.filtered], ['R30', 1, 4]);
+  }
+});
