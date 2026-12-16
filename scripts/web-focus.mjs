@@ -1,6 +1,6 @@
 // Keyboard- and viewport-specific checks. All state is isolated, no model request.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +14,9 @@ for (const name of [
   'OMNICODE_HOME',
 ])
   delete process.env[name];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const audit = process.argv[2] === '--contrast' ? await import('../tests/web/contrast.ts') : undefined;
+const input = process.argv[audit ? 3 : 2];
+const kit = input && realpathSync(input);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name) =>
   import(kit ? pathToFileURL(join(base, name, 'dist/index.js')).href : '@omnioperator/' + name);
@@ -40,6 +42,11 @@ try {
   client = await connect({ root, start: false });
   const p = await client.projects.open({ path: source });
   await p.trust(true);
+  if (audit) {
+    mkdirSync(join(source, 'src'));
+    writeFileSync(join(source, 'src', audit.filename), audit.contents);
+    assert.equal((await client.call('workspace.scan', { project: p.id })).files, 1);
+  }
   web = await startWeb({
     root,
     assets,
@@ -55,14 +62,16 @@ try {
     headless: true,
     executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
   });
-  for (const en of [false, true]) {
+  const viewports = audit ? [320, 1400] : [320, 640, 1024, 1400];
+  const cases = (audit ? viewports : [320]).flatMap((width) => [false, true].map((en) => ({ width, en })));
+  for (const { width, en } of cases) {
     const ctx = await browser.newContext({
-      viewport: { width: 320, height: 480 },
+      viewport: { width, height: width === 320 ? 480 : 810 },
       locale: 'zh-CN',
       serviceWorkers: 'block',
       reducedMotion: 'reduce',
       colorScheme: en ? 'dark' : 'light',
-      ...(en && engine === 'chromium' ? { forcedColors: 'active' } : {}),
+      ...(!audit && en && engine === 'chromium' ? { forcedColors: 'active' } : {}),
     });
     await ctx.route('**/*', (r) =>
       new URL(r.request().url()).origin === web.origin ? r.continue() : r.abort(),
@@ -117,9 +126,16 @@ try {
       .waitFor();
     if (en) await page.getByRole('button', { name: 'EN', exact: true }).click();
     await fits('.pair');
-    web.allow(code, 'read');
+    assert.equal(await page.getByTestId('pairing').textContent(), code);
+    web.allow(code, audit ? 'chat' : 'read');
     await page.locator('.top').waitFor();
     await fits('.top');
+    if (audit) {
+      checks.push(...(await audit.contrast(page, en)));
+      await ctx.close();
+      web.revoke();
+      continue;
+    }
     await activate('.toggle');
     await focus('.rail .project');
     assert(await page.locator('main').evaluate((el) => el.inert));
@@ -177,18 +193,31 @@ try {
     web.revoke();
   }
   assert.deepEqual(errors, []);
+  if (audit) {
+    assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
+    assert.deepEqual(await p.conversations.list(), []);
+  }
   console.log(
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
       build: (await (await fetch(web.origin + '/info')).json()).build,
       version: browser.version(),
       engine,
-      viewports: [320, 640, 1024, 1400],
+      viewports,
       checks,
       hints,
       externalModel: false,
     }),
   );
+  if (audit) {
+    const failures = checks.flatMap((row) =>
+      Object.entries(audit.limits)
+        .filter(([k, min]) => !(row[k] >= min))
+        .map(([k]) => [row.language, row.theme, row.width, k, row[k]]),
+    );
+    assert.equal(checks.length, viewports.length * 4);
+    assert.deepEqual(failures, [], 'Workbench contrast, navigation or target size failed');
+  }
 } finally {
   await browser?.close();
   await web?.close();

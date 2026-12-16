@@ -1,3 +1,4 @@
+import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
@@ -8,8 +9,7 @@ import {
   type Timeline,
   type Tools,
 } from './channel.js';
-import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
-import { type Bookmark, useHistory, checkPage } from './history.js';
+import { type Bookmark, checkPage, useHistory } from './history.js';
 import { ToolObservation } from './observations.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
@@ -264,6 +264,10 @@ export function Chat(props: Props) {
   const [busy, setBusy] = useState(false),
     [rev, revision] = useState<number | undefined>(cached?.base);
   const input = useRef<HTMLTextAreaElement>(null);
+  const quote = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (anchor) quote.current?.focus();
+  }, [anchor]);
   const current = thread?.current,
     ime = useRef(false);
   const enIndex = en ? 1 : 0;
@@ -612,7 +616,16 @@ export function Chat(props: Props) {
                 </div>
               )}
               {anchor && (
-                <button className="chip" type="button" onClick={clear}>
+                <button
+                  className="chip"
+                  type="button"
+                  ref={quote}
+                  aria-description={en ? 'Remove reference' : '移除引用'}
+                  onClick={() => {
+                    clear();
+                    input.current?.focus();
+                  }}
+                >
                   {'run' in anchor &&
                     (anchor.side === 'base' ? (en ? 'Base · ' : '基准 · ') : en ? 'Candidate · ' : '候选 · ')}
                   {anchor.file} · L{anchor.line}

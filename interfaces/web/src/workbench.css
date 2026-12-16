@@ -1,11 +1,11 @@
 :root{
  color-scheme:light;
- --bg:#fff;--nav:#f5f6f9;--sub:#f8f9fb;--line:#e4e7ee;--hover:#e9ecf2;--text:#20232d;--muted:#626b7c;--brand:#2253d4;--btn:#2358e7;--tint:#e9efff;--warn:#87480a;--warnbg:#fff5e5;--green:#12694e;--success:#e4f7ef;--red:#a82532;--danger:#ffe8ea;--shadow:0 8px 32px #2332540c,0 1px 4px #23325408;--pad:16px;
+ --bg:#fff;--nav:#f5f6f9;--sub:#f8f9fb;--line:#e4e7ee;--field-line:#778298;--hover:#e9ecf2;--text:#20232d;--muted:#626b7c;--brand:#2253d4;--btn:#2358e7;--tint:#e9efff;--warn:#87480a;--warnbg:#fff5e5;--green:#12694e;--success:#e4f7ef;--red:#a82532;--danger:#ffe8ea;--shadow:0 8px 32px #2332540c,0 1px 4px #23325408;--pad:16px;
  font:14px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
  color:var(--text);background:var(--bg);text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased
 }
 :root[data-theme=dark]{
- color-scheme:dark;--bg:#191c22;--nav:#13161a;--sub:#20242b;--line:#323844;--hover:#2c323c;--text:#edf0f7;--muted:#abb4c5;--brand:#a6c1ff;--btn:#275ae1;--tint:#22365a;--warn:#ffcb8a;--warnbg:#382b20;--green:#86e0bc;--success:#153b32;--red:#fea1ad;--danger:#49232a;--shadow:0 12px 32px #0002
+ color-scheme:dark;--bg:#191c22;--nav:#13161a;--sub:#20242b;--line:#323844;--field-line:#8290a8;--hover:#2c323c;--text:#edf0f7;--muted:#abb4c5;--brand:#a6c1ff;--btn:#275ae1;--tint:#22365a;--warn:#ffcb8a;--warnbg:#382b20;--green:#86e0bc;--success:#153b32;--red:#fea1ad;--danger:#49232a;--shadow:0 12px 32px #0002
 }
 *{box-sizing:border-box}
 body,h1,h2,h3,p,dl,dd,pre{margin:0}
@@ -13,11 +13,12 @@ body,#root,.shell,.pair{height:100vh;height:100dvh}
 body{overflow:hidden}
 svg{flex:none;vertical-align:middle}
 button,select,input,textarea{font:inherit;color:inherit;max-width:100%;min-width:0}
-input,textarea,select{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;accent-color:var(--btn)}
-input::placeholder,textarea::placeholder{color:var(--muted);opacity:.88}
+input,textarea,select{border:1px solid var(--field-line);border-radius:8px;background:var(--bg);padding:8px 10px;accent-color:var(--btn)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 textarea{resize:vertical}
-:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;padding:5px 8px;background:none;color:var(--muted);transition:background-color .14s,color .14s}
+/* A file transition can move focus after pointer input, before the next Tab. */
+:focus-visible,:where(.files) :focus,:where(.composer .chip):focus{outline:2px solid var(--brand);outline-offset:2px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.4;min-height:32px;min-width:32px;padding:5px 8px;background:none;color:var(--muted);transition:background-color .14s,color .14s}
 button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 button:disabled{opacity:.48;cursor:default}
 button.active,button[aria-pressed=true],button.selected{color:var(--brand);background:var(--tint);font-weight:550}
@@ -89,6 +90,7 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .collapsed .toggle{display:inline-flex}
 .scroll{min-height:0;overflow:auto;flex:1;overscroll-behavior:contain;overflow-anchor:none}
 .feed,.composeWrap{width:min(100%,850px);padding:0 var(--gap);margin:auto}
+.composeWrap{max-height:calc(100% - 72px);overflow:auto}
 .feed{min-height:100%;display:flex;flex-direction:column}
 .feed>.tools{padding-top:12px;flex-wrap:wrap}
 .older,.latest{margin:10px auto}
@@ -106,14 +108,14 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .timeline{background:none;border:0;border-left:2px solid var(--line);border-radius:0;margin:8px 0 0 33px;color:var(--muted);font-size:13px}
 .timeline summary{padding:3px 12px}
 .timeline p{padding-left:12px}
-.composer{border:1px solid var(--line);border-radius:18px;padding:13px 13px 10px;background:var(--bg);box-shadow:var(--shadow)}
+.composer{border:1px solid var(--field-line);border-radius:18px;padding:13px 13px 10px;background:var(--bg);box-shadow:var(--shadow)}
 .composer:focus-within{border-color:var(--brand)}
-.composer textarea{font-size:15px;line-height:1.5;background:none;display:block;resize:none;width:100%;border:none;outline:none;padding:3px 5px 10px;min-height:76px;max-height:24vh;field-sizing:content}
+.composer textarea{font-size:15px;line-height:1.5;background:none;display:block;resize:none;width:100%;border:none;border-radius:6px;padding:3px 5px 10px;min-height:76px;max-height:24vh;field-sizing:content}
 .composer .bar{gap:4px}
 .composer .send{width:36px;height:36px;padding:0;border-radius:11px;flex:none}
 .seg{display:flex;align-items:center;padding:3px;background:var(--nav);border-radius:9px;flex:none}
-.seg button{padding:4px 10px;font-size:13px;min-height:26px;border-radius:6px}
-.seg button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 5px #09102715;color:var(--brand)}
+.seg button{padding:4px 10px;font-size:13px;border-radius:6px}
+.seg button[aria-pressed=true]{border-color:var(--brand);background:var(--bg);box-shadow:0 1px 5px #09102715;color:var(--brand)}
 .chip{overflow-wrap:anywhere;background:var(--tint);color:var(--brand)}
 .caption{padding:11px 6px 17px}
 .status{display:inline-block;flex:none;font-weight:500;font-size:12px;line-height:1.6;border-radius:6px;background:var(--sub);padding:2px 7px;color:var(--muted)}
@@ -150,13 +152,22 @@ details>dl{padding:0 14px 15px}
 .files aside>p{padding:8px}
 .files header{justify-content:space-between;padding:8px;min-height:55px;height:auto;overflow-wrap:anywhere}
 .files h2{font-size:15px}
-.files article{display:flex;flex-direction:column;min-height:0}
-.search{display:flex;gap:4px;align-items:center;background:var(--sub);border:1px solid var(--line);border-radius:10px;padding-left:8px;margin:12px 0}
-.search input{width:100%;background:none;border:0}
+.files article{display:flex;flex-direction:column;min-height:0;overflow:auto}
+.source-path{flex:1;min-width:0;overflow-wrap:anywhere;border:0;border-radius:6px}
+.source-path summary{display:flex;gap:8px;align-items:center;min-height:36px;padding:5px 7px;outline-offset:-2px}
+.source-path summary::-webkit-details-marker{display:none}
+.source-path summary::before{content:'';width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.source-path[open] summary::before{transform:rotate(45deg)}
+.source-path summary b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.source-path summary small{margin-left:auto;white-space:nowrap}
+.source-path p,.source-path code{display:block;padding:4px 8px;user-select:text}
+.source-path code{color:var(--muted);font-size:12px}
+.search{display:flex;gap:4px;align-items:center;background:var(--sub);border:1px solid var(--field-line);border-radius:10px;padding-left:8px;margin:12px 0}
+.search input{width:100%;background:none;border:0;outline-offset:-2px}
 .toolbar,.files article footer{padding:10px;display:flex;align-items:center;gap:10px}
-.code{flex:1;background:var(--sub);padding:10px 0;overflow:auto}
-.code>div{white-space:pre;display:flex;gap:10px;min-width:max-content}
-.code button{width:55px;min-height:22px;padding:0 9px;justify-content:flex-end;font:12px monospace}
+.code{flex:1;min-height:8rem;background:var(--sub);padding:10px 0;overflow:auto}
+.code>div{white-space:pre;display:flex;align-items:center;gap:10px;min-width:max-content}
+.code button{width:55px;padding:0 9px;justify-content:flex-end;font:12px monospace;outline-offset:-2px}
 .highlight{background:var(--tint)}
 .arcs .tabs{border-bottom:1px solid var(--line)}
 .split{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:var(--gap)}
@@ -271,11 +282,11 @@ dialog>input{margin-bottom:12px}
 .files .toolbar,.quote-range{flex-wrap:wrap}
 .files .toolbar select{min-width:0;max-width:100%}
 .quote-range{display:flex;align-items:center;gap:6px 10px;padding:0 10px 9px;font-size:12px}
-.quote-range input{width:7em;font:inherit;padding:5px}
-.quote-range button{font-size:12px;min-height:30px}
+.quote-range input{width:7em;font:inherit;padding:5px;min-height:32px}
+.quote-range button{font-size:12px}
 .quote-range small{color:var(--muted)}
 @media(forced-colors:active){
- :focus-visible{outline-color:Highlight}
+ :focus-visible,:where(.files) :focus,:where(.composer .chip):focus{outline-color:Highlight}
  button.active,button[aria-pressed=true],button.selected{border-color:Highlight;text-decoration:underline}
  .dot{border:1px solid CanvasText}
  dialog,.inspector,.rail,.pairbox{border:1px solid CanvasText}

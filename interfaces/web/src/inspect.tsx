@@ -1,11 +1,11 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
-import { BudgetView } from './privacy.js';
-import { Trace, type Task, type View } from './trace.js';
-import { Changes, type Change } from './changes.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
+import { BudgetView } from './privacy.js';
 import type { useOperationReceipt } from './receipt.js';
+import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
 export type Item = { file: string; digest: string; size?: number; line?: number };
@@ -53,6 +53,7 @@ function FileTree({
         <button
           type="button"
           className={'nav ' + (selected?.file === i.file ? 'active' : '')}
+          aria-current={selected?.file === i.file ? 'true' : undefined}
           key={i.file}
           onClick={() => choose({ ...i })}
           title={i.file}
@@ -63,6 +64,78 @@ function FileTree({
         </button>
       ))}
     </>
+  );
+}
+
+function SourceLines({
+  source,
+  index,
+  selected,
+  attach,
+  en,
+}: {
+  source: Source;
+  index: number;
+  selected: number | undefined;
+  attach: (ref: Anchor) => void;
+  en: boolean;
+}) {
+  const first = source.start + 1;
+  const last = source.start + source.items.length;
+  const [cursor, move] = useState(selected || first);
+  return (
+    <section className="code" aria-label={en ? 'Quote a source line' : '引用源码行'}>
+      {source.items.map((text, i) => {
+        const line = first + i;
+        return (
+          <div id={'line-' + line} key={line} className={selected === line ? 'highlight' : ''}>
+            <button
+              type="button"
+              aria-label={'L' + line}
+              aria-describedby={'source-text-' + line}
+              tabIndex={cursor === line ? 0 : -1}
+              onFocus={() => move(line)}
+              onKeyDown={(event) => {
+                if (
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey ||
+                  event.nativeEvent.isComposing
+                )
+                  return;
+                let next: number;
+                switch (event.key) {
+                  case 'Home':
+                    next = first;
+                    break;
+                  case 'End':
+                    next = last;
+                    break;
+                  case 'ArrowUp':
+                    next = Math.max(first, line - 1);
+                    break;
+                  case 'ArrowDown':
+                    next = Math.min(last, line + 1);
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                document
+                  .getElementById('line-' + next)
+                  ?.querySelector('button')
+                  ?.focus();
+              }}
+              onClick={() => attach({ index, file: source.file, digest: source.digest, line, end: line })}
+            >
+              {line}
+            </button>
+            <code id={'source-text-' + line}>{text}</code>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -168,11 +241,36 @@ export function Files({
     [submitted, commit] = useState(''),
     [offset, move] = useState(0);
   const [list, setList] = useState<{ items: Item[]; next: number | null }>(),
-    [result, show] = useState<Source>(),
+    [result, show] = useState<{ selection: Item; preview: Source }>(),
     [unreadable, reject] = useState(''),
     [notSent, failScan] = useState(''),
     [pages, track] = useState<number[]>([]);
   const scanFailure = notSent || scan.reason;
+  const tree = useRef<HTMLElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const selectedFile = file?.file;
+  const previousFile = useRef(selectedFile);
+  const jumpTarget = useRef<{ item: Item; trigger: Element | null } | undefined>(undefined);
+  function jump(item: Item) {
+    jumpTarget.current = { item, trigger: document.activeElement };
+    open(item);
+  }
+  useLayoutEffect(() => {
+    // Follow navigation, never a late preview response or a jump within the same file.
+    const previous = previousFile.current;
+    previousFile.current = selectedFile;
+    if (selectedFile) {
+      back.current?.focus();
+    } else if (previous && tree.current) {
+      const item = [...tree.current.querySelectorAll<HTMLButtonElement>('button.nav')].find(
+        (button) => button.title === previous,
+      );
+      // Clearing the selection can close the selected file's parent folders.
+      for (let folder = item?.closest('details'); folder; folder = folder.parentElement?.closest('details'))
+        folder.open = true;
+      (item ?? tree.current.querySelector('input'))?.focus();
+    }
+  }, [selectedFile]);
   async function rescan() {
     if (!scan.begin()) return;
     failScan('');
@@ -195,13 +293,8 @@ export function Files({
   const systemUnavailable = en
     ? 'File access could not be verified. Check the local service and system components before trying again.'
     : '暂时无法核实文件读取权限。请检查本机服务与系统组件后重试。';
-  const source =
-    result &&
-    file?.file === result.file &&
-    result.digest === file.digest &&
-    result.start === Math.floor(Math.max(0, (file.line ?? 1) - 1) / 200) * 200
-      ? result
-      : undefined;
+  // Even a jump within the same 200 rows waits for the read bound to this selection.
+  const source = result?.selection === file ? result?.preview : undefined;
   useEffect(() => {
     if (!index) return;
     let active = true;
@@ -235,23 +328,33 @@ export function Files({
         if (!active) return;
         if (x.file !== file.file || x.digest !== file.digest || (file.line && file.line > x.total))
           throw Error('CONFLICT');
-        show({ ...x, start: after });
+        show({ selection: file, preview: { ...x, start: after } });
       })
       .catch((e: unknown) => {
         if (!active) return;
+        jumpTarget.current = undefined;
         reject(e instanceof Error ? e.message : 'FAILED');
       });
     return () => {
       active = false;
     };
   }, [index, file, request]);
-  useEffect(() => {
-    if (source && file?.line)
-      document.getElementById('line-' + file.line)?.scrollIntoView({ block: 'center' });
+  useLayoutEffect(() => {
+    if (jumpTarget.current?.item !== file) jumpTarget.current = undefined;
+    if (!source || !file?.line) return;
+    const row = document.getElementById('line-' + file.line);
+    const target = jumpTarget.current;
+    if (target) {
+      jumpTarget.current = undefined;
+      // The user may have moved to another control while the read was in flight.
+      if (document.activeElement !== document.body && document.activeElement !== target.trigger) return;
+      row?.querySelector('button')?.focus({ preventScroll: true });
+    }
+    row?.scrollIntoView({ block: 'center' });
   }, [source, file]);
   return (
     <section className={'files ' + (file ? 'reading' : '')}>
-      <aside>
+      <aside ref={tree}>
         <header>
           <h2>{en ? 'Source' : '项目源码'}</h2>
           <button type="button" disabled={!tools.allow('chat') || scan.busy} onClick={() => void rescan()}>
@@ -324,10 +427,12 @@ export function Files({
             value={query}
             maxLength={128}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search"
+            aria-label={en ? 'Search files or text' : '搜索文件或内容'}
             placeholder={en ? 'Search files or text' : '搜索文件或内容'}
           />
-          <button type="submit">↵</button>
+          <button type="submit" aria-label={en ? 'Run search' : '执行搜索'}>
+            ↵
+          </button>
         </form>
         {expired && (
           <p className="warning" role="status">
@@ -403,14 +508,20 @@ export function Files({
             <header>
               <button
                 type="button"
+                ref={back}
                 aria-label={en ? 'Back to files' : '返回文件列表'}
                 onClick={() => open(undefined)}
               >
                 ←
               </button>
-              <b className="break">{file.file}</b>
-              <span className="spacer" />
-              <small>{short(file.digest)}</small>
+              <details className="source-path" key={file.file}>
+                <summary>
+                  <b>{file.file}</b>
+                  <small>{short(file.digest)}</small>
+                </summary>
+                <p dir="auto">{file.file}</p>
+                <code>{file.digest}</code>
+              </details>
             </header>
             {unreadable && (
               <p className="warning" role="alert">
@@ -443,9 +554,11 @@ export function Files({
                 <div className="toolbar">
                   <select
                     autoComplete="off"
-                    aria-label="Symbols"
+                    aria-label={en ? 'Local symbol hints' : '本地语法提示'}
                     value=""
-                    onChange={(e) => open({ ...file, line: Number(e.target.value) })}
+                    onChange={(e) => {
+                      if (e.target.value) jump({ ...file, line: Number(e.target.value) });
+                    }}
                   >
                     <option value="">
                       {en ? 'Local symbol hints' : '本地语法提示'}
@@ -458,49 +571,40 @@ export function Files({
                     ))}
                   </select>
                   <span className="spacer" />
-                  <small>{en ? 'Select a line to quote it' : '选择行号即可引用该行'}</small>
+                  <small>{en ? '↑ ↓ to move · Enter to quote' : '↑ ↓ 选行 · 回车引用'}</small>
                 </div>
                 <QuoteRange
                   key={file.file + ':' + file.line}
                   source={source}
                   index={index}
                   initial={file.line || 1}
-                  open={open}
+                  open={jump}
                   attach={attach}
                   en={en}
                 />
-                <div className="code">
-                  {source.items.map((s, i) => {
-                    const line = source.start + i + 1;
-                    return (
-                      <div id={'line-' + line} key={line} className={file.line === line ? 'highlight' : ''}>
-                        <button
-                          type="button"
-                          aria-label={'L' + line}
-                          onClick={() =>
-                            attach({ index, file: file.file, digest: file.digest, line, end: line })
-                          }
-                        >
-                          {line}
-                        </button>
-                        <code>{s}</code>
-                      </div>
-                    );
-                  })}
-                </div>
+                <SourceLines
+                  key={'lines:' + file.file + ':' + file.line}
+                  source={source}
+                  index={index}
+                  selected={file.line}
+                  attach={attach}
+                  en={en}
+                />
                 <footer>
                   <button
                     type="button"
+                    aria-label={en ? 'Previous lines' : '上一页源码'}
                     disabled={!source.start}
-                    onClick={() => open({ ...file, line: source.start - 199 })}
+                    onClick={() => jump({ ...file, line: source.start - 199 })}
                   >
                     ←
                   </button>{' '}
                   L{source.start + 1}–{source.start + source.items.length} / {source.total}
                   <button
                     type="button"
+                    aria-label={en ? 'Next lines' : '下一页源码'}
                     disabled={source.next === null}
-                    onClick={() => open({ ...file, line: (source.next ?? 0) + 1 })}
+                    onClick={() => jump({ ...file, line: (source.next ?? 0) + 1 })}
                   >
                     →
                   </button>

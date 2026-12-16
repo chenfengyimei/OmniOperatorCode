@@ -44,6 +44,7 @@ const errors = [],
   committed = [],
   checks = [];
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+const delayedPreview = Promise.withResolvers();
 try {
   mkdirSync(path);
   writeFileSync(file, 'const sample = 5;\n');
@@ -78,8 +79,17 @@ try {
     const { request, body } = req.postDataJSON();
     const unavailable = () =>
       route.fulfill({ status: 409, json: { ok: false, request, error: 'UNAVAILABLE', accepted: 'unknown' } });
-    if (body.action === 'source' && ++previews <= 2) {
-      return unavailable();
+    if (body.action === 'source') {
+      if (++previews <= 2) return unavailable();
+      if (previews === 4) {
+        const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+        try {
+          await delayedPreview.promise;
+          return await route.fulfill({ response: reply });
+        } finally {
+          await reply.dispose();
+        }
+      }
     }
     if (body.action === 'scan') {
       const n = scans.push(body.key);
@@ -161,6 +171,20 @@ try {
   await click('重新读取预览');
   await tab.locator('.code #line-1').waitFor();
   assert.equal(previews, 3);
+  // A jump inside the same page must discard the previous preview, and a
+  // delayed read must not steal focus after the user has moved elsewhere.
+  await Promise.all([
+    tab.waitForRequest((r) => r.method() === 'POST' && r.postDataJSON()?.body?.action === 'source'),
+    tab.getByLabel('起始行').press('Enter'),
+  ]);
+  await tab.locator('.code').waitFor({ state: 'detached' });
+  const back = button('返回文件列表');
+  await back.focus();
+  delayedPreview.resolve();
+  await tab.locator('.code #line-1.highlight').waitFor();
+  assert.equal(previews, 4);
+  assert(await back.evaluate((b) => b === document.activeElement));
+  checks.push('same-page-jump+stale-preview-hidden+focus-retained');
   await click('返回文件列表');
   await tab.setViewportSize({ width: 1360, height: 810 });
   checks.push('unavailable-preview+explicit-read');
@@ -218,6 +242,7 @@ try {
     }),
   );
 } finally {
+  delayedPreview.resolve();
   await browser?.close();
   await web?.close();
   client?.close();

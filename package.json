@@ -137,6 +137,7 @@
     "web:check-candidate": "node tests/web/check-candidate.ts",
     "web:release-rehearsal": "node scripts/web-rehearsal.mjs",
     "check:web": "node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs && node scripts/check-architecture.ts",
+    "web:contrast": "node scripts/web-focus.mjs --contrast",
     "web:focus": "node scripts/web-focus.mjs",
     "web:startup": "node scripts/web-startup.mjs",
     "web:smoke": "node scripts/web-smoke.mjs"
