@@ -14,6 +14,7 @@ import { interventions } from './interventions.js';
 import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
+import { clearProofs } from './verification.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
@@ -129,7 +130,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('input', run.id);
             db.remove('disclosure', run.id);
             db.remove('review', run.id);
-            db.remove('verification-seal', run.id);
+            if (run.mode === 'build') clearProofs(db, run.id);
             db.remove('candidate', run.id);
             db.remove('undo', run.id);
             const { answer: _, ...rest } = run;

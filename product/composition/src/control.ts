@@ -27,7 +27,7 @@ import { publicationOpen, publish } from './publication.js';
 import { repository } from './repository.js';
 import { recentReviews } from './review.js';
 import { terminalStatus } from './terminal.js';
-import { verification } from './verification.js';
+import { buildEvidence, verification } from './verification.js';
 import { inventory, readItem } from './workspace.js';
 
 type Params = OperatorRequest['params'];
@@ -101,6 +101,9 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     'DENIED',
   );
   const d = review.decision;
+  const recheck = verification(db, run, p.revision);
+  requireThat(!recheck || (recheck.state === 'passed' && recheck.candidate === d.candidate), 'REVIEW');
+  requireThat(buildEvidence(db, run, p.revision, recheck), 'REVIEW');
   const files = db.need<{ files: FileEntry[] }>('candidate', run).files;
   const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
   requireThat(
@@ -186,8 +189,6 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const b = kind === 'undo' ? patch.original : patch.bytes;
     return { ...e, digest: checksum(b), size: b.length };
   });
-  const recheck = verification(db, run, p.revision);
-  requireThat(!recheck || (recheck.state === 'passed' && recheck.candidate === d.candidate), 'REVIEW');
   const scope = digest([
     ...(recheck ? [recheck.digest] : []),
     p,

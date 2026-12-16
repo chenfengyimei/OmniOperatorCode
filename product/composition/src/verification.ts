@@ -29,7 +29,25 @@ type VerificationSpec = {
 export type FailedTest = { operation: string; status: 'failed'; exit: number };
 type Operations = ReturnType<ReturnType<typeof createCodingHost>['facts']>;
 
-export type Recheck = { run: string; candidate: string; trust: number; policy: string; evidenceVersion?: 1 };
+export type Recheck = {
+  run: string;
+  candidate: string;
+  trust: number;
+  policy: string;
+  evidenceVersion?: 1;
+  sourceSeal?: string;
+};
+
+export function clearProofs(db: Journal, id: string) {
+  db.remove('verification-seal', id);
+  db.remove('build-seal', id);
+  const ref = db.get<Recheck>('recheck', id);
+  if (ref?.sourceSeal !== undefined) {
+    const { sourceSeal: _, ...link } = ref;
+    db.put('recheck', id, link);
+  }
+}
+
 export function policy(spec: VerificationSpec) {
   return digest([
     spec.configDigest,
@@ -81,6 +99,26 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
       facts.proofs.every((item) => sha(item.stop) && sha(item.result)),
     'REVIEW',
   );
+  const ops = db.list<{ id: string; key: string; operation: string }>('operation').filter((o) => o.id === id);
+  const results = new Map(facts.proofs.map((p) => [p.operation, p.result]));
+  const keys = new Map(ops.map((o) => [o.operation, o.key]));
+  requireThat(
+    results.size === facts.proofs.length &&
+      results.size === ops.length &&
+      keys.size === ops.length &&
+      new Set(keys.values()).size === ops.length &&
+      ops.every(
+        (o) =>
+          typeof o.operation === 'string' && o.operation.length > 0 && results.has(o.operation) && sha(o.key),
+      ) &&
+      candidate.report.operations.every(
+        (o) =>
+          results.has(o.operationId) &&
+          results.get(o.operationId) === o.digest &&
+          keys.get(o.operationId) === o.key,
+      ),
+    'REVIEW',
+  );
   let failure: FailedTest | undefined;
   if (negative) {
     const [op] = candidate.report.operations;
@@ -117,10 +155,26 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
     );
     failure = { operation: record.operation, status, exit };
   }
+  if (!negative) {
+    const { payload, seal } = db.need<{ payload: { decision: unknown }; seal: string }>('review', id);
+    const d = validate('pd19', payload.decision);
+    requireThat(
+      seal === digest(payload) &&
+        d.id === id &&
+        d.project === db.project &&
+        d.base === spec.base &&
+        d.candidate === candidate.report.candidate &&
+        d.evidence.length === results.size &&
+        new Set(d.evidence).size === results.size &&
+        d.evidence.every((op) => results.has(op)),
+      'REVIEW',
+    );
+  }
   return {
     facts,
     spec,
     failure,
+    ops,
     candidate: candidate.report.candidate,
     seal: digest([
       db.project,
@@ -134,6 +188,110 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
       failure ?? db.need('review', id),
     ]),
   };
+}
+
+// Original builds used to have no independent digest until their first
+// successful recheck. Commit this one with the completion, never on read.
+type BuildBinding = { trust: number; model: number; proofVersion?: 1 };
+function buildDigest(run: ProductRun, binding: BuildBinding, proof: ReturnType<typeof proofSnapshot>) {
+  // Include the auxiliary operations (e.g. Skill and MCP), which are outside
+  // the primary tool report. Row order is not part of an operation's identity.
+  const ops = proof.ops.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return digest([run.project, run.id, run.session, run.key, binding, proof.seal, ops]);
+}
+export function sealBuild(db: Journal, run: ProductRun) {
+  const binding = db.need<BuildBinding>('binding', run.id);
+  const proof = proofSnapshot(db, run.id);
+  requireThat(
+    run.project === db.project &&
+      run.state === 'completed' &&
+      run.mode === 'build' &&
+      run.answer === 'Verified isolated candidate ' + proof.candidate &&
+      !proof.spec.verification &&
+      binding.proofVersion === undefined &&
+      !db.get('build-seal', run.id),
+    'REVIEW',
+  );
+  const marked = { ...binding, proofVersion: 1 as const };
+  db.put('binding', run.id, marked);
+  db.put('build-seal', run.id, buildDigest(run, marked, proof));
+}
+
+function originalSnapshot(db: Journal, id: string, trust: number) {
+  const source = proofSnapshot(db, id);
+  const run = db.need<ProductRun>('run', id);
+  const binding = db.need<BuildBinding>('binding', id);
+  const stored = db.get<string>('build-seal', id);
+  const legacy = binding.proofVersion === undefined && stored === undefined;
+  requireThat(
+    run.id === id &&
+      run.project === db.project &&
+      run.mode === 'build' &&
+      run.state === 'completed' &&
+      run.answer === 'Verified isolated candidate ' + source.candidate &&
+      !source.spec.verification &&
+      binding.trust === trust &&
+      (legacy || (binding.proofVersion === 1 && stored === buildDigest(run, binding, source))),
+    'REVIEW',
+  );
+  return { ...source, legacy, sourceSeal: stored ?? source.seal };
+}
+
+// Unsealed historical originals remain readable. Only a previously sealed
+// independent recheck can still corroborate their original receipts.
+export function buildEvidence(
+  db: Journal,
+  id: string,
+  trust: number,
+  prior: ReturnType<typeof verification>,
+) {
+  try {
+    const source = originalSnapshot(db, id, trust);
+    if (
+      source.legacy &&
+      !(
+        prior &&
+        (prior.state === 'passed' || prior.test?.status === 'failed') &&
+        db.need<Recheck>('recheck', prior.job).evidenceVersion === 1
+      )
+    )
+      return null;
+    return source.sourceSeal;
+  } catch {
+    return null;
+  }
+}
+function checkSource(db: Journal, ref: Recheck) {
+  const source = originalSnapshot(db, ref.run, ref.trust);
+  requireThat(
+    source.candidate === ref.candidate &&
+      policy(source.spec) === ref.policy &&
+      (ref.sourceSeal === undefined ? source.legacy : ref.sourceSeal === source.sourceSeal),
+    'REVIEW',
+  );
+  return source;
+}
+
+// An old completed recheck can be read using its historical seal. A pending
+// one cannot acquire a source binding from whatever happens to be on disk now.
+export function pendingRecheck(db: Journal, job: string, trust: number) {
+  const ref = db.get<Recheck>('recheck', job);
+  const disclosed = db.get<{ spec?: VerificationSpec }>('disclosure', job);
+  if (!ref) {
+    requireThat(disclosed?.spec?.verification === undefined, 'REVIEW');
+    return;
+  }
+  requireThat(
+    ref.sourceSeal &&
+      ref.evidenceVersion === 1 &&
+      ref.trust === trust &&
+      (!disclosed || disclosed.spec?.verification === ref.run) &&
+      db.get('verification', ref.run) === job &&
+      db.latestRecheck(ref.run) === job,
+    'REVIEW',
+  );
+  checkSource(db, ref);
+  return ref;
 }
 
 function attest(
@@ -150,43 +308,25 @@ export function sealVerification(db: Journal, job: string, ref: Recheck, failure
   if (ref.evidenceVersion === 1) {
     const result = proofSnapshot(db, job, !!failure);
     if (failure) requireThat(result.failure && digest(failure) === digest(result.failure), 'REVIEW');
-    db.put('verification-seal', job, attest(db, job, ref, proofSnapshot(db, ref.run), result));
+    db.put('verification-seal', job, attest(db, job, ref, checkSource(db, ref), result));
   }
 }
-// An operation may have been submitted without leaving a verifiable receipt.
-// Match the original operation set, never pair by array position or latest job.
-function complete(db: Journal, id: string, keys: string[], trust: number) {
-  if (!keys.length || new Set(keys).size !== keys.length || !db.get('execution-evidence', id)) return false;
-  try {
-    let negative = false;
-    // A recorded recheck links both sets of receipts. Don't advertise either
-    // as complete when a torn write or lost seal invalidates the pair.
-    const origin = db.get<Recheck>('recheck', id)?.run;
-    if (origin) {
-      const v = verification(db, origin, trust);
-      if (v?.job !== id) return false;
-      negative = v.state === 'failed' && v.test?.status === 'failed';
-      if (!negative && v.state !== 'passed') return false;
-    } else verification(db, id, trust);
-    const proofs = proofSnapshot(db, id, negative).facts.proofs;
-    const observed = new Set(proofs.map((e) => e.operation));
-    return (
-      keys.length === proofs.length &&
-      observed.size === keys.length &&
-      keys.every((k) => typeof k === 'string' && k.length > 0 && observed.has(k))
-    );
-  } catch {
-    // Missing / incoherent records cannot attest to completion. Do not probe the backend.
-    return false;
-  }
-}
-
+// Receipt validation lives in proofSnapshot for both reads and writes.
 export function operationEvidence(db: Journal, id: string, trust: number) {
-  const keys = db
-    .list<{ id: string; operation: string }>('operation')
-    .filter((o) => o.id === id)
-    .map((o) => o.operation);
-  return { count: keys.length, paired: complete(db, id, keys, trust) };
+  const count = db.list<{ id: string }>('operation').filter((o) => o.id === id).length;
+  let paired = false;
+  try {
+    const check = db.get<Recheck>('recheck', id);
+    const prior = verification(db, check?.run ?? id, trust);
+    paired = check
+      ? check.evidenceVersion === 1 &&
+        prior?.job === id &&
+        (prior.state === 'passed' || prior.test?.status === 'failed')
+      : !!buildEvidence(db, id, trust, prior);
+  } catch {
+    // A damaged or incomplete pair cannot attest to completion.
+  }
+  return { count, paired };
 }
 
 export function verification(db: Journal, run: string, trust: number) {
@@ -211,7 +351,7 @@ export function verification(db: Journal, run: string, trust: number) {
     return { job, candidate: ref.candidate, state: r.state, digest: null };
   }
   const original = recentReviews(db, trust, run)[0];
-  const source = proofSnapshot(db, run);
+  const source = checkSource(db, ref);
   const result = proofSnapshot(db, job, negative);
   const { facts, spec } = result;
   requireThat(
@@ -224,7 +364,6 @@ export function verification(db: Journal, run: string, trust: number) {
       original.decision.candidate === ref.candidate &&
       original.decision.base === source.spec.base &&
       source.candidate === ref.candidate &&
-      policy(source.spec) === ref.policy &&
       result.candidate === ref.candidate &&
       spec.base === ref.candidate &&
       facts.proofs.length === 1 &&
@@ -271,6 +410,8 @@ export function verifyCandidate(
   );
   const prior = verification(db, source, p.revision);
   requireThat(!prior || ['completed', 'failed', 'cancelled', 'passed'].includes(prior.state), 'REVIEW');
+  const sourceSeal = buildEvidence(db, source, p.revision, prior);
+  requireThat(sourceSeal, 'REVIEW');
   const spec = db.need<{ spec: VerificationSpec }>('disclosure', source).spec;
   requireThat(
     spec.workspaceRevision === db.need('workspace', 'revision') && spec.base === original.decision.base,
@@ -280,7 +421,7 @@ export function verifyCandidate(
   requireThat(treeDigest(files) === candidate, 'REVIEW');
   return enqueue(
     { mode: 'build', project: p.id, key, session: r.session, text: 'Verify fixed candidate ' + candidate },
-    { run: source, trust: p.revision, candidate, policy: policy(spec), evidenceVersion: 1 },
+    { run: source, trust: p.revision, candidate, policy: policy(spec), evidenceVersion: 1, sourceSeal },
   );
 }
 // A fixed control program for the Runtime. Its only request is the pinned CP12 suite.

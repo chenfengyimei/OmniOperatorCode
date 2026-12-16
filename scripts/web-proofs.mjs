@@ -68,6 +68,8 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
   const proof = await observe();
   const initial = modify((db) => ({
     bridged: !!db.get('bridge-stop', job),
+    buildSeal: db.get('build-seal', source),
+    sourceSeal: db.need('recheck', job).sourceSeal,
     tickets: digest(db.list('ticket')),
     ops: digest(db.list('operation')),
     usage: digest(db.list('charge')),
@@ -140,6 +142,29 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
     ['seal-lost', 'verification-seal', job, null],
     ['pointer-lost', 'verification', source, null],
   ];
+  if (initial.buildSeal !== undefined || initial.sourceSeal !== undefined) {
+    assert.match(initial.buildSeal, /^[a-f0-9]{64}$/);
+    assert.equal(initial.sourceSeal, initial.buildSeal);
+    mutations.push(
+      ['build-seal-lost', 'build-seal', source, null],
+      [
+        'source-seal-lost',
+        'recheck',
+        job,
+        (x) => {
+          delete x.sourceSeal;
+        },
+      ],
+      [
+        'source-seal-changed',
+        'recheck',
+        job,
+        (x) => {
+          x.sourceSeal = replacement;
+        },
+      ],
+    );
+  }
   if (failure)
     mutations.push(
       ['previous-pass', 'verification', source, () => failure.previous.job],

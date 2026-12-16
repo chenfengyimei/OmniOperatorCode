@@ -43,6 +43,8 @@ export async function journey({
   failure,
   extension,
   terminalChecks,
+  buildProofs,
+  upgrade,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
@@ -478,6 +480,39 @@ export async function journey({
     const inspectChanges = () => click(en ? 'Inspect changes' : '审查差异与证据');
     await inspectChanges();
     await page.locator('.patch').first().waitFor();
+    if (buildProofs) {
+      assert(!live && exercise && extension && paired === 8);
+      await button('复验原候选').waitFor();
+      assert.equal(await button('准备写回').count(), 0);
+      const candidate = review.decision.candidate;
+      const report = { run, candidate, requests: before.requests, browser: browser.version(), paired };
+      if (!upgrade || upgrade === 'initial') return report;
+      const response = await responseFor('verify', () => confirm('复验原候选'));
+      const { ok, result } = await response.json();
+      assert(ok && result?.id && result.id !== run);
+      await click('Close');
+      const job = result.id;
+      if (upgrade === 'pending') {
+        await page
+          .locator('[data-turn="' + job + '"]')
+          .getByText('待审批', { exact: true })
+          .waitFor();
+        const [approval] = await p.approvals();
+        assert.equal(approval.run, job);
+      } else {
+        await approvals(job);
+        await done();
+        const check = (await p.inspect()).reviews[0];
+        assert.equal(check.decision.id, job);
+        assert.equal(check.decision.candidate, candidate);
+        assert.deepEqual(
+          check.tests.map((t) => t.status),
+          ['passed'],
+        );
+      }
+      assert.deepEqual(await usage(), before);
+      return { ...report, job };
+    }
     if (directory && !live) await page.screenshot({ path: join(directory, 'review.png') });
     let rejectStale;
     if (!live) {

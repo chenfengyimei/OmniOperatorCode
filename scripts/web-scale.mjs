@@ -6,7 +6,9 @@ import { join, resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 delete process.env.OPENCODE_GO_API_KEY;
-const kit = process.argv[2] ? realpathSync(process.argv[2]) : null;
+const checkTicket = process.argv[2] === '--ticket';
+const directory = process.argv[checkTicket ? 3 : 2];
+const kit = directory ? realpathSync(directory) : null;
 const dir = kit
   ? join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web')
   : resolve('interfaces/cli/dist/web');
@@ -134,6 +136,7 @@ function page(items, after = 0) {
   };
 }
 let fault = '',
+  locks = 0,
   reads = 0;
 const unexpected = [];
 function result(b) {
@@ -141,7 +144,10 @@ function result(b) {
     case 'pair':
       return { code: '000000', expires: Date.now() + 90000 };
     case 'claim':
-      return { waiting: false, mode: 'read', projects: [project] };
+      return { waiting: false, mode: fault === 'ticket' ? 'work' : 'read', projects: [project] };
+    case 'lock':
+      assert(checkTicket && fault === 'ticket' && ++locks <= 3);
+      return { locked: true };
     case 'open':
       return { generation: 1, trust: 1, cursor };
     case 'snapshot':
@@ -351,6 +357,45 @@ try {
     }
     await click('Chat');
   }
+  if (checkTicket) {
+    // After timing, a synthetic work page sees a previously passed proof.
+    // No command is accepted by this fixture. Only check control states.
+    fault = 'ticket';
+    const { base, candidate } = review.decision;
+    review.proof = { job: randomUUID(), state: 'passed', candidate, digest: 'c'.repeat(64) };
+    const ticket = {
+      id: randomUUID(),
+      kind: 'apply',
+      run: run.id,
+      project: project.id,
+      trust: 1,
+      state: 'pending',
+      digest: '1'.repeat(64),
+      scope: '2'.repeat(64),
+      files: ['src/0.ts'],
+      expires: Date.now() + 120000,
+      branch: null,
+      parent: null,
+      base,
+      candidate,
+    };
+    for (const [eligible, sameBase] of [
+      [false, true],
+      [true, false],
+      [true, true],
+    ]) {
+      review.eligible = eligible;
+      review.tickets = [{ ...ticket, base: sameBase ? base : 'f'.repeat(64) }];
+      await tab.goto(origin);
+      await tab.locator('.rail').getByText(session.title, { exact: true }).click();
+      await click('审查差异与证据');
+      const approval = btn('确认写回');
+      await approval.waitFor();
+      assert.equal(await btn('拒绝').isEnabled(), true);
+      assert.equal(await approval.isEnabled(), eligible && sameBase, 'read-only or mismatched ticket');
+    }
+    checks.push('pending-ticket-read-only+base-mismatch+current');
+  }
   assert.deepEqual(unexpected, []);
   const ms = Object.fromEntries(
     Object.entries(samples).map(([k, raw]) => {
@@ -368,6 +413,7 @@ try {
       packaged: !!kit,
       fixture: 'F-E synthetic views',
       checks,
+      ...(checkTicket && { locks }),
       ms,
       reads,
       externalModel: false,

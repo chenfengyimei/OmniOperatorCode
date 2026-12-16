@@ -27,7 +27,7 @@ import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { recentReviews } from './review.js';
 import { modelCheck } from './settings.js';
-import { verification, verifyCandidate } from './verification.js';
+import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
 
 type Params = WorkbenchRequest['params'];
@@ -550,7 +550,9 @@ export async function dispatch(
         return {
           ...review,
           proof,
-          eligible: recentReviews(db, trust).some((r) => r.decision.id === b.run),
+          eligible:
+            recentReviews(db, trust).some((r) => r.decision.id === b.run) &&
+            !!buildEvidence(db, b.run, trust, proof),
           tickets: db
             .list<Ticket>('ticket')
             .filter((t) => t.run === b.run && t.trust === trust)

@@ -19,7 +19,10 @@ for (const key of [
   'OMNI_PRODUCT_ACCOUNT',
 ])
   delete process.env[key];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const observe = process.argv[2] === '--observe';
+const directory = process.argv[observe ? 3 : 2];
+const kit = directory && realpathSync(directory);
+assert(!observe || kit, 'Historical observation requires an unpacked old kit');
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (n, file = 'index') =>
   import(
@@ -271,16 +274,19 @@ async function checkReviews() {
   const read = await bind();
   for (const [i, { id: run, candidate }] of reviews.entries()) {
     const value = await read({ action: 'review', run });
-    assert.equal(value.eligible, i >= 2);
+    assert.equal(value.eligible, observe && i >= 2);
     assert.equal(value.decision.candidate, candidate);
-    if (i >= 2) continue;
+    assert.equal(value.proof, null);
+    if (observe && i >= 2) continue;
     await assert.rejects(read({ action: 'verify', key: randomUUID(), run, candidate }), /REVIEW/);
     await assert.rejects(
       read({ action: 'prepare', kind: 'apply', run, candidate, key: randomUUID(), proof: digest('absent') }),
       /REVIEW/,
     );
   }
-  checks.push('six-sealed-synthetic-reviews+two-outside-delivery-window');
+  checks.push(
+    observe ? 'four-legacy-reviews-eligible-without-receipts' : 'six-reviews-without-receipts-refused',
+  );
 }
 
 const select = (title) => tab.locator('.sessions').getByText(title, { exact: true }).click();
@@ -425,9 +431,15 @@ async function browse(first = false) {
     .locator('[data-turn="' + reviews[5].id + '"]')
     .getByRole('button', { name: '审查差异与证据' })
     .click();
-  await button('复验原候选').waitFor();
+  if (observe) await button('复验原候选').waitFor();
+  else {
+    await tab.getByText('只读记录', { exact: true }).waitFor();
+    await tab.getByRole('status').filter({ hasText: '构建证据不完整' }).waitFor();
+    assert.equal(await button('复验原候选').count(), 0);
+    assert.equal(await button('准备写回').count(), 0);
+  }
   await tab.goBack();
-  checks.push('browser-read-only-history-and-current-review');
+  checks.push(observe ? 'latest-review-offers-recheck' : 'oldest-and-latest-read-only');
 }
 async function stream() {
   await select('Stream');

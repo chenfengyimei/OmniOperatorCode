@@ -1619,3 +1619,227 @@ test('WB19 historical terminal observations cannot turn a missing proof into a v
       model.close();
     }
   }));
+
+test('WF32 a historical review alone cannot authorize a first recheck or a local ticket', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const conversation = (await p.conversations.create({ title: 'Historical change with no receipts' })).id;
+    const run = randomUUID(),
+      candidate = journalDigest('candidate');
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        const decision = validate('pd19', {
+          id: run,
+          project,
+          base: journalDigest('base'),
+          candidate,
+          state: 'requested',
+          evidence: ['fixture'],
+        });
+        const payload = {
+          decision,
+          tests: [{ operation: 'fixture', status: 'passed', exit: 0 }],
+          changes: [
+            {
+              file: 'a',
+              from: journalDigest('before'),
+              to: journalDigest('after'),
+              patch: '@@ -1 +1 @@\n-before\n+after\n',
+            },
+          ],
+        };
+        db.put('review', run, { payload, seal: journalDigest(payload) });
+        db.put('binding', run, { trust, model: 1 });
+        db.put(
+          'run',
+          run,
+          validate('pd10', {
+            id: run,
+            project,
+            created: db.now(),
+            revision: 4,
+            session: conversation,
+            mode: 'build',
+            key: randomUUID(),
+            state: 'completed',
+            answer: 'Verified isolated candidate ' + candidate,
+          }),
+        );
+      });
+      db.checkpoint();
+    } finally {
+      db.close();
+    }
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const host = await startDaemon(root);
+      try {
+        const query = await session(root, project, trust);
+        expect
+          .soft(await query({ action: 'review', run }))
+          .toMatchObject({ eligible: false, proof: null, decision: { candidate } });
+        await expect
+          .soft(query({ action: 'verify', run, candidate, key: randomUUID() }))
+          .rejects.toThrow('REVIEW');
+        await expect
+          .soft(operate(project, { action: 'prepare', run, kind: 'apply', key: randomUUID() }, root))
+          .rejects.toThrow('REVIEW');
+        expect(await query({ action: 'recent', after: 0 })).toMatchObject({ tickets: [] });
+      } finally {
+        await host.close();
+      }
+    }
+  }));
+
+test('WF32 a pending legacy recheck without a source seal can still be rejected after restart', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const conversation = (await p.conversations.create({ title: 'Upgrade before approval' })).id;
+    const run = randomUUID(),
+      job = randomUUID(),
+      digest = journalDigest('legacy approval');
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        db.put('binding', job, { trust, model: 1 });
+        db.put(
+          'run',
+          job,
+          validate('pd10', {
+            id: job,
+            project,
+            created: db.now(),
+            revision: 2,
+            session: conversation,
+            mode: 'build',
+            key: randomUUID(),
+            state: 'approval',
+          }),
+        );
+        db.put(
+          'approval',
+          job,
+          validate('pd12', {
+            id: job,
+            run: job,
+            project,
+            revision: 1,
+            state: 'pending',
+            action: 'execute',
+            digest,
+            expires: db.now() + 120000,
+          }),
+        );
+        db.put('recheck', job, {
+          run,
+          candidate: journalDigest('old candidate'),
+          trust,
+          policy: journalDigest('suite'),
+          evidenceVersion: 1,
+        });
+        db.put('verification', run, job);
+      });
+      db.checkpoint();
+    } finally {
+      db.close();
+    }
+    const decision = { action: 'decide', approval: job, revision: 1, digest } as const;
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const host = await startDaemon(root);
+      try {
+        const query = await session(root, project, trust);
+        await expect(query({ ...decision, decision: 'approve', key: randomUUID() })).rejects.toThrow(
+          'REVIEW',
+        );
+        if (cycle)
+          expect(await query({ ...decision, decision: 'reject', key: randomUUID() })).toMatchObject({
+            state: 'cancelled',
+          });
+        expect(await query({ action: 'usage' })).toMatchObject({
+          usage: { requests: 0, tokens: 0, reserved: 0, unknown: 0 },
+        });
+      } finally {
+        await host.close();
+      }
+    }
+  }));
+
+test('WB08 clears both copies of the initial build digest but keeps the audit link', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const thread = await p.conversations.create({ title: 'Completed build and recheck' });
+    const run = randomUUID(),
+      job = randomUUID(),
+      sourceSeal = journalDigest('build');
+    const ref = {
+      run,
+      candidate: journalDigest('candidate'),
+      trust,
+      policy: journalDigest('scope'),
+      evidenceVersion: 1,
+    };
+    client.close();
+    await stop();
+    const file = join(root, 'projects', project, 'product.sqlite');
+    const db = openJournal(file, project);
+    try {
+      db.atomic(() => {
+        for (const id of [run, job]) {
+          const input = { project, mode: 'build', session: thread.id, key: randomUUID() };
+          db.put('input', id, validate('pd09', { ...input, text: 'Synthetic task' }));
+          db.put(
+            'run',
+            id,
+            validate('pd10', {
+              ...input,
+              id,
+              created: db.now(),
+              revision: 4,
+              state: 'completed',
+              answer: 'Verified isolated candidate ' + ref.candidate,
+            }),
+          );
+          db.put('binding', id, { model: 1, trust });
+        }
+        db.put('build-seal', run, sourceSeal);
+        db.put('recheck', job, { ...ref, sourceSeal });
+        db.put('verification', run, job);
+        db.put('verification-seal', job, journalDigest('recheck'));
+      });
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const query = await session(root, project, trust);
+      const { cursor } = await query<ThreadPage>({
+        action: 'thread',
+        session: thread.id,
+        after: 0,
+        watermark: 0,
+      });
+      const target = { session: thread.id, revision: 1, watermark: cursor };
+      const { digest } = await query<ClearPreview>({ action: 'clearPreview', ...target });
+      expect(await query({ action: 'clearSession', ...target, digest, key: randomUUID() })).toMatchObject({
+        state: 'cleared',
+      });
+    } finally {
+      await host.close();
+    }
+    const after = openJournal(file, project);
+    try {
+      expect(after.get('build-seal', run)).toBeUndefined();
+      expect(after.get('verification-seal', job)).toBeUndefined();
+      expect(after.latestRecheck(run)).toBe(job);
+      expect(after.need('recheck', job)).toEqual(ref);
+    } finally {
+      after.close();
+    }
+  }));

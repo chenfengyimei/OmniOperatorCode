@@ -15,7 +15,13 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { prepareBuild } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { conversationHistory, localHistory } from './history.js';
-import { type FailedTest, sealVerification, verification } from './verification.js';
+import {
+  type FailedTest,
+  pendingRecheck,
+  sealBuild,
+  sealVerification,
+  verification,
+} from './verification.js';
 import { issueLease } from './terminal.js';
 
 type Charge = {
@@ -143,6 +149,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     const a = db.need<ProductApproval>('approval', id);
     requireThat(a.state === 'pending' && a.revision === revision, 'CONFLICT');
     const state = a.expires <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
+    if (state === 'approved' && a.action === 'execute') pendingRecheck(db, a.run, project().revision);
     transition('DecisionStatus', a.state, state);
     db.put('approval', id, { ...a, state, revision: revision + 1 });
     db.event({ kind: 'approval.' + state, subject: id, run: a.run, revision: revision + 1 });
@@ -201,7 +208,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     const s = settings();
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
-    const check = db.get<import('./verification.js').Recheck>('recheck', run.id);
+    const check = engineering ? pendingRecheck(db, run.id, p.revision) : undefined;
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (!check)
@@ -272,7 +279,8 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           requireThat(result?.job === run.id && result.test?.status === 'failed', 'REVIEW');
         } else if (answer !== undefined) {
           if (check) sealVerification(db, run.id, check);
-          change(r, 'completed', { answer });
+          const completed = change(r, 'completed', { answer });
+          if (work && !check) sealBuild(db, completed);
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||

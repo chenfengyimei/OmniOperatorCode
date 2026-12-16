@@ -1165,3 +1165,147 @@ test('N198 E12 ties the two terminal drivers and cancellation to the same Linux 
   assert.deepEqual([c.run, c.service, c.https, c.actions], ['review', 'review', 'pending', ['inspect-only']]);
   assert.deepEqual([c.projectsWritten, c.reviewCount, c.operations, c.usage.requests], [0, 0, 2, 4]);
 });
+
+const initialBuild = read(
+  'web-build-proof-after-r32.json',
+  'bcdbeea8a4cdc1a52586cda0d09d4e489bc93814a841d3f970ea4236c1f7011a',
+);
+
+test('N197 WF32 ties original receipts to the diagnostic, including suppressed actions', () => {
+  const { scope, packages, drivers, reports, samples } = initialBuild;
+  assert.equal(initialBuild.r32, r32?.sha256);
+  assert.equal(scope.platform, 'linux-arm64');
+  assert.equal(scope.virtualization, 'VZ');
+  for (const flag of ['nativeLinuxX64', 'windows', 'macExecution', 'safari', 'live', 'release', 'candidate'])
+    assert.equal(scope[flag], false);
+  assert.equal(Object.keys(reports).length, 33);
+  for (const [k, hash] of Object.entries(reports)) {
+    assert.equal(
+      createHash('sha256')
+        .update(JSON.stringify(samples[k]) + '\n')
+        .digest('hex'),
+      hash,
+      k,
+    );
+  }
+  assert.equal(new Set(Object.values(packages).map((p) => (p as { manifest: string }).manifest)).size, 4);
+  assert.equal(
+    packages.bpdiag0.archive,
+    read('web-terminal-after-r32.json', initialBuild.previous).diagnostic.archive,
+  );
+  assert.equal(Object.keys(packages.bpdiag3.matched).length, 13);
+  assert.equal(Object.keys(drivers.bp4.files).length, 13);
+  for (const k of ['bpdiag1', 'bpdiag2', 'bpdiag3']) assert.equal(packages[k].web, samples[k + 'self'].build);
+  const old = samples.bp1before;
+  assert(old.observe && !old.sealed && old.unchanged && old.rejected === 6);
+  const names = ['missing-stop', 'other-stop', 'other-result', 'duplicate', 'swapped'];
+  assert.deepEqual(
+    old.results.slice(1, -2).map((r: { name: string }) => r.name),
+    names,
+  );
+  for (const r of old.results.slice(1, -2)) assert(r.prepared && r.eligible);
+  const current = samples.bp4after;
+  assert(!current.observe && current.sealed && current.unchanged && current.rejected === 1);
+  assert.deepEqual([current.generations, current.paired, current.requests], [13, 8, 12]);
+  const expected = [
+    ...names,
+    'auxiliary-approval',
+    'missing-seal',
+    'lost-version',
+    'other-suite',
+    'other-approval',
+  ];
+  assert.deepEqual(
+    current.results.slice(1, -2),
+    expected.map((name) => ({
+      name,
+      eligible: false,
+      verified: false,
+      service: 'review',
+      refused: ['prepare', 'approve', 'verify'],
+    })),
+  );
+  assert.deepEqual(
+    current.results.slice(-2),
+    ['restored-1', 'restored-2'].map((name) => ({
+      name,
+      eligible: true,
+      verified: true,
+      service: 'stopped',
+    })),
+  );
+});
+
+test('N199 distinguishes three R32 upgrade states and both independent suite outcomes', () => {
+  const { packages, samples } = initialBuild;
+  for (const state of ['initial', 'pending', 'passed']) {
+    const r = samples['bp4' + state];
+    assert.equal(r.from, index.builds['R32']?.['linux-arm64']?.manifestSha256);
+    assert.equal(r.to, packages.bpdiag3.manifest);
+    assert.notEqual(r.from, r.to);
+    assert(r.unchanged && r.backfilled === false);
+    assert.equal(r.rejected, state === 'pending' ? 0 : state === 'passed' ? 2 : 1);
+    if (state === 'pending') assert.equal(r.approval, 'rejected');
+    assert.deepEqual(
+      r.results,
+      [0, 1, 2].map((cycle) => {
+        const verified = cycle === 0 || state === 'passed';
+        return {
+          cycle,
+          eligible: verified,
+          verified,
+          service: verified ? 'stopped' : 'review',
+          proof: state === 'initial' ? null : state === 'pending' ? 'approval' : 'passed',
+        };
+      }),
+    );
+  }
+  const good = samples.bp4cuts,
+    bad = samples.bp4failedSuite;
+  assert.notEqual(good.commit, samples.bp4full.commit);
+  assert.deepEqual(bad.exits, [0, 31, 0]);
+  assert(bad.refusedOldProof && bad.clean && !bad.live && bad.extraModelRequestsDuringChecks === 0);
+  assert.notEqual(bad.original, bad.corrected);
+  for (const report of [good.proofCuts, bad.cuts]) {
+    assert.deepEqual(
+      [report.reopens, report.extraTickets, report.extraOperations, report.extraCharges],
+      [2, 0, 0, 0],
+    );
+    assert.equal(new Set(report.cases).size, report === bad.cuts ? 19 : 13);
+    for (const name of ['build-seal-lost', 'source-seal-lost', 'source-seal-changed'])
+      assert(report.cases.includes(name));
+  }
+});
+
+test('N196 N207 separates real history reads from the synthetic ticket and timing checks', () => {
+  const { packages, samples } = initialBuild;
+  assert(samples['bp4chrome-old'].checks.includes('latest-review-offers-recheck'));
+  for (const name of ['bp4', 'bp4chrome', 'bp4webkit', 'guest']) {
+    const history = samples[name + '-history'],
+      scale = samples[name + '-scale'];
+    assert.equal(history.build, packages.bpdiag3.web);
+    assert.equal(history.browser, scale.browser);
+    assert.equal(history.build, scale.build);
+    assert(history.checks.includes('oldest-and-latest-read-only'));
+    assert.deepEqual(
+      [history.deltas, history.requests, history.externalModel, history.isolatedExecution],
+      [192, 4, false, false],
+    );
+    assert(history.peakPageBytes <= 262144);
+    assert.equal(scale.packaged, name === 'guest');
+    assert(!scale.externalEffects && scale.checks.includes('pending-ticket-read-only+base-mismatch+current'));
+    for (const section of ['review', 'tasks', 'graph'])
+      assert(scale.ms[section].n === 5 && scale.ms[section].p95 <= 1000);
+  }
+  for (const k of ['prior', 'current']) {
+    const r = samples['bp4chrome-' + k],
+      s = r.samples;
+    assert.equal(r.packaged, k === 'prior');
+    assert.equal(r.build, k === 'prior' ? index.builds['R32']?.['darwin-arm64']?.web : packages.bpdiag3.web);
+    assert(s.switchFrames.n === 20 && s.switchFrames.p95 <= 300 && s.inputFrames.p95 <= 100);
+    assert(s.eventTiming.upperCommitToFrame.p95 <= 500 && s.anchorDrift === 0);
+    assert.equal(s.streams.length, 3);
+    for (const entry of s.streams)
+      assert.deepEqual([entry.cursor, entry.missed, entry.overlaps], [1026, 0, 0]);
+  }
+});

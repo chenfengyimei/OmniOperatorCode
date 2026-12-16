@@ -143,6 +143,23 @@ if (disconnect) {
 }
 const cancelMcp = process.argv.includes('--web-mcp-cancel');
 const terminalChecks = process.argv.includes('--web-terminal-checks');
+const upgrades = process.argv.filter((arg) => arg.startsWith('--web-build-upgrade'));
+const upgrade = upgrades[0]?.slice('--web-build-upgrade='.length);
+if (upgrades.length)
+  assert(
+    upgrades.length === 1 &&
+      /^--web-build-upgrade=(initial|pending|passed)$/.test(upgrades[0]) &&
+      !process.argv.includes('--web-build-proofs') &&
+      process.env.OMNI_WEB_SUCCESSOR,
+  );
+const buildProofs = !!upgrade || process.argv.includes('--web-build-proofs');
+const observe = process.argv.includes('--observe');
+assert(!observe || (buildProofs && !upgrade));
+if (buildProofs) {
+  assert(!terminalChecks && !cancelMcp && !config.directory && process.platform === 'linux');
+  assert(extensions && process.env.OMNI_GIT_PROFILE);
+  await import('./web-build-proofs.mjs');
+}
 if (cancelMcp) assert(!terminalChecks && process.argv.includes('--web-extension-tls'));
 if (terminalChecks || cancelMcp) {
   assert(extensions && !config.directory && process.platform === 'linux' && process.env.OMNI_GIT_PROFILE);
@@ -574,6 +591,8 @@ async function lab(seq) {
           : undefined,
         extension,
         terminalChecks,
+        buildProofs,
+        upgrade,
         cuts: webCuts
           ? {
               tmp,
@@ -596,6 +615,26 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (buildProofs) {
+        preserveForReview = true;
+        const { initialProofs, upgradeProofs } = await import('./web-build-proofs.mjs');
+        const trust = (await p.status()).revision;
+        client.close();
+        await daemon.close();
+        client = daemon = undefined;
+        const { run, candidate, requests, browser, paired } = result;
+        const context = { root, project, trust, pkg, run, candidate, mark };
+        const checks = upgrade
+          ? await upgradeProofs({ ...context, kit, upgrade, job: result.job })
+          : await initialProofs({ ...context, observe });
+        assert.equal(git('rev-parse', 'HEAD'), parent);
+        assert.equal(git('status', '--porcelain'), '');
+        assert.equal(git('remote'), '');
+        assert.equal(seen, requests);
+        console.log(JSON.stringify({ browser, paired, requests, observe, ...checks }));
+        preserveForReview = false;
+        return;
+      }
       if (cancelMcp) {
         preserveForReview = true;
         mark('cancelled-query-reopens');

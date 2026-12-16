@@ -1168,7 +1168,9 @@ function TicketView({
   }, [epoch, request, error, review, t.run, t.state, expired]);
   const source = review ?? (checked?.epoch === epoch ? checked.value : undefined);
   const canApprove =
-    source?.decision.id === t.run &&
+    source?.eligible === true &&
+    source.decision.id === t.run &&
+    source.decision.base === t.base &&
     source.decision.candidate === t.candidate &&
     source.proof?.candidate === t.candidate &&
     source.proof.state === 'passed' &&
@@ -1369,7 +1371,16 @@ export function ReviewPane({
           </Confirm>
         </footer>
       ) : (
-        <p>{en ? 'Read only' : '只读记录'}</p>
+        <div role="status">
+          <p>{en ? 'Read only' : '只读记录'}</p>
+          {!v.eligible && changes.length > 0 && (
+            <p className="muted">
+              {en
+                ? 'This review is outside the delivery window or lacks build evidence. Check the tool trace and the original receipt before continuing.'
+                : '此评审已超出可交付范围，或构建证据不完整。请先核对工具轨迹和原单据。'}
+            </p>
+          )}
+        </div>
       )}
       {(delivery.unconfirmed ||
         v.tickets.length > 0 ||
