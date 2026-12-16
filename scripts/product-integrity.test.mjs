@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { verifyKit } from './product-integrity.mjs';
 import { includeRuntimeFile } from './product-inventory.mjs';
+import './product-package-guides.test.mjs';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oc-integrity-')));
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');

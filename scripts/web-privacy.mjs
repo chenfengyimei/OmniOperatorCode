@@ -15,12 +15,19 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 
-for (const key of ['OPENCODE_GO_API_KEY', 'OMNI_CONTAINER_FIXTURE', 'OMNI_GIT_PROFILE', 'OMNICODE_HOME'])
+for (const key of [
+  'OPENCODE_GO_API_KEY',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+  'OMNICODE_HOME',
+])
   delete process.env[key];
 const args = process.argv.slice(2);
 const mixed = args.includes('--mixed');
 const keyboard = args.includes('--approval-keys');
-const release = args.find((a) => a !== '--mixed' && a !== '--approval-keys');
+const receipts = args.includes('--approval-receipts');
+const release = args.find((a) => !['--mixed', '--approval-keys', '--approval-receipts'].includes(a));
 const kit = release ? realpathSync(release) : null;
 if (mixed) assert(kit, 'Pass the local package to the multi-client test');
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -77,6 +84,18 @@ try {
         results.push(await approvalKeys({ browser, engine, web, getCode: () => code, p, client, width, en }));
       }
     checks.push({ approvalKeys: results });
+  }
+  if (receipts) {
+    const { approvalReceipts } = await import('./web-approval-receipts.mjs');
+    const results = [];
+    for (const width of [320, 1420])
+      for (const en of [false, true])
+        results.push(await approvalReceipts({ browser, web, getCode: () => code, p, client, width, en }));
+    if (results.some((r) => r.failed)) {
+      for (const result of results) console.error(JSON.stringify(result));
+      throw Error('Approval receipt check failed');
+    }
+    checks.push({ approvalReceipts: results });
   }
   const tab = await browser.newPage({ locale: 'zh-CN', acceptDownloads: true, serviceWorkers: 'block' });
   tab.setDefaultTimeout(8000);

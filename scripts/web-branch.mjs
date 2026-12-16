@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 
@@ -16,7 +17,9 @@ for (const name of [
   'OMNICODE_HOME',
 ])
   delete process.env[name];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const navigation = process.argv.includes('--navigation');
+const directory = process.argv.slice(2).find((s) => s !== '--navigation');
+const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
   import(
@@ -59,6 +62,7 @@ async function journey(width, en) {
     path = join(dir, 'project');
   const hold = Promise.withResolvers();
   const delayed = Promise.withResolvers();
+  let gate;
   const attempts = [],
     lookups = [],
     errors = [];
@@ -73,6 +77,7 @@ async function journey(width, en) {
     project = await client.projects.open({ path });
     await project.trust(true);
     parent = await project.conversations.create({ title: 'Parent' });
+    const other = navigation && (await project.conversations.create({ title: 'Other' }));
     const trust = (await project.status()).revision;
     const read = (body, generation) => workbench({ project: project.id, trust, generation, body }, root);
     const { generation } = await read({ action: 'open' }, 0);
@@ -100,6 +105,37 @@ async function journey(width, en) {
       if (new URL(req.url()).origin !== web.origin) throw Error('external');
       if (req.method() !== 'POST') return route.continue();
       const { body, request } = req.postDataJSON();
+      if (navigation && (body.key || body.action === 'lookup')) {
+        const step = gate;
+        assert(step && !step.used);
+        step.used = true;
+        if (body.action === 'lookup') {
+          assert.equal(body.intent, step.original);
+          lookups.push(body.intent);
+        } else {
+          assert.equal(body.action, 'create');
+          assert.equal(body.parent, step.parent);
+          attempts.push(body.key);
+        }
+        const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+        try {
+          const { ok, result } = await reply.json();
+          assert(ok);
+          if (body.action === 'lookup') {
+            assert.equal(result.intent.key, step.original);
+            assert.equal(result.intent.reference, step.child);
+            assert.equal(result.intent.state, 'accepted');
+          } else {
+            assert(result.id && result.parent === step.parent);
+          }
+          step.received.resolve(result);
+          await step.release.promise;
+          if (step.lose) return await route.abort('connectionreset');
+          return await route.fulfill({ response: reply });
+        } finally {
+          await reply.dispose();
+        }
+      }
       if (body.action === 'lookup') {
         assert.equal(body.intent, attempts.at(-1));
         const probe = probes[lookups.length];
@@ -139,6 +175,7 @@ async function journey(width, en) {
     }
     await context.route('**/*', (route) =>
       handle(route).catch(async () => {
+        gate?.received.resolve(null);
         errors.push('route failed');
         await route.abort().catch(() => {});
       }),
@@ -173,6 +210,91 @@ async function journey(width, en) {
     await select(parent.info.title);
     await input.fill(text);
     await plan.click();
+    if (other) {
+      async function intercept(target, lose = false, prior) {
+        gate = {
+          parent: target.id,
+          original: prior?.key,
+          child: prior?.child,
+          received: Promise.withResolvers(),
+          release: Promise.withResolvers(),
+          lose,
+        };
+        await (prior ? inspect : branch).click();
+        const result = await Promise.race([gate.received.promise, delay(8500, null, { ref: false })]);
+        assert(result);
+        return { child: result.id, key: attempts.at(-1) };
+      }
+      async function finish() {
+        gate.release.resolve();
+        await page.locator('.tools [role="status"]').waitFor({ state: 'detached' });
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
+      }
+      const origin = page.url();
+      stage = 'late-create-search';
+      await intercept(parent);
+      await page.keyboard.press('Control+k');
+      const search = page.locator('dialog [data-search]');
+      await search.fill('Parent');
+      await finish();
+      assert.equal(page.url(), origin);
+      assert(await search.evaluate((n) => n === document.activeElement && n.value === 'Parent'));
+      await page.keyboard.press('Escape');
+      await preserved();
+      stage = 'two-parents';
+      const a = await intercept(parent, true);
+      gate.release.resolve();
+      await locked();
+      await select(other.info.title);
+      await input.fill('Second draft');
+      const b = await intercept(other, true);
+      gate.release.resolve();
+      await inspect.waitFor();
+      assert(await branch.isDisabled());
+      await select(parent.info.title);
+      await locked();
+      stage = 'late-lookup-return';
+      await intercept(parent, false, a);
+      await button('Inspector').click();
+      await page.locator('#inspector').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#inspector').waitFor({ state: 'hidden' });
+      await finish();
+      assert.equal(page.url(), origin);
+      await preserved();
+      await select(other.info.title);
+      assert.equal(await input.inputValue(), 'Second draft');
+      stage = 'independent-lookup';
+      await intercept(other, false, b);
+      gate.release.resolve();
+      await page.waitForURL((url) => url.hash.endsWith('/c/' + b.child));
+      assert.deepEqual(lookups, [a.key, b.key]);
+      assert.equal(attempts.length, 3);
+      assert.equal(new Set(attempts).size, 3);
+      const rows = await project.conversations.list();
+      assert.equal(rows.length, 5);
+      assert.equal((await children()).length, 2);
+      assert(rows.some((c) => c.id === b.child && c.parent === other.id));
+      assert.equal((await client.call('runs.list', { project: project.id })).length, 0);
+      assert.equal((await client.call('usage.get', { project: project.id })).requests, 0);
+      assert.equal((await project.approvals()).length, 0);
+      assert.deepEqual(errors, []);
+      results.push({
+        ...info,
+        searchKept: true,
+        inspectorReturnKept: true,
+        parents: 2,
+        drafts: 2,
+        children: 3,
+        lookups: lookups.length,
+        lostReplies: 2,
+        modelRequests: 0,
+        approvals: 0,
+      });
+      return;
+    }
     stage = 'double-click';
     const lost = page.waitForEvent(
       'requestfailed',
@@ -317,6 +439,7 @@ async function journey(width, en) {
       }),
     );
   } finally {
+    gate?.release.resolve();
     hold.resolve();
     delayed.resolve();
     await context?.close();

@@ -26,7 +26,7 @@ import {
   type View,
 } from './navigation.js';
 import { Health } from './privacy.js';
-import { useBranchCreation, useDelivery, useOperationReceipt } from './receipt.js';
+import { useApprovalDecisions, useBranchCreation, useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
 import { Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
@@ -118,6 +118,7 @@ function ProjectView({
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
+  const decisions = useApprovalDecisions(controls);
   const delivery = useDelivery(controls);
   const active = snapshot?.items.find((s) => s.id === session);
   const last = useRef<number | undefined>(undefined);
@@ -154,6 +155,28 @@ function ProjectView({
     },
     [navigate],
   );
+  // Only the original visit may follow a new branch. A user can open and
+  // dismiss an overlay before a reply arrives, leaving the same URL.
+  const visit = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each committed navigation ends the preceding visit.
+  useLayoutEffect(() => {
+    return () => {
+      visit.current++;
+    };
+  }, [session, page, panel, run, menuOpen, modal, covered]);
+  async function followBranch(operation: Promise<string | undefined>) {
+    const original = visit.current;
+    const hash = window.location.hash;
+    const child = await operation;
+    if (
+      child &&
+      original === visit.current &&
+      hash === window.location.hash &&
+      !document.hidden &&
+      !document.querySelector('dialog[open]')
+    )
+      openChat(child);
+  }
   const missing = useCallback(() => {
     drafts.delete(session);
     bookmarks.delete(session);
@@ -565,6 +588,7 @@ function ProjectView({
                 key={session}
                 drafts={drafts}
                 branch={branch}
+                followBranch={followBranch}
                 bookmarks={bookmarks}
                 unavailable={missing}
                 title={setTitle}
@@ -601,7 +625,9 @@ function ProjectView({
                 }}
               />
             )}
-            {page === 'approval' && <Inbox tools={controls} epoch={epoch} returnToChat={returnToChat} />}
+            {page === 'approval' && (
+              <Inbox tools={controls} epoch={epoch} decisions={decisions} returnToChat={returnToChat} />
+            )}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
             {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
             {(page === 'collaboration' || page === 'intervention') && (

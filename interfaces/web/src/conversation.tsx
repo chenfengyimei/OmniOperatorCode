@@ -30,6 +30,7 @@ type Props = {
   anchor: Reference | undefined;
   drafts: Map<string, ComposerDraft>;
   branch: ReturnType<typeof useBranchCreation>;
+  followBranch: (operation: Promise<string | undefined>) => Promise<void>;
   bookmarks: Map<string, Bookmark>;
   unavailable: () => void;
   title: (name: string) => void;
@@ -396,14 +397,8 @@ export function Chat(props: Props) {
       setBusy(false);
     }
   }
-  const { branch } = props;
+  const { branch, followBranch } = props;
   const unavailable = busy || !!pending || !!branch.pending;
-  async function openBranch(operation: Promise<string | undefined>) {
-    const child = await operation;
-    // A late result still belongs to the original parent. Never pull a user
-    // back from a different conversation or a different workbench page.
-    if (child && scroller.current && !scroller.current.closest('[hidden]')) choose(child);
-  }
   // Count only the free text here. The host checks the assembled reference
   // and model prompt independently before it queues the run.
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
@@ -507,7 +502,9 @@ export function Chat(props: Props) {
                 type="button"
                 disabled={unavailable || !tools.allow('chat')}
                 onClick={() =>
-                  void openBranch(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')))
+                  void followBranch(
+                    branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')),
+                  )
                 }
               >
                 <Icon name="branch" />
@@ -530,7 +527,7 @@ export function Chat(props: Props) {
                       type="button"
                       data-testid="branch-lookup"
                       disabled={branch.pending.state === 'checking'}
-                      onClick={() => void openBranch(branch.inspect())}
+                      onClick={() => void followBranch(branch.inspect())}
                     >
                       {en ? 'Check original branch' : '核查原分支'}
                     </button>

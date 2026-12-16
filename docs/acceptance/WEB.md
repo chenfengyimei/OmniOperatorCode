@@ -1221,3 +1221,26 @@ Mac 三个浏览器各运行 `pnpm run test:web-arcs R23 <解压目录>`，每�
 `web:check-candidate R23 dist/phase7-candidate-r23 --materials-only` 通过，默认核验拒绝缺少 Linux x64 运行自检的候选。没有新增原生 Linux x64 验收、Windows 隔离工程及普通账号、Safari、正式 Firefox、系统选目录、输入法、读屏或实网供应商证据。没有新远程 CI、签名发行、上线或阶段确认。
 
 R23 包后只改验收脚本、资料和报告回归。复用 `f611ea3` 对应工作树的全量校验，增量执行 `pnpm run check:web`、`pnpm run typecheck`、`pnpm exec vitest run tests/web` 共 123 项 Web 单测通过。版本差异与未测范围见上文。
+
+## R23 后审批和分支回信
+
+2026-12-16，N173、N179、N184、N209、N210、N218、N221–222。[四组失败和三组浏览器复测](web-receipts-after-r23.json)的 SHA-256 为 `dc972520970b588eab3ed42b31613b0f00e3b22029bfc05a30bb64e1204d7be8`。宿主为 macOS 27.2.1 ARM64，Node 24.16.0、pnpm 11.25.0。合成项目、独立临时档案和真实产品宿主。回信延迟、丢失及错误内容由浏览器驱动模拟。复核[固定参考](../roadmap/phase7/REFERENCES.md)中 OpenCode `ea5c2690` 的 `packages/app/src/session/requests/permission-machine.ts` 与 `packages/app/src/new-session/location/machine.ts`。采用同一请求只认一次决定、返回时保留原定位，放弃超时后直接再试和永久授权。审批引用依据本仓库 `runs.ts` 和 `workbench.ts`，见 [ADR-196](../decisions/README.md#adr-196-按审批编号核查同一次决定)。
+
+### R23 原包失败
+
+R23 Mac 归档的清单为 `abe191dfb9973096598b1816fa1a8c64122140492a829035d7111f783d8071a7`。Chromium Headless Shell 156.0.8078.4 在 320、1420 像素分别跑中英文。两项各四组均失败。
+
+- `node scripts/web-privacy.mjs --approval-receipts <解压目录>` 拦住首次拒绝。该卡拒绝不可点，批准仍可点。切回聊天再打开审批，两个按钮均可点。放行拒绝并丢掉回信，宿主第一张卡已取消，第二张仍等待。每组只有一次拒绝尝试，未发批准，零模型请求。不能据此声称产生了两笔有效决定。**暂停 R23 原包网页审批。**
+- `node scripts/web-branch.mjs --navigation <解压目录>` 在宿主已创建分支后暂扣成功回信，打开搜索并输入。恢复回信后页面跳离原会话。每组一笔创建、一个子会话，未产生重复分支。
+
+### R23 后工作树复验
+
+`22c3385` 上修改后的 Web 指纹为 `873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a`。去掉上述命令中的解压目录，审批命令另加 `--approval-keys`。分别用正式 Chrome 159.0.8154.108、Chromium Headless Shell 156.0.8078.4、Playwright WebKit 26.5 无头运行。每项每浏览器四组。测试引擎与正式浏览器分列。
+
+- 审批的批准与拒绝在等待和重开视图后都禁用。第一张真实拒绝后丢回信，第二张模拟明确未派发后由用户再次确认，独立完成拒绝。原卡移除后仍可查第一笔。空结果、错键、错动作、核查中、缺引用、另一审批编号及错键拒绝七个模拟结果均保留等待，真实查询得到原决定。第三张在派发前断开，真实空结果没有解锁，由测试侧独立客户端拒绝。每组四次网页尝试、九次原键查询、两次网页实际拒绝、一次独立拒绝，模型调用为零。另 24 次全键盘拒绝、取消对话框和过期后禁止批准通过。
+- 分支成功回信未关闭搜索，搜索词与焦点保留。两个父会话均丢回信，分别保留草稿和原键。在第一笔核查返回前打开详情再退出，仍留在原会话。第二笔正常查证后进入相应子会话。每组三个子会话、两次核查，零运行与审批。另跑原 `web-branch.mjs` 四组，双击、归档与原键回归通过。
+- 首次 `pnpm run check:web` 发现键盘工程诊断夹具只给审批提供了交付票据编号，收紧核对后报告错配。记录器改为在内存保留原审批编号并与宿主结果比较，补错配反例，未把编号写入诊断。复跑通过。另跑 `pnpm run test:web` 123 项、`pnpm run web:smoke --faults` 13 项、`pnpm run test:web-arcs` 一项浏览器链通过，后者过滤四个其他入口。全量 `pnpm run verify` 928 项通过，40 项条件跳过，含独立集成、工程和平台专项。本轮未计真实隔离审批、实网模型、其他操作系统和系统辅助技术。
+
+### R23 后随包手册
+
+R23 四份归档内的 `WEB.md` 各有八个指向仓库上级目录的链接，`README.md` 没有直接入口。原包保持不变。下一包生成时保留包内互链与本页锚点，仓库专属引用标明验收仓库路径，核验命令按归档摘要选择版本。构建输入增加生成脚本和两份原手册。修正依赖表的六版 WB 范围，架构图附实装路径。`node scripts/product-package-guides.test.mjs` 检查两份手册、原文引用、生成确定性、六个错误输入，已加入 `pnpm run test:product-integrity`。实包另验。

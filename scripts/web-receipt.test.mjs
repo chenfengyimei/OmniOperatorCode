@@ -27,6 +27,7 @@ const confirm = {
   digest: ticket.digest,
   decision: 'approve',
 };
+const decide = { action: 'decide', key: randomUUID(), approval: ticket.run };
 assert(matchesTicket(prepare, ticket));
 for (const field of ['run', 'kind', 'candidate'])
   assert(!matchesTicket(prepare, { ...ticket, [field]: 'other' }));
@@ -40,6 +41,7 @@ assert(matchesTicket({ ...confirm, decision: 'reject' }, { ...ticket, state: 're
 for (const command of [
   prepare,
   confirm,
+  decide,
   { action: 'scan', key: randomUUID() },
   { action: 'ar.publish', key: randomUUID() },
   { action: 'create', key: randomUUID() },
@@ -48,7 +50,12 @@ for (const command of [
 ]) {
   const original = { action: command.action, key: command.key };
   const chat = ['create', 'submit', 'feedback'].includes(command.action);
-  const reference = command === prepare || command === confirm || chat ? { reference: ticket.id } : {};
+  const reference =
+    command === decide
+      ? { reference: ticket.run }
+      : command === prepare || command === confirm || chat
+        ? { reference: ticket.id }
+        : {};
   if (chat) {
     for (const invalid of [undefined, '', false, 7, {}])
       assert.equal(
@@ -68,9 +75,10 @@ for (const command of [
       { state: 'applied' },
     ])
       assert.equal(resolvedIntent(command, invalid && { ...reply, ...invalid }), undefined);
-    if (command === confirm) {
+    if (command === confirm || command === decide) {
       assert.equal(resolvedIntent(command, { ...reply, reference: randomUUID() }), undefined);
       assert.equal(resolvedIntent(command, { ...original, state }), undefined);
+      assert.equal(resolvedIntent(original, reply), undefined);
     }
   }
 }

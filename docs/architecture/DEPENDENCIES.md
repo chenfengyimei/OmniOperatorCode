@@ -79,7 +79,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
 | product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |
 | product-sdk | interfaces/sdk/ | wb-contracts, product-transport, product-core, pd-contracts | 本机用户 SDK |
-| wb-contracts | product/web/ | — | WB 1.0.0、1.1.0、1.2.0 信封、受限命令及校验 |
+| wb-contracts | product/web/ | — | WB 1.0.0 至 1.5.0 六版信封、受限命令及校验 |
 | web-gateway | services/web/ | wb-contracts, product-sdk, product-store | 仅 launcher.ts 调用 exclusive 独占 Web 入口锁。 同源配对，经 workbench-v1 和 SDK 登记目录。仅 launcher.ts 可载入 directory.ts，网关包仅该选择器可导入 child_process 以打开固定系统对话框 |
 | web-ui | interfaces/web/ | wb-contracts | 浏览器只消费 WB 类型和无特权表单描述 |
 | omnicode | interfaces/cli/ | web-gateway, product-core, pd-contracts, product-sdk | 命令与终端视图，本机 operator-v1 子入口只允许该层和测试使用，HTTP 不能访问 |

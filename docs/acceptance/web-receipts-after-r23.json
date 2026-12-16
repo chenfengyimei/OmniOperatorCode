@@ -1,0 +1,1600 @@
+{
+  "base": "22c33857a3c3f2460b09651fdd39e135ba982208",
+  "modified": true,
+  "platform": "macOS 27.2.1 arm64, headless, Node 24.16.0, pnpm 11.25.0",
+  "files": {
+    "interfaces/web/src/index.tsx": "44d1083842be59ff8951a03b9274b4a339efc85107bb4ba3814277fdf84761c7",
+    "interfaces/web/src/conversation.tsx": "ad47fedb502436fc40ce2fa94d44b1c066799979bd914675f7aec459e4957b85",
+    "interfaces/web/src/inspect.tsx": "d161d0f0bb2dad960fcc4a371518e728b8b1cd38be548d25c8e2bdb49400fedf",
+    "interfaces/web/src/receipt.ts": "8e8aeaafcdf53d0a6e45acb221cb418b2555a82dc888d0e93e873b7d0a1ef80f",
+    "interfaces/web/src/intent.ts": "a092f87bcf35a80156ecb13091a499fcf567ae5989d5105d5a475c4396587fd5",
+    "scripts/web-branch.mjs": "65841df0184dc37bfb0c368ab9beed6b59c1693621b2c4db5a9bb7589dadda28",
+    "scripts/web-privacy.mjs": "697c1e6247211cfa195af9bf539c36ce6a329ad3bbabc5c4f8a5de5706947260",
+    "scripts/web-approval-receipts.mjs": "ea859917dec8d5f03540d1b44cab6b4d2a5d9905e36a8e9f1f7deb5338a0c96b",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "scripts/web-receipt.test.mjs": "c69a03aede3b6caf3ba5246389ce810ac7c062d62068a2b4f395b8cd6fc5f131",
+    "scripts/web-key-failure.test.mjs": "5ff47c00b12b744e4792f5e2a80f999f8b22085bf81d72e695ae02ad47f88acf",
+    "scripts/product-package-guides.mjs": "db59e8459a9589a4777a89daf2ba3d8783a1170c273b82e1ae2dd53eb7a94bbc",
+    "scripts/product-package-guides.test.mjs": "ba770822bfe2c2e02d1a80c5e49f4157d66c36302ee6e96a1c66296b8bf47d2b",
+    "scripts/product-package.mjs": "f5b8a5ebff45c2dad2c18cf61d9cfafba6b9a0ef2cebe121933fbf225086e2f9",
+    "scripts/product-inventory.mjs": "dbba805bc25610e0fbb95a51f34078d9301f1c04c187d315debd9c4564420ad0"
+  },
+  "original": {
+    "label": "R23",
+    "engine": "Chromium Headless Shell 156.0.8078.4",
+    "manifest": "abe191dfb9973096598b1816fa1a8c64122140492a829035d7111f783d8071a7",
+    "web": "b7f1d7886e901766c754cb664e181ab14b9936d8601c53d56eb07766359fd25f",
+    "navigation": [
+      {
+        "width": 320,
+        "language": "zh",
+        "stage": "late-create-search",
+        "line": 242,
+        "attempts": 1,
+        "keys": 1,
+        "children": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "stage": "late-create-search",
+        "line": 242,
+        "attempts": 1,
+        "keys": 1,
+        "children": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "zh",
+        "stage": "late-create-search",
+        "line": 242,
+        "attempts": 1,
+        "keys": 1,
+        "children": 1,
+        "lookups": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "en",
+        "stage": "late-create-search",
+        "line": 242,
+        "attempts": 1,
+        "keys": 1,
+        "children": 1,
+        "lookups": 0,
+        "errors": []
+      }
+    ],
+    "decisions": [
+      {
+        "width": 320,
+        "language": "zh",
+        "failed": true,
+        "stage": "lost-reply",
+        "line": 158,
+        "locks": {
+          "inFlight": {
+            "reject": true,
+            "approve": false
+          },
+          "remounted": {
+            "reject": false,
+            "approve": false
+          }
+        },
+        "states": ["cancelled", "approval"],
+        "attempts": 1,
+        "lookups": 0,
+        "modelRequests": 0,
+        "errors": []
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "failed": true,
+        "stage": "lost-reply",
+        "line": 158,
+        "locks": {
+          "inFlight": {
+            "reject": true,
+            "approve": false
+          },
+          "remounted": {
+            "reject": false,
+            "approve": false
+          }
+        },
+        "states": ["cancelled", "approval"],
+        "attempts": 1,
+        "lookups": 0,
+        "modelRequests": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "zh",
+        "failed": true,
+        "stage": "lost-reply",
+        "line": 158,
+        "locks": {
+          "inFlight": {
+            "reject": true,
+            "approve": false
+          },
+          "remounted": {
+            "reject": false,
+            "approve": false
+          }
+        },
+        "states": ["cancelled", "approval"],
+        "attempts": 1,
+        "lookups": 0,
+        "modelRequests": 0,
+        "errors": []
+      },
+      {
+        "width": 1420,
+        "language": "en",
+        "failed": true,
+        "stage": "lost-reply",
+        "line": 158,
+        "locks": {
+          "inFlight": {
+            "reject": true,
+            "approve": false
+          },
+          "remounted": {
+            "reject": false,
+            "approve": false
+          }
+        },
+        "states": ["cancelled", "approval"],
+        "attempts": 1,
+        "lookups": 0,
+        "modelRequests": 0,
+        "errors": []
+      }
+    ]
+  },
+  "after": {
+    "chromium": {
+      "nav": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "receipt": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "packaged": false,
+        "checks": [
+          {
+            "approvalKeys": [
+              {
+                "width": 320,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 320,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": -15
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "inbox",
+                    "tabs": -17
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              }
+            ]
+          },
+          {
+            "approvalReceipts": [
+              {
+                "width": 320,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 320,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              }
+            ]
+          },
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "branch": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      }
+    },
+    "chrome": {
+      "nav": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "receipt": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "packaged": false,
+        "checks": [
+          {
+            "approvalKeys": [
+              {
+                "width": 320,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 320,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": -15
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "inbox",
+                    "tabs": -17
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              }
+            ]
+          },
+          {
+            "approvalReceipts": [
+              {
+                "width": 320,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 320,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              }
+            ]
+          },
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "branch": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      }
+    },
+    "webkit": {
+      "nav": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "searchKept": true,
+            "inspectorReturnKept": true,
+            "parents": 2,
+            "drafts": 2,
+            "children": 3,
+            "lookups": 2,
+            "lostReplies": 2,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "receipt": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "packaged": false,
+        "checks": [
+          {
+            "approvalKeys": [
+              {
+                "width": 320,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 320,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "menu",
+                    "tabs": -1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": 3
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "steps": [
+                  {
+                    "name": "language",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "inbox",
+                    "tabs": -15
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "steps": [
+                  {
+                    "name": "inbox",
+                    "tabs": -17
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 4
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  },
+                  {
+                    "name": "reject",
+                    "tabs": 1
+                  },
+                  {
+                    "name": "reopen",
+                    "tabs": 0
+                  },
+                  {
+                    "name": "confirm rejection",
+                    "tabs": 2
+                  }
+                ],
+                "rejections": 2,
+                "requests": 0
+              }
+            ]
+          },
+          {
+            "approvalReceipts": [
+              {
+                "width": 320,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 320,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "zh",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              },
+              {
+                "width": 1420,
+                "language": "en",
+                "locks": {
+                  "inFlight": {
+                    "reject": true,
+                    "approve": true
+                  },
+                  "remounted": {
+                    "reject": true,
+                    "approve": true
+                  }
+                },
+                "attempts": 4,
+                "lookups": 9,
+                "probes": [
+                  "empty",
+                  "wrong-key",
+                  "wrong-action",
+                  "checking",
+                  "missing-reference",
+                  "other-approval",
+                  "wrong-decline"
+                ],
+                "lostReplies": 1,
+                "notSent": 1,
+                "interruptedBeforeDispatch": 1,
+                "webRejections": 2,
+                "nativeRejections": 1,
+                "modelRequests": 0
+              }
+            ]
+          },
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "branch": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "doubleClickCreates": 1,
+            "lostReplies": 2,
+            "remounted": true,
+            "probes": [
+              "empty",
+              "wrong-key",
+              "wrong-action",
+              "checking",
+              "missing-reference",
+              "wrong-decline"
+            ],
+            "lookups": 8,
+            "draftKept": true,
+            "directCreates": 1,
+            "notSent": 1,
+            "unrelatedDraftKept": true,
+            "archivedRecovery": true,
+            "children": 3,
+            "modelRequests": 0,
+            "approvals": 0
+          }
+        ],
+        "externalModel": false
+      }
+    }
+  }
+}

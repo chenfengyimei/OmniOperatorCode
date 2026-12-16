@@ -1,3 +1,4 @@
+import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useRef, useState } from 'react';
 import { type Conversation, key, NotSent, type Tools } from './channel.js';
 import { type DeliveryCommand, type Intent, matchesTicket, type Pending, resolvedIntent } from './intent.js';
@@ -62,6 +63,72 @@ export function useBranchCreation(tools: Tools, parent: string) {
     return undefined;
   }
   return { pending, create, inspect };
+}
+
+type Decision = Extract<WebCommand, { action: 'decide' }>;
+type ApprovalEntry = Pick<Decision, 'approval' | 'key' | 'decision'> & {
+  state: 'sending' | 'unknown' | 'checking';
+};
+
+// A card may disappear before its reply, or be mounted again while a
+// decision is in flight. Keep both choices behind the same per-approval lock.
+export function useApprovalDecisions(tools: Tools) {
+  const current = useRef(new Map<string, ApprovalEntry>());
+  const [entries, set] = useState(() => new Map<string, ApprovalEntry>());
+  const [revision, invalidate] = useState(0);
+  const [receipt, report] = useState<{ key: string; state: 'accepted' | 'declined' }>();
+  function update(approval: string, entry?: ApprovalEntry) {
+    if (entry) current.current.set(approval, entry);
+    else current.current.delete(approval);
+    set(new Map(current.current));
+  }
+  function finish(approval: string) {
+    update(approval);
+    // Never enable either choice on the old projection between the
+    // acknowledgement and the next verified disclosure.
+    invalidate((v) => v + 1);
+    tools.refresh();
+  }
+  async function decide(command: Omit<Decision, 'key' | 'action'>) {
+    const { approval, decision } = command;
+    if (current.current.has(approval) || !tools.allow('approval')) return;
+    const original = { approval, decision, key: key() };
+    update(approval, { ...original, state: 'sending' });
+    report(undefined);
+    try {
+      const result = await tools.request<{ id: string }>({ action: 'decide', ...command, key: original.key });
+      if (result.id !== approval) throw Error('REVIEW');
+      finish(approval);
+    } catch (e) {
+      if (e instanceof NotSent) {
+        update(approval);
+        tools.error(e);
+      } else {
+        update(approval, { ...original, state: 'unknown' });
+        tools.refresh();
+      }
+    }
+  }
+  async function inspect(approval: string) {
+    const original = current.current.get(approval);
+    if (original?.state !== 'unknown') return;
+    update(approval, { ...original, state: 'checking' });
+    try {
+      const { intent } = await tools.request<{ intent: Intent | null }>({
+        action: 'lookup',
+        intent: original.key,
+      });
+      const result = resolvedIntent({ action: 'decide', approval, key: original.key }, intent);
+      if (!result || result.state === 'checking') throw Error('REVIEW');
+      report({ key: original.key, state: result.state });
+      finish(approval);
+      if (result.state === 'declined') tools.error(Error(result.reason || 'DENIED'));
+    } catch (e) {
+      update(approval, original);
+      tools.error(e);
+    }
+  }
+  return { entries, revision, receipt, decide, inspect };
 }
 
 // Owned by the current project binding. Each independent operation group

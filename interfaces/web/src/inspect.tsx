@@ -5,7 +5,7 @@ import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
 import { BudgetView } from './privacy.js';
-import type { useDelivery, useOperationReceipt } from './receipt.js';
+import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
 import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
@@ -633,16 +633,20 @@ type Approval = {
 export function Inbox({
   tools,
   epoch,
+  decisions,
   returnToChat,
 }: {
   tools: Tools;
   epoch: number;
+  decisions: ReturnType<typeof useApprovalDecisions>;
   returnToChat: RefObject<HTMLButtonElement | null>;
 }) {
-  const { request, error, lang: en, refresh } = tools;
+  const { request, error, lang: en } = tools;
   const heading = useRef<HTMLHeadingElement>(null);
   const deciding = useRef<string | undefined>(undefined);
-  const [scope, preview] = useState<ModelScope>();
+  const { revision: version, receipt, entries } = decisions;
+  const [verified, preview] = useState<{ scope: ModelScope; version: number }>();
+  const scope = verified?.version === version ? verified.scope : undefined;
   const [expired, expire] = useState(false);
   const [page, update] = useState<Page<Approval>>(),
     [pos, set] = useState({ after: 0, watermark: 0 });
@@ -678,7 +682,7 @@ export function Inbox({
           s.approval.promptUnits !== row.prompt.length
         )
           throw Error('CONFLICT');
-        preview(s);
+        preview({ scope: s, version });
       })
       .catch((e) => {
         if (!alive) return;
@@ -690,7 +694,7 @@ export function Inbox({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [pos, epoch, request, error]);
+  }, [pos, epoch, request, error, version]);
   const a = page?.items[0];
   useLayoutEffect(() => {
     // The event refresh can arrive before the decision's reply. Only move
@@ -705,10 +709,55 @@ export function Inbox({
       heading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     } else returnToChat.current?.focus();
   }, [a, returnToChat]);
+  const pending = (
+    <>
+      {[...entries.values()].map((item) => (
+        <div className="wrap warning" key={item.key} role="status">
+          <span>
+            {item.decision === 'approve' ? (en ? 'Approve once' : '仅批准本次') : en ? 'Reject' : '拒绝'}
+            {' · '}
+            <code>{short(item.approval)}</code>
+            {' · '}
+            {item.state === 'sending'
+              ? en
+                ? 'Sending decision…'
+                : '正在提交决定…'
+              : en
+                ? 'Decision unconfirmed'
+                : '决定待核查'}
+            {' · '}
+            <code>{short(item.key)}</code>
+          </span>
+          {item.state !== 'sending' && (
+            <button
+              type="button"
+              data-testid="approval-lookup"
+              disabled={item.state === 'checking'}
+              onClick={() => void decisions.inspect(item.approval)}
+            >
+              {en ? 'Check original decision' : '核查原决定'} · {short(item.key)}
+            </button>
+          )}
+        </div>
+      ))}
+      {receipt && (
+        <div className="wrap warning" role="status">
+          {en ? 'Decision request' : '决定请求'} · <code>{short(receipt.key)}</code>
+          <Status state={receipt.state} en={en} />
+        </div>
+      )}
+    </>
+  );
   if (!a || !page)
-    return <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>;
+    return (
+      <>
+        {pending}
+        <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>
+      </>
+    );
   return (
     <section className="contents">
+      {pending}
       <div className="bar">
         <h2 ref={heading} tabIndex={-1}>
           {a.action === 'execute'
@@ -759,27 +808,16 @@ export function Inbox({
             title={en ? 'Confirm this decision' : '确认本次决定'}
             primary={decision === 'approve'}
             label={decision === 'approve' ? (en ? 'Approve once' : '仅批准本次') : en ? 'Reject' : '拒绝'}
-            disabled={!scope || expired || !tools.allow('approval') || a.expires <= Date.now()}
+            disabled={
+              entries.has(a.id) || !scope || expired || !tools.allow('approval') || a.expires <= Date.now()
+            }
             run={async () => {
-              try {
-                if (!scope || Date.now() >= a.expires) {
-                  expire(true);
-                  return;
-                }
-                deciding.current = a.id;
-                await request({
-                  action: 'decide',
-                  decision,
-                  approval: a.id,
-                  revision: a.revision,
-                  digest: a.digest,
-                  key: key(),
-                });
-                set({ after: 0, watermark: 0 });
-                refresh();
-              } catch (e) {
-                error(e);
+              if (!scope || Date.now() >= a.expires) {
+                expire(true);
+                return;
               }
+              deciding.current = a.id;
+              await decisions.decide({ decision, approval: a.id, revision: a.revision, digest: a.digest });
             }}
           >
             <p>

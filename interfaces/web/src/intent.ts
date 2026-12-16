@@ -1,7 +1,7 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 
 export type DeliveryCommand = Extract<WebCommand, { action: 'prepare' | 'confirm' }>;
-export type Pending = { action: string; key: string; ticket?: string };
+export type Pending = { action: string; key: string; ticket?: string; approval?: string };
 export type Intent = {
   key: string;
   action: string;
@@ -16,6 +16,7 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
   if (!reply || reply.key !== original.key || reply.action !== original.action) return;
   if (reply.state !== 'accepted' && reply.state !== 'declined') return;
   if (original.action === 'confirm' && (!original.ticket || original.ticket !== reply.reference)) return;
+  if (original.action === 'decide' && (!original.approval || original.approval !== reply.reference)) return;
   if (
     reply.state === 'accepted' &&
     ['prepare', 'create', 'submit', 'feedback'].includes(original.action) &&

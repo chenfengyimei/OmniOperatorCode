@@ -124,6 +124,9 @@ export function inventory({ base, platform, packages, edges, web }) {
   const sources = [
     'scripts/web-build.mjs',
     'scripts/product-package.mjs',
+    'scripts/product-package-guides.mjs',
+    'docs/specifications/PRODUCT.md',
+    'docs/specifications/WEB.md',
     'scripts/product-inventory.mjs',
     'scripts/product-integrity.mjs',
     'interfaces/web/src/ui.tsx',

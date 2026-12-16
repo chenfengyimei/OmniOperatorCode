@@ -19,6 +19,7 @@ import {
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { includeRuntimeFile, inventory } from './product-inventory.mjs';
+import { packageGuides } from './product-package-guides.mjs';
 
 assert.equal(process.versions.node, '24.16.0');
 const platform = process.env.OMNI_PRODUCT_PLATFORM ?? process.platform + '-' + process.arch;
@@ -29,6 +30,10 @@ const pinned = {
   'win32-x64': 'b3094d0b49f9ad602262a9921551737bb97637c05dd357a06ae98188d7290aa3',
 };
 assert(Object.hasOwn(pinned, platform), 'Unsupported platform');
+const guides = packageGuides(
+  readFileSync('docs/specifications/PRODUCT.md', 'utf8'),
+  readFileSync('docs/specifications/WEB.md', 'utf8'),
+);
 const target = resolve('dist');
 mkdirSync(target, { recursive: true });
 const path = mkdtempSync(join(target, 'omnicode-' + platform + '-'));
@@ -133,8 +138,8 @@ writeFileSync(
     cli.replaceAll('/', '\\') +
     '" %*\r\n',
 );
-copyFileSync('docs/specifications/PRODUCT.md', join(path, 'README.md'));
-copyFileSync('docs/specifications/WEB.md', join(path, 'WEB.md'));
+for (const [name, content] of Object.entries(guides))
+  writeFileSync(join(path, name), content, { flag: 'wx' });
 const webRoot = join(path, dirname(cli), 'web');
 const web = JSON.parse(readFileSync(join(webRoot, 'manifest.json'), 'utf8'));
 assert.match(web.build, /^[0-9a-f]{64}$/);

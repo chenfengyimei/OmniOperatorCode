@@ -74,8 +74,8 @@ export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
   page.on('request', (r) => {
     if (r.method() !== 'POST') return;
     const { trust, generation, body } = r.postDataJSON();
-    const { action, key, ticket } = body;
-    if (key) writes.push({ action, key, ticket, trust, generation });
+    const { action, key, ticket, approval } = body;
+    if (key) writes.push({ action, key, ticket, approval, trust, generation });
   });
   let cancels = 0;
   return {
@@ -264,6 +264,7 @@ export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
         assert.equal(intent.key, w.key);
         assert.equal(intent.action, w.action);
         assert.equal(intent.state, 'accepted');
+        if (w.action === 'decide') assert(w.approval && intent.reference === w.approval);
         const cut = lost.find((l) => l.key === w.key);
         if (cut) assert.equal(intent.reference, lost[0].ticket);
       }

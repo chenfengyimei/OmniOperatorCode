@@ -17,6 +17,7 @@ const writes = ['create', 'submit', 'decide', 'prepare', 'confirm'].map((action)
   trust: 2,
   generation: 3,
   ...(action === 'confirm' ? { ticket } : {}),
+  ...(action === 'decide' ? { approval: id } : {}),
 }));
 const trace = {
   width: 320,
@@ -85,7 +86,7 @@ const recent = {
   tickets: [{ id: ticket }],
   items: writes.map((w) => ({
     ...w,
-    reference: ticket,
+    reference: w.action === 'decide' ? id : ticket,
     state: 'accepted',
     reason: marker,
   })),
@@ -175,6 +176,9 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 
+recent.items[2].reference = ticket;
+assert.equal((await capture()).recent.intents[2], 'mismatch');
+recent.items[2].reference = id;
 recent.items[0].key = randomUUID();
 recent.items[1].state = 'checking';
 recent.items[2].action = 'submit';
