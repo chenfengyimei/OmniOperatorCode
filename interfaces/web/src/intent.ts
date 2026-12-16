@@ -213,6 +213,37 @@ export async function matchesInspection(
   const sorted = Object.fromEntries(
     Object.entries(proposal).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(sorted)));
-  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('') === digest;
+  return (await sha256(sorted)) === digest;
+}
+
+async function sha256(value: unknown) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// WB05 stores no session reference for save. Verify the original WB08
+// fields in canonical key order before accepting a lookup, including a
+// refusal. Another writer can have saved exactly the same text.
+export async function matchesSave(
+  project: { id: string; trust: number },
+  session: string,
+  original: { action: 'save'; key: string; base: number; text: string },
+  intent: RecentIntent | null,
+) {
+  if (
+    !intent ||
+    !resolvedIntent(original, intent) ||
+    intent.trust !== project.trust ||
+    intent.reference !== undefined ||
+    !Number.isSafeInteger(original.base) ||
+    original.base < 0 ||
+    !Number.isSafeInteger(original.base + 1) ||
+    (intent.state === 'declined'
+      ? !hasId(intent.reason) || intent.revision !== undefined
+      : intent.reason !== undefined)
+  )
+    return false;
+  const { action, key, base: revision, text } = original;
+  const body = { action, key, revision, session, text } satisfies WebCommand;
+  return intent.hash === (await sha256([project.id, project.trust, body]));
 }

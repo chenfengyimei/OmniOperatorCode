@@ -1,5 +1,5 @@
 import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   key,
@@ -11,21 +11,29 @@ import {
   type Tools,
 } from './channel.js';
 import { type Bookmark, checkPage, useHistory } from './history.js';
-import { type Intent, matchesRun, resolvedIntent } from './intent.js';
+import { matchesRun, matchesSave, type RecentIntent, resolvedIntent } from './intent.js';
 import { ToolObservation } from './observations.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
+type Save = {
+  key: string;
+  action: 'save';
+  base: number;
+  text: string;
+  purpose: 'manual' | 'submitted' | 'cleanup';
+  notSent?: NotSent;
+};
+type DraftOutcome = number | Save | undefined;
 type Submission = {
   key: string;
   action: 'submit' | 'feedback';
   target: string;
-  draft: number | undefined | Promise<number | undefined>;
+  draft: number | undefined | Promise<DraftOutcome>;
 };
-type Cleanup = { key: string; action: 'save'; base: number };
-type Pending = { key: string; action: 'create' } | Submission | Cleanup;
+type Pending = { key: string; action: 'create' } | Submission | Save;
 export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
@@ -47,6 +55,16 @@ type Props = {
   inbox: () => void;
   files: () => void;
   events: Timeline['events'];
+};
+const saveLabels = {
+  manual: ['草稿保存待核查', 'Draft save unconfirmed'],
+  submitted: ['消息已受理，原草稿保存待核查', 'Message accepted. Original draft save unconfirmed.'],
+  cleanup: ['消息已受理，草稿清理待核查', 'Message accepted. Draft cleanup unconfirmed.'],
+};
+const checkLabels = {
+  manual: ['核查原保存', 'Check original save'],
+  submitted: ['核查原保存并清理已发送的草稿', 'Check save and clear sent draft'],
+  cleanup: ['核查草稿清理', 'Check draft cleanup'],
 };
 const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };
 function Turn({
@@ -251,7 +269,7 @@ export function Chat(props: Props) {
   const [conflict, compare] = useState<Saved>();
   const sending = useRef(false),
     mounted = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -272,26 +290,54 @@ export function Chat(props: Props) {
   }, [session, thread, reviews]);
   const [value, edit] = useState(cached?.text ?? ''),
     [mode, select] = useState<Mode>(cached?.mode ?? 'ask');
-  const [busy, setBusy] = useState(false),
+  const [phase, setPhase] = useState<'checking' | 'sending'>(),
     [rev, revision] = useState<number | undefined>(cached?.base);
-  const saving = useRef<Promise<number | undefined> | undefined>(undefined);
+  const busy = !!phase;
+  const saving = useRef<Promise<DraftOutcome> | undefined>(undefined);
   const [savingDraft, setSavingDraft] = useState(false);
   const draftRead = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const quote = useRef<HTMLButtonElement>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const comparison = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!returnFocus.current || pending || busy) return;
+    returnFocus.current = false;
+    if (document.hidden || document.activeElement !== document.body) return;
+    const target = comparison.current ?? input.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [pending, busy]);
+  function releaseSave() {
+    returnFocus.current = document.activeElement === checkButton.current && !document.hidden;
+    track(undefined);
+  }
   useEffect(() => {
     if (anchor) quote.current?.focus();
   }, [anchor]);
   const current = thread?.current,
     ime = useRef(false);
   const enIndex = en ? 1 : 0;
+  const loadDraft = useCallback(async () => {
+    const row = await request<Saved & { trust: number }>({ action: 'draft', session });
+    if (
+      row.trust !== tools.project.trust ||
+      typeof row.text !== 'string' ||
+      !Number.isSafeInteger(row.revision) ||
+      row.revision < 0
+    )
+      throw Error('REVIEW');
+    return row;
+  }, [request, session, tools.project.trust]);
   useEffect(() => {
     if (!session || current?.state !== 'open') return;
     const read = ++draftRead.current;
-    void request<Saved>({ action: 'draft', session })
+    void loadDraft()
       .then((d) => {
         if (read !== draftRead.current) return;
         const local = drafts.get(session);
+        if (local?.pending?.action === 'save') return;
         if (local && (local.base ?? 0) !== d.revision && local.text !== d.text) {
           compare(d);
           return;
@@ -306,9 +352,10 @@ export function Chat(props: Props) {
     return () => {
       draftRead.current++;
     };
-  }, [request, session, current?.state, error, drafts]);
+  }, [loadDraft, session, current?.state, error, drafts]);
   function write(text: string, choice: Mode, base = rev) {
-    drafts.set(session, { text, mode: choice, base });
+    // Editing while the original save is in flight must not discard its key.
+    drafts.set(session, { text, mode: choice, base, ...(pending && { pending }) });
     edit(text);
     select(choice);
   }
@@ -321,10 +368,11 @@ export function Chat(props: Props) {
       edit(row.text);
     }
   }
-  async function persist(text: string, base: number, intent: string): Promise<Saved> {
+  async function persist(command: Save): Promise<Saved> {
+    const { text, key, base } = command;
     const result = await request<{ revision: number }>({
       action: 'save',
-      key: intent,
+      key,
       revision: base,
       text,
       session,
@@ -332,33 +380,72 @@ export function Chat(props: Props) {
     if (result.revision !== base + 1) throw Error('REVIEW');
     return { text, revision: result.revision };
   }
-  async function save(text: string, base: number) {
+  function finishSave(command: Save, base: number, next?: Saved) {
+    if (!active(command)) return;
+    draftRead.current++;
+    const local = drafts.get(session);
+    if (
+      local &&
+      base === command.base + 1 &&
+      local.text === command.text &&
+      (!next || next.revision === base)
+    )
+      drafts.delete(session);
+    else if (local) {
+      delete local.pending;
+      local.base = base;
+    }
+    // Never promote a concurrent revision to the base of a local edit.
+    compare(next && next.revision > base ? next : undefined);
+    revision(base);
+    releaseSave();
+  }
+  async function save(command: Save): Promise<DraftOutcome> {
     try {
-      const result = await persist(text, base, key());
-      if (!mounted.current) return result.revision;
-      draftRead.current++;
-      revision(result.revision);
-      const local = drafts.get(session);
-      // Saving can finish after a send has pinned its own receipt.
-      if (local?.text === text && !local.pending) drafts.delete(session);
-      else if (local) local.base = result.revision;
+      const result = await persist(command);
+      if (active(command)) finishSave(command, result.revision);
+      else if (mounted.current) {
+        // A submit may have overtaken this save. Its own key stays pinned.
+        const local = drafts.get(session);
+        if (local?.pending?.action === 'submit' || local?.pending?.action === 'feedback') {
+          draftRead.current++;
+          local.base = result.revision;
+          revision(result.revision);
+        }
+      }
       return result.revision;
     } catch (e) {
-      if (!mounted.current) return;
-      if (e instanceof Error && e.message === 'CONFLICT') {
-        const server = await request<Saved>({ action: 'draft', session });
-        if (mounted.current) compare(server);
+      if (e instanceof NotSent) {
+        command.notSent = e;
+        if (active(command)) {
+          finishSave(command, command.base);
+          error(e);
+        }
         return undefined;
-      } else throw e;
+      }
+      // A transport error labelled CONFLICT is not proof of refusal.
+      // Only the host's original receipt can release the edit for comparison.
+      if (active(command) && e instanceof Error && e.message === 'CONFLICT') {
+        setSavingDraft(false);
+        setPhase('checking');
+        try {
+          await inspectSave(command);
+        } finally {
+          if (mounted.current) setPhase(undefined);
+        }
+      }
+      return command;
     }
   }
   function saveDraft() {
     if (rev === undefined || !current || conflict || saving.current || sending.current || pending) return;
+    const command: Save = { action: 'save', purpose: 'manual', key: key(), text: value, base: rev };
+    pin(command);
     setSavingDraft(true);
-    saving.current = save(value, rev)
+    saving.current = save(command)
       .catch((e) => {
-        if (mounted.current) error(e);
-        return undefined;
+        if (active(command)) error(e);
+        return command;
       })
       .finally(() => {
         saving.current = undefined;
@@ -368,7 +455,7 @@ export function Chat(props: Props) {
   function active(command: Pending) {
     return mounted.current && drafts.get(session)?.pending === command;
   }
-  function finishCleanup(command: Cleanup, next: Saved) {
+  function finishCleanup(command: Save, next: Saved) {
     if (!active(command)) return;
     draftRead.current++;
     // A refused clear leaves the submitted revision on the host. Keep the
@@ -382,7 +469,7 @@ export function Chat(props: Props) {
     }
     compare(undefined);
     revision(next.revision);
-    track(undefined);
+    releaseSave();
   }
   async function accepted(command: Submission) {
     // Pin the revision at dispatch, even if the save acknowledgement was
@@ -395,19 +482,29 @@ export function Chat(props: Props) {
     clear();
     latest();
     refresh();
+    if (typeof base === 'object') {
+      // The message is already accepted. Resolve its independent save first.
+      const original: Save = { ...base, purpose: 'submitted' };
+      drafts.set(session, { text: '', mode, base: base.base, pending: original });
+      track(original);
+      return;
+    }
     if (session !== command.target || !base) {
       drafts.delete(session);
       track(undefined);
       choose(command.target);
       return;
     }
+    await cleanupDraft(base);
+  }
+  async function cleanupDraft(base: number) {
     // Acknowledging the run never acknowledges the separate draft write.
     // Switch keys before dispatch so a remount can only query this save.
-    const cleanup: Cleanup = { action: 'save', key: key(), base };
+    const cleanup: Save = { action: 'save', purpose: 'cleanup', key: key(), base, text: '' };
     drafts.set(session, { text: '', mode, base, pending: cleanup });
     track(cleanup);
     try {
-      finishCleanup(cleanup, await persist('', base, cleanup.key));
+      finishCleanup(cleanup, await persist(cleanup));
     } catch (e) {
       if (!active(cleanup)) return;
       if (e instanceof NotSent) {
@@ -415,7 +512,7 @@ export function Chat(props: Props) {
         error(e);
       } else if (e instanceof Error && e.message === 'CONFLICT') {
         try {
-          finishCleanup(cleanup, await request<Saved>({ action: 'draft', session }));
+          await inspectSave(cleanup);
         } catch (reason) {
           if (active(cleanup)) error(reason);
         }
@@ -449,26 +546,53 @@ export function Chat(props: Props) {
     choose(target);
     refresh();
   }
+  async function inspectSave(command: Save) {
+    if (command.notSent) {
+      finishSave(command, command.base);
+      error(command.notSent);
+      return;
+    }
+    const { intent } = await request<{ intent: RecentIntent | null }>({
+      action: 'lookup',
+      intent: command.key,
+    });
+    if (!intent || !(await matchesSave(tools.project, session, command, intent))) throw Error('REVIEW');
+    if (!active(command)) return;
+    const row = await loadDraft();
+    if (!active(command)) return;
+    const accepted = intent.state === 'accepted';
+    const base = command.base + (accepted ? 1 : 0);
+    if (row.revision < base || (accepted && row.revision === base && row.text !== command.text))
+      throw Error('REVIEW');
+    if (command.purpose === 'manual') finishSave(command, base, row);
+    else if (command.purpose === 'submitted' && accepted && row.revision === base) await cleanupDraft(base);
+    else finishCleanup(command, row);
+    if (!accepted && intent.reason && intent.reason !== 'CONFLICT') error(Error(intent.reason));
+  }
+  async function keepAfterRefusal(command: Submission) {
+    const outcome = await command.draft;
+    if (!active(command)) return;
+    if (typeof outcome === 'object') pin(outcome);
+    else keepDraft(command.target);
+  }
   async function reconcile() {
     if (!pending || busy) return;
-    setBusy(true);
+    setPhase('checking');
     try {
-      const { intent } = await request<{ intent: Intent | null }>({
+      if (pending.action === 'save') {
+        await inspectSave(pending);
+        return;
+      }
+      const { intent } = await request<{ intent: RecentIntent | null }>({
         action: 'lookup',
         intent: pending.key,
       });
       if (!active(pending)) return;
       const result = resolvedIntent(pending, intent);
       if (!result) throw Error('REVIEW');
-      if (pending.action === 'save') {
-        const row = await request<Saved>({ action: 'draft', session });
-        if (row.revision < pending.base || (result.state === 'accepted' && row.revision === pending.base))
-          throw Error('REVIEW');
-        finishCleanup(pending, row);
-        return;
-      }
       if (result.state === 'declined') {
-        keepDraft(pending.action === 'create' ? undefined : pending.target);
+        if (pending.action === 'create') keepDraft();
+        else await keepAfterRefusal(pending);
         if (result.reason) error(Error(result.reason));
         return;
       }
@@ -480,13 +604,14 @@ export function Chat(props: Props) {
     } catch (e) {
       if (mounted.current) error(e);
     } finally {
-      setBusy(false);
+      setPhase(undefined);
     }
   }
   const { branch, followChat, commands } = props;
   useLayoutEffect(() => commands.observe(thread));
   const changing = !!current && commands.busy('change', session, current.revision);
-  const unavailable = busy || !!pending || !!branch.pending || changing;
+  const inFlight = savingDraft && pending?.action === 'save' && pending.purpose === 'manual';
+  const unavailable = busy || (!!pending && !inFlight) || !!branch.pending || changing;
   // Count only the free text here. The host checks the assembled reference
   // and model prompt independently before it queues the run.
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
@@ -506,8 +631,9 @@ export function Chat(props: Props) {
     )
       return;
     sending.current = true;
-    setBusy(true);
+    setPhase('sending');
     let target: Conversation | undefined = current;
+    let submission: Submission | undefined;
     try {
       if (!target) {
         const createKey = key();
@@ -526,6 +652,7 @@ export function Chat(props: Props) {
         target: target.id,
         draft: saving.current ?? rev,
       };
+      submission = command;
       pin(command);
       let result: Record<string, unknown>;
       if (anchor && 'run' in anchor) {
@@ -539,14 +666,15 @@ export function Chat(props: Props) {
     } catch (e) {
       if (mounted.current) {
         if (e instanceof NotSent) {
-          keepDraft(target?.id);
+          if (submission) await keepAfterRefusal(submission);
+          else keepDraft(target?.id);
           error(e);
         } else error(Error('REVIEW'));
       }
       refresh();
     } finally {
       sending.current = false;
-      setBusy(false);
+      setPhase(undefined);
     }
   }
   async function change(state: 'archive' | 'resume' | 'clear') {
@@ -633,7 +761,7 @@ export function Chat(props: Props) {
               <Confirm
                 label={en ? 'Clear' : '清除'}
                 title={en ? 'Clear session content?' : '清除会话内容？'}
-                disabled={unavailable || commands.hasControl(session) || !tools.allow('chat')}
+                disabled={unavailable || savingDraft || commands.hasControl(session) || !tools.allow('chat')}
                 run={() => change('clear')}
               >
                 <p>
@@ -731,23 +859,28 @@ export function Chat(props: Props) {
                 void send();
               }}
             >
-              {pending && !busy && (
+              {pending && !inFlight && (!busy || (pending.action === 'save' && phase === 'checking')) && (
                 <div className="draft-conflict">
-                  <p>
+                  <p role="status">
                     {pending.action === 'save'
-                      ? en
-                        ? 'Message accepted. Draft cleanup unconfirmed.'
-                        : '消息已受理，草稿清理待核查'
+                      ? saveLabels[pending.purpose][enIndex]
                       : en
                         ? 'Awaiting confirmation'
                         : '等待确认受理结果'}{' '}
                     · <code>{short(pending.key)}</code>
                   </p>
-                  <button type="button" onClick={() => void reconcile()}>
+                  <button
+                    ref={checkButton}
+                    type="button"
+                    aria-disabled={busy || undefined}
+                    aria-busy={busy || undefined}
+                    onKeyDown={(e) => {
+                      if (e.repeat && e.key === 'Enter') e.preventDefault();
+                    }}
+                    onClick={() => void reconcile()}
+                  >
                     {pending.action === 'save'
-                      ? en
-                        ? 'Check draft cleanup'
-                        : '核查草稿清理'
+                      ? checkLabels[pending.purpose][enIndex]
                       : en
                         ? 'Inspect original request'
                         : '按原请求核查'}
@@ -755,7 +888,7 @@ export function Chat(props: Props) {
                 </div>
               )}
               {!pending && conflict && (
-                <div className="draft-conflict" role="alert">
+                <div className="draft-conflict" ref={comparison} tabIndex={-1} role="alert">
                   <strong>{en ? 'Draft updated elsewhere' : '另一个客户端已保存新草稿'}</strong>
                   <pre>{conflict.text || (en ? 'Empty draft' : '空草稿')}</pre>
                   <div className="bar">
@@ -828,7 +961,8 @@ export function Chat(props: Props) {
                     e.keyCode !== 229
                   ) {
                     e.preventDefault();
-                    void send();
+                    // A held Enter can outlive the focused lookup button.
+                    if (!e.repeat) void send();
                   }
                 }}
               />

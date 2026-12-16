@@ -7,6 +7,7 @@ import {
   matchesInspection,
   matchesRecent,
   matchesRun,
+  matchesSave,
   matchesTicket,
   resolvedIntent,
   validRecent,
@@ -113,6 +114,42 @@ assert.equal(resolvedIntent(cleanup, saved), saved);
 for (const revision of [1, 3, '2', undefined]) assert(!resolvedIntent(cleanup, { ...saved, revision }));
 assert(!resolvedIntent(cleanup, { ...saved, action: 'submit' }));
 assert(!resolvedIntent(cleanup, { ...saved, key: randomUUID() }));
+
+// WB05 binds project, trust, original command and revision. Cross-check
+// with the host's actual digest through the browser fixture as well.
+const saveProject = { id: randomUUID(), trust: 2 };
+const manual = { ...cleanup, text: 'Draft · 文本' };
+const hash = createHash('sha256')
+  .update(
+    JSON.stringify([
+      saveProject.id,
+      saveProject.trust,
+      { action: 'save', key: manual.key, revision: manual.base, session, text: manual.text },
+    ]),
+  )
+  .digest('hex');
+const acceptedSave = { ...saved, hash, trust: saveProject.trust, at: 1000 };
+const declinedSave = { ...acceptedSave, state: 'declined', reason: 'CONFLICT', revision: undefined };
+for (const receipt of [acceptedSave, declinedSave]) {
+  assert(await matchesSave(saveProject, session, manual, receipt));
+  for (const bad of [
+    null,
+    { ...receipt, key: randomUUID() },
+    { ...receipt, action: 'submit' },
+    { ...receipt, state: 'checking' },
+    { ...receipt, trust: 1 },
+    { ...receipt, hash: 'a'.repeat(64) },
+    { ...receipt, reference: session },
+    { ...receipt, revision: 3 },
+  ])
+    assert(!(await matchesSave(saveProject, session, manual, bad)));
+  assert(!(await matchesSave(saveProject, randomUUID(), manual, receipt)));
+  assert(!(await matchesSave({ ...saveProject, id: randomUUID() }, session, manual, receipt)));
+  assert(!(await matchesSave(saveProject, session, { ...manual, text: '' }, receipt)));
+  assert(!(await matchesSave(saveProject, session, { ...manual, base: 0 }, receipt)));
+}
+assert(!(await matchesSave(saveProject, session, manual, { ...acceptedSave, state: 'declined' })));
+assert(!(await matchesSave(saveProject, session, manual, { ...acceptedSave, reason: 'CONFLICT' })));
 
 const ticket = {
   id: randomUUID(),

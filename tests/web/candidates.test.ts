@@ -1602,3 +1602,141 @@ test('N215 Firefox BiDi recovery checks match the original kits and the repaired
     assert.deepEqual(recent, ticket);
   }
 });
+
+test('N173 N180 N181 manual saves and overlapping sends keep independent receipts after remount', () => {
+  const source = readFileSync(new URL('web-draft-saves-after-r27.json', directory), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  assert.equal(
+    createHash('sha256').update(source).digest('hex'),
+    'cf694ca0ccdb1eb9d0e199f2162888c9a7c171224c655db051f4b973502c5fd3',
+  );
+  type Save = {
+    scenario: string;
+    writes: number;
+    lookups: number;
+    hostRevision: number;
+    canRepeat?: boolean;
+    hasCheck?: boolean;
+    blocked?: number;
+    ignoredLate?: boolean;
+    focus?: string;
+  };
+  type Group = { width: number; language: string; trials: Save[]; modelRequests: number; revoked: boolean };
+  type Concurrent = {
+    scenario: string;
+    offered: boolean;
+    wasLocked: boolean;
+    submits: number;
+    lookups: number;
+    modelRequests: number;
+    saveBases: number[];
+    hostEmpty: boolean;
+    inputEmpty: boolean;
+    heldEnterBlocked?: boolean;
+  };
+  type Suite = { manual: Group[]; overlap: Concurrent[] };
+  const report = JSON.parse(source) as {
+    original: { web: string };
+    updatedWeb: string;
+    headless: boolean;
+    externalModel: boolean;
+    probes: string[];
+    engines: Record<
+      string,
+      {
+        originalPackage: boolean;
+        updatedPackage: boolean;
+        smoke: { automaticSubmits: number; checks: number };
+      }
+    >;
+    development: { repeatBeforeGuard: { web: string; submits: number; secondIntercepted: boolean } };
+    identicalResults: {
+      before: Suite;
+      after: Suite & { regular: { passed: boolean; submits: number; modelRequests: number }[] };
+    };
+  };
+  assert.deepEqual(report.original, index.builds['R27']?.['darwin-arm64']);
+  const old = report.development.repeatBeforeGuard;
+  assert.equal(new Set([report.original.web, old.web, report.updatedWeb]).size, 3);
+  assert(old.submits === 2 && old.secondIntercepted);
+  assert(report.headless && !report.externalModel);
+  assert.deepEqual(Object.keys(report.engines).sort(), ['chrome', 'chromium', 'webkit']);
+  for (const group of Object.values(report.engines)) {
+    assert(group.originalPackage && !group.updatedPackage);
+    assert(group.smoke.checks === 14 && !group.smoke.automaticSubmits);
+  }
+  const { before, after } = report.identicalResults;
+  assert.equal(new Set(report.probes).size, 8);
+  for (const { manual, overlap } of [before, after]) {
+    assert.deepEqual(
+      manual.map((r) => [r.width, r.language]),
+      [
+        [320, 'zh'],
+        [320, 'en'],
+        [1420, 'zh'],
+        [1420, 'en'],
+      ],
+    );
+    assert(manual.every((r) => r.revoked && r.modelRequests === 0));
+    assert.deepEqual(
+      overlap.map((r) => r.scenario),
+      ['accepted', 'both-lost', 'newer-same', 'not-dispatched', 'missing-save'],
+    );
+    assert(
+      overlap.every((r) => r.submits === 1 && r.modelRequests === (r.scenario === 'not-dispatched' ? 0 : 1)),
+    );
+  }
+  for (const { trials } of before.manual) {
+    assert.deepEqual(
+      trials.map((t) => t.scenario),
+      ['late', 'lost'],
+    );
+    assert(
+      trials.every((t) => t.writes === 2 && t.hostRevision === 2 && t.canRepeat && !t.hasCheck && !t.lookups),
+    );
+  }
+  for (const { trials } of after.manual) {
+    assert.deepEqual(
+      trials.map((t) => t.scenario),
+      ['late', 'lost', 'no-receipt', 'unsent', 'conflict', 'edited', 'newer', 'wrong-result'],
+    );
+    assert.deepEqual(
+      trials.map((t) => t.writes),
+      [1, 1, 1, 1, 1, 2, 2, 1],
+    );
+    assert.deepEqual(
+      trials.map((t) => t.lookups),
+      [1, 9, 2, 0, 1, 1, 1, 2],
+    );
+    assert.deepEqual(
+      trials.map((t) => t.hostRevision),
+      [1, 1, 0, 0, 1, 2, 3, 1],
+    );
+    assert.equal(trials[1]?.blocked, report.probes.length);
+    assert(trials[7]?.ignoredLate);
+    assert.deepEqual(
+      trials.flatMap((t) => t.focus ?? []),
+      ['editor', 'editor', 'editor', 'comparison', 'editor'],
+    );
+  }
+  assert(before.overlap.every((r) => !r.offered && !r.wasLocked));
+  assert(before.overlap.slice(0, 2).every((r) => !r.hostEmpty && !r.inputEmpty));
+  assert(after.overlap.every((r) => r.offered && r.wasLocked && r.inputEmpty === r.hostEmpty));
+  assert.deepEqual(
+    after.overlap.map((r) => r.hostEmpty),
+    [true, true, false, false, true],
+  );
+  assert.deepEqual(
+    after.overlap.map((r) => r.saveBases),
+    [[0, 1], [0, 1], [0], [0], [0]],
+  );
+  assert.deepEqual(
+    after.overlap.map((r) => r.lookups),
+    [1, 2, 1, 1, 2],
+  );
+  assert(after.overlap[3]?.heldEnterBlocked);
+  assert.equal(after.regular.length, 10);
+  assert(after.regular.every((r) => r.passed && r.submits === 1 && r.modelRequests === 1));
+});

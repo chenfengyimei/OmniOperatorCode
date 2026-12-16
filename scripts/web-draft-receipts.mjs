@@ -20,7 +20,10 @@ for (const name of [
 ])
   delete process.env[name];
 const observe = process.argv.includes('--observe');
-const directory = process.argv.slice(2).find((s) => s !== '--observe');
+const manual = process.argv.includes('--manual');
+const overlap = process.argv.includes('--overlap');
+assert(!overlap || !manual);
+const directory = process.argv.slice(2).find((s) => !['--observe', '--manual', '--overlap'].includes(s));
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
@@ -45,7 +48,27 @@ try {
     headless: true,
     executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
   });
-  for (const scenario of cases) results.push(await journey(scenario));
+  if (manual) {
+    const { manualSaves } = await import('./web-manual-saves.mjs');
+    for (const width of [320, 1420])
+      for (const en of [false, true])
+        results.push(
+          await manualSaves({
+            width,
+            en,
+            observe,
+            browser,
+            startDaemon,
+            connect,
+            workbench,
+            startWeb,
+            assets,
+          }),
+        );
+  } else if (overlap) {
+    for (const scenario of ['accepted', 'both-lost', 'newer-same', 'not-dispatched', 'missing-save'])
+      results.push(await journey(scenario));
+  } else for (const scenario of cases) results.push(await journey(scenario));
   const passed = results.every((r) => r.passed);
   console.log(
     JSON.stringify({
@@ -73,7 +96,7 @@ async function journey(scenario) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-draft-')));
   const root = join(dir, 'state'),
     path = join(dir, 'example');
-  const late = scenario === 'late-save';
+  const late = overlap || scenario === 'late-save';
   const newer = scenario.startsWith('newer-');
   const invalid = scenario === 'wrong-session' || scenario === 'missing-id';
   const beforeClear = scenario === 'before-clear';
@@ -160,7 +183,15 @@ async function journey(scenario) {
       if (req.method() !== 'POST') return route.continue();
       const { body } = req.postDataJSON();
       if (body.action === 'lookup') {
-        assert.equal(body.intent, lookups.length ? saves[1].key : submissions[0]);
+        const submitFirst = scenario === 'both-lost' && !lookups.length;
+        const expected = overlap
+          ? submitFirst
+            ? submissions[0]
+            : saves[0].key
+          : lookups.length
+            ? saves[1].key
+            : submissions[0];
+        assert.equal(body.intent, expected);
         lookups.push(body.intent);
       }
       if (!body.key) return route.continue();
@@ -177,13 +208,22 @@ async function journey(scenario) {
           cleaned.resolve();
           return route.abort('connectionreset');
         }
+        if (first && scenario === 'missing-save') {
+          stored.resolve(0);
+          await release.promise;
+          return route.abort('connectionreset');
+        }
         if (first ? !late : !cleanup) return route.continue();
       } else {
         assert.equal(body.action, 'submit');
         assert.equal(body.text, sent);
         submissions.push(body.key);
         assert.equal(submissions.length, 1);
-        if (late) return route.continue();
+        if (scenario === 'not-dispatched') {
+          const { request } = req.postDataJSON();
+          return route.fulfill({ json: { ok: false, error: 'BUDGET', accepted: 'no', request } });
+        }
+        if (late && scenario !== 'both-lost') return route.continue();
       }
       const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
       try {
@@ -207,6 +247,7 @@ async function journey(scenario) {
         // back to the page, without delaying or replaying the host write.
         stored.resolve(value.result.revision);
         await release.promise;
+        if (overlap) return await route.abort('connectionreset');
         return await route.fulfill({ response: reply });
       } finally {
         await reply.dispose();
@@ -253,14 +294,142 @@ async function journey(scenario) {
     await input.fill(sent);
     if (late) {
       await button('保存草稿').click();
-      assert.equal(await Promise.race([stored.promise, delay(9000, null, { ref: false })]), 1);
+      assert.equal(
+        await Promise.race([stored.promise, delay(9000, null, { ref: false })]),
+        scenario === 'missing-save' ? 0 : 1,
+      );
     } else {
       const first = await response('save', () => button('保存草稿').click());
       assert.equal(first.revision, 1);
     }
     const before = await draft();
-    assert(before.revision === 1 && before.text === sent);
+    const absent = scenario === 'missing-save';
+    const refused = scenario === 'not-dispatched';
+    assert(absent ? before.revision === 0 && !before.text : before.revision === 1 && before.text === sent);
     stage = 'submit';
+    if (overlap) {
+      const fail = (name, trigger) =>
+        Promise.all([page.waitForEvent('requestfailed', (req) => isAction(req, name)), trigger()]);
+      const submit = () => button('发送').click();
+      if (scenario === 'both-lost') await fail('submit', submit);
+      else if (refused) {
+        const [reply] = await Promise.all([
+          page.waitForResponse((r) => isAction(r.request(), 'submit')),
+          submit(),
+        ]);
+        assert.equal((await reply.json()).accepted, 'no');
+      } else assert((await response('submit', submit)).id);
+      const run = await lookup(submissions[0]);
+      if (refused) assert.equal(run, null);
+      else {
+        assert.equal(run.state, 'accepted');
+        assert.equal((await project.run(run.reference).result(AbortSignal.timeout(9000))).state, 'completed');
+      }
+      if (newer)
+        assert.equal(
+          (await other({ action: 'save', session, text: sent, revision: 1, key: randomUUID() }, generation))
+            .revision,
+          2,
+        );
+      stage = 'release-original';
+      await fail('save', () => release.resolve());
+      if (scenario === 'both-lost') {
+        await check.waitFor();
+        await remount();
+        assert.equal((await response('lookup', () => check.click())).intent.key, submissions[0]);
+      }
+      const inspect = button(refused ? '核查原保存' : '核查原保存并清理已发送的草稿');
+      await page.locator('.composer textarea:enabled').or(inspect).waitFor();
+      await remount();
+      const offered = await inspect.isVisible();
+      const wasLocked = await input.isDisabled();
+      if (!observe) {
+        assert(offered && wasLocked && (await button('发送').isDisabled()));
+        assert.equal(await input.inputValue(), refused ? sent : '');
+        stage = 'lookup-save';
+        assert.equal(saves.length, 1);
+        if (refused) await inspect.focus();
+        const first = await response('lookup', () =>
+          refused ? page.keyboard.down('Enter') : inspect.click(),
+        );
+        if (absent) {
+          assert.equal(first.intent, null);
+          assert.equal((await response('lookup', () => inspect.click())).intent, null);
+          await inspect.waitFor();
+          assert(await input.isDisabled());
+        } else {
+          assert.equal(first.intent.key, saves[0].key);
+          await page.locator('.composer textarea:enabled').waitFor();
+        }
+      }
+      if (!observe && refused) {
+        stage = 'repeat-enter';
+        assert(await input.evaluate((el) => el === document.activeElement));
+        await page.evaluate(() => {
+          document.addEventListener(
+            'keydown',
+            (e) => {
+              window.heldKey = {
+                repeated: e.repeat,
+                prevented: e.defaultPrevented,
+                editor: e.target.matches('.composer textarea'),
+              };
+            },
+            { once: true },
+          );
+        });
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await frames();
+        const repeat = await page.evaluate(() => window.heldKey);
+        if (!repeat?.prevented || !repeat.repeated || !repeat.editor || submissions.length !== 1)
+          console.error(JSON.stringify({ scenario, repeat, submits: submissions.length }));
+        assert.deepEqual(repeat, { repeated: true, prevented: true, editor: true });
+        assert.equal(submissions.length, 1);
+        assert.equal(await input.inputValue(), sent);
+      }
+      stage = 'confirm-overlap';
+      await remount();
+      const current = await draft();
+      const visible = await input.inputValue();
+      const hostRevision = absent ? 0 : refused ? 1 : 2;
+      const kept = newer || refused;
+      assert.equal(submissions.length, 1);
+      assert.equal(calls, refused ? 0 : 1);
+      assert.equal((await client.call('runs.list', { project: project.id })).length, calls);
+      assert.equal((await client.call('usage.get', { project: project.id })).requests, calls);
+      assert.equal((await project.approvals()).length, 0);
+      assert.deepEqual(errors, []);
+      if (!observe) {
+        assert.equal(current.revision, hostRevision);
+        assert.equal(current.text, kept ? sent : '');
+        assert.equal(visible, current.text);
+        assert.equal(lookups.length, absent || scenario === 'both-lost' ? 2 : 1);
+        assert.deepEqual(
+          saves.map((x) => x.revision),
+          kept || absent ? [0] : [0, 1],
+        );
+        assert.equal((await inspect.isVisible()) && (await input.isDisabled()), absent);
+        if (saves.length === 2) {
+          assert.equal(new Set([...submissions, ...saves.map((x) => x.key)]).size, 3);
+          assert.equal((await lookup(saves[1].key)).state, 'accepted');
+        }
+      }
+      return {
+        scenario,
+        offered,
+        wasLocked,
+        ...(!observe && refused && { heldEnterBlocked: true }),
+        submits: submissions.length,
+        lookups: lookups.length,
+        modelRequests: calls,
+        saveBases: saves.map((s) => s.revision),
+        hostRevision: current.revision,
+        hostEmpty: !current.text,
+        inputEmpty: !visible,
+        passed: !observe,
+      };
+    }
     if (late) {
       const accepted = await response('submit', () => button('发送').click());
       assert(accepted.id);
@@ -363,7 +532,14 @@ async function journey(scenario) {
     const clears = saves.slice(1);
     assert.equal(saves[0].revision, 0);
     assert.equal(submissions.length, 1);
-    assert.equal(lookups.length, late ? 0 : beforeClear ? 3 : cleanup ? 2 : 1);
+    if (newer && !observe) {
+      // The cleanup is refused, and the UI independently reads that exact
+      // decision before using the other client's newer draft.
+      assert.deepEqual(lookups, [submissions[0], saves[1].key]);
+      const refusal = await lookup(saves[1].key);
+      assert.equal(refusal.state, 'declined');
+      assert.equal(refusal.reason, 'CONFLICT');
+    } else assert.equal(lookups.length, late ? 0 : beforeClear ? 3 : cleanup ? 2 : 1);
     assert.equal(calls, 1);
     assert.equal((await client.call('runs.list', { project: project.id })).length, 1);
     assert.equal((await client.call('usage.get', { project: project.id })).requests, 1);
