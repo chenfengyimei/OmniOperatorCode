@@ -134,8 +134,8 @@ export function Health({
   const current = counts(snapshot, synced);
   return (
     <>
-      {scope && <BudgetView en={en} scope={scope} />}
-      <Environment tools={tools} epoch={epoch} />
+      {/* Keep this disclosure above both asynchronous sections so a late
+          budget or environment reply cannot move it during a click. */}
       <details
         className="support"
         onToggle={(e) => {
@@ -175,6 +175,8 @@ export function Health({
           </>
         )}
       </details>
+      {scope && <BudgetView en={en} scope={scope} />}
+      <Environment tools={tools} epoch={epoch} />
     </>
   );
 }

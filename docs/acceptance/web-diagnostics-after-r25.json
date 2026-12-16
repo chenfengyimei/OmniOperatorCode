@@ -1,0 +1,439 @@
+{
+  "base": "17a20e33b24cd0f8c5572dd7189431146ba39506",
+  "modified": true,
+  "platform": "macOS 27.2.1 ARM64, headless, Node 24.16.0",
+  "files": {
+    "interfaces/web/src/privacy.tsx": "ed323342d774deb1f09c9302eba0106d9de6489c275a91007e8c7b09928ebb67",
+    "scripts/web-boundaries.mjs": "d7b374456112287c95dcb6ca2abf1b934e080a4993f2b598d76ea43476f13782"
+  },
+  "original": {
+    "label": "R25",
+    "manifest": "f04adc97c5fda3639914c07958ad0249d29a652af1611d6a300315b628a222eb",
+    "web": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+    "results": [
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 250.453125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 250.453125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 255.453125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 300.28125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 300.28125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "bfa27490b039b7c954b14143cf8623c41e4d6742c9cd0b5f65a801557b7a212d",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 305.28125,
+          "retained": false,
+          "opened": false,
+          "observe": true
+        },
+        "external": false,
+        "leaks": 0
+      }
+    ]
+  },
+  "repaired": {
+    "web": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+    "results": [
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 1280,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 7,
+          "empty": 2,
+          "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+          "delayedSave": true,
+          "remounted": true
+        },
+        "diagnostic": {
+          "width": 320,
+          "shiftY": 0,
+          "retained": true,
+          "opened": true,
+          "observe": false
+        },
+        "external": false,
+        "leaks": 0
+      }
+    ],
+    "privacy": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "packaged": false,
+      "checks": [
+        "4096+8000+16384-utf8+overflow-preserved-no-submit",
+        "prompt+origin+disclosure-rejected",
+        "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+        "local-download-exact-preview+allowlisted-counters-only",
+        "open-dialog-client-expiry+native-reject"
+      ],
+      "modelRequests": 0,
+      "externalModel": false
+    },
+    "boundaries": {
+      "platform": "darwin-arm64",
+      "engine": "chromium",
+      "browser": "156.0.8078.4",
+      "packaged": false,
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "states": ["completed", "failed", "review"],
+      "history": 1,
+      "requests": 3,
+      "duplicates": 1,
+      "operations": 0,
+      "preSend": {
+        "attempts": 1,
+        "lookups": 7,
+        "empty": 2,
+        "mismatches": ["wrong-key", "wrong-action", "checking", "missing-reference", "wrong-decline"],
+        "delayedSave": true,
+        "remounted": true
+      },
+      "external": false,
+      "leaks": 0
+    },
+    "smoke": {
+      "checks": [
+        "pair",
+        "file-tree",
+        "binary-refused+32-lines+opaque-location+back-forward+rescan",
+        "index+quote",
+        "plan+SSE+IPC",
+        "OWA+ARCS",
+        "layout",
+        "IME+two-client-drafts+history-search",
+        "read-only+revoke",
+        "lost-reply+two-lookups",
+        "inert-markup",
+        "double-submit+pause-resume-cancel+parallel-session",
+        "trust-revocation"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "readyMs": 692,
+      "calls": 4,
+      "packaged": false,
+      "live": false,
+      "receipts": {
+        "creates": 1,
+        "createLookups": 1,
+        "submits": 1,
+        "automaticSubmits": 0,
+        "firstMessageRefused": 1,
+        "draftKept": true
+      }
+    }
+  }
+}

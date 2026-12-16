@@ -18,7 +18,14 @@ for (const key of [
   'OMNI_GIT_PROFILE',
 ])
   delete process.env[key];
-const kit = process.argv[2] ? realpathSync(process.argv[2]) : undefined;
+const args = process.argv.slice(2);
+const motion = args.includes('--diagnostic-motion');
+const narrow = args.includes('--narrow');
+assert(!narrow || motion, 'Specify --diagnostic-motion with --narrow');
+const observe = args.includes('--observe');
+const directory = args.find((a) => !a.startsWith('--'));
+assert(!observe || (motion && directory), 'Observation requires a packaged diagnostic motion trial');
+const kit = directory ? realpathSync(directory) : undefined;
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
 const pkg = (name) =>
@@ -37,6 +44,8 @@ const controls = 'WF47-STREAM-\u001b[31m' + '测试' + '\u001b[0m';
 const seen = [];
 const held = Promise.withResolvers();
 const releaseSave = Promise.withResolvers();
+const releaseScope = Promise.withResolvers();
+let delayScope = false;
 let duplicates = 0;
 const server = createServer(async (req, res) => {
   let raw = '';
@@ -135,6 +144,16 @@ try {
     }
     if (req.method() === 'POST') {
       const b = req.postDataJSON().body;
+      if (delayScope && b.action === 'modelScope') {
+        const reply = await r.fetch({ maxRetries: 0, maxRedirects: 0 });
+        try {
+          assert((await reply.json()).ok);
+          await releaseScope.promise;
+          return await r.fulfill({ response: reply });
+        } finally {
+          await reply.dispose();
+        }
+      }
       if (b.key) writes.push(b.action);
       // Duplicate a genuine, already signed-in page read. Do not replay
       // a request or alter any persisted event.
@@ -274,11 +293,43 @@ try {
   const info = await project.inspect();
   assert.equal(info.operations.length, 0);
   inspect(await tab.content());
+  delayScope = motion;
   await button('本地已连接').click();
-  await tab.locator('.support summary').click();
+  const summary = tab.locator('.support summary');
+  let diagnostic;
+  if (motion) {
+    // Reproduce the disclosure moving between pointer down and pointer up.
+    // Delay only the genuine budget response. Never synthesize a click.
+    await tab.locator('.environment button:enabled').waitFor();
+    if (narrow) await tab.setViewportSize({ width: 320, height: 480 });
+    await summary.scrollIntoViewIfNeeded();
+    const budget = tab.locator('.model-scope:not(.environment)');
+    assert.equal(await budget.count(), 0);
+    const before = await summary.boundingBox();
+    assert(before);
+    const x = before.x + before.width / 2;
+    const y = before.y + before.height / 2;
+    const onSummary = () =>
+      summary.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), { x, y });
+    assert(await onSummary());
+    await tab.mouse.move(x, y);
+    await tab.mouse.down();
+    releaseScope.resolve();
+    await budget.waitFor();
+    const after = await summary.boundingBox();
+    assert(after);
+    const retained = await onSummary();
+    await tab.mouse.up();
+    const opened = await tab.locator('.support').evaluate((el) => el.open);
+    diagnostic = { width: tab.viewportSize().width, shiftY: after.y - before.y, retained, opened, observe };
+    if (!observe) assert(retained && opened, 'Diagnostic disclosure moved during a pointer click');
+    else if (!opened) await summary.click();
+    assert.deepEqual(writes, ['submit', 'submit', 'submit', 'save', 'submit']);
+  } else await summary.click();
   await button('预览摘要').click();
   const [download] = await Promise.all([tab.waitForEvent('download'), button('保存诊断摘要').click()]);
   const report = readFileSync(await download.path(), 'utf8').trim();
+  if (motion) assert.deepEqual(writes, ['submit', 'submit', 'submit', 'save', 'submit']);
   assert.equal(report, await tab.locator('.support pre').textContent());
   inspect(report);
   await download.delete();
@@ -310,11 +361,13 @@ try {
       duplicates,
       operations: info.operations.length,
       preSend: { attempts, lookups, empty: 2, mismatches, delayedSave: true, remounted: true },
+      ...(diagnostic ? { diagnostic } : {}),
       external: false,
       leaks: 0,
     }),
   );
 } finally {
+  releaseScope.resolve();
   releaseSave.resolve();
   await browser?.close();
   await web?.close();
