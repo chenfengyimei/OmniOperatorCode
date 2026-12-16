@@ -19,7 +19,8 @@ for (const k of [
   delete process.env[k];
 const args = process.argv.slice(2);
 const observe = args.includes('--observe');
-const directory = args.find((a) => a !== '--observe');
+const tickets = args.includes('--ticket-history');
+const directory = args.find((a) => a !== '--observe' && a !== '--ticket-history');
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, entry = 'index') =>
@@ -40,7 +41,12 @@ const browser = await { chromium, firefox, webkit }[engine].launch({
 });
 const results = [];
 try {
-  for (const width of [320, 1420]) for (const en of [false, true]) await trial(width, en);
+  const history = tickets && (await import('./web-ticket-history.mjs')).historyTrial;
+  for (const width of [320, 1420])
+    for (const en of [false, true]) {
+      if (history) results.push(await history({ browser, assets, pkg, observe, width, en }));
+      else await trial(width, en);
+    }
   assert.equal(results.length, 4, 'Incomplete recovery checks');
   console.log(
     JSON.stringify({

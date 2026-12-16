@@ -4,10 +4,11 @@ import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
-import { type RecentPage, validRecent } from './intent.js';
-import { RecentIntents } from './recent.js';
+import { type RecentPage, type Ticket, validRecent } from './intent.js';
 import { BudgetView } from './privacy.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
+import { RecentIntents } from './recent.js';
+import { InspectTicket, unresolved, useDeadline } from './ticket.js';
 import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
 
@@ -1052,19 +1053,6 @@ export function Organization({
     </section>
   );
 }
-type Ticket = {
-  id: string;
-  kind: 'apply' | 'undo' | 'commit';
-  state: string;
-  expires: number;
-  digest: string;
-  run: string;
-  branch: string | null;
-  parent: string | null;
-  commit?: string;
-  files: string[];
-  candidate: string;
-};
 type Review = {
   decision: { id: string; base: string; candidate: string; evidence: string[] };
   proof: null | {
@@ -1079,26 +1067,6 @@ type Review = {
   changes: Change[];
   tickets: Ticket[];
 };
-function unresolved(t: Ticket) {
-  return t.state === 'writing' || t.state === 'review';
-}
-// Re-render an open confirmation at its deadline. The host still decides
-// against its own clock, digest, original proof and current working tree.
-function useDeadline(at?: number) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!at) return;
-    let timeout: number;
-    function check(end: number) {
-      const left = end - Date.now();
-      if (left <= 0) tick((n) => n + 1);
-      else timeout = window.setTimeout(() => check(end), Math.min(left, 2147483647));
-    }
-    check(at);
-    return () => window.clearTimeout(timeout);
-  }, [at]);
-  return at !== undefined && at <= Date.now();
-}
 type Delivery = ReturnType<typeof useDelivery>;
 
 function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
@@ -1180,8 +1148,7 @@ function TicketView({
   review?: Review;
   epoch: number;
 }) {
-  const { request, error, refresh, lang: en } = tools;
-  const [record, show] = useState<Ticket>();
+  const { request, error, lang: en } = tools;
   const expired = useDeadline(t.state === 'pending' ? t.expires : undefined);
   const [checked, setChecked] = useState<{ epoch: number; value: Review }>();
   useEffect(() => {
@@ -1269,21 +1236,7 @@ function TicketView({
           </footer>
         </>
       )}
-      <button
-        type="button"
-        onClick={() =>
-          void request<Ticket>({ action: 'ticket', ticket: t.id })
-            .then((result) => {
-              if (result.id !== t.id || result.digest !== t.digest) throw Error('CONFLICT');
-              show(result);
-              if (result.state !== t.state && !(unresolved(t) && unresolved(result))) refresh();
-            })
-            .catch(error)
-        }
-      >
-        {en ? 'Inspect receipt' : '按原单据核查'}
-      </button>
-      {!!record && <Detail data={record} />}
+      {!stale && <InspectTicket key={epoch + '/' + t.digest} tools={tools} id={t.id} original={t} />}
     </article>
   );
 }
@@ -1471,17 +1424,8 @@ export function ReviewPane({
     </section>
   );
 }
-export function Recovery({
-  tools,
-  epoch,
-  delivery,
-  trust,
-}: {
-  tools: Tools;
-  epoch: number;
-  delivery: Delivery;
-  trust: number;
-}) {
+export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: number; delivery: Delivery }) {
+  const { trust } = tools.project;
   const revision = delivery.revision;
   type RecoveryPage = RecentPage & { tickets: Ticket[] };
   const [data, set] = useState<RecoveryPage & { revision: number; epoch: number; diagnostics: unknown }>();
@@ -1529,7 +1473,7 @@ export function Recovery({
         <Detail data={data?.diagnostics} />
       </details>
       {data && data.epoch === epoch && data.revision === revision && (
-        <RecentIntents key={epoch + '/' + revision} initial={data} tools={tools} trust={trust} />
+        <RecentIntents key={epoch + '/' + revision} initial={data} tools={tools} />
       )}
     </section>
   );

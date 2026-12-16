@@ -66,6 +66,8 @@ const conflicts = process.argv.includes('--web-conflicts');
 if (conflicts) assert(!upgradeCuts && webCuts, 'Use the independent conflict fixture');
 const guardCuts = upgradeCuts || process.argv.includes('--web-guards');
 if (guardCuts) assert(webCuts, 'Use the explicit two-file recovery fixture');
+const checkTickets = process.argv.includes('--web-check-tickets');
+if (checkTickets) assert(guardCuts && !conflicts && !upgradeCuts, 'Use --web-cuts --web-guards with one kit');
 if (webCuts) {
   assert(
     process.argv.includes('--web') &&
@@ -565,6 +567,7 @@ async function lab(seq) {
               secondOriginal,
               surcharge,
               guardCuts,
+              checkTickets,
               conflicts,
               upgradeCuts,
               restart,

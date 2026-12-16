@@ -114,7 +114,7 @@ function ProjectView({
     advance((i) => i + 1);
   }, []);
   const allow = (right: string) => online && !covered && (access.mode === 'work' || access.mode === right);
-  const controls = { request, lang: en, error, refresh, allow };
+  const controls = { project, request, lang: en, error, refresh, allow };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
@@ -697,9 +697,7 @@ function ProjectView({
               <Inbox tools={controls} epoch={epoch} decisions={decisions} returnToChat={returnToChat} />
             )}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
-            {page === 'recovery' && (
-              <Recovery tools={controls} epoch={epoch} delivery={delivery} trust={project.trust} />
-            )}
+            {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
                 edits={edits}

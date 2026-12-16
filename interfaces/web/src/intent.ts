@@ -63,6 +63,7 @@ export function matchesRecent(row: RecentIntent, result: RecentIntent | null): r
     row.hash === result.hash &&
     row.at === result.at &&
     row.trust === result.trust &&
+    (row.action !== 'confirm' || (hasId(row.reference) && row.reference === result.reference)) &&
     (row.state === 'checking'
       ? ['checking', 'accepted', 'declined'].includes(result.state)
       : row.state === result.state &&
@@ -128,4 +129,90 @@ export function matchesTicket(command: DeliveryCommand, reply: Record<string, un
     : reply['kind'] === command.kind &&
         reply['run'] === command.run &&
         reply['candidate'] === command.candidate;
+}
+
+export type Ticket = {
+  id: string;
+  kind: 'apply' | 'undo' | 'commit';
+  state: string;
+  expires: number;
+  digest: string;
+  run: string;
+  branch: string | null;
+  parent: string | null;
+  commit?: string;
+  files: string[];
+  candidate: string;
+  project: string;
+  trust: number;
+  scope: string;
+  base: string;
+  gitVerified?: boolean;
+  observed?: { file: string; digest: string | null }[];
+};
+
+// Before settlement, prepare refers to a run. Confirm always refers to
+// the original ticket, even when the decision is still being checked.
+export function linkedTicket(verified: RecentIntent) {
+  const refersToTicket =
+    verified.action === 'confirm' || (verified.action === 'prepare' && verified.state === 'accepted');
+  return refersToTicket && hasId(verified.reference) ? verified.reference : undefined;
+}
+
+// WB18 returns the immutable operator proposal plus a current observation.
+// Only the proposal is covered by its digest. A matching digest cannot prove
+// that a write completed. The host separately inspects the physical state.
+export async function matchesInspection(
+  ticket: Ticket | null,
+  project: { id: string; trust: number },
+  id: string,
+  original?: Ticket,
+) {
+  if (!ticket || ticket.id !== id || ticket.project !== project.id || ticket.trust !== project.trust)
+    return false;
+  const { digest, state, commit, observed, gitVerified, ...proposal } = ticket;
+  if (
+    !hasId(id) ||
+    !hasId(digest) ||
+    !hasId(ticket.run) ||
+    !hasId(ticket.candidate) ||
+    !hasId(ticket.base) ||
+    !hasId(ticket.scope) ||
+    !Number.isSafeInteger(ticket.expires) ||
+    !Array.isArray(ticket.files) ||
+    !ticket.files.length ||
+    !ticket.files.every(hasId) ||
+    !['apply', 'undo', 'commit'].includes(ticket.kind) ||
+    !['pending', 'writing', 'review', 'rejected', 'applied', 'restored', 'committed'].includes(state) ||
+    (state === 'committed' ? !hasId(commit) : commit !== undefined) ||
+    (state === 'applied' && ticket.kind !== 'apply') ||
+    (state === 'restored' && ticket.kind !== 'undo') ||
+    (state === 'committed' && ticket.kind !== 'commit')
+  )
+    return false;
+  if (
+    original &&
+    (original.id !== id ||
+      original.digest !== digest ||
+      original.project !== project.id ||
+      original.trust !== project.trust)
+  )
+    return false;
+  if (state === 'review' || observed !== undefined || gitVerified !== undefined) {
+    if (
+      state !== 'review' ||
+      typeof gitVerified !== 'boolean' ||
+      !Array.isArray(observed) ||
+      observed.length !== ticket.files.length ||
+      observed.some((x, i) => x?.file !== ticket.files[i] || (x.digest !== null && !hasId(x.digest)))
+    )
+      return false;
+  }
+  // The current operator proposal is flat except for the ordered file list.
+  // Keep that order. Compare with the host's canonical digest in the fixture.
+  const sorted = Object.fromEntries(
+    Object.entries(proposal).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(sorted)));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('') === digest;
 }

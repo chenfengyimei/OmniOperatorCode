@@ -1,4 +1,4 @@
-import type { Envelope, WebCommand, ThreadPage } from '@omnioperator/wb-contracts';
+import type { Envelope, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: boolean };
 export type Request = <T>(body: WebCommand, wait?: AbortSignal) => Promise<T>;
@@ -179,6 +179,7 @@ export type Anchor = NonNullable<Extract<WebCommand, { action: 'submit' }>['anch
 export type ChangeAnchor = Extract<WebCommand, { action: 'feedback' }>['change'] & { run: string };
 export type Reference = Anchor | ChangeAnchor;
 export type Tools = {
+  project: Project;
   request: Request;
   allow: (right: string) => boolean;
   refresh: () => void;

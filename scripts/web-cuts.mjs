@@ -1,10 +1,10 @@
 // Only used by the synthetic two-file driver. No preload in any shipped package.
 import assert from 'node:assert/strict';
 import childProcess, { execFileSync } from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync, writeFileSync, realpathSync, unlinkSync } from 'node:fs';
+import { readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkDelivery } from './web-manual.mjs';
@@ -227,7 +227,8 @@ export async function recoverDeliveries(options) {
       refusedBeforeDispatch = undefined;
     }
   }
-  async function inspect(id) {
+  const linked = [];
+  async function inspect(id, key) {
     await button('核查与恢复').click();
     const card = page.locator('article.record').filter({ hasText: id.slice(0, 10) });
     await card.waitFor();
@@ -236,6 +237,40 @@ export async function recoverDeliveries(options) {
     await button('按原单据核查', card).click();
     const reply = await (await res).json();
     assert(reply.ok && reply.result.id === id);
+    if (cuts.checkTickets) {
+      const { digest, state } = reply.result;
+      await card.getByText(digest, { exact: true }).waitFor();
+      const intent = page.locator('.recent-row button.nav').filter({ hasText: key.slice(0, 10) });
+      await intent.click();
+      const detail = page.getByTestId('intent-detail');
+      await detail.getByText(key, { exact: true }).waitFor();
+      const desktop = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 480 });
+      const link = button('核查关联单据', detail);
+      await link.scrollIntoViewIfNeeded();
+      await link.focus();
+      const pending = response('ticket');
+      await page.keyboard.press('Enter');
+      const actual = await pending;
+      assert.equal(actual.request().postDataJSON().body.ticket, id);
+      assert.deepEqual((await actual.json()).result, reply.result);
+      await detail.getByText(digest, { exact: true }).waitFor();
+      await detail.locator('.status[data-state=' + state + ']').waitFor();
+      assert.equal(await detail.getByRole('button').count(), 1);
+      assert(
+        await link.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return (
+            el === document.activeElement &&
+            rect.top >= 0 &&
+            rect.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        }),
+      );
+      await page.setViewportSize(desktop);
+      linked.push(state);
+    }
     if (cuts.guardCuts && reply.result.state === 'review') {
       await card.locator('.status[data-state=review]').waitFor();
       await card.getByText(/交付结果未确认/).waitFor();
@@ -462,7 +497,7 @@ export async function recoverDeliveries(options) {
         assert.equal(intent.state, 'checking');
         assert.equal(intent.reference, ticket.id);
         await open();
-        const held = await inspect(ticket.id);
+        const held = await inspect(ticket.id, cmd.key);
         assert.equal(held.digest, ticket.digest);
         assert.equal(held.state, 'review');
         assert.equal(held.gitVerified, commit);
@@ -484,7 +519,7 @@ export async function recoverDeliveries(options) {
       assert.deepEqual(await resolve(resolution), accepted);
       assert.equal(git('rev-parse', 'HEAD'), head);
       await open();
-      assert.equal((await inspect(ticket.id)).state, settled);
+      assert.equal((await inspect(ticket.id, cmd.key)).state, settled);
       await close();
       result.push({ cut: kind, observations, settled, syntheticOwnerRepair: !commit });
     }
@@ -499,8 +534,21 @@ export async function recoverDeliveries(options) {
       if (successor) assert.equal(current, successor);
     }
     assert.equal(confirmations, 4);
+    if (cuts.checkTickets)
+      assert.deepEqual(
+        linked,
+        ['applied', 'restored', 'committed'].flatMap((s) => ['review', 'review', s]),
+      );
     console.log(
-      JSON.stringify({ ...proof, browser: browser.version(), confirmations, result, guards, refusals }),
+      JSON.stringify({
+        ...proof,
+        browser: browser.version(),
+        confirmations,
+        result,
+        guards,
+        refusals,
+        ...(cuts.checkTickets && { linked, linkedKeyboardWidth: 320 }),
+      }),
     );
   } finally {
     await close();

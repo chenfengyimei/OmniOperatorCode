@@ -1,8 +1,10 @@
 // N173 / N199–203. Check the browser correlation rules without a daemon or
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
+  linkedTicket,
+  matchesInspection,
   matchesRecent,
   matchesRun,
   matchesTicket,
@@ -136,6 +138,63 @@ const confirm = {
   decision: 'approve',
 };
 const decide = { action: 'decide', key: randomUUID(), approval: ticket.run };
+const decisionRow = { ...inProgress, action: 'confirm', reference: ticket.id };
+assert.equal(linkedTicket(decisionRow), ticket.id);
+assert.equal(linkedTicket({ ...decisionRow, action: 'prepare', reference: ticket.run }), undefined);
+assert.equal(linkedTicket({ ...decisionRow, action: 'prepare', state: 'declined' }), undefined);
+assert.equal(linkedTicket({ ...decisionRow, action: 'prepare', state: 'accepted' }), ticket.id);
+assert.equal(linkedTicket({ ...decisionRow, action: 'submit', state: 'accepted' }), undefined);
+assert(matchesRecent(decisionRow, { ...decisionRow, state: 'declined' }));
+for (const reference of [undefined, '', randomUUID()]) {
+  assert(!matchesRecent(decisionRow, { ...decisionRow, state: 'accepted', reference }));
+}
+
+// Lexicographic proposal fields, with the host's file order unchanged.
+// web-ticket-history.mjs also obtains this digest from the actual store.
+const project = { id: randomUUID(), trust: 3 };
+const proposal = {
+  base: 'd'.repeat(64),
+  branch: null,
+  candidate: ticket.candidate,
+  expires: 123456,
+  files: ['two.txt', 'one.txt'],
+  id: ticket.id,
+  kind: ticket.kind,
+  parent: null,
+  project: project.id,
+  run: ticket.run,
+  scope: 'e'.repeat(64),
+  trust: project.trust,
+};
+const pending = {
+  ...proposal,
+  digest: createHash('sha256').update(JSON.stringify(proposal)).digest('hex'),
+  state: 'pending',
+};
+const held = {
+  ...pending,
+  state: 'review',
+  observed: proposal.files.map((file) => ({ file, digest: null })),
+  gitVerified: false,
+};
+assert(await matchesInspection(pending, project, ticket.id));
+assert(await matchesInspection(held, project, ticket.id, pending));
+assert(await matchesInspection({ ...pending, state: 'applied' }, project, ticket.id));
+assert(!(await matchesInspection(null, project, ticket.id)));
+assert(!(await matchesInspection(held, project, randomUUID())));
+assert(!(await matchesInspection(held, project, ticket.id, { ...pending, digest: ticket.digest })));
+for (const change of [
+  { scope: 'a'.repeat(64) },
+  { files: proposal.files.toReversed() },
+  { project: randomUUID() },
+  { trust: project.trust + 1 },
+  { observed: held.observed.toReversed() },
+  { observed: [] },
+  { gitVerified: undefined },
+  { state: 'committed' },
+  { commit: randomUUID() },
+])
+  assert(!(await matchesInspection({ ...held, ...change }, project, ticket.id)));
 assert(matchesTicket(prepare, ticket));
 for (const field of ['run', 'kind', 'candidate'])
   assert(!matchesTicket(prepare, { ...ticket, [field]: 'other' }));

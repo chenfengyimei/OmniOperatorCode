@@ -1,20 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Tools } from './channel.js';
-import { matchesRecent, type RecentIntent, type RecentPage, validRecent } from './intent.js';
-import { Detail, short, Status, when } from './ui.js';
+import { linkedTicket, matchesRecent, type RecentIntent, type RecentPage, validRecent } from './intent.js';
+import { InspectTicket } from './ticket.js';
+import { Detail, Status, short, when } from './ui.js';
 
 type Selection = { row: RecentIntent; reply?: RecentIntent | null };
 
-export function RecentIntents({
-  initial,
-  tools,
-  trust,
-}: {
-  initial: RecentPage;
-  tools: Tools;
-  trust: number;
-}) {
-  const { request, lang: en } = tools;
+export function RecentIntents({ initial, tools }: { initial: RecentPage; tools: Tools }) {
+  const {
+    request,
+    lang: en,
+    project: { trust },
+  } = tools;
   const [page, set] = useState(initial);
   const [offset, move] = useState(0);
   const [selected, select] = useState<Selection>();
@@ -75,6 +72,7 @@ export function RecentIntents({
 
   const newer = Math.max(0, offset - initial.items.length);
   const older = page.next;
+  const receipt = selected?.reply && linkedTicket(selected.reply);
   return (
     <section className="recent" aria-labelledby="recent-title">
       <div className="wrap">
@@ -195,6 +193,7 @@ export function RecentIntents({
                         [en ? 'Request digest' : '请求摘要']: selected.reply.hash,
                       }}
                     />
+                    {receipt && <InspectTicket key={selected.reply.key} tools={tools} id={receipt} />}
                   </>
                 )}
               </div>

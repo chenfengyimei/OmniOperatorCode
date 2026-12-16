@@ -1442,3 +1442,83 @@ test('N173 N203 N218 R27 binds read-only recovery, conflicting decisions and rep
     }
   }
 });
+
+test('N203 N218 linked ticket reads stay separate from write acceptance and the R27 package', () => {
+  const source = readFileSync(new URL('web-ticket-history-after-r27.json', directory), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  assert.equal(
+    createHash('sha256').update(source).digest('hex'),
+    'bb20a7e7ba2d6f69370722a12c5bbbc6fa9f35dd74e9cdc5089249619565506c',
+  );
+  type Trial = {
+    staleOnMismatch: boolean;
+    wrongTrustShown: boolean;
+    linked: boolean;
+    writes: number;
+    reads: number;
+    revoked: boolean;
+    blocked?: number;
+    sameTicketKept?: boolean;
+    lateIgnored?: boolean;
+    prepareAndConfirm?: boolean;
+  };
+  type Direct = {
+    linked: string[];
+    linkedKeyboardWidth?: number;
+    confirmations: number;
+    verified: boolean;
+    live: boolean;
+    unknown: number;
+    reserved: number;
+  };
+  const evidence = JSON.parse(source) as {
+    original: unknown;
+    diagnosticOnly: boolean;
+    updatedWeb: string;
+    base: string;
+    diagnostics: Record<string, { manifestSha256: string; revision: { modified: boolean; commit: string } }>;
+    mismatchCases: string[];
+    simulated: Record<string, { platform: string; packagedAfter: boolean; before: Trial[]; after: Trial[] }>;
+    direct: { pointer: Direct; keyboard: Direct };
+  };
+  assert.deepEqual(evidence.original, index['r27']);
+  assert(evidence.diagnosticOnly);
+  assert.deepEqual(Object.keys(evidence.diagnostics).sort(), ['linux-arm64', 'win32-x64']);
+  for (const [platform, kit] of Object.entries(evidence.diagnostics)) {
+    const original = index.builds['R27']?.[platform];
+    assert(original && kit.revision.modified);
+    assert.equal(kit.revision.commit, evidence.base);
+    assert.notEqual(original.manifestSha256, kit.manifestSha256);
+    assert.notEqual(original.web, evidence.updatedWeb);
+  }
+  assert.equal(new Set(evidence.mismatchCases).size, 9);
+  assert.equal(Object.keys(evidence.simulated).length, 7);
+  for (const { platform, packagedAfter, before, after } of Object.values(evidence.simulated)) {
+    assert.equal(packagedAfter, Object.hasOwn(evidence.diagnostics, platform));
+    assert.deepEqual([before.length, after.length], [4, 4]);
+    for (const r of [...before, ...after]) assert(r.revoked && r.writes === 0);
+    for (const r of before) assert(r.staleOnMismatch && r.wrongTrustShown && !r.linked && r.reads === 3);
+    for (const r of after) {
+      assert(
+        !r.staleOnMismatch &&
+          !r.wrongTrustShown &&
+          r.linked &&
+          r.sameTicketKept &&
+          r.lateIgnored &&
+          r.prepareAndConfirm,
+      );
+      assert.equal(r.blocked, evidence.mismatchCases.length);
+      assert.equal(r.reads, 18);
+    }
+  }
+  assert.equal(evidence.direct.keyboard.linkedKeyboardWidth, 320);
+  for (const r of Object.values(evidence.direct)) {
+    assert(r.verified && !r.live && r.confirmations === 4 && !r.reserved && !r.unknown);
+    assert.deepEqual(
+      r.linked,
+      ['applied', 'restored', 'committed'].flatMap((state) => ['review', 'review', state]),
+    );
+  }
+});
