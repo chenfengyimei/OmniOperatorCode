@@ -726,3 +726,94 @@ test('N179 N215 R23 reconciles a single branch after double activation, includin
     }
   }
 });
+
+test('N173 N184 R24 retains unknown decisions without locking other approvals or changing the active chat', () => {
+  const pointer = index['r24'];
+  assert(pointer?.status === 'local materials only');
+  const file = readFileSync(new URL('web-r24.json', directory));
+  const scope = checkRecord('R24', pointer, file, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, [
+    { host: 'darwin-arm64', transport: 'vz', version: 'R18', sameVersion: false },
+  ]);
+  type Case = { width: number; language: string; lookups: number; modelRequests: number };
+  type Decision = Case & {
+    attempts: number;
+    probes: string[];
+    locks: Record<string, { approve: boolean; reject: boolean }>;
+    notSent: number;
+    lostReplies: number;
+    interruptedBeforeDispatch: number;
+    webRejections: number;
+    nativeRejections: number;
+  };
+  type Navigation = Case & {
+    searchKept: boolean;
+    inspectorReturnKept: boolean;
+    parents: number;
+    drafts: number;
+    children: number;
+  };
+  type Run = { platform: string; browser: string; build: string; packaged: boolean; externalModel: boolean };
+  type Report = {
+    approval: Run & { checks: [unknown, { approvalReceipts: Decision[] }] };
+    nav: Run & { results: Navigation[] };
+  };
+  const { engines } = JSON.parse(file.toString('utf8')) as { engines: Record<string, Report> };
+  const targets = {
+    'macos-chrome': 'darwin-arm64',
+    'macos-chromium': 'darwin-arm64',
+    'macos-webkit': 'darwin-arm64',
+    'win-edge': 'win32-x64',
+    'win-firefox': 'win32-x64',
+    'arm-chromium': 'linux-arm64',
+  };
+  assert.deepEqual(Object.keys(engines).sort(), Object.keys(targets).sort());
+  for (const [name, platform] of Object.entries(targets)) {
+    const observation = engines[name];
+    assert(observation);
+    const { approval, nav } = observation;
+    assert.equal(approval.browser, nav.browser);
+    for (const item of [approval, nav]) {
+      assert(item.packaged && !item.externalModel);
+      assert.equal(item.platform, platform);
+      assert.equal(item.build, index.builds['R24']?.[platform]?.web);
+    }
+    const receipts = approval.checks[1].approvalReceipts;
+    for (const group of [receipts, nav.results]) {
+      assert.deepEqual(
+        group.map((r) => [r.width, r.language, r.modelRequests]),
+        [
+          [320, 'zh', 0],
+          [320, 'en', 0],
+          [1420, 'zh', 0],
+          [1420, 'en', 0],
+        ],
+      );
+    }
+    for (const r of receipts) {
+      assert.deepEqual(r.locks, {
+        inFlight: { approve: true, reject: true },
+        remounted: { approve: true, reject: true },
+      });
+      assert.deepEqual(
+        [r.attempts, r.lostReplies, r.notSent, r.interruptedBeforeDispatch, r.lookups],
+        [4, 1, 1, 1, 9],
+      );
+      assert.deepEqual([r.webRejections, r.nativeRejections], [2, 1]);
+      assert.deepEqual(r.probes, [
+        'empty',
+        'wrong-key',
+        'wrong-action',
+        'checking',
+        'missing-reference',
+        'other-approval',
+        'wrong-decline',
+      ]);
+    }
+    for (const r of nav.results) {
+      assert(r.searchKept && r.inspectorReturnKept);
+      assert.deepEqual([r.parents, r.drafts, r.children, r.lookups], [2, 2, 3, 2]);
+    }
+  }
+});
