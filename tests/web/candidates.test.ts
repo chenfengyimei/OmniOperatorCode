@@ -3,57 +3,20 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 
-const directory = new URL('../../docs/acceptance/', import.meta.url);
-const targets = ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64'];
-type Pointer = { source: string; record: string; status: string; sha256: string };
-type Build = { source: string; manifestSha256: string; archiveSha256: string; web: string };
-type Result = {
-  kit: { platform: string; manifest: string };
-  web: { platform: string; build: string };
-  upgrade?: { archives: string[] };
-};
-const index = JSON.parse(readFileSync(new URL('web-candidate.json', directory), 'utf8')) as {
-  builds: Record<string, Record<string, Build>>;
-} & Record<`r${string}`, Pointer>;
+import { type CandidateIndex, checkRecord } from './check-candidate.ts';
 
-// R1–14 have inline records. For later candidates, derive the filename from
-// the build, then verify the bytes before reading any measurements.
-function check(label: string, pointer: Pointer, bytes: Buffer) {
-  assert.equal(pointer.record, `web-${label.toLowerCase()}.json`);
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), pointer.sha256);
-  const evidence = JSON.parse(bytes.toString('utf8')) as {
-    source: string;
-    status: string;
-    platforms: Record<string, Result>;
-  };
-  assert.equal(evidence.source, pointer.source);
-  assert.equal(evidence.status, pointer.status);
-  const builds = index.builds[label];
-  assert(builds);
-  assert.deepEqual(Object.keys(builds).sort(), targets);
-  assert.deepEqual(Object.keys(evidence.platforms).sort(), targets);
-  for (const target of targets) {
-    const build: Build | undefined = builds[target];
-    const item: Result | undefined = evidence.platforms[target];
-    assert(build && item);
-    assert.equal(build.source, evidence.source);
-    assert.equal(item.kit.platform, target);
-    assert.equal(item.kit.manifest, build.manifestSha256);
-    assert.equal(item.web.platform, target);
-    assert.equal(item.web.build, build.web);
-    if (item.upgrade) assert.equal(item.upgrade.archives.at(-1), build.archiveSha256);
-  }
-}
+const directory = new URL('../../docs/acceptance/', import.meta.url);
+const index = JSON.parse(readFileSync(new URL('web-candidate.json', directory), 'utf8')) as CandidateIndex;
 
 test('N210 N221 local candidate evidence matches all four package pins', () => {
   const labels = Object.keys(index.builds).filter((k) => /^R\d+$/.test(k) && Number(k.slice(1)) >= 15);
-  assert(['R15', 'R16', 'R17'].every((label) => labels.includes(label)));
+  assert(['R15', 'R16', 'R17', 'R18'].every((label) => labels.includes(label)));
   for (const label of labels) {
     const key = label.toLowerCase() as `r${string}`;
     const pointer = index[key];
     assert(pointer);
     const bytes = readFileSync(new URL(`web-${key}.json`, directory));
-    check(label, pointer, bytes);
+    checkRecord(label, pointer, bytes, index);
   }
 });
 
@@ -64,26 +27,29 @@ test('N221 rejects changed bytes, swapped records and a rehashed foreign manifes
   const other = index.builds['R15']?.['linux-arm64'];
   assert(old && current && build && other);
   const bytes = readFileSync(new URL('web-r16.json', directory));
-  assert.throws(() => check('R16', current, Buffer.concat([bytes, Buffer.from('\n')])));
-  assert.throws(() => check('R16', { ...current, record: old.record }, bytes));
+  assert.throws(() => checkRecord('R16', current, Buffer.concat([bytes, Buffer.from('\n')]), index));
+  assert.throws(() => checkRecord('R16', { ...current, record: old.record }, bytes, index));
   const changed = Buffer.from(bytes.toString('utf8').replace(build.manifestSha256, other.manifestSha256));
   const sha256 = createHash('sha256').update(changed).digest('hex');
   assert.notEqual(sha256, current.sha256);
-  assert.throws(() => check('R16', { ...current, sha256 }, changed));
+  assert.throws(() => checkRecord('R16', { ...current, sha256 }, changed, index));
 });
+
+type Restore = {
+  platform: string;
+  build: string;
+  finalFiles: { Session: number; Tabs: number };
+  persisted: string[];
+  mutations: number;
+  modelRequests: number;
+  cycles: { restored: boolean; revokedBeforeRestore: boolean; newGrantsBeforeConsent: number }[];
+};
 
 test('N205 keeps the R17 browser persistence failure separate from the repair', () => {
   const pointer = index['r17'];
   assert(pointer?.status.includes('blocked'));
   const { restore } = JSON.parse(readFileSync(new URL('web-r17.json', directory), 'utf8')) as {
     restore: { original: Record<string, Restore>; followUp: Record<string, Restore> };
-  };
-  type Restore = {
-    build: string;
-    persisted: string[];
-    mutations: number;
-    modelRequests: number;
-    cycles: { restored: boolean; revokedBeforeRestore: boolean; newGrantsBeforeConsent: number }[];
   };
   for (const target of ['darwin-arm64', 'win32-x64']) {
     const old = restore.original[target];
@@ -102,5 +68,71 @@ test('N205 keeps the R17 browser persistence failure separate from the repair', 
       );
       assert(run.cycles.every((c) => c.restored && c.newGrantsBeforeConsent === 0));
     }
+  }
+});
+
+test('N205 N219 R18 uses the fixed bundle and the same candidate on each dedicated guest', () => {
+  const { restore, guestExecution, supplement } = JSON.parse(
+    readFileSync(new URL('web-r18.json', directory), 'utf8'),
+  ) as {
+    restore: Record<string, Restore>;
+    guestExecution: Record<string, { guest: string; version: string; manifestSha256: string }>;
+    supplement: Record<
+      string,
+      {
+        handoffStop: { phase: string; handoffs: number; stopped: boolean; replacements: number };
+        observations: {
+          reopen: number;
+          state: string;
+          originalRun: boolean;
+          verified: boolean;
+          candidates: number;
+          clean: boolean;
+        }[];
+        connections: number;
+        originalIntents: number;
+      }
+    >;
+  };
+  for (const [host, guest] of [
+    ['darwin-arm64', 'linux-arm64'],
+    ['win32-x64', 'linux-x64'],
+  ] as const) {
+    const run = restore[host];
+    const execution = guestExecution[host];
+    assert(run && execution);
+    assert.equal(execution.version, 'R18');
+    assert.equal(execution.guest, guest);
+    assert.equal(execution.manifestSha256, index.builds['R18']?.[guest]?.manifestSha256);
+    assert.equal(run.platform, host);
+    assert.equal(run.build, index.builds['R18']?.[host]?.web);
+    assert.notEqual(run.build, index.builds['R17']?.[host]?.web);
+    assert.deepEqual(run.persisted, []);
+    assert(run.finalFiles.Session > 0 && run.finalFiles.Tabs > 0);
+    assert.equal(run.modelRequests, 0);
+    assert.equal(run.mutations, 0);
+    assert.deepEqual(
+      run.cycles.map((c) => c.revokedBeforeRestore),
+      [false, true],
+    );
+    assert(run.cycles.every((c) => c.restored && c.newGrantsBeforeConsent === 0));
+  }
+  for (const phase of ['before', 'after']) {
+    const cut = supplement[`commit-${phase}`];
+    assert(cut);
+    assert.equal(cut.handoffStop.phase, phase);
+    assert.equal(cut.handoffStop.handoffs, Number(phase === 'after'));
+    assert(cut.handoffStop.stopped && cut.handoffStop.replacements === 0);
+    assert.equal(cut.connections, 2);
+    assert.equal(cut.originalIntents, 3);
+    assert.deepEqual(
+      cut.observations.map((o) => o.reopen),
+      [0, 1, 2],
+    );
+    assert(
+      cut.observations.every(
+        (o) => o.originalRun && o.state === 'review' && !o.verified && o.candidates === 0 && o.clean,
+      ),
+    );
   }
 });

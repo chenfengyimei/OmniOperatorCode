@@ -134,6 +134,7 @@
     "web:package": "pnpm run web:build && node scripts/product-package.mjs",
     "web:candidate": "node scripts/product-candidate.mjs --web --intervene --inspect-governance",
     "web:live": "node scripts/product-candidate.mjs --web --live",
+    "web:check-candidate": "node tests/web/check-candidate.ts",
     "web:release-rehearsal": "node scripts/web-rehearsal.mjs",
     "check:web": "node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs && node scripts/check-architecture.ts",
     "web:focus": "node scripts/web-focus.mjs",

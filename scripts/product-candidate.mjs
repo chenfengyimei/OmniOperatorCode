@@ -82,7 +82,15 @@ if (publishLab)
 const interruptDelivery = process.argv.includes('--interrupt-delivery');
 const partialTool = process.argv.includes('--web-partial-tool');
 const extensions = process.argv.includes('--web-extensions');
-const disconnect = process.argv.includes('--web-link-cut');
+const stops = process.argv.filter((a) => a.startsWith('--web-handoff-stop'));
+const stop = stops[0]?.split('=')[1];
+if (stops.length)
+  assert(
+    stops.length === 1 &&
+      ['--web-handoff-stop=before', '--web-handoff-stop=after'].includes(stops[0]) &&
+      !process.argv.includes('--web-link-cut'),
+  );
+const disconnect = !!stop || process.argv.includes('--web-link-cut');
 if (disconnect) {
   assert(
     process.platform === 'darwin' &&
@@ -93,7 +101,7 @@ if (disconnect) {
       !manual &&
       !live &&
       !extensions &&
-      !exercise &&
+      exercise === !!stop &&
       dual &&
       multi &&
       !webCuts &&
@@ -238,7 +246,7 @@ async function lab(seq) {
         probeFailure = e;
       }
     }
-    if (link && action === 'test' && index === 1) link.arm();
+    if (link && !stop && action === 'test' && index === 1) link.arm();
     if (body.tools) extension?.observe(index, body.messages.at(-1));
     const other = multi && index > firstTools.length + 3;
     const reviewer =
@@ -342,7 +350,7 @@ async function lab(seq) {
       ...(multi ? { [secondFile]: secondOriginal } : {}),
       ...extension?.files,
       'packages/check/check.cjs':
-        (disconnect ? 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1450);' : '') +
+        (disconnect && !stop ? 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1450);' : '') +
         (failedSuite
           ? "if(!Number.isNaN(require('../math/add.cjs')(NaN,0)))process.exit(32);if(Date.now()>=" +
             boundary +
@@ -413,7 +421,12 @@ async function lab(seq) {
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
-    if (disconnect) link = (await import('./web-bridge-fault.mjs')).linkCut(dir, tmp);
+    if (disconnect)
+      link = (await import('./web-bridge-fault.mjs')).linkCut(
+        dir,
+        tmp,
+        stop ? { kit, phase: stop } : undefined,
+      );
     if (!live) {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
@@ -626,9 +639,13 @@ async function lab(seq) {
       if (link) {
         preserveForReview = true;
         mark('link-review');
-        await link.check();
+        const handoffStop = await link.check();
         const { run, browser } = result;
         const initial = await client.call('usage.get', { project });
+        // The independent developer may already have requested its first
+        // test. Count provider responses separately from physical effects.
+        const developerResponses = index;
+        if (stop) assert(developerResponses <= 1 && initial.requests === 1 + developerResponses);
         const observations = [];
         for (let n = 0; n < 3; n++) {
           const h = n ? (await restart()).p : p;
@@ -639,6 +656,20 @@ async function lab(seq) {
           assert.equal(info.reviews.length, 0);
           assert.equal(info.operations.length, 0);
           assert.deepEqual(await h.approvals(), []);
+          if (stop) {
+            assert.equal(index, developerResponses);
+            assert.equal(result.originalIntents.length, 3);
+            const { workbench } = await pkg('product-sdk', 'workbench-v1');
+            const trust = (await h.status()).revision;
+            const ask = (body, generation) => workbench({ project, trust, generation, body }, root);
+            const { generation } = await ask({ action: 'open' }, 0);
+            for (const intent of result.originalIntents) {
+              assert.deepEqual(
+                (await ask({ action: 'lookup', intent: intent.key }, generation)).intent,
+                intent,
+              );
+            }
+          }
           assert.deepEqual(await client.call('usage.get', { project }), initial);
           assert.equal(initial.requests, seen);
           assert.equal(git('rev-parse', 'HEAD'), parent);
@@ -652,14 +683,16 @@ async function lab(seq) {
             clean: true,
           });
         }
-        await link.check();
+        assert.deepEqual(await link.check(), handoffStop);
         const { requests, tokens, unknown, reserved } = initial;
         console.log(
           JSON.stringify({
             browser,
             platform: process.platform,
             transport: 'vz',
-            activeTest: true,
+            ...(stop
+              ? { handoffStop, originalIntents: result.originalIntents.length, developerResponses }
+              : { activeTest: true }),
             connections: 2,
             requests,
             tokens,

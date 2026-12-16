@@ -144,9 +144,53 @@ export async function journey({
         .waitFor({ timeout: 141000 });
       assert.equal(await current.getAttribute('data-state'), 'completed');
     };
+    const commands = [];
+    const track = (req) => {
+      if (req.method() !== 'POST') return;
+      const { action, key } = req.postDataJSON().body;
+      if (['ar.intervene', 'submit', 'decide'].includes(action)) commands.push({ action, key });
+    };
+    async function requestInterventions() {
+      const task = await p.conversations.create({ title: 'Engineering acceptance' });
+      await click('Refresh');
+      await click('Engineering acceptance');
+      await click('动态介入');
+      await click('设置下一次介入');
+      const cases = page.locator('.arcs input[type=checkbox]');
+      assert.equal(await cases.count(), 8);
+      for (const c of await cases.all()) await c.check();
+      assert.equal(await page.locator('input[name=session]').inputValue(), task.id);
+      await click('核对变更');
+      await confirm('确认变更');
+      await page.getByText('操作结果', { exact: true }).waitFor();
+      await click('Chat');
+    }
+    async function lookupIntents(run) {
+      const originalIntents = [];
+      assert.deepEqual(
+        commands.map((c) => c.action),
+        ['ar.intervene', 'submit', 'decide'],
+      );
+      const { workbench } = await pkg('product-sdk', 'workbench-v1');
+      const trust = (await p.status()).revision;
+      const ask = (body, generation) => workbench({ project, trust, generation, body }, root);
+      const { generation } = await ask({ action: 'open' }, 0);
+      for (const c of commands) {
+        const { intent } = await ask({ action: 'lookup', intent: c.key }, generation);
+        assert.equal(intent.state, 'accepted');
+        assert.equal(intent.action, c.action);
+        if (c.action !== 'ar.intervene') assert.equal(intent.reference, run);
+        originalIntents.push(intent);
+      }
+      return originalIntents;
+    }
     if (partialTool || disconnect) {
-      assert(!live && !exercise && !cuts && !staleGuest);
+      assert(!live && (!exercise || disconnect) && !cuts && !staleGuest);
       stage(disconnect ? 'bridge-cut' : 'partial-tool');
+      if (exercise) {
+        page.on('request', track);
+        await requestInterventions();
+      }
       await send('构建', objective);
       await approvals();
       await page
@@ -163,7 +207,12 @@ export async function journey({
       if (disconnect) {
         assert.equal((await client.call('runs.list', { project })).length, 1);
         assert.equal(await page.getByRole('button', { name: '准备写回', exact: true }).count(), 0);
-        return { browser: browser.version(), run };
+        if (exercise) page.off('request', track);
+        return {
+          browser: browser.version(),
+          run,
+          originalIntents: exercise ? await lookupIntents(run.id) : [],
+        };
       }
       await click('本地已连接');
       await page.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
@@ -261,28 +310,8 @@ export async function journey({
     }
     stage('build');
     await click('新建会话');
-    const commands = [];
-    const track = (req) => {
-      if (req.method() !== 'POST') return;
-      const { action, key } = req.postDataJSON().body;
-      if (['ar.intervene', 'submit', 'decide'].includes(action)) commands.push({ action, key });
-    };
     if (handoff) page.on('request', track);
-    if (exercise) {
-      const task = await p.conversations.create({ title: 'Engineering acceptance' });
-      await click('Refresh');
-      await click('Engineering acceptance');
-      await click('动态介入');
-      await click('设置下一次介入');
-      const cases = page.locator('.arcs input[type=checkbox]');
-      assert.equal(await cases.count(), 8);
-      for (const c of await cases.all()) await c.check();
-      assert.equal(await page.locator('input[name=session]').inputValue(), task.id);
-      await click('核对变更');
-      await confirm('确认变更');
-      await page.getByText('操作结果', { exact: true }).waitFor();
-      await click('Chat');
-    }
+    if (exercise) await requestInterventions();
     await send('构建', objective);
     await approvals();
     if (handoff) {
@@ -294,24 +323,7 @@ export async function journey({
     const info = await p.inspect(),
       review = info.reviews[0];
     const run = review.decision.id;
-    const originalIntents = [];
-    if (handoff) {
-      assert.deepEqual(
-        commands.map((c) => c.action),
-        ['ar.intervene', 'submit', 'decide'],
-      );
-      const { workbench } = await pkg('product-sdk', 'workbench-v1');
-      const trust = (await p.status()).revision;
-      const ask = (body, generation) => workbench({ project, trust, generation, body }, root);
-      const { generation } = await ask({ action: 'open' }, 0);
-      for (const c of commands) {
-        const { intent } = await ask({ action: 'lookup', intent: c.key }, generation);
-        assert.equal(intent.state, 'accepted');
-        assert.equal(intent.action, c.action);
-        if (c.action !== 'ar.intervene') assert.equal(intent.reference, run);
-        originalIntents.push(intent);
-      }
-    }
+    const originalIntents = handoff ? await lookupIntents(run) : [];
     assert.equal(readFileSync(join(path, file), 'utf8'), original);
     assert.deepEqual(
       review.tests.map((r) => r.status),
