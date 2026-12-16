@@ -4,41 +4,47 @@ import { createHash } from 'node:crypto';
 import { readFileSync as read, writeFileSync as write } from 'node:fs';
 import { compile } from 'json-schema-to-typescript';
 import {
+  branchPageSchema,
   catalogue,
-  wire,
-  local,
-  routed,
+  clearPreviewSchema,
+  fifth,
+  fifthIPC,
+  fifthRequest,
+  fourth,
+  fourthIPC,
+  fourthRequest,
   ipcSchema,
+  local,
+  modelScopeSchema,
   original,
   originalIPC,
   originalRequest,
-  second,
-  secondRequest,
-  secondIPC,
-  third,
-  thirdRequest,
-  thirdIPC,
-  fourth,
-  fourthRequest,
-  fourthIPC,
-  fifth,
-  fifthRequest,
-  fifthIPC,
   readinessSchema,
-  toolTraceSchema,
-  threadPageSchema,
-  branchPageSchema,
-  modelScopeSchema,
   replySchema,
   requestSchema,
+  routed,
+  second,
+  secondIPC,
+  secondRequest,
+  sixth,
+  sixthIPC,
+  sixthRequest,
+  third,
+  thirdIPC,
+  thirdRequest,
+  threadPageSchema,
+  toolTraceSchema,
+  wire,
 } from '../product/web/src/schema.ts';
 
+const latest = '1.6.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
 await check('1.3.0', fourth, fourthRequest, fourthIPC);
 await check('1.4.0', fifth, fifthRequest, fifthIPC);
-await check('1.5.0', catalogue, requestSchema, ipcSchema);
+await check('1.5.0', sixth, sixthRequest, sixthIPC);
+await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
   assert.equal(new Set(catalogue.map((c) => c.action)).size, catalogue.length);
@@ -74,10 +80,13 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = {
-    ...(['1.4.0', '1.5.0'].includes(version)
+    ...(['1.4.0', '1.5.0', latest].includes(version)
       ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
       : {}),
-    ...(version === '1.5.0' ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema } : {}),
+    ...(['1.5.0', latest].includes(version)
+      ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema }
+      : {}),
+    ...(version === latest ? { ClearPreview: clearPreviewSchema } : {}),
   };
   const outputs = [generated, ...(extra ? [extra] : [])];
   for (const [name, def] of Object.entries(projections)) {
@@ -96,7 +105,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ['node_modules/@biomejs/biome/bin/biome', 'format', '--stdin-file-path=' + file],
     { input: outputs.join('\n'), encoding: 'utf8' },
   );
-  if (version === '1.5.0') {
+  if (version === latest) {
     if (process.argv.includes('--generate')) write(file, source);
     assert.equal(
       read(file, 'utf8').replaceAll('\r\n', '\n'),
@@ -121,7 +130,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     generated: hash(source),
   };
   const path = 'product/web/' + version + '.lock.json';
-  if (version === '1.5.0' && process.argv.includes('--initialize'))
+  if (version === latest && process.argv.includes('--initialize'))
     write(path, JSON.stringify(lock, null, 2) + '\n', { flag: 'wx' });
   assert.deepEqual(JSON.parse(read(path)), lock, 'WB lock mismatch');
   console.log('WB01–20', version, catalogue.length, 'commands', lock.schema);

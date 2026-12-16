@@ -597,3 +597,98 @@ test('N207 N214 N216 N218 R31 records three upgrades and limits delivery recover
   }
   assert(direct.conflicts.ownerChangePreserved && direct.conflicts.headAndIndexUnchanged);
 });
+
+const clearReview = read(
+  'web-clear-after-r31.json',
+  'c51034a125f353d19ded2387e2307054271801c13d6f42111612e95127d52069',
+);
+test('N167 N173 N179–180 stale confirmations cannot remove a draft saved from another page', () => {
+  const pin = index.builds['R31']?.['darwin-arm64'];
+  assert(pin);
+  assert.equal(clearReview.originalRecord, r31?.sha256);
+  assert.equal(clearReview.originalManifest, pin.manifestSha256);
+  assert.notEqual(clearReview.build, pin.web);
+  assert.equal(clearReview.protocol.actions, 71);
+  const diagnostic = clearReview.diagnostic;
+  assert(diagnostic.modified && !diagnostic.web.browser && !diagnostic.web.externalModel);
+  assert.equal(diagnostic.web.build, clearReview.build);
+  assert.equal(diagnostic.web.versions.at(-1), '1.6.0');
+  assert.deepEqual(Object.keys(clearReview.engines), ['chrome', 'chromium', 'webkit']);
+  for (const name of Object.keys(clearReview.engines)) {
+    const { original, workspace } = clearReview.engines[name];
+    assert(original.observe && !workspace.observe);
+    assert.deepEqual(
+      [original.source, original.build, workspace.source, workspace.build],
+      ['R31', pin.web, 'workspace', clearReview.build],
+    );
+    for (const t of [original, workspace]) {
+      assert.equal(t.browser, workspace.browser);
+      assert.equal(t.platform, 'darwin-arm64');
+      assert.deepEqual([t.requests, t.tokens, t.unknown, t.reserved, t.externalModel], [2, 42, 0, 0, false]);
+      assert.equal(t.branchAfterParentClear, 2);
+      assert.equal(t.overLimitWrites, 0);
+      assert.equal(t.concurrent.length, 2);
+      const [cycle, save] = t.concurrent;
+      assert.deepEqual(
+        [cycle.cycle, cycle.before, cycle.at, save.cycle, save.before, save.at],
+        [true, 1, 3, false, 1, 1],
+      );
+      assert.deepEqual([cycle.revision, save.revision], t.observe ? [4, 2] : [3, 1]);
+      assert.equal(cycle.retained, t.observe);
+      for (const row of t.concurrent) {
+        assert.equal(row.state, t.observe ? 'cleared' : 'open');
+        assert.equal(row.draftPreserved, !t.observe);
+      }
+    }
+    assert.deepEqual(workspace.concurrent[0].actions, ['change', 'change', 'save']);
+    assert.deepEqual(workspace.concurrent[1].actions, ['save', 'clearSession']);
+    assert.equal(workspace.counts['clearSession-accepted'], 2);
+    assert.deepEqual(workspace.previews, {
+      count: 4,
+      width: 320,
+      blockedUntilDraft: true,
+      delayedIgnored: true,
+      mismatchBlocked: true,
+      keyboard: true,
+      steps: [
+        { name: 'cancel', tabs: 1 },
+        { name: 'confirm', tabs: 1 },
+      ],
+      focusRestored: true,
+      closedOnNavigation: true,
+      draftPreserved: true,
+      writes: 0,
+    });
+  }
+});
+test('N205 N209 N218 WB08 lost replies cannot cause another clear and keyboard cancellation sends none', () => {
+  assert.equal(clearReview.firstFailures.length, 4);
+  for (const name of Object.keys(clearReview.engines)) {
+    const { workspace, receipts, stream, keys } = clearReview.engines[name];
+    for (const t of [receipts, stream, keys]) {
+      assert(!t.externalModel && !t.packaged);
+      assert.deepEqual([t.browser, t.build], [workspace.browser, workspace.build]);
+    }
+    assert.deepEqual([receipts.results.length, stream.results.length, keys.results.length], [4, 6, 4]);
+    for (const r of receipts.results) {
+      const clears = r.outcomes.filter((c: { command: string }) => c.command === 'clear');
+      assert.deepEqual(
+        clears.map((c: { fault: string }) => c.fault),
+        ['declined', 'lost'],
+      );
+      for (const c of clears) {
+        assert.equal(c.action, 'clearSession');
+        assert.deepEqual(
+          [c.attempts, c.locked, c.lookups, c.hostRevisionDelta],
+          [1, true, 7, Number(c.fault === 'lost')],
+        );
+      }
+    }
+    for (const row of [...stream.results, ...keys.results]) {
+      assert.deepEqual(row.writes, ['scan', 'create', 'submit', 'save']);
+      assert.equal(row.draftRevision, 1);
+      assert(row.revoked && row.onlyQuotedLine);
+      if (row.stream) assert(row.stream.after.active && row.stream.after.visible);
+    }
+  }
+});

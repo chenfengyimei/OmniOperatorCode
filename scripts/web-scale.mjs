@@ -1,9 +1,10 @@
 // F-E read-only browser fixture. No daemon, execution backend, real project or external HTTP.
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, mkdirSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
 import { chromium, firefox, webkit } from 'playwright-core';
+
 delete process.env.OPENCODE_GO_API_KEY;
 const kit = process.argv[2] ? realpathSync(process.argv[2]) : null;
 const dir = kit
@@ -215,7 +216,7 @@ try {
         return r.fulfill({
           json: {
             build: manifest.build,
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'],
             instance,
           },
         });

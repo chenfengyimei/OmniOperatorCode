@@ -104,7 +104,7 @@ for (const invalid of [undefined, '', 7, false, {}, []]) {
   assert(!matchesRun(session, { ...run, session: invalid }));
 }
 assert(!matchesRun(randomUUID(), run));
-for (const action of ['control', 'change']) {
+for (const action of ['control', 'change', 'clearSession']) {
   const key = randomUUID();
   const target = action === 'control' ? run.id : session;
   const original = { action, key, target, base: 3 };
@@ -114,7 +114,7 @@ for (const action of ['control', 'change']) {
     key,
     state: 'declined',
     reason: 'CONFLICT',
-    ...(action === 'control' && { reference: target }),
+    ...(action !== 'change' && { reference: target }),
   };
   for (const reply of [accepted, declined]) {
     assert.equal(resolvedIntent(original, reply), reply);
@@ -130,7 +130,7 @@ for (const action of ['control', 'change']) {
     assert.equal(resolvedIntent({ ...original, target: '' }, reply), undefined);
   }
   assert.equal(resolvedIntent(original, { ...accepted, reference: undefined }), undefined);
-  if (action === 'control')
+  if (action !== 'change')
     assert.equal(resolvedIntent(original, { ...declined, reference: undefined }), undefined);
   for (const revision of [3, 5, '4', undefined])
     assert.equal(resolvedIntent(original, { ...accepted, revision }), undefined);

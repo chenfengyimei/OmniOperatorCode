@@ -63,7 +63,7 @@ flowchart TB
 | 文件、候选、测试、提交与撤销 | 工程服务、产品交付端、现有底层门禁 | 已获准的行片段、核对摘要及实际回执 |
 | 站点布局、展开、焦点、跟随 | 当前视图 | 内存为主，允许持久化无项目内容的主题、语言、字号、密度与栏宽 |
 
-实际实现中，[WB 契约](../../../product/web/src/index.ts)支持 1.0.0 至 1.5.0 六版。[页面通道](../../../interfaces/web/src/channel.ts)核对构建号和 WB 1.5.0 后连接[同源网关](../../../services/web/src/gateway.ts)。网关使用[受限 SDK 入口](../../../interfaces/sdk/src/workbench-v1.ts)经认证 IPC 调用产品宿主。版本及能力变化见[操作映射](CONTRACTS.md)。下表保留立项时的建议目录，实际包名和允许依赖见[依赖表](../../architecture/DEPENDENCIES.md)。
+实际实现中，[WB 契约](../../../product/web/src/index.ts)支持 1.0.0 至 1.6.0 七版。[页面通道](../../../interfaces/web/src/channel.ts)核对构建号和 WB 1.6.0 后连接[同源网关](../../../services/web/src/gateway.ts)。网关使用[受限 SDK 入口](../../../interfaces/sdk/src/workbench-v1.ts)经认证 IPC 调用产品宿主。版本及能力变化见[操作映射](CONTRACTS.md)。下表保留立项时的建议目录，实际包名和允许依赖见[依赖表](../../architecture/DEPENDENCIES.md)。
 
 | 建议位置 | 允许依赖 | 禁止 |
 | --- | --- | --- |

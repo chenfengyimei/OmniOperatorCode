@@ -5,9 +5,11 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { verifyKit } from './product-integrity.mjs';
+import { keyboardSteps } from './web-key-driver.mjs';
 
 for (const k of [
   'OPENCODE_GO_API_KEY',
@@ -18,6 +20,8 @@ for (const k of [
 ])
   delete process.env[k];
 const args = process.argv.slice(2);
+const races = args[0] === '--clear-races';
+if (races) args.shift();
 const paste = args[0] === '--guest-paste';
 if (paste) args.shift();
 const observe = args[0] === '--observe';
@@ -28,6 +32,8 @@ assert(!args.length || (args.length === 2 && /^R\d+$/.test(label) && directory))
 const kit = directory && realpathSync(directory);
 const platform = process.platform + '-' + process.arch;
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+const legacy = !!label && Number(label.slice(1)) <= 31;
+assert(!races || observe === legacy, 'Only use --observe for the pre-guard package');
 if (paste)
   assert(
     platform === 'linux-arm64' &&
@@ -176,6 +182,234 @@ async function clear(page, en = false) {
   warnings.push({ lang: en ? 'en' : 'zh', width, notice, fits });
   await button(dialog, label).click();
   await page.waitForURL((url) => url.hash.endsWith('/c/new'));
+}
+async function clearRaces(p, read) {
+  const results = [];
+  for (const cycle of [true, false]) {
+    stage = cycle ? 'stale dialog after archive' : 'stale dialog after save';
+    const a = await pageFor(p.id);
+    const b = await pageFor(p.id);
+    const title = cycle ? 'Archive then save' : 'Save only';
+    const row = await p.conversations.create({ title });
+    for (const page of [a, b]) {
+      await open(page, title);
+      await enabled(page).waitFor();
+    }
+    const first = requests.length;
+    const dialog = a.getByRole('dialog');
+    const submit = button(dialog, '清除');
+    await tool(a, '清除').click();
+    await submit.and(a.locator(':enabled')).waitFor();
+    const before = (await row.get()).revision;
+    if (cycle) {
+      await tool(b, '归档').click();
+      await a.locator('.tools button').filter({ hasText: '恢复' }).waitFor();
+      assert.equal(await dialog.isVisible(), legacy);
+      await button(b.locator('.rail'), '归档').click();
+      await open(b, title);
+      await tool(b, '恢复').click();
+      await a.locator('.tools button').filter({ hasText: '归档' }).waitFor();
+      await enabled(b).waitFor();
+    }
+    await input(b).fill(saved);
+    assert((await save(b)).ok);
+    const draft = () => read({ action: 'draft', session: row.id });
+    assert.equal((await draft()).text, saved);
+    const at = (await row.get()).revision;
+    const retained = await dialog.isVisible();
+    assert.equal(retained, legacy || !cycle);
+    if (retained) {
+      await submit.click();
+      if (legacy) await a.waitForURL((url) => url.hash.endsWith('/c/new'));
+      else {
+        const receipt = a.getByTestId('command-receipt');
+        await receipt.waitFor();
+        assert(await tool(a, '归档').isDisabled());
+        const original = requests.at(-1);
+        assert.equal(original.action, 'clearSession');
+        assert.equal(await receipt.locator('code').textContent(), original.key);
+        await button(receipt, '核查原请求').click();
+        await receipt.waitFor({ state: 'detached' });
+        await a.getByRole('alert').waitFor();
+        await button(a, 'Dismiss').click();
+        const { intent } = await read({ action: 'lookup', intent: original.key });
+        assert.equal(intent.state, 'declined');
+        assert.equal(intent.reference, row.id);
+        assert.equal(intent.reason, 'CONFLICT');
+        // Opening another confirmation without rereading the changed draft must fail closed.
+        await tool(a, '清除').click();
+        await dialog.getByRole('status').filter({ hasText: '无法确认当前版本' }).waitFor();
+        assert(await submit.isDisabled());
+        await a.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+      }
+    }
+    const current = await row.get();
+    assert.equal(current.state, legacy ? 'cleared' : 'open');
+    assert.equal(current.revision, at + Number(legacy));
+    if (legacy) await assert.rejects(draft(), /DENIED/);
+    else assert.equal((await draft()).text, saved);
+    const actions = requests.slice(first).map((r) => r.action);
+    assert.deepEqual(actions, [
+      ...(cycle ? ['change', 'change'] : []),
+      'save',
+      ...(legacy ? ['change'] : cycle ? [] : ['clearSession']),
+    ]);
+    results.push({
+      cycle,
+      before,
+      at,
+      retained,
+      actions,
+      state: current.state,
+      revision: current.revision,
+      draftPreserved: !legacy,
+    });
+    await a.context().close();
+    await b.context().close();
+  }
+  return results;
+}
+async function previewRaces(p, read) {
+  stage = 'delayed preview';
+  const title = 'Preview checks';
+  const row = await p.conversations.create({ title });
+  await read({ action: 'save', session: row.id, revision: 0, text: saved, key: crypto.randomUUID() });
+  const page = await pageFor(p.id);
+  const writes = requests.length;
+  const dialog = page.getByRole('dialog');
+  const confirm = button(dialog, '清除');
+  const trigger = tool(page, '清除');
+  const status = dialog.getByRole('status');
+  const hold = Promise.withResolvers(),
+    received = Promise.withResolvers(),
+    delivered = Promise.withResolvers(),
+    draftRequested = Promise.withResolvers(),
+    releaseDraft = Promise.withResolvers();
+  let count = 0;
+  const bounded = (promise) => Promise.race([promise, delay(8000, false, { ref: false })]);
+  async function intercept(route) {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fallback();
+    const { body } = req.postDataJSON();
+    if (body.action === 'draft' && body.session === row.id) {
+      draftRequested.resolve(true);
+      await releaseDraft.promise;
+    }
+    if (body.action !== 'clearPreview') return route.fallback();
+    assert.equal(new URL(req.url()).origin, web.origin);
+    const i = ++count;
+    const response = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 8000 });
+    try {
+      const reply = await response.json();
+      assert(reply.ok && reply.result.session === row.id && reply.result.draftRevision === 1);
+      if (i === 1) {
+        received.resolve(true);
+        await hold.promise;
+        await route.fulfill({ response });
+        delivered.resolve(true);
+      } else if (i === 2) {
+        await route.fulfill({
+          json: { ...reply, result: { ...reply.result, session: crypto.randomUUID() } },
+        });
+      } else await route.fulfill({ response });
+    } finally {
+      await response.dispose();
+    }
+  }
+  await page.route('**/*', (r) =>
+    intercept(r).catch(async () => {
+      errors.push('preview route failed');
+      received.resolve(false);
+      delivered.resolve(false);
+      await r.abort().catch(() => {});
+    }),
+  );
+  const keyboardOpen = async () => {
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await dialog.waitFor();
+  };
+  const cancel = async () => {
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert(await trigger.evaluate((el) => document.activeElement === el));
+  };
+  try {
+    stage = 'waiting for draft';
+    await open(page, title);
+    await page.setViewportSize({ width: 320, height: 480 });
+    assert(await bounded(draftRequested.promise));
+    assert(await trigger.isDisabled());
+    assert.equal(count, 0);
+    releaseDraft.resolve();
+    await enabled(page).waitFor();
+    assert.equal(await input(page).inputValue(), saved);
+    stage = 'delayed preview';
+    await keyboardOpen();
+    assert(await bounded(received.promise));
+    assert(await confirm.isDisabled());
+    await cancel();
+    stage = 'wrong preview then late success';
+    await keyboardOpen();
+    await status.filter({ hasText: '无法确认当前版本' }).waitFor();
+    assert(await confirm.isDisabled());
+    hold.resolve();
+    assert(await bounded(delivered.promise));
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    assert(await confirm.isDisabled());
+    assert((await status.textContent()).includes('无法确认当前版本'));
+    await cancel();
+    stage = 'fresh preview keyboard';
+    await keyboardOpen();
+    await confirm.and(page.locator(':enabled')).waitFor();
+    assert((await status.textContent()).includes('已保存草稿修订 1'));
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await button(dialog, 'Close').focus();
+    const steps = [];
+    const { reach } = keyboardSteps(page, engine, steps, 2);
+    await reach('cancel', button(dialog, '取消 / Cancel'));
+    await reach('confirm', confirm);
+    assert.deepEqual(
+      steps.map((s) => s.tabs),
+      [1, 1],
+    );
+    await cancel();
+    stage = 'leave while reviewing';
+    await keyboardOpen();
+    await confirm.and(page.locator(':enabled')).waitFor();
+    await page.evaluate(() => {
+      location.hash = location.hash.replace('/c/', '/health/');
+    });
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await page.evaluate(() => history.back());
+    await trigger.waitFor();
+    assert.equal(await page.locator('dialog').count(), 0);
+    assert.equal(await input(page).inputValue(), saved);
+    assert.equal((await read({ action: 'draft', session: row.id })).text, saved);
+    assert.equal((await row.get()).state, 'open');
+    assert.equal(requests.length, writes);
+    assert.equal(count, 4);
+    return {
+      count,
+      width: 320,
+      blockedUntilDraft: true,
+      delayedIgnored: true,
+      mismatchBlocked: true,
+      keyboard: true,
+      steps,
+      focusRestored: true,
+      closedOnNavigation: true,
+      draftPreserved: true,
+      writes: requests.length - writes,
+    };
+  } finally {
+    hold.resolve();
+    releaseDraft.resolve();
+    await page.context().close();
+  }
 }
 try {
   mkdirSync(path);
@@ -331,11 +565,16 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(counts['submit-accepted'], 2);
   assert.equal(counts['create-accepted'], 2);
-  assert.equal(counts['change-accepted'], 6);
+  assert.equal(counts['change-accepted'], legacy ? 6 : 4);
+  assert.equal(counts['clearSession-accepted'] ?? 0, legacy ? 0 : 2);
   assert.equal(counts['save-declined'], 1);
   assert.equal(counts['save-accepted'], 2);
   assert.equal(requests.length, 13);
   assert.equal(revision, 2);
+  const concurrent = races ? await clearRaces(p, read) : undefined;
+  const previews = races && !legacy ? await previewRaces(p, read) : undefined;
+  assert.equal(messages.length, 2);
+  assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
       source: label ?? 'workspace',
@@ -344,6 +583,9 @@ try {
       browser: browser.version(),
       paste,
       observe,
+      concurrent,
+      previews,
+      build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
       warnings,
       units: long.length,
       bytes: Buffer.byteLength(long),

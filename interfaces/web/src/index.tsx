@@ -603,13 +603,13 @@ function ProjectView({
           <div className="command-receipts" role="status">
             {commands.entries.map((entry) => {
               const { command, phase } = entry;
-              const chat = command.action === 'change';
+              const chat = command.action !== 'control';
               const label = chat
                 ? {
                     archive: en ? 'Archive' : '归档',
                     resume: en ? 'Restore' : '恢复',
                     clear: en ? 'Clear' : '清除',
-                  }[command.state]
+                  }[command.action === 'clearSession' ? 'clear' : command.state]
                 : {
                     pause: en ? 'Pause' : '暂停',
                     resume: en ? 'Resume' : '继续',
@@ -667,6 +667,7 @@ function ProjectView({
             <div hidden={page !== 'chat'} className="thread">
               <Chat
                 key={session}
+                active={page === 'chat'}
                 drafts={drafts}
                 branch={branch}
                 followChat={followChat}

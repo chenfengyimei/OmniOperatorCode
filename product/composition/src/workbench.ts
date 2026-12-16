@@ -10,18 +10,25 @@ import type {
 } from '@omnioperator/pd-contracts';
 import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { modelScope, threadPage, branchPage, type WorkbenchRequest } from '@omnioperator/wb-contracts';
-import { branchHistory, webConversation } from './history.js';
-import { environmentView } from './environment.js';
-import { traceView } from './observations.js';
-import { modelCheck } from './settings.js';
+import {
+  branchPage,
+  clearPreview,
+  modelScope,
+  threadPage,
+  type WorkbenchRequest,
+} from '@omnioperator/wb-contracts';
+import { currentDraft } from './control.js';
 import type { Plan } from './engineering.js';
+import { environmentView } from './environment.js';
 import { diffReference } from './feedback.js';
+import { branchHistory, webConversation } from './history.js';
 import { interventions } from './interventions.js';
+import { NativeReadUnavailable } from './ntfs.js';
+import { traceView } from './observations.js';
 import { recentReviews } from './review.js';
+import { modelCheck } from './settings.js';
 import { verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
-import { NativeReadUnavailable } from './ntfs.js';
 
 type Params = WorkbenchRequest['params'];
 type Intent = {
@@ -74,7 +81,7 @@ function publicRun(r: ProductRun) {
 export async function dispatch(
   db: Journal,
   project: () => ProductProject,
-  handle: (r: LocalRequest) => unknown,
+  handle: (r: LocalRequest, beforeClear?: (current: Conversation) => void) => unknown,
   params: Params,
   directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
@@ -89,8 +96,15 @@ export async function dispatch(
   const p = verify(),
     cursor = db.cursor(),
     index = db.get<number>('workspace', 'revision') ?? 0;
-  function pd(method: string, fields: Record<string, unknown> = {}) {
-    return handle(parseLocal({ jsonrpc: '2.0', method, id: db.id(), params: { project: p.id, ...fields } }));
+  function pd(
+    method: string,
+    fields: Record<string, unknown> = {},
+    beforeClear?: (current: Conversation) => void,
+  ) {
+    return handle(
+      parseLocal({ jsonrpc: '2.0', method, id: db.id(), params: { project: p.id, ...fields } }),
+      beforeClear,
+    );
   }
   const op = (action: string, fields: Record<string, unknown>) => pd('operator.v1', { action, ...fields });
   const bound = (run: string) => db.get<{ trust: number }>('binding', run)?.trust === trust;
@@ -122,6 +136,27 @@ export async function dispatch(
     return x;
   };
   const display = (c: Conversation) => webConversation(db, c, trust);
+  function preview(
+    c: Conversation,
+    target: Extract<Params['body'], { action: 'clearPreview' | 'clearSession' }>,
+  ) {
+    const { session, revision, watermark } = target;
+    requireThat(c.project === p.id && c.id === session && c.state !== 'cleared', 'DENIED');
+    requireThat(c.revision === revision && !db.page(watermark, 1, session).events.length, 'CONFLICT');
+    const draft = currentDraft(db, session, trust);
+    const next = db.get<{ trust: number }>('next-intervention', session);
+    const scope = {
+      session,
+      revision,
+      watermark,
+      project: p.id,
+      trust,
+      draftRevision: draft.revision,
+      hasDraft: draft.text.length > 0,
+      intervention: next?.trust === trust,
+    };
+    return clearPreview({ ...scope, digest: digest([scope, generation, next ?? null]) });
+  }
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'open':
@@ -408,6 +443,24 @@ export async function dispatch(
         const { action: _, ...fields } = b;
         return display(pd('conversations.create', fields) as Conversation);
       }
+      case 'clearPreview':
+        return preview(db.need<Conversation>('conversation', b.session), b);
+      case 'clearSession':
+        return display(
+          pd(
+            'conversations.change',
+            {
+              action: 'clear',
+              revision: b.revision,
+              session: b.session,
+              key: b.key,
+            },
+            (current) => {
+              verify();
+              requireThat(preview(current, b).digest === b.digest, 'CONFLICT');
+            },
+          ) as Conversation,
+        );
       case 'change':
         return display(
           pd('conversations.change', {
@@ -578,13 +631,15 @@ export async function dispatch(
     hash,
     state: 'checking',
     at: db.now(),
-    ...('run' in b
-      ? { reference: b.run }
-      : 'ticket' in b
-        ? { reference: b.ticket }
-        : 'approval' in b
-          ? { reference: b.approval }
-          : {}),
+    ...(b.action === 'clearSession'
+      ? { reference: b.session }
+      : 'run' in b
+        ? { reference: b.run }
+        : 'ticket' in b
+          ? { reference: b.ticket }
+          : 'approval' in b
+            ? { reference: b.approval }
+            : {}),
   };
   function save() {
     db.atomic(() => db.put('web-intent', entry.key, entry));

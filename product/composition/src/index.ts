@@ -8,11 +8,11 @@ import {
 import type { LocalRequest } from '@omnioperator/product-core';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
-import { closeNtfs } from './ntfs.js';
 import { ensureSettled, operate } from './control.js';
+import { recordTitle, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
+import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
-import { saveBranch, recordTitle } from './history.js';
 import { coordinator } from './runs.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
@@ -32,7 +32,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   const runs = coordinator(db, project, directory);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
-  function handle(r: LocalRequest): unknown {
+  function handle(r: LocalRequest, beforeClear?: (current: Conversation) => void): unknown {
     if (r.method === 'workbench.v1')
       return import('./workbench.js').then(({ dispatch }) =>
         dispatch(db, project, handle, r.params, directory, (input, check) => {
@@ -114,6 +114,9 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         const all = runs.all().filter((r) => r.session === c.id);
         requireThat(!all.some(pending), 'CONFLICT');
         if (a.action === 'clear') {
+          // A guarded WB08 clear rechecks its preview inside the same PD08
+          // transaction that redacts the records. No new public PD fields.
+          beforeClear?.(c);
           requireThat(!all.some((run) => run.state === 'review'), 'REVIEW');
           for (const v of all) ensureSettled(db, v.id);
           db.remove('draft', c.id);
@@ -267,7 +270,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
   timer.unref();
   runs.wake();
   return {
-    handle,
+    handle: (request: LocalRequest) => handle(request),
     async close() {
       clearInterval(timer);
       try {

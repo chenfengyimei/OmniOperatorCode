@@ -263,6 +263,19 @@ add(8, 'branchHistory', { session, after: num(0, 12), watermark: nat });
 export const fifth = catalogue.slice();
 add(19, 'readiness');
 add(19, 'toolTrace', { run });
+export const sixth = catalogue.slice();
+const clearTarget = { session, revision, watermark: nat };
+add(8, 'clearPreview', clearTarget);
+add(8, 'clearSession', { ...clearTarget, digest }, true);
+export const clearPreviewSchema = record({
+  ...clearTarget,
+  project: id,
+  trust: pos,
+  draftRevision: nat,
+  hasDraft: yes,
+  intervention: yes,
+  digest,
+});
 const amount = num(0, Number.MAX_SAFE_INTEGER);
 const nullable = (schema: unknown) => ({ anyOf: [schema, { type: 'null' }] });
 const capabilities = {
@@ -417,7 +430,9 @@ export const fourthRequest = wire('1.3.0', fourth);
 export const fourthIPC = local(fourth);
 export const fifthRequest = wire('1.4.0', fifth);
 export const fifthIPC = local(fifth);
-export const requestSchema = wire('1.5.0', catalogue);
+export const sixthRequest = wire('1.5.0', sixth);
+export const sixthIPC = local(sixth);
+export const requestSchema = wire('1.6.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

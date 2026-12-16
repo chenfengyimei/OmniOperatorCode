@@ -311,6 +311,12 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
   event(db, result);
   return result;
 }
+// A clear preview may need revision metadata for an archived conversation.
+// Only the ordinary draft action can return the text to an open editor.
+export function currentDraft(db: Journal, session: string, trust: number) {
+  const current = db.get<{ text: string; revision: number; trust: number }>('draft', session);
+  return current?.trust === trust ? current : { text: '', revision: 0, trust };
+}
 export function operate(db: Journal, p: ProductProject, directory: string, a: Params) {
   requireThat(p.trusted && p.id === a.project && db.project === p.id, 'DENIED');
   if (
@@ -326,8 +332,7 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
   if (a.action === 'search') return search(db, p, a.query, a.after);
   if (a.action === 'draft' || a.action === 'save') {
     requireThat(db.need<Conversation>('conversation', a.session).state === 'open', 'DENIED');
-    const current = db.get<{ text: string; revision: number; trust: number }>('draft', a.session);
-    const row = current?.trust === p.revision ? current : { text: '', revision: 0, trust: p.revision };
+    const row = currentDraft(db, a.session, p.revision);
     if (a.action === 'draft') return row;
     return db.command(a.key, a, () => {
       requireThat(a.revision === row.revision, 'CONFLICT');

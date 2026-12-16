@@ -9,7 +9,13 @@ import { validate } from '@omnioperator/pd-contracts';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
-import type { BranchPage, ThreadPage, WebCommand, WorkbenchRequest } from '@omnioperator/wb-contracts';
+import type {
+  BranchPage,
+  ClearPreview,
+  ThreadPage,
+  WebCommand,
+  WorkbenchRequest,
+} from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
 import { lab, localModel } from '../product/fixture.js';
@@ -209,14 +215,15 @@ async function signedPage(
   getCode: () => string,
   mode: 'chat' | 'read',
   registered?: { id: string; trust: number },
+  version = '1.5.0',
 ) {
   const { id: project, trust } = registered ?? (await host.register(path));
   const connection = randomUUID();
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   let generation = 0;
-  const packet = (body: WebCommand, prefer = '') => {
+  const packet = (body: WebCommand, prefer = '', wireVersion = version) => {
     const raw = JSON.stringify({
-      version: '1.5.0',
+      version: wireVersion,
       build: 'a'.repeat(64),
       instance: host.instance,
       connection,
@@ -262,6 +269,236 @@ async function signedPage(
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB08 the current page cannot downgrade a destructive command and read grants cannot clear', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    try {
+      const reg = await host.register(path);
+      const page = await signedPage(host, path, () => code, 'chat', reg, '1.6.0');
+      const reader = await signedPage(host, path, () => code, 'read', reg, '1.6.0');
+      const c = await p.conversations.create({ title: 'keep' });
+      const view = await page.call({ action: 'thread', session: c.id, after: 0, watermark: 0 });
+      const target = { session: c.id, revision: 1, watermark: view.result.cursor };
+      const legacy = {
+        action: 'change',
+        state: 'clear',
+        session: c.id,
+        revision: 1,
+        key: randomUUID(),
+      } as const;
+      for (const version of ['1.6.0', '1.5.0', '1.0.0']) {
+        expect(await page.packet(legacy, '', version)()).toMatchObject({
+          ok: false,
+          error: 'VERSION',
+          accepted: 'no',
+        });
+      }
+      const upgraded = await signedPage(host, path, () => code, 'chat', reg, '1.5.0');
+      expect(await upgraded.packet({ action: 'clearPreview', ...target }, '', '1.6.0')()).toMatchObject({
+        ok: true,
+      });
+      expect(await upgraded.call(legacy)).toMatchObject({ ok: false, error: 'VERSION', accepted: 'no' });
+      const preview = await reader.call({ action: 'clearPreview', ...target });
+      expect(preview).toMatchObject({ ok: true, result: { ...target, hasDraft: false, draftRevision: 0 } });
+      const digest = Reflect.get(preview.result, 'digest');
+      const clear = { action: 'clearSession', ...target, digest, key: randomUUID() } as const;
+      expect(await reader.call(clear)).toMatchObject({ ok: false, error: 'DENIED', accepted: 'no' });
+      const signed = page.packet(clear);
+      await p.trust(false);
+      expect(await signed()).toMatchObject({ ok: false, accepted: 'no' });
+      expect((await c.get()).state).toBe('open');
+    } finally {
+      await host.close();
+    }
+  }));
+test('WB08 draft revision, intervention and digest are checked at clear even without new session events', () =>
+  lab(async ({ root, p }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const c = await p.conversations.create({ title: 'Draft' });
+    const head = await call<ThreadPage>({ action: 'thread', session: c.id, after: 0, watermark: 0 });
+    const target = { session: c.id, revision: head.current.revision, watermark: head.cursor };
+    const preview = () => call<ClearPreview>({ action: 'clearPreview', ...target });
+    const clear = (digest: string) =>
+      ({ action: 'clearSession', ...target, digest, key: randomUUID() }) as const;
+    const original = await preview();
+    expect(original).toMatchObject({
+      ...target,
+      project: p.id,
+      trust: p.info.revision,
+      hasDraft: false,
+      intervention: false,
+    });
+    const save = {
+      action: 'save',
+      session: c.id,
+      key: randomUUID(),
+      text: 'private scratch',
+      revision: 0,
+    } as const;
+    await call(save);
+    const stale = clear(original.digest);
+    await expect(call(stale)).rejects.toThrow('CONFLICT');
+    await expect(call(stale)).rejects.toThrow('REVIEW');
+    expect(await call({ action: 'lookup', intent: stale.key })).toMatchObject({
+      intent: { action: 'clearSession', state: 'declined', reason: 'CONFLICT', reference: c.id },
+    });
+    const next = await preview();
+    expect(next).toMatchObject({ hasDraft: true, draftRevision: 1 });
+    expect(JSON.stringify(next)).not.toContain(save.text);
+    await expect(call(clear('0'.repeat(64)))).rejects.toThrow('CONFLICT');
+    await call({ action: 'ar.intervene', session: c.id, kinds: ['takeover'], key: randomUUID() });
+    await expect(call(clear(next.digest))).rejects.toThrow('CONFLICT');
+    const updated = await preview();
+    expect(updated.intervention).toBe(true);
+    expect(updated.digest).not.toBe(next.digest);
+    expect(await call({ action: 'draft', session: c.id })).toMatchObject({ text: save.text, revision: 1 });
+    await p.conversations.create({ title: 'other session' });
+    const confirmed = clear(updated.digest);
+    expect(await call(confirmed)).toMatchObject({ state: 'cleared', revision: 2, id: c.id });
+    expect(await call(confirmed)).toMatchObject({ duplicate: true, revision: 2, id: c.id });
+    await expect(call({ ...confirmed, digest: next.digest })).rejects.toThrow('CONFLICT');
+    await expect(preview()).rejects.toThrow('DENIED');
+    await expect(call({ action: 'draft', session: c.id })).rejects.toThrow('DENIED');
+  }));
+test('WB08 a preview cannot be exchanged across conversations or projects at the same revision', () =>
+  lab(async ({ root, client, path, p }) => {
+    const other = join(path, '..', 'secondary');
+    mkdirSync(other);
+    const q = await client.projects.open({ path: other });
+    const peer = await session(root, q.id, (await q.trust(true)).revision);
+    const call = await session(root, p.id, p.info.revision);
+    const a = await p.conversations.create({ title: 'duplicate' });
+    const b = await p.conversations.create({ title: 'duplicate' });
+    const c = await q.conversations.create({ title: 'duplicate' });
+    const { cursor: watermark } = await call<ThreadPage>({
+      action: 'thread',
+      session: a.id,
+      after: 0,
+      watermark: 0,
+    });
+    const { digest } = await call<ClearPreview>({
+      action: 'clearPreview',
+      session: a.id,
+      revision: 1,
+      watermark,
+    });
+    for (const [row, send] of [
+      [b, call],
+      [c, peer],
+    ] as const) {
+      const head = await send<ThreadPage>({ action: 'thread', session: row.id, after: 0, watermark: 0 });
+      const target = { session: row.id, revision: 1, watermark: head.cursor };
+      const local = await send<ClearPreview>({ action: 'clearPreview', ...target });
+      expect(local.digest).not.toBe(digest);
+      await expect(send({ action: 'clearSession', ...target, digest, key: randomUUID() })).rejects.toThrow(
+        'CONFLICT',
+      );
+      expect(await row.get()).toMatchObject({ state: 'open', revision: 1 });
+    }
+    expect(await a.get()).toMatchObject({ state: 'open', revision: 1 });
+  }));
+test('WB08 two restarts preserve the original clear receipt but invalidate unused previews', () =>
+  lab(async ({ root, client, p, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const call = await session(root, project, trust);
+    const prepare = async (title: string) => {
+      const row = await p.conversations.create({ title });
+      const { cursor } = await call<ThreadPage>({
+        action: 'thread',
+        session: row.id,
+        after: 0,
+        watermark: 0,
+      });
+      const target = { session: row.id, revision: 1, watermark: cursor };
+      const { digest } = await call<ClearPreview>({ action: 'clearPreview', ...target });
+      return { action: 'clearSession', ...target, digest, key: randomUUID() } as const;
+    };
+    const accepted = await prepare('first');
+    expect(await call(accepted)).toMatchObject({ state: 'cleared', revision: 2 });
+    const unused = await prepare('second');
+    client.close();
+    await stop();
+    for (let i = 0; i < 2; i++) {
+      const daemon = await startDaemon(root);
+      try {
+        const read = await session(root, project, trust);
+        expect(await read({ action: 'lookup', intent: accepted.key })).toMatchObject({
+          intent: { action: accepted.action, state: 'accepted', reference: accepted.session, revision: 2 },
+        });
+        expect(await read(accepted)).toMatchObject({ id: accepted.session, duplicate: true, revision: 2 });
+        await expect(read(unused)).rejects.toThrow(i ? 'REVIEW' : 'CONFLICT');
+        expect(await read({ action: 'lookup', intent: unused.key })).toMatchObject({
+          intent: { action: unused.action, state: 'declined', reference: unused.session, reason: 'CONFLICT' },
+        });
+        const head = await read<ThreadPage>({
+          action: 'thread',
+          session: unused.session,
+          after: 0,
+          watermark: 0,
+        });
+        expect(head.current).toMatchObject({ state: 'open', revision: 1 });
+        const fresh = await read<ClearPreview>({
+          action: 'clearPreview',
+          session: unused.session,
+          revision: 1,
+          watermark: unused.watermark,
+        });
+        expect(fresh.digest).not.toBe(unused.digest);
+      } finally {
+        await daemon.close();
+      }
+    }
+  }));
+test('WB08 a completed turn invalidates a clear preview, and archived drafts remain private', () =>
+  lab(async ({ root, client, p }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await session(root, p.id, p.info.revision);
+      const c = await p.conversations.create({ title: 'History' });
+      const head = async () => call<ThreadPage>({ action: 'thread', session: c.id, after: 0, watermark: 0 });
+      const target = async () => {
+        const h = await head();
+        return { session: c.id, revision: h.current.revision, watermark: h.cursor };
+      };
+      const before = await target();
+      const preview = await call<ClearPreview>({ action: 'clearPreview', ...before });
+      await (await c.submit({ mode: 'ask', text: 'Hello', requestKey: randomUUID() })).result();
+      expect((await head()).current.revision).toBe(before.revision);
+      await expect(
+        call({ action: 'clearSession', ...before, key: randomUUID(), digest: preview.digest }),
+      ).rejects.toThrow('CONFLICT');
+      await expect(call({ action: 'clearPreview', ...before })).rejects.toThrow('CONFLICT');
+      expect((await head()).total).toBe(1);
+      await call({ action: 'save', session: c.id, key: randomUUID(), revision: 0, text: 'archived note' });
+      const open = await target();
+      const last = await call<ClearPreview>({ action: 'clearPreview', ...open });
+      await c.change('archive');
+      await expect(
+        call({ action: 'clearSession', ...open, key: randomUUID(), digest: last.digest }),
+      ).rejects.toThrow('CONFLICT');
+      await expect(call({ action: 'draft', session: c.id })).rejects.toThrow('DENIED');
+      const current = await target();
+      const archived = await call<ClearPreview>({ action: 'clearPreview', ...current });
+      expect(archived.hasDraft).toBe(true);
+      expect(JSON.stringify(archived)).not.toContain('archived note');
+      expect(
+        await call({ action: 'clearSession', ...current, key: randomUUID(), digest: archived.digest }),
+      ).toMatchObject({ state: 'cleared' });
+      expect((await c.get()).history).toEqual([]);
+      expect(model.received.length).toBe(1);
+    } finally {
+      model.close();
+    }
+  }));
 test('WB03 renewing a project retires its old grants before a late read or write can remove the new registration', () =>
   lab(async ({ root, path, p, client }) => {
     browserAssets(path);

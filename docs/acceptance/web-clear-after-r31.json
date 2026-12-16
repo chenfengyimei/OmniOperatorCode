@@ -1,0 +1,4636 @@
+{
+  "base": "f8d330af11a6134fb09c09a2852b4e5f732e2a63",
+  "originalRecord": "bcaccac3a21348a55ab7251635b8002cca82538c3a94e805bdecfe98cf893d8f",
+  "originalManifest": "f07821cc23389db0f57a7b6ee2c7181af1200a406f24eb325eb4be1a224d9516",
+  "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+  "files": {
+    "docs/specifications/WEB.md": "612ae983ad93664331fb6d2cedbda39b1500e383a8e59dd6cce3d9de5f0674af",
+    "interfaces/web/src/channel.ts": "d261b9e56afb6263c131b987fddd047bef130639fb4908f8319b3a82bc9aece1",
+    "interfaces/web/src/conversation.tsx": "fec530c881593dda94a3724e6a6d7ca59aac26dec8933c0236f54e312c1b186c",
+    "interfaces/web/src/index.tsx": "2360b8fec959abb12abd6619bb2d22465f03f79f47b8a1aabdb3f3f35becc960",
+    "interfaces/web/src/intent.ts": "6c089f11bcee25917345d8ab7e6f98ef45e65e92e893c23d38b37ed1563befdc",
+    "interfaces/web/src/receipt.ts": "3427bdaac18bb420659e0f357e0f3fe639d6af6f3854327587e7fb48acff4075",
+    "product/composition/src/control.ts": "ece55739cfcc9071bef9226547c5ab7be10766726f4187d294519ccdc15c5c3b",
+    "product/composition/src/index.ts": "1ae58984d359efd7d9b168e2058b057460495ddd38876b9dfec9abcd12f716c4",
+    "product/composition/src/workbench.ts": "7dcf6a73afbf3af2ddc39c4ee028bbed8acc7b2ae40d35f73da1a0945c3deba8",
+    "product/web/1.6.0.lock.json": "9cc37831c031af3b6eaec9e1d604f3f0d4de1b96e38582a3bc1d0664d4fc5ff4",
+    "product/web/src/generated.ts": "db40a9173ec66faf7a02f5638ab3e2501ee15ae19d01add0ea7d17479f45d034",
+    "product/web/src/index.ts": "6dd717df9ab17db15ec2d621e896336d50136e6aca0b0c956aa890154515d27b",
+    "product/web/src/schema.ts": "aa4e8b0b2820bc78b56b45f0151031f963f06d5dbdd408aa1d358cbe2c1d65c4",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "scripts/product-inventory.mjs": "c0059955672199fca51b030fcd7de3d7dc0596f1bc18aec0c358b513d524f8e9",
+    "scripts/product-package.mjs": "f5b8a5ebff45c2dad2c18cf61d9cfafba6b9a0ef2cebe121933fbf225086e2f9",
+    "scripts/web-build.mjs": "c855c7a7e0fbe98800db2426d0e1a6eed2300e079e58bb4a16126cb090327421",
+    "scripts/web-chat-cycle.mjs": "7d9109d573c95c051b2ac1e4d4db844ec0a5ad61c192004bfcc03e8c127b80d7",
+    "scripts/web-contracts.mjs": "71df84302bf1df5e79382680f7c96584f9a6f618cee1e05963adbfba52b92b1b",
+    "scripts/web-control-receipts.mjs": "6561ca3d4cd72aa52b00298a342a7cac90b252d868e3b80a64c6a14eb70a668b",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "scripts/web-keyboard.mjs": "661ca2849aaa759031b80eefc5d28a058a5408393e562c00ccfa1a1b77c07cde",
+    "scripts/web-kit.mjs": "6111cc012efb572514a8f4f428ca9680d000db8d89abd1129d67be621b48d283",
+    "scripts/web-receipt.test.mjs": "e028ec030507e364d8124e3eb5effb4dc0f83d9c8c1ca7e362ec74d76de7704a",
+    "scripts/web-scale.mjs": "eeda9633ab7e7321f6602ee06935b2a2e9ed64f24da1bbeada7bc1e45081d8e1",
+    "services/web/src/gateway.ts": "31eda141b1ea1d888299126b2e46f3f4af9dcf704e23455bd482ca94a254cf18",
+    "services/web/src/security.ts": "9dbd7310762cbcdefa9a934709376a914d3375d7af418853453c1fcc3fa38577",
+    "tests/web/contracts.test.ts": "2b5ff58d6bf31997437bd87fb2c56409ee09e626b84be44eac2dc7b5a79e5063",
+    "tests/web/host.test.ts": "b0cf5e3de1dc9a1df69e717116d3918003b09fdf84b0e788be638c04f7ecdd56"
+  },
+  "protocol": {
+    "version": "1.6.0",
+    "actions": 71,
+    "schema": "67fb16321848e8dcde03dffc0d095aae718f102699239e7694dff7a2d8daf817",
+    "generated": "db40a9173ec66faf7a02f5638ab3e2501ee15ae19d01add0ea7d17479f45d034"
+  },
+  "environment": {
+    "platform": "darwin-arm64",
+    "system": "27.2.1",
+    "node": "24.16.0",
+    "pnpm": "11.25.0",
+    "browser": "headless",
+    "model": "loopback fixture",
+    "externalModel": false
+  },
+  "diagnostic": {
+    "modified": true,
+    "manifest": "bcaa0de0b55ddf3bb1fb583568613b3421244dd547b508a1d30998b13c7607f4",
+    "archive": "75897f024258f359457f08f09881d611962c3bcefc4fb23571f6a223c8b57b90",
+    "web": {
+      "platform": "darwin-arm64",
+      "version": "1.0.0",
+      "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+      "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+      "checks": [
+        "WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear",
+        "assets",
+        "pair",
+        "SDK to web events",
+        "read-only",
+        "revocation"
+      ],
+      "browser": false,
+      "externalModel": false
+    }
+  },
+  "firstFailures": [
+    {
+      "check": "upgraded page changed back to 1.5",
+      "scope": "intermediate gateway",
+      "actual": "accepted legacy clear",
+      "fixed": "VERSION"
+    },
+    {
+      "check": "plain Tab from dialog header",
+      "engine": "webkit",
+      "width": 320,
+      "actual": "focus check failed",
+      "recheck": "Option+Tab"
+    },
+    {
+      "check": "reach clear during stream",
+      "engine": "chromium",
+      "language": "zh",
+      "width": 320,
+      "actual": "unreachable",
+      "writes": ["scan", "create", "submit"]
+    },
+    {
+      "check": "reach clear after completion",
+      "engine": "chrome",
+      "language": "en",
+      "width": 320,
+      "actual": "unreachable",
+      "writes": ["scan", "create", "submit"]
+    }
+  ],
+  "engines": {
+    "chrome": {
+      "original": {
+        "source": "R31",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "paste": false,
+        "observe": true,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": true,
+            "actions": ["change", "change", "save", "change"],
+            "state": "cleared",
+            "revision": 4,
+            "draftPreserved": false
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "change"],
+            "state": "cleared",
+            "revision": 2,
+            "draftPreserved": false
+          }
+        ],
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 0,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 0,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "workspace": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "paste": false,
+        "observe": false,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": false,
+            "actions": ["change", "change", "save"],
+            "state": "open",
+            "revision": 3,
+            "draftPreserved": true
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "clearSession"],
+            "state": "open",
+            "revision": 1,
+            "draftPreserved": true
+          }
+        ],
+        "previews": {
+          "count": 4,
+          "width": 320,
+          "blockedUntilDraft": true,
+          "delayedIgnored": true,
+          "mismatchBlocked": true,
+          "keyboard": true,
+          "steps": [
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "confirm",
+              "tabs": 1
+            }
+          ],
+          "focusRestored": true,
+          "closedOnNavigation": true,
+          "draftPreserved": true,
+          "writes": 0
+        },
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 4,
+          "clearSession-accepted": 2
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "packaged": false,
+        "observe": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          }
+        ],
+        "externalModel": false
+      },
+      "stream": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "observe": false,
+        "packaged": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          }
+        ],
+        "externalModel": false
+      },
+      "keys": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          }
+        ],
+        "externalModel": false
+      }
+    },
+    "chromium": {
+      "original": {
+        "source": "R31",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "paste": false,
+        "observe": true,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": true,
+            "actions": ["change", "change", "save", "change"],
+            "state": "cleared",
+            "revision": 4,
+            "draftPreserved": false
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "change"],
+            "state": "cleared",
+            "revision": 2,
+            "draftPreserved": false
+          }
+        ],
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 0,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 0,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "workspace": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "paste": false,
+        "observe": false,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": false,
+            "actions": ["change", "change", "save"],
+            "state": "open",
+            "revision": 3,
+            "draftPreserved": true
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "clearSession"],
+            "state": "open",
+            "revision": 1,
+            "draftPreserved": true
+          }
+        ],
+        "previews": {
+          "count": 4,
+          "width": 320,
+          "blockedUntilDraft": true,
+          "delayedIgnored": true,
+          "mismatchBlocked": true,
+          "keyboard": true,
+          "steps": [
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "confirm",
+              "tabs": 1
+            }
+          ],
+          "focusRestored": true,
+          "closedOnNavigation": true,
+          "draftPreserved": true,
+          "writes": 0
+        },
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 4,
+          "clearSession-accepted": 2
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "packaged": false,
+        "observe": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          }
+        ],
+        "externalModel": false
+      },
+      "stream": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "observe": false,
+        "packaged": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          }
+        ],
+        "externalModel": false
+      },
+      "keys": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          }
+        ],
+        "externalModel": false
+      }
+    },
+    "webkit": {
+      "original": {
+        "source": "R31",
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "paste": false,
+        "observe": true,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": true,
+            "actions": ["change", "change", "save", "change"],
+            "state": "cleared",
+            "revision": 4,
+            "draftPreserved": false
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "change"],
+            "state": "cleared",
+            "revision": 2,
+            "draftPreserved": false
+          }
+        ],
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 0,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 0,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "workspace": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "paste": false,
+        "observe": false,
+        "concurrent": [
+          {
+            "cycle": true,
+            "before": 1,
+            "at": 3,
+            "retained": false,
+            "actions": ["change", "change", "save"],
+            "state": "open",
+            "revision": 3,
+            "draftPreserved": true
+          },
+          {
+            "cycle": false,
+            "before": 1,
+            "at": 1,
+            "retained": true,
+            "actions": ["save", "clearSession"],
+            "state": "open",
+            "revision": 1,
+            "draftPreserved": true
+          }
+        ],
+        "previews": {
+          "count": 4,
+          "width": 320,
+          "blockedUntilDraft": true,
+          "delayedIgnored": true,
+          "mismatchBlocked": true,
+          "keyboard": true,
+          "steps": [
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "confirm",
+              "tabs": 1
+            }
+          ],
+          "focusRestored": true,
+          "closedOnNavigation": true,
+          "draftPreserved": true,
+          "writes": 0
+        },
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 4,
+          "clearSession-accepted": 2
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "receipts": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "packaged": false,
+        "observe": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "outcomes": [
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "no",
+                "attempts": 1,
+                "lookups": 0
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "declined",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 0
+              },
+              {
+                "action": "control",
+                "command": "pause",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "resume",
+                "fault": "wrong",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "control",
+                "command": "cancel",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "archive",
+                "fault": "late",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "change",
+                "command": "resume",
+                "fault": "pass",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 0,
+                "hostRevisionDelta": 1
+              },
+              {
+                "action": "clearSession",
+                "command": "clear",
+                "fault": "lost",
+                "attempts": 1,
+                "locked": true,
+                "lookups": 7,
+                "hostRevisionDelta": 1
+              }
+            ],
+            "requests": 1
+          }
+        ],
+        "externalModel": false
+      },
+      "stream": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "observe": false,
+        "packaged": false,
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 7
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 480,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 185
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1417
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 2
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 760,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1137
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": true,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear during stream",
+                "tabs": 6
+              },
+              {
+                "name": "clear",
+                "tabs": 0
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "after cancel",
+                "tabs": 0
+              },
+              {
+                "name": "timeline",
+                "tabs": 2
+              },
+              {
+                "name": "draft",
+                "tabs": 1
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true,
+            "stream": {
+              "height": 810,
+              "initiallyDisabled": false,
+              "before": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 0
+              },
+              "after": {
+                "active": true,
+                "visible": true,
+                "top": 70,
+                "scroll": 0,
+                "remaining": 1110
+              },
+              "timelineGap": 0
+            }
+          }
+        ],
+        "externalModel": false
+      },
+      "keys": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "results": [
+          {
+            "width": 320,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": false,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "tab": "Alt+Tab",
+            "steps": [
+              {
+                "name": "language",
+                "tabs": 1
+              },
+              {
+                "name": "compose",
+                "tabs": 7
+              },
+              {
+                "name": "reference",
+                "tabs": 1
+              },
+              {
+                "name": "scan",
+                "tabs": 3
+              },
+              {
+                "name": "folder",
+                "tabs": 4
+              },
+              {
+                "name": "file",
+                "tabs": 1
+              },
+              {
+                "name": "first",
+                "tabs": 7
+              },
+              {
+                "name": "second",
+                "tabs": 0
+              },
+              {
+                "name": "quoted",
+                "tabs": 0
+              },
+              {
+                "name": "return",
+                "tabs": 1
+              },
+              {
+                "name": "reverse",
+                "tabs": -1
+              },
+              {
+                "name": "prompt",
+                "tabs": 1
+              },
+              {
+                "name": "clear",
+                "tabs": 6
+              },
+              {
+                "name": "cancel",
+                "tabs": 1
+              },
+              {
+                "name": "draft",
+                "tabs": 3
+              },
+              {
+                "name": "save",
+                "tabs": 5
+              }
+            ],
+            "writes": ["scan", "create", "submit", "save"],
+            "accepted": 4,
+            "draftRevision": 1,
+            "disabledAtCompletion": true,
+            "requests": 1,
+            "onlyQuotedLine": true,
+            "revoked": true
+          }
+        ],
+        "externalModel": false
+      }
+    }
+  }
+}

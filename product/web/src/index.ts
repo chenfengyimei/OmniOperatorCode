@@ -1,26 +1,36 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import type { WebCommand, ModelScope, ThreadPage, BranchPage, Readiness, ToolTrace } from './generated.js';
+import type {
+  BranchPage,
+  ClearPreview,
+  ModelScope,
+  Readiness,
+  ThreadPage,
+  ToolTrace,
+  WebCommand,
+} from './generated.js';
 import {
+  branchPageSchema,
   catalogue,
+  clearPreviewSchema,
+  fifth,
+  fourth,
   local,
-  wire,
-  routed,
   modelScopeSchema,
   original,
-  second,
-  third,
-  fourth,
-  fifth,
   readinessSchema,
-  toolTraceSchema,
-  threadPageSchema,
-  branchPageSchema,
   replySchema,
+  routed,
+  second,
+  sixth,
+  third,
+  threadPageSchema,
+  toolTraceSchema,
+  wire,
 } from './schema.js';
 
-export type { WebCommand, ModelScope, ThreadPage, BranchPage, Readiness, ToolTrace };
+export type { BranchPage, ClearPreview, ModelScope, Readiness, ThreadPage, ToolTrace, WebCommand };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0' | '1.6.0';
   request: string;
   build: string;
   instance: string;
@@ -83,7 +93,9 @@ const prior = byAction<Envelope>(second, '1.1.0');
 const v12 = byAction<Envelope>(third, '1.2.0');
 const v13 = byAction<Envelope>(fourth, '1.3.0');
 const v14 = byAction<Envelope>(fifth, '1.4.0');
-const current = byAction<Envelope>(catalogue, '1.5.0');
+const v15 = byAction<Envelope>(sixth, '1.5.0');
+const current = byAction<Envelope>(catalogue, '1.6.0');
+export const clearPreview = checker<ClearPreview>(clearPreviewSchema);
 const declaration = checker<Readiness>(readinessSchema);
 const trace = checker<ToolTrace>(toolTraceSchema);
 export function readiness(value: unknown) {
@@ -116,6 +128,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.2.0') return v12(raw);
     if (raw.version === '1.3.0') return v13(raw);
     if (raw.version === '1.4.0') return v14(raw);
+    if (raw.version === '1.5.0') return v15(raw);
   }
   return current(raw);
 }

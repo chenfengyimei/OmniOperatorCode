@@ -394,10 +394,17 @@ async function journey(width, height, en) {
     await key('Enter');
     const clear = button(en ? 'Clear' : '清除');
     const completed = page.locator('.turn .status[data-state=completed]');
+    const readyToReview = clear.and(page.locator(':enabled'));
     let stream;
     if (follow) {
-      await page.locator('.turn .status[data-state=running]').waitFor();
+      const running = page.locator('.turn .status[data-state=running]');
+      await running.waitFor();
+      // The first draft read and the running event are independent. Keep the
+      // stream open while waiting for the control to enter the tab order.
+      const initiallyDisabled = await clear.isDisabled();
+      await readyToReview.waitFor();
       await reach('clear during stream', clear);
+      assert(await running.isVisible());
       const read = () =>
         clear.evaluate((el) => {
           const box = el.getBoundingClientRect();
@@ -423,7 +430,7 @@ async function journey(width, height, en) {
         () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
       );
       const after = await read();
-      stream = { height, before, after };
+      stream = { height, initiallyDisabled, before, after };
       assert(before.active && before.visible && after.active && after.remaining + after.scroll > 400);
       if (observe && !after.visible) {
         await readWrites();
@@ -437,6 +444,8 @@ async function journey(width, height, en) {
       await page.locator('.turn').getByText(answer, { exact: true }).waitFor();
       await completed.waitFor();
     }
+    const disabledAtCompletion = await clear.isDisabled();
+    await readyToReview.waitFor();
     await reach('clear', clear);
     await key('Enter');
     await page.getByRole('dialog').waitFor();
@@ -496,6 +505,7 @@ async function journey(width, height, en) {
       writes,
       accepted: keys.length,
       draftRevision: stored.revision,
+      disabledAtCompletion,
       requests: received.length,
       onlyQuotedLine: true,
       revoked: true,

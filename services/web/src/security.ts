@@ -11,6 +11,7 @@ export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' 
 export class RepeatedWrite extends Error {}
 type Page = {
   key: KeyObject;
+  guardedClear: boolean;
   code: string;
   created: number;
   mode?: Mode;
@@ -96,6 +97,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
       } while (list().some((p) => p.code === code));
       pages.set(id, {
         key,
+        guardedClear: e.version === '1.6.0',
         code,
         created: now(),
         claimed: 0,
@@ -122,6 +124,9 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     const previous = p.requests.get(e.request);
     if (previous === 'write') throw new RepeatedWrite('DENIED');
     ensure(!previous);
+    // A legacy connection may negotiate the new protocol after pairing.
+    // Once authenticated at 1.6 it cannot fall back to unguarded clearing.
+    if (e.version === '1.6.0') p.guardedClear = true;
     // A page can release only its own entry, including the unclaimed WB 1.2 challenge.
     // The signature and instance checks must precede this, even on pagehide.
     if (e.body.action === 'lock') {
@@ -130,7 +135,8 @@ export function pairing(build: string, now: () => number, notice: (code: string)
           e.version === '1.2.0' ||
           e.version === '1.3.0' ||
           e.version === '1.4.0' ||
-          e.version === '1.5.0',
+          e.version === '1.5.0' ||
+          e.version === '1.6.0',
         'LOCKED',
       );
       pages.delete(id);
@@ -153,6 +159,7 @@ export function pairing(build: string, now: () => number, notice: (code: string)
     ensure(scope);
     if ('key' in e.body) {
       const action = e.body.action;
+      if (p.guardedClear && action === 'change') ensure(e.body.state !== 'clear', 'VERSION');
       const need =
         action === 'prepare'
           ? e.body.kind === 'commit'

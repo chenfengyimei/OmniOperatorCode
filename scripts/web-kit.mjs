@@ -1,9 +1,9 @@
 // Installed-kit probe. Uses the signed loopback protocol, never authenticates with a real profile.
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
-import { mkdtempSync, realpathSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyKit } from './product-integrity.mjs';
 
@@ -39,7 +39,7 @@ try {
   const { origin } = web;
   const { instance, version, versions, build } = await (await fetch(origin + '/info')).json();
   assert.equal(version, '1.0.0');
-  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0']);
+  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0']);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const connection = randomUUID(),
@@ -111,6 +111,18 @@ try {
   const health = { ...context, version: '1.5.0' };
   assert.deepEqual(await send({ action: 'readiness' }, health), { state: 'absent' });
   await send({ action: 'toolTrace', run: randomUUID() }, health, 403);
+  const guarded = { ...context, version: '1.6.0' };
+  const clearTarget = { session: c.id, revision: thread.current.revision, watermark: thread.cursor };
+  const preview = await send({ action: 'clearPreview', ...clearTarget }, guarded);
+  assert.equal(preview.session, c.id);
+  assert.equal(preview.hasDraft, false);
+  assert.match(preview.digest, /^[a-f0-9]{64}$/);
+  await send(
+    { action: 'clearSession', ...clearTarget, digest: preview.digest, key: randomUUID() },
+    guarded,
+    403,
+  );
+  assert.equal((await c.get()).state, 'open');
   web.forget(scope.id);
   assert.equal(web.list().length, 0);
   await send({ action: 'usage' }, context, 401);
@@ -121,7 +133,7 @@ try {
       build,
       versions,
       checks: [
-        'WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run',
+        'WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear',
         'assets',
         'pair',
         'SDK to web events',

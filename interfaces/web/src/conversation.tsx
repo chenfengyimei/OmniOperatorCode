@@ -1,4 +1,4 @@
-import type { BranchPage, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import type { BranchPage, ClearPreview, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
@@ -21,7 +21,7 @@ import {
 } from './intent.js';
 import { ToolObservation } from './observations.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
-import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
+import { Confirm, Detail, format, Icon, Mark, Modal, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
@@ -45,6 +45,7 @@ type Pending = { key: string; action: 'create'; binding: WriteBinding } | Submis
 export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
+  active: boolean;
   snapshot: Snapshot;
   session: string;
   epoch: number;
@@ -275,6 +276,131 @@ function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) 
         </button>
       )}
     </details>
+  );
+}
+
+function ClearSession({
+  thread,
+  tools,
+  draftRevision,
+  disabled,
+  commands,
+  followChat,
+}: Pick<Props, 'tools' | 'commands' | 'followChat'> & {
+  thread: ThreadPage;
+  draftRevision: number | undefined;
+  disabled: boolean;
+}) {
+  const { request, project, lang: en } = tools;
+  const current = thread.current;
+  type Target = Extract<WebCommand, { action: 'clearPreview' }>;
+  const [review, show] = useState<{ target: Target; preview?: ClearPreview | null }>();
+  const preview = review?.preview;
+  const label = en ? 'Clear' : '清除';
+  async function open() {
+    const target: Target = {
+      action: 'clearPreview',
+      session: current.id,
+      revision: current.revision,
+      watermark: thread.cursor,
+    };
+    show({ target });
+    // An identical session and watermark may be opened twice. Only the
+    // response belonging to this particular opening can enable confirmation.
+    const receive = (value: ClearPreview | null) =>
+      show((visible) => (visible?.target === target ? { target, preview: value } : visible));
+    try {
+      const result = await request<ClearPreview>(target);
+      if (
+        result.project !== project.id ||
+        result.trust !== project.trust ||
+        result.session !== target.session ||
+        result.revision !== target.revision ||
+        result.watermark !== target.watermark ||
+        !Number.isSafeInteger(result.draftRevision) ||
+        result.draftRevision < 0 ||
+        typeof result.hasDraft !== 'boolean' ||
+        (result.hasDraft && !result.draftRevision) ||
+        typeof result.intervention !== 'boolean' ||
+        typeof result.digest !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(result.digest)
+      )
+        throw Error('REVIEW');
+      receive(result);
+    } catch {
+      receive(null);
+    }
+  }
+  const close = () => show(undefined);
+  const changed =
+    preview === null || (!!preview && current.state === 'open' && preview.draftRevision !== draftRevision);
+  const ready = preview && !disabled && !changed;
+  return (
+    <>
+      <button type="button" className="outline" disabled={disabled} onClick={() => void open()}>
+        {label}
+      </button>
+      {review && (
+        <Modal title={en ? 'Clear session content?' : '清除会话内容？'} close={close}>
+          <b>{current.title}</b>
+          <p>
+            {en
+              ? 'This permanently clears conversation text, drafts and eligible candidate data.'
+              : '这将永久清除会话正文、草稿与符合条件的候选数据。'}
+          </p>
+          <p>
+            {en
+              ? 'Copies of earlier exchanges in other branches will remain. Clear those branches separately to remove them.'
+              : '其他分支仍会保留已复制的问答副本。如需删除，请分别清除这些分支。'}
+          </p>
+          <p role="status">
+            {changed ? (
+              en ? (
+                'Could not confirm the current version. Reopen the session and check the draft.'
+              ) : (
+                '无法确认当前版本。请重新打开会话并核对草稿。'
+              )
+            ) : !preview ? (
+              en ? (
+                'Checking session…'
+              ) : (
+                '正在核对会话…'
+              )
+            ) : (
+              <>
+                {en ? 'Session revision' : '会话修订'} {preview.revision} ·{' '}
+                {preview.hasDraft
+                  ? (en ? 'Saved draft revision' : '已保存草稿修订') + ' ' + preview.draftRevision
+                  : en
+                    ? 'No saved draft'
+                    : '无已保存草稿'}
+                {preview.intervention &&
+                  (en ? ' · This also removes the next intervention.' : ' · 将同时移除下一次介入设置。')}
+              </>
+            )}
+          </p>
+          <footer>
+            <button type="button" onClick={close}>
+              取消 / Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={!ready}
+              onClick={() => {
+                if (!ready) return;
+                close();
+                void followChat(
+                  commands.clearSession(preview).then((accepted) => (accepted ? '' : undefined)),
+                );
+              }}
+            >
+              {label}
+            </button>
+          </footer>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -696,7 +822,7 @@ export function Chat(props: Props) {
       setPhase(undefined);
     }
   }
-  async function change(state: 'archive' | 'resume' | 'clear') {
+  async function change(state: 'archive' | 'resume') {
     if (!current) return;
     await followChat(
       commands.change(current, state).then((accepted) => (accepted && state !== 'resume' ? '' : undefined)),
@@ -777,24 +903,24 @@ export function Chat(props: Props) {
                     : '恢复会话后可核查原请求，不会重发。'}
                 </span>
               )}
-              <Confirm
-                label={en ? 'Clear' : '清除'}
-                title={en ? 'Clear session content?' : '清除会话内容？'}
-                disabled={unavailable || savingDraft || commands.hasControl(session) || !tools.allow('chat')}
-                run={() => change('clear')}
-              >
-                <p>
-                  {en
-                    ? 'This permanently clears conversation text, drafts and eligible candidate data.'
-                    : '这将永久清除会话正文、草稿与符合条件的候选数据。'}
-                </p>
-                <p>
-                  {en
-                    ? 'Copies of earlier exchanges in other branches will remain. Clear those branches separately to remove them.'
-                    : '其他分支仍会保留已复制的问答副本。如需删除，请分别清除这些分支。'}
-                </p>
-                <b>{current.title}</b>
-              </Confirm>
+              {props.active && thread && (
+                <ClearSession
+                  key={current.revision}
+                  thread={thread}
+                  tools={tools}
+                  commands={commands}
+                  followChat={followChat}
+                  draftRevision={rev}
+                  disabled={
+                    unavailable ||
+                    savingDraft ||
+                    !!conflict ||
+                    (!archived && waitingForDraft) ||
+                    commands.hasControl(session) ||
+                    !tools.allow('chat')
+                  }
+                />
+              )}
             </div>
           )}
           {thread?.next != null && (

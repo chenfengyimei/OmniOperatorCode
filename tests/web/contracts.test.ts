@@ -1,14 +1,15 @@
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import {
-  descriptions,
-  threadPage,
   branchPage,
-  modelScope,
-  readiness,
-  toolTrace,
+  clearPreview,
+  descriptions,
   type Envelope,
   envelope,
+  modelScope,
+  readiness,
   reply,
+  threadPage,
+  toolTrace,
   type WebCommand,
   workbenchRequest,
 } from '@omnioperator/wb-contracts';
@@ -56,9 +57,13 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.5.0' };
+    const e = { ...command(body), version: '1.6.0' };
+    const guarded = action === 'clearPreview' || action === 'clearSession';
+    const v15 = { ...e, version: '1.5.0' };
+    if (guarded) expect(() => envelope(v15)).toThrow('INVALID');
+    else expect(envelope(v15)).toEqual(v15);
     const v14 = { ...e, version: '1.4.0' };
-    const observation = action === 'readiness' || action === 'toolTrace';
+    const observation = guarded || action === 'readiness' || action === 'toolTrace';
     if (observation) expect(() => envelope(v14)).toThrow('INVALID');
     else expect(envelope(v14)).toEqual(v14);
     const v13 = { ...e, version: '1.3.0' };
@@ -102,6 +107,42 @@ test.each(descriptions())(
     else expect(workbenchRequest(local)).toEqual(local);
   },
 );
+test('WB08 guarded clear is a new write with closed fields and no legacy fallback', () => {
+  const version = '1.6.0';
+  const base = { session: 'sample', revision: 1, watermark: 2 };
+  const body = { action: 'clearSession', ...base, digest: build, key: randomUUID() };
+  const wrap = (body: unknown) => ({ ...command(body), version });
+  expect(envelope(wrap(body)).body).toEqual(body);
+  for (const invalid of [
+    { digest: undefined },
+    { digest: 'short' },
+    { watermark: -1 },
+    { key: undefined },
+    { text: 'private' },
+  ])
+    expect(() => envelope(wrap({ ...body, ...invalid }))).toThrow('INVALID');
+  const preview = { action: 'clearPreview', ...base };
+  expect(envelope(wrap(preview)).body).toEqual(preview);
+  expect(() => envelope(wrap({ ...preview, key: body.key }))).toThrow('INVALID');
+  const view = {
+    ...base,
+    project: 'scope',
+    trust: 1,
+    draftRevision: 2,
+    hasDraft: true,
+    intervention: false,
+    digest: build,
+  };
+  expect(clearPreview(view)).toEqual(view);
+  for (const invalid of [
+    { text: 'private' },
+    { digest: undefined },
+    { draftRevision: -1 },
+    { trust: 0 },
+    { intervention: 0 },
+  ])
+    expect(() => clearPreview({ ...view, ...invalid })).toThrow('INVALID');
+});
 test('ambiguous JSON and arbitrary error details never enter the protocol', () => {
   const e = command({ action: 'claim' });
   expect(() => decode(Buffer.from(JSON.stringify(e).replace('{', '{"version":"1.0.0",')))).toThrow();

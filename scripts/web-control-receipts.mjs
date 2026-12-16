@@ -24,6 +24,9 @@ const observe = args.includes('--observe');
 const directory = args.find((a) => !a.startsWith('--'));
 assert(!observe || directory, 'Use a packaged candidate for observation');
 const kit = directory && realpathSync(directory);
+const legacy =
+  kit && !JSON.parse(readFileSync(join(kit, 'BUILD.json'))).inputs['product/web/1.6.0.lock.json'];
+const clearAction = legacy ? 'change' : 'clearSession';
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
   import(
@@ -157,7 +160,8 @@ async function trial(width, en) {
       if (!body.key) return route.continue();
       const run = body.action === 'control';
       const step = cut;
-      assert(step && step.action === body.action && step.command === (run ? body.command : body.state));
+      const command = run ? body.command : body.action === 'clearSession' ? 'clear' : body.state;
+      assert(step && step.action === body.action && step.command === command);
       assert.equal(step.target, run ? body.run : body.session);
       step.attempts++;
       step.key ??= body.key;
@@ -271,7 +275,8 @@ async function trial(width, en) {
       const { intent } = await query({ action: 'lookup', intent: step.key }, generation);
       assert(intent.action === action && intent.key === step.key);
       if (fault === 'declined') {
-        assert(intent.state === 'declined' && intent.reason === 'CONFLICT' && intent.reference === undefined);
+        assert(intent.state === 'declined' && intent.reason === 'CONFLICT');
+        assert.equal(intent.reference, action === 'clearSession' ? target : undefined);
       } else {
         assert(intent.state === 'accepted' && intent.reference === target);
         assert.equal(intent.revision, step.base + 1);
@@ -369,7 +374,7 @@ async function trial(width, en) {
       await pause.waitFor();
       await clear.click();
       await perform(
-        'change',
+        clearAction,
         'clear',
         queue.id,
         btn(page.getByRole('dialog'), en ? 'Clear' : '清除'),
@@ -405,7 +410,7 @@ async function trial(width, en) {
       await archive.and(page.locator(':enabled')).waitFor();
       await clear.click();
       await perform(
-        'change',
+        clearAction,
         'clear',
         session.id,
         btn(page.getByRole('dialog'), en ? 'Clear' : '清除'),

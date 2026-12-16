@@ -5,7 +5,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { reply, modelScope, threadPage, branchPage, readiness, toolTrace } from '@omnioperator/wb-contracts';
+import { branchPage, modelScope, readiness, reply, threadPage, toolTrace } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
@@ -186,7 +186,7 @@ export async function startWeb(options: {
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'],
             build,
           });
         const asset = table.get(req.url ?? '');

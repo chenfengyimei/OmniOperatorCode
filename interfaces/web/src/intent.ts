@@ -81,7 +81,7 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
   if (reply.state !== 'accepted' && reply.state !== 'declined') return;
   if (original.action === 'confirm' && (!original.ticket || original.ticket !== reply.reference)) return;
   if (original.action === 'decide' && (!original.approval || original.approval !== reply.reference)) return;
-  if (original.action === 'change' || original.action === 'control') {
+  if (original.action === 'change' || original.action === 'control' || original.action === 'clearSession') {
     // Rejected conversation changes have no reference in the original WB05
     // journal. Run controls always carry one, even on a rejection.
     if (

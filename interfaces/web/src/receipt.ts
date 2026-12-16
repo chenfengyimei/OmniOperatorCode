@@ -1,4 +1,4 @@
-import type { WebCommand } from '@omnioperator/wb-contracts';
+import type { ClearPreview, WebCommand } from '@omnioperator/wb-contracts';
 import { useRef, useState } from 'react';
 import { type Conversation, key, NotSent, type Run, type Thread, type Tools } from './channel.js';
 import {
@@ -77,15 +77,21 @@ export function useBranchCreation(tools: Tools, parent: string) {
 
 type Change = Extract<WebCommand, { action: 'change' }>;
 type Control = Extract<WebCommand, { action: 'control' }>;
-type Command = Omit<Change, 'key'> | Omit<Control, 'key'>;
+type Command =
+  | (Omit<Change, 'key' | 'state'> & { state: 'archive' | 'resume' })
+  | Omit<Control, 'key'>
+  | Omit<Extract<WebCommand, { action: 'clearSession' }>, 'key'>;
 type ChatEntry = {
   session: string;
   command: Command;
   key: string;
   phase: 'sending' | 'unknown' | 'checking' | 'unresolved';
 };
-const subject = (cmd: Command) => (cmd.action === 'change' ? cmd.session : cmd.run);
-const slot = (cmd: Command) => cmd.action + ':' + subject(cmd);
+const subject = (cmd: Command) => (cmd.action === 'control' ? cmd.run : cmd.session);
+// Archive, restore and clear share one pending slot, but keep their own
+// wire action when checking the original receipt.
+const kind = (cmd: Command) => (cmd.action === 'control' ? 'control' : 'change');
+const slot = (cmd: Command) => kind(cmd) + ':' + subject(cmd);
 
 // A run can settle or a conversation disappear before the reply arrives.
 // Keep its original key with the project, outside the lifetime of either row.
@@ -104,7 +110,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
     else active.current.delete(id);
     show(Array.from(active.current.values()).filter((v) => v.phase !== 'sending'));
   }
-  function busy(action: Command['action'], id: string, revision: number) {
+  function busy(action: 'change' | 'control', id: string, revision: number) {
     const k = action + ':' + id;
     return (
       active.current.has(k) ||
@@ -133,31 +139,36 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
   }
   function clearing(session: string) {
     const command = active.current.get('change:' + session)?.command;
-    return command?.action === 'change' && command.state === 'clear';
+    return command?.action === 'clearSession';
   }
   function finish(entry: ChatEntry) {
     const { command } = entry;
     applied.current.set(slot(command), command.revision);
-    if (command.action === 'change' && command.state === 'clear') cleared(command.session);
+    if (command.action === 'clearSession') cleared(command.session);
     update(entry);
     tools.refresh();
   }
   async function submit(session: string, command: Command) {
     const target = subject(command);
-    if (!tools.allow('chat') || busy(command.action, target, command.revision)) return false;
-    if (command.action === 'control' ? clearing(session) : command.state === 'clear' && hasControl(session))
+    if (!tools.allow('chat') || busy(kind(command), target, command.revision)) return false;
+    if (
+      command.action === 'control'
+        ? clearing(session)
+        : command.action === 'clearSession' && hasControl(session)
+    )
       return false;
     const entry: ChatEntry = { session, command, key: key(), phase: 'sending' };
     update(entry, 'sending');
     report(undefined);
     try {
-      const reply = await tools.request<{ id: string; revision: number; session?: string }>({
+      const reply = await tools.request<{ id: string; revision: number; session?: string; state?: string }>({
         ...command,
         key: entry.key,
       });
       if (
         reply.id !== target ||
         reply.revision !== command.revision + 1 ||
+        (command.action === 'clearSession' && reply.state !== 'cleared') ||
         (command.action === 'control' && reply.session !== session)
       )
         throw Error('REVIEW');
@@ -212,8 +223,11 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
   function control(run: Run, command: Control['command']) {
     return submit(run.session, { action: 'control', run: run.id, revision: run.revision, command });
   }
-  function change(current: Conversation, state: Change['state']) {
+  function change(current: Conversation, state: 'archive' | 'resume') {
     return submit(current.id, { action: 'change', session: current.id, revision: current.revision, state });
+  }
+  function clearSession({ session, revision, watermark, digest }: ClearPreview) {
+    return submit(session, { action: 'clearSession', session, revision, watermark, digest });
   }
   return {
     decisions,
@@ -225,6 +239,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
     inspect,
     control,
     change,
+    clearSession,
     receipt,
     dismiss: () => report(undefined),
   };

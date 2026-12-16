@@ -659,6 +659,20 @@ export type WebCommand =
   | {
       action: 'toolTrace';
       run: string;
+    }
+  | {
+      action: 'clearPreview';
+      session: string;
+      revision: number;
+      watermark: number;
+    }
+  | {
+      action: 'clearSession';
+      key: string;
+      session: string;
+      revision: number;
+      watermark: number;
+      digest: string;
     };
 
 export interface ModelScope {
@@ -781,4 +795,16 @@ export interface ToolTrace {
     service: 'none' | 'pending' | 'review' | 'stopped';
     output: 'digest-only';
   } | null;
+}
+
+export interface ClearPreview {
+  session: string;
+  revision: number;
+  watermark: number;
+  project: string;
+  trust: number;
+  draftRevision: number;
+  hasDraft: boolean;
+  intervention: boolean;
+  digest: string;
 }
