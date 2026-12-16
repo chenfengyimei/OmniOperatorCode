@@ -91,6 +91,7 @@ function QuoteRange({
   const { file, digest } = source;
   return (
     <form
+      autoComplete="off"
       className="quote-range"
       onSubmit={(e) => {
         e.preventDefault();
@@ -100,6 +101,7 @@ function QuoteRange({
       <label>
         {en ? 'Line' : '起始行'}{' '}
         <input
+          autoComplete="off"
           type="number"
           value={start}
           min={1}
@@ -116,6 +118,7 @@ function QuoteRange({
       <label>
         {en ? 'Through' : '结束行'}{' '}
         <input
+          autoComplete="off"
           type="number"
           value={end}
           min={first}
@@ -306,6 +309,7 @@ export function Files({
           </p>
         )}
         <form
+          autoComplete="off"
           className="search"
           onSubmit={(e) => {
             e.preventDefault();
@@ -316,6 +320,7 @@ export function Files({
         >
           <Icon name="search" />
           <input
+            autoComplete="off"
             value={query}
             maxLength={128}
             onChange={(e) => setQuery(e.target.value)}
@@ -437,6 +442,7 @@ export function Files({
               <>
                 <div className="toolbar">
                   <select
+                    autoComplete="off"
                     aria-label="Symbols"
                     value=""
                     onChange={(e) => open({ ...file, line: Number(e.target.value) })}
@@ -752,6 +758,7 @@ export function Organization({
       )}
       {!trace && !!v?.items.length && (
         <input
+          autoComplete="off"
           className="filter"
           type="search"
           aria-label="Filter tasks"

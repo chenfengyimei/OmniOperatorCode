@@ -47,6 +47,7 @@ export function SchemaField({
             <label>
               {en ? 'Field name' : '字段名'}
               <input
+                autoComplete="off"
                 value={column.name}
                 maxLength={128}
                 onChange={(e) => set({ ...column, name: e.target.value })}
@@ -57,7 +58,11 @@ export function SchemaField({
             </label>
             <label>
               {en ? 'Type' : '类型'}
-              <select value={column.type} onChange={(e) => set({ ...column, type: e.target.value })}>
+              <select
+                autoComplete="off"
+                value={column.type}
+                onChange={(e) => set({ ...column, type: e.target.value })}
+              >
                 {['string', 'integer', 'number', 'boolean', 'null'].map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -65,6 +70,7 @@ export function SchemaField({
             </label>
             <label>
               <input
+                autoComplete="off"
                 type="checkbox"
                 checked={column.required}
                 onChange={(e) => set({ ...column, required: e.target.checked })}
@@ -112,6 +118,7 @@ export function SchemaField({
         </div>
       </details>
       <textarea
+        autoComplete="off"
         aria-label={caption + ' JSON Schema'}
         className="mono"
         id={'ar-' + name}
@@ -153,7 +160,7 @@ export function Presets({ tools, apply }: { tools: Tools; apply: (types: string[
       <div className="wrap">
         <label>
           {en ? 'Relationship preset' : '关系预设'}
-          <select value={choice} onChange={(e) => select(e.target.value)}>
+          <select autoComplete="off" value={choice} onChange={(e) => select(e.target.value)}>
             <option value="">{en ? 'Custom' : '自定义'}</option>
             {catalogue.map((v) => (
               <option key={v.id} value={v.id}>

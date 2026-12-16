@@ -192,6 +192,7 @@ export function Trace({
           )}
           <div className="bar range-nav">
             <input
+              autoComplete="off"
               aria-label="Search dependencies"
               type="search"
               value={term}

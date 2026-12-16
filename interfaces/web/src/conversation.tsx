@@ -580,6 +580,7 @@ export function Chat(props: Props) {
             <p className="muted">{en ? 'No chat access for this page' : '当前页面未授予会话操作权限'}</p>
           ) : (
             <form
+              autoComplete="off"
               className="composer"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -635,6 +636,7 @@ export function Chat(props: Props) {
                 </p>
               )}
               <textarea
+                autoComplete="off"
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}

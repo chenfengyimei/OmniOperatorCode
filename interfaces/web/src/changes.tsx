@@ -247,6 +247,7 @@ export function Changes({
       {changes.length > filesPerPage && (
         <div className="bar range-nav">
           <input
+            autoComplete="off"
             className="filter"
             type="search"
             aria-label="Filter changed files"

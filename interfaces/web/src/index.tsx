@@ -769,6 +769,7 @@ function ProjectView({
           ) : (
             <>
               <input
+                autoComplete="off"
                 aria-label="Filter"
                 data-search=""
                 maxLength={128}

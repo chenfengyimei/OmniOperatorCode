@@ -194,7 +194,7 @@ function Fields({
               <div className="wrap">
                 {f.items.enum.map((v) => (
                   <label key={v}>
-                    <input name={name} type="checkbox" value={v} />
+                    <input autoComplete="off" name={name} type="checkbox" value={v} />
                     {en ? v : (labels[v] ?? v)}
                   </label>
                 ))}
@@ -209,22 +209,24 @@ function Fields({
             {label}
             {must && ' *'}
             {f.enum ? (
-              <select id={'ar-' + name} name={name}>
+              <select autoComplete="off" id={'ar-' + name} name={name}>
                 {f.enum.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
             ) : f.type === 'array' ? (
               <textarea
+                autoComplete="off"
                 id={'ar-' + name}
                 name={name}
                 placeholder={en ? 'One entry per line' : '每行一项'}
                 required={!!f.minItems}
               />
             ) : f.type === 'boolean' ? (
-              <input id={'ar-' + name} name={name} type="checkbox" />
+              <input autoComplete="off" id={'ar-' + name} name={name} type="checkbox" />
             ) : (
               <input
+                autoComplete="off"
                 type={date ? 'datetime-local' : f.type === 'integer' ? 'number' : 'text'}
                 defaultValue={
                   k === 'session'
@@ -324,6 +326,7 @@ function GraphPaths({
       {paths.length > 12 && (
         <div className="bar range-nav">
           <input
+            autoComplete="off"
             type="search"
             aria-label="Filter paths"
             placeholder={en ? 'Filter these paths' : '筛选当前批次'}
@@ -531,6 +534,7 @@ export function Collaboration({
         <article>
           {form && (
             <form
+              autoComplete="off"
               className="fields"
               ref={formRef}
               key={active}

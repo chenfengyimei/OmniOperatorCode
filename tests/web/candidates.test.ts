@@ -47,7 +47,7 @@ function check(label: string, pointer: Pointer, bytes: Buffer) {
 
 test('N210 N221 local candidate evidence matches all four package pins', () => {
   const labels = Object.keys(index.builds).filter((k) => /^R\d+$/.test(k) && Number(k.slice(1)) >= 15);
-  assert(labels.includes('R15') && labels.includes('R16'));
+  assert(['R15', 'R16', 'R17'].every((label) => labels.includes(label)));
   for (const label of labels) {
     const key = label.toLowerCase() as `r${string}`;
     const pointer = index[key];
@@ -70,4 +70,37 @@ test('N221 rejects changed bytes, swapped records and a rehashed foreign manifes
   const sha256 = createHash('sha256').update(changed).digest('hex');
   assert.notEqual(sha256, current.sha256);
   assert.throws(() => check('R16', { ...current, sha256 }, changed));
+});
+
+test('N205 keeps the R17 browser persistence failure separate from the repair', () => {
+  const pointer = index['r17'];
+  assert(pointer?.status.includes('blocked'));
+  const { restore } = JSON.parse(readFileSync(new URL('web-r17.json', directory), 'utf8')) as {
+    restore: { original: Record<string, Restore>; followUp: Record<string, Restore> };
+  };
+  type Restore = {
+    build: string;
+    persisted: string[];
+    mutations: number;
+    modelRequests: number;
+    cycles: { restored: boolean; revokedBeforeRestore: boolean; newGrantsBeforeConsent: number }[];
+  };
+  for (const target of ['darwin-arm64', 'win32-x64']) {
+    const old = restore.original[target];
+    const repaired = restore.followUp[target];
+    assert(old && repaired);
+    assert.equal(old.build, index.builds['R17']?.[target]?.web);
+    assert.notEqual(old.build, repaired.build);
+    assert.deepEqual(old.persisted, ['Session/draft/utf16le', 'Tabs/draft/utf16le']);
+    assert.deepEqual(repaired.persisted, []);
+    for (const run of [old, repaired]) {
+      assert.equal(run.mutations, 0);
+      assert.equal(run.modelRequests, 0);
+      assert.deepEqual(
+        run.cycles.map((c) => c.revokedBeforeRestore),
+        [false, true],
+      );
+      assert(run.cycles.every((c) => c.restored && c.newGrantsBeforeConsent === 0));
+    }
+  }
 });
