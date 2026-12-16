@@ -32,6 +32,13 @@ for (const key of [
 const args = process.argv.slice(2);
 const scope = args[0] === '--scope';
 if (scope) args.shift();
+const revoke = args[0] === '--revoke';
+if (revoke) args.shift();
+const browserCheck = revoke && args[0] === '--browser';
+if (browserCheck) args.shift();
+const observe = revoke && args[0] === '--observe';
+if (observe) args.shift();
+assert(args.length <= 1 && !args[0]?.startsWith('--') && (!observe || args.length === 1));
 const kit = args[0] && realpathSync(args[0]);
 const node = kit ? join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -137,7 +144,183 @@ async function pretend(origin) {
   };
   assert.equal((await send(pair, 409, { build: '0'.repeat(64) })).error, 'VERSION');
   const { code } = (await send(pair)).result;
-  return { send, code, meta };
+  return { send, code, meta, connection };
+}
+
+async function checkRevocation(terminal, origin, project, peer) {
+  const results = [];
+  async function pages() {
+    const output = await terminal.command('pages', /^\[.*\]\r?$/m);
+    return JSON.parse(output.split(/\r?\n/).find((line) => line.startsWith('[')));
+  }
+  async function attempt(name, text, page, expected) {
+    const present = (await pages()).some((row) => row.id === page.connection);
+    assert.equal(present, name !== 'repeat', name + ' initial grant');
+    const output = await terminal.command(text, /已撤销页面|操作无效|未撤销/);
+    const rows = await pages();
+    const reported = output.includes('已撤销页面');
+    const removed = present && !rows.some((row) => row.id === page.connection);
+    if (!present) assert(!rows.some((row) => row.id === page.connection));
+    assert(
+      rows.some((row) => row.id === peer.connection && row.claimed),
+      'peer grant lost',
+    );
+    assert((await peer.send({ action: 'projects' })).ok);
+    results.push({ name, reported, removed });
+    if (!observe) {
+      assert.equal(reported, expected, name + ' terminal result');
+      if (!expected) assert(output.includes('未撤销') && output.includes('pages'), name + ' guidance');
+      assert.equal(removed, expected, name + ' grant');
+    }
+    return removed;
+  }
+  const live = await pretend(origin);
+  await terminal.command('allow ' + live.code + ' read ' + project, /授权完成/);
+  assert((await live.send({ action: 'claim' })).result.waiting === false);
+  const refs = await pages();
+  assert(refs.length === 2 && refs.some((r) => r.id === live.connection && r.claimed));
+  for (const [name, arg] of [
+    ['missing', ''],
+    ['challenge', live.code],
+    ['partial', live.connection.slice(0, 12)],
+    ['unknown', randomUUID()],
+  ]) {
+    await attempt(name, 'revoke ' + arg, live, false);
+    assert((await live.send({ action: 'projects' })).ok);
+  }
+  await attempt('claimed', 'revoke ' + live.connection, live, true);
+  await live.send({ action: 'projects' }, 401);
+  await attempt('repeat', 'revoke ' + live.connection, live, false);
+  for (const name of ['pending', 'approved', 'extra']) {
+    const target = await pretend(origin);
+    if (name !== 'pending') await terminal.command('allow ' + target.code + ' chat ' + project, /授权完成/);
+    if (name === 'extra') {
+      const removed = await attempt(
+        name,
+        'revoke ' + target.connection + ' ' + peer.connection,
+        target,
+        false,
+      );
+      if (removed) {
+        await target.send({ action: 'claim' }, 401);
+        continue;
+      }
+      assert((await target.send({ action: 'claim' })).result.mode === 'chat');
+    }
+    await attempt(name === 'extra' ? 'exact' : name, 'revoke ' + target.connection, target, true);
+    await target.send({ action: name === 'extra' ? 'projects' : 'claim' }, 401);
+  }
+  const browser = browserCheck
+    ? await checkBrowserRevocation(terminal, origin, project, pages, attempt)
+    : undefined;
+  const remaining = await pages();
+  assert(remaining.length === 1 && remaining[0].id === peer.connection);
+  return { observe, results, peerRetained: true, browser };
+}
+
+// Use the id shown in the browser's connection details. A six-digit
+// challenge is only for pairing and must never acknowledge revocation.
+async function checkBrowserRevocation(terminal, origin, project, pages, attempt) {
+  const { chromium, firefox, webkit } = await import('playwright-core');
+  const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    headless: true,
+    executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
+  });
+  const errors = [];
+  let dropped = 0;
+  async function open(width) {
+    const page = await browser.newPage({
+      locale: 'zh-CN',
+      viewport: { width, height: width === 320 ? 480 : 850 },
+      serviceWorkers: 'block',
+    });
+    page.setDefaultTimeout(9000);
+    page.on('pageerror', () => errors.push('page'));
+    await page.context().route('**/*', (route) => {
+      const request = route.request();
+      if (new URL(request.url()).origin !== origin) {
+        errors.push('foreign origin');
+        return route.abort();
+      }
+      if (request.method() === 'POST') {
+        const { body } = request.postDataJSON();
+        if ('key' in body) {
+          errors.push('write');
+          return route.abort();
+        }
+        if (width === 320 && body.action === 'lock') {
+          dropped++;
+          return route.abort('connectionreset');
+        }
+      }
+      return route.continue();
+    });
+    await page.goto(origin);
+    const digits = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+    await digits.waitFor();
+    const code = await digits.textContent();
+    const row = (await pages()).find((p) => p.code === code);
+    assert(row && !row.claimed && row.mode === 'pending');
+    await terminal.command('allow ' + code + ' read ' + project, /授权完成/);
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    if (width === 320) await button('Menu').press('Enter');
+    await button('本地已连接').press('Enter');
+    const detail = page.locator('dl.details dt').filter({ hasText: /^connection$/ });
+    await detail.waitFor();
+    const connection = await detail.locator('+ dd').textContent();
+    assert(connection === row.id && (await pages()).some((r) => r.id === connection && r.claimed));
+    return { page, code, connection, detail };
+  }
+  try {
+    const active = await open(1420);
+    const leaving = await open(320);
+    await leaving.page.goto(origin + '/info');
+    await until(() => dropped === 1, 'lost page lock');
+    await leaving.page.close();
+    await attempt('lost-lock-code', 'revoke ' + leaving.code, leaving, false);
+    await attempt('lost-lock-id', 'revoke ' + leaving.connection, leaving, true);
+    await active.page.bringToFront();
+    await attempt('active-code', 'revoke ' + active.code, active, false);
+    const snapshot = active.page.waitForResponse((r) => {
+      if (r.request().method() !== 'POST') return false;
+      const packet = r.request().postDataJSON();
+      return packet.connection === active.connection && packet.body.action === 'snapshot';
+    });
+    await active.page.getByRole('button', { name: 'Refresh', exact: true }).press('Enter');
+    assert((await (await snapshot).json()).ok === true);
+    assert(await active.detail.isVisible());
+    await attempt('active-id', 'revoke ' + active.connection, active, true);
+    await active.page.getByRole('heading', { name: '连接已锁定', exact: true }).waitFor();
+    assert.equal(await active.page.locator('.rail, main, dialog[open]').count(), 0);
+    await active.page.setViewportSize({ width: 320, height: 480 });
+    const guidance = [];
+    for (const en of [false, true]) {
+      if (en) await active.page.getByRole('button', { name: 'EN', exact: true }).click();
+      const box = active.page.locator('.pairbox');
+      await box.getByRole('button', { name: en ? 'Pair again' : '重新配对' }).waitFor();
+      const hint = await box.textContent();
+      assert(!hint.includes(active.connection) && !hint.includes(active.code));
+      assert(await active.page.locator('.pair').evaluate((el) => el.scrollWidth <= el.clientWidth));
+      const specific = hint.includes(en ? 'full id' : '完整 id') && hint.includes(en ? 'six-digit' : '六位');
+      if (!observe) assert(specific, 'explain the difference between a page id and a challenge');
+      guidance.push(specific);
+    }
+    assert.equal(dropped, 1);
+    assert.deepEqual(errors, []);
+    return {
+      engine,
+      version: browser.version(),
+      dropped,
+      matched: 2,
+      refreshed: true,
+      guidance,
+      locked: true,
+      writes: 0,
+    };
+  } finally {
+    await browser.close();
+  }
 }
 let client, daemon, decoy;
 try {
@@ -223,6 +406,7 @@ try {
     await fourth.send({ action: 'usage' }, 401, active);
     assert((await second.send({ action: 'usage' }, 200, peer)).ok);
   }
+  const revocation = revoke ? await checkRevocation(winner, origin, remaining[0].id, second) : undefined;
   const conversation = await p.conversations.create({ title: 'Preserve after gateway loss' });
   // Simulate only this fixture's launcher loss. Its daemon and open project survive.
   winner.child.kill('SIGKILL');
@@ -259,6 +443,7 @@ try {
       build: current.meta.build,
       writers: 1,
       decoyRequests: hits,
+      revocation,
       checks: [
         'concurrent CLI',
         'stale build',

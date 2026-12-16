@@ -124,7 +124,8 @@ export async function launchWeb(options: {
         '本机控制 · projects | pick | remove 项目编号 | use 路径 | trust 路径 | allow 配对码 read|chat|approval|collab|delivery|git|work [项目编号,项目编号] | pages | revoke 页面编号 | stop',
       );
       for await (const line of rl) {
-        const [cmd, arg, mode = 'read', project, ...trailing] = line.trim().split(/\s+/);
+        const words = line.trim().split(/\s+/);
+        const [cmd, arg, mode = 'read', project, ...trailing] = words;
         try {
           if (cmd === 'stop' || lifetime.signal.aborted) break;
           if (cmd === 'pick') {
@@ -161,13 +162,13 @@ export async function launchWeb(options: {
           if (cmd === 'use-picked' || cmd === 'trust-picked') {
             const choice = pending;
             pending = undefined;
-            ensure(choice && arg && line.trim().split(/\s+/).length === 2);
+            ensure(choice && arg && words.length === 2);
             await add(choice.path, cmd === 'trust-picked', choice.confirm(arg, Date.now()));
             continue;
           }
           const selected = web.localProjects();
           if (cmd === 'remove') {
-            ensure(arg && selected.has(arg) && line.trim().split(/\s+/).length === 2);
+            ensure(arg && selected.has(arg) && words.length === 2);
             web.forget(arg);
             output('已移除入口，包含该项目的页面须重新配对。本机项目信任与数据保留。');
             continue;
@@ -181,9 +182,13 @@ export async function launchWeb(options: {
             continue;
           }
           if (cmd === 'revoke') {
-            ensure(arg);
-            web.revoke(arg);
-            output('已撤销页面');
+            if (!arg || words.length !== 2) {
+              output('未撤销。请用 pages 核对，每次输入 revoke 和一个完整页面编号。');
+            } else if (!web.list().some((row) => row.id === arg) || !web.revoke(arg)) {
+              output('未撤销。未找到该页面或授权已失效。请用 pages 核对 id，不要使用配对码。');
+            } else {
+              output('已撤销页面');
+            }
             continue;
           }
           if (cmd === 'use' || cmd === 'trust') {

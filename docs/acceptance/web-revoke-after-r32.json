@@ -1,0 +1,2219 @@
+{
+  "base": "40a7a2ac1e4cf314f907d145f0d7b0cc91caafbf",
+  "source": "08c38d1da59f69d0ae3c3f79717ed1b630d815d3",
+  "record": "3b43fc9babe25a893c5bbe95c8fd259ce654e641a1a781fafa62ae6cec52eee7",
+  "scope": "R32 and three local diagnostics built from a modified checkout, headless, isolated profiles",
+  "environments": {
+    "darwin-arm64": "Mac native processes, headless",
+    "win32-x64": "Windows native processes, elevated remote shell, headless",
+    "linux-arm64": "Ubuntu VZ guest, headless, direct engine only",
+    "linux-x64": "materials only"
+  },
+  "inputs": {
+    "scripts/web-startup.mjs": "64862dd100516c6f514f5fdd09f6842ad036b5b22832d474f5a4237a5555fefb",
+    "scripts/web-connection.mjs": "a5f3e0021d496f521d4766d34505fa903ae27187824ccf5dda9b669898db595b",
+    "scripts/web-pair-loss.mjs": "1747e915ff9d6d1030a5b1de8ccbdebcf909e215ebff7331c873ac11f4774a7d",
+    "services/web/src/launcher.ts": "da813c14d93efee377112f96857b6cbf4cf99b80b15b5cb16a8cf2412b380b0c",
+    "services/web/src/security.ts": "9dbd7310762cbcdefa9a934709376a914d3375d7af418853453c1fcc3fa38577",
+    "interfaces/web/src/index.tsx": "e6c6e8b0f0eebda9e470448340a44eafe878843d5969ef44d37b9cf00a8a08da",
+    "docs/specifications/WEB.md": "ea8ccaa3f2e73549c083910a1b8cc2698777ecc81af21127c0d87cd375528e9f",
+    "scripts/product-package.mjs": "f5b8a5ebff45c2dad2c18cf61d9cfafba6b9a0ef2cebe121933fbf225086e2f9",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299"
+  },
+  "diagnostics": {
+    "darwin-arm64": {
+      "archiveSha256": "9cf2dca3a9af13ded78679a5cbc640d55bb48d87d1a2dd26ebf727203808bcab",
+      "manifestSha256": "c0aee3c5d934bef158341ee9d8399601c116ea2d6ca3dfb525f2c0891b5d01a6",
+      "buildSha256": "7e7031ff8d981fba3f9fe1245e89009c5955288299947c3f534f5cc9a8f0437c",
+      "web": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+      "modified": true
+    },
+    "win32-x64": {
+      "archiveSha256": "4266acc317e4a79ae51cf0ee062be735bff1a3521c2d1416cd4ddd706480e030",
+      "manifestSha256": "4bcf531732722762da20b6d4f2e0db287d8523104f1977d52ea3fc9e80d97167",
+      "buildSha256": "67fb0783a046904a023e5fd1bf1bda6de17920515d19dc7f93b479d02412375a",
+      "web": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+      "modified": true
+    },
+    "linux-arm64": {
+      "archiveSha256": "74287b579495be5a773f698b2250cf09e873a7ef606249ec293fd7ba9252ad83",
+      "manifestSha256": "091da46fc96d81ab31d746aa6830427f52a044ecef70d6a7d2a92a285556433a",
+      "buildSha256": "ae63b0a2b59c7edf8416bde0444e1475105a6fe8d378cbd2b392573e394aa8ab",
+      "web": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+      "modified": true
+    }
+  },
+  "reports": {
+    "macos-chrome/orig": "040490188bb154fa124c7a852ac5a7024aa3b528b948c23f5f9ca74fb788089e",
+    "macos-chrome/diag": "d2f6c92a07b9812cb3cffc173655a867b9419e2daf28256e46f842f491230fa6",
+    "macos-chrome/fixed": "d2f6c92a07b9812cb3cffc173655a867b9419e2daf28256e46f842f491230fa6",
+    "macos-chrome/pair": "99c2986259f50a425cb2c1c324589868ef478df1347dc3807d2c1c59bb98b2c3",
+    "macos-chromium/orig": "d07d2c325a82c658408605bef7201d902e061ed498f9c480178f720f43e469ae",
+    "macos-chromium/diag": "9c2667333672c07becdf3e0e6f0204605a7c21a68535dd3e0ca649f802a332e6",
+    "macos-chromium/fixed": "9c2667333672c07becdf3e0e6f0204605a7c21a68535dd3e0ca649f802a332e6",
+    "macos-chromium/pair": "c905c5c4fea02f1413d6cef3744dd08b40f488b5fd1539825c2888aee94ea271",
+    "macos-webkit/orig": "a7da2b2b0b95fd48dc984490e0391c8c3e28023347d62f3b9fa7113b70692ad9",
+    "macos-webkit/diag": "8faf8a2a712acee16c11aec4de40b4ac7f88dd82779b234e52a270f902a47542",
+    "macos-webkit/fixed": "8faf8a2a712acee16c11aec4de40b4ac7f88dd82779b234e52a270f902a47542",
+    "macos-webkit/pair": "c1ab912304490896e39734547b4007657e9fdc22bc8c94ba913834f4183be6fa",
+    "win-edge/orig": "fecd0af0400db1de9f38f6952a203437bc8a99677918ab48d65412fdda28d402",
+    "win-edge/diag": "382a354ba6d335f44b92fd694415848d21204d89c2e93a4ce40c242ca69b75cd",
+    "win-chrome/orig": "c889cd7c5fb37de5c8d717697dac949a7d495d800e0cd4981905291ea416b7bc",
+    "win-chrome/diag": "53abbfb61db7b861414fb69726b339c661d850f620d027deeac3b7f2fe232e1b",
+    "win-firefox/orig": "4328bba4b63d0467a044e0b3c87a101a3f3a846a55889fa377658fd1082f135a",
+    "win-firefox/diag": "575debd7b9f1cd9af5e97dce4abd84a56a5bef47d6c8957c7001e5f30f3e99bb",
+    "arm-chromium/orig": "b7c26e2ceddd739aebab08b579828c05e020c94ce25a3641fc24e520a2efd61f",
+    "arm-chromium/diag": "922bbff5f9f643ee6c7baadc455e99ea411373cdcd1d58f89eed162c9584ad35"
+  },
+  "engines": {
+    "macos-chrome": {
+      "original": {
+        "platform": "darwin-arm64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "159.0.8154.108",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "159.0.8154.108",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "workspace": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "159.0.8154.108",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "pairing": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "pairing-interruption+independent-peer",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 252,
+        "lost": [
+          {
+            "fault": "pair",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "invalid-code",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "waiting",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "before-claim",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "claimed",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "wrong-request",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "empty-scope",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "missing-state",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "open",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 1,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "lost-lock",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": true
+          }
+        ],
+        "observe": false,
+        "packaged": true,
+        "modelRequests": 0,
+        "mutations": 0,
+        "externalModel": false
+      }
+    },
+    "macos-chromium": {
+      "original": {
+        "platform": "darwin-arm64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "156.0.8078.4",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "156.0.8078.4",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "workspace": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "156.0.8078.4",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "pairing": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "pairing-interruption+independent-peer",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 253,
+        "lost": [
+          {
+            "fault": "pair",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "invalid-code",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "waiting",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "before-claim",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "claimed",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "wrong-request",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "empty-scope",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "missing-state",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "open",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 1,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "lost-lock",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": true
+          }
+        ],
+        "observe": false,
+        "packaged": true,
+        "modelRequests": 0,
+        "mutations": 0,
+        "externalModel": false
+      }
+    },
+    "macos-webkit": {
+      "original": {
+        "platform": "darwin-arm64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "webkit",
+            "version": "26.5",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "webkit",
+            "version": "26.5",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "workspace": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "webkit",
+            "version": "26.5",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "pairing": {
+        "platform": "darwin-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "engine": "webkit",
+        "browser": "26.5",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "pairing-interruption+independent-peer",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 253,
+        "lost": [
+          {
+            "fault": "pair",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "invalid-code",
+            "claimed": false,
+            "locked": true,
+            "claims": 0,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "waiting",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "before-claim",
+            "claimed": false,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "claimed",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "wrong-request",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "empty-scope",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "missing-state",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "open",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 1,
+            "locks": 1,
+            "retained": false
+          },
+          {
+            "fault": "lost-lock",
+            "claimed": true,
+            "locked": true,
+            "claims": 1,
+            "opens": 0,
+            "locks": 1,
+            "retained": true
+          }
+        ],
+        "observe": false,
+        "packaged": true,
+        "modelRequests": 0,
+        "mutations": 0,
+        "externalModel": false
+      }
+    },
+    "win-edge": {
+      "original": {
+        "platform": "win32-x64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "158.0.4370.45",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "win32-x64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "158.0.4370.45",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      }
+    },
+    "win-chrome": {
+      "original": {
+        "platform": "win32-x64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "159.0.8154.108",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "win32-x64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "159.0.8154.108",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      }
+    },
+    "win-firefox": {
+      "original": {
+        "platform": "win32-x64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "firefox",
+            "version": "151.0",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "win32-x64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "firefox",
+            "version": "151.0",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      }
+    },
+    "arm-chromium": {
+      "original": {
+        "platform": "linux-arm64",
+        "build": "5eaa1578139993dee3f1c2c467f2f67582460be47328ff9653363a893c313ca4",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": true,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": true,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "149.0.7827.0",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [false, false],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "diagnostic": {
+        "platform": "linux-arm64",
+        "build": "b89bc9c2eb90d21fa4e1154daa0d7323055ba1254f53de3db8002cd891415fd3",
+        "writers": 1,
+        "decoyRequests": 0,
+        "revocation": {
+          "observe": false,
+          "results": [
+            {
+              "name": "missing",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "challenge",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "partial",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "unknown",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "claimed",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "repeat",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "pending",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "approved",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "extra",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "exact",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "lost-lock-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "lost-lock-id",
+              "reported": true,
+              "removed": true
+            },
+            {
+              "name": "active-code",
+              "reported": false,
+              "removed": false
+            },
+            {
+              "name": "active-id",
+              "reported": true,
+              "removed": true
+            }
+          ],
+          "peerRetained": true,
+          "browser": {
+            "engine": "chromium",
+            "version": "149.0.7827.0",
+            "dropped": 1,
+            "matched": 2,
+            "refreshed": true,
+            "guidance": [true, true],
+            "locked": true,
+            "writes": 0
+          }
+        },
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "root replacement",
+          "unclaimed grant",
+          "launcher list and explicit re-registration",
+          "idle page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      }
+    }
+  },
+  "firstFailures": [
+    "R32: challenge falsely reported as revoked",
+    "intermediate launcher change: original page lacked id guidance"
+  ]
+}

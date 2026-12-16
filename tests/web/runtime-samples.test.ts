@@ -899,3 +899,49 @@ test('N206 N214 N216–219 R32 three isolated upgrades, seven WB versions and AR
     );
   }
 });
+
+test('N170 N205 N208 N218 terminal revocation agrees with the live page list in seven diagnostic groups', () => {
+  const evidence = read(
+    'web-revoke-after-r32.json',
+    'c77eae78572d3ddfee6400d601f2a36804c50e8fe2d3720f0999c190a9b2f874',
+  );
+  assert.equal(evidence.record, r32?.sha256);
+  assert.equal(evidence.source, kit32.source);
+  assert.notEqual(evidence.inputs['scripts/web-startup.mjs'], kit32.drivers['scripts/web-startup.mjs']);
+  assert.deepEqual(Object.keys(evidence.engines).sort(), Object.keys(kit32.engines).sort());
+  assert.deepEqual(Object.keys(evidence.diagnostics).sort(), ['darwin-arm64', 'linux-arm64', 'win32-x64']);
+  assert.equal(Object.keys(evidence.reports).length, 20);
+  const removed = ['claimed', 'pending', 'approved', 'exact', 'lost-lock-id', 'active-id'];
+  for (const name of Object.keys(evidence.engines)) {
+    const { original, diagnostic, workspace, pairing } = evidence.engines[name];
+    const { platform, browser, build } = kit32.engines[name].smoke;
+    const pin = evidence.diagnostics[platform];
+    assert(pin.modified && pin.web !== build);
+    for (const t of [original, diagnostic]) {
+      const old = t === original;
+      const r = t.revocation;
+      const b = r.browser;
+      assert.deepEqual([t.platform, b.version, t.build], [platform, browser, old ? build : pin.web]);
+      assert(!t.externalModel && t.writers === 1 && t.decoyRequests === 0);
+      assert.equal(r.observe, old);
+      assert(r.peerRetained && b.refreshed && b.locked && b.writes === 0);
+      assert.deepEqual([b.matched, b.dropped, b.guidance], [2, 1, [!old, !old]]);
+      assert.equal(r.results.length, old ? 13 : 14);
+      for (const row of r.results) {
+        const effect = removed.includes(row.name) || (old && row.name === 'extra');
+        assert.equal(row.removed, effect);
+        assert.equal(row.reported, old ? row.name !== 'missing' : effect);
+      }
+    }
+    if (platform === 'darwin-arm64') {
+      assert.deepEqual(workspace, diagnostic);
+      assert.equal(pairing.build, pin.web);
+      assert.equal(pairing.lost.length, 10);
+      assert(!pairing.mutations && !pairing.modelRequests);
+      for (const t of pairing.lost) {
+        assert(t.locked && t.locks === 1);
+        assert.equal(t.retained, t.fault === 'lost-lock');
+      }
+    } else assert(!workspace && !pairing);
+  }
+});
