@@ -189,10 +189,10 @@ test('N207 refuses swapped or mixed order controls and measurements without both
   assert.throws(run);
 });
 
-test.each(['R30', 'R31'])(
+test.each(['R30', 'R31', 'R32'])(
   'N207 %s compares equal first-round orders for all three measured environments',
   (label) => {
-    const prior = label === 'R30' ? 'R29' : 'R30';
+    const prior = `R${Number(label.slice(1)) - 1}`;
     const { platforms } = JSON.parse(
       readFileSync(new URL(`web-${label.toLowerCase()}.json`, directory), 'utf8'),
     );
@@ -205,10 +205,10 @@ test.each(['R30', 'R31'])(
         initial.map((r) => r.before.name),
         order,
       );
-      const guest = platform === 'linux-arm64';
+      const retested = platform === 'linux-arm64' && (label === 'R30' || label === 'R31');
       const first = label === 'R30' ? ['open', 'firstScan', 'usage'] : ['status'];
-      const windows = [{ rows: initial, pool: p.pooled, findings: guest ? first : [] }];
-      if (guest) {
+      const windows = [{ rows: initial, pool: p.pooled, findings: retested ? first : [] }];
+      if (retested) {
         const repeat: Group[] = p.repeat.pooled.groups.map((k: string) => p.repeat[k]);
         assert.deepEqual(
           repeat.map((r) => r.before.name),

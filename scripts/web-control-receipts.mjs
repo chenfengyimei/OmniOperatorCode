@@ -342,6 +342,7 @@ async function trial(width, en) {
     const archive = action(en ? 'Archive' : '归档'),
       restore = action(en ? 'Restore' : '恢复'),
       clear = action(en ? 'Clear' : '清除');
+    let otherDraftLoading = false;
     await open('Conversation A');
     if (!observe) await perform('change', 'archive', session.id, archive, clear, 'no');
     await perform('change', 'archive', session.id, archive, clear, 'lost', async () => {
@@ -385,6 +386,13 @@ async function trial(width, en) {
     }
     await perform('control', 'pause', tail.id, pause, cancel, 'lost', async () => {
       await open('Conversation A');
+      // The toolbar can mount before the independent draft read. Check
+      // availability against the editor's readiness, not the presence of a row.
+      if (!observe && !legacy) {
+        const save = button(en ? 'Save draft' : '保存草稿');
+        otherDraftLoading = await save.isDisabled();
+        await save.and(page.locator(':enabled')).waitFor();
+      }
       assert(await clear.isEnabled());
       await open('Queue B');
       assert((await resume.isDisabled()) && (await cancel.isDisabled()));
@@ -423,7 +431,7 @@ async function trial(width, en) {
     release.resolve();
     assert.equal((await head.result(AbortSignal.timeout(8000))).state, 'completed');
     assert.equal(calls, 1);
-    return { width, language: en ? 'en' : 'zh', outcomes, requests: calls };
+    return { width, language: en ? 'en' : 'zh', outcomes, requests: calls, otherDraftLoading };
   } catch (error) {
     const line = error.stack?.match(/web-control-receipts\.mjs:(\d+)/)?.[1];
     console.error(
