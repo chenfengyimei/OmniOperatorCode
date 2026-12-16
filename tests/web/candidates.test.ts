@@ -1522,3 +1522,83 @@ test('N203 N218 linked ticket reads stay separate from write acceptance and the 
     );
   }
 });
+
+test('N215 Firefox BiDi recovery checks match the original kits and the repaired read-only scenarios', () => {
+  const read = (name: string) =>
+    readFileSync(new URL(`web-${name}.json`, directory), 'utf8').replaceAll('\r\n', '\n');
+  const text = read('firefox-recovery-after-r27');
+  assert.equal(
+    createHash('sha256').update(text).digest('hex'),
+    'a395c16e5d096d7d3ffb0580c5f1ef6c991eb0005632087f7114b95231b7bb6f',
+  );
+  type Browser = {
+    platform: string;
+    browser: string;
+    channel: string;
+    packaged: boolean;
+    build: string;
+    faultsAt: string;
+  };
+  type Trial = Browser & { observe: boolean; results: unknown[]; externalModel: boolean };
+  type Control = { browser: string; build: string; cases: number; unchanged: boolean };
+  const report = JSON.parse(text) as {
+    headless: boolean;
+    originals: Record<'R26' | 'R27', { web: string }>;
+    updatedWeb: string;
+    recent: { R26: Trial; R27: Trial; updated: Trial };
+    tickets: { R27: Trial; updated: Trial };
+    smoke: Browser & {
+      live: boolean;
+      checks: string[];
+      transportRepeats: unknown[];
+      receipts: { automaticSubmits: number };
+    };
+    controls: Record<string, { ticket: Control; recent: Control }>;
+  };
+  const prior = JSON.parse(read('recent-after-r26')) as {
+    engines: { chrome: { original: unknown[]; after: unknown[] } };
+  };
+  const linked = JSON.parse(read('ticket-history-after-r27')) as {
+    updatedWeb: string;
+    simulated: Record<string, { before: unknown[]; after: unknown[]; browser: string }>;
+  };
+  const { originals, updatedWeb, recent, tickets, smoke } = report;
+  assert(report.headless);
+  for (const rev of ['R26', 'R27'] as const)
+    assert.deepEqual(originals[rev], index.builds[rev]?.['darwin-arm64']);
+  assert.equal(updatedWeb, linked.updatedWeb);
+  const inspect = (run: Browser, kit?: 'R26' | 'R27') => {
+    assert.deepEqual(
+      [run.platform, run.browser, run.channel, run.faultsAt],
+      ['darwin-arm64', '162.0.1', 'moz-firefox', 'temporary gateway'],
+    );
+    assert.equal(run.packaged, !!kit);
+    assert.equal(run.build, kit ? originals[kit].web : updatedWeb);
+  };
+  const check = (run: Trial, expected: unknown[], observe: boolean, kit?: 'R26' | 'R27') => {
+    inspect(run, kit);
+    assert.equal(run.observe, observe);
+    assert.equal(run.externalModel, false);
+    assert.deepEqual(run.results, expected);
+  };
+  const { original, after } = prior.engines.chrome;
+  const baseline = linked.simulated['darwin-arm64-chrome'];
+  assert(baseline);
+  check(recent.R26, original, true, 'R26');
+  check(recent.R27, after, false, 'R27');
+  check(recent.updated, after, false);
+  check(tickets.R27, baseline.before, true, 'R27');
+  check(tickets.updated, baseline.after, false);
+  inspect(smoke);
+  assert.equal(smoke.live, false);
+  assert.equal(smoke.checks.length, 14);
+  assert.equal(smoke.receipts.automaticSubmits, 0);
+  assert.deepEqual(smoke.transportRepeats, [{ samePacket: true, accepted: 'unknown', error: 'DENIED' }]);
+  assert.deepEqual(Object.keys(report.controls).sort(), ['chrome', 'chromium', 'webkit']);
+  for (const [engine, { recent, ticket }] of Object.entries(report.controls)) {
+    const other = linked.simulated[`darwin-arm64-${engine}`];
+    assert(other);
+    assert.deepEqual(ticket, { browser: other.browser, build: updatedWeb, cases: 4, unchanged: true });
+    assert.deepEqual(recent, ticket);
+  }
+});

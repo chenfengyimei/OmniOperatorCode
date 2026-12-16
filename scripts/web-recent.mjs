@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { recoveryReads } from './web-bidi-faults.mjs';
 
 for (const k of [
   'OPENCODE_GO_API_KEY',
@@ -20,7 +21,8 @@ for (const k of [
 const args = process.argv.slice(2);
 const observe = args.includes('--observe');
 const tickets = args.includes('--ticket-history');
-const directory = args.find((a) => a !== '--observe' && a !== '--ticket-history');
+const moz = args.includes('--moz-firefox');
+const directory = args.find((a) => !['--observe', '--ticket-history', '--moz-firefox'].includes(a));
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, entry = 'index') =>
@@ -35,8 +37,11 @@ const { workbench } = await pkg('product-sdk', 'workbench-v1');
 const { startWeb } = await pkg('web-gateway');
 const assets = join(base, kit ? 'omnicode' : 'cli', 'dist/web');
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+if (moz)
+  assert(engine === 'firefox' && process.env.OMNI_WEB_EXECUTABLE, 'Select the verified Firefox executable');
 const browser = await { chromium, firefox, webkit }[engine].launch({
   headless: true,
+  ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
   executablePath: process.env.OMNI_WEB_EXECUTABLE || undefined,
 });
 const results = [];
@@ -44,7 +49,7 @@ try {
   const history = tickets && (await import('./web-ticket-history.mjs')).historyTrial;
   for (const width of [320, 1420])
     for (const en of [false, true]) {
-      if (history) results.push(await history({ browser, assets, pkg, observe, width, en }));
+      if (history) results.push(await history({ browser, assets, pkg, observe, width, en, moz }));
       else await trial(width, en);
     }
   assert.equal(results.length, 4, 'Incomplete recovery checks');
@@ -53,6 +58,7 @@ try {
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
+      ...(moz && { channel: 'moz-firefox', faultsAt: 'temporary gateway' }),
       packaged: !!kit,
       observe,
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
@@ -76,7 +82,8 @@ async function trial(width, en) {
     ctx,
     stage = 'seed',
     cut,
-    held;
+    held,
+    monitor;
   const errors = [],
     pages = [],
     lookups = [];
@@ -129,86 +136,74 @@ async function trial(width, en) {
     page.setDefaultTimeout(7000);
     page.on('pageerror', () => errors.push('page'));
     page.on('popup', () => errors.push('popup'));
-    async function handle(route) {
-      const req = route.request();
-      if (new URL(req.url()).origin !== web.origin) throw Error('external');
-      if (req.method() !== 'POST') return route.continue();
-      const { body } = req.postDataJSON();
-      if (body.key) {
-        writes++;
-        return route.abort();
-      }
-      if (body.action === 'recent') pages.push(body.after);
-      else if (body.action === 'lookup') lookups.push(body.intent);
-      else return route.continue();
-      const plan = cut;
-      if (
-        !plan ||
-        body.action !== plan.action ||
-        (body.action === 'recent' ? body.after !== plan.match : body.intent !== plan.match)
-      )
-        return route.continue();
-      cut = undefined;
-      if (plan.kind === 'insert') {
-        held.received.resolve(true);
-        await held.release.promise;
-        return route.continue();
-      }
-      const response = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 7000 });
-      try {
-        const data = await response.json();
-        assert(data.ok);
-        if (plan.kind === 'hold') {
+    monitor = await recoveryReads(
+      ctx,
+      web.origin,
+      moz,
+      async (body) => {
+        if (body.action === 'recent') pages.push(body.after);
+        else if (body.action === 'lookup') lookups.push(body.intent);
+        else return;
+        const plan = cut;
+        if (
+          !plan ||
+          body.action !== plan.action ||
+          (body.action === 'recent' ? body.after : body.intent) !== plan.match
+        )
+          return;
+        cut = undefined;
+        if (plan.kind === 'insert') {
           held.received.resolve(true);
           await held.release.promise;
-          return await route.fulfill({ response });
+          return;
         }
-        const r = data.result;
-        switch (plan.kind) {
-          case 'other':
-            r.intent = structuredClone(a);
-            break;
-          case 'empty':
-            r.intent = null;
-            break;
-          case 'wrong-action':
-            r.intent.action = 'create';
-            break;
-          case 'wrong-hash':
-            r.intent.hash = '0'.repeat(64);
-            break;
-          case 'wrong-revision':
-            r.intent.revision++;
-            break;
-          case 'wrong-state':
-            r.intent.state = 'declined';
-            break;
-          case 'wrong-trust':
-            r.intent.trust++;
-            break;
-          case 'wrong-date':
-            r.intent.at++;
-            break;
-          case 'stale-page':
-            r.total++;
-            break;
-          case 'duplicate-page':
-            r.items[0] = a;
-            break;
-          default:
-            throw Error('unexpected probe');
-        }
-        return await route.fulfill({ json: data });
-      } finally {
-        await response.dispose();
-      }
-    }
-    await ctx.route('**/*', (route) =>
-      handle(route).catch(async () => {
+        return async ({ result: r }) => {
+          if (plan.kind === 'hold') {
+            held.received.resolve(true);
+            await held.release.promise;
+            return;
+          }
+          switch (plan.kind) {
+            case 'other':
+              r.intent = structuredClone(a);
+              break;
+            case 'empty':
+              r.intent = null;
+              break;
+            case 'wrong-action':
+              r.intent.action = 'create';
+              break;
+            case 'wrong-hash':
+              r.intent.hash = '0'.repeat(64);
+              break;
+            case 'wrong-revision':
+              r.intent.revision++;
+              break;
+            case 'wrong-state':
+              r.intent.state = 'declined';
+              break;
+            case 'wrong-trust':
+              r.intent.trust++;
+              break;
+            case 'wrong-date':
+              r.intent.at++;
+              break;
+            case 'stale-page':
+              r.total++;
+              break;
+            case 'duplicate-page':
+              r.items[0] = a;
+              break;
+            default:
+              throw Error('unexpected probe');
+          }
+        };
+      },
+      (write) => {
+        if (write) writes++;
         errors.push('route');
         held?.received.resolve(false);
-        await route.abort().catch(() => {});
-      }),
+      },
     );
     const frames = () =>
       page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -219,12 +214,7 @@ async function trial(width, en) {
     const detail = (key) => panel.locator('dl').getByText(key, { exact: true }).first();
     const next = button(en ? 'Older operations' : '较早操作');
     const prev = button(en ? 'Newer operations' : '较新操作');
-    const response = (action, key) =>
-      page.waitForResponse((r) => {
-        if (r.request().method() !== 'POST') return false;
-        const body = r.request().postDataJSON().body;
-        return body.action === action && (action === 'lookup' ? body.intent === key : body.after === key);
-      });
+    const response = (action, key) => page.waitForResponse((r) => monitor.matches(r, action, key));
     const check = async (key, trigger = () => row(key).click()) => {
       const [r] = await Promise.all([response('lookup', key), trigger()]);
       await r.finished();
@@ -393,6 +383,7 @@ async function trial(width, en) {
     );
   } finally {
     held?.release.resolve();
+    monitor?.close();
     await ctx?.close();
     await web?.close();
     client?.close();

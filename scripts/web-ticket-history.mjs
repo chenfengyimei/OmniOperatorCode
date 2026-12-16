@@ -6,8 +6,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { recoveryReads } from './web-bidi-faults.mjs';
 
-export async function historyTrial({ browser, assets, pkg, observe, width, en }) {
+export async function historyTrial({ browser, assets, pkg, observe, width, en, moz }) {
   const { startDaemon } = await pkg('product-daemon');
   const { connect } = await pkg('product-sdk');
   const { workbench } = await pkg('product-sdk', 'workbench-v1');
@@ -24,6 +25,7 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en })
     code,
     probe,
     held,
+    monitor,
     stage = 'seed';
   const result = { width, language: en ? 'en' : 'zh', simulatedJournal: true };
   let writes = 0,
@@ -142,69 +144,60 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en })
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', () => errors.push('page'));
-    async function intercept(route) {
-      const req = route.request();
-      if (new URL(req.url()).origin !== web.origin) throw Error('origin');
-      if (req.method() !== 'POST') return route.continue();
-      const { body } = req.postDataJSON();
-      if (body.key) {
-        writes++;
-        return route.abort();
-      }
-      if (body.action !== 'ticket') return route.continue();
-      reads++;
-      const kind = probe;
-      probe = undefined;
-      if (!kind) return route.continue();
-      const res = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 7000 });
-      try {
-        const data = await res.json();
-        assert(data.ok && data.result.id === body.ticket);
-        switch (kind) {
-          case 'hold':
-            held.started.resolve(true);
-            await held.release.promise;
-            break;
-          case 'other':
-            data.result = rows[1].t;
-            break;
-          case 'wrong-project':
-            data.result.project = randomUUID();
-            break;
-          case 'wrong-trust':
-            data.result.trust++;
-            break;
-          case 'wrong-scope':
-            data.result.scope = digest('wrong');
-            break;
-          case 'wrong-candidate':
-            data.result.candidate = digest('wrong');
-            break;
-          case 'wrong-files':
-            data.result.files = ['different.txt'];
-            break;
-          case 'wrong-kind':
-            data.result.kind = 'commit';
-            break;
-          case 'wrong-digest':
-            data.result.digest = digest('another');
-            break;
-          case 'empty':
-            data.result = null;
-            break;
-          default:
-            throw Error('unknown probe');
-        }
-        return await route.fulfill({ json: data });
-      } finally {
-        await res.dispose();
-      }
-    }
-    await ctx.route('**/*', (r) =>
-      intercept(r).catch(async () => {
+    monitor = await recoveryReads(
+      ctx,
+      web.origin,
+      moz,
+      async (body) => {
+        if (body.action !== 'ticket') return;
+        reads++;
+        const kind = probe;
+        probe = undefined;
+        if (!kind) return;
+        return async (data) => {
+          assert(data.result.id === body.ticket);
+          switch (kind) {
+            case 'hold':
+              held.started.resolve(true);
+              await held.release.promise;
+              break;
+            case 'other':
+              data.result = rows[1].t;
+              break;
+            case 'wrong-project':
+              data.result.project = randomUUID();
+              break;
+            case 'wrong-trust':
+              data.result.trust++;
+              break;
+            case 'wrong-scope':
+              data.result.scope = digest('wrong');
+              break;
+            case 'wrong-candidate':
+              data.result.candidate = digest('wrong');
+              break;
+            case 'wrong-files':
+              data.result.files = ['different.txt'];
+              break;
+            case 'wrong-kind':
+              data.result.kind = 'commit';
+              break;
+            case 'wrong-digest':
+              data.result.digest = digest('another');
+              break;
+            case 'empty':
+              data.result = null;
+              break;
+            default:
+              throw Error('unknown probe');
+          }
+        };
+      },
+      (write) => {
+        if (write) writes++;
         errors.push('route');
-        await r.abort().catch(() => {});
-      }),
+        held?.started.resolve(false);
+      },
     );
     const btn = (name, scope = page) => scope.getByRole('button', { name, exact: true });
     await page.goto(web.origin);
@@ -223,9 +216,7 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en })
     const inspect = async (trigger, kind) => {
       probe = kind;
       const [reply] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === 'ticket',
-        ),
+        page.waitForResponse((r) => monitor.matches(r, 'ticket')),
         trigger(),
       ]);
       await reply.finished();
@@ -349,6 +340,7 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en })
     throw e;
   } finally {
     held?.release.resolve();
+    monitor?.close();
     await ctx?.close();
     await web?.close();
     client?.close();

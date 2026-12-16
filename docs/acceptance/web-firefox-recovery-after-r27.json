@@ -1,0 +1,514 @@
+{
+  "base": "eb9bbf1dcbbc2367631063836e25e424e890f276",
+  "headless": true,
+  "host": "macOS 27.2.1 ARM64 hardware",
+  "node": "24.16.0",
+  "distribution": {
+    "channel": "Mozilla Firefox stable, read-only mounted image",
+    "dmgSha256": "f992f44077efb801d011b7930d8767683281653d1b7ca8c17c0e8251c2b65835",
+    "executableSha256": "5beb0d2c47ce732c871adb2dd9252205cbe7a37ed33a1ca489c92c8f36952100"
+  },
+  "sources": {
+    "scripts/web-bidi-faults.mjs": "fada379f090fe3b71eaa92aa82e66892ab6e8f308d5f6bf08bbbbd7f24d7cad4",
+    "scripts/web-recent.mjs": "ceab26150fefe8f3e0e52dc5e72406d9d6f822d8e96d1c44b8f1cc4f18d1a589",
+    "scripts/web-ticket-history.mjs": "75fd35f0ba7443738e60bdd9cf6334c641042f07e62fc1df197ec5df14ac79fb",
+    "scripts/web-smoke.mjs": "f498a799252e2f8dab92560f1534eac0810704732e2940d15505326540aa2304"
+  },
+  "originals": {
+    "R26": {
+      "archiveSha256": "45370b4311bb15f64bee699e3e098fa299acee4d5c56ccb8cd68c00becddd430",
+      "manifestSha256": "c5a5d135966fea8472e271dbb5816414a0ed0b9503d4232b1dc6fdb85d0950e8",
+      "web": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "source": "8ef7bb764de38368ef18491c8531d94ce15a8202",
+      "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+      "components": 81,
+      "files": 1306
+    },
+    "R27": {
+      "archiveSha256": "b2ace406b5547a35737b7d0e2aae2e10e6749272a8345b1dfba92e0bbc118fe8",
+      "manifestSha256": "a81065abc8d1a39181aee6d24cbb3683f278b124b5f3af149391603f7aaf302c",
+      "web": "c52eb7505e2ff53644bbbe64b05bd62bcf2f9c14f75e897fb325a7dae952ec92",
+      "source": "5af81e1f863eae92e3d3d1e5ba9c4149e25669d8",
+      "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+      "components": 81,
+      "files": 1306
+    }
+  },
+  "updatedWeb": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+  "recent": {
+    "R26": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": true,
+      "observe": true,
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "canPage": false,
+          "lateReplaced": true,
+          "wrongShown": true,
+          "lookups": 3,
+          "pages": [0],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "canPage": false,
+          "lateReplaced": true,
+          "wrongShown": true,
+          "lookups": 3,
+          "pages": [0],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "canPage": false,
+          "lateReplaced": true,
+          "wrongShown": true,
+          "lookups": 3,
+          "pages": [0],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "canPage": false,
+          "lateReplaced": true,
+          "wrongShown": true,
+          "lookups": 3,
+          "pages": [0],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "R27": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": true,
+      "observe": false,
+      "build": "c52eb7505e2ff53644bbbe64b05bd62bcf2f9c14f75e897fb325a7dae952ec92",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "updated": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": false,
+      "observe": false,
+      "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    }
+  },
+  "tickets": {
+    "R27": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": true,
+      "observe": true,
+      "build": "c52eb7505e2ff53644bbbe64b05bd62bcf2f9c14f75e897fb325a7dae952ec92",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": true,
+          "wrongTrustShown": true,
+          "linked": false,
+          "reads": 3,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": true,
+          "wrongTrustShown": true,
+          "linked": false,
+          "reads": 3,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": true,
+          "wrongTrustShown": true,
+          "linked": false,
+          "reads": 3,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": true,
+          "wrongTrustShown": true,
+          "linked": false,
+          "reads": 3,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        }
+      ],
+      "externalModel": false
+    },
+    "updated": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": false,
+      "observe": false,
+      "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        }
+      ],
+      "externalModel": false
+    }
+  },
+  "controls": {
+    "chrome": {
+      "ticket": {
+        "browser": "159.0.8154.108",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      },
+      "recent": {
+        "browser": "159.0.8154.108",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      }
+    },
+    "chromium": {
+      "ticket": {
+        "browser": "156.0.8078.4",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      },
+      "recent": {
+        "browser": "156.0.8078.4",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      }
+    },
+    "webkit": {
+      "ticket": {
+        "browser": "26.5",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      },
+      "recent": {
+        "browser": "26.5",
+        "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+        "cases": 4,
+        "unchanged": true
+      }
+    }
+  },
+  "smoke": {
+    "checks": [
+      "pair",
+      "file-tree",
+      "binary-refused+32-lines+opaque-location+back-forward+rescan",
+      "index+quote",
+      "plan+SSE+IPC",
+      "identifier-pattern",
+      "OWA+ARCS",
+      "layout",
+      "IME+two-client-drafts+history-search",
+      "read-only+revoke",
+      "lost-reply+two-lookups",
+      "inert-markup",
+      "double-submit+pause-resume-cancel+parallel-session",
+      "trust-revocation"
+    ],
+    "platform": "darwin-arm64",
+    "browser": "162.0.1",
+    "channel": "moz-firefox",
+    "faultsAt": "temporary gateway",
+    "transportRepeats": [
+      {
+        "samePacket": true,
+        "accepted": "unknown",
+        "error": "DENIED"
+      }
+    ],
+    "build": "e87fa4f790c6691a3d391904f1f3a0c94243174f2537c942f73f6f2b135b658b",
+    "readyMs": 3704,
+    "calls": 4,
+    "packaged": false,
+    "live": false,
+    "receipts": {
+      "creates": 1,
+      "createLookups": 1,
+      "submits": 1,
+      "automaticSubmits": 0,
+      "lossMs": 65,
+      "firstMessageRefused": 1,
+      "draftKept": true
+    }
+  }
+}
