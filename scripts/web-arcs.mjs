@@ -27,11 +27,23 @@ for (const k of [
   delete env[k];
 const scenario = 'tests/product/collaboration.test.ts';
 const runner = [resolve('node_modules/vitest/vitest.mjs'), 'run', scenario, '-t', 'via browser'];
-const [label, directory] = process.argv.slice(2);
-if (process.argv.length === 2) {
+const args = process.argv.slice(2);
+const moz = args[0] === '--moz-firefox';
+delete env.OMNI_WEB_FORMS_BIDI;
+delete env.OMNI_WEB_FORMS_RESULT;
+if (moz) {
+  args.shift();
+  assert(
+    env.OMNI_WEB_BROWSER === 'firefox' && env.OMNI_WEB_EXECUTABLE,
+    'Select the verified Firefox executable',
+  );
+  env.OMNI_WEB_FORMS_BIDI = '1';
+}
+const [label, directory] = args;
+if (args.length === 0) {
   execFileSync(process.execPath, runner, { env, stdio: 'inherit' });
 } else {
-  assert(process.argv.length === 4 && /^R[1-9]\d*$/.test(label), 'Expected R<number> and unpacked kit');
+  assert(args.length === 2 && /^R[1-9]\d*$/.test(label), 'Expected R<number> and unpacked kit');
   const index = JSON.parse(readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)));
   const platform = process.platform + '-' + process.arch;
   const pin = index.builds[label]?.[platform];
@@ -59,7 +71,13 @@ if (process.argv.length === 2) {
       symlinkSync(realpathSync(from), dest, process.platform === 'win32' ? 'junction' : 'dir');
       assert.equal(realpathSync(dest), realpathSync(from));
     }
-    for (const name of [scenario, 'tests/product/fixture.ts', 'tests/web/forms.ts', 'tests/web/editor.ts']) {
+    for (const name of [
+      scenario,
+      'tests/product/fixture.ts',
+      'tests/web/forms.ts',
+      'tests/web/editor.ts',
+      'tests/web/bidi.ts',
+    ]) {
       const file = join(root, name);
       mkdirSync(dirname(file), { recursive: true });
       copyFileSync(resolve(name), file);
@@ -70,6 +88,7 @@ if (process.argv.length === 2) {
       mount('node_modules/@omnioperator/' + name, join(packages, name));
     mount('interfaces/cli/dist', cli);
     const output = join(root, 'results.json');
+    if (moz) env.OMNI_WEB_FORMS_RESULT = join(root, 'firefox.json');
     try {
       execFileSync(
         join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
@@ -87,6 +106,18 @@ if (process.argv.length === 2) {
       suite.assertionResults.filter((item) => item.status === 'passed'),
     );
     assert(passed?.fullName.endsWith('via browser'), 'Filtered out the browser scenario');
+    let observation;
+    if (moz) {
+      const result = JSON.parse(readFileSync(env.OMNI_WEB_FORMS_RESULT));
+      assert.match(result.browser, /^\d+(?:\.\d+)+$/);
+      assert.equal(result.channel, 'moz-firefox');
+      assert.deepEqual(result.checked, ['publish', 'intervene']);
+      assert.equal(result.actions, 30);
+      assert(Number.isSafeInteger(result.repeatedAndDenied) && result.repeatedAndDenied >= 0);
+      assert(Number.isSafeInteger(result.responsesWithoutPostBody) && result.responsesWithoutPostBody >= 0);
+      const { browser, channel, checked, actions, repeatedAndDenied, responsesWithoutPostBody } = result;
+      observation = { browser, channel, checked, actions, repeatedAndDenied, responsesWithoutPostBody };
+    }
     assert.equal(verifyKit(kit).id, id);
     console.log(
       JSON.stringify({
@@ -96,6 +127,7 @@ if (process.argv.length === 2) {
         build: pin.web,
         passed: result.numPassedTests,
         filtered: result.numPendingTests,
+        observation,
       }),
     );
   } finally {

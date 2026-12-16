@@ -19,6 +19,8 @@ for (const name of [
 ])
   delete process.env[name];
 const args = process.argv.slice(2);
+const collectIdle = args.includes('--collect-idle');
+assert(!collectIdle || !args.includes('--observe'), 'Only collect after verifying page release');
 const path = args.find((a) => !a.startsWith('--'));
 const kit = path && realpathSync(path);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -27,13 +29,14 @@ const assets = join(prefix, kit ? 'omnicode' : 'cli', 'dist/web');
 const manifest = JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8'));
 
 function counters() {
-  const { rss, heapUsed, external } = process.memoryUsage();
+  const { rss, heapUsed, external, arrayBuffers } = process.memoryUsage();
   const active = process.getActiveResourcesInfo();
   const n = (key) => active.filter((x) => x === key).length;
   return {
     rss,
     heapUsed,
     external,
+    ...(collectIdle && { arrayBuffers }),
     pipes: n('PipeWrap'),
     tcp: n('TCPSocketWrap'),
     servers: n('TCPServerWrap'),
@@ -96,6 +99,16 @@ async function worker(role, base) {
         server.allow(latest, 'read');
         latest = undefined;
       }
+      if (cmd.type === 'collect') {
+        assert(collectIdle && typeof globalThis.gc === 'function');
+        if (role === 'gateway') assert.equal(server.list().length, 0);
+        // The second collection gives external backing stores a turn to
+        // settle. Never run either collection in the ordinary measurement.
+        for (let pass = 0; pass < 2; pass++) {
+          globalThis.gc();
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      }
       process.send({ state: counters(), children: [...touched], pages: server.list?.().length });
     }
   } finally {
@@ -111,7 +124,7 @@ async function worker(role, base) {
 
 async function launch(role, base) {
   const child = fork(new URL(import.meta.url), args, {
-    execArgv: [],
+    execArgv: collectIdle ? ['--expose-gc'] : [],
     env: { ...process.env, OMNI_MEASURE_ROLE: role, OMNI_MEASURE_PROFILE: base },
   });
   const exit = once(child, 'exit');
@@ -235,9 +248,9 @@ async function run() {
     web = await launch('gateway', base);
     browser = await chromium.launch({ headless: true, executablePath: process.env.OMNI_WEB_EXECUTABLE });
     const started = performance.now();
-    const runtime = async () => {
-      const d = await daemon.send('sample'),
-        w = await web.send('sample');
+    const runtime = async (command = 'sample') => {
+      const d = await daemon.send(command),
+        w = await web.send(command);
       return {
         projects: workingSet(d.children),
         daemon: d.state,
@@ -247,6 +260,20 @@ async function run() {
       };
     };
     const initial = await runtime();
+    const collect = async () => {
+      assert.equal(browser.contexts().length, 0);
+      const state = await runtime('collect');
+      assert.equal(state.grants, 0);
+      return { daemon: state.daemon, gateway: state.gateway };
+    };
+    const gcControl = collectIdle
+      ? {
+          passes: 2,
+          initial: await collect(),
+          afterRelease: [],
+          quiet: [],
+        }
+      : undefined;
     for (let i = 0; i < count; i++) {
       const ctx = await browser.newContext({ locale: 'zh-CN', serviceWorkers: 'block' });
       const page = await ctx.newPage();
@@ -289,6 +316,13 @@ async function run() {
         }
       }
       samples.push({ view, active, idle });
+      if (gcControl) gcControl.afterRelease.push(await collect());
+    }
+    if (gcControl) {
+      for (let i = 0; i < 3; i++) {
+        await delay(2000);
+        gcControl.quiet.push(await collect());
+      }
     }
     const gw = await web.close(),
       host = await daemon.close();
@@ -308,6 +342,7 @@ async function run() {
           packaged: !!kit,
           browser: browser.version(),
           observe,
+          gcControl,
           seconds: (performance.now() - started) / 1000,
           initial,
           samples,

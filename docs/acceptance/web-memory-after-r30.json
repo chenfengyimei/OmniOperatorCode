@@ -1,0 +1,1883 @@
+{
+  "source": "6a20d283c65b4433c3386c4d63bbea4213d3af9c",
+  "baseline": "2da4698397debf07789a8dcc6acb444dc59229736fe4aaa96ee4ad7ef7c3e21e",
+  "before": "ed7ed4027e152b672f6d02e3c1fb73a11d3f01409c3882a06ab346e67891f395",
+  "after": "7610f452e7dbdb44a1e8fee78171420920f2dd49efd8a3cd09a6abc4bc2888d9",
+  "method": "Two explicit collections in each measurement process at idle, including three final samples without opening a page. Project and browser processes are not collected.",
+  "platforms": {
+    "darwin-arm64": {
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "control": {
+        "platform": "darwin-arm64",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "packaged": true,
+        "browser": "159.0.8154.108",
+        "observe": false,
+        "gcControl": {
+          "passes": 2,
+          "initial": {
+            "daemon": {
+              "rss": 105250816,
+              "heapUsed": 14186208,
+              "external": 3831478,
+              "arrayBuffers": 49416,
+              "pipes": 10,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "gateway": {
+              "rss": 100941824,
+              "heapUsed": 13065584,
+              "external": 4258718,
+              "arrayBuffers": 424501,
+              "pipes": 1,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0
+            }
+          },
+          "afterRelease": [
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14726848,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 102711296,
+                "heapUsed": 14381632,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14802496,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103022592,
+                "heapUsed": 14672680,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14901544,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103137280,
+                "heapUsed": 14771296,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14914232,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 14819464,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14954192,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 14843992,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14996664,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103251968,
+                "heapUsed": 14918672,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 14995368,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103284736,
+                "heapUsed": 15003128,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15025880,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103350272,
+                "heapUsed": 15032432,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 88506368,
+                "heapUsed": 15047216,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15078304,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15078880,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15096256,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            }
+          ],
+          "quiet": [
+            {
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15078880,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15096256,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15078880,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15096256,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15078880,
+                "external": 3831478,
+                "arrayBuffers": 49416,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15096256,
+                "external": 4258718,
+                "arrayBuffers": 424501,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            }
+          ]
+        },
+        "seconds": 126.53,
+        "initial": {
+          "projects": [95977472, 96010240],
+          "daemon": {
+            "rss": 104497152,
+            "heapUsed": 20366504,
+            "external": 3849297,
+            "arrayBuffers": 67294,
+            "pipes": 10,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 100843520,
+            "heapUsed": 20232464,
+            "external": 4265354,
+            "arrayBuffers": 431196,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5483345 },
+            "active": {
+              "projects": [116899840, 116342784],
+              "daemon": {
+                "rss": 105873408,
+                "heapUsed": 20139672,
+                "external": 3927956,
+                "arrayBuffers": 145913,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 102678528,
+                "heapUsed": 18803960,
+                "external": 4346901,
+                "arrayBuffers": 512703,
+                "pipes": 1,
+                "tcp": 1,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [116899840, 116342784],
+              "daemon": {
+                "rss": 105873408,
+                "heapUsed": 20149592,
+                "external": 3927974,
+                "arrayBuffers": 145931,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 102694912,
+                "heapUsed": 19860176,
+                "external": 4347206,
+                "arrayBuffers": 513008,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5389357 },
+            "active": {
+              "projects": [117227520, 116441088],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15488280,
+                "external": 3891157,
+                "arrayBuffers": 109114,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 102891520,
+                "heapUsed": 15183904,
+                "external": 4320474,
+                "arrayBuffers": 486276,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117227520, 116441088],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15497568,
+                "external": 3891175,
+                "arrayBuffers": 109132,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 102907904,
+                "heapUsed": 15296112,
+                "external": 4320779,
+                "arrayBuffers": 486581,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5409620 },
+            "active": {
+              "projects": [117555200, 116588544],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15615632,
+                "external": 3900275,
+                "arrayBuffers": 118232,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103137280,
+                "heapUsed": 15323824,
+                "external": 4319661,
+                "arrayBuffers": 485463,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117555200, 116588544],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15633864,
+                "external": 3900293,
+                "arrayBuffers": 118250,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103137280,
+                "heapUsed": 15409568,
+                "external": 4319966,
+                "arrayBuffers": 485768,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5417686 },
+            "active": {
+              "projects": [117800960, 116752384],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15580504,
+                "external": 3899349,
+                "arrayBuffers": 117306,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 16005128,
+                "external": 4341545,
+                "arrayBuffers": 507347,
+                "pipes": 1,
+                "tcp": 2,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [117817344, 116752384],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15590152,
+                "external": 3899367,
+                "arrayBuffers": 117324,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 16075432,
+                "external": 4341850,
+                "arrayBuffers": 507652,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5424182 },
+            "active": {
+              "projects": [118112256, 116883456],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15614008,
+                "external": 3899349,
+                "arrayBuffers": 117306,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 15354048,
+                "external": 4319804,
+                "arrayBuffers": 485606,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [118112256, 116883456],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15622976,
+                "external": 3899367,
+                "arrayBuffers": 117324,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103170048,
+                "heapUsed": 15427624,
+                "external": 4320109,
+                "arrayBuffers": 485911,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5402333 },
+            "active": {
+              "projects": [118341632, 117030912],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15653488,
+                "external": 3891157,
+                "arrayBuffers": 109114,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103251968,
+                "heapUsed": 15421984,
+                "external": 4319661,
+                "arrayBuffers": 485463,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [118341632, 117030912],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15662648,
+                "external": 3891175,
+                "arrayBuffers": 109132,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103251968,
+                "heapUsed": 15496776,
+                "external": 4319966,
+                "arrayBuffers": 485768,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5405974 },
+            "active": {
+              "projects": [118636544, 117211136],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15654776,
+                "external": 3899349,
+                "arrayBuffers": 117306,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103284736,
+                "heapUsed": 16163112,
+                "external": 4333353,
+                "arrayBuffers": 499155,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [118636544, 117211136],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15663744,
+                "external": 3899367,
+                "arrayBuffers": 117324,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103284736,
+                "heapUsed": 16266520,
+                "external": 4333658,
+                "arrayBuffers": 499460,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5390389 },
+            "active": {
+              "projects": [119013376, 117358592],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15709432,
+                "external": 3900275,
+                "arrayBuffers": 118232,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103301120,
+                "heapUsed": 15516408,
+                "external": 4319661,
+                "arrayBuffers": 485463,
+                "pipes": 1,
+                "tcp": 2,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [119013376, 117358592],
+              "daemon": {
+                "rss": 105938944,
+                "heapUsed": 15745464,
+                "external": 3900293,
+                "arrayBuffers": 118250,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 103301120,
+                "heapUsed": 15601504,
+                "external": 4319966,
+                "arrayBuffers": 485768,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5385441 },
+            "active": {
+              "projects": [106872832, 113786880],
+              "daemon": {
+                "rss": 88506368,
+                "heapUsed": 15715928,
+                "external": 3899349,
+                "arrayBuffers": 117306,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15592216,
+                "external": 4327996,
+                "arrayBuffers": 493798,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [80183296, 80265216],
+              "daemon": {
+                "rss": 88506368,
+                "heapUsed": 15724896,
+                "external": 3899367,
+                "arrayBuffers": 117324,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 15665952,
+                "external": 4328301,
+                "arrayBuffers": 494103,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5433158 },
+            "active": {
+              "projects": [80412672, 80265216],
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15766416,
+                "external": 3891902,
+                "arrayBuffers": 109859,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 16276424,
+                "external": 4333353,
+                "arrayBuffers": 499155,
+                "pipes": 1,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [80412672, 80265216],
+              "daemon": {
+                "rss": 88522752,
+                "heapUsed": 15775496,
+                "external": 3891920,
+                "arrayBuffers": 109877,
+                "pipes": 10,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 94797824,
+                "heapUsed": 16350352,
+                "external": 4333658,
+                "arrayBuffers": 499460,
+                "pipes": 1,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          }
+        ],
+        "switches": [
+          { "click": 27.59, "locator": 75.66, "total": 103.25, "frame": 82.7, "post": [45.4, 5.8, 3.8] },
+          { "click": 34.52, "locator": 21.18, "total": 55.7, "frame": 48.9, "post": [5.4, 4.6, 3.7] },
+          { "click": 28.38, "locator": 22.71, "total": 51.08, "frame": 45.3, "post": [3.7, 3.8, 2.5] },
+          { "click": 31.08, "locator": 21.07, "total": 52.15, "frame": 49.1, "post": [5.1, 4.5, 3.5] },
+          { "click": 39.19, "locator": 21.63, "total": 60.82, "frame": 47.7, "post": [4.2, 4.1, 2.7] },
+          { "click": 31.28, "locator": 21.5, "total": 52.78, "frame": 49.3, "post": [5.4, 5.2, 3.5] },
+          { "click": 26.45, "locator": 21.75, "total": 48.2, "frame": 48.1, "post": [3.9, 3.5, 2.7] },
+          { "click": 32.84, "locator": 74.01, "total": 106.85, "frame": 51, "post": [5.2, 4.4, 3.1] },
+          { "click": 26.14, "locator": 21.31, "total": 47.45, "frame": 46.1, "post": [4, 4.2, 4.3] },
+          { "click": 32.19, "locator": 74.29, "total": 106.48, "frame": 50.2, "post": [5.7, 5.5, 3.2] },
+          { "click": 27.52, "locator": 22.52, "total": 50.04, "frame": 46.3, "post": [3.5, 3.8, 2.6] },
+          { "click": 30.97, "locator": 22, "total": 52.96, "frame": 50.8, "post": [4.3, 3.6, 2.6] },
+          { "click": 25.57, "locator": 21.46, "total": 47.03, "frame": 47.4, "post": [4, 3.7, 2.6] },
+          { "click": 32.06, "locator": 20.91, "total": 52.97, "frame": 49, "post": [5, 4.8, 3.2] },
+          { "click": 26.89, "locator": 22.69, "total": 49.58, "frame": 45.4, "post": [3.7, 3.5, 2.5] },
+          { "click": 33.75, "locator": 21.62, "total": 55.37, "frame": 48.7, "post": [4.9, 4.5, 3.5] },
+          { "click": 25.13, "locator": 21.2, "total": 46.33, "frame": 48.2, "post": [4, 3.7, 3] },
+          { "click": 32.67, "locator": 21.31, "total": 53.98, "frame": 49.2, "post": [4.6, 4.6, 3.8] },
+          { "click": 53.13, "locator": 74.21, "total": 127.34, "frame": 49.6, "post": [5.4, 5.1, 3.1] },
+          { "click": 34.74, "locator": 21.52, "total": 56.26, "frame": 48.3, "post": [6.1, 6.1, 4.1] }
+        ],
+        "ms": {
+          "click": { "n": 20, "p50": 31.08, "p95": 39.19, "p99": 53.13, "max": 53.13 },
+          "locator": { "n": 20, "p50": 21.62, "p95": 74.29, "p99": 75.66, "max": 75.66 },
+          "total": { "n": 20, "p50": 52.96, "p95": 106.85, "p99": 127.34, "max": 127.34 },
+          "frame": { "n": 20, "p50": 48.7, "p95": 51, "p99": 82.7, "max": 82.7 },
+          "hostRoundtrip": { "n": 60, "p50": 4, "p95": 5.8, "p99": 45.4, "max": 45.4 }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 94846976,
+            "heapUsed": 15123688,
+            "external": 4258716,
+            "arrayBuffers": 424518,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 88571904,
+            "heapUsed": 15144960,
+            "external": 3831476,
+            "arrayBuffers": 49433,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false
+      }
+    },
+    "win32-x64": {
+      "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+      "control": {
+        "platform": "win32-x64",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "packaged": true,
+        "browser": "158.0.4370.45",
+        "observe": false,
+        "gcControl": {
+          "passes": 2,
+          "initial": {
+            "daemon": {
+              "rss": 89133056,
+              "heapUsed": 14585656,
+              "external": 3964578,
+              "arrayBuffers": 49416,
+              "pipes": 9,
+              "tcp": 0,
+              "servers": 0,
+              "timers": 0
+            },
+            "gateway": {
+              "rss": 87396352,
+              "heapUsed": 13480536,
+              "external": 4393758,
+              "arrayBuffers": 424501,
+              "pipes": 2,
+              "tcp": 0,
+              "servers": 1,
+              "timers": 0
+            }
+          },
+          "afterRelease": [
+            {
+              "daemon": {
+                "rss": 67776512,
+                "heapUsed": 15114856,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 68182016,
+                "heapUsed": 14789376,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69296128,
+                "heapUsed": 15219016,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70139904,
+                "heapUsed": 15094304,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69201920,
+                "heapUsed": 15281784,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70557696,
+                "heapUsed": 15151560,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69378048,
+                "heapUsed": 15309648,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70242304,
+                "heapUsed": 15214704,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69509120,
+                "heapUsed": 15368896,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70483968,
+                "heapUsed": 15248512,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69611520,
+                "heapUsed": 15375304,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70590464,
+                "heapUsed": 15315096,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69664768,
+                "heapUsed": 15378304,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70746112,
+                "heapUsed": 15392832,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69693440,
+                "heapUsed": 15403448,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70934528,
+                "heapUsed": 15420096,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69718016,
+                "heapUsed": 15457192,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70299648,
+                "heapUsed": 15484480,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 15462528,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70606848,
+                "heapUsed": 15514992,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            }
+          ],
+          "quiet": [
+            {
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 15462528,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70623232,
+                "heapUsed": 15514992,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 15462528,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70627328,
+                "heapUsed": 15514992,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            },
+            {
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 15462528,
+                "external": 3964578,
+                "arrayBuffers": 49416,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70627328,
+                "heapUsed": 15514992,
+                "external": 4393758,
+                "arrayBuffers": 424501,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              }
+            }
+          ]
+        },
+        "seconds": 127.72,
+        "initial": {
+          "projects": [83464192, 83812352],
+          "daemon": {
+            "rss": 88895488,
+            "heapUsed": 21867168,
+            "external": 3997634,
+            "arrayBuffers": 82531,
+            "pipes": 9,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 87318528,
+            "heapUsed": 20132576,
+            "external": 4399761,
+            "arrayBuffers": 430563,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5595909 },
+            "active": {
+              "projects": [96595968, 95776768],
+              "daemon": {
+                "rss": 89554944,
+                "heapUsed": 16840480,
+                "external": 4028580,
+                "arrayBuffers": 113437,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 89047040,
+                "heapUsed": 19051408,
+                "external": 4481675,
+                "arrayBuffers": 512437,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [65765376, 64970752],
+              "daemon": {
+                "rss": 67739648,
+                "heapUsed": 15113952,
+                "external": 3964577,
+                "arrayBuffers": 49434,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 68136960,
+                "heapUsed": 14794656,
+                "external": 4393757,
+                "arrayBuffers": 424519,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5559888 },
+            "active": {
+              "projects": [67047424, 65474560],
+              "daemon": {
+                "rss": 69181440,
+                "heapUsed": 15988656,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 69926912,
+                "heapUsed": 15362248,
+                "external": 4451627,
+                "arrayBuffers": 482389,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67145728, 65474560],
+              "daemon": {
+                "rss": 69181440,
+                "heapUsed": 16142424,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70057984,
+                "heapUsed": 15635712,
+                "external": 4454489,
+                "arrayBuffers": 485251,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5584941 },
+            "active": {
+              "projects": [67543040, 66351104],
+              "daemon": {
+                "rss": 69169152,
+                "heapUsed": 16014800,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70479872,
+                "heapUsed": 15516248,
+                "external": 4451627,
+                "arrayBuffers": 482389,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67489792, 66293760],
+              "daemon": {
+                "rss": 69115904,
+                "heapUsed": 16181944,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70488064,
+                "heapUsed": 15767368,
+                "external": 4462681,
+                "arrayBuffers": 493443,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5569252 },
+            "active": {
+              "projects": [67338240, 66809856],
+              "daemon": {
+                "rss": 69378048,
+                "heapUsed": 16007432,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 22,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70176768,
+                "heapUsed": 15480496,
+                "external": 4451101,
+                "arrayBuffers": 481863,
+                "pipes": 14,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67346432, 66809856],
+              "daemon": {
+                "rss": 69378048,
+                "heapUsed": 16186232,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70176768,
+                "heapUsed": 15743048,
+                "external": 4462155,
+                "arrayBuffers": 492917,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5583536 },
+            "active": {
+              "projects": [67522560, 66957312],
+              "daemon": {
+                "rss": 69353472,
+                "heapUsed": 16115776,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70533120,
+                "heapUsed": 15551616,
+                "external": 4451484,
+                "arrayBuffers": 482246,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67522560, 66957312],
+              "daemon": {
+                "rss": 69369856,
+                "heapUsed": 16267368,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70483968,
+                "heapUsed": 15805936,
+                "external": 4454346,
+                "arrayBuffers": 485108,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5588273 },
+            "active": {
+              "projects": [67727360, 66990080],
+              "daemon": {
+                "rss": 69607424,
+                "heapUsed": 16120760,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70549504,
+                "heapUsed": 15616464,
+                "external": 4459293,
+                "arrayBuffers": 490055,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67706880, 66969600],
+              "daemon": {
+                "rss": 69607424,
+                "heapUsed": 16272536,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70553600,
+                "heapUsed": 15859640,
+                "external": 4462155,
+                "arrayBuffers": 492917,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5582705 },
+            "active": {
+              "projects": [67719168, 67002368],
+              "daemon": {
+                "rss": 69664768,
+                "heapUsed": 16117992,
+                "external": 4033163,
+                "arrayBuffers": 118020,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70721536,
+                "heapUsed": 15661136,
+                "external": 4451101,
+                "arrayBuffers": 481863,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67719168, 67002368],
+              "daemon": {
+                "rss": 69664768,
+                "heapUsed": 16269576,
+                "external": 4035654,
+                "arrayBuffers": 120511,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70746112,
+                "heapUsed": 15935360,
+                "external": 4462155,
+                "arrayBuffers": 492917,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5596681 },
+            "active": {
+              "projects": [67723264, 66887680],
+              "daemon": {
+                "rss": 69664768,
+                "heapUsed": 16113528,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 11,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70934528,
+                "heapUsed": 15718480,
+                "external": 4451101,
+                "arrayBuffers": 481863,
+                "pipes": 3,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67723264, 66891776],
+              "daemon": {
+                "rss": 69693440,
+                "heapUsed": 16295008,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70934528,
+                "heapUsed": 15961224,
+                "external": 4462155,
+                "arrayBuffers": 492917,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5592184 },
+            "active": {
+              "projects": [67723264, 66916352],
+              "daemon": {
+                "rss": 69808128,
+                "heapUsed": 16185440,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 71065600,
+                "heapUsed": 15769912,
+                "external": 4451101,
+                "arrayBuffers": 481863,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67723264, 66916352],
+              "daemon": {
+                "rss": 69599232,
+                "heapUsed": 16365856,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 71131136,
+                "heapUsed": 16024376,
+                "external": 4453963,
+                "arrayBuffers": 484725,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          },
+          {
+            "view": { "nodes": 116, "estimatedJsHeap": 5589737 },
+            "active": {
+              "projects": [67723264, 66916352],
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 16174184,
+                "external": 4033280,
+                "arrayBuffers": 118137,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70549504,
+                "heapUsed": 15795400,
+                "external": 4459293,
+                "arrayBuffers": 490055,
+                "pipes": 2,
+                "tcp": 3,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 1,
+              "contexts": 1
+            },
+            "idle": {
+              "projects": [67723264, 66916352],
+              "daemon": {
+                "rss": 69722112,
+                "heapUsed": 16329680,
+                "external": 4035771,
+                "arrayBuffers": 120628,
+                "pipes": 9,
+                "tcp": 0,
+                "servers": 0,
+                "timers": 0
+              },
+              "gateway": {
+                "rss": 70549504,
+                "heapUsed": 16037096,
+                "external": 4462155,
+                "arrayBuffers": 492917,
+                "pipes": 2,
+                "tcp": 0,
+                "servers": 1,
+                "timers": 0
+              },
+              "grants": 0,
+              "contexts": 0
+            }
+          }
+        ],
+        "switches": [
+          { "click": 31.78, "locator": 203.55, "total": 235.33, "frame": 147.2, "post": [97.2, 16.5, 12.6] },
+          { "click": 31.96, "locator": 90.31, "total": 122.27, "frame": 47.8, "post": [11.6, 11.8, 8.5] },
+          { "click": 35.34, "locator": 26.87, "total": 62.21, "frame": 47.4, "post": [11.8, 11.8, 8.6] },
+          { "click": 31.88, "locator": 92.69, "total": 124.58, "frame": 64.2, "post": [12.6, 13.5, 9] },
+          { "click": 36.44, "locator": 92.47, "total": 128.91, "frame": 64.1, "post": [11.9, 12.5, 8.9] },
+          { "click": 31.79, "locator": 81.41, "total": 113.2, "frame": 47.5, "post": [11.5, 11.6, 8] },
+          { "click": 36.53, "locator": 83.82, "total": 120.35, "frame": 63.3, "post": [11.3, 11.6, 8.1] },
+          { "click": 35.84, "locator": 25.37, "total": 61.21, "frame": 64.6, "post": [15.3, 12, 8.5] },
+          { "click": 35.86, "locator": 82.33, "total": 118.18, "frame": 64.8, "post": [11.4, 13.6, 7.2] },
+          { "click": 33.82, "locator": 87.22, "total": 121.04, "frame": 46.8, "post": [11.2, 12.3, 8] },
+          { "click": 34.47, "locator": 81.39, "total": 115.86, "frame": 47.3, "post": [12.4, 12.8, 8.2] },
+          { "click": 33.57, "locator": 85.83, "total": 119.4, "frame": 47.6, "post": [12.3, 11.7, 8.6] },
+          { "click": 36.04, "locator": 83.13, "total": 119.17, "frame": 47.7, "post": [11.4, 12.3, 7.8] },
+          { "click": 32.79, "locator": 88.72, "total": 121.51, "frame": 47.5, "post": [11.8, 10.9, 8.3] },
+          { "click": 38.52, "locator": 89.14, "total": 127.66, "frame": 62.2, "post": [12, 13.9, 9.5] },
+          { "click": 35.03, "locator": 82.05, "total": 117.08, "frame": 64.1, "post": [11.6, 13.1, 7.2] },
+          { "click": 37.55, "locator": 86.87, "total": 124.42, "frame": 46.7, "post": [10.3, 13.1, 8.2] },
+          { "click": 33.89, "locator": 93.62, "total": 127.51, "frame": 63.8, "post": [11, 13.2, 7.7] },
+          { "click": 35.41, "locator": 86.73, "total": 122.14, "frame": 63.8, "post": [10.8, 11.8, 8.5] },
+          { "click": 32.89, "locator": 93.36, "total": 126.26, "frame": 65.2, "post": [11.5, 13.1, 7.3] }
+        ],
+        "ms": {
+          "click": { "n": 20, "p50": 34.47, "p95": 37.55, "p99": 38.52, "max": 38.52 },
+          "locator": { "n": 20, "p50": 86.73, "p95": 93.62, "p99": 203.55, "max": 203.55 },
+          "total": { "n": 20, "p50": 121.04, "p95": 128.91, "p99": 235.33, "max": 235.33 },
+          "frame": { "n": 20, "p50": 62.2, "p95": 65.2, "p99": 147.2, "max": 147.2 },
+          "hostRoundtrip": { "n": 60, "p50": 11.6, "p95": 13.9, "p99": 97.2, "max": 97.2 }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 70631424,
+            "heapUsed": 15541304,
+            "external": 4393756,
+            "arrayBuffers": 424518,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 69079040,
+            "heapUsed": 15528368,
+            "external": 3964576,
+            "arrayBuffers": 49433,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false
+      }
+    }
+  }
+}

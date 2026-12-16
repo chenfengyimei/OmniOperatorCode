@@ -1,12 +1,15 @@
 /// <reference lib="dom" />
 // Playwright's locator types use DOM declarations. Only tests compile this driver.
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Collaboration } from '@omnioperator/product-sdk/collaboration-v1';
-import { descriptions, reply } from '@omnioperator/wb-contracts';
+import { descriptions, envelope, reply } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
-import { chromium, firefox, webkit } from 'playwright-core';
+import { chromium, firefox, type Response, webkit } from 'playwright-core';
 import { expect } from 'vitest';
+import { type Packet, watchWorkbench } from './bidi.ts';
 
+type Observed = { action: string; key?: string; intent?: string };
 const groups = {
   Network: 'list graph subject propose relationship activate suspend resume close history templates',
   Contracts: 'changes contract validate impact change vote approve publish',
@@ -19,6 +22,8 @@ const groups = {
 export async function browserEditor(root: string, path: string) {
   const engine = process.env['OMNI_WEB_BROWSER'] ?? 'chromium';
   const executablePath = process.env['OMNI_WEB_EXECUTABLE'];
+  const moz = process.env['OMNI_WEB_FORMS_BIDI'] === '1';
+  if (moz && (engine !== 'firefox' || !executablePath)) throw Error('Select the verified Firefox executable');
   const runtime =
     engine === 'webkit'
       ? webkit
@@ -28,7 +33,11 @@ export async function browserEditor(root: string, path: string) {
           ? chromium
           : undefined;
   if (!runtime) throw Error('Invalid browser');
-  const browser = await runtime.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+  const browser = await runtime.launch({
+    headless: true,
+    ...(moz && { channel: 'moz-firefox', args: ['--no-remote'] }),
+    ...(executablePath ? { executablePath } : {}),
+  });
   let code = '';
   const host = await startWeb({
     root,
@@ -40,11 +49,50 @@ export async function browserEditor(root: string, path: string) {
     await browser.close();
     throw e;
   });
+  // BiDi omits POST bodies. Correlate each response only with the action
+  // and original key seen at this test's own temporary gateway.
+  const seen = new Map<string, Observed>();
+  const withoutBody = new Set<string>();
+  const checked: string[] = [];
+  let interrupt: ((action: string, key: string, drop: Packet['drop']) => void) | undefined;
+  const watcher = moz
+    ? watchWorkbench(host.origin, ({ packet, drop }) => {
+        const { request, body } = envelope(packet);
+        if (body.action === 'lookup') seen.set(request, { action: body.action, intent: body.intent });
+        if (!body.action.startsWith('ar.')) return;
+        if ('key' in body) {
+          seen.set(request, { action: body.action, key: body.key });
+          interrupt?.(body.action, body.key, drop);
+        } else seen.set(request, { action: body.action });
+      })
+    : undefined;
   const close = async () => {
     try {
       await browser.close();
     } finally {
+      watcher?.close();
       await host.close();
+    }
+    if (watcher) {
+      expect.soft(checked).toEqual(['publish', 'intervene']);
+      for (const r of watcher.repeats)
+        expect.soft(r).toEqual({ samePacket: true, error: 'DENIED', accepted: 'unknown' });
+      const file = process.env['OMNI_WEB_FORMS_RESULT'];
+      if (file)
+        writeFileSync(
+          file,
+          JSON.stringify({
+            browser: browser.version(),
+            channel: 'moz-firefox',
+            checked,
+            actions: new Set(
+              [...seen.values()].filter((r) => r.action.startsWith('ar.')).map((r) => r.action),
+            ).size,
+            repeatedAndDenied: watcher.repeats.length,
+            responsesWithoutPostBody: withoutBody.size,
+          }),
+          { flag: 'wx' },
+        );
     }
   };
   try {
@@ -66,6 +114,17 @@ export async function browserEditor(root: string, path: string) {
     const ui = page.locator('section.arcs');
     const form = ui.locator('form.fields');
     const cuts = new Set(['publish', 'intervene']);
+    const url = host.origin + '/workbench/v1';
+    async function command(response: Response): Promise<Observed | undefined> {
+      if (response.url() !== url || response.request().method() !== 'POST') return;
+      if (!watcher) return response.request().postDataJSON()?.body;
+      const value = reply(await response.json()) as { request: string };
+      const observed = seen.get(value.request);
+      if (observed && response.request().postData() === null) withoutBody.add(value.request);
+      return observed;
+    }
+    const waitFor = (action: string) =>
+      page.waitForResponse(async (r) => (await command(r))?.action === action);
     async function fill(data: Record<string, unknown>, prefix = '') {
       for (const [k, v] of Object.entries(data)) {
         const name = prefix + k;
@@ -86,15 +145,8 @@ export async function browserEditor(root: string, path: string) {
     async function inspectOriginal(original: string, action: string) {
       const check = ui.getByRole('button', { name: 'Check original operation', exact: true });
       await check.waitFor();
-      const [lookup] = await Promise.all([
-        page.waitForResponse(
-          (r) =>
-            r.url() === host.origin + '/workbench/v1' &&
-            r.request().postDataJSON()?.body?.action === 'lookup',
-        ),
-        check.click(),
-      ]);
-      expect(lookup.request().postDataJSON().body.intent === original).toBe(true);
+      const [lookup] = await Promise.all([waitFor('lookup'), check.click()]);
+      expect((await command(lookup))?.intent === original).toBe(true);
       const response = reply(await lookup.json()) as {
         ok: boolean;
         result: { intent: { key: string; action: string; state: string; reason?: string } };
@@ -157,25 +209,42 @@ export async function browserEditor(root: string, path: string) {
         // the page sees it and require a read by the original request key.
         let edits = 0;
         let original = '';
-        const url = host.origin + '/workbench/v1';
-        await page.route(url, async (route) => {
-          const body = route.request().postDataJSON()?.body;
-          if (body?.action !== 'ar.' + active) return route.fallback();
-          edits++;
-          if (edits > 1) return route.abort();
-          original = body.key;
-          const committed = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
-          try {
-            expect(reply(await committed.json())).toMatchObject({ ok: true });
-            await route.abort('connectionfailed');
-          } finally {
-            await committed.dispose();
-          }
-        });
+        let accepted = false,
+          lost = false;
+        if (watcher)
+          interrupt = (action, key, drop) => {
+            if (action !== 'ar.' + active) return;
+            if (++edits !== 1) throw Error('Repeated edit');
+            original = key;
+            drop(
+              (value) => {
+                accepted = (reply(value) as { ok: boolean }).ok;
+              },
+              (interrupted) => {
+                lost = interrupted;
+              },
+            );
+          };
+        else
+          await page.route(url, async (route) => {
+            const body = route.request().postDataJSON()?.body;
+            if (body?.action !== 'ar.' + active) return route.fallback();
+            edits++;
+            if (edits > 1) return route.abort();
+            original = body.key;
+            const committed = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+            try {
+              expect(reply(await committed.json())).toMatchObject({ ok: true });
+              await route.abort('connectionfailed');
+            } finally {
+              await committed.dispose();
+            }
+          });
         try {
           await target.click();
           const check = ui.getByRole('button', { name: 'Check original operation', exact: true });
-          await check.waitFor();
+          await check.waitFor(watcher ? { timeout: 22000 } : {});
+          if (watcher) expect(accepted && lost).toBe(true);
           expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
           expect(original).toBeTruthy();
           // Changing workspace tabs must not bypass an unconfirmed edit.
@@ -191,22 +260,14 @@ export async function browserEditor(root: string, path: string) {
           await ui.getByText(/^Original operation accepted/).waitFor();
           expect(edits).toBe(1);
           expect(errors).toEqual([]);
+          checked.push(active);
           return;
         } finally {
-          await page.unroute(url);
+          if (watcher) interrupt = undefined;
+          else await page.unroute(url);
         }
       }
-      const [response] = await Promise.all([
-        page.waitForResponse((r) => {
-          const req = r.request();
-          return (
-            req.method() === 'POST' &&
-            r.url() === host.origin + '/workbench/v1' &&
-            req.postDataJSON()?.body?.action === 'ar.' + active
-          );
-        }),
-        target.click(),
-      ]);
+      const [response] = await Promise.all([waitFor('ar.' + active), target.click()]);
       const result = reply(await response.json()) as {
         ok: boolean;
         error?: string;
@@ -214,7 +275,8 @@ export async function browserEditor(root: string, path: string) {
         result: { value: unknown };
       };
       if (!result.ok && write && result.accepted === 'unknown') {
-        const original = response.request().postDataJSON().body.key;
+        const original = (await command(response))?.key;
+        if (!original) throw Error('Missing original edit');
         await ui.getByRole('button', { name: 'Check original operation', exact: true }).waitFor();
         expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
         const intent = await inspectOriginal(original, active);
