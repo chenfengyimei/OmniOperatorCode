@@ -93,6 +93,9 @@ function ProjectView({
   }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
+  // Some key events in a composition have no isComposing flag. Track only
+  // their originating control, never the text or the entire project.
+  const [composing] = useState(() => new WeakSet<EventTarget>());
   const [threadTitle, setTitle] = useState('');
   const [reviews, available] = useState<{ session: string; ids: string[] }>();
   // A pasted locator cannot pair a review from another conversation with this composer.
@@ -248,7 +251,15 @@ function ProjectView({
   }, [covered]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || covered) return;
+      if (
+        e.isComposing ||
+        e.keyCode === 229 ||
+        (e.target && composing.has(e.target)) ||
+        e.defaultPrevented ||
+        document.querySelector('dialog[open]') ||
+        covered
+      )
+        return;
       if (menuOpen || inDetails) wrapTab(e, menuOpen ? navigation.current : details.current);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -275,7 +286,7 @@ function ProjectView({
       window.removeEventListener('offline', visible);
       window.removeEventListener('online', visible);
     };
-  }, [refresh, menuOpen, inDetails, page, panel, tab, covered]);
+  }, [refresh, menuOpen, inDetails, page, panel, tab, covered, composing]);
   useEffect(() => {
     let live = true,
       timer: number,
@@ -402,6 +413,9 @@ function ProjectView({
   );
   return (
     <div
+      onCompositionStartCapture={(e) => composing.add(e.target)}
+      onCompositionEndCapture={(e) => composing.delete(e.target)}
+      onBlurCapture={(e) => composing.delete(e.target)}
       className={
         'shell ' +
         (compact ? 'compact ' : '') +

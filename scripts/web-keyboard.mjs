@@ -20,10 +20,14 @@ for (const name of [
   delete process.env[name];
 const args = process.argv.slice(2);
 const follow = args.includes('--stream-focus');
+const composition = args.includes('--composition-keys');
+const searchReturn = args.includes('--search-return');
 const moz = args.includes('--moz-firefox');
 const observe = args.includes('--observe');
 const directory = args.find((a) => !a.startsWith('--'));
-assert(!observe || (follow && directory), 'Observation requires a packaged stream focus trial');
+const trial = [follow, composition, searchReturn].filter(Boolean).length;
+assert(trial <= 1, 'Choose one keyboard trial');
+assert(!observe || (trial && directory), 'Observation requires a packaged keyboard trial');
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
@@ -66,7 +70,7 @@ try {
       browser: browser.version(),
       ...(moz && { channel: 'moz-firefox', keysFrom: 'recent', packaged: !!kit }),
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
-      ...(follow ? { observe, packaged: !!kit } : {}),
+      ...(trial ? { observe, packaged: !!kit } : {}),
       results,
       externalModel: false,
     }),
@@ -195,6 +199,170 @@ async function journey(width, height, en) {
     await page.keyboard.type('subtotal');
     const text = 'Explain\nsubtotal';
     assert.equal(await editor.inputValue(), text);
+    if (searchReturn) {
+      const state = () =>
+        editor.evaluate((el) => ({
+          active: document.activeElement === el,
+          start: el.selectionStart,
+          end: el.selectionEnd,
+          direction: el.selectionDirection,
+        }));
+      const dialog = page.locator('dialog[open]');
+      const before = await state();
+      assert.equal(before.start, text.length);
+      await key('Control+k');
+      await dialog.locator('input[data-search]').waitFor();
+      await key('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      const after = await state();
+      await page.keyboard.type('reply');
+      const appended = (await editor.inputValue()) === text + 'reply';
+      await reach('leave draft', button(en ? 'Reference source' : '引用源码'));
+      await reach('resume draft', editor, true);
+      await page.keyboard.type('after');
+      const edited = await editor.inputValue();
+      assert(edited.includes('after'));
+      for (let i = 0; i < 5; i++) await key('Shift+ArrowLeft');
+      const selection = await state();
+      assert.equal(edited.slice(selection.start, selection.end), 'after');
+      await key('Control+k');
+      await dialog.locator('input[data-search]').waitFor();
+      await page.keyboard.type('filter');
+      await reach('close search', dialog.getByRole('button', { name: 'Close', exact: true }), true);
+      await key('Enter');
+      await dialog.waitFor({ state: 'detached' });
+      const restored = await state();
+      await page.keyboard.type('new');
+      const replaced = (await editor.inputValue()) === edited.replace('after', 'new');
+      await readWrites();
+      assert.deepEqual(writes, []);
+      assert.equal(received.length, 0);
+      assert.equal((await p.conversations.list()).length, 0);
+      assert.deepEqual(errors, []);
+      web.revoke();
+      await page.getByText(en ? 'Connection locked' : '连接已锁定', { exact: true }).waitFor();
+      if (!observe) {
+        assert.deepEqual(after, before);
+        assert.deepEqual(restored, selection);
+        assert(appended && replaced);
+      }
+      return {
+        width,
+        language: en ? 'en' : 'zh',
+        before,
+        after,
+        appended,
+        selection,
+        restored,
+        replaced,
+        writes,
+        requests: received.length,
+        revoked: true,
+      };
+    }
+    if (composition) {
+      // Synthetic event sequences only. No system input method is selected.
+      const shortcuts = [];
+      for (const [signal, modifier] of [
+        ['flag', 'ctrlKey'],
+        ['legacy', 'ctrlKey'],
+        ['legacy', 'metaKey'],
+        ['interval', 'ctrlKey'],
+        ['interval', 'metaKey'],
+      ]) {
+        assert(await selectedControl(editor));
+        if (signal === 'interval') await editor.dispatchEvent('compositionstart');
+        const prevented = await editor.evaluate(
+          (el, [signal, modifier]) => {
+            const event = new KeyboardEvent('keydown', {
+              bubbles: true,
+              cancelable: true,
+              key: 'k',
+              [modifier]: true,
+              isComposing: signal === 'flag',
+              keyCode: signal === 'legacy' ? 229 : 75,
+            });
+            if (event.isComposing !== (signal === 'flag') || (signal === 'legacy' && event.keyCode !== 229))
+              throw Error('Keyboard event not represented by this engine');
+            return !el.dispatchEvent(event);
+          },
+          [signal, modifier],
+        );
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
+        const opened = (await page.locator('dialog[open] input[data-search]').count()) === 1;
+        shortcuts.push({ signal, modifier, prevented, opened, focused: await selectedControl(editor) });
+        if (signal === 'interval') await editor.dispatchEvent('compositionend');
+        if (opened) {
+          await key('Escape');
+          await page.locator('dialog[open]').waitFor({ state: 'detached' });
+        }
+      }
+      assert.equal(await editor.inputValue(), text);
+      await editor.dispatchEvent('compositionstart');
+      await key('Enter');
+      await editor.dispatchEvent('compositionend');
+      assert.equal((await editor.inputValue()).trim(), text);
+      assert.deepEqual(writes, []);
+      assert.equal(received.length, 0);
+      await key('Control+k');
+      await page.locator('input[data-search]').waitFor();
+      await key('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      assert(await selectedControl(editor));
+      // Interrupt composition with a real focus change and no compositionend.
+      await editor.dispatchEvent('compositionstart');
+      await reach('leave draft', button(en ? 'Reference source' : '引用源码'));
+      await reach('resume draft', editor, true);
+      await key('Control+k');
+      await page.locator('input[data-search]').waitFor();
+      await key('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      assert(await selectedControl(editor));
+      // Re-enter with Tab so the interrupted composition is measured
+      // independently of a browser losing its caret on dialog close.
+      await reach('leave search trigger', button(en ? 'Reference source' : '引用源码'));
+      await reach('return to editing', editor, true);
+      await page.keyboard.type('ready');
+      const { ready, newline } = await editor.evaluate((el) => ({
+        ready: el.value,
+        newline: el.value.slice(0, el.selectionStart) + '\n' + el.value.slice(el.selectionEnd),
+      }));
+      assert(ready.includes('ready'));
+      await key('Enter');
+      const insertedLine = (await editor.inputValue()) === newline;
+      if (!insertedLine) await page.locator('.turn .status[data-state=completed]').waitFor();
+      await readWrites();
+      const sessions = await p.conversations.list();
+      assert.deepEqual(writes, insertedLine ? [] : ['create', 'submit']);
+      assert.equal(received.length, insertedLine ? 0 : 1);
+      assert.equal(sessions.length, received.length);
+      if (received.length) {
+        const { history } = await client.call('conversations.get', { project, session: sessions[0].id });
+        assert(history.length === 1 && history[0].input === ready, 'Edited draft differs from history');
+        assert(received[0].includes('ready'));
+      }
+      web.revoke();
+      await page.getByText(en ? 'Connection locked' : '连接已锁定', { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+      if (!observe) {
+        assert(shortcuts.every((x) => !x.opened && !x.prevented && x.focused));
+        assert(!insertedLine, 'Interrupted composition blocked a later send');
+      }
+      return {
+        width,
+        language: en ? 'en' : 'zh',
+        shortcuts,
+        searchAfterEnd: true,
+        searchAfterBlur: true,
+        insertedLine,
+        exactHistory: received.length ? true : null,
+        writes,
+        requests: received.length,
+        revoked: true,
+      };
+    }
     await key('Control+k');
     await page.locator('input[data-search]').waitFor();
     await key('Escape');

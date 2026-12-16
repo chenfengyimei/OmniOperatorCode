@@ -2215,3 +2215,129 @@ test('N203 N214 N219 R29 separates ARM64 delivery, recovery and simulated unreso
     Array.from({ length: 3 }, () => [0, 0, 1]),
   );
 });
+
+test('N176 N180 N209 R29 checks text insertion and selection after search separately from focus', () => {
+  const raw = readFileSync(new URL('web-editing-after-r29.json', directory), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(
+    createHash('sha256').update(raw).digest('hex'),
+    'e472e52f7627e99c871d4c61febebcc1e47992324a594bc5db2791f5169b6c38',
+  );
+  type Position = { active: boolean; start: number; end: number; direction: string };
+  type Trial = { width: number; language: string; revoked: boolean; requests: number; writes: string[] };
+  type Editing = Trial & {
+    before: Position;
+    after: Position;
+    selection: Position;
+    restored: Position;
+    appended: boolean;
+    replaced: boolean;
+  };
+  type Composition = Trial & {
+    shortcuts: { signal: string; modifier: string; prevented: boolean; opened: boolean; focused: boolean }[];
+    searchAfterEnd: boolean;
+    searchAfterBlur: boolean;
+    insertedLine: boolean;
+    exactHistory: boolean | null;
+  };
+  const report = JSON.parse(raw) as {
+    originalRecord: string;
+    base: string;
+    originalWeb: string;
+    updatedWeb: string;
+    headless: boolean;
+    externalModel: boolean;
+    systemIme: boolean;
+    diagnosticKits: Record<
+      string,
+      { revision: { commit: string; modified: boolean }; web: string; manifestSha256: string }
+    >;
+    environments: Record<
+      string,
+      {
+        platform: string;
+        original: string;
+        updatedPackage: boolean;
+        browser: string;
+        caret: { old: Editing[]; new: Editing[] };
+      }
+    >;
+    composition: { old: Composition[]; new: Composition[] };
+  };
+  const original = JSON.parse(readFileSync(new URL('web-r29.json', directory), 'utf8'));
+  assert.equal(report.originalRecord, index['r29']?.sha256);
+  assert(report.headless && !report.systemIme && !report.externalModel);
+  assert.notEqual(report.originalWeb, report.updatedWeb);
+  assert.deepEqual(Object.keys(report.diagnosticKits).sort(), ['linux-arm64', 'win32-x64']);
+  const matrix = (rows: Trial[]) => {
+    assert.deepEqual(
+      rows.map((t) => [t.width, t.language]),
+      [
+        [320, 'zh'],
+        [320, 'en'],
+        [1400, 'zh'],
+        [1400, 'en'],
+      ],
+    );
+    assert(rows.every((t) => t.revoked));
+  };
+  assert.deepEqual(
+    Object.keys(report.environments).sort(),
+    Object.keys(original.engines)
+      .filter((k) => k !== 'macos-moz')
+      .sort(),
+  );
+  for (const [name, run] of Object.entries(report.environments)) {
+    const pin = index.builds['R29']?.[run.platform];
+    const kit = report.diagnosticKits[run.platform];
+    assert(pin && pin.web === report.originalWeb && pin.manifestSha256 === run.original);
+    assert.equal(run.browser, original.engines[name].smoke.browser);
+    assert.equal(run.updatedPackage, run.platform !== 'darwin-arm64');
+    assert.equal(run.updatedPackage, Boolean(kit));
+    if (kit) {
+      assert.deepEqual(kit.revision, { commit: report.base, modified: true });
+      assert.equal(kit.web, report.updatedWeb);
+      assert.notEqual(kit.manifestSha256, pin.manifestSha256);
+    }
+    for (const v of ['old', 'new'] as const) {
+      const rows = run.caret[v];
+      matrix(rows);
+      const intact = v === 'new' || name === 'macos-webkit' || name === 'win-firefox';
+      for (const r of rows) {
+        assert(r.after.active && r.restored.active && r.writes.length === 0 && r.requests === 0);
+        assert.equal(r.appended, intact);
+        assert.equal(r.replaced, intact);
+        assert.equal(r.selection.direction, 'backward');
+        assert.equal(r.selection.end - r.selection.start, 5);
+        if (intact) {
+          assert.deepEqual(r.after, r.before);
+          assert.deepEqual(r.restored, r.selection);
+        } else assert.deepEqual([r.after.start, r.after.end, r.restored.start, r.restored.end], [0, 0, 0, 0]);
+      }
+    }
+  }
+  for (const v of ['old', 'new'] as const) {
+    const rows = report.composition[v];
+    matrix(rows);
+    for (const row of rows) {
+      assert(row.searchAfterEnd && row.searchAfterBlur);
+      assert.deepEqual(
+        row.shortcuts.map((x) => [x.signal, x.modifier]),
+        [
+          ['flag', 'ctrlKey'],
+          ['legacy', 'ctrlKey'],
+          ['legacy', 'metaKey'],
+          ['interval', 'ctrlKey'],
+          ['interval', 'metaKey'],
+        ],
+      );
+      for (const key of row.shortcuts) {
+        const opened = v === 'old' && key.signal !== 'flag';
+        assert(key.opened === opened && key.prevented === opened && key.focused === !opened);
+      }
+      assert.equal(row.insertedLine, v === 'old');
+      assert.equal(row.exactHistory, v === 'old' ? null : true);
+      assert.deepEqual(row.writes, v === 'old' ? [] : ['create', 'submit']);
+      assert.equal(row.requests, v === 'old' ? 0 : 1);
+    }
+  }
+});

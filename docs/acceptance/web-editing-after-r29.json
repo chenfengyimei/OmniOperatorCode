@@ -1,0 +1,1078 @@
+{
+  "base": "edf9ccbf50972b5d74d602364cd6c12714de27c9",
+  "originalRecord": "34e1d401fb72e2465d5c563321d7ada43110c3620896aa6de216929fa057525d",
+  "originalWeb": "09687e506a15325545376e4928981d356aae02d6b149618cd408b0d883ea1dc6",
+  "updatedWeb": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+  "files": {
+    "interfaces/web/src/index.tsx": "26f6664775423102b3576d0ea0ef4092947ee7926ec1821992ccccf8b4291dfa",
+    "interfaces/web/src/conversation.tsx": "5b9d8edef1c69a8b8d2d684b38b7efa8751e0305b26e6a64f799d7468b174475",
+    "interfaces/web/src/ui.tsx": "cc4841f9e44caa6e39730c18c1873707dd7c6f559f0c03ea970e9825f30d0e08",
+    "scripts/web-keyboard.mjs": "44c29678907107ff917f729b350e42926e1a9d828dc8fc48a21325ae526a0062",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583"
+  },
+  "node": "24.16.0",
+  "headless": true,
+  "externalModel": false,
+  "systemIme": false,
+  "diagnosticKits": {
+    "win32-x64": {
+      "manifestSha256": "0719b766b3a558f1d1c19042acd6e7a37582a43afd3e232686089606bcefdd72",
+      "archiveSha256": "26914c5d4b4cd2df0cea1fc36f904e5bcef902242624980ac9890efabefa9901",
+      "web": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "revision": { "commit": "edf9ccbf50972b5d74d602364cd6c12714de27c9", "modified": true }
+    },
+    "linux-arm64": {
+      "manifestSha256": "c7e19225bc3e565df14d1658840440266de3dad944e8185d2b58f8462a219e6a",
+      "archiveSha256": "558c027acbc9e3f70594a60a493eb25f809d515e154d07b527a64a853a64813d",
+      "web": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "revision": { "commit": "edf9ccbf50972b5d74d602364cd6c12714de27c9", "modified": true }
+    }
+  },
+  "environments": {
+    "macos-chrome": {
+      "platform": "darwin-arm64",
+      "browser": "159.0.8154.108",
+      "original": "8c3534d711d4236969a0f31add9dbb318f90f652d8bf7d36722eb2077fab4240",
+      "updatedPackage": false,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "macos-chromium": {
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "original": "8c3534d711d4236969a0f31add9dbb318f90f652d8bf7d36722eb2077fab4240",
+      "updatedPackage": false,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "none" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "macos-webkit": {
+      "platform": "darwin-arm64",
+      "browser": "26.5",
+      "original": "8c3534d711d4236969a0f31add9dbb318f90f652d8bf7d36722eb2077fab4240",
+      "updatedPackage": false,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "none" },
+            "appended": true,
+            "selection": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 5, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "win-edge": {
+      "platform": "win32-x64",
+      "browser": "158.0.4370.45",
+      "original": "dcaf18eff8693af1e697c1972ea21eab2e72e05884e399d02e1dd155dbb656d0",
+      "updatedPackage": true,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "win-chrome": {
+      "platform": "win32-x64",
+      "browser": "159.0.8154.108",
+      "original": "dcaf18eff8693af1e697c1972ea21eab2e72e05884e399d02e1dd155dbb656d0",
+      "updatedPackage": true,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "win-firefox": {
+      "platform": "win32-x64",
+      "browser": "151.0",
+      "original": "dcaf18eff8693af1e697c1972ea21eab2e72e05884e399d02e1dd155dbb656d0",
+      "updatedPackage": true,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    },
+    "arm-chromium": {
+      "platform": "linux-arm64",
+      "browser": "149.0.7827.0",
+      "original": "f8d8cb3d75130e083247df74f7fb28391e633c16c99969902126c2a1c0e3eb29",
+      "updatedPackage": true,
+      "caret": {
+        "old": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "appended": false,
+            "selection": { "active": true, "start": 16, "end": 21, "direction": "backward" },
+            "restored": { "active": true, "start": 0, "end": 0, "direction": "forward" },
+            "replaced": false,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ],
+        "new": [
+          {
+            "width": 320,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 320,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "zh",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          },
+          {
+            "width": 1400,
+            "language": "en",
+            "before": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "after": { "active": true, "start": 16, "end": 16, "direction": "forward" },
+            "appended": true,
+            "selection": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "restored": { "active": true, "start": 21, "end": 26, "direction": "backward" },
+            "replaced": true,
+            "writes": [],
+            "requests": 0,
+            "revoked": true
+          }
+        ]
+      }
+    }
+  },
+  "composition": {
+    "old": [
+      {
+        "width": 320,
+        "language": "zh",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": true, "opened": true, "focused": false },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": true,
+            "opened": true,
+            "focused": false
+          },
+          { "signal": "interval", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": true,
+        "exactHistory": null,
+        "writes": [],
+        "requests": 0,
+        "revoked": true
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": true, "opened": true, "focused": false },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": true,
+            "opened": true,
+            "focused": false
+          },
+          { "signal": "interval", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": true,
+        "exactHistory": null,
+        "writes": [],
+        "requests": 0,
+        "revoked": true
+      },
+      {
+        "width": 1400,
+        "language": "zh",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": true, "opened": true, "focused": false },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": true,
+            "opened": true,
+            "focused": false
+          },
+          { "signal": "interval", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": true,
+        "exactHistory": null,
+        "writes": [],
+        "requests": 0,
+        "revoked": true
+      },
+      {
+        "width": 1400,
+        "language": "en",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": true, "opened": true, "focused": false },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": true,
+            "opened": true,
+            "focused": false
+          },
+          { "signal": "interval", "modifier": "metaKey", "prevented": true, "opened": true, "focused": false }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": true,
+        "exactHistory": null,
+        "writes": [],
+        "requests": 0,
+        "revoked": true
+      }
+    ],
+    "new": [
+      {
+        "width": 320,
+        "language": "zh",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": false, "opened": false, "focused": true },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          },
+          {
+            "signal": "interval",
+            "modifier": "metaKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": false,
+        "exactHistory": true,
+        "writes": ["create", "submit"],
+        "requests": 1,
+        "revoked": true
+      },
+      {
+        "width": 320,
+        "language": "en",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": false, "opened": false, "focused": true },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          },
+          {
+            "signal": "interval",
+            "modifier": "metaKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": false,
+        "exactHistory": true,
+        "writes": ["create", "submit"],
+        "requests": 1,
+        "revoked": true
+      },
+      {
+        "width": 1400,
+        "language": "zh",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": false, "opened": false, "focused": true },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          },
+          {
+            "signal": "interval",
+            "modifier": "metaKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": false,
+        "exactHistory": true,
+        "writes": ["create", "submit"],
+        "requests": 1,
+        "revoked": true
+      },
+      {
+        "width": 1400,
+        "language": "en",
+        "shortcuts": [
+          { "signal": "flag", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "ctrlKey", "prevented": false, "opened": false, "focused": true },
+          { "signal": "legacy", "modifier": "metaKey", "prevented": false, "opened": false, "focused": true },
+          {
+            "signal": "interval",
+            "modifier": "ctrlKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          },
+          {
+            "signal": "interval",
+            "modifier": "metaKey",
+            "prevented": false,
+            "opened": false,
+            "focused": true
+          }
+        ],
+        "searchAfterEnd": true,
+        "searchAfterBlur": true,
+        "insertedLine": false,
+        "exactHistory": true,
+        "writes": ["create", "submit"],
+        "requests": 1,
+        "revoked": true
+      }
+    ]
+  },
+  "regression": {
+    "chrome": { "stream": 6, "approvalKeys": 4, "approvalReceipts": 4, "overlap": 5 },
+    "chromium": { "stream": 6, "approvalKeys": 4, "approvalReceipts": 4, "overlap": 5 },
+    "webkit": { "stream": 6, "approvalKeys": 4, "approvalReceipts": 4, "overlap": 5 }
+  },
+  "development": [
+    "Initial WebKit driver assumed an interrupted Enter inserted a newline at the end. The wait for a completed turn timed out with no writes. Measured the real selection and re-ran all three original Mac groups.",
+    "Before restoring selections, the Mac Chrome probe recorded one create and one submit after the composition change. Comparing unescaped or trimmed text failed. Full native history matched the editor including its trailing newline, but five typed characters were absent from both.",
+    "Diagnostic key events for these five characters reached the active textarea without beforeinput or input. Reproduced separately with no composition events. No early diagnostic run is included in final counts.",
+    "Final search-return trials use keyboard input. Composition events are simulated. A separate focus cycle before editing isolates the missing compositionend from the dialog caret issue."
+  ]
+}

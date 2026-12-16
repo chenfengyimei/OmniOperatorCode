@@ -964,6 +964,11 @@ export function Chat(props: Props) {
                 onChange={(e) => {
                   write(e.target.value, mode);
                 }}
+                onFocus={() => {
+                  // A blur can interrupt composition without compositionend.
+                  // A new focus starts a new editing interval.
+                  ime.current = false;
+                }}
                 onCompositionStart={() => {
                   ime.current = true;
                 }}

@@ -121,12 +121,21 @@ export function Modal({ title, close, children }: { title: string; close: () => 
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const trigger = document.activeElement;
+    const field =
+      trigger instanceof HTMLTextAreaElement || trigger instanceof HTMLInputElement ? trigger : null;
+    const start = field?.selectionStart;
+    const end = field?.selectionEnd;
+    const direction = field?.selectionDirection;
     const d = ref.current;
     d?.showModal();
     d?.querySelector<HTMLInputElement>('input[data-search]')?.focus();
     return () => {
       d?.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+      // The browser can restore focus without restoring an editable caret.
+      if (field && document.activeElement === field && start != null && end != null) {
+        field.setSelectionRange(start, end, direction ?? 'none');
+      }
     };
   }, []);
   return (
