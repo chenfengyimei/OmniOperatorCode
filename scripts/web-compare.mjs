@@ -1,5 +1,7 @@
 // N207. Alternate two independently pinned local packages. No user profile,
 // source tree, model configuration or guest engine is needed.
+// --order-control uses one pinned build with two fresh data roots. A second
+// path tests the same bytes loaded from distinct module locations.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,9 +22,14 @@ const { builds } = JSON.parse(
   readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)),
 );
 const args = process.argv.slice(2);
-const breakdown = args.at(-1) === '--open-breakdown';
-if (breakdown) args.pop();
-assert.equal(args.length, 2, 'Expected two unpacked local packages');
+const control = args[0] === '--order-control';
+if (control) args.shift();
+const breakdown = control || args.at(-1) === '--open-breakdown';
+if (!control && breakdown) args.pop();
+if (control) {
+  assert(args.length === 1 || args.length === 2, 'Expected one kit or two copies of the same kit');
+  if (args.length === 2) assert.notEqual(realpathSync(args[0]), realpathSync(args[1]), 'Need distinct paths');
+} else assert.equal(args.length, 2, 'Expected two unpacked local packages');
 const count = 900,
   rounds = 9;
 const columns = ['open', 'firstScan', 'warmScan', 'status', 'usage', 'checkpoint', 'drain'];
@@ -38,9 +45,16 @@ async function load(input) {
   const { connect } = await pkg('product-sdk');
   return { name, id, startDaemon, connect, rows: [] };
 }
-const left = await load(args[0]),
-  right = await load(args[1]);
-assert.notEqual(left.id, right.id, 'Need distinct packages');
+const left = await load(args[0]);
+const right = args.length === 1 ? { ...left, rows: [] } : await load(args[1]);
+const label = left.name;
+if (control) {
+  assert.equal(left.id, right.id, 'Order control requires the same package');
+  assert.equal(left.startDaemon === right.startDaemon, args.length === 1, 'Unexpected module sharing');
+  assert.equal(left.connect === right.connect, args.length === 1, 'Unexpected SDK sharing');
+  left.name = 'A';
+  right.name = 'B';
+} else assert.notEqual(left.id, right.id, 'Need distinct packages');
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'oc-pair-')));
 const path = join(base, 'project');
 const order = [];
@@ -142,9 +156,9 @@ try {
       order,
       ...(breakdown ? { opening } : {}),
       columns,
-      before,
-      after,
-      investigate,
+      ...(control
+        ? { orderControl: { label, modulePaths: args.length, roots: [before, after] } }
+        : { before, after, investigate }),
       modelRequests: 0,
     }),
   );

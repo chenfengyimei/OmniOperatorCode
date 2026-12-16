@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import type { CandidateIndex } from './check-candidate.ts';
-import { compareSamples, type Group } from './check-samples.ts';
+import { compareSamples, type Control, type Group, orderControls, orderFollowup } from './check-samples.ts';
 
 const directory = new URL('../../docs/acceptance/', import.meta.url);
 const index = JSON.parse(readFileSync(new URL('web-candidate.json', directory), 'utf8')) as CandidateIndex;
@@ -100,4 +100,84 @@ test('N207 R29 records both Windows first-round orders and retains all 45 pairs 
     assert(rows.every((g, i) => g.before.name === (i % 2 ? 'R29' : 'R28')));
     assert(p.pooled.groups.every((k: string) => p[k].investigate.includes('checkpoint')));
   }
+});
+
+test('N207 R29 keeps same-build controls outside both windows of two-version measurements', () => {
+  const followup = readFileSync(new URL('web-order-after-r29.json', directory));
+  const { platforms } = JSON.parse(readFileSync(new URL('web-r29.json', directory), 'utf8'));
+  for (const platform of ['darwin-arm64', 'win32-x64']) {
+    const p = platforms[platform];
+    const groups: Group[] = p.pooled.groups.map((k: string) => p[k]);
+    const { sameBuild, initial, repeat, combined } = orderFollowup(followup, index, platform, groups);
+    assert.deepEqual(initial, compareSamples(groups, index, 'R29', platform));
+    assert.deepEqual(
+      sameBuild.map((g) => g.modulePaths),
+      [1, 2],
+    );
+    for (const run of sameBuild) {
+      assert.equal(run.pairs.length, 4);
+      assert.equal(run.overTwentyPercent, 0);
+      assert.equal(run.reopened.a.n, 32);
+      assert.equal(run.reopened.b.n, 32);
+    }
+    if (platform === 'darwin-arm64') {
+      assert(!repeat && !combined);
+      assert.deepEqual(
+        sameBuild.map((g) => g.secondIsUniqueGroupPeak),
+        [1, 2],
+      );
+      continue;
+    }
+    assert.deepEqual(
+      sameBuild.map((g) => g.secondIsUniqueGroupPeak),
+      [1, 1],
+    );
+    assert.equal(sameBuild[1]?.reopened.a.max, 10.619);
+    assert(repeat && combined);
+    assert.equal(repeat.overall.status.after.n, 36);
+    assert.equal(repeat.overall.status.deltaMs, 0.597);
+    assert.equal(combined.overall.status.after.n, 81);
+    assert.equal(combined.overall.status.deltaMs, 0.384);
+    assert.deepEqual(combined.status.omitOneGroupDeltaMs, [0.308, 0.633]);
+    assert.equal(combined.status.reopened.after.n, 72);
+    assert.equal(combined.status.reopened.deltaMs, 0.088);
+    assert.deepEqual(combined.findings, ['status']);
+    assert.deepEqual(repeat.findings, ['status']);
+    assert.equal(combined.overall.checkpoint.deltaMs, -0.014);
+    assert.equal(combined.checkpoint.secondIsUniqueGroupPeak, 7);
+  }
+});
+
+test('N207 refuses swapped or mixed order controls and measurements without both loading modes', () => {
+  const bytes = readFileSync(new URL('web-order-after-r29.json', directory));
+  const platform = 'win32-x64';
+  const data = JSON.parse(bytes.toString()).groups[platform];
+  const controls: Control[] = data.controls;
+  const comparisons: Group[] = data.comparisons;
+  const run = () => orderControls(controls, index, 'R29', platform);
+  const first = controls[0];
+  const pair = comparisons[0];
+  assert(first && pair);
+  assert.throws(
+    () => orderFollowup(Buffer.concat([bytes, Buffer.from(' ')]), index, platform, comparisons),
+    /digest mismatch/,
+  );
+  assert.throws(() => orderFollowup(bytes, index, 'linux-arm64', comparisons), /No order control/);
+  assert.throws(() =>
+    orderControls(
+      controls.filter((g) => g.orderControl.modulePaths === 1),
+      index,
+      'R29',
+      platform,
+    ),
+  );
+  const mixed = { ...first, ...pair };
+  assert.throws(() => compareSamples([mixed, ...comparisons], index, 'R29', platform), /Keep same-build/);
+  assert.throws(() => orderControls([mixed, ...controls.slice(1)], index, 'R29', platform));
+  const original = structuredClone(first);
+  first.orderControl.roots[1].manifestSha256 = pair.before.manifestSha256;
+  assert.throws(run);
+  controls[0] = original;
+  original.orderControl.roots.reverse();
+  assert.throws(run);
 });
