@@ -1022,3 +1022,144 @@ test('N180 N181 R25 keeps a separate cleanup key and never advances to a late dr
       assert.deepEqual([r.keptNewer, r.saveBases, r.hostRevision, r.modelRequests], [true, [0, 1, 2], 3, 0]);
   }
 });
+
+test('N205 N209 R26 holds the pointer target when model usage arrives in seven browser groups', () => {
+  const pointer = index['r26'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r26.json', directory));
+  const scope = checkRecord('R26', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, []);
+  type Trial = {
+    platform: string;
+    browser: string;
+    build: string;
+    packaged: boolean;
+    diagnostic: { width: number; shiftY: number; retained: boolean; opened: boolean; observe: boolean };
+    leaks: number;
+    operations: number;
+    external: boolean;
+    requests: number;
+  };
+  const { engines } = JSON.parse(bytes.toString('utf8')) as {
+    engines: Record<
+      string,
+      {
+        motion: Trial;
+        narrow: Trial;
+        boundaries: Omit<Trial, 'diagnostic'>;
+        firstKeyboard?: { result: string; width: number; en: boolean };
+        keys: { browser: string; results: { accepted: number; revoked: boolean }[] };
+        continuity: { samples: { streams: { cursor: number; overlaps: number; missed: number }[] } };
+      }
+    >;
+  };
+  const platforms = {
+    'macos-chrome': 'darwin-arm64',
+    'macos-chromium': 'darwin-arm64',
+    'macos-webkit': 'darwin-arm64',
+    'arm-chromium': 'linux-arm64',
+    'win-edge': 'win32-x64',
+    'win-chrome': 'win32-x64',
+    'win-firefox': 'win32-x64',
+  };
+  const supplement = readFileSync(new URL('web-r26-forms.json', directory));
+  const { forms, source, reportSha256 } = JSON.parse(supplement.toString('utf8')) as {
+    source: string;
+    reportSha256: string;
+    forms: Record<
+      string,
+      { label: string; platform: string; manifest: string; build: string; passed: number; filtered: number }
+    >;
+  };
+  assert.deepEqual([source, reportSha256], [pointer.source, pointer.sha256]);
+  for (const table of [engines, forms])
+    assert.deepEqual(Object.keys(table).sort(), Object.keys(platforms).sort());
+  for (const [name, platform] of Object.entries(platforms)) {
+    const group = engines[name];
+    const pin = index.builds['R26']?.[platform];
+    assert(group && pin);
+    for (const [trial, width] of [
+      [group.motion, 1280],
+      [group.narrow, 320],
+    ] as const) {
+      const { diagnostic, ...rest } = trial;
+      assert.deepEqual(rest, group.boundaries);
+      assert.equal(trial.browser, group.keys.browser);
+      assert.deepEqual([trial.platform, trial.build, trial.packaged], [platform, pin.web, true]);
+      assert.deepEqual(diagnostic, { width, shiftY: 0, retained: true, opened: true, observe: false });
+      assert.deepEqual([trial.requests, trial.operations, trial.leaks, trial.external], [3, 0, 0, false]);
+    }
+    const initial = group.firstKeyboard;
+    if (name === 'macos-webkit')
+      assert.deepEqual([initial?.result, initial?.width, initial?.en], ['failed', 320, true]);
+    assert.equal(group.keys.results.length, 4);
+    for (const trial of group.keys.results) assert(trial.revoked && trial.accepted === 4);
+    const streams = group.continuity.samples.streams;
+    assert.equal(streams.length, 3);
+    for (const s of streams) assert.deepEqual([s.cursor, s.missed, s.overlaps], [1026, 0, 0]);
+    assert.deepEqual(forms[name], {
+      label: 'R26',
+      platform,
+      manifest: pin.manifestSha256,
+      build: pin.web,
+      passed: 1,
+      filtered: 4,
+    });
+  }
+});
+
+test('N182 N209 a new reply leaves the Clear button in view and cancellation keeps the draft editable', () => {
+  type View = { active: boolean; visible: boolean; top: number; remaining: number };
+  type Journey = {
+    width: number;
+    language: string;
+    requests: number;
+    writes: string[];
+    stream: { height: number; before: View; after: View; timelineGap?: number };
+    revoked?: boolean;
+  };
+  const report = JSON.parse(readFileSync(new URL('web-focus-after-r26.json', directory), 'utf8')) as {
+    base: string;
+    original: { manifest: string; build: string };
+    updatedBuild: string;
+    engines: Record<string, { before: Journey[]; after: Journey[] }>;
+  };
+  const pin = index.builds['R26']?.['darwin-arm64'];
+  assert(pin);
+  assert.deepEqual(
+    [report.base, report.original.manifest, report.original.build],
+    [pin.source, pin.manifestSha256, pin.web],
+  );
+  assert.notEqual(report.updatedBuild, pin.web);
+  assert.deepEqual(Object.keys(report.engines).sort(), ['chrome', 'chromium', 'webkit']);
+  for (const { before, after } of Object.values(report.engines)) {
+    const sizes = [
+      [320, 480],
+      [320, 760],
+      [1400, 810],
+    ];
+    for (const group of [before, after]) {
+      assert.deepEqual(
+        group.map((s) => [s.width, s.stream.height, s.language]),
+        sizes.flatMap(([w, h]) => [
+          [w, h, 'zh'],
+          [w, h, 'en'],
+        ]),
+      );
+      for (const run of group) {
+        assert(run.stream.before.active && run.stream.before.visible && run.stream.after.active);
+        assert.equal(run.requests, 1);
+        assert(!run.writes.includes('change'));
+      }
+    }
+    assert(before.some((r) => !r.stream.after.visible && r.stream.after.top < 0));
+    for (const run of after) {
+      const s = run.stream;
+      assert(s.after.visible && s.after.remaining > 400 && run.revoked);
+      assert.equal(s.after.top, s.before.top);
+      assert.equal(s.timelineGap, 0);
+      assert.deepEqual(run.writes, ['scan', 'create', 'submit', 'save']);
+    }
+  }
+});

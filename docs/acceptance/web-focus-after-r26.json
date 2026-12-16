@@ -1,0 +1,6183 @@
+{
+  "base": "8ef7bb764de38368ef18491c8531d94ce15a8202",
+  "modified": true,
+  "platform": "macOS 27.2.1 ARM64 hardware, headless, Node 24.16.0",
+  "files": {
+    "interfaces/web/src/history.ts": "829227ef4e88f64f9926b4277d850db3294828e11e3fb294494d00894f77a6cc",
+    "scripts/web-keyboard.mjs": "0e28bc7309f5bd7dd721b3809d1ba7d4a8fdc5a753f00ee83b89383caa62514c",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "scripts/web-history.mjs": "f16aaccb5038c5e4f979c50d9b503e9b876bcd351e682472260adb0352d59faf",
+    "scripts/web-continuity.mjs": "86d2142dc514581cff7f20c308ab037188421b1fa4f43ac2cd0b0a6a9103855e"
+  },
+  "original": {
+    "label": "R26",
+    "manifest": "c5a5d135966fea8472e271dbb5816414a0ed0b9503d4232b1dc6fdb85d0950e8",
+    "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad"
+  },
+  "updatedBuild": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+  "engines": {
+    "chrome": {
+      "browser": "159.0.8154.108",
+      "before": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        }
+      ],
+      "after": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        }
+      ],
+      "ordinary": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "history": {
+        "platform": "darwin-arm64",
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "browser": "159.0.8154.108",
+        "engine": "chromium",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "inspected": 78,
+        "deltas": 192,
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "packaged": false,
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 66.74,
+            "p95": 69.06,
+            "p99": 71.23,
+            "max": 71.23,
+            "raw": [
+              35.34, 60.17, 60.31, 68.89, 68.63, 66.94, 65.73, 66.77, 65.54, 66.74, 71.23, 69.06, 68.03,
+              63.09, 66.57, 68.14, 68.21, 66.6, 67.36, 58.42
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 47.4,
+            "p95": 49,
+            "p99": 49.3,
+            "max": 49.3,
+            "raw": [
+              48.8, 49, 47.9, 46.6, 47.9, 46.8, 45.5, 47.4, 47.4, 47.8, 47.6, 46.5, 46.7, 47.8, 46.3, 48,
+              46.8, 46.6, 47.1, 49.3
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 30.3,
+            "p95": 32.2,
+            "p99": 32.3,
+            "max": 32.3,
+            "raw": [
+              29.7, 31.7, 31.9, 32.3, 30.3, 29.7, 30.5, 30.8, 29, 30.1, 29.4, 30.1, 32.2, 30.8, 31.6, 29.6,
+              30.2, 30.1, 30.7, 31.6
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 53,
+            "p95": 153,
+            "p99": 164,
+            "max": 164,
+            "raw": [
+              122, 105, 90, 77, 64, 53, 40, 31, 140, 121, 109, 95, 83, 73, 61, 44, 32, 22, 11, 86, 65, 47, 28,
+              14, 46, 24, 9, 12, 8, 15, 164, 153
+            ]
+          },
+          "eventTiming": {
+            "clockBefore": {
+              "samples": [[0, 0], [-1, 0], [0, 0], [0, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "clockAfter": {
+              "samples": [[0, 0], [0, 1], [0, 0], [0, 1], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "cycles": [
+              {
+                "through": 34,
+                "startMs": 1955.39,
+                "acknowledgedMs": 2008.5,
+                "slowestChange": 1,
+                "slowestMs": 18.32
+              },
+              {
+                "through": 66,
+                "startMs": 2008.54,
+                "acknowledgedMs": 2026.08,
+                "slowestChange": 11,
+                "slowestMs": 0.96
+              },
+              {
+                "through": 98,
+                "startMs": 2026.08,
+                "acknowledgedMs": 2041.11,
+                "slowestChange": 15,
+                "slowestMs": 0.71
+              },
+              {
+                "through": 130,
+                "startMs": 2041.2,
+                "acknowledgedMs": 2054.02,
+                "slowestChange": 19,
+                "slowestMs": 0.76
+              },
+              {
+                "through": 162,
+                "startMs": 2054.02,
+                "acknowledgedMs": 2066.6,
+                "slowestChange": 26,
+                "slowestMs": 1.03
+              },
+              {
+                "through": 194,
+                "startMs": 2066.6,
+                "acknowledgedMs": 2078.41,
+                "slowestChange": 8,
+                "slowestMs": 0.67
+              },
+              {
+                "through": 226,
+                "startMs": 2078.42,
+                "acknowledgedMs": 2090.49,
+                "slowestChange": 27,
+                "slowestMs": 1.57
+              },
+              {
+                "through": 258,
+                "startMs": 2090.49,
+                "acknowledgedMs": 2099.85,
+                "slowestChange": 3,
+                "slowestMs": 0.41
+              },
+              {
+                "through": 290,
+                "startMs": 2203.76,
+                "acknowledgedMs": 2217.34,
+                "slowestChange": 1,
+                "slowestMs": 0.8
+              },
+              {
+                "through": 322,
+                "startMs": 2217.34,
+                "acknowledgedMs": 2235.65,
+                "slowestChange": 27,
+                "slowestMs": 1.3
+              },
+              {
+                "through": 354,
+                "startMs": 2235.65,
+                "acknowledgedMs": 2247.86,
+                "slowestChange": 16,
+                "slowestMs": 0.65
+              },
+              {
+                "through": 386,
+                "startMs": 2247.86,
+                "acknowledgedMs": 2261.6,
+                "slowestChange": 21,
+                "slowestMs": 0.88
+              },
+              {
+                "through": 418,
+                "startMs": 2261.6,
+                "acknowledgedMs": 2273.83,
+                "slowestChange": 30,
+                "slowestMs": 1.77
+              },
+              {
+                "through": 450,
+                "startMs": 2273.84,
+                "acknowledgedMs": 2284.01,
+                "slowestChange": 1,
+                "slowestMs": 0.5
+              },
+              {
+                "through": 482,
+                "startMs": 2284.01,
+                "acknowledgedMs": 2295.69,
+                "slowestChange": 31,
+                "slowestMs": 0.72
+              },
+              {
+                "through": 514,
+                "startMs": 2295.69,
+                "acknowledgedMs": 2313.09,
+                "slowestChange": 9,
+                "slowestMs": 1.15
+              },
+              {
+                "through": 546,
+                "startMs": 2313.09,
+                "acknowledgedMs": 2324.9,
+                "slowestChange": 2,
+                "slowestMs": 0.96
+              },
+              {
+                "through": 578,
+                "startMs": 2324.91,
+                "acknowledgedMs": 2334.57,
+                "slowestChange": 13,
+                "slowestMs": 0.45
+              },
+              {
+                "through": 610,
+                "startMs": 2334.58,
+                "acknowledgedMs": 2346.2,
+                "slowestChange": 15,
+                "slowestMs": 0.7
+              },
+              {
+                "through": 642,
+                "startMs": 2346.21,
+                "acknowledgedMs": 2361.92,
+                "slowestChange": 26,
+                "slowestMs": 1.06
+              },
+              {
+                "through": 674,
+                "startMs": 2361.92,
+                "acknowledgedMs": 2383.11,
+                "slowestChange": 26,
+                "slowestMs": 1.73
+              },
+              {
+                "through": 706,
+                "startMs": 2383.11,
+                "acknowledgedMs": 2401.28,
+                "slowestChange": 18,
+                "slowestMs": 2.11
+              },
+              {
+                "through": 738,
+                "startMs": 2401.28,
+                "acknowledgedMs": 2419.91,
+                "slowestChange": 29,
+                "slowestMs": 1.04
+              },
+              {
+                "through": 770,
+                "startMs": 2419.91,
+                "acknowledgedMs": 2433.96,
+                "slowestChange": 1,
+                "slowestMs": 0.7
+              },
+              {
+                "through": 802,
+                "startMs": 2433.96,
+                "acknowledgedMs": 2447.05,
+                "slowestChange": 19,
+                "slowestMs": 0.73
+              },
+              {
+                "through": 834,
+                "startMs": 2447.05,
+                "acknowledgedMs": 2468.66,
+                "slowestChange": 4,
+                "slowestMs": 2.81
+              },
+              {
+                "through": 866,
+                "startMs": 2468.66,
+                "acknowledgedMs": 2483.85,
+                "slowestChange": 26,
+                "slowestMs": 0.88
+              },
+              {
+                "through": 898,
+                "startMs": 2483.85,
+                "acknowledgedMs": 2505.07,
+                "slowestChange": 14,
+                "slowestMs": 1.67
+              },
+              {
+                "through": 930,
+                "startMs": 2505.08,
+                "acknowledgedMs": 2523.87,
+                "slowestChange": 22,
+                "slowestMs": 1.11
+              },
+              {
+                "through": 962,
+                "startMs": 2523.87,
+                "acknowledgedMs": 2545.21,
+                "slowestChange": 20,
+                "slowestMs": 2.84
+              },
+              {
+                "through": 994,
+                "startMs": 2545.22,
+                "acknowledgedMs": 2557.4,
+                "slowestChange": 2,
+                "slowestMs": 0.7
+              },
+              {
+                "through": 1026,
+                "startMs": 2557.4,
+                "acknowledgedMs": 2567.49,
+                "slowestChange": 8,
+                "slowestMs": 0.54
+              }
+            ],
+            "fetches": [
+              {
+                "after": 2,
+                "through": 18,
+                "startMs": 1711.87,
+                "endMs": 2124.72
+              },
+              {
+                "after": 18,
+                "through": 34,
+                "startMs": 2131.76,
+                "endMs": 2134.83
+              },
+              {
+                "after": 34,
+                "through": 50,
+                "startMs": 2135.95,
+                "endMs": 2138.61
+              },
+              {
+                "after": 50,
+                "through": 66,
+                "startMs": 2139.55,
+                "endMs": 2142.2
+              },
+              {
+                "after": 66,
+                "through": 82,
+                "startMs": 2143.45,
+                "endMs": 2149.09
+              },
+              {
+                "after": 82,
+                "through": 98,
+                "startMs": 2150.28,
+                "endMs": 2155.45
+              },
+              {
+                "after": 98,
+                "through": 114,
+                "startMs": 2157.06,
+                "endMs": 2160.85
+              },
+              {
+                "after": 114,
+                "through": 130,
+                "startMs": 2161.99,
+                "endMs": 2163.68
+              },
+              {
+                "after": 130,
+                "through": 146,
+                "startMs": 2164.46,
+                "endMs": 2166.09
+              },
+              {
+                "after": 146,
+                "through": 162,
+                "startMs": 2166.77,
+                "endMs": 2168.38
+              },
+              {
+                "after": 162,
+                "through": 178,
+                "startMs": 2169.12,
+                "endMs": 2171.2
+              },
+              {
+                "after": 178,
+                "through": 194,
+                "startMs": 2171.95,
+                "endMs": 2173.49
+              },
+              {
+                "after": 194,
+                "through": 210,
+                "startMs": 2174.25,
+                "endMs": 2176.79
+              },
+              {
+                "after": 210,
+                "through": 226,
+                "startMs": 2177.97,
+                "endMs": 2179.99
+              },
+              {
+                "after": 226,
+                "through": 242,
+                "startMs": 2181.06,
+                "endMs": 2183.62
+              },
+              {
+                "after": 242,
+                "through": 258,
+                "startMs": 2184.56,
+                "endMs": 2186.34
+              },
+              {
+                "after": 258,
+                "through": 274,
+                "startMs": 2348.91,
+                "endMs": 2351.44
+              },
+              {
+                "after": 274,
+                "through": 290,
+                "startMs": 2357.36,
+                "endMs": 2360.01
+              },
+              {
+                "after": 290,
+                "through": 306,
+                "startMs": 2361.14,
+                "endMs": 2364.04
+              },
+              {
+                "after": 306,
+                "through": 322,
+                "startMs": 2365.04,
+                "endMs": 2367.74
+              },
+              {
+                "after": 322,
+                "through": 338,
+                "startMs": 2368.61,
+                "endMs": 2370.97
+              },
+              {
+                "after": 338,
+                "through": 354,
+                "startMs": 2371.97,
+                "endMs": 2374.67
+              },
+              {
+                "after": 354,
+                "through": 370,
+                "startMs": 2376.04,
+                "endMs": 2382.13
+              },
+              {
+                "after": 370,
+                "through": 386,
+                "startMs": 2383.63,
+                "endMs": 2386.28
+              },
+              {
+                "after": 386,
+                "through": 402,
+                "startMs": 2387.66,
+                "endMs": 2390.54
+              },
+              {
+                "after": 402,
+                "through": 418,
+                "startMs": 2391.58,
+                "endMs": 2396.15
+              },
+              {
+                "after": 418,
+                "through": 434,
+                "startMs": 2397.64,
+                "endMs": 2399.8
+              },
+              {
+                "after": 434,
+                "through": 450,
+                "startMs": 2400.68,
+                "endMs": 2403.64
+              },
+              {
+                "after": 450,
+                "through": 466,
+                "startMs": 2404.92,
+                "endMs": 2408.66
+              },
+              {
+                "after": 466,
+                "through": 482,
+                "startMs": 2409.65,
+                "endMs": 2411.76
+              },
+              {
+                "after": 482,
+                "through": 498,
+                "startMs": 2412.53,
+                "endMs": 2415.24
+              },
+              {
+                "after": 498,
+                "through": 514,
+                "startMs": 2416.25,
+                "endMs": 2420.41
+              },
+              {
+                "after": 514,
+                "through": 530,
+                "startMs": 2421.47,
+                "endMs": 2423.69
+              },
+              {
+                "after": 530,
+                "through": 546,
+                "startMs": 2424.68,
+                "endMs": 2426.64
+              },
+              {
+                "after": 546,
+                "through": 562,
+                "startMs": 2427.41,
+                "endMs": 2429.76
+              },
+              {
+                "after": 562,
+                "through": 578,
+                "startMs": 2430.59,
+                "endMs": 2432.83
+              },
+              {
+                "after": 578,
+                "through": 594,
+                "startMs": 2433.49,
+                "endMs": 2435.55
+              },
+              {
+                "after": 594,
+                "through": 610,
+                "startMs": 2436.13,
+                "endMs": 2437.99
+              },
+              {
+                "after": 610,
+                "through": 626,
+                "startMs": 2438.66,
+                "endMs": 2440.86
+              },
+              {
+                "after": 626,
+                "through": 642,
+                "startMs": 2441.82,
+                "endMs": 2443.97
+              },
+              {
+                "after": 642,
+                "through": 658,
+                "startMs": 2447.75,
+                "endMs": 2453.54
+              },
+              {
+                "after": 658,
+                "through": 674,
+                "startMs": 2455.01,
+                "endMs": 2457.77
+              },
+              {
+                "after": 674,
+                "through": 690,
+                "startMs": 2459.05,
+                "endMs": 2462.24
+              },
+              {
+                "after": 690,
+                "through": 706,
+                "startMs": 2463.66,
+                "endMs": 2466.7
+              },
+              {
+                "after": 706,
+                "through": 722,
+                "startMs": 2467.72,
+                "endMs": 2470.1
+              },
+              {
+                "after": 722,
+                "through": 738,
+                "startMs": 2470.86,
+                "endMs": 2472.9
+              },
+              {
+                "after": 738,
+                "through": 754,
+                "startMs": 2473.86,
+                "endMs": 2476.36
+              },
+              {
+                "after": 754,
+                "through": 770,
+                "startMs": 2477.45,
+                "endMs": 2479.17
+              },
+              {
+                "after": 770,
+                "through": 786,
+                "startMs": 2479.99,
+                "endMs": 2482.44
+              },
+              {
+                "after": 786,
+                "through": 802,
+                "startMs": 2483.23,
+                "endMs": 2485.88
+              },
+              {
+                "after": 802,
+                "through": 818,
+                "startMs": 2492.43,
+                "endMs": 2497.53
+              },
+              {
+                "after": 818,
+                "through": 834,
+                "startMs": 2498.71,
+                "endMs": 2501.36
+              },
+              {
+                "after": 834,
+                "through": 850,
+                "startMs": 2502.28,
+                "endMs": 2504.42
+              },
+              {
+                "after": 850,
+                "through": 866,
+                "startMs": 2505.25,
+                "endMs": 2507.93
+              },
+              {
+                "after": 866,
+                "through": 882,
+                "startMs": 2509.18,
+                "endMs": 2512.06
+              },
+              {
+                "after": 882,
+                "through": 898,
+                "startMs": 2517.32,
+                "endMs": 2520.04
+              },
+              {
+                "after": 898,
+                "through": 914,
+                "startMs": 2521.03,
+                "endMs": 2523.49
+              },
+              {
+                "after": 914,
+                "through": 930,
+                "startMs": 2524.38,
+                "endMs": 2527.2
+              },
+              {
+                "after": 930,
+                "through": 946,
+                "startMs": 2531.57,
+                "endMs": 2536.07
+              },
+              {
+                "after": 946,
+                "through": 961,
+                "startMs": 2543.36,
+                "endMs": 2545.91
+              },
+              {
+                "after": 961,
+                "through": 977,
+                "startMs": 2711.63,
+                "endMs": 2714.94
+              },
+              {
+                "after": 977,
+                "through": 993,
+                "startMs": 2721.71,
+                "endMs": 2724.21
+              },
+              {
+                "after": 993,
+                "through": 1009,
+                "startMs": 2725.28,
+                "endMs": 2728.31
+              },
+              {
+                "after": 1009,
+                "through": 1025,
+                "startMs": 2729.42,
+                "endMs": 2733.42
+              },
+              {
+                "after": 1025,
+                "through": 1026,
+                "startMs": 2734.52,
+                "endMs": 2736.48
+              }
+            ],
+            "upperCommitToFrame": {
+              "n": 32,
+              "p50": 55,
+              "p95": 155,
+              "p99": 166,
+              "max": 166,
+              "raw": [
+                124, 107, 92, 79, 66, 55, 42, 33, 142, 123, 111, 97, 85, 75, 63, 46, 34, 24, 13, 88, 67, 49,
+                30, 16, 48, 26, 11, 14, 10, 17, 166, 155
+              ]
+            },
+            "batch31": {
+              "n": 32,
+              "p50": 12.68,
+              "p95": 21,
+              "p99": 49.52,
+              "max": 49.52,
+              "raw": [
+                49.52, 17.11, 14.59, 12.44, 12.18, 11.38, 11.72, 9.05, 12.62, 17.96, 11.84, 13.41, 11.78, 9.9,
+                10.85, 16.59, 11.34, 9.38, 11.35, 14.98, 20.32, 17.61, 17.87, 13.62, 12.68, 21, 14.74, 20.7,
+                18.28, 20.77, 11.78, 9.79
+              ]
+            },
+            "create": {
+              "n": 32,
+              "p50": 0.43,
+              "p95": 0.96,
+              "p99": 3.59,
+              "max": 3.59,
+              "raw": [
+                3.59, 0.43, 0.44, 0.38, 0.39, 0.42, 0.35, 0.3, 0.96, 0.35, 0.37, 0.33, 0.45, 0.27, 0.82, 0.8,
+                0.48, 0.29, 0.28, 0.73, 0.86, 0.56, 0.76, 0.42, 0.41, 0.61, 0.44, 0.53, 0.51, 0.57, 0.4, 0.29
+              ]
+            },
+            "nonemptyEventFetch": {
+              "n": 65,
+              "p50": 2.65,
+              "p95": 5.64,
+              "p99": 412.85,
+              "max": 412.85,
+              "raw": [
+                412.85, 3.07, 2.66, 2.66, 5.64, 5.17, 3.79, 1.69, 1.64, 1.61, 2.08, 1.54, 2.53, 2.03, 2.56,
+                1.79, 2.54, 2.65, 2.91, 2.7, 2.36, 2.71, 6.09, 2.66, 2.88, 4.56, 2.17, 2.96, 3.74, 2.11, 2.7,
+                4.16, 2.21, 1.96, 2.35, 2.24, 2.05, 1.86, 2.2, 2.15, 5.8, 2.76, 3.19, 3.04, 2.38, 2.04, 2.51,
+                1.71, 2.45, 2.65, 5.1, 2.65, 2.14, 2.68, 2.88, 2.71, 2.45, 2.83, 4.5, 2.55, 3.31, 2.5, 3.03,
+                4, 1.96
+              ]
+            },
+            "mutationToFrame": {
+              "n": 32,
+              "p50": 0.5,
+              "p95": 1.8,
+              "p99": 10.1,
+              "max": 10.1,
+              "raw": [
+                0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
+                0.6, 0.6, 0.6, 0.6, 0.6, 1.8, 1.8, 1.8, 0.6, 0.4, 10.1, 0.4, 0.4
+              ]
+            },
+            "signedCommitToFrame": {
+              "n": 32,
+              "p50": 53,
+              "p95": 153,
+              "p99": 164,
+              "max": 164,
+              "raw": [
+                122, 105, 90, 77, 64, 53, 40, 31, 140, 121, 109, 95, 83, 73, 61, 44, 32, 22, 11, 86, 65, 47,
+                28, 14, 46, 24, 9, 12, 8, 15, 164, 153
+              ]
+            }
+          },
+          "catchUpMs": [790, 3407, 6426],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 9,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    },
+    "chromium": {
+      "browser": "156.0.8078.4",
+      "before": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 148
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        }
+      ],
+      "after": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 148
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        }
+      ],
+      "ordinary": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 33
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "history": {
+        "platform": "darwin-arm64",
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "inspected": 75,
+        "deltas": 192,
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": false,
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 59.96,
+            "p95": 67.6,
+            "p99": 67.73,
+            "max": 67.73,
+            "raw": [
+              35.52, 58.63, 59.96, 59.53, 57.58, 58.29, 57.79, 57.62, 57.73, 59.09, 60.26, 62.15, 66.45, 67.1,
+              66.12, 62.62, 63.9, 67.6, 64.03, 67.73
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 48.1,
+            "p95": 49.2,
+            "p99": 49.6,
+            "max": 49.6,
+            "raw": [
+              49.2, 48.5, 48.1, 48.5, 48.4, 48.5, 49, 48.9, 48.4, 49.6, 48.3, 48, 47, 46.1, 46.3, 46.7, 47.6,
+              45.8, 47, 41
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 30.7,
+            "p95": 32,
+            "p99": 32.1,
+            "max": 32.1,
+            "raw": [
+              30.8, 32, 30.3, 30.6, 31.9, 32.1, 30.7, 30.6, 31.4, 31.3, 31, 29.7, 30.3, 31.4, 31.1, 30.6,
+              30.4, 30.8, 30.4, 30.7
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 80,
+            "p95": 152,
+            "p99": 157,
+            "max": 157,
+            "raw": [
+              152, 142, 132, 119, 110, 100, 91, 83, 21, 10, 10, 157, 147, 134, 121, 110, 101, 93, 80, 69, 56,
+              43, 32, 25, 17, 6, 87, 69, 54, 36, 20, 6
+            ]
+          },
+          "eventTiming": {
+            "clockBefore": {
+              "samples": [[-1, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "clockAfter": {
+              "samples": [[0, 0], [0, 1], [0, 0], [0, 0], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "cycles": [
+              {
+                "through": 34,
+                "startMs": 2017.86,
+                "acknowledgedMs": 2034.88,
+                "slowestChange": 1,
+                "slowestMs": 3.9
+              },
+              {
+                "through": 66,
+                "startMs": 2034.9,
+                "acknowledgedMs": 2045.01,
+                "slowestChange": 4,
+                "slowestMs": 0.37
+              },
+              {
+                "through": 98,
+                "startMs": 2045.02,
+                "acknowledgedMs": 2054.75,
+                "slowestChange": 30,
+                "slowestMs": 0.4
+              },
+              {
+                "through": 130,
+                "startMs": 2054.76,
+                "acknowledgedMs": 2067.28,
+                "slowestChange": 7,
+                "slowestMs": 0.84
+              },
+              {
+                "through": 162,
+                "startMs": 2067.28,
+                "acknowledgedMs": 2076.5,
+                "slowestChange": 9,
+                "slowestMs": 0.38
+              },
+              {
+                "through": 194,
+                "startMs": 2076.5,
+                "acknowledgedMs": 2086.6,
+                "slowestChange": 27,
+                "slowestMs": 0.56
+              },
+              {
+                "through": 226,
+                "startMs": 2086.6,
+                "acknowledgedMs": 2095.96,
+                "slowestChange": 29,
+                "slowestMs": 1.5
+              },
+              {
+                "through": 258,
+                "startMs": 2095.96,
+                "acknowledgedMs": 2103.72,
+                "slowestChange": 9,
+                "slowestMs": 0.31
+              },
+              {
+                "through": 290,
+                "startMs": 2209.22,
+                "acknowledgedMs": 2234.8,
+                "slowestChange": 31,
+                "slowestMs": 1.58
+              },
+              {
+                "through": 322,
+                "startMs": 2234.8,
+                "acknowledgedMs": 2266.87,
+                "slowestChange": 29,
+                "slowestMs": 1.72
+              },
+              {
+                "through": 354,
+                "startMs": 2266.87,
+                "acknowledgedMs": 2287.65,
+                "slowestChange": 17,
+                "slowestMs": 1.59
+              },
+              {
+                "through": 386,
+                "startMs": 2287.65,
+                "acknowledgedMs": 2307.14,
+                "slowestChange": 5,
+                "slowestMs": 2.25
+              },
+              {
+                "through": 418,
+                "startMs": 2307.14,
+                "acknowledgedMs": 2316.56,
+                "slowestChange": 31,
+                "slowestMs": 0.47
+              },
+              {
+                "through": 450,
+                "startMs": 2316.56,
+                "acknowledgedMs": 2329.22,
+                "slowestChange": 11,
+                "slowestMs": 1.09
+              },
+              {
+                "through": 482,
+                "startMs": 2329.23,
+                "acknowledgedMs": 2343.17,
+                "slowestChange": 3,
+                "slowestMs": 1.06
+              },
+              {
+                "through": 514,
+                "startMs": 2343.17,
+                "acknowledgedMs": 2353.2,
+                "slowestChange": 1,
+                "slowestMs": 0.5
+              },
+              {
+                "through": 546,
+                "startMs": 2353.21,
+                "acknowledgedMs": 2362.33,
+                "slowestChange": 29,
+                "slowestMs": 0.55
+              },
+              {
+                "through": 578,
+                "startMs": 2362.33,
+                "acknowledgedMs": 2370.99,
+                "slowestChange": 9,
+                "slowestMs": 0.38
+              },
+              {
+                "through": 610,
+                "startMs": 2370.99,
+                "acknowledgedMs": 2383.19,
+                "slowestChange": 16,
+                "slowestMs": 0.78
+              },
+              {
+                "through": 642,
+                "startMs": 2383.2,
+                "acknowledgedMs": 2394.32,
+                "slowestChange": 14,
+                "slowestMs": 0.53
+              },
+              {
+                "through": 674,
+                "startMs": 2394.32,
+                "acknowledgedMs": 2407.62,
+                "slowestChange": 23,
+                "slowestMs": 0.94
+              },
+              {
+                "through": 706,
+                "startMs": 2407.62,
+                "acknowledgedMs": 2420.17,
+                "slowestChange": 18,
+                "slowestMs": 0.67
+              },
+              {
+                "through": 738,
+                "startMs": 2420.18,
+                "acknowledgedMs": 2431.46,
+                "slowestChange": 3,
+                "slowestMs": 1.29
+              },
+              {
+                "through": 770,
+                "startMs": 2431.46,
+                "acknowledgedMs": 2438.98,
+                "slowestChange": 21,
+                "slowestMs": 0.33
+              },
+              {
+                "through": 802,
+                "startMs": 2438.98,
+                "acknowledgedMs": 2446.41,
+                "slowestChange": 28,
+                "slowestMs": 0.26
+              },
+              {
+                "through": 834,
+                "startMs": 2446.42,
+                "acknowledgedMs": 2457.9,
+                "slowestChange": 19,
+                "slowestMs": 0.81
+              },
+              {
+                "through": 866,
+                "startMs": 2457.91,
+                "acknowledgedMs": 2475.91,
+                "slowestChange": 29,
+                "slowestMs": 1.32
+              },
+              {
+                "through": 898,
+                "startMs": 2475.91,
+                "acknowledgedMs": 2494.03,
+                "slowestChange": 22,
+                "slowestMs": 0.96
+              },
+              {
+                "through": 930,
+                "startMs": 2494.03,
+                "acknowledgedMs": 2508.75,
+                "slowestChange": 1,
+                "slowestMs": 0.78
+              },
+              {
+                "through": 962,
+                "startMs": 2508.75,
+                "acknowledgedMs": 2526.74,
+                "slowestChange": 19,
+                "slowestMs": 1.26
+              },
+              {
+                "through": 994,
+                "startMs": 2526.74,
+                "acknowledgedMs": 2542.45,
+                "slowestChange": 10,
+                "slowestMs": 0.85
+              },
+              {
+                "through": 1026,
+                "startMs": 2542.45,
+                "acknowledgedMs": 2556.27,
+                "slowestChange": 14,
+                "slowestMs": 0.78
+              }
+            ],
+            "fetches": [
+              {
+                "after": 2,
+                "through": 18,
+                "startMs": 1769.24,
+                "endMs": 2181.79
+              },
+              {
+                "after": 18,
+                "through": 34,
+                "startMs": 2187.19,
+                "endMs": 2189.61
+              },
+              {
+                "after": 34,
+                "through": 50,
+                "startMs": 2190.51,
+                "endMs": 2192.58
+              },
+              {
+                "after": 50,
+                "through": 66,
+                "startMs": 2193.49,
+                "endMs": 2195.63
+              },
+              {
+                "after": 66,
+                "through": 82,
+                "startMs": 2196.34,
+                "endMs": 2198.32
+              },
+              {
+                "after": 82,
+                "through": 98,
+                "startMs": 2199.08,
+                "endMs": 2200.88
+              },
+              {
+                "after": 98,
+                "through": 114,
+                "startMs": 2201.58,
+                "endMs": 2203.05
+              },
+              {
+                "after": 114,
+                "through": 130,
+                "startMs": 2203.74,
+                "endMs": 2205.39
+              },
+              {
+                "after": 130,
+                "through": 146,
+                "startMs": 2206.09,
+                "endMs": 2207.62
+              },
+              {
+                "after": 146,
+                "through": 162,
+                "startMs": 2208.41,
+                "endMs": 2213.1
+              },
+              {
+                "after": 162,
+                "through": 178,
+                "startMs": 2214.38,
+                "endMs": 2218.46
+              },
+              {
+                "after": 178,
+                "through": 194,
+                "startMs": 2219.66,
+                "endMs": 2222.42
+              },
+              {
+                "after": 194,
+                "through": 210,
+                "startMs": 2223.36,
+                "endMs": 2226.67
+              },
+              {
+                "after": 210,
+                "through": 226,
+                "startMs": 2228.24,
+                "endMs": 2231.88
+              },
+              {
+                "after": 226,
+                "through": 242,
+                "startMs": 2233.39,
+                "endMs": 2237.4
+              },
+              {
+                "after": 242,
+                "through": 258,
+                "startMs": 2238.67,
+                "endMs": 2242.65
+              },
+              {
+                "after": 258,
+                "through": 274,
+                "startMs": 2243.73,
+                "endMs": 2248.69
+              },
+              {
+                "after": 274,
+                "through": 290,
+                "startMs": 2255.8,
+                "endMs": 2262.59
+              },
+              {
+                "after": 290,
+                "through": 306,
+                "startMs": 2264.07,
+                "endMs": 2268.48
+              },
+              {
+                "after": 306,
+                "through": 322,
+                "startMs": 2269.46,
+                "endMs": 2272.09
+              },
+              {
+                "after": 322,
+                "through": 338,
+                "startMs": 2276.32,
+                "endMs": 2279.89
+              },
+              {
+                "after": 338,
+                "through": 352,
+                "startMs": 2284.28,
+                "endMs": 2287.77
+              },
+              {
+                "after": 352,
+                "through": 368,
+                "startMs": 2455.37,
+                "endMs": 2457.68
+              },
+              {
+                "after": 368,
+                "through": 384,
+                "startMs": 2464.43,
+                "endMs": 2466.76
+              },
+              {
+                "after": 384,
+                "through": 400,
+                "startMs": 2467.6,
+                "endMs": 2469.75
+              },
+              {
+                "after": 400,
+                "through": 416,
+                "startMs": 2470.46,
+                "endMs": 2472.54
+              },
+              {
+                "after": 416,
+                "through": 432,
+                "startMs": 2473.72,
+                "endMs": 2477.11
+              },
+              {
+                "after": 432,
+                "through": 448,
+                "startMs": 2478.36,
+                "endMs": 2480.39
+              },
+              {
+                "after": 448,
+                "through": 464,
+                "startMs": 2481.45,
+                "endMs": 2483.58
+              },
+              {
+                "after": 464,
+                "through": 480,
+                "startMs": 2484.33,
+                "endMs": 2486.44
+              },
+              {
+                "after": 480,
+                "through": 496,
+                "startMs": 2487.17,
+                "endMs": 2490.32
+              },
+              {
+                "after": 496,
+                "through": 512,
+                "startMs": 2491.18,
+                "endMs": 2495.27
+              },
+              {
+                "after": 512,
+                "through": 528,
+                "startMs": 2496.32,
+                "endMs": 2498.67
+              },
+              {
+                "after": 528,
+                "through": 544,
+                "startMs": 2499.4,
+                "endMs": 2501.21
+              },
+              {
+                "after": 544,
+                "through": 560,
+                "startMs": 2501.88,
+                "endMs": 2503.75
+              },
+              {
+                "after": 560,
+                "through": 576,
+                "startMs": 2504.36,
+                "endMs": 2506.61
+              },
+              {
+                "after": 576,
+                "through": 592,
+                "startMs": 2507.21,
+                "endMs": 2509.17
+              },
+              {
+                "after": 592,
+                "through": 608,
+                "startMs": 2509.84,
+                "endMs": 2512.29
+              },
+              {
+                "after": 608,
+                "through": 624,
+                "startMs": 2512.99,
+                "endMs": 2515.4
+              },
+              {
+                "after": 624,
+                "through": 640,
+                "startMs": 2516.47,
+                "endMs": 2520.17
+              },
+              {
+                "after": 640,
+                "through": 656,
+                "startMs": 2521.21,
+                "endMs": 2523.92
+              },
+              {
+                "after": 656,
+                "through": 672,
+                "startMs": 2524.7,
+                "endMs": 2527.28
+              },
+              {
+                "after": 672,
+                "through": 688,
+                "startMs": 2528.11,
+                "endMs": 2530.12
+              },
+              {
+                "after": 688,
+                "through": 704,
+                "startMs": 2530.83,
+                "endMs": 2533.89
+              },
+              {
+                "after": 704,
+                "through": 720,
+                "startMs": 2534.65,
+                "endMs": 2536.74
+              },
+              {
+                "after": 720,
+                "through": 736,
+                "startMs": 2537.56,
+                "endMs": 2539.75
+              },
+              {
+                "after": 736,
+                "through": 752,
+                "startMs": 2540.68,
+                "endMs": 2542.79
+              },
+              {
+                "after": 752,
+                "through": 768,
+                "startMs": 2543.44,
+                "endMs": 2545.68
+              },
+              {
+                "after": 768,
+                "through": 784,
+                "startMs": 2546.39,
+                "endMs": 2548.26
+              },
+              {
+                "after": 784,
+                "through": 800,
+                "startMs": 2548.87,
+                "endMs": 2550.78
+              },
+              {
+                "after": 800,
+                "through": 816,
+                "startMs": 2551.4,
+                "endMs": 2553.22
+              },
+              {
+                "after": 816,
+                "through": 832,
+                "startMs": 2553.77,
+                "endMs": 2555.53
+              },
+              {
+                "after": 832,
+                "through": 848,
+                "startMs": 2556.17,
+                "endMs": 2558.78
+              },
+              {
+                "after": 848,
+                "through": 864,
+                "startMs": 2562.07,
+                "endMs": 2563.99
+              },
+              {
+                "after": 864,
+                "through": 880,
+                "startMs": 2564.61,
+                "endMs": 2566.21
+              },
+              {
+                "after": 880,
+                "through": 896,
+                "startMs": 2567.02,
+                "endMs": 2568.31
+              },
+              {
+                "after": 896,
+                "through": 912,
+                "startMs": 2568.89,
+                "endMs": 2571.2
+              },
+              {
+                "after": 912,
+                "through": 928,
+                "startMs": 2571.87,
+                "endMs": 2573.26
+              },
+              {
+                "after": 928,
+                "through": 944,
+                "startMs": 2573.85,
+                "endMs": 2575.15
+              },
+              {
+                "after": 944,
+                "through": 960,
+                "startMs": 2575.71,
+                "endMs": 2577.5
+              },
+              {
+                "after": 960,
+                "through": 976,
+                "startMs": 2578.47,
+                "endMs": 2580.41
+              },
+              {
+                "after": 976,
+                "through": 992,
+                "startMs": 2581.18,
+                "endMs": 2582.63
+              },
+              {
+                "after": 992,
+                "through": 1008,
+                "startMs": 2583.19,
+                "endMs": 2584.48
+              },
+              {
+                "after": 1008,
+                "through": 1024,
+                "startMs": 2585.03,
+                "endMs": 2586.37
+              },
+              {
+                "after": 1024,
+                "through": 1026,
+                "startMs": 2587,
+                "endMs": 2588.67
+              }
+            ],
+            "upperCommitToFrame": {
+              "n": 32,
+              "p50": 82,
+              "p95": 154,
+              "p99": 159,
+              "max": 159,
+              "raw": [
+                154, 144, 134, 121, 112, 102, 93, 85, 23, 12, 12, 159, 149, 136, 123, 112, 103, 95, 82, 71,
+                58, 45, 34, 27, 19, 8, 89, 71, 56, 38, 22, 8
+              ]
+            },
+            "batch31": {
+              "n": 32,
+              "p50": 11.78,
+              "p95": 24.48,
+              "p99": 31.15,
+              "max": 31.15,
+              "raw": [
+                15.04, 9.78, 9.34, 12.19, 8.88, 9.81, 9.02, 7.51, 24.48, 31.15, 20.06, 19.2, 9.08, 11.98,
+                13.49, 9.66, 8.83, 8.38, 11.78, 10.73, 12.88, 12.26, 11, 7.27, 7.2, 10.93, 17.16, 16.88,
+                14.32, 17.51, 15.36, 13.13
+              ]
+            },
+            "create": {
+              "n": 32,
+              "p50": 0.38,
+              "p95": 1.23,
+              "p99": 1.97,
+              "max": 1.97,
+              "raw": [
+                1.97, 0.33, 0.4, 0.33, 0.34, 0.28, 0.34, 0.25, 1.1, 0.91, 0.71, 0.29, 0.34, 0.68, 0.46, 0.38,
+                0.29, 0.28, 0.42, 0.39, 0.42, 0.3, 0.28, 0.24, 0.24, 0.56, 0.85, 1.23, 0.4, 0.48, 0.35, 0.69
+              ]
+            },
+            "nonemptyEventFetch": {
+              "n": 65,
+              "p50": 2.15,
+              "p95": 4.69,
+              "p99": 412.55,
+              "max": 412.55,
+              "raw": [
+                412.55, 2.42, 2.07, 2.14, 1.99, 1.8, 1.47, 1.66, 1.53, 4.69, 4.08, 2.75, 3.31, 3.65, 4.01,
+                3.98, 4.97, 6.79, 4.42, 2.64, 3.57, 3.49, 2.31, 2.33, 2.15, 2.07, 3.39, 2.03, 2.13, 2.11,
+                3.15, 4.08, 2.35, 1.82, 1.87, 2.25, 1.96, 2.46, 2.4, 3.7, 2.71, 2.59, 2.01, 3.06, 2.1, 2.19,
+                2.11, 2.23, 1.87, 1.9, 1.82, 1.75, 2.6, 1.92, 1.6, 1.28, 2.31, 1.4, 1.3, 1.8, 1.94, 1.46,
+                1.28, 1.34, 1.67
+              ]
+            },
+            "mutationToFrame": {
+              "n": 32,
+              "p50": 0.5,
+              "p95": 0.5,
+              "p99": 4,
+              "max": 4,
+              "raw": [
+                0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.5, 0.4, 4, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
+                0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5
+              ]
+            },
+            "signedCommitToFrame": {
+              "n": 32,
+              "p50": 80,
+              "p95": 152,
+              "p99": 157,
+              "max": 157,
+              "raw": [
+                152, 142, 132, 119, 110, 100, 91, 83, 21, 10, 10, 157, 147, 134, 121, 110, 101, 93, 80, 69,
+                56, 43, 32, 25, 17, 6, 87, 69, 54, 36, 20, 6
+              ]
+            }
+          },
+          "catchUpMs": [612, 3335, 6855],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 7,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    },
+    "webkit": {
+      "browser": "26.5",
+      "before": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 7
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 237
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -1015,
+              "scroll": 1085,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": false,
+              "top": -988,
+              "scroll": 1058,
+              "remaining": 0
+            }
+          },
+          "writes": ["scan", "create", "submit"],
+          "requests": 1
+        }
+      ],
+      "after": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 148
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": 0
+          }
+        }
+      ],
+      "ordinary": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 4
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Alt+Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "history": {
+        "platform": "darwin-arm64",
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "browser": "26.5",
+        "engine": "webkit",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "inspected": 79,
+        "deltas": 192,
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "packaged": false,
+        "build": "4a643da0db633fc25bd7d77ec0fe1989d66983c7d9e2bceae676a01b1dd36580",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 59.39,
+            "p95": 63.66,
+            "p99": 65.88,
+            "max": 65.88,
+            "raw": [
+              43.57, 63.66, 59.7, 58.41, 57.74, 58.96, 60.96, 59.94, 60.02, 58.68, 58.22, 65.88, 61.3, 58.96,
+              58.6, 61.45, 58.91, 59.55, 59.68, 59.39
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 30,
+            "p95": 34,
+            "p99": 52,
+            "max": 52,
+            "raw": [52, 33, 27, 29, 29, 32, 30, 34, 30, 34, 32, 29, 31, 30, 31, 31, 30, 30, 33, 29]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 31,
+            "p95": 33,
+            "p99": 34,
+            "max": 34,
+            "raw": [31, 31, 29, 28, 31, 32, 29, 33, 29, 34, 31, 32, 33, 32, 33, 32, 31, 30, 33, 31]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 40,
+            "p95": 164,
+            "p99": 166,
+            "max": 166,
+            "raw": [
+              49, 35, 23, 11, 25, 4, 8, 166, 114, 103, 88, 76, 65, 51, 40, 29, 15, 73, 58, 41, 20, 4, 24, 4,
+              16, 13, 18, 164, 153, 144, 137, 129
+            ]
+          },
+          "eventTiming": {
+            "clockBefore": {
+              "samples": [[0, 1], [0, 0], [0, 0], [0, 0], [-1, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "clockAfter": {
+              "samples": [[0, 0], [0, 0], [0, 0], [0, 1], [0, 0]],
+              "low": -2,
+              "high": 2
+            },
+            "cycles": [
+              {
+                "through": 34,
+                "startMs": 1900.21,
+                "acknowledgedMs": 1920.73,
+                "slowestChange": 1,
+                "slowestMs": 4.18
+              },
+              {
+                "through": 66,
+                "startMs": 1920.76,
+                "acknowledgedMs": 1934.49,
+                "slowestChange": 1,
+                "slowestMs": 0.66
+              },
+              {
+                "through": 98,
+                "startMs": 1934.5,
+                "acknowledgedMs": 1946.88,
+                "slowestChange": 8,
+                "slowestMs": 0.6
+              },
+              {
+                "through": 130,
+                "startMs": 1946.88,
+                "acknowledgedMs": 1958.09,
+                "slowestChange": 20,
+                "slowestMs": 0.51
+              },
+              {
+                "through": 162,
+                "startMs": 1958.09,
+                "acknowledgedMs": 1983.91,
+                "slowestChange": 5,
+                "slowestMs": 2.06
+              },
+              {
+                "through": 194,
+                "startMs": 1983.91,
+                "acknowledgedMs": 2005.2,
+                "slowestChange": 27,
+                "slowestMs": 1.3
+              },
+              {
+                "through": 226,
+                "startMs": 2005.2,
+                "acknowledgedMs": 2025.02,
+                "slowestChange": 8,
+                "slowestMs": 1.02
+              },
+              {
+                "through": 258,
+                "startMs": 2025.03,
+                "acknowledgedMs": 2059.19,
+                "slowestChange": 21,
+                "slowestMs": 4.97
+              },
+              {
+                "through": 290,
+                "startMs": 2098.81,
+                "acknowledgedMs": 2111.31,
+                "slowestChange": 9,
+                "slowestMs": 0.74
+              },
+              {
+                "through": 322,
+                "startMs": 2111.32,
+                "acknowledgedMs": 2122.61,
+                "slowestChange": 28,
+                "slowestMs": 0.6
+              },
+              {
+                "through": 354,
+                "startMs": 2122.61,
+                "acknowledgedMs": 2137.08,
+                "slowestChange": 22,
+                "slowestMs": 0.98
+              },
+              {
+                "through": 386,
+                "startMs": 2137.09,
+                "acknowledgedMs": 2149.7,
+                "slowestChange": 12,
+                "slowestMs": 1.03
+              },
+              {
+                "through": 418,
+                "startMs": 2149.7,
+                "acknowledgedMs": 2160.8,
+                "slowestChange": 12,
+                "slowestMs": 0.51
+              },
+              {
+                "through": 450,
+                "startMs": 2160.81,
+                "acknowledgedMs": 2174.58,
+                "slowestChange": 24,
+                "slowestMs": 1.01
+              },
+              {
+                "through": 482,
+                "startMs": 2174.59,
+                "acknowledgedMs": 2185.77,
+                "slowestChange": 19,
+                "slowestMs": 0.58
+              },
+              {
+                "through": 514,
+                "startMs": 2185.78,
+                "acknowledgedMs": 2195.97,
+                "slowestChange": 31,
+                "slowestMs": 0.49
+              },
+              {
+                "through": 546,
+                "startMs": 2195.98,
+                "acknowledgedMs": 2210.83,
+                "slowestChange": 29,
+                "slowestMs": 0.96
+              },
+              {
+                "through": 578,
+                "startMs": 2210.83,
+                "acknowledgedMs": 2227.19,
+                "slowestChange": 31,
+                "slowestMs": 0.86
+              },
+              {
+                "through": 610,
+                "startMs": 2227.19,
+                "acknowledgedMs": 2242.86,
+                "slowestChange": 4,
+                "slowestMs": 0.78
+              },
+              {
+                "through": 642,
+                "startMs": 2242.86,
+                "acknowledgedMs": 2259.32,
+                "slowestChange": 7,
+                "slowestMs": 1.05
+              },
+              {
+                "through": 674,
+                "startMs": 2259.32,
+                "acknowledgedMs": 2280.59,
+                "slowestChange": 6,
+                "slowestMs": 4.62
+              },
+              {
+                "through": 706,
+                "startMs": 2280.59,
+                "acknowledgedMs": 2296.04,
+                "slowestChange": 7,
+                "slowestMs": 1.23
+              },
+              {
+                "through": 738,
+                "startMs": 2296.05,
+                "acknowledgedMs": 2315.26,
+                "slowestChange": 2,
+                "slowestMs": 1.27
+              },
+              {
+                "through": 770,
+                "startMs": 2315.27,
+                "acknowledgedMs": 2334.92,
+                "slowestChange": 14,
+                "slowestMs": 1.55
+              },
+              {
+                "through": 802,
+                "startMs": 2334.92,
+                "acknowledgedMs": 2351.61,
+                "slowestChange": 25,
+                "slowestMs": 0.83
+              },
+              {
+                "through": 834,
+                "startMs": 2351.61,
+                "acknowledgedMs": 2369.94,
+                "slowestChange": 12,
+                "slowestMs": 1.1
+              },
+              {
+                "through": 866,
+                "startMs": 2369.95,
+                "acknowledgedMs": 2383.4,
+                "slowestChange": 28,
+                "slowestMs": 0.71
+              },
+              {
+                "through": 898,
+                "startMs": 2383.41,
+                "acknowledgedMs": 2394.24,
+                "slowestChange": 25,
+                "slowestMs": 0.74
+              },
+              {
+                "through": 930,
+                "startMs": 2394.24,
+                "acknowledgedMs": 2405.64,
+                "slowestChange": 22,
+                "slowestMs": 1.07
+              },
+              {
+                "through": 962,
+                "startMs": 2405.65,
+                "acknowledgedMs": 2413.96,
+                "slowestChange": 9,
+                "slowestMs": 0.34
+              },
+              {
+                "through": 994,
+                "startMs": 2413.97,
+                "acknowledgedMs": 2421.32,
+                "slowestChange": 11,
+                "slowestMs": 0.33
+              },
+              {
+                "through": 1026,
+                "startMs": 2421.32,
+                "acknowledgedMs": 2429.82,
+                "slowestChange": 26,
+                "slowestMs": 0.43
+              }
+            ],
+            "fetches": [
+              {
+                "after": 2,
+                "through": 18,
+                "startMs": 1151.91,
+                "endMs": 1963.38
+              },
+              {
+                "after": 18,
+                "through": 34,
+                "startMs": 1969.56,
+                "endMs": 1973.28
+              },
+              {
+                "after": 34,
+                "through": 50,
+                "startMs": 1974.65,
+                "endMs": 1978.78
+              },
+              {
+                "after": 50,
+                "through": 66,
+                "startMs": 1980.5,
+                "endMs": 1985.11
+              },
+              {
+                "after": 66,
+                "through": 82,
+                "startMs": 1986.28,
+                "endMs": 1989.24
+              },
+              {
+                "after": 82,
+                "through": 98,
+                "startMs": 1990.22,
+                "endMs": 1992.97
+              },
+              {
+                "after": 98,
+                "through": 114,
+                "startMs": 1993.94,
+                "endMs": 1996.7
+              },
+              {
+                "after": 114,
+                "through": 130,
+                "startMs": 1997.91,
+                "endMs": 2000.9
+              },
+              {
+                "after": 130,
+                "through": 146,
+                "startMs": 2001.91,
+                "endMs": 2004.58
+              },
+              {
+                "after": 146,
+                "through": 162,
+                "startMs": 2009.5,
+                "endMs": 2012.95
+              },
+              {
+                "after": 162,
+                "through": 178,
+                "startMs": 2014.06,
+                "endMs": 2016.6
+              },
+              {
+                "after": 178,
+                "through": 194,
+                "startMs": 2017.55,
+                "endMs": 2020.35
+              },
+              {
+                "after": 194,
+                "through": 210,
+                "startMs": 2021.31,
+                "endMs": 2024.69
+              },
+              {
+                "after": 210,
+                "through": 226,
+                "startMs": 2033.73,
+                "endMs": 2037.63
+              },
+              {
+                "after": 226,
+                "through": 242,
+                "startMs": 2038.99,
+                "endMs": 2042.86
+              },
+              {
+                "after": 242,
+                "through": 258,
+                "startMs": 2217.6,
+                "endMs": 2220.14
+              },
+              {
+                "after": 258,
+                "through": 274,
+                "startMs": 2225.46,
+                "endMs": 2229.16
+              },
+              {
+                "after": 274,
+                "through": 290,
+                "startMs": 2230.17,
+                "endMs": 2232.41
+              },
+              {
+                "after": 290,
+                "through": 306,
+                "startMs": 2233.22,
+                "endMs": 2235.38
+              },
+              {
+                "after": 306,
+                "through": 322,
+                "startMs": 2236.18,
+                "endMs": 2238.23
+              },
+              {
+                "after": 322,
+                "through": 338,
+                "startMs": 2238.9,
+                "endMs": 2241.23
+              },
+              {
+                "after": 338,
+                "through": 354,
+                "startMs": 2242.25,
+                "endMs": 2244.5
+              },
+              {
+                "after": 354,
+                "through": 370,
+                "startMs": 2245.64,
+                "endMs": 2248.42
+              },
+              {
+                "after": 370,
+                "through": 386,
+                "startMs": 2249.54,
+                "endMs": 2251.64
+              },
+              {
+                "after": 386,
+                "through": 402,
+                "startMs": 2252.48,
+                "endMs": 2254.66
+              },
+              {
+                "after": 402,
+                "through": 418,
+                "startMs": 2255.3,
+                "endMs": 2258.28
+              },
+              {
+                "after": 418,
+                "through": 434,
+                "startMs": 2259.13,
+                "endMs": 2261.36
+              },
+              {
+                "after": 434,
+                "through": 450,
+                "startMs": 2262.16,
+                "endMs": 2270.86
+              },
+              {
+                "after": 450,
+                "through": 466,
+                "startMs": 2271.64,
+                "endMs": 2273.93
+              },
+              {
+                "after": 466,
+                "through": 482,
+                "startMs": 2274.73,
+                "endMs": 2276.44
+              },
+              {
+                "after": 482,
+                "through": 498,
+                "startMs": 2277.13,
+                "endMs": 2279.19
+              },
+              {
+                "after": 498,
+                "through": 514,
+                "startMs": 2279.83,
+                "endMs": 2281.65
+              },
+              {
+                "after": 514,
+                "through": 530,
+                "startMs": 2282.28,
+                "endMs": 2286.32
+              },
+              {
+                "after": 530,
+                "through": 546,
+                "startMs": 2287.27,
+                "endMs": 2289.64
+              },
+              {
+                "after": 546,
+                "through": 562,
+                "startMs": 2290.3,
+                "endMs": 2292.18
+              },
+              {
+                "after": 562,
+                "through": 578,
+                "startMs": 2292.83,
+                "endMs": 2294.66
+              },
+              {
+                "after": 578,
+                "through": 594,
+                "startMs": 2300.29,
+                "endMs": 2303.46
+              },
+              {
+                "after": 594,
+                "through": 610,
+                "startMs": 2304.46,
+                "endMs": 2306.81
+              },
+              {
+                "after": 610,
+                "through": 626,
+                "startMs": 2307.75,
+                "endMs": 2310.6
+              },
+              {
+                "after": 626,
+                "through": 642,
+                "startMs": 2311.87,
+                "endMs": 2314.35
+              },
+              {
+                "after": 642,
+                "through": 658,
+                "startMs": 2315.67,
+                "endMs": 2318.13
+              },
+              {
+                "after": 658,
+                "through": 674,
+                "startMs": 2319.05,
+                "endMs": 2321.46
+              },
+              {
+                "after": 674,
+                "through": 690,
+                "startMs": 2322.43,
+                "endMs": 2327.08
+              },
+              {
+                "after": 690,
+                "through": 706,
+                "startMs": 2328.39,
+                "endMs": 2331.05
+              },
+              {
+                "after": 706,
+                "through": 722,
+                "startMs": 2332.16,
+                "endMs": 2334.39
+              },
+              {
+                "after": 722,
+                "through": 738,
+                "startMs": 2339.12,
+                "endMs": 2342.47
+              },
+              {
+                "after": 738,
+                "through": 754,
+                "startMs": 2343.54,
+                "endMs": 2345.77
+              },
+              {
+                "after": 754,
+                "through": 770,
+                "startMs": 2346.86,
+                "endMs": 2349.51
+              },
+              {
+                "after": 770,
+                "through": 786,
+                "startMs": 2350.48,
+                "endMs": 2352.57
+              },
+              {
+                "after": 786,
+                "through": 802,
+                "startMs": 2357.18,
+                "endMs": 2361.13
+              },
+              {
+                "after": 802,
+                "through": 818,
+                "startMs": 2362.23,
+                "endMs": 2364.75
+              },
+              {
+                "after": 818,
+                "through": 834,
+                "startMs": 2369.76,
+                "endMs": 2371.99
+              },
+              {
+                "after": 834,
+                "through": 850,
+                "startMs": 2375.88,
+                "endMs": 2377.83
+              },
+              {
+                "after": 850,
+                "through": 864,
+                "startMs": 2381.57,
+                "endMs": 2383.72
+              },
+              {
+                "after": 864,
+                "through": 880,
+                "startMs": 2549.78,
+                "endMs": 2552.05
+              },
+              {
+                "after": 880,
+                "through": 896,
+                "startMs": 2559.26,
+                "endMs": 2562.47
+              },
+              {
+                "after": 896,
+                "through": 912,
+                "startMs": 2563.63,
+                "endMs": 2565.68
+              },
+              {
+                "after": 912,
+                "through": 928,
+                "startMs": 2566.61,
+                "endMs": 2568.62
+              },
+              {
+                "after": 928,
+                "through": 944,
+                "startMs": 2569.62,
+                "endMs": 2572.1
+              },
+              {
+                "after": 944,
+                "through": 960,
+                "startMs": 2573.1,
+                "endMs": 2575.7
+              },
+              {
+                "after": 960,
+                "through": 976,
+                "startMs": 2576.66,
+                "endMs": 2578.72
+              },
+              {
+                "after": 976,
+                "through": 992,
+                "startMs": 2579.74,
+                "endMs": 2581.72
+              },
+              {
+                "after": 992,
+                "through": 1008,
+                "startMs": 2582.61,
+                "endMs": 2584.95
+              },
+              {
+                "after": 1008,
+                "through": 1024,
+                "startMs": 2585.95,
+                "endMs": 2587.75
+              },
+              {
+                "after": 1024,
+                "through": 1026,
+                "startMs": 2588.57,
+                "endMs": 2590.2
+              }
+            ],
+            "upperCommitToFrame": {
+              "n": 32,
+              "p50": 42,
+              "p95": 166,
+              "p99": 168,
+              "max": 168,
+              "raw": [
+                51, 37, 25, 13, 27, 6, 10, 168, 116, 105, 90, 78, 67, 53, 42, 31, 17, 75, 60, 43, 22, 6, 26,
+                6, 18, 15, 20, 166, 155, 146, 139, 131
+              ]
+            },
+            "batch31": {
+              "n": 32,
+              "p50": 13.44,
+              "p95": 25.1,
+              "p99": 33.83,
+              "max": 33.83,
+              "raw": [
+                18.34, 13.34, 11.94, 10.82, 25.1, 20.59, 18.75, 33.83, 12.04, 10.91, 14.11, 12.12, 10.78,
+                13.44, 10.83, 9.72, 14.3, 15.71, 14.85, 15.61, 20.9, 14.97, 18.58, 19.05, 16.25, 17.75, 13.12,
+                10.57, 11.14, 8.05, 7.12, 8.12
+              ]
+            },
+            "create": {
+              "n": 32,
+              "p50": 0.44,
+              "p95": 1.07,
+              "p99": 2.17,
+              "max": 2.17,
+              "raw": [
+                2.17, 0.39, 0.44, 0.38, 0.71, 0.69, 1.07, 0.34, 0.47, 0.37, 0.37, 0.49, 0.32, 0.33, 0.36,
+                0.47, 0.55, 0.65, 0.82, 0.85, 0.37, 0.47, 0.64, 0.6, 0.44, 0.58, 0.34, 0.26, 0.27, 0.27, 0.23,
+                0.39
+              ]
+            },
+            "nonemptyEventFetch": {
+              "n": 65,
+              "p50": 2.48,
+              "p95": 4.61,
+              "p99": 811.47,
+              "max": 811.47,
+              "raw": [
+                811.47, 3.72, 4.13, 4.61, 2.96, 2.75, 2.76, 2.99, 2.68, 3.45, 2.54, 2.8, 3.38, 3.91, 3.86,
+                2.53, 3.7, 2.24, 2.16, 2.05, 2.33, 2.25, 2.78, 2.1, 2.18, 2.98, 2.23, 8.7, 2.29, 1.72, 2.06,
+                1.81, 4.04, 2.38, 1.88, 1.83, 3.17, 2.35, 2.85, 2.48, 2.46, 2.41, 4.66, 2.67, 2.23, 3.36,
+                2.22, 2.66, 2.09, 3.95, 2.52, 2.23, 1.95, 2.15, 2.27, 3.21, 2.05, 2.01, 2.48, 2.6, 2.06, 1.98,
+                2.34, 1.8, 1.63
+              ]
+            },
+            "mutationToFrame": {
+              "n": 32,
+              "p50": 1,
+              "p95": 11,
+              "p99": 12,
+              "max": 12,
+              "raw": [
+                1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 11, 8, 12, 1, 1, 1, 1,
+                1
+              ]
+            },
+            "signedCommitToFrame": {
+              "n": 32,
+              "p50": 40,
+              "p95": 164,
+              "p99": 166,
+              "max": 166,
+              "raw": [
+                49, 35, 23, 11, 25, 4, 8, 166, 114, 103, 88, 76, 65, 51, 40, 29, 15, 73, 58, 41, 20, 4, 24, 4,
+                16, 13, 18, 164, 153, 144, 137, 129
+              ]
+            }
+          },
+          "catchUpMs": [707, 2817, 6328],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 13,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 2,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      }
+    }
+  },
+  "observations": [
+    "The initial WebKit keyboard failure on R26 at 320 by 480 had no geometry trace. The new controlled stream exercises a separate, reproducible case.",
+    "An early fixture waited for the exact short answer before releasing the stream and timed out. The durable assertion waits for running, then holds focus before releasing the long answer.",
+    "An early return test expected Latest to survive tabbing to the final timeline. That navigation already reached the bottom. The revised test measures the timeline position. The continuity test separately activates Latest with an older window outstanding.",
+    "Both builds used isolated profiles and loopback providers. No external model or system IME. The changes were tested outside the packaged R26 artifacts."
+  ]
+}

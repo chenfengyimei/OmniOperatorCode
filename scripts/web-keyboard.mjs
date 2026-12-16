@@ -18,7 +18,12 @@ for (const name of [
   'OMNI_PRODUCT_ACCOUNT',
 ])
   delete process.env[name];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const args = process.argv.slice(2);
+const follow = args.includes('--stream-focus');
+const observe = args.includes('--observe');
+const directory = args.find((a) => !a.startsWith('--'));
+assert(!observe || (follow && directory), 'Observation requires a packaged stream focus trial');
+const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
   import(
@@ -38,13 +43,25 @@ const browser = await { chromium, firefox, webkit }[engine].launch({
 });
 const results = [];
 try {
-  for (const width of [320, 1400]) for (const en of [false, true]) results.push(await journey(width, en));
+  const sizes = follow
+    ? [
+        [320, 480],
+        [320, 760],
+        [1400, 810],
+      ]
+    : [
+        [320, 480],
+        [1400, 810],
+      ];
+  for (const [width, height] of sizes)
+    for (const en of [false, true]) results.push(await journey(width, height, en));
   console.log(
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
       engine,
       browser: browser.version(),
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      ...(follow ? { observe, packaged: !!kit } : {}),
       results,
       externalModel: false,
     }),
@@ -53,7 +70,7 @@ try {
   await browser.close();
 }
 
-async function journey(width, en) {
+async function journey(width, height, en) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-keys-')));
   const root = join(dir, 'state'),
     path = join(dir, 'demo');
@@ -63,6 +80,8 @@ async function journey(width, en) {
     errors = [],
     steps = [];
   const answer = 'Selected line received.';
+  const release = Promise.withResolvers();
+  const suffix = '\n' + 'More of the same answer.\n'.repeat(44);
   const selected = 'export const subtotal = 42;';
   const hidden = 'PRIVATE_UNSELECTED_LINE';
   const model = createServer(async (req, res) => {
@@ -74,10 +93,13 @@ async function journey(width, en) {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const data of [
       { choices: [{ index: 0, delta: { content: answer }, finish_reason: null }] },
+      ...(follow ? [{ choices: [{ index: 0, delta: { content: suffix }, finish_reason: null }] }] : []),
       { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
       { choices: [], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } },
-    ])
+    ]) {
       res.write('data: ' + JSON.stringify(data) + '\n\n');
+      if (follow && data.choices[0]?.delta.content === answer) await release.promise;
+    }
     res.end('data: [DONE]\n\n');
   });
   let daemon, client, web, context, code;
@@ -111,7 +133,7 @@ async function journey(width, en) {
     });
     await web.register(path);
     context = await browser.newContext({
-      viewport: { width, height: width === 320 ? 480 : 810 },
+      viewport: { width, height },
       locale: 'zh-CN',
       serviceWorkers: 'block',
       reducedMotion: 'reduce',
@@ -180,9 +202,50 @@ async function journey(width, en) {
     assert.equal(await editor.inputValue(), text);
     assert.equal(received.length, 0);
     await key('Enter');
-    await page.locator('.turn').getByText(answer, { exact: true }).waitFor();
-    await page.locator('.turn .status[data-state=completed]').waitFor();
     const clear = button(en ? 'Clear' : '清除');
+    const completed = page.locator('.turn .status[data-state=completed]');
+    let stream;
+    if (follow) {
+      await page.locator('.turn .status[data-state=running]').waitFor();
+      await reach('clear during stream', clear);
+      const read = () =>
+        clear.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          const pane = el.closest('.scroll');
+          return {
+            active: el === document.activeElement,
+            visible: !!hit && el.contains(hit),
+            top: box.top,
+            scroll: pane.scrollTop,
+            remaining: pane.scrollHeight - pane.scrollTop - pane.clientHeight,
+          };
+        });
+      const before = await read();
+      release.resolve();
+      await completed.waitFor();
+      await page
+        .locator('.turn')
+        .getByText(/More of the same answer/)
+        .first()
+        .waitFor();
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      const after = await read();
+      stream = { height, before, after };
+      assert(before.active && before.visible && after.active && after.remaining + after.scroll > 400);
+      if (observe && !after.visible) {
+        assert.deepEqual(writes, ['scan', 'create', 'submit']);
+        assert.equal(received.length, 1);
+        return { width, language: en ? 'en' : 'zh', stream, writes, requests: received.length };
+      }
+      assert(after.visible, 'Streaming pushed a focused action out of view');
+      await page.locator('.latest').waitFor();
+    } else {
+      await page.locator('.turn').getByText(answer, { exact: true }).waitFor();
+      await completed.waitFor();
+    }
     await reach('clear', clear);
     await key('Enter');
     await page.getByRole('dialog').waitFor();
@@ -190,6 +253,16 @@ async function journey(width, en) {
     await key('Enter');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
     assert(await selectedControl(clear), 'Clear confirmation lost focus');
+    if (stream) {
+      await reach('after cancel', clear);
+      // Tabbing to the last turn can itself reach the bottom and hide Latest.
+      await reach('timeline', page.locator('.turn .timeline summary'));
+      const gap = await page
+        .locator('.scroll')
+        .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+      assert(gap < stream.after.remaining, 'Keyboard did not reach the end of the reply');
+      stream.timelineGap = gap;
+    }
     await reach('draft', editor);
     const draft = 'Keep this draft';
     await page.keyboard.type(draft);
@@ -234,11 +307,13 @@ async function journey(width, en) {
       requests: received.length,
       onlyQuotedLine: true,
       revoked: true,
+      ...(stream ? { stream } : {}),
     };
   } catch (err) {
     console.error(JSON.stringify({ width, en, steps, writes, requests: received.length, errors }));
     throw err;
   } finally {
+    release.resolve();
     await context?.close();
     await web?.close();
     client?.close();

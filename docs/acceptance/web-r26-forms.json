@@ -1,0 +1,97 @@
+{
+  "label": "R26",
+  "source": "8ef7bb764de38368ef18491c8531d94ce15a8202",
+  "reportSha256": "f50e6b3a8ab5ac015c294acc3e05b9b604aca27f727605f2a7d8a2c6932d41a2",
+  "indexAtRunSha256": "b7198d5ab090fe722e69a9035ec94af611a750a8037cad8693c1fd819b09353c",
+  "scope": "offline browser scenario only",
+  "drivers": {
+    "scripts/web-arcs.mjs": "5c9c0bb2d38e9928d9d95f4585841f7e26821f8af99f25d6d4579327717e8ce0",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "tests/product/collaboration.test.ts": "338d6d23b170e0e48de12fc18d4d796a716ed00f65b2ad70979eec1ebab55d2a",
+    "tests/product/fixture.ts": "6edcdcfc4b8828174b17d41d6309ac2a19d3d8c232498e314b4bac1c285921d1",
+    "tests/web/forms.ts": "dd8cba7db66f50a9ac254a967e736f83da08316dc967ff46cf6346e6ac7bfbe1",
+    "tests/web/editor.ts": "4c9ce6f7ab256037d80c36ccbca4a9533a8fea05e0e9fe2d4d4787a04f8c3d93",
+    "pnpm-lock.yaml": "121f8f0f979be0486dd3c4324220fb86c1fc00b7beea3fae0877ee6ec77b10d4"
+  },
+  "testToolsSha256": {
+    "linux-arm64": "ce4b91fc215921fe4637656713de7c443fa6fa443da727dd5099a24f8c53749a",
+    "win32-x64": "d934004b1a200ec4fa8a6d310df620b0f0a3e5628abf136cc0b893e9c7b744ea"
+  },
+  "forms": {
+    "macos-chrome": {
+      "label": "R26",
+      "platform": "darwin-arm64",
+      "manifest": "c5a5d135966fea8472e271dbb5816414a0ed0b9503d4232b1dc6fdb85d0950e8",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "macos-chromium": {
+      "label": "R26",
+      "platform": "darwin-arm64",
+      "manifest": "c5a5d135966fea8472e271dbb5816414a0ed0b9503d4232b1dc6fdb85d0950e8",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "macos-webkit": {
+      "label": "R26",
+      "platform": "darwin-arm64",
+      "manifest": "c5a5d135966fea8472e271dbb5816414a0ed0b9503d4232b1dc6fdb85d0950e8",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "win-edge": {
+      "label": "R26",
+      "platform": "win32-x64",
+      "manifest": "d4630a056f00aab036e7044ab18d933484e1c0aa089f8c18c88d0f5d9c4069a2",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "win-chrome": {
+      "label": "R26",
+      "platform": "win32-x64",
+      "manifest": "d4630a056f00aab036e7044ab18d933484e1c0aa089f8c18c88d0f5d9c4069a2",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "win-firefox": {
+      "label": "R26",
+      "platform": "win32-x64",
+      "manifest": "d4630a056f00aab036e7044ab18d933484e1c0aa089f8c18c88d0f5d9c4069a2",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    },
+    "arm-chromium": {
+      "label": "R26",
+      "platform": "linux-arm64",
+      "manifest": "59c6769f4d861042e1e1dbb8cbfe9312db7cdf7444254c9cc2b07da527f9eab1",
+      "build": "44ee7da8d6d98135e621951a071b068f478f0b8c27fc4452d7c3cf925e1700ad",
+      "passed": 1,
+      "filtered": 4
+    }
+  },
+  "tempChecks": {
+    "arm-chromium": {
+      "entries": 0
+    },
+    "win-edge": {
+      "entries": 1,
+      "emptyCheck": "failed after scenario passed",
+      "fileBytes": 123,
+      "action": "FETCH_UX_CONFIG"
+    },
+    "win-chrome": {
+      "entries": 0
+    },
+    "win-firefox": {
+      "entries": 1,
+      "emptyDirectories": 1
+    },
+    "macos": "no independent enumeration"
+  }
+}

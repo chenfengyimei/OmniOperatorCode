@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Timeline, Tools } from './channel.js';
 
 // "after" counts from newest. Bookmarks count from oldest so appended turns
@@ -81,7 +81,7 @@ export function useHistory({
   const returning = useRef(false);
   const anchor = useRef(bookmarks.get(session));
 
-  function remember() {
+  const remember = useCallback(() => {
     const node = scroller.current;
     const win = current.current;
     if (!node?.clientHeight || !win) return;
@@ -104,7 +104,29 @@ export function useHistory({
       bookmarks.set(session, point);
       break;
     }
-  }
+  }, [bookmarks, session]);
+
+  const followTail = useCallback(
+    (node: HTMLDivElement) => {
+      const active = node.ownerDocument.activeElement;
+      // A reply can grow between keyboard focus and the browser's scroll event.
+      // Don't move an actionable control above the pane while it still has focus.
+      if (active && active !== node && node.contains(active)) {
+        const distance = node.scrollHeight - node.clientHeight - node.scrollTop;
+        if (
+          distance > 0 &&
+          active.getBoundingClientRect().top - distance < node.getBoundingClientRect().top
+        ) {
+          follow.current = false;
+          remember();
+          attention(true);
+          return;
+        }
+      }
+      node.scrollTop = node.scrollHeight;
+    },
+    [remember],
+  );
 
   useEffect(() => {
     if (!epoch || !session) return;
@@ -181,7 +203,7 @@ export function useHistory({
     current.current = thread;
     if (!thread || !node) return;
     if (!thread.offset) returning.current = false;
-    if (follow.current) node.scrollTop = node.scrollHeight;
+    if (follow.current) followTail(node);
     else if (anchor.current) {
       const a = anchor.current;
       const item = Array.from(node.querySelectorAll<HTMLElement>('[data-turn]')).find(
@@ -189,13 +211,13 @@ export function useHistory({
       );
       if (item) node.scrollTop += item.getBoundingClientRect().top - node.getBoundingClientRect().top - a.top;
     }
-  }, [thread]);
+  }, [thread, followTail]);
 
   useLayoutEffect(() => {
     if (!events.length || !scroller.current) return;
-    if (follow.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+    if (follow.current) followTail(scroller.current);
     else attention(true);
-  }, [events]);
+  }, [events, followTail]);
 
   async function page(older: boolean) {
     if (!thread || paging || returning.current) return;
