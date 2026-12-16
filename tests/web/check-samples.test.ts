@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import type { CandidateIndex } from './check-candidate.ts';
-import { type Control, compareSamples, type Group, orderControls, orderFollowup } from './check-samples.ts';
+import {
+  type Control,
+  compareSamples,
+  type Group,
+  orderControls,
+  orderFollowup,
+  rootControls,
+} from './check-samples.ts';
 
 const directory = new URL('../../docs/acceptance/', import.meta.url);
 const index = JSON.parse(readFileSync(new URL('web-candidate.json', directory), 'utf8')) as CandidateIndex;
@@ -182,49 +189,75 @@ test('N207 refuses swapped or mixed order controls and measurements without both
   assert.throws(run);
 });
 
-test('N207 R30 compares equal first-round orders for all three measured environments', () => {
-  const { platforms } = JSON.parse(readFileSync(new URL('web-r30.json', directory), 'utf8'));
-  assert(!platforms['linux-x64'].pooled);
-  for (const platform of ['darwin-arm64', 'win32-x64', 'linux-arm64']) {
-    const p = platforms[platform];
-    const initial: Group[] = p.pooled.groups.map((k: string) => p[k]);
-    const order = ['R29', 'R30', 'R29', 'R30'];
-    assert.deepEqual(
-      initial.map((r) => r.before.name),
-      order,
+test.each(['R30', 'R31'])(
+  'N207 %s compares equal first-round orders for all three measured environments',
+  (label) => {
+    const prior = label === 'R30' ? 'R29' : 'R30';
+    const { platforms } = JSON.parse(
+      readFileSync(new URL(`web-${label.toLowerCase()}.json`, directory), 'utf8'),
     );
-    const guest = platform === 'linux-arm64';
-    const windows = [
-      { rows: initial, pool: p.pooled, findings: guest ? ['open', 'firstScan', 'usage'] : [] },
-    ];
-    if (guest) {
-      const repeat: Group[] = p.repeat.pooled.groups.map((k: string) => p.repeat[k]);
+    assert(!platforms['linux-x64'].pooled);
+    for (const platform of ['darwin-arm64', 'win32-x64', 'linux-arm64']) {
+      const p = platforms[platform];
+      const initial: Group[] = p.pooled.groups.map((k: string) => p[k]);
+      const order = [prior, label, prior, label];
       assert.deepEqual(
-        repeat.map((r) => r.before.name),
-        order.toReversed(),
+        initial.map((r) => r.before.name),
+        order,
       );
-      assert.deepEqual(p.allSamples.groups, [...p.pooled.groups, ...p.repeat.pooled.groups]);
-      windows.push({ rows: repeat, pool: p.repeat.pooled, findings: [] });
-      windows.push({ rows: [...initial, ...repeat], pool: p.allSamples, findings: [] });
-    } else {
-      assert(!p.repeat && !p.allSamples);
-    }
-    for (const { rows, pool, findings } of windows) {
-      const summary = compareSamples(rows, index, 'R30', platform);
-      const n = 9 * rows.length;
-      assert.equal(pool.nPerVersion, n);
-      assert.deepEqual(summary.findings, findings);
-      assert.deepEqual(pool.investigate, findings);
-      assert.equal(summary.checkpoint.freshFirst.before.n, rows.length / 2);
-      assert.equal(summary.checkpoint.freshFirst.after.n, rows.length / 2);
-      assert.equal(summary.checkpoint.first.after.n, n / 2);
-      assert.equal(summary.checkpoint.first.before.n, n / 2);
-      for (const [key, { before, after }] of Object.entries(summary.overall)) {
-        assert.equal(before.n, n);
-        assert.equal(after.n, n);
-        assert.equal(before.p95, pool.R29[key].p95);
-        assert.equal(after.p95, pool.R30[key].p95);
+      const guest = platform === 'linux-arm64';
+      const first = label === 'R30' ? ['open', 'firstScan', 'usage'] : ['status'];
+      const windows = [{ rows: initial, pool: p.pooled, findings: guest ? first : [] }];
+      if (guest) {
+        const repeat: Group[] = p.repeat.pooled.groups.map((k: string) => p.repeat[k]);
+        assert.deepEqual(
+          repeat.map((r) => r.before.name),
+          order.toReversed(),
+        );
+        assert.deepEqual(p.allSamples.groups, [...p.pooled.groups, ...p.repeat.pooled.groups]);
+        windows.push({ rows: repeat, pool: p.repeat.pooled, findings: label === 'R31' ? ['firstScan'] : [] });
+        windows.push({ rows: [...initial, ...repeat], pool: p.allSamples, findings: [] });
+      } else {
+        assert(!p.repeat && !p.allSamples);
+      }
+      for (const { rows, pool, findings } of windows) {
+        const summary = compareSamples(rows, index, label, platform);
+        const n = 9 * rows.length;
+        assert.equal(pool.nPerVersion, n);
+        assert.deepEqual(summary.findings, findings);
+        assert.deepEqual(pool.investigate, findings);
+        assert.equal(summary.checkpoint.freshFirst.before.n, rows.length / 2);
+        assert.equal(summary.checkpoint.freshFirst.after.n, rows.length / 2);
+        assert.equal(summary.checkpoint.first.after.n, n / 2);
+        assert.equal(summary.checkpoint.first.before.n, n / 2);
+        for (const [key, { before, after }] of Object.entries(summary.overall)) {
+          assert.equal(before.n, n);
+          assert.equal(after.n, n);
+          assert.equal(before.p95, pool[prior][key].p95);
+          assert.equal(after.p95, pool[label][key].p95);
+        }
       }
     }
-  }
+  },
+);
+
+test('N207 R31 keeps identical-package controls out of the guest version comparison', () => {
+  const { platforms } = JSON.parse(readFileSync(new URL('web-r31.json', directory), 'utf8'));
+  const guest = platforms['linux-arm64'];
+  const controls: Control[] = guest.controls;
+  const check = (groups: Control[]) => rootControls(groups, index, 'R31', 'linux-arm64');
+  const result = check(controls);
+  assert.equal(result.groups, 4);
+  assert(controls.every((g) => g.digest === guest.compare1.digest));
+  assert.deepEqual([result.firstScan.a.p95, result.firstScan.b.p95], [44.454, 44.083]);
+  assert.deepEqual([result.status.a.p95, result.status.b.p95], [1.189, 1.326]);
+  assert.throws(() => check([...controls, ...controls]));
+  const copy = structuredClone(controls);
+  const row = copy[0];
+  assert(row);
+  row.orderControl.modulePaths = 2;
+  assert.throws(() => check(copy));
+  row.orderControl.modulePaths = 1;
+  row.orderControl.roots[0].manifestSha256 = guest.compare1.before.manifestSha256;
+  assert.throws(() => check(copy));
 });

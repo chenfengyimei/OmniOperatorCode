@@ -426,3 +426,174 @@ test('N171 N178 distinguish the R30 root replacement from the fixed gateway on t
     }
   }
 });
+
+const r31 = index['r31'];
+assert(r31);
+const packaged = read(r31.record, r31.sha256);
+const after = read(
+  'web-chat-after-r31.json',
+  '48f4e9f97d37f3716c403b778d6a0aa7048a614deabc4f1be4a4f109ac5e508d',
+);
+
+test('N170 N178 N208 R31 revokes replaced projects in seven browser groups and preserves the other project', () => {
+  assert.deepEqual(Object.keys(packaged.engines).sort(), Object.keys(main.engines).sort());
+  const scope = read('web-scope-after-r30.json', packaged.references['web-scope-after-r30.json']);
+  const expected = scope.browsers['macos-chrome'].updated;
+  for (const name of Object.keys(packaged.engines)) {
+    const g = packaged.engines[name];
+    const { platform, browser } = main.engines[name].smoke;
+    const pin = index.builds['R31']?.[platform];
+    assert(pin);
+    for (const t of [g.smoke, g.pair, g.connection, g.continuity]) {
+      assert(t.packaged && (t.externalModel ?? t.live) === false);
+      assert.deepEqual([t.platform, t.browser, t.build], [platform, browser, pin.web]);
+    }
+    assert.equal(g.smoke.receipts.automaticSubmits, 0);
+    assert.deepEqual(g.scope, { ...expected, platform, browser, engine: g.pair.engine, source: 'R31' });
+    assert.deepEqual(g.pair.lost, main.engines['macos-chrome'].pair.lost);
+    assert.deepEqual(g.connection.exits, main.engines['macos-chrome'].release.exits);
+    const s = g.continuity.samples;
+    for (const k of ['switch', 'switchFrames', 'inputFrames']) verifyTiming(s[k], 20);
+    const e = s.eventTiming;
+    const low = Math.min(e.clockBefore.low, e.clockAfter.low);
+    assert.deepEqual(
+      e.upperCommitToFrame.raw,
+      e.signedCommitToFrame.raw.map((v: number) => v - low),
+    );
+    verifyTiming(e.upperCommitToFrame, 32);
+    assert(s.inputFrames.p95 <= 100 && s.switch.p95 <= 300 && e.upperCommitToFrame.p95 <= 500);
+    assert.deepEqual(
+      s.streams.map((r: Record<string, number>) => [r['cursor'], r['missed'], r['overlaps'], r['breaks']]),
+      [0, 0, 2].map((b) => [1026, 0, 0, b]),
+    );
+  }
+});
+
+test('N179 N180 N181 N205 two draft resolutions, two archive cycles and two independent clears', () => {
+  assert.equal(after.source, r31?.source);
+  assert.equal(after.candidateRecord, r31?.sha256);
+  const file = 'scripts/web-chat-cycle.mjs';
+  assert.equal(packaged.postBuildDriver[file], after.files[file]);
+  assert.deepEqual(Object.keys(after.workspace.chat).sort(), [
+    'macos-chrome',
+    'macos-chromium',
+    'macos-webkit',
+  ]);
+  assert(!after.workspace.smoke.packaged && !after.workspace.smoke.live);
+  assert.notEqual(after.workspace.smoke.build, index.builds['R31']?.['darwin-arm64']?.web);
+  for (const name of Object.keys(packaged.engines)) {
+    const { chat, scope } = packaged.engines[name];
+    const warnings = (notice: number) => [
+      { lang: 'zh', width: 1360, notice, fits: true },
+      { lang: 'en', width: 320, notice, fits: true },
+    ];
+    assert.deepEqual(chat, {
+      source: 'R31',
+      platform: scope.platform,
+      browser: scope.browser,
+      engine: scope.engine,
+      paste: name === 'arm-chromium',
+      observe: true,
+      warnings: warnings(0),
+      units: 6000,
+      bytes: 18000,
+      overLimitWrites: 0,
+      counts: {
+        'create-accepted': 2,
+        'submit-accepted': 2,
+        'save-accepted': 2,
+        'save-declined': 1,
+        'change-accepted': 6,
+      },
+      revision: 2,
+      archiveCycles: 2,
+      branchAfterParentClear: 2,
+      cleared: 2,
+      requests: 2,
+      tokens: 42,
+      unknown: 0,
+      reserved: 0,
+      externalModel: false,
+    });
+    if (name.startsWith('macos-'))
+      assert.deepEqual(after.workspace.chat[name], {
+        ...chat,
+        source: 'workspace',
+        observe: false,
+        warnings: warnings(1),
+      });
+  }
+});
+
+test('N209 N215 R31 Firefox stable observes a denied repeat independently of the test engines', () => {
+  const f = after.firefox;
+  assert.equal(after.macManifest, index.builds['R31']?.['darwin-arm64']?.manifestSha256);
+  assert.deepEqual(after.distribution, extra.mac.distribution);
+  for (const trial of Object.keys(f)) {
+    const j = f[trial];
+    assert.deepEqual(
+      [j.platform, j.channel, j.browser ?? j.version, j.build],
+      ['darwin-arm64', 'moz-firefox', '162.0.1', index.builds['R31']?.['darwin-arm64']?.web],
+    );
+    assert.equal(j.externalModel ?? j.live, false);
+  }
+  assert.deepEqual(f.smoke.transportRepeats, [{ samePacket: true, error: 'DENIED', accepted: 'unknown' }]);
+  assert.equal(f.smoke.receipts.automaticSubmits, 0);
+  assert.equal(f.stream.results.length, 6);
+  for (const k of ['keys', 'composition', 'caret', 'recent', 'tickets']) assert.equal(f[k].results.length, 4);
+  for (const t of f.caret.results) assert(t.appended && t.replaced && t.revoked);
+  for (const t of f.composition.results) assert(t.exactHistory);
+  for (const t of f.theme.checks) assert(t.frames > 0 && t.failed === 0);
+  for (const t of f.tickets.results) assert(t.simulatedJournal && t.blocked === 9 && t.writes === 0);
+});
+
+test('N207 N214 N216 N218 R31 records three upgrades and limits delivery recovery to the ARM guest', () => {
+  assert.deepEqual(packaged.guestExecution, {});
+  assert.equal(packaged.platforms['linux-x64'].runtime, 'not run');
+  assert.equal(packaged.platforms['win32-x64'].kit.wsl2, 'not-run');
+  for (const platform of ['darwin-arm64', 'win32-x64', 'linux-arm64']) {
+    const p = packaged.platforms[platform];
+    assert.equal(p.upgrade.checks.length, 15);
+    assert.equal(p.web.versions.length, 6);
+    assert.equal(p.startup.checks.length, 13);
+    assert(
+      p.startup.checks.includes('idle page') && p.startup.writers === 1 && p.startup.decoyRequests === 0,
+    );
+    assert(p.backpressure.contiguous && p.backpressure.reopened && p.backpressure.events === 1024);
+    for (const k of ['shell', 'authorized', 'switch'])
+      verifyTiming(p.baseline.ms[k], k === 'switch' ? 18 : 9, p.baseline.samples[k]);
+    for (const row of p.baseline.released) assert(row.pages === 0 && row.contexts === 0);
+    assert.equal(p.scale.fixture, 'F-E synthetic views');
+    for (const k of ['review', 'tasks', 'graph']) verifyTiming(p.scale.ms[k], 5);
+    if (platform !== 'linux-arm64') assert(!p.delivery && !p.direct);
+  }
+  const { delivery, direct } = packaged.platforms['linux-arm64'];
+  assert.equal(delivery.length, 4);
+  for (const row of delivery) {
+    assert.deepEqual(
+      [row.keyboard.accepted, row.keyboard.cancels, row.keyboard.lookups],
+      [16, 7, row.keyboard.width === 320 ? 0 : 8],
+    );
+    assert.deepEqual(row.used, { tokens: 440, requests: 11, reserved: 0, unknown: 0, cost: 440 });
+    assert(row.paired === 6 && row.receipts === 6 && !row.live);
+  }
+  assert(
+    direct.emptyBeforeAndAfter && direct.manifest === index.builds['R31']?.['linux-arm64']?.manifestSha256,
+  );
+  assert(direct.cross.guards.includes('R30-accepted-apply-to-R31'));
+  for (const run of [direct.guards, direct.cross]) {
+    assert.deepEqual(
+      run.result.map((r: { cut: string }) => r.cut),
+      ['apply', 'undo', 'staged-index', 'commit'],
+    );
+    for (const cut of run.result) {
+      if (cut.cut === 'staged-index') assert.equal(cut.refused, 'CONFLICT');
+      else {
+        assert.equal(cut.observations.length, 2);
+        for (const r of cut.observations) assert(r.originalKey && r.review);
+        assert.equal(cut.syntheticOwnerRepair, cut.cut !== 'commit');
+      }
+    }
+  }
+  assert(direct.conflicts.ownerChangePreserved && direct.conflicts.headAndIndexUnchanged);
+});

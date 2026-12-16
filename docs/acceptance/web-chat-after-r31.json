@@ -1,0 +1,2122 @@
+{
+  "source": "030cbfc9df3748ced5b41ea6101c8093aac3ae92",
+  "candidateRecord": "bcaccac3a21348a55ab7251635b8002cca82538c3a94e805bdecfe98cf893d8f",
+  "macManifest": "f07821cc23389db0f57a7b6ee2c7181af1200a406f24eb325eb4be1a224d9516",
+  "distribution": {
+    "channel": "Mozilla Firefox stable, read-only mounted image",
+    "dmgSha256": "f992f44077efb801d011b7930d8767683281653d1b7ca8c17c0e8251c2b65835",
+    "executableSha256": "5beb0d2c47ce732c871adb2dd9252205cbe7a37ed33a1ca489c92c8f36952100"
+  },
+  "firefox": {
+    "theme": {
+      "platform": "darwin-arm64",
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "version": "162.0.1",
+      "channel": "moz-firefox",
+      "frames": true,
+      "observe": false,
+      "packaged": true,
+      "engine": "firefox",
+      "viewports": [320, 1400],
+      "checks": [
+        {
+          "width": 320,
+          "language": "zh",
+          "theme": "light",
+          "frames": 15,
+          "failed": 0,
+          "selected": 6.449607512173691,
+          "mode": 4.965610075233732,
+          "edge": 5.9682557909082306
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "theme": "dark",
+          "frames": 15,
+          "failed": 0,
+          "selected": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "edge": 9.502684284686918
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "theme": "light",
+          "frames": 15,
+          "failed": 0,
+          "selected": 6.449607512173691,
+          "mode": 4.965610075233732,
+          "edge": 5.9682557909082306
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "theme": "dark",
+          "frames": 15,
+          "failed": 0,
+          "selected": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "edge": 9.502684284686918
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "theme": "light",
+          "frames": 15,
+          "failed": 0,
+          "selected": 6.449607512173691,
+          "mode": 4.965610075233732,
+          "edge": 5.9682557909082306
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "theme": "dark",
+          "frames": 15,
+          "failed": 0,
+          "selected": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "edge": 9.502684284686918
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "theme": "light",
+          "frames": 15,
+          "failed": 0,
+          "selected": 6.449607512173691,
+          "mode": 4.965610075233732,
+          "edge": 5.9682557909082306
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "theme": "dark",
+          "frames": 15,
+          "failed": 0,
+          "selected": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "edge": 9.502684284686918
+        }
+      ],
+      "hints": 0,
+      "externalModel": false
+    },
+    "contrast": {
+      "platform": "darwin-arm64",
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "version": "162.0.1",
+      "channel": "moz-firefox",
+      "engine": "firefox",
+      "viewports": [320, 1400],
+      "checks": [
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 178,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 178,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 320,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 152.39999389648438,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 320,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 152.39999389648438,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 546,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "zh",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 546,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        },
+        {
+          "theme": "dark",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 8.180452942981455,
+          "messageEdge": 5.285424986135531,
+          "selected": 9.502684284686918,
+          "selectedEdge": 9.502684284686918,
+          "mode": 8.697596415332207,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 9.502684284686918,
+          "quickHint": 8.180452942981455,
+          "quickEdge": 5.285424986135531,
+          "quickFocus": 9.502684284686918,
+          "quickSize": 32,
+          "fileHint": 7.464009896571064,
+          "fileEdge": 4.822528126385314,
+          "searchSize": 32,
+          "fileFocus": 8.670440382613208,
+          "entryFocus": 9.502684284686918,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 7.464009896571064,
+          "returnFocus": 9.502684284686918,
+          "codeHeight": 549,
+          "pathDisclosure": 1,
+          "codeFocus": 8.670440382613208,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 6.7075372738101295,
+          "endFocus": 8.670440382613208,
+          "jumpFocus": 6.7075372738101295,
+          "jumpText": 5.774230879175809,
+          "quoteFocus": 9.502684284686918,
+          "removeFocus": 9.502684284686918
+        },
+        {
+          "theme": "light",
+          "language": "en",
+          "width": 1400,
+          "messageHint": 5.366096421761975,
+          "messageEdge": 3.866805078021217,
+          "selected": 6.449607512173691,
+          "selectedEdge": 5.9682557909082306,
+          "mode": 4.965610075233732,
+          "modeSize": 32,
+          "toolSize": 32,
+          "actionSize": 32,
+          "messageFocus": 6.449607512173691,
+          "quickHint": 5.366096421761975,
+          "quickEdge": 3.866805078021217,
+          "quickFocus": 6.449607512173691,
+          "quickSize": 32,
+          "fileHint": 5.093849145167462,
+          "fileEdge": 3.670623893623594,
+          "searchSize": 32,
+          "fileFocus": 6.122388628597192,
+          "entryFocus": 6.449607512173691,
+          "codeSize": 32,
+          "rangeSize": 32,
+          "pageSize": 32,
+          "lineText": 5.093849145167462,
+          "returnFocus": 6.449607512173691,
+          "codeHeight": 549,
+          "pathDisclosure": 1,
+          "codeFocus": 6.122388628597192,
+          "tabStops": 1,
+          "lineNavigation": 1,
+          "pageFocus": 5.606652534596998,
+          "endFocus": 6.122388628597192,
+          "jumpFocus": 5.606652534596998,
+          "jumpText": 4.664754878056746,
+          "quoteFocus": 6.449607512173691,
+          "removeFocus": 6.449607512173691
+        }
+      ],
+      "hints": 0,
+      "externalModel": false
+    },
+    "recent": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": true,
+      "observe": false,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "canPage": true,
+          "lateReplaced": false,
+          "wrongShown": false,
+          "oldestVerified": true,
+          "mismatchesBlocked": 8,
+          "sameKeyKept": true,
+          "keyboardFocus": true,
+          "changedPageBlocked": true,
+          "repeatedRowBlocked": true,
+          "pageKept": true,
+          "concurrentInsert": true,
+          "lookups": 17,
+          "pages": [0, 32, 32, 32, 0, 32, 0, 32],
+          "writes": 0,
+          "modelRequests": 0,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "composition": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "keysFrom": "recent",
+      "packaged": true,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "observe": false,
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "shortcuts": [
+            {
+              "signal": "flag",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            }
+          ],
+          "searchAfterEnd": true,
+          "searchAfterBlur": true,
+          "insertedLine": false,
+          "exactHistory": true,
+          "writes": ["create", "submit"],
+          "requests": 1,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "shortcuts": [
+            {
+              "signal": "flag",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            }
+          ],
+          "searchAfterEnd": true,
+          "searchAfterBlur": true,
+          "insertedLine": false,
+          "exactHistory": true,
+          "writes": ["create", "submit"],
+          "requests": 1,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "shortcuts": [
+            {
+              "signal": "flag",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            }
+          ],
+          "searchAfterEnd": true,
+          "searchAfterBlur": true,
+          "insertedLine": false,
+          "exactHistory": true,
+          "writes": ["create", "submit"],
+          "requests": 1,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "shortcuts": [
+            {
+              "signal": "flag",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "legacy",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "ctrlKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            },
+            {
+              "signal": "interval",
+              "modifier": "metaKey",
+              "prevented": false,
+              "opened": false,
+              "focused": true
+            }
+          ],
+          "searchAfterEnd": true,
+          "searchAfterBlur": true,
+          "insertedLine": false,
+          "exactHistory": true,
+          "writes": ["create", "submit"],
+          "requests": 1,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "caret": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "keysFrom": "recent",
+      "packaged": true,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "observe": false,
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "before": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "after": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "appended": true,
+          "selection": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "restored": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "replaced": true,
+          "writes": [],
+          "requests": 0,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "before": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "after": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "appended": true,
+          "selection": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "restored": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "replaced": true,
+          "writes": [],
+          "requests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "before": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "after": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "appended": true,
+          "selection": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "restored": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "replaced": true,
+          "writes": [],
+          "requests": 0,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "before": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "after": {
+            "active": true,
+            "start": 16,
+            "end": 16,
+            "direction": "forward"
+          },
+          "appended": true,
+          "selection": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "restored": {
+            "active": true,
+            "start": 21,
+            "end": 26,
+            "direction": "backward"
+          },
+          "replaced": true,
+          "writes": [],
+          "requests": 0,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "tickets": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "packaged": true,
+      "observe": false,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "simulatedJournal": true,
+          "staleOnMismatch": false,
+          "wrongTrustShown": false,
+          "sameTicketKept": true,
+          "linked": true,
+          "blocked": 9,
+          "prepareAndConfirm": true,
+          "lateIgnored": true,
+          "reads": 18,
+          "writes": 0,
+          "revoked": true,
+          "modelRequests": 0
+        }
+      ],
+      "externalModel": false
+    },
+    "keys": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "keysFrom": "recent",
+      "packaged": true,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 8
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 7
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 2
+            },
+            {
+              "name": "compose",
+              "tabs": 8
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 7
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear",
+              "tabs": 6
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "draft",
+              "tabs": 3
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true
+        }
+      ],
+      "externalModel": false
+    },
+    "stream": {
+      "platform": "darwin-arm64",
+      "engine": "firefox",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "keysFrom": "recent",
+      "packaged": true,
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "observe": false,
+      "results": [
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 8
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 7
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": -0.0999755859375
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 2
+            },
+            {
+              "name": "compose",
+              "tabs": 8
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 7
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 2
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 480,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 185
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1417
+            },
+            "timelineGap": -0.0999755859375
+          }
+        },
+        {
+          "width": 320,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": -0.0999755859375
+          }
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 760,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1137
+            },
+            "timelineGap": -0.0999755859375
+          }
+        },
+        {
+          "width": 1400,
+          "language": "zh",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": -0.0999755859375
+          }
+        },
+        {
+          "width": 1400,
+          "language": "en",
+          "tab": "Tab",
+          "steps": [
+            {
+              "name": "language",
+              "tabs": 1
+            },
+            {
+              "name": "compose",
+              "tabs": 7
+            },
+            {
+              "name": "reference",
+              "tabs": 1
+            },
+            {
+              "name": "scan",
+              "tabs": 3
+            },
+            {
+              "name": "folder",
+              "tabs": 4
+            },
+            {
+              "name": "file",
+              "tabs": 1
+            },
+            {
+              "name": "first",
+              "tabs": 7
+            },
+            {
+              "name": "second",
+              "tabs": 0
+            },
+            {
+              "name": "quoted",
+              "tabs": 0
+            },
+            {
+              "name": "return",
+              "tabs": 1
+            },
+            {
+              "name": "reverse",
+              "tabs": -1
+            },
+            {
+              "name": "prompt",
+              "tabs": 1
+            },
+            {
+              "name": "clear during stream",
+              "tabs": 6
+            },
+            {
+              "name": "clear",
+              "tabs": 0
+            },
+            {
+              "name": "cancel",
+              "tabs": 1
+            },
+            {
+              "name": "after cancel",
+              "tabs": 0
+            },
+            {
+              "name": "timeline",
+              "tabs": 2
+            },
+            {
+              "name": "draft",
+              "tabs": 1
+            },
+            {
+              "name": "save",
+              "tabs": 5
+            }
+          ],
+          "writes": ["scan", "create", "submit", "save"],
+          "accepted": 4,
+          "draftRevision": 1,
+          "requests": 1,
+          "onlyQuotedLine": true,
+          "revoked": true,
+          "stream": {
+            "height": 810,
+            "before": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 0
+            },
+            "after": {
+              "active": true,
+              "visible": true,
+              "top": 70,
+              "scroll": 0,
+              "remaining": 1110
+            },
+            "timelineGap": -0.0999755859375
+          }
+        }
+      ],
+      "externalModel": false
+    },
+    "smoke": {
+      "checks": [
+        "pair",
+        "file-tree",
+        "binary-refused+32-lines+opaque-location+back-forward+rescan",
+        "index+quote",
+        "plan+SSE+IPC",
+        "identifier-pattern",
+        "OWA+ARCS",
+        "layout",
+        "IME+two-client-drafts+history-search",
+        "read-only+revoke",
+        "lost-reply+two-lookups",
+        "inert-markup",
+        "double-submit+pause-resume-cancel+parallel-session",
+        "trust-revocation"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "162.0.1",
+      "channel": "moz-firefox",
+      "faultsAt": "temporary gateway",
+      "transportRepeats": [
+        {
+          "samePacket": true,
+          "accepted": "unknown",
+          "error": "DENIED"
+        }
+      ],
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "readyMs": 1595,
+      "calls": 4,
+      "packaged": true,
+      "live": false,
+      "receipts": {
+        "creates": 1,
+        "createLookups": 1,
+        "submits": 1,
+        "automaticSubmits": 0,
+        "lossMs": 27,
+        "firstMessageRefused": 1,
+        "draftKept": true
+      }
+    }
+  },
+  "files": {
+    "scripts/web-smoke.mjs": "f498a799252e2f8dab92560f1534eac0810704732e2940d15505326540aa2304",
+    "scripts/web-key-driver.mjs": "106c8ea2f690025fe92cde86610e5c1bdd17a1e687584b478167a607bd5c7583",
+    "scripts/web-keyboard.mjs": "44c29678907107ff917f729b350e42926e1a9d828dc8fc48a21325ae526a0062",
+    "scripts/web-recent.mjs": "ceab26150fefe8f3e0e52dc5e72406d9d6f822d8e96d1c44b8f1cc4f18d1a589",
+    "scripts/web-bidi-faults.mjs": "7ef39dc094ff5a2efcdb1d0410771a09840cd87d4e7b8c4f1e829f54a5f0f439",
+    "scripts/web-ticket-history.mjs": "75fd35f0ba7443738e60bdd9cf6334c641042f07e62fc1df197ec5df14ac79fb",
+    "scripts/web-focus.mjs": "4ba2031a060c34345daaa6852297feb749150fcd8788563f65f401b18b0fb1d1",
+    "tests/web/bidi.ts": "4d0adf85b9e6969ee903b4334e2d476c364b2a5dc3279dee58f13e31164f49f1",
+    "tests/web/contrast.ts": "03096d5ef497c47e6ba2ff12ecd7d5c772937654dfef49aba85ed5f87b99e217",
+    "scripts/web-chat-cycle.mjs": "5686dac3a4d4552824300b3519e56f9de10f2740e0cf21fa7c4abc94ea2b9913",
+    "interfaces/web/src/conversation.tsx": "584c78b25b0f237b08db97602ab104a0d8a51d3267458faebef5806c9b7143d5"
+  },
+  "workspace": {
+    "smoke": {
+      "checks": [
+        "pair",
+        "file-tree",
+        "binary-refused+32-lines+opaque-location+back-forward+rescan",
+        "index+quote",
+        "plan+SSE+IPC",
+        "identifier-pattern",
+        "OWA+ARCS",
+        "layout",
+        "IME+two-client-drafts+history-search",
+        "read-only+revoke",
+        "lost-reply+two-lookups",
+        "inert-markup",
+        "double-submit+pause-resume-cancel+parallel-session",
+        "trust-revocation"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "build": "f98d6490d43131ae8990645996811954af6163b3b1d8c9fc5ab2bb03468253c7",
+      "readyMs": 540,
+      "calls": 4,
+      "packaged": false,
+      "live": false,
+      "receipts": {
+        "creates": 1,
+        "createLookups": 1,
+        "submits": 1,
+        "automaticSubmits": 0,
+        "firstMessageRefused": 1,
+        "draftKept": true
+      }
+    },
+    "chat": {
+      "macos-chrome": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "paste": false,
+        "observe": false,
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "macos-chromium": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "paste": false,
+        "observe": false,
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      },
+      "macos-webkit": {
+        "source": "workspace",
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "paste": false,
+        "observe": false,
+        "warnings": [
+          {
+            "lang": "zh",
+            "width": 1360,
+            "notice": 1,
+            "fits": true
+          },
+          {
+            "lang": "en",
+            "width": 320,
+            "notice": 1,
+            "fits": true
+          }
+        ],
+        "units": 6000,
+        "bytes": 18000,
+        "overLimitWrites": 0,
+        "counts": {
+          "create-accepted": 2,
+          "submit-accepted": 2,
+          "save-accepted": 2,
+          "save-declined": 1,
+          "change-accepted": 6
+        },
+        "revision": 2,
+        "archiveCycles": 2,
+        "branchAfterParentClear": 2,
+        "cleared": 2,
+        "requests": 2,
+        "tokens": 42,
+        "unknown": 0,
+        "reserved": 0,
+        "externalModel": false
+      }
+    }
+  }
+}

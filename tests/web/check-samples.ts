@@ -150,6 +150,15 @@ export function orderControls(groups: Control[], index: CandidateIndex, label: s
   });
 }
 
+// A pair of data roots that share one installation can isolate run-to-run
+// variation. Keep this separate from the one-path vs two-path experiment.
+export function rootControls(groups: Control[], index: CandidateIndex, label: string, platform: string) {
+  assert(groups.length >= 2 && groups.every((g) => g.orderControl.modulePaths === 1));
+  const samples = collect(groups, index, label, platform, 'control');
+  const metric = (col: Metric) => ({ a: stats(samples, 'A', col), b: stats(samples, 'B', col) });
+  return { groups: groups.length, firstScan: metric('firstScan'), status: metric('status') };
+}
+
 export function compareSamples(groups: Group[], index: CandidateIndex, label: string, platform: string) {
   const prior = `R${Number(label.slice(1)) - 1}`;
   assert(groups.length >= 2);
@@ -202,6 +211,11 @@ export function compareSamples(groups: Group[], index: CandidateIndex, label: st
       reopened: summarize(reopened, 'status'),
       omitOneGroupDeltaMs: range('status'),
     },
+    firstScan: {
+      fresh: summarize(starts, 'firstScan'),
+      reopened: summarize(reopened, 'firstScan'),
+      omitOneGroupDeltaMs: range('firstScan'),
+    },
   };
 }
 
@@ -249,8 +263,9 @@ if (import.meta.main) {
       /^R[1-9]\d*$/.test(label) &&
       platform &&
       (process.argv.length === 4 ||
-        (process.argv.length === 5 && label === 'R29' && option === '--order-control')),
-    'Expected R<number> and platform, optionally followed by --order-control for R29',
+        (process.argv.length === 5 && label === 'R29' && option === '--order-control') ||
+        (process.argv.length === 5 && option === '--root-control')),
+    'Expected R<number> and platform, optionally followed by --root-control or --order-control (R29)',
   );
   const read = (file: string) => readFileSync(new URL(`../../docs/acceptance/${file}`, import.meta.url));
   const index = JSON.parse(read('web-candidate.json').toString()) as CandidateIndex;
@@ -261,9 +276,16 @@ if (import.meta.main) {
   const target = JSON.parse(bytes.toString()).platforms[platform];
   assert(target?.pooled, 'No paired measurements for this platform');
   const parts = target.repeat ? [target, target.repeat] : [target];
-  const groups = parts.flatMap((part) => part.pooled.groups.map((k: string) => part[k]));
-  const summary = option
-    ? orderFollowup(read('web-order-after-r29.json'), index, platform, groups)
-    : compareSamples(groups, index, label, platform);
+  const groups: Group[] = parts.flatMap((part) => part.pooled.groups.map((k: string) => part[k]));
+  if (option === '--root-control') {
+    assert(Array.isArray(target.controls), 'No same-package controls for this platform');
+    assert.equal(target.controls[0]?.digest, groups[0]?.digest);
+  }
+  const summary =
+    option === '--root-control'
+      ? rootControls(target.controls, index, label, platform)
+      : option
+        ? orderFollowup(read('web-order-after-r29.json'), index, platform, groups)
+        : compareSamples(groups, index, label, platform);
   console.log(JSON.stringify(summary, null, 2));
 }

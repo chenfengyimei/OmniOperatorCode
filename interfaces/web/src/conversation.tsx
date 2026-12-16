@@ -788,6 +788,11 @@ export function Chat(props: Props) {
                     ? 'This permanently clears conversation text, drafts and eligible candidate data.'
                     : '这将永久清除会话正文、草稿与符合条件的候选数据。'}
                 </p>
+                <p>
+                  {en
+                    ? 'Copies of earlier exchanges in other branches will remain. Clear those branches separately to remove them.'
+                    : '其他分支仍会保留已复制的问答副本。如需删除，请分别清除这些分支。'}
+                </p>
                 <b>{current.title}</b>
               </Confirm>
             </div>
