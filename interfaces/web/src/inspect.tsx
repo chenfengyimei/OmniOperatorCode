@@ -1,5 +1,5 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, Tools } from './channel.js';
 import { key, NotSent } from './channel.js';
@@ -629,8 +629,18 @@ type Approval = {
   provider: string;
   scope: unknown;
 };
-export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
+export function Inbox({
+  tools,
+  epoch,
+  returnToChat,
+}: {
+  tools: Tools;
+  epoch: number;
+  returnToChat: RefObject<HTMLButtonElement | null>;
+}) {
   const { request, error, lang: en, refresh } = tools;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const deciding = useRef<string | undefined>(undefined);
   const [scope, preview] = useState<ModelScope>();
   const [expired, expire] = useState(false);
   const [page, update] = useState<Page<Approval>>(),
@@ -681,12 +691,25 @@ export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
     };
   }, [pos, epoch, request, error]);
   const a = page?.items[0];
+  useLayoutEffect(() => {
+    // The event refresh can arrive before the decision's reply. Only move
+    // focus if the submitted card disappeared and the user didn't move away.
+    if (!deciding.current || deciding.current === a?.id) return;
+    deciding.current = undefined;
+    if (document.activeElement !== document.body || document.hidden) return;
+    if (a) {
+      // The scroller can still be at the previous card's footer. Native
+      // focus scrolling alone can leave the new heading above the viewport.
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    } else returnToChat.current?.focus();
+  }, [a, returnToChat]);
   if (!a || !page)
     return <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>;
   return (
     <section className="contents">
       <div className="bar">
-        <h2>
+        <h2 ref={heading} tabIndex={-1}>
           {a.action === 'execute'
             ? en
               ? 'Isolated execution'
@@ -742,6 +765,7 @@ export function Inbox({ tools, epoch }: { tools: Tools; epoch: number }) {
                   expire(true);
                   return;
                 }
+                deciding.current = a.id;
                 await request({
                   action: 'decide',
                   decision,
@@ -1218,6 +1242,7 @@ function TicketView({
   );
 }
 export function ReviewPane({
+  closeInspector,
   tools,
   delivery,
   run,
@@ -1225,6 +1250,7 @@ export function ReviewPane({
   attach,
   evidence = false,
 }: {
+  closeInspector: RefObject<HTMLButtonElement | null>;
   tools: Tools;
   delivery: Delivery;
   run: string;
@@ -1315,6 +1341,7 @@ export function ReviewPane({
       {v.eligible && changes.length > 0 ? (
         <footer>
           <Confirm
+            focusAfterSubmit={closeInspector}
             label={en ? 'Verify again' : '复验原候选'}
             title={en ? 'Run the pinned suite' : '使用原验证套件'}
             disabled={

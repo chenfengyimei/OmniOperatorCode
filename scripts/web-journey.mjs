@@ -18,8 +18,7 @@ export function verifyFeedback(quote, { text, run, change }, original) {
 
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
 export async function journey({
-  keyWidth,
-  loseReplies,
+  keyboardTrial,
   mark,
   pkg,
   kit,
@@ -80,6 +79,8 @@ export async function journey({
     const runtime = { chromium, webkit, firefox }[process.env.OMNI_WEB_BROWSER ?? 'chromium'];
     assert(runtime, 'Select a supported Web test browser');
     browser = await runtime.launch({ env, ...(executablePath ? { executablePath } : {}), headless: true });
+    const keyWidth = keyboardTrial?.width;
+    const en = keyboardTrial?.en;
     page = await browser.newPage({
       locale: 'zh-CN',
       viewport: { width: keyWidth ?? 1420, height: keyWidth === 320 ? 480 : 940 },
@@ -87,7 +88,7 @@ export async function journey({
     });
     page.setDefaultTimeout(15000);
     const keyboard =
-      keyWidth && (await import('./web-key-driver.mjs')).deliveryKeys(page, keyWidth, loseReplies);
+      keyboardTrial && (await import('./web-key-driver.mjs')).deliveryKeys(page, keyboardTrial);
     await page.route('**/*', (r) => {
       if (new URL(r.request().url()).origin !== web.origin) return r.abort();
       return keyboard ? keyboard.handle(r) : r.continue();
@@ -98,11 +99,16 @@ export async function journey({
       .filter({ hasText: /^\d{6}$/ })
       .waitFor();
     assert.equal(code, await page.getByTestId('pairing').textContent());
-    web.allow(code, 'work');
     const button = (name) => page.getByRole('button', { name, exact: true }).first();
+    if (en) {
+      await keyboard.press(button('EN'), 'language');
+      await button('中文').waitFor();
+      await page.locator('html[lang=en]').waitFor();
+    }
+    web.allow(code, 'work');
     const activate = (control, name) => (keyboard ? keyboard.press(control, name) : control.click());
     const click = async (name) => {
-      if (keyWidth === 320 && ['新建会话', 'OWA 工作台'].includes(name))
+      if (keyWidth === 320 && ['新建会话', 'OWA 工作台', 'New conversation', 'Orchestration'].includes(name))
         await keyboard.press(button('Menu'), 'Menu');
       await activate(button(name), name);
     };
@@ -124,7 +130,7 @@ export async function journey({
     };
     const approvals = async (runId) => {
       const turn = runId ? page.locator('[data-turn="' + runId + '"]') : page.locator('.turn').last();
-      const pending = turn.getByText('待审批', { exact: true });
+      const pending = turn.getByText(en ? 'approval' : '待审批', { exact: true });
       if (runId) {
         const newer = page.locator('.latest');
         await pending.or(newer).first().waitFor();
@@ -134,9 +140,13 @@ export async function journey({
         }
       }
       await pending.waitFor();
-      await activate(turn.getByRole('button', { name: '查看审批范围', exact: true }), '查看审批范围');
-      await confirm('仅批准本次');
-      await page.getByText('暂无待审批操作', { exact: true }).waitFor();
+      const view = en ? 'View approval' : '查看审批范围';
+      await activate(turn.getByRole('button', { name: view, exact: true }), view);
+      await confirm(en ? 'Approve once' : '仅批准本次');
+      await page
+        .getByText(en ? 'No requests awaiting approval' : '暂无待审批操作', { exact: true })
+        .waitFor();
+      if (keyboard) await keyboard.focused('approval return', button('Chat'));
       await click('Chat');
     };
     const send = async (mode, text) => {
@@ -144,7 +154,7 @@ export async function journey({
       if (keyboard) await keyboard.type(editor, text);
       else await editor.fill(text);
       await click(mode);
-      await click('发送');
+      await click(en ? 'Send' : '发送');
     };
     const done = async () => {
       const current = page.locator('.turn').last().locator('.status');
@@ -268,7 +278,7 @@ export async function journey({
     const hold = ledger?.reserve({ requests: 14, tokens: 278528, cost: 278592 });
     stage('plan');
     await send(
-      '规划',
+      en ? 'Plan' : '规划',
       'Plan how to verify a synthetic addition function for positive, zero and negative inputs.',
     );
     if (live) await approvals();
@@ -322,10 +332,10 @@ export async function journey({
       assert.deepEqual(await usage(), initial);
     }
     stage('build');
-    await click('新建会话');
+    await click(en ? 'New conversation' : '新建会话');
     if (handoff) page.on('request', track);
     if (exercise) await requestInterventions();
-    await send('构建', objective);
+    await send(en ? 'Build' : '构建', objective);
     await approvals();
     if (handoff) {
       stage('handoff-disconnect');
@@ -374,7 +384,10 @@ export async function journey({
       const turn = page.locator('[data-turn="' + run + '"]');
       const loaded = await responseFor('toolTrace', () =>
         activate(
-          turn.getByRole('button', { name: extension ? '终端观察' : '工具轨迹', exact: true }),
+          turn.getByRole('button', {
+            name: extension ? '终端观察' : en ? 'Tool trace' : '工具轨迹',
+            exact: true,
+          }),
           'trace',
         ),
       );
@@ -421,14 +434,17 @@ export async function journey({
         view.operations,
         Array.from({ length: paired }, (_, i) => ({ ordinal: i + 1, result: true, stop: true })),
       );
-      await turn.locator('.tool-observation').getByText('已批准', { exact: true }).waitFor();
+      await turn
+        .locator('.tool-observation')
+        .getByText(en ? 'Approved' : '已批准', { exact: true })
+        .waitFor();
       assert.equal(await turn.locator('li[data-paired=true]').count(), paired);
     }
     if (handoff) {
       stage('handoff-inspect');
       const res = await responseFor('organization', () => click('OWA 工作台'));
       await handoff.inspect(page, res, run);
-    } else await click('OWA 工作台');
+    } else await click(en ? 'Orchestration' : 'OWA 工作台');
     const graph = page.locator('.contents .lineage');
     await graph.first().waitFor();
     assert.equal(await graph.count(), 2);
@@ -439,7 +455,8 @@ export async function journey({
     assert(before.requests > 1);
     if (hold) assert(ledger.settle(hold, before));
     stage('verify');
-    await click('审查差异与证据');
+    const inspectChanges = () => click(en ? 'Inspect changes' : '审查差异与证据');
+    await inspectChanges();
     await page.locator('.patch').first().waitFor();
     if (directory && !live) await page.screenshot({ path: join(directory, 'review.png') });
     let rejectStale;
@@ -451,11 +468,16 @@ export async function journey({
         .filter({ hasText: file })
         .first();
       await activate(detail.locator('.minus button').first(), 'base');
-      await activate(page.locator('.chip').filter({ hasText: '基准' }), 'remove');
-      await click('审查差异与证据');
+      await activate(page.locator('.chip').filter({ hasText: en ? 'Base' : '基准' }), 'remove');
+      await inspectChanges();
       await activate(detail.locator('.plus button').first(), 'candidate');
-      await page.locator('.chip').filter({ hasText: '候选' }).waitFor();
-      const response = await responseFor('feedback', () => send('咨询', 'Review the quoted line only.'));
+      await page
+        .locator('.chip')
+        .filter({ hasText: en ? 'Candidate' : '候选' })
+        .waitFor();
+      const response = await responseFor('feedback', () =>
+        send(en ? 'Ask' : '咨询', 'Review the quoted line only.'),
+      );
       const { body, trust, generation } = response.request().postDataJSON();
       const accepted = await response.json();
       assert(accepted.ok, accepted.error);
@@ -463,7 +485,11 @@ export async function journey({
       assert.equal(body.change.file, file);
       assert.equal(body.change.side, 'candidate');
       assert(!JSON.stringify(body).includes('a+b'));
-      await page.locator('.turn').last().getByText('差异引用', { exact: true }).waitFor();
+      await page
+        .locator('.turn')
+        .last()
+        .getByText(en ? 'Diff reference' : '差异引用', { exact: true })
+        .waitFor();
       await done();
       const thread = await client.call('conversations.get', { project, session: body.session });
       const quote = thread.history.at(-1).input;
@@ -483,13 +509,14 @@ export async function journey({
       const after = await usage();
       assert.equal(after.requests, before.requests + 1);
       before = after;
-      await click('审查差异与证据');
+      await inspectChanges();
       await page.locator('.patch').first().waitFor();
       stage('same-candidate');
     }
-    const responseForRecheck = await responseFor('verify', () => confirm('复验原候选'));
+    const responseForRecheck = await responseFor('verify', () => confirm(en ? 'Verify again' : '复验原候选'));
     const answer = await responseForRecheck.json();
     assert(answer.ok && answer.result?.id);
+    if (keyboard) await keyboard.focused('verification return', button('Close'));
     await click('Close');
     await approvals(answer.result.id);
     await done();
@@ -526,7 +553,7 @@ export async function journey({
         parent,
       });
     }
-    await click('审查差异与证据');
+    await inspectChanges();
     if (cuts) {
       assert(!live && exercise && before.unknown === 0 && before.reserved === 0);
       await page.close();
@@ -553,9 +580,17 @@ export async function journey({
     }
     const deliver = async (kind, action, target) => {
       stage(kind);
-      await click('准备' + action);
+      await click(
+        en
+          ? { apply: 'Prepare write', undo: 'Prepare undo', commit: 'Prepare commit' }[kind]
+          : '准备' + action,
+      );
       if (keyboard) await keyboard.checkDispatch('prepare');
-      await confirm('确认' + (kind === 'commit' ? '本地提交' : action));
+      await confirm(
+        en
+          ? { apply: 'Confirm Apply', undo: 'Confirm Undo', commit: 'Confirm Local commit' }[kind]
+          : '确认' + (kind === 'commit' ? '本地提交' : action),
+      );
       if (keyboard) await keyboard.checkDispatch('confirm');
       await page
         .locator('.inspector .record')
@@ -599,7 +634,7 @@ export async function journey({
       paired,
       workers: workers.length,
       proof: check.tests.length,
-      used: before,
+      used: keyboard ? { ...before, project: undefined } : before,
       ...(keyboard ? { keyboard: await keyboard.check({ p, root, pkg, project }) } : {}),
       commit: oid,
     };
@@ -607,7 +642,7 @@ export async function journey({
     if (proofCuts) return record;
     console.log(JSON.stringify(record));
   } catch (e) {
-    if (cuts) throw e;
+    if (cuts || keyboardTrial) throw e;
     const usageRecord = await usage().catch(() => null);
     const runs = await client.call('runs.list', { project }).catch(() => []);
     console.error(

@@ -24,17 +24,29 @@ const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
 const live = process.argv.includes('--live');
 const manual = process.argv.includes('--manual');
 const keyArgs = process.argv.slice(2).filter((v) => v.startsWith('--web-keys'));
-const keyWidth = keyArgs.length ? Number(keyArgs[0].split('=')[1]) : undefined;
+let keyboardTrial;
 if (keyArgs.length) {
+  const selected = /^--web-keys(-loss)?=(320|1420)(:en)?$/.exec(keyArgs[0]);
   assert(
     keyArgs.length === 1 &&
-      /^--web-keys(-loss)?=(320|1420)$/.test(keyArgs[0]) &&
+      selected &&
       process.argv.length === 5 &&
       process.argv.includes('--web') &&
       process.env.OMNI_GIT_PROFILE &&
       !process.env.OPENCODE_GO_API_KEY,
     'Use --web with a single keyboard trial width and the offline two-file test kit',
   );
+  // Fail before creating the project if the offline driver set is incomplete.
+  const { keyboardFailure, saveKeyboardFailure } = await import('./web-key-failure.mjs');
+  keyboardTrial = {
+    width: Number(selected[2]),
+    en: !!selected[3],
+    loseReplies: !!selected[1],
+    writes: [],
+    lost: [],
+    keyboardFailure,
+    saveKeyboardFailure,
+  };
 }
 const webCuts = process.argv.includes('--web-cuts');
 const staleGuest = process.argv.includes('--web-stale-guest');
@@ -224,6 +236,8 @@ async function lab(seq) {
   const root = join(tmp, 'profile'),
     path = join(tmp, 'project');
   let preserveForReview = false;
+  let observation;
+  if (keyboardTrial) keyboardTrial.tmp = tmp;
   // A transport error by itself cannot locate a failed operation. Report
   // only fixed test stages, never command parameters or the error body.
   const webTrial = process.argv.includes('--web');
@@ -491,6 +505,7 @@ async function lab(seq) {
     if (webTrial) {
       mark('open-workbench');
       assert(dual && pin && !publishLab && !interruptDelivery);
+      if (keyboardTrial) observation = { client, p, project, pkg, root };
       const { journey } = manual ? await import('./web-manual.mjs') : await import('./web-journey.mjs');
       // Keep the original private profile and operation keys if a Web trial
       // stops after submission but before a proven end to the workflow.
@@ -510,8 +525,7 @@ async function lab(seq) {
         checkInFlight = () => lateIntervention({ pkg, root, project, client, p });
       }
       const result = await journey({
-        keyWidth,
-        loseReplies: keyArgs[0]?.startsWith('--web-keys-loss='),
+        keyboardTrial,
         mark,
         pkg,
         kit,
@@ -558,6 +572,7 @@ async function lab(seq) {
           : undefined,
       }).catch(async (error) => {
         preserveForReview = true;
+        if (keyboardTrial) throw error;
         const history = await Promise.resolve()
           .then(() => client.call('runs.list', { project }))
           .catch(() => null);
@@ -1181,7 +1196,11 @@ async function lab(seq) {
       console.log(JSON.stringify({ summary: 'verified', delta, phase: ledger.totals() }));
     }
   } catch (e) {
-    if (webTrial) console.error(JSON.stringify({ stage: step, retain: preserveForReview }));
+    if (keyboardTrial) {
+      preserveForReview = true;
+      keyboardTrial.report = await keyboardTrial.keyboardFailure(keyboardTrial, step, e, observation);
+      keyboardTrial.saved = keyboardTrial.saveKeyboardFailure(tmp, keyboardTrial.report);
+    } else if (webTrial) console.error(JSON.stringify({ stage: step, retain: preserveForReview }));
     throw e;
   } finally {
     handoff?.restore();
@@ -1196,13 +1215,20 @@ async function lab(seq) {
     if (daemon) await delay(30);
     if (preserveForReview === 'expected')
       console.error('Expected review. Keep the private fixture for reconciliation:', tmp);
-    else if (preserveForReview)
-      console.error('Incomplete Web test. Keep the private fixture for reconciliation:', tmp);
-    else rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
+    else if (preserveForReview) {
+      if (!keyboardTrial)
+        console.error('Incomplete Web test. Keep the private fixture for reconciliation:', tmp);
+    } else rmSync(tmp, { recursive: true, maxRetries: 5, force: true });
   }
 }
 try {
   await lab(1);
+} catch (error) {
+  if (!keyboardTrial) throw error;
+  process.exitCode = 1;
+  const report = keyboardTrial.report ?? (await keyboardTrial.keyboardFailure(keyboardTrial, 'other', error));
+  const saved = keyboardTrial.saved ?? keyboardTrial.saveKeyboardFailure(keyboardTrial.tmp, report);
+  console.log(JSON.stringify({ ...report, saved }));
 } finally {
   ledger?.close();
 }

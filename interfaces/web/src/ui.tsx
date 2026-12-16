@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 const paths = {
   panel: 'M3 4h18v16H3zM9 4v16',
@@ -229,6 +229,7 @@ export function Confirm({
   run,
   disabled = false,
   primary = false,
+  focusAfterSubmit,
 }: {
   label: string;
   title: string;
@@ -236,9 +237,15 @@ export function Confirm({
   run: () => Promise<void>;
   disabled?: boolean;
   primary?: boolean;
+  focusAfterSubmit?: RefObject<HTMLElement | null>;
 }) {
   const [show, toggle] = useState(false),
     [busy, set] = useState(false);
+  useLayoutEffect(() => {
+    // Escape restores the original trigger. A submitted dialog can disable
+    // that trigger, so move focus before the remote reply arrives.
+    if (busy) focusAfterSubmit?.current?.focus();
+  }, [busy, focusAfterSubmit]);
   return (
     <>
       <button

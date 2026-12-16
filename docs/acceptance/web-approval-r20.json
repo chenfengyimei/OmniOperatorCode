@@ -1,0 +1,1439 @@
+{
+  "date": "2026-12-16",
+  "base": "a71dd7a076e88736504c06d7f9250ce831c346b6",
+  "candidate": false,
+  "externalModel": false,
+  "environments": {
+    "darwin-arm64": {
+      "host": "macOS 27.2.1",
+      "execution": "dedicated VZ",
+      "guest": "linux-arm64",
+      "guestVersion": "R18",
+      "guestManifestSha256": "a55a4398ccd1191e4984742b7d2ddd21abbb3cd1932e1c21f08d78997219f64d"
+    },
+    "linux-arm64": {
+      "host": "Ubuntu 24.04.5 in VZ",
+      "execution": "direct Docker"
+    },
+    "win32-x64": {
+      "host": "Windows 10.0.26300 via administrator SSH",
+      "execution": null,
+      "wsl2Retried": false
+    }
+  },
+  "builds": {
+    "d04": {
+      "web": "564328537dae91e2cd6b67f403e9131ba7146dbaa1469e144b4bc86688a127f0",
+      "modified": true,
+      "driverArchiveSha256": "c610406c765a7c7ef0a0c16a58aa6078fe1241511e02e781939f8bbceb05bd05",
+      "packages": {
+        "darwin-arm64": {
+          "archiveSha256": "cca4669d2c88e005dbefb18086ec9e92db8e6176552162a5cdb200d9f72300c7",
+          "manifestSha256": "55f74c5e95649d161ab5df222f6e7b085e19a6cf72b89678b23fdb7f1b61ba5c",
+          "files": 1306
+        },
+        "win32-x64": {
+          "archiveSha256": "1eb0209d3911b9bc95a0ed20999b5fe346c1408190701ed7a4eb8bddafb5a45e",
+          "manifestSha256": "faf4ff32f1f98f114abfb24d6c888e49492356fcaec265e019212203b9c2eb2c",
+          "files": 1307
+        },
+        "linux-arm64": {
+          "archiveSha256": "281a377fcf94754c2acd0e9ece23af83dd990e2145d644c4f0fecd747d2d2f8e",
+          "manifestSha256": "0f7fd938d665a67a9b905f04ec0611b193891e6d04e0537ddfd352abed13d9ab",
+          "files": 1165
+        }
+      }
+    },
+    "d06": {
+      "web": "a8dbe27cb0bcac304acf0bb2fbb17e92a1e8a8c30979bf4cbdaa4f8ff090cded",
+      "modified": true,
+      "driverArchiveSha256": "afbf212c159183519c7176ddc815c4d2aa063c495ce11f67319c74156023a28b",
+      "packages": {
+        "darwin-arm64": {
+          "archiveSha256": "ae6f11391318f6eb195b958795afd80b067253112bc05d44521f23ddb22f2ff4",
+          "manifestSha256": "bdf9c6fbb97f4028397c1e39718a7ce84ab523a5728d857d63a2b7a5ee8fb81e",
+          "files": 1306
+        },
+        "win32-x64": {
+          "archiveSha256": "269305d1a6970492e09e06e4ea0dff4227d740cd66ae9e8056f2bee4733641e9",
+          "manifestSha256": "0a8c26528d979736f112ac23a67231093c98c686bfd401a65923e8cae9513ce4",
+          "files": 1307
+        },
+        "linux-arm64": {
+          "archiveSha256": "1f6e0156d194977760b9e2bd014abff081a3d1413fd092dea9120d21fbd75c0a",
+          "manifestSha256": "11a4adc3f6887686f07e48a553ebfcca3921328fb96de9b862be21c6861cb9a8",
+          "files": 1165
+        }
+      }
+    },
+    "d07": {
+      "web": "1787fd33695196413550c3bc3714be743e830d2f4af40d9365c109d001f2326f",
+      "modified": true,
+      "driverArchiveSha256": "f065121471c4b1589d2067a5b3fc940da39f34352ff3354248ecc5a87d70e068",
+      "packages": {
+        "darwin-arm64": {
+          "archiveSha256": "42dd7e46485905a76b83da618d6c442fa60cda25a14892885a37515391fc249c",
+          "manifestSha256": "4dd6f0bd86f67f716e6f833b36b3665786c5938863a5a2296f292b921014804f",
+          "files": 1306
+        },
+        "win32-x64": {
+          "archiveSha256": "cbbe526295902f209cf9d70d060320e34a9daaa0c3fe9d82d6d334c57e88d55c",
+          "manifestSha256": "68e90cfc3d6d14371c19a337baec6c9c3d265b2319dfe74e3881dbe05b5e8620",
+          "files": 1307
+        },
+        "linux-arm64": {
+          "archiveSha256": "345309694492eef3ed9a55620b7db4f31bd5643b507db5e7baec939bc263fbee",
+          "manifestSha256": "ee9838d10c9bf1ea3c7ea56911f5f88f4dc1b31d666c02821dc62ced7053f2a2",
+          "files": 1165
+        }
+      }
+    }
+  },
+  "d07Drivers": {
+    "scripts/web-privacy.mjs": "6515b8a1a916b97d6e4f28fd28b29448834d8d326306efcff992f1321bc28698",
+    "scripts/web-key-driver.mjs": "a29f12aa1920a761177707407ea22a327c6f8eeda8931f1ed0d8c81ce8cfb69a",
+    "scripts/web-key-failure.mjs": "e1c07906f79df8ed3e8217b0e6e7b7a28c11737073cc24d1ec430be9db4393e9",
+    "scripts/web-key-failure.test.mjs": "eb6480669283c4233928f3f280431f2c6630e27ce63eee61dc1510532f0b546e",
+    "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+    "scripts/web-journey.mjs": "4c6aa969f716bb63dceebf9b63ea861078e3c974ffebeb19d8a0de07f8ae600a",
+    "scripts/product-candidate.mjs": "94542a0e71196dd574ee813a53274bdefc2d83a0a0a171e976e043f49cbdc078",
+    "interfaces/web/src/intent.ts": "8786f6da3d69a07a32f2ded27d435ed3ce5c12cc7b3aa1236a2dcd5ea3d6817c"
+  },
+  "r20": {
+    "web": "22f2033578451724b3ee28e0cd1d16b060433ba5685eae4c2c4dd910db8a7bc1",
+    "drivers": {
+      "observe01": {
+        "archiveSha256": "576cce70f6472d9ba8b346065a51e6de4fd4c5fb7826e1f13322628b753c99e5",
+        "journeySha256": "cefb75401d61a697da06535a2993205d6437baa4608ae3b78e54e307e0bfaa48",
+        "cutJourneySha256": "4bc88952bcac494854c5b6290b96df99a85332c575280039a8fd1ef5f9ee99bb"
+      },
+      "observe02": {
+        "archiveSha256": "cf228cdda98b80c0a27ed35b3a0cf531f86340aac12f7003b8f0d0bcd6675ed3",
+        "journeySha256": "6647368e929b9f9ddd172b07423fd7ffb29554ffd5b705177219d842f800f4fc"
+      },
+      "observe03": {
+        "archiveSha256": "14be83c2654b5d0779d32f8735277e6053e4093e8c6b5d5bc8365db17dc630eb",
+        "journeySha256": "6647368e929b9f9ddd172b07423fd7ffb29554ffd5b705177219d842f800f4fc",
+        "cutJourneySha256": "b7d558705323c59e75da1d1958d48732367efcf1409917129b45ba81cac8c3e3"
+      }
+    },
+    "arm": [
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "zh",
+        "width": 1420,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [15, 40, 15],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "5eb2aaa39b438eea73aad0794db88b2457863a88"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "zh",
+        "width": 320,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [2, 4, 2],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "31f3a840c5c52a3b2c46211d76123a191edf4976"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 320,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [2, 4, 2],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "c2365c093fe08f41af51f0d02911a50796a8145b"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 1420,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [15, 40, 15],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "154cc61385234e00ada6bc5f081945f245ec031a"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 320,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [2, 4, 2],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "94d642c60113a07e8837ea516726a8da447bada9"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 1420,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [15, 40, 15],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "2a424d334dea41140aa0e3328a06c1265331d6fd"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "zh",
+        "width": 320,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [2, 4, 2],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "3664778d89a600403d715fa46d8e16d9c3bfe4dd"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "zh",
+        "width": 1420,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [15, 40, 15],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "46b979f8aef005f53bb797712e9dd392eddb1dda"
+      }
+    ],
+    "injected": [
+      {
+        "status": "incomplete",
+        "width": 1420,
+        "planned": "loss",
+        "stage": "plan",
+        "errorClass": "other",
+        "intercepted": [],
+        "sent": ["create", "submit"],
+        "uniqueKeys": 2,
+        "usage": {
+          "requests": 1,
+          "tokens": 40,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "runs": [
+          {
+            "mode": "plan",
+            "state": "completed",
+            "reason": null
+          }
+        ],
+        "host": {
+          "unresolved": 0,
+          "reviews": 0,
+          "operations": 0,
+          "bridges": []
+        },
+        "recent": {
+          "tickets": 0,
+          "intents": ["accepted", "accepted"]
+        },
+        "saved": true
+      },
+      {
+        "status": "incomplete",
+        "width": 1420,
+        "language": "en",
+        "planned": "loss",
+        "stage": "build",
+        "errorClass": "other",
+        "intercepted": [],
+        "sent": ["create", "submit", "create", "submit"],
+        "uniqueKeys": 4,
+        "usage": {
+          "requests": 1,
+          "tokens": 40,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "runs": [
+          {
+            "mode": "plan",
+            "state": "completed",
+            "reason": null
+          },
+          {
+            "mode": "build",
+            "state": "approval",
+            "reason": null
+          }
+        ],
+        "host": {
+          "unresolved": 0,
+          "reviews": 0,
+          "operations": 0,
+          "bridges": []
+        },
+        "recent": {
+          "tickets": 0,
+          "intents": ["accepted", "accepted", "accepted", "accepted"]
+        },
+        "saved": true
+      }
+    ],
+    "webkitFailure": {
+      "status": "incomplete",
+      "width": 320,
+      "language": "en",
+      "planned": "keys",
+      "stage": "build",
+      "errorClass": "AssertionError",
+      "intercepted": [],
+      "sent": ["create", "submit", "create", "submit", "decide"],
+      "uniqueKeys": 5,
+      "usage": {
+        "requests": 1,
+        "tokens": 40,
+        "reserved": 262144,
+        "unknown": 0
+      },
+      "runs": [
+        {
+          "mode": "plan",
+          "state": "completed",
+          "reason": null
+        },
+        {
+          "mode": "build",
+          "state": "running",
+          "reason": null
+        }
+      ],
+      "host": {
+        "unresolved": 0,
+        "reviews": 0,
+        "operations": 0,
+        "bridges": []
+      },
+      "recent": {
+        "tickets": 0,
+        "intents": ["accepted", "accepted", "accepted", "accepted", "accepted"]
+      },
+      "saved": true
+    },
+    "afterCloseImmutableCopy": {
+      "runs": [["plan", "completed", null], ["build", "failed", "FAILED"]],
+      "charges": [["settled", 1, 40]],
+      "counts": {
+        "bridge-intent": 0,
+        "bridge-lost": 0,
+        "bridge-stop": 0,
+        "review": 0,
+        "execution-evidence": 0,
+        "worker-view": 0,
+        "operation": 0,
+        "candidate": 0,
+        "tickets": 0
+      },
+      "intents": [
+        ["create", "accepted"],
+        ["submit", "accepted"],
+        ["create", "accepted"],
+        ["submit", "accepted"],
+        ["decide", "accepted"]
+      ],
+      "uniqueKeys": 5,
+      "bothOriginal": true
+    },
+    "chatProbe": {
+      "control": "Chat",
+      "tabs": 64,
+      "active": false,
+      "hit": true,
+      "focusedElement": "BODY",
+      "outline": ["3px", "none"]
+    }
+  },
+  "d04": {
+    "webkitFailure": {
+      "status": "incomplete",
+      "width": 320,
+      "language": "en",
+      "planned": "keys",
+      "stage": "same-candidate",
+      "errorClass": "AssertionError",
+      "intercepted": [],
+      "sent": ["create", "submit", "create", "submit", "decide", "feedback", "verify"],
+      "uniqueKeys": 7,
+      "usage": {
+        "requests": 11,
+        "tokens": 440,
+        "reserved": 0,
+        "unknown": 0
+      },
+      "runs": [
+        {
+          "mode": "plan",
+          "state": "completed",
+          "reason": null
+        },
+        {
+          "mode": "build",
+          "state": "completed",
+          "reason": null
+        },
+        {
+          "mode": "ask",
+          "state": "completed",
+          "reason": null
+        },
+        {
+          "mode": "build",
+          "state": "approval",
+          "reason": null
+        }
+      ],
+      "host": {
+        "unresolved": 0,
+        "reviews": 1,
+        "operations": 6,
+        "bridges": [
+          {
+            "unresolved": false,
+            "reconnected": false,
+            "verified": true
+          }
+        ]
+      },
+      "recent": {
+        "tickets": 0,
+        "intents": ["accepted", "accepted", "accepted", "accepted", "accepted", "accepted", "accepted"]
+      },
+      "saved": true
+    },
+    "approval": [
+      {
+        "platform": "darwin-arm64",
+        "packaged": false,
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 19, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [19, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "packaged": false,
+        "engine": "webkit",
+        "browser": "26.5",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 19, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [19, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "win32-x64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 19, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [19, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "linux-arm64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [15, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, 19, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [19, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      }
+    ],
+    "windowsFirefox": "forward traversal stopped at SUMMARY",
+    "macFirefox": "launch incomplete",
+    "simulation": {
+      "before": {
+        "control": "Close",
+        "tabs": 64,
+        "active": false,
+        "hit": true,
+        "focusedElement": "BODY",
+        "outline": ["3px", "none"]
+      },
+      "after": {
+        "control": "Close",
+        "tabs": 0,
+        "active": true,
+        "hit": true,
+        "focusedElement": "BUTTON",
+        "outline": ["2px", "solid"]
+      }
+    }
+  },
+  "d06": {
+    "delivery": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "en",
+        "width": 320,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "385f0eaeaea8ae128f03285a5db2993ec481fb62"
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "en",
+        "width": 1420,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "c919172c3c55c6d9052c18c0ff81fada310f04a9"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 320,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "d2d5330e63348549d62fe53251344b546e1aa5c3"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "zh",
+        "width": 1420,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "ecf1d2ded8c35f1ed26df4a906784a6f4dd89186"
+      }
+    ],
+    "approval": [
+      {
+        "platform": "darwin-arm64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "packaged": true,
+        "engine": "webkit",
+        "browser": "26.5",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "win32-x64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "linux-arm64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      }
+    ],
+    "windowsFirefox": {
+      "sameSamples": 5,
+      "scrollTop": 285,
+      "scrollHeight": 707,
+      "clientHeight": 422,
+      "headingY": -213.73333740234375,
+      "outline": ["solid", "2px"],
+      "focusVisible": true,
+      "hit": false,
+      "temporaryAnchorOverride": {
+        "platform": "win32-x64",
+        "packaged": true,
+        "engine": "firefox",
+        "browser": "151.0",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [2, -1, 3, 5, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 5, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      }
+    }
+  },
+  "d07": {
+    "approval": [
+      {
+        "platform": "darwin-arm64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "darwin-arm64",
+        "packaged": true,
+        "engine": "webkit",
+        "browser": "26.5",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "win32-x64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "linux-arm64",
+        "packaged": true,
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      },
+      {
+        "platform": "win32-x64",
+        "packaged": true,
+        "engine": "firefox",
+        "browser": "151.0",
+        "cases": [
+          {
+            "width": 320,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [2, -1, 3, 5, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 320,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-1, 3, 5, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "en",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [1, -15, 4, 0, 2, 1, 0, 2]
+          },
+          {
+            "width": 1420,
+            "language": "zh",
+            "rejections": 2,
+            "requests": 0,
+            "tabs": [-17, 4, 0, 2, 1, 0, 2]
+          }
+        ],
+        "modelRequests": 0
+      }
+    ],
+    "delivery": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "en",
+        "width": 320,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "e51fcdf3342b093ab914f98b48f5cc92cb56d5fe"
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "en",
+        "width": 1420,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "b5fa3ec813ebb8e081f5b451389d749097f898c0"
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "zh",
+        "width": 320,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "f4e50b40ea06a49a7299fec38c36e15834fe4304"
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "language": "zh",
+        "width": 1420,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "367296105eb87f0bab34443860125dbd79efba2e"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 320,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "7117c5cc98ef64f682d443c1def195d28e567d5b"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 320,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "07bf14c7f8c51bcb8cb4d153ee705e85db443175"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 1420,
+        "lost": [],
+        "lookups": 0,
+        "blocked": [],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "44d2ae613f67afdbba4aba8a26a3acf35fe2ca6c"
+      },
+      {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "language": "en",
+        "width": 1420,
+        "lost": ["prepare", "confirm"],
+        "lookups": 8,
+        "blocked": [
+          "missing",
+          "wrong-key",
+          "missing-ticket",
+          "wrong-action",
+          "checking",
+          "wrong-ticket",
+          "stale-recent",
+          "stale-review"
+        ],
+        "focusTabs": [0, 0, 0],
+        "cancels": 7,
+        "accepted": 16,
+        "paired": 6,
+        "usage": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0
+        },
+        "commit": "432dca28a3c8616c2dee32c2a48bedc248590043"
+      }
+    ],
+    "macChromiumWorktreeMs": {
+      "switch": {
+        "n": 20,
+        "p50": 64.07,
+        "p95": 65.74,
+        "p99": 67.91,
+        "max": 67.91,
+        "raw": [
+          33.17, 60.53, 60.91, 63.87, 62.19, 65.49, 67.91, 60.53, 64.55, 65.71, 64.85, 63.67, 64.14, 64.15,
+          65.74, 65.03, 63.28, 64.92, 64.07, 63.99
+        ]
+      },
+      "switchFrames": {
+        "n": 20,
+        "p50": 47.5,
+        "p95": 48.3,
+        "p99": 49.8,
+        "max": 49.8,
+        "raw": [
+          49.8, 48.3, 48.2, 48.1, 47.7, 47.5, 45.1, 48.2, 47.7, 47.5, 47, 48, 47.4, 47, 47, 46.3, 47.8, 46.6,
+          47.7, 47.4
+        ]
+      },
+      "inputFrames": {
+        "n": 20,
+        "p50": 30.9,
+        "p95": 31.2,
+        "p99": 31.3,
+        "max": 31.3,
+        "raw": [
+          31.1, 31.1, 30.8, 31, 31.2, 29.8, 30.8, 30.8, 30.6, 30.6, 31.2, 31.3, 30.9, 31.1, 31.2, 30.5, 31,
+          30.8, 30.9, 30.9
+        ]
+      },
+      "commitToFrame": {
+        "n": 32,
+        "p50": 57,
+        "p95": 156,
+        "p99": 166,
+        "max": 166,
+        "raw": [
+          101, 81, 69, 57, 45, 33, 24, 14, 121, 106, 86, 70, 53, 41, 29, 17, 74, 50, 29, 7, 31, 21, 13, 8,
+          166, 156, 147, 135, 124, 114, 104, 93
+        ]
+      },
+      "anchorDrift": 0,
+      "upperCommitToFrame": {
+        "n": 32,
+        "p50": 59,
+        "p95": 158,
+        "p99": 168,
+        "max": 168,
+        "raw": [
+          103, 83, 71, 59, 47, 35, 26, 16, 123, 108, 88, 72, 55, 43, 31, 19, 76, 52, 31, 9, 33, 23, 15, 10,
+          168, 158, 149, 137, 126, 116, 106, 95
+        ]
+      }
+    }
+  }
+}

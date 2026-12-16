@@ -390,3 +390,99 @@ test('N203 N218 R20 separates eleven keyboard deliveries from the interrupted WS
       }
   }
 });
+
+test('N184 N209 approval regressions keep interrupted builds and test engines separate', () => {
+  const raw = readFileSync(new URL('web-approval-r20.json', directory), 'utf8');
+  assert.doesNotMatch(
+    raw,
+    /[\da-f]{8}-[\da-f]{4}-|"(project|key|path|ticket|signature|origin|trust|generation)"\s*:/i,
+  );
+  type Failure = {
+    status: string;
+    intercepted: string[];
+    uniqueKeys: number;
+    recent: { tickets: number; intents: string[] };
+  };
+  const report = JSON.parse(raw) as {
+    candidate: boolean;
+    externalModel: boolean;
+    builds: Record<string, { web: string; modified: boolean }>;
+    r20: { web: string; webkitFailure: Failure; injected: Failure[] };
+    d04: { webkitFailure: Failure };
+    d06: { windowsFirefox: { hit: boolean; headingY: number } };
+    d07: {
+      approval: {
+        platform: string;
+        engine: string;
+        browser: string;
+        packaged: boolean;
+        cases: { language: string; width: number; rejections: number; requests: number }[];
+      }[];
+      delivery: (Pick<Trial, 'platform' | 'browser' | 'paired'> &
+        Pick<Trial['keyboard'], 'width' | 'accepted' | 'cancels' | 'lookups' | 'lost'> & {
+          focusTabs: number[];
+          usage: Trial['used'];
+          language: string;
+          commit: string;
+        })[];
+    };
+  };
+  assert.equal(report.candidate, false);
+  assert.equal(report.externalModel, false);
+  assert.equal(report.r20.web, index.builds['R20']?.['darwin-arm64']?.web);
+  for (const build of Object.values(report.builds)) assert(build.modified && build.web !== report.r20.web);
+  const failed = [...report.r20.injected, report.r20.webkitFailure, report.d04.webkitFailure];
+  assert.deepEqual(
+    failed.map((f) => f.uniqueKeys),
+    [2, 4, 5, 7],
+  );
+  for (const f of failed) {
+    assert.equal(f.status, 'incomplete');
+    assert.deepEqual(f.intercepted, []);
+    assert.deepEqual(f.recent, { tickets: 0, intents: Array(f.uniqueKeys).fill('accepted') });
+  }
+  assert(report.d06.windowsFirefox.headingY < 0 && !report.d06.windowsFirefox.hit);
+  const { approval, delivery } = report.d07;
+  assert.deepEqual(
+    approval.map((a) => [a.platform, a.engine, a.browser]),
+    [
+      ['darwin-arm64', 'chromium', '156.0.8078.4'],
+      ['darwin-arm64', 'webkit', '26.5'],
+      ['win32-x64', 'chromium', '158.0.4370.45'],
+      ['linux-arm64', 'chromium', '149.0.7827.0'],
+      ['win32-x64', 'firefox', '151.0'],
+    ],
+  );
+  for (const a of approval) {
+    assert(a.packaged);
+    assert.deepEqual(
+      a.cases.map((c) => [c.language, c.width]),
+      [
+        ['en', 320],
+        ['zh', 320],
+        ['en', 1420],
+        ['zh', 1420],
+      ],
+    );
+    assert(a.cases.every((c) => c.rejections === 2 && c.requests === 0));
+  }
+  assert.equal(delivery.length, 8);
+  assert.equal(new Set(delivery.map((d) => d.commit)).size, 8);
+  for (const platform of ['darwin-arm64', 'linux-arm64']) {
+    const local = delivery.filter((d) => d.platform === platform);
+    assert.equal(local.length, 4);
+    assert.deepEqual(local.map((d) => [d.width, d.lookups]).sort(), [
+      [1420, 0],
+      [1420, 8],
+      [320, 0],
+      [320, 8],
+    ]);
+    for (const d of local) {
+      assert.equal(d.browser, platform === 'darwin-arm64' ? '26.5' : '149.0.7827.0');
+      assert.deepEqual(d.focusTabs, [0, 0, 0]);
+      assert.deepEqual(d.usage, { requests: 11, tokens: 440, reserved: 0, unknown: 0 });
+      assert.deepEqual(d.lost, d.lookups ? ['prepare', 'confirm'] : []);
+      assert(d.accepted === 16 && d.cancels === 7 && d.paired === 6);
+    }
+  }
+});

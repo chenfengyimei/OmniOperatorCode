@@ -10,11 +10,9 @@ import {
   start,
   type Timeline,
 } from './channel.js';
-import { panelSemantics, useNarrow, wrapTab } from './focus.js';
-import { Health } from './privacy.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
-import { useDelivery, useOperationReceipt } from './receipt.js';
 import { Chat, type ComposerDraft } from './conversation.js';
+import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
 import {
@@ -27,6 +25,8 @@ import {
   useAddress,
   type View,
 } from './navigation.js';
+import { Health } from './privacy.js';
+import { useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
 import { Detail, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
@@ -142,7 +142,9 @@ function ProjectView({
   const refreshed = useRef(-1);
   const [synced, ack] = useState(0);
   const heading = useRef<HTMLElement>(null);
+  const returnToChat = useRef<HTMLButtonElement>(null);
   const inspector = useRef<HTMLButtonElement>(null);
+  const closeInspector = useRef<HTMLButtonElement>(null);
   const lastPanel = useRef(panel);
   const menuButton = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
@@ -518,7 +520,7 @@ function ProjectView({
             <Icon name="panel" />
           </button>
           {page !== 'chat' && (
-            <button type="button" title="Chat" onClick={() => route('chat')}>
+            <button type="button" ref={returnToChat} title="Chat" onClick={() => route('chat')}>
               <Icon name="chat" />
             </button>
           )}
@@ -574,7 +576,7 @@ function ProjectView({
           </div>
         )}
         {snapshot && (
-          <div className={'body ' + (page === 'chat' ? 'talk' : '')}>
+          <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
             <div hidden={page !== 'chat'} className="thread">
               <Chat
                 key={session}
@@ -615,7 +617,7 @@ function ProjectView({
                 }}
               />
             )}
-            {page === 'approval' && <Inbox tools={controls} epoch={epoch} />}
+            {page === 'approval' && <Inbox tools={controls} epoch={epoch} returnToChat={returnToChat} />}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
             {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
             {(page === 'collaboration' || page === 'intervention') && (
@@ -690,7 +692,7 @@ function ProjectView({
               </button>
             ))}
             <span className="spacer" />
-            <button type="button" aria-label="Close" onClick={() => tab(undefined)}>
+            <button type="button" ref={closeInspector} aria-label="Close" onClick={() => tab(undefined)}>
               <Icon name="close" />
             </button>
           </header>
@@ -698,6 +700,7 @@ function ProjectView({
             <Organization choose={openChat} tools={controls} epoch={epoch} compact />
           ) : (
             <ReviewPane
+              closeInspector={closeInspector}
               attach={(a) => {
                 attach(a);
                 tab(undefined);

@@ -1,25 +1,26 @@
 // Independent, temporary profile. Every Go request is refused before model dispatch.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
-  writeFileSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 for (const key of ['OPENCODE_GO_API_KEY', 'OMNI_CONTAINER_FIXTURE', 'OMNI_GIT_PROFILE', 'OMNICODE_HOME'])
   delete process.env[key];
 const args = process.argv.slice(2);
 const mixed = args.includes('--mixed');
-const release = args.find((a) => a !== '--mixed');
+const keyboard = args.includes('--approval-keys');
+const release = args.find((a) => a !== '--mixed' && a !== '--approval-keys');
 const kit = release ? realpathSync(release) : null;
 if (mixed) assert(kit, 'Pass the local package to the multi-client test');
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -68,6 +69,15 @@ try {
     headless: true,
     ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
   });
+  if (keyboard) {
+    const { approvalKeys } = await import('./web-key-driver.mjs');
+    const results = [];
+    for (const width of [320, 1420])
+      for (const en of [true, false]) {
+        results.push(await approvalKeys({ browser, engine, web, getCode: () => code, p, client, width, en }));
+      }
+    checks.push({ approvalKeys: results });
+  }
   const tab = await browser.newPage({ locale: 'zh-CN', acceptDownloads: true, serviceWorkers: 'block' });
   tab.setDefaultTimeout(8000);
   await tab.clock.install({ time: new Date() });

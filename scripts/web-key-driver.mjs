@@ -30,11 +30,11 @@ export function keyboardSteps(page, engine, steps, limit = 36) {
     steps.push({ name, tabs: reverse ? -n : n });
   }
 
-  async function press(control, name) {
+  async function press(control, name, reverse = false) {
     // A ticket may already be visible while its authoritative refresh is in
     // flight. Do not start traversing past disabled controls in that window.
     await control.and(page.locator(':not(:disabled)')).waitFor();
-    await reach(name, control);
+    await reach(name, control, reverse);
     await key('Enter');
   }
   return { key, tab, selectedControl, focused, reach, press };
@@ -42,18 +42,16 @@ export function keyboardSteps(page, engine, steps, limit = 36) {
 
 // Only the two-file offline fixture calls this. Cancel every confirmation once,
 // then verify a single accepted intent for each deliberate action.
-export function deliveryKeys(page, width, loseReplies) {
+export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
   const steps = [],
-    writes = [],
-    lost = [],
     failures = [];
   const button = (name) => page.getByRole('button', { name, exact: true });
   const delivery = page.locator('.delivery-heading');
-  const inspect = button('核查原交付请求');
+  const inspect = button(en ? 'Check original delivery request' : '核查原交付请求');
   const warning = page.locator('.delivery-receipt');
   const controls = page
     .locator('.contents footer > button')
-    .filter({ hasText: /^(准备|确认|拒绝|复验原候选)/ });
+    .filter({ hasText: en ? /^(Prepare |Confirm |Reject|Verify again)/ : /^(准备|确认|拒绝|复验原候选)/ });
   const locked = () =>
     controls.evaluateAll((buttons) => buttons.length > 0 && buttons.every((b) => b.disabled));
   const probes = [
@@ -75,12 +73,14 @@ export function deliveryKeys(page, width, loseReplies) {
   page.on('pageerror', () => failures.push('page error'));
   page.on('request', (r) => {
     if (r.method() !== 'POST') return;
-    const { action, key } = r.postDataJSON().body;
-    if (key) writes.push({ action, key });
+    const { trust, generation, body } = r.postDataJSON();
+    const { action, key, ticket } = body;
+    if (key) writes.push({ action, key, ticket, trust, generation });
   });
   let cancels = 0;
   return {
     press,
+    focused,
     async handle(route) {
       const req = route.request();
       if (!loseReplies || req.method() !== 'POST') return route.continue();
@@ -160,9 +160,9 @@ export function deliveryKeys(page, width, loseReplies) {
           await page.locator('.inspector').waitFor({ state: 'detached' });
           assert(await selectedControl(button('Inspector')));
           if (width === 320) await press(button('Menu'), 'Menu');
-          await press(button('核查与恢复'), 'recovery');
+          await press(button(en ? 'Recovery' : '核查与恢复'), 'recovery');
           await inspect.waitFor();
-          await button('确认写回').waitFor();
+          await button(en ? 'Confirm Apply' : '确认写回').waitFor();
           assert.equal(await warning.locator('code').textContent(), original.key);
         }
         for (const probe of probes[handled]) {
@@ -176,16 +176,16 @@ export function deliveryKeys(page, width, loseReplies) {
           assert.equal(reply.request().postDataJSON().body.intent, original.key);
           await warning
             .locator('button:enabled')
-            .or(warning.getByText(/原交付请求已/))
+            .or(warning.getByText(en ? /Request (accepted|declined)/ : /原交付请求已/))
             .waitFor();
           assert.equal(await inspect.count(), 1, 'unexpected unlock for ' + probe);
-          await warning.getByText(/仍待核查/).waitFor();
+          await warning.getByText(en ? /Still unconfirmed/ : /仍待核查/).waitFor();
           assert.equal(await warning.locator('code').textContent(), original.key);
           assert(await locked(), 'unlocked after ' + probe);
         }
         try {
           await press(inspect, 'check');
-          await warning.getByText(/原交付请求已受理/).waitFor();
+          await warning.getByText(en ? /Request accepted/ : /原交付请求已受理/).waitFor();
           assert.equal(await warning.locator('code').textContent(), lost[0].ticket.slice(0, 10));
           assert.equal(await bounded(hold.entered.promise), 'refresh');
           assert(await locked(), 'old projection unlocked before refresh');
@@ -269,6 +269,7 @@ export function deliveryKeys(page, width, loseReplies) {
       }
       return {
         width,
+        language: en ? 'en' : 'zh',
         cancels,
         actions,
         accepted: actions.length,
@@ -279,4 +280,106 @@ export function deliveryKeys(page, width, loseReplies) {
       };
     },
   };
+}
+
+// An isolated project with no provider key. The gateway receives only
+// rejections. A second pending request must never inherit button focus.
+export async function approvalKeys({ browser, engine, web, getCode, p, client, width, en }) {
+  const page = await browser.newPage({
+    viewport: { width, height: width === 320 ? 480 : 940 },
+    locale: 'zh-CN',
+    serviceWorkers: 'block',
+  });
+  const steps = [],
+    denied = [],
+    keys = [];
+  const { press, key, focused, selectedControl } = keyboardSteps(page, engine, steps, 64);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  page.setDefaultTimeout(6000);
+  try {
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      if (new URL(request.url()).origin !== web.origin) {
+        denied.push('external');
+        return route.abort();
+      }
+      if (request.method() === 'POST') {
+        const { body } = request.postDataJSON();
+        if (body?.key) {
+          if (body.action !== 'decide' || body.decision !== 'reject') {
+            denied.push('unexpected command');
+            return route.abort();
+          }
+          keys.push(body.key);
+        }
+      }
+      return route.continue();
+    });
+    await page.goto(web.origin);
+    const pair = page.getByTestId('pairing').filter({ hasText: /^\d{6}$/ });
+    await pair.waitFor();
+    assert((await pair.textContent()) === getCode());
+    if (en) {
+      await press(button('EN'), 'language');
+      await button('中文').waitFor();
+    }
+    web.allow(getCode(), 'work', [p.id]);
+    const jobs = [];
+    for (let n = 0; n < 2; n++) {
+      const c = await p.conversations.create({ title: 'Keyboard approval ' + n });
+      const run = await c.submit({
+        mode: 'plan',
+        text: 'Offline keyboard request ' + n,
+        requestKey: randomUUID(),
+      });
+      assert.equal((await run.result(AbortSignal.timeout(5000))).state, 'approval');
+      jobs.push(run);
+    }
+    // The rail precedes the page heading. Traversing backwards avoids
+    // depending on a browser wrapping focus from its last stop to its first.
+    if (width === 320) await press(button('Menu'), 'menu', true);
+    const inbox = page.locator('.rail button').filter({ hasText: en ? 'Approvals' : '审批中心' });
+    await inbox.locator('.badge').filter({ hasText: /^2$/ }).waitFor();
+    await press(inbox, 'inbox', width !== 320);
+    const reject = en ? 'Reject' : '拒绝';
+    for (let n = 0; n < 2; n++) {
+      await page
+        .locator('.contents pre')
+        .filter({ hasText: 'Offline keyboard request ' + n })
+        .waitFor();
+      const trigger = button(reject);
+      await press(trigger, 'reject');
+      const dialog = page.locator('dialog[open]');
+      await dialog.waitFor();
+      await focused('safe default', dialog.getByRole('button', { name: 'Close', exact: true }));
+      await key('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      assert(await selectedControl(trigger));
+      assert.equal(keys.length, n);
+      await press(trigger, 'reopen');
+      await press(dialog.getByRole('button', { name: reject, exact: true }), 'confirm rejection');
+      if (n === 0) {
+        await page.locator('.contents pre').filter({ hasText: 'Offline keyboard request 1' }).waitFor();
+        await focused('next request', page.locator('.contents h2'));
+        await key('Enter');
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+      } else {
+        await page
+          .getByText(en ? 'No requests awaiting approval' : '暂无待审批操作', { exact: true })
+          .waitFor();
+        await focused('return to chat', button('Chat'));
+        await key('Enter');
+        await page.locator('.composer textarea').waitFor();
+      }
+      assert.equal(keys.length, n + 1);
+      assert.equal((await jobs[n].status()).state, 'cancelled');
+    }
+    assert.equal(new Set(keys).size, 2);
+    assert.deepEqual(denied, []);
+    assert.equal((await p.approvals()).length, 0);
+    assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
+    return { width, language: en ? 'en' : 'zh', steps, rejections: 2, requests: 0 };
+  } finally {
+    await page.close();
+  }
 }

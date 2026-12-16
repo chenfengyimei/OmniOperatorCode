@@ -85,6 +85,9 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .top>b{font-size:15px;min-width:0}
 .top button{flex:none}
 .body{min-height:0;flex:1;overflow:auto}
+/* The next approval's scope loads above the old action row. Keep the
+   heading visible when that content arrives instead of anchoring the footer. */
+.body.inbox{overflow-anchor:none}
 .talk{display:flex}
 .toggle,.collapsed .rail,.scrim{display:none}
 .collapsed .toggle{display:inline-flex}
