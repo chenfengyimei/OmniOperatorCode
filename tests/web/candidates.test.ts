@@ -2024,3 +2024,194 @@ test('N170 N209 N218 distinguish abandoning a challenge, losing the lock and mis
   assert.equal(pointer.after.length, 4);
   assert(pointer.after.every((x) => x.shift === 0 && x.hit && x.opened && x.modelRequests === 0));
 });
+
+test('N170 N173 N208 N218 R29 binds page loss, delayed controls and unresolved sends to the packaged build', () => {
+  const pointer = index['r29'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r29.json', directory));
+  const scope = checkRecord('R29', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, []);
+  type Trial = {
+    platform: string;
+    browser: string;
+    build: string;
+    packaged: boolean;
+    observe?: boolean;
+    externalModel?: boolean;
+    live?: boolean;
+  };
+  type Group = {
+    smoke: Trial & { receipts: { automaticSubmits: number }; channel?: string; transportRepeats?: unknown };
+    stream: Trial & { results: unknown[] };
+    pair?: Trial & { lost: unknown[]; mutations: number };
+    pointer?: Trial & { checks: { approvalPointer: unknown[] }[] };
+    release?: Trial & { exits: unknown[]; mutations: number };
+    send?: Trial & { results: unknown[]; passed: boolean };
+    overlap?: Trial & { results: unknown[]; passed: boolean };
+    continuity?: Trial & {
+      samples: { streams: { cursor: number; missed: number; overlaps: number; breaks: number }[] };
+    };
+  };
+  const report = JSON.parse(bytes.toString()) as {
+    engines: Record<string, Group>;
+    references: Record<string, string>;
+    drivers: Record<string, string>;
+    driverArchiveSha256: string;
+    startupFailure: { failedLaunches: number; group: string; pageStarted: boolean };
+  };
+  assert.equal(pointer.source, '5b95cbda6363bbeb205a9dba61c4538831a30bff');
+  assert.equal(
+    report.driverArchiveSha256,
+    'd06cfc5573b1c483b4379d4c05cd58c0f6cfad330f29139e7d0b42db713a2def',
+  );
+  assert.equal(Object.keys(report.drivers).length, 59);
+  for (const name of ['web-connection', 'web-privacy', 'web-draft-receipts', 'web-continuity']) {
+    const hash = report.drivers[`scripts/${name}.mjs`];
+    assert(hash);
+    assert.match(hash, /^[a-f0-9]{64}$/);
+  }
+  function reference(file: string) {
+    const text = readFileSync(new URL(file, directory), 'utf8').replaceAll('\r\n', '\n');
+    assert.equal(createHash('sha256').update(text).digest('hex'), report.references[file]);
+    return JSON.parse(text);
+  }
+  const pairing = reference('web-pairing-after-r28.json');
+  const sends = reference('web-submission-after-r28.json').identical;
+  const overlap = reference('web-draft-saves-after-r27.json').identicalResults.after.overlap;
+  const expected = {
+    'darwin-arm64': ['macos-chrome', 'macos-chromium', 'macos-webkit', 'macos-moz'],
+    'win32-x64': ['win-edge', 'win-chrome', 'win-firefox'],
+    'linux-arm64': ['arm-chromium'],
+  };
+  assert.deepEqual(Object.keys(report.engines).sort(), Object.values(expected).flat().sort());
+  for (const [platform, names] of Object.entries(expected)) {
+    const pin = index.builds['R29']?.[platform];
+    assert(pin && pin.web === pairing.updatedWeb);
+    assert.notEqual(pin.web, index.builds['R28']?.[platform]?.web);
+    for (const name of names) {
+      const group = report.engines[name];
+      assert(group);
+      const { smoke, stream, pair, pointer, release, send, overlap: saved, continuity } = group;
+      for (const part of [smoke, stream, pair, pointer, release, send, saved, continuity]) {
+        if (!part) continue;
+        assert(part.packaged && !part.observe);
+        assert.equal(part.externalModel ?? part.live, false);
+        assert.deepEqual([part.platform, part.browser, part.build], [platform, smoke.browser, pin.web]);
+      }
+      assert.equal(smoke.receipts.automaticSubmits, 0);
+      assert.equal(stream.results.length, 6);
+      if (name === 'macos-moz') {
+        assert(!pair && !pointer && !release && !send && !saved && !continuity);
+        assert.equal(smoke.channel, 'moz-firefox');
+        assert.deepEqual(smoke.transportRepeats, [
+          { samePacket: true, accepted: 'unknown', error: 'DENIED' },
+        ]);
+        const failure = report.startupFailure;
+        assert(failure.group === name && failure.failedLaunches === 2 && !failure.pageStarted);
+        continue;
+      }
+      assert(pair && pointer && release && send?.passed && saved?.passed && continuity);
+      assert.equal(pair.mutations + release.mutations, 0);
+      assert.deepEqual(pair.lost, pairing.common.pairLoss.after);
+      assert.deepEqual(pointer.checks[0]?.approvalPointer, pairing.common.pointer.after);
+      assert.deepEqual(release.exits, sends.pageExit);
+      assert.deepEqual(send.results, sends.after);
+      assert.deepEqual(saved.results, overlap);
+      assert.deepEqual(
+        continuity.samples.streams.map((s) => [s.cursor, s.missed, s.overlaps, s.breaks]),
+        [0, 0, 2].map((breaks) => [1026, 0, 0, breaks]),
+      );
+    }
+  }
+});
+
+test('N203 N214 N219 R29 separates ARM64 delivery, recovery and simulated unresolved usage', () => {
+  type Cuts = {
+    guards: string[];
+    linked?: string[];
+    result: {
+      cut: string;
+      refused?: string;
+      observations?: { originalKey: boolean; review: boolean; restart: number }[];
+    }[];
+  };
+  type Guest = {
+    delivery: {
+      commit: string;
+      live: boolean;
+      paired: number;
+      receipts: number;
+      keyboard: { width: number; language: string; lookups: number };
+    }[];
+    direct: {
+      manifest: string;
+      web: string;
+      emptyBeforeAndAfter: boolean;
+      engineType: string;
+      guards: Cuts;
+      cross: Cuts;
+      conflicts: { headAndIndexUnchanged: boolean; ownerChangePreserved: boolean };
+      failure: { exits: number[]; refusedOldProof: boolean };
+      handoff: { handoff: { extraWrites: number; extraDispatches: number; staleReports: string[] } };
+      partial: {
+        reserved: number;
+        unknown: number;
+        observations: { operations: number; deliverables: number; unresolved: number }[];
+      };
+    };
+  };
+  const { platforms } = JSON.parse(readFileSync(new URL('web-r29.json', directory), 'utf8')) as {
+    platforms: Record<string, Partial<Guest>>;
+  };
+  for (const [platform, p] of Object.entries(platforms)) {
+    if (platform !== 'linux-arm64') assert(!p.direct && !p.delivery);
+  }
+  const guest = platforms['linux-arm64'];
+  const pin = index.builds['R29']?.['linux-arm64'];
+  assert(guest?.delivery && guest.direct && pin);
+  const { delivery, direct } = guest;
+  assert.equal(new Set(delivery.map((d) => d.commit)).size, 4);
+  assert(delivery.every((d) => !d.live && d.paired === 6 && d.receipts === 6));
+  assert.deepEqual(
+    delivery.map(({ keyboard: k }) => [k.width, k.language, k.lookups]),
+    [
+      [320, 'zh', 0],
+      [1420, 'en', 8],
+      [320, 'en', 0],
+      [1420, 'zh', 8],
+    ],
+  );
+  assert.equal(direct.engineType, 'dedicated Docker');
+  assert(direct.emptyBeforeAndAfter && direct.web === pin.web && direct.manifest === pin.manifestSha256);
+  for (const run of [direct.guards, direct.cross]) {
+    assert.deepEqual(
+      run.result.map((r) => r.cut),
+      ['apply', 'undo', 'staged-index', 'commit'],
+    );
+    for (const cut of run.result) {
+      if (cut.cut === 'staged-index') assert.equal(cut.refused, 'CONFLICT');
+      else
+        assert.deepEqual(
+          cut.observations?.map((s) => [s.restart, s.originalKey, s.review]),
+          [
+            [1, true, true],
+            [2, true, true],
+          ],
+        );
+    }
+  }
+  assert.equal(direct.guards.linked?.length, 9);
+  assert(direct.cross.guards.includes('R28-accepted-apply-to-R29') && !direct.cross.linked);
+  assert(direct.conflicts.headAndIndexUnchanged && direct.conflicts.ownerChangePreserved);
+  assert(direct.failure.refusedOldProof);
+  assert.deepEqual(direct.failure.exits, [0, 31, 0]);
+  const h = direct.handoff.handoff;
+  assert.deepEqual(h.staleReports, ['running', 'settled']);
+  assert.equal(h.extraWrites + h.extraDispatches, 0);
+  assert.deepEqual([direct.partial.reserved, direct.partial.unknown], [0, 262144]);
+  assert.deepEqual(
+    direct.partial.observations.map((r) => [r.operations, r.deliverables, r.unresolved]),
+    Array.from({ length: 3 }, () => [0, 0, 1]),
+  );
+});
