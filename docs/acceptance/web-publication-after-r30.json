@@ -1,0 +1,812 @@
+{
+  "source": "6a20d283c65b4433c3386c4d63bbea4213d3af9c",
+  "record": "40b4dd9482c9f4150afd2791e737ea5b4c6594f9948a0ef1edb1e239a828cd97",
+  "runtime": "2da4698397debf07789a8dcc6acb444dc59229736fe4aaa96ee4ad7ef7c3e21e",
+  "driverBase": "036b025f712dc6dce69f5714d93b490c454afb77",
+  "drivers": {
+    "tests/product/collaboration.test.ts": "152a88611b38bedf512277df6fbbc7840b359c8915f30f6de1bd920ea4926bfe",
+    "tests/web/forms.ts": "98023aa26d6494738de21cba92e5f09a376f273ba799ca80c37a98d0e4a1ad6e",
+    "tests/web/publish-restart.ts": "5e2a37bdf50efdd345fac3a86fbb4106ed0df939e2ae3f04926ff89c30144bed",
+    "scripts/web-arcs.mjs": "18800024e62c315b301a811ff05512c165b5565ffe7bf0be34b71dae7e2d14b4",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "tests/product/fixture.ts": "6edcdcfc4b8828174b17d41d6309ac2a19d3d8c232498e314b4bac1c285921d1",
+    "tests/web/editor.ts": "4c9ce6f7ab256037d80c36ccbca4a9533a8fea05e0e9fe2d4d4787a04f8c3d93",
+    "tests/web/bidi.ts": "4d0adf85b9e6969ee903b4334e2d476c364b2a5dc3279dee58f13e31164f49f1",
+    "docs/acceptance/web-candidate.json": "9ac3c93c572b212653636bca832c7772b06cc5205d9b1b654f933c618522db8b"
+  },
+  "toolBundles": {
+    "linux-arm64": {
+      "toolsFrom": "ce4b91fc215921fe4637656713de7c443fa6fa443da727dd5099a24f8c53749a",
+      "testFiles": 1020,
+      "first": "d348da2fcfd59df4a657719f624b8e9166dafeee02df5a3e4ed6dd6fb227a1a4",
+      "second": "929166a77830ac0210a8fd56005aa957663ba9e622d81c6cf4ddefc07f067ce1"
+    },
+    "win32-x64": {
+      "toolsFrom": "d934004b1a200ec4fa8a6d310df620b0f0a3e5628abf136cc0b893e9c7b744ea",
+      "testFiles": 1027,
+      "first": "901d9424e2611edfbe9f3baf10413974be49b7fb9f741cdecb8a077d19299290",
+      "second": "13c470162bf256287b771753b485c2d7611ea443f91d26d41abf914838506d01"
+    }
+  },
+  "preliminary": {
+    "originalRunner": "dcc94fd8e803662cc8e7de41d643ad22ad831a284e23a7b397db356c9be40483",
+    "sourcePassed": 1,
+    "filtered": 5,
+    "assemblyFailures": [
+      {
+        "group": "arm-chromium",
+        "stage": "load",
+        "missing": "@omnioperator/protocols",
+        "enteredPage": false,
+        "diagnosticRepeated": true
+      },
+      {
+        "group": "win-edge",
+        "stage": "load",
+        "missing": "@omnioperator/protocols",
+        "enteredPage": false,
+        "diagnosticRepeated": true
+      }
+    ],
+    "macRecovery": {
+      "macos-chrome": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "159.0.8154.108",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "macos-chromium": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "156.0.8078.4",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "156.0.8078.4",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "156.0.8078.4",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "macos-webkit": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "26.5",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 0
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "26.5",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "26.5",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "macos-firefox": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "162.0.1",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "162.0.1",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "162.0.1",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      }
+    },
+    "macFirefoxControl": {
+      "label": "R30",
+      "platform": "darwin-arm64",
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+      "passed": 1,
+      "filtered": 4,
+      "observation": {
+        "browser": "162.0.1",
+        "channel": "moz-firefox",
+        "checked": [
+          "publish",
+          "intervene"
+        ],
+        "actions": 30,
+        "repeatedAndDenied": 2,
+        "responsesWithoutPostBody": 53
+      }
+    }
+  },
+  "conditions": {
+    "headless": true,
+    "isolatedProfile": true,
+    "terminalWrites": false,
+    "readOnlyAfterRestart": true,
+    "modelConfigured": false,
+    "externalRelease": false,
+    "cut": "discard successful response at temporary local gateway before headers",
+    "restart": "orderly shutdown, two new daemons with fresh project hosts and new pages"
+  },
+  "engines": {
+    "macos-chrome": {
+      "recovery": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "159.0.8154.108",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "macos-chromium": {
+      "recovery": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "156.0.8078.4",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "156.0.8078.4",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "156.0.8078.4",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "macos-webkit": {
+      "recovery": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "26.5",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 0
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "26.5",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "26.5",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "macos-firefox": {
+      "recovery": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "162.0.1",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "162.0.1",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "162.0.1",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "darwin-arm64",
+        "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4,
+        "observation": {
+          "browser": "162.0.1",
+          "channel": "moz-firefox",
+          "checked": [
+            "publish",
+            "intervene"
+          ],
+          "actions": 30,
+          "repeatedAndDenied": 2,
+          "responsesWithoutPostBody": 54
+        }
+      }
+    },
+    "win-edge": {
+      "recovery": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "158.0.4370.45",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "158.0.4370.45",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "158.0.4370.45",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "win-chrome": {
+      "recovery": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "159.0.8154.108",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "159.0.8154.108",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "win-firefox": {
+      "recovery": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "151.0",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "151.0",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "151.0",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "win32-x64",
+        "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    },
+    "arm-chromium": {
+      "recovery": {
+        "label": "R30",
+        "platform": "linux-arm64",
+        "manifest": "6f163046f2c4573f88ec15a59f6071df600440b782105f038dbef9a09281fa5b",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 5,
+        "observation": {
+          "before": {
+            "generation": 1,
+            "cursor": 5,
+            "publications": 1,
+            "modelRequests": 0
+          },
+          "source": {
+            "browser": "149.0.7827.0",
+            "writes": [
+              "ar.subject",
+              "ar.subject",
+              "ar.change",
+              "ar.publish"
+            ],
+            "lookups": 0,
+            "repeatedAndDenied": 1
+          },
+          "readings": [
+            {
+              "generation": 2,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "149.0.7827.0",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            },
+            {
+              "generation": 3,
+              "cursor": 5,
+              "publications": 1,
+              "modelRequests": 0,
+              "browser": "149.0.7827.0",
+              "writes": [],
+              "lookups": 1,
+              "repeatedAndDenied": 0,
+              "changes": 1,
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "control": {
+        "label": "R30",
+        "platform": "linux-arm64",
+        "manifest": "6f163046f2c4573f88ec15a59f6071df600440b782105f038dbef9a09281fa5b",
+        "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+        "passed": 1,
+        "filtered": 4
+      }
+    }
+  }
+}

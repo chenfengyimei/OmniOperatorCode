@@ -19,7 +19,7 @@ const groups = {
 };
 // This explicit browser run never seeds the project registry or sends an API call
 // on the browser's behalf. Read the response to the submit performed by the UI.
-export async function browserEditor(root: string, path: string) {
+export async function browserEditor(root: string, path: string, phase?: 'interrupt' | 'recover') {
   const engine = process.env['OMNI_WEB_BROWSER'] ?? 'chromium';
   const executablePath = process.env['OMNI_WEB_EXECUTABLE'];
   const moz = process.env['OMNI_WEB_FORMS_BIDI'] === '1';
@@ -55,17 +55,20 @@ export async function browserEditor(root: string, path: string) {
   const withoutBody = new Set<string>();
   const checked: string[] = [];
   let interrupt: ((action: string, key: string, drop: Packet['drop']) => void) | undefined;
-  const watcher = moz
-    ? watchWorkbench(host.origin, ({ packet, drop }) => {
-        const { request, body } = envelope(packet);
-        if (body.action === 'lookup') seen.set(request, { action: body.action, intent: body.intent });
-        if (!body.action.startsWith('ar.')) return;
-        if ('key' in body) {
-          seen.set(request, { action: body.action, key: body.key });
-          interrupt?.(body.action, body.key, drop);
-        } else seen.set(request, { action: body.action });
-      })
-    : undefined;
+  const writes: string[] = [];
+  const watcher =
+    moz || phase
+      ? watchWorkbench(host.origin, ({ packet, drop }) => {
+          const { request, body } = envelope(packet);
+          if ('key' in body) writes.push(body.action);
+          if (body.action === 'lookup') seen.set(request, { action: body.action, intent: body.intent });
+          if (!body.action.startsWith('ar.')) return;
+          if ('key' in body) {
+            seen.set(request, { action: body.action, key: body.key });
+            interrupt?.(body.action, body.key, drop);
+          } else seen.set(request, { action: body.action });
+        })
+      : undefined;
   const close = async () => {
     try {
       await browser.close();
@@ -74,9 +77,10 @@ export async function browserEditor(root: string, path: string) {
       await host.close();
     }
     if (watcher) {
-      expect.soft(checked).toEqual(['publish', 'intervene']);
       for (const r of watcher.repeats)
         expect.soft(r).toEqual({ samePacket: true, error: 'DENIED', accepted: 'unknown' });
+      if (phase) return;
+      expect.soft(checked).toEqual(['publish', 'intervene']);
       const file = process.env['OMNI_WEB_FORMS_RESULT'];
       if (file)
         writeFileSync(
@@ -109,7 +113,7 @@ export async function browserEditor(root: string, path: string) {
     await pairing.waitFor();
     expect(await pairing.textContent()).toBe(code);
     await page.getByRole('button', { name: 'EN', exact: true }).click();
-    host.allow(code, 'collab', [scope.id]);
+    host.allow(code, phase === 'recover' ? 'read' : 'collab', [scope.id]);
     await page.getByRole('button', { name: 'Collaboration', exact: true }).first().click();
     const ui = page.locator('section.arcs');
     const form = ui.locator('form.fields');
@@ -125,6 +129,21 @@ export async function browserEditor(root: string, path: string) {
     }
     const waitFor = (action: string) =>
       page.waitForResponse(async (r) => (await command(r))?.action === action);
+    async function recover(original: string) {
+      if (phase !== 'recover') throw Error('Expected a new read-only page');
+      const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+      await button('Recovery').click();
+      const row = page.locator('.recent-row button.nav').filter({ hasText: 'ar.publish' });
+      await row.waitFor();
+      expect(await row.locator('code').textContent()).toBe(original.slice(0, 10));
+      const [response] = await Promise.all([waitFor('lookup'), row.click()]);
+      expect((await command(response))?.intent === original).toBe(true);
+      const data = reply(await response.json()) as { ok: boolean; result: { intent: unknown } };
+      expect(data.ok).toBe(true);
+      await page.getByTestId('intent-detail').locator('dl').getByText(original, { exact: true }).waitFor();
+      await button('Collaboration').click();
+      return data.result.intent;
+    }
     async function fill(data: Record<string, unknown>, prefix = '') {
       for (const [k, v] of Object.entries(data)) {
         const name = prefix + k;
@@ -247,6 +266,14 @@ export async function browserEditor(root: string, path: string) {
           if (watcher) expect(accepted && lost).toBe(true);
           expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
           expect(original).toBeTruthy();
+          if (phase === 'interrupt') {
+            // Shut down with no in-page lookup. Only the new, read-only
+            // gateway may establish what happened to this signed change.
+            expect(active).toBe('publish');
+            expect(edits).toBe(1);
+            expect(errors).toEqual([]);
+            return original;
+          }
           // Changing workspace tabs must not bypass an unconfirmed edit.
           await page.locator('.links').getByRole('button', { name: 'Intervention', exact: true }).click();
           await check.waitFor();
@@ -304,7 +331,17 @@ export async function browserEditor(root: string, path: string) {
       expect(errors).toEqual([]);
       return result.result.value;
     }
-    return { submit, close };
+    return {
+      submit,
+      close,
+      recover,
+      observation: () => ({
+        browser: browser.version(),
+        writes: [...writes],
+        lookups: [...seen.values()].filter((v) => v.action === 'lookup').length,
+        repeatedAndDenied: watcher?.repeats.length ?? 0,
+      }),
+    };
   } catch (e) {
     await close();
     throw e;

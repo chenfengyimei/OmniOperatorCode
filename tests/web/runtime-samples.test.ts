@@ -318,3 +318,63 @@ test('N184 WF20 the host expires the original ticket before delayed opposite dec
   assert.deepEqual([t.requests, t.tokens, t.reserved, t.unknown], [2, 60, 0, 0]);
   assert(t.tty && t.converged === 2 && t.cursorAfter > t.cursorBefore);
 });
+
+test('N192 N218 two fresh read-only hosts confirm the interrupted contract without another edit', () => {
+  const d = read(
+    'web-publication-after-r30.json',
+    '10c123ca8ac519bb6adc9e5453cfcb29077440840f399fc8113fe8b2f74f3afd',
+  );
+  assert.equal(d.source, pin?.source);
+  assert.equal(d.record, pin?.sha256);
+  assert.equal(read('web-runtime-after-r30.json', d.runtime).source, d.source);
+  const kit = index.builds['R30'];
+  assert(kit);
+  assert.deepEqual(Object.keys(d.engines).sort(), [...Object.keys(main.engines), 'macos-firefox'].sort());
+  const tools = read('web-r26-forms.json');
+  for (const platform of ['linux-arm64', 'win32-x64']) {
+    const archive = d.toolBundles[platform];
+    assert.equal(archive.toolsFrom, tools.testToolsSha256[platform]);
+    assert.notEqual(archive.first, archive.second);
+  }
+  assert.notEqual(d.preliminary.originalRunner, d.drivers['scripts/web-arcs.mjs']);
+  assert.deepEqual(
+    d.preliminary.assemblyFailures.map((r: { group: string }) => r.group),
+    ['arm-chromium', 'win-edge'],
+  );
+  assert(d.preliminary.assemblyFailures.every((r: { enteredPage: boolean }) => !r.enteredPage));
+  let repeated = 0;
+  for (const group of Object.keys(d.engines)) {
+    const { recovery: r, control: c } = d.engines[group];
+    const ref = group === 'macos-firefox' ? extra.mac.smoke : main.engines[group].smoke;
+    for (const trial of [r, c]) {
+      assert.equal(trial.label, 'R30');
+      assert.equal(trial.platform, ref.platform);
+      assert.equal(trial.manifest, kit[trial.platform]?.manifestSha256);
+      assert.equal(trial.build, ref.build);
+      assert.equal(trial.passed, 1);
+    }
+    assert.deepEqual([r.filtered, c.filtered], [5, 4]);
+    const { before, source, readings } = r.observation;
+    assert.deepEqual(before, { generation: 1, cursor: 5, publications: 1, modelRequests: 0 });
+    assert.equal(source.browser, ref.browser);
+    assert.deepEqual(source.writes, ['ar.subject', 'ar.subject', 'ar.change', 'ar.publish']);
+    assert.equal(source.lookups, 0);
+    assert.equal(source.repeatedAndDenied, group === 'macos-webkit' ? 0 : 1);
+    repeated += source.repeatedAndDenied;
+    assert.deepEqual(
+      readings,
+      [2, 3].map((generation) => ({
+        ...before,
+        generation,
+        browser: source.browser,
+        writes: [],
+        lookups: 1,
+        repeatedAndDenied: 0,
+        changes: 1,
+        version: '1.0.0',
+      })),
+    );
+  }
+  assert.equal(repeated, 7);
+  assert.equal(d.engines['macos-firefox'].control.observation.actions, 30);
+});

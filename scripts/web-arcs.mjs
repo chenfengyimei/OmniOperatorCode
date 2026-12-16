@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -26,8 +27,15 @@ for (const k of [
 ])
   delete env[k];
 const scenario = 'tests/product/collaboration.test.ts';
-const runner = [resolve('node_modules/vitest/vitest.mjs'), 'run', scenario, '-t', 'via browser'];
 const args = process.argv.slice(2);
+const restart = args[0] === '--restart';
+delete env.OMNI_WEB_FORMS_RESTART;
+if (restart) {
+  args.shift();
+  env.OMNI_WEB_FORMS_RESTART = '1';
+}
+const selector = restart ? 'via read-only pages' : 'via browser';
+const runner = [resolve('node_modules/vitest/vitest.mjs'), 'run', scenario, '-t', selector];
 const moz = args[0] === '--moz-firefox';
 delete env.OMNI_WEB_FORMS_BIDI;
 delete env.OMNI_WEB_FORMS_RESULT;
@@ -77,18 +85,33 @@ if (args.length === 0) {
       'tests/web/forms.ts',
       'tests/web/editor.ts',
       'tests/web/bidi.ts',
+      'tests/web/publish-restart.ts',
     ]) {
       const file = join(root, name);
       mkdirSync(dirname(file), { recursive: true });
       copyFileSync(resolve(name), file);
     }
-    for (const tool of ['vitest', 'playwright-core', '@omnioperator/testing'])
+    for (const tool of ['vitest', 'playwright-core'])
       mount('node_modules/' + tool, resolve('node_modules', tool));
-    for (const name of ['product-daemon', 'product-sdk', 'web-gateway', 'wb-contracts'])
+    // A symlink to the test helper resolves its imports beside the original
+    // checkout. Give its copy only the dependencies from the verified kit.
+    const helper = 'node_modules/@omnioperator/testing';
+    cpSync(realpathSync(join(helper, 'dist')), join(root, helper, 'dist'), { recursive: true });
+    copyFileSync(join(helper, 'package.json'), join(root, helper, 'package.json'));
+    mount('node_modules/ajv', join(kit, 'lib/node_modules/ajv'));
+    for (const name of [
+      'protocols',
+      'contracts',
+      'composition',
+      'product-daemon',
+      'product-sdk',
+      'web-gateway',
+      'wb-contracts',
+    ])
       mount('node_modules/@omnioperator/' + name, join(packages, name));
     mount('interfaces/cli/dist', cli);
     const output = join(root, 'results.json');
-    if (moz) env.OMNI_WEB_FORMS_RESULT = join(root, 'firefox.json');
+    if (moz || restart) env.OMNI_WEB_FORMS_RESULT = join(root, 'observation.json');
     try {
       execFileSync(
         join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
@@ -105,9 +128,22 @@ if (args.length === 0) {
     const [passed] = result.testResults.flatMap((suite) =>
       suite.assertionResults.filter((item) => item.status === 'passed'),
     );
-    assert(passed?.fullName.endsWith('via browser'), 'Filtered out the browser scenario');
+    assert(passed?.fullName.endsWith(selector), 'Filtered out the browser scenario');
     let observation;
-    if (moz) {
+    if (restart) {
+      const { before, source, readings } = JSON.parse(readFileSync(env.OMNI_WEB_FORMS_RESULT));
+      assert.equal(readings.length, 2);
+      assert.equal(source.lookups, 0);
+      assert.equal(before.publications, 1);
+      for (const [i, row] of readings.entries()) {
+        assert.equal(row.generation, before.generation + i + 1);
+        assert.equal(row.cursor, before.cursor);
+        assert.equal(row.publications, 1);
+        assert.equal(row.lookups, 1);
+        assert.deepEqual(row.writes, []);
+      }
+      observation = { before, source, readings };
+    } else if (moz) {
       const result = JSON.parse(readFileSync(env.OMNI_WEB_FORMS_RESULT));
       assert.match(result.browser, /^\d+(?:\.\d+)+$/);
       assert.equal(result.channel, 'moz-firefox');

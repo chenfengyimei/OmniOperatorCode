@@ -41,6 +41,12 @@ const agreement = {
 };
 const key = () => randomUUID().toString();
 
+if (process.env['OMNI_WEB_TEST_FORMS'] === '1' && process.env['OMNI_WEB_FORMS_RESTART'] === '1')
+  test('a lost local contract publication survives two restarts via read-only pages', async () => {
+    const { recoverPublication } = await import('../web/publish-restart.js');
+    await lab((ctx) => recoverPublication(ctx, agreement, until));
+  }, 90000);
+
 // Run the installed command with a synthetic terminal. Read each actual
 // prompt instead of importing the private editor or duplicating its field list.
 function terminal(root: string, cwd: string, form: boolean) {
