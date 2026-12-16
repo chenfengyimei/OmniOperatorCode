@@ -141,6 +141,14 @@ if (disconnect) {
   );
   delete process.env.OPENCODE_GO_API_KEY;
 }
+const cancelMcp = process.argv.includes('--web-mcp-cancel');
+const terminalChecks = process.argv.includes('--web-terminal-checks');
+if (cancelMcp) assert(!terminalChecks && process.argv.includes('--web-extension-tls'));
+if (terminalChecks || cancelMcp) {
+  assert(extensions && !config.directory && process.platform === 'linux' && process.env.OMNI_GIT_PROFILE);
+  assert(!process.argv.includes('--web-recheck-failure') && !process.argv.includes('--web-handoff'));
+  await import('./web-terminal-observation.mjs');
+}
 const tlsExtensions = process.argv.includes('--web-extension-tls');
 assert(!tlsExtensions || extensions);
 if (extensions) {
@@ -374,7 +382,12 @@ async function lab(seq) {
   });
   try {
     if (extensions)
-      extension = await (await import('./web-extensions.mjs')).extensionLab(pkg, tmp, tlsExtensions);
+      extension = await (await import('./web-extensions.mjs')).extensionLab(
+        pkg,
+        tmp,
+        tlsExtensions,
+        cancelMcp,
+      );
     const files = {
       [file]: original,
       ...(multi ? { [secondFile]: secondOriginal } : {}),
@@ -560,6 +573,7 @@ async function lab(seq) {
             }
           : undefined,
         extension,
+        terminalChecks,
         cuts: webCuts
           ? {
               tmp,
@@ -582,6 +596,45 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (cancelMcp) {
+        preserveForReview = true;
+        mark('cancelled-query-reopens');
+        const { inspectCancellation } = await import('./web-terminal-observation.mjs');
+        const trust = (await p.status()).revision;
+        const summary = await inspectCancellation({
+          service: extension.cancelledQuery,
+          subject: result.subject,
+          project,
+          root,
+          pkg,
+          trust,
+          restart,
+          git,
+          parent,
+          modelCount: () => seen,
+        });
+        console.log(JSON.stringify({ browser: result.browser, live: false, ...summary }));
+        preserveForReview = 'expected';
+        return;
+      }
+      if (terminalChecks) {
+        preserveForReview = true;
+        mark('terminal-reopen');
+        const { terminalReopens } = await import('./web-terminal-observation.mjs');
+        const trust = (await p.status()).revision;
+        const { terminalRun, ...record } = result;
+        assert(terminalRun && git('rev-parse', 'HEAD') === record.commit);
+        client.close();
+        await daemon.close();
+        client = daemon = undefined;
+        const reopened = await terminalReopens({ root, project, trust, pkg, run: terminalRun, mark });
+        assert.equal(git('rev-parse', 'HEAD'), record.commit);
+        assert.equal(git('status', '--porcelain'), '');
+        assert.equal(seen, record.used.requests);
+        console.log(JSON.stringify({ ...record, used: { ...record.used, project: undefined }, reopened }));
+        preserveForReview = false;
+        return;
+      }
       if (handoff) {
         preserveForReview = true;
         mark('handoff-reopen');

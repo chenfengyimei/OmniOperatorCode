@@ -1,15 +1,15 @@
 import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
+import type { createCodingHost } from '@omnioperator/engineering-host';
 import {
-  validate,
   type ProductInput,
   type ProductProject,
   type ProductRun,
+  validate,
 } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import type { createCodingHost } from '@omnioperator/engineering-host';
 import { checksum } from './link.js';
 import { recentReviews } from './review.js';
 
@@ -153,6 +153,42 @@ export function sealVerification(db: Journal, job: string, ref: Recheck, failure
     db.put('verification-seal', job, attest(db, job, ref, proofSnapshot(db, ref.run), result));
   }
 }
+// An operation may have been submitted without leaving a verifiable receipt.
+// Match the original operation set, never pair by array position or latest job.
+function complete(db: Journal, id: string, keys: string[], trust: number) {
+  if (!keys.length || new Set(keys).size !== keys.length || !db.get('execution-evidence', id)) return false;
+  try {
+    let negative = false;
+    // A recorded recheck links both sets of receipts. Don't advertise either
+    // as complete when a torn write or lost seal invalidates the pair.
+    const origin = db.get<Recheck>('recheck', id)?.run;
+    if (origin) {
+      const v = verification(db, origin, trust);
+      if (v?.job !== id) return false;
+      negative = v.state === 'failed' && v.test?.status === 'failed';
+      if (!negative && v.state !== 'passed') return false;
+    } else verification(db, id, trust);
+    const proofs = proofSnapshot(db, id, negative).facts.proofs;
+    const observed = new Set(proofs.map((e) => e.operation));
+    return (
+      keys.length === proofs.length &&
+      observed.size === keys.length &&
+      keys.every((k) => typeof k === 'string' && k.length > 0 && observed.has(k))
+    );
+  } catch {
+    // Missing / incoherent records cannot attest to completion. Do not probe the backend.
+    return false;
+  }
+}
+
+export function operationEvidence(db: Journal, id: string, trust: number) {
+  const keys = db
+    .list<{ id: string; operation: string }>('operation')
+    .filter((o) => o.id === id)
+    .map((o) => o.operation);
+  return { count: keys.length, paired: complete(db, id, keys, trust) };
+}
+
 export function verification(db: Journal, run: string, trust: number) {
   const job = db.get<string>('verification', run);
   requireThat(job === db.latestRecheck(run), 'REVIEW');

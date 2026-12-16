@@ -1,7 +1,8 @@
-import { check, validate, type TerminalLease, type ProductRun } from '@omnioperator/pd-contracts';
 import { validate as cp } from '@omnioperator/cp-contracts';
-import { requireThat, publicPath } from '@omnioperator/product-core';
+import { check, type ProductRun, type TerminalLease, validate } from '@omnioperator/pd-contracts';
+import { publicPath, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
+import { operationEvidence } from './verification.js';
 
 // Data for CP12, never evaluated by the host. The only executable is a file
 // in the approved snapshot. A service lives in the same offline network namespace.
@@ -84,6 +85,40 @@ export function issueLease(db: Journal, run: ProductRun, approvalExpires: number
   });
   db.put('terminal', run.id, lease);
 }
+
+function checkedLease(db: Journal, run: string) {
+  const lease = validate('pd17', db.need<TerminalLease>('terminal', run));
+  requireThat(lease.project === db.project && lease.operation === run, 'DENIED');
+  return lease;
+}
+
+// Read the same original evidence for operator.v1 and both WB19 views.
+// A completed job with an empty or torn record does not prove service shutdown.
+export function executionObservation(db: Journal, job: ProductRun, trust: number) {
+  const run = job.id;
+  const evidence = operationEvidence(db, run, trust);
+  if (!db.get('terminal', run)) return { ...evidence, terminal: undefined };
+  const lease = checkedLease(db, run);
+  const { spec } = db.need<{ spec: { project: string; terminal?: { port?: number } } }>('disclosure', run);
+  requireThat(spec?.project === db.project && spec.terminal, 'DENIED');
+  const port = spec.terminal.port;
+  const verified = job.state === 'completed' && evidence.paired;
+  const service = port
+    ? validate('pd18', {
+        id: run,
+        project: db.project,
+        port,
+        lease: lease.operation,
+        state: verified
+          ? 'stopped'
+          : ['completed', 'review', 'failed', 'cancelled'].includes(job.state)
+            ? 'review'
+            : 'pending',
+      })
+    : undefined;
+  return { ...evidence, terminal: { lease, state: job.state, verified, service, output: 'digest-only' } };
+}
+
 export function terminalStatus(
   db: Journal,
   run: string,
@@ -92,11 +127,14 @@ export function terminalStatus(
 ) {
   const job = db.need<ProductRun>('run', run);
   requireThat(
-    db.need<{ trust: number }>('binding', run).trust === trust && job.project === db.project,
+    job.id === run &&
+      job.mode === 'build' &&
+      job.project === db.project &&
+      db.need<{ trust: number }>('binding', run).trust === trust,
     'DENIED',
   );
-  const lease = validate('pd17', db.need<TerminalLease>('terminal', run));
   if (claim) {
+    const lease = checkedLease(db, run);
     return db.command(claim.key, ['take', run, claim], () => {
       check('TerminalLease', lease);
       requireThat(
@@ -111,20 +149,7 @@ export function terminalStatus(
       return updated;
     });
   }
-  const port = db.need<{ spec: { terminal: { port?: number } } }>('disclosure', run).spec.terminal.port;
-  const verified = job.state === 'completed' && !!db.get('execution-evidence', run);
-  const service = port
-    ? validate('pd18', {
-        id: run,
-        project: db.project,
-        port,
-        lease: lease.operation,
-        state: verified
-          ? 'stopped'
-          : ['review', 'failed', 'cancelled'].includes(job.state)
-            ? 'review'
-            : 'pending',
-      })
-    : undefined;
-  return { lease, state: job.state, verified, service, output: 'digest-only' };
+  const { terminal } = executionObservation(db, job, trust);
+  requireThat(terminal, 'DENIED');
+  return terminal;
 }

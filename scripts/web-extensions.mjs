@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { source } from '../tests/engineering/stdio-fixture.ts';
 
-export async function extensionLab(pkg, dir, https) {
+export async function extensionLab(pkg, dir, https, cancel = false) {
   const { skillDigest } = await pkg('ex-core');
   const { hash } = await pkg('cp-core');
   const instructions = 'Discuss the selected interface.';
@@ -41,12 +41,15 @@ export async function extensionLab(pkg, dir, https) {
       ].join('\n'),
     ],
   ]);
-  const tls = https ? await (await import('../tests/product/https-fixture.ts')).httpsFixture(dir) : undefined;
+  const tls = https
+    ? await (await import('../tests/product/https-fixture.ts')).httpsFixture(dir, cancel ? 'wait' : 'normal')
+    : undefined;
   const kind = tls ? 'https' : 'stdio';
   const received = new Set();
   return {
     files,
     kind,
+    cancelledQuery: cancel ? tls : undefined,
     environment(project) {
       return {
         ...(tls ? { https: tls.route } : {}),

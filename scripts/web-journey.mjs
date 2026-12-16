@@ -42,6 +42,7 @@ export async function journey({
   handoff,
   failure,
   extension,
+  terminalChecks,
   cuts,
 }) {
   assert(!process.env.CI && process.env.OMNI_GIT_PROFILE && parent);
@@ -206,6 +207,15 @@ export async function journey({
         originalIntents.push(intent);
       }
       return originalIntents;
+    }
+    if (extension?.cancelledQuery) {
+      assert(!live && exercise && !terminalChecks);
+      stage('pending-mcp');
+      const { cancelQuery } = await import('./web-terminal-observation.mjs');
+      await send('构建', objective);
+      await approvals();
+      const subject = await cancelQuery({ page, service: extension.cancelledQuery, confirm, responseFor });
+      return { browser: browser.version(), subject };
     }
     if (partialTool || disconnect) {
       assert(!live && (!exercise || disconnect) && !cuts && !staleGuest);
@@ -418,7 +428,17 @@ export async function journey({
         const screen = await page.locator('body').textContent();
         assert(screen && !screen.includes('WF47-PTY-ONLY') && !screen.includes('\u001b'));
         assert.equal(await observation.locator('input,textarea,a[href],iframe').count(), 0);
+        let reads;
+        if (terminalChecks) {
+          stage('terminal-read-loss');
+          const before = await usage();
+          const { terminalReads } = await import('./web-terminal-observation.mjs');
+          reads = await terminalReads(page, turn, run, view);
+          assert.deepEqual(await usage(), before);
+          assert.deepEqual((await p.inspect()).operations, info.operations);
+        }
         extensionTrace = {
+          ...(reads && { reads }),
           ...view.scope,
           verified: view.terminal.verified,
           service: view.terminal.service,
@@ -639,6 +659,7 @@ export async function journey({
       commit: oid,
     };
     if (handoff) return { ...record, originalIntents };
+    if (terminalChecks) return { ...record, terminalRun: run };
     if (proofCuts) return record;
     console.log(JSON.stringify(record));
   } catch (e) {

@@ -1,17 +1,16 @@
 import {
-  type ProductRun,
-  type ProductProject,
   type ModelSettings,
   type ProductApproval,
+  type ProductProject,
+  type ProductRun,
   validate,
 } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { toolTrace, type ToolTrace } from '@omnioperator/wb-contracts';
+import { type ToolTrace, toolTrace } from '@omnioperator/wb-contracts';
 import type { Plan } from './engineering.js';
 import { mcpKind } from './environment.js';
-import { terminalStatus } from './terminal.js';
-import { proofSnapshot, verification, type Recheck } from './verification.js';
+import { executionObservation } from './terminal.js';
 
 function originalScope(
   db: Journal,
@@ -52,47 +51,13 @@ function originalScope(
   };
 }
 
-// An operation may have been submitted without leaving a verifiable receipt.
-// Match the original operation set, never pair by array position or latest job.
-function complete(db: Journal, id: string, keys: string[], trust: number) {
-  if (!keys.length || new Set(keys).size !== keys.length || !db.get('execution-evidence', id)) return false;
-  try {
-    let negative = false;
-    // A recorded recheck links both sets of receipts. Don't advertise either
-    // as complete when a torn write or lost seal invalidates the pair.
-    const origin = db.get<Recheck>('recheck', id)?.run;
-    if (origin) {
-      const v = verification(db, origin, trust);
-      if (v?.job !== id) return false;
-      negative = v.state === 'failed' && v.test?.status === 'failed';
-      if (!negative && v.state !== 'passed') return false;
-    } else verification(db, id, trust);
-    const proofs = proofSnapshot(db, id, negative).facts.proofs;
-    const observed = new Set(proofs.map((e) => e.operation));
-    return (
-      keys.length === proofs.length &&
-      observed.size === keys.length &&
-      keys.every((k) => typeof k === 'string' && k.length > 0 && observed.has(k))
-    );
-  } catch {
-    // Missing / incoherent records cannot attest to completion. Do not probe the backend.
-    return false;
-  }
-}
-
 export function traceView(db: Journal, run: ProductRun, p: ProductProject): ToolTrace {
   const id = run.id;
-  const keys = db
-    .list<{ id: string; operation: string }>('operation')
-    .filter((o) => o.id === id)
-    .map((o) => o.operation);
-  requireThat(keys.length <= 64, 'BUDGET');
-  const paired = complete(db, id, keys, p.revision);
+  const { count, paired, terminal: view } = executionObservation(db, run, p.revision);
+  requireThat(count <= 64, 'BUDGET');
   let terminal: ToolTrace['terminal'] = null;
-  if (db.get('terminal', id)) {
-    const view = terminalStatus(db, id, p.revision);
-    requireThat('lease' in view && view.lease.project === p.id && view.lease.operation === id, 'DENIED');
-    const verified = paired && view.verified;
+  if (view) {
+    const { verified } = view;
     terminal = {
       generation: view.lease.generation,
       expires: view.lease.expires,
@@ -111,6 +76,6 @@ export function traceView(db: Journal, run: ProductRun, p: ProductProject): Tool
     run: id,
     ...originalScope(db, run, p),
     terminal,
-    operations: keys.map((_, i) => ({ ordinal: i + 1, result: paired, stop: paired })),
+    operations: Array.from({ length: count }, (_, i) => ({ ordinal: i + 1, result: paired, stop: paired })),
   });
 }

@@ -1,7 +1,7 @@
-import { createServer } from 'node:https';
-import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { signature } from '@omnioperator/ex-core';
 
@@ -41,6 +41,8 @@ export async function httpsFixture(
   const ca = readFileSync(cert, 'utf8');
   const desc = { name: 'echo', inputSchema: { type: 'object' } };
   const seen: string[] = [];
+  const waiting = Promise.withResolvers<void>();
+  const disconnected = Promise.withResolvers<boolean>();
   const server = createServer({ cert: ca, key: readFileSync(key) }, async (req, res) => {
     if (
       req.url !== '/mcp' ||
@@ -71,7 +73,11 @@ export async function httpsFixture(
         res.destroy();
         return;
       }
-      if (mode === 'wait') return;
+      if (mode === 'wait') {
+        res.once('close', () => disconnected.resolve(!res.writableFinished));
+        waiting.resolve();
+        return;
+      }
     }
     const result =
       method === 'initialize'
@@ -95,6 +101,8 @@ export async function httpsFixture(
       value: 'hello',
     },
     seen,
+    waiting: waiting.promise,
+    disconnected: disconnected.promise,
     close: () => server.close(),
   };
 }

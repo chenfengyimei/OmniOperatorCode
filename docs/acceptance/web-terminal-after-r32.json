@@ -1,0 +1,422 @@
+{
+  "base": "60a1fb7fcf38ac64b90d4d1fdcf0500ae2108106",
+  "r32": "3b43fc9babe25a893c5bbe95c8fd259ce654e641a1a781fafa62ae6cec52eee7",
+  "scope": {
+    "candidate": false,
+    "guest": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.8.0-147-generic",
+    "platform": "linux-arm64",
+    "virtualization": "VZ",
+    "browser": "Chromium headless",
+    "nativeLinuxX64": false,
+    "safari": false,
+    "windowsExecution": false,
+    "macExecution": false,
+    "live": false,
+    "release": false
+  },
+  "diagnostic": {
+    "archive": "b4fffe513c6f06d0757994bb4023db3488a25d6d397fcf976aec8cccd36c9119",
+    "manifest": "b732f2f351bedc2f10aa814e2416bf9523972827ab4f17cd392a90da7ed9bc68",
+    "fileCount": 1165,
+    "packages": 76,
+    "web": "28cd0b47121bceeca5fed22fe9588226ffb0e5c30349e2a9199b425587dd40b7",
+    "node": "24.16.0",
+    "files": {
+      "product/composition/dist/terminal.js": "ac5993a85d205603b6538aaedacc15d5561d684b26a37f2f5a100a4ba482ecfa",
+      "product/composition/dist/observations.js": "5657cc05517de87971da653227022a4d5784087a5452fa159966bc034b3da303",
+      "product/composition/dist/verification.js": "0098171361a6bbd90c09db4a1f1c51edf4d8ccdf0fac7389f2e692a32b1381ab",
+      "interfaces/cli/dist/web/index.html": "527ae76ab27c1b69eece02fc65c98339eff0282004e56631efe241f8062c9054",
+      "interfaces/cli/dist/web/manifest.json": "8ebcf821ed187026ef0ae120f03b1de58e15e9f5e229e3d1cdcdce5a54e30ce4",
+      "interfaces/cli/dist/web/licenses/react-dom.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "interfaces/cli/dist/web/licenses/components.json": "30f63c5ceab9327fdb0e69afd4124aa344ec6e7456c6463477213988a4e96f1b",
+      "interfaces/cli/dist/web/licenses/react.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "interfaces/cli/dist/web/licenses/scheduler.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "interfaces/cli/dist/web/assets/index-DozyqvBu.css": "ebbdea4a000e846ec6ec2c30d116eb3899a0869fed3fc9877da535350dcaac76",
+      "interfaces/cli/dist/web/assets/index-B4_6Awmv.js": "7a42ba8a120b1b395527720814400da7b88169a3a7c8f25a2e10363609787bb7"
+    }
+  },
+  "inputs": {
+    "interfaces/web/src/observations.tsx": "065ed287ebbedcc22f7f13533933eaace4c43a57869e010c1f959931fb6f21e2",
+    "product/composition/src/observations.ts": "ce45fe4f8e672c155691d4639edbbe4b4fb723fd35dc99e556750ca147e631e9",
+    "product/composition/src/terminal.ts": "af2d56567036e60cb10d618c1153bb187b9019326b1e3468f4320f143090cb76",
+    "product/composition/src/verification.ts": "af4518e6d21bae7a100136427f2580f33f224575659987ab2f24ccd30b1bcacf",
+    "scripts/product-mcp.test.mjs": "882dec9aa7ebfdffcbd133d5cca14f9337cdb5590a4a34c2ef24663fad176c99",
+    "tests/web/host.test.ts": "402cfb8712917ec4d5682c8a52955c646fe772bcc397db3f0e108b55400ead5c"
+  },
+  "drivers": {
+    "initial": {
+      "archive": "5f06d6b80011f02c61c21c218cacd2f2a4606de6b9afd6ad070c802ac10b254b",
+      "files": {
+        "scripts/product-candidate.mjs": "eb68535a589bf9008339edfe09dc915eba373b3515060f8e7a9f5173ae8dbc38",
+        "scripts/web-terminal-observation.mjs": "ffc1051b8f429e289d5576b52a123214c686cf1b33a654cf278f477fcdee2e8a",
+        "scripts/web-journey.mjs": "ee7635ad02900c95d871a04524af271a8b35b38d2a1dad53476298d310a0cde8",
+        "scripts/web-extensions.mjs": "4f6306b021893e5da7845d97a3c7f5798dfb670562f99e734a2837fcc63483b3",
+        "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "tests/engineering/stdio-fixture.ts": "6e9f1bc90a9af73363cf539b1f7325f1f5a35135c6584f803ab85fe713658d5f",
+        "tests/product/https-fixture.ts": "425c6e584d5399119cb92a0dfd46d0645c564afbd167bfe6c82b17c5fdcb3fcf"
+      }
+    },
+    "final": {
+      "archive": "809abc1446e9d496156d0501bd2300c1ccccce7dc2693440b87ce182897a5576",
+      "files": {
+        "scripts/product-candidate.mjs": "ce1f50581d9e1fbdf9942cfaecd113e6314c8a8d2636497423efbac9ba11fae8",
+        "scripts/web-terminal-observation.mjs": "a4b28127320bf618bd49e9d5ec53b19660693e8858a9fc25f0e136112692e102",
+        "scripts/web-journey.mjs": "0b5c70b9531e8818b19b204e0f802fc66ccbff60030cb343dc809d3a645fb2c0",
+        "scripts/web-extensions.mjs": "6b0d0c6245b245dd2f11c6813937ab85d04d48cbb63105edb8f8a18ba95e0f9a",
+        "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "tests/engineering/stdio-fixture.ts": "6e9f1bc90a9af73363cf539b1f7325f1f5a35135c6584f803ab85fe713658d5f",
+        "tests/product/https-fixture.ts": "1c83d429df67d78c4866dd3c0001780d90396d173982942fa08a81dc14e8ca60"
+      }
+    }
+  },
+  "guest": {
+    "image": "sha256:7b8b1123ea131f980ce0079ac5357c04683771877fed9bba744ff3e7d4b80a90",
+    "browserSha256": "b6f53f7e40c3ad6727cb3a12536026dcd93281e5965923752c8130ed53e5e8c4",
+    "engine": "Docker 29.1.3",
+    "containersAfterFinal": [0, 0],
+    "privateCancellationRetained": true
+  },
+  "local": {
+    "platform": "darwin-arm64",
+    "os": "27.2.1",
+    "pnpm": "11.25.0",
+    "node": "24.16.0",
+    "before": "completed/empty proofs: verified, stopped",
+    "after": "completed/empty proofs: unverified, review",
+    "reports": {
+      "before": "43feaf4c43d0625a55f6f11dbbe9ba1bf0c7cc1e19bb815985df6a8f7552542f",
+      "after2": "ec1f4427a69215586f959aedefc2c3cb0fa349a2d4e6702f7ed40eebd369bfdf",
+      "local-host": "9e1588e71870a3e1819d39af5af691454b4a0c8bf0335e19a29670fd2acf2f4a",
+      "local-mcp": "202ce02330df6354ca8999af5c421067fa1d447f73a882c4a2e59f0e62475038",
+      "test-web": "cdcabecc40c10a23ce787773a39d2395f458126cf95c7b410f25ccb725e5ccd8",
+      "check-web": "0a26a69e3386afe7aa5ae2a5e629afca86dae70221daac51f18ffacf872ffbfe",
+      "web-smoke": "564be3cca89bc08e53c40ff529e22eb5e841a1f030b5bc0a1113a245cbc3058f",
+      "test-web-arcs": "84e1da68dda6e1cd33e5d79c8abac273d0fbf74e5d5eba378fa0a08796e43d82"
+    },
+    "mcp": [
+      "normal passed",
+      "redirect passed",
+      "wait passed",
+      "cancel passed",
+      "disconnect passed",
+      "wrong-tool passed",
+      "wrong-pin passed"
+    ],
+    "smoke": {
+      "checks": [
+        "pair",
+        "file-tree",
+        "binary-refused+32-lines+opaque-location+back-forward+rescan",
+        "index+quote",
+        "plan+SSE+IPC",
+        "identifier-pattern",
+        "OWA+ARCS",
+        "layout",
+        "IME+two-client-drafts+history-search",
+        "read-only+revoke",
+        "lost-reply+two-lookups",
+        "inert-markup",
+        "double-submit+pause-resume-cancel+parallel-session",
+        "trust-revocation"
+      ],
+      "platform": "darwin-arm64",
+      "browser": "156.0.8078.4",
+      "build": "28cd0b47121bceeca5fed22fe9588226ffb0e5c30349e2a9199b425587dd40b7",
+      "readyMs": 655,
+      "calls": 4,
+      "packaged": false,
+      "live": false,
+      "receipts": {
+        "creates": 1,
+        "createLookups": 1,
+        "submits": 1,
+        "automaticSubmits": 0,
+        "firstMessageRefused": 1,
+        "draftKept": true
+      }
+    }
+  },
+  "samples": {
+    "self": {
+      "platform": "linux-arm64",
+      "version": "1.0.0",
+      "build": "28cd0b47121bceeca5fed22fe9588226ffb0e5c30349e2a9199b425587dd40b7",
+      "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+      "checks": [
+        "WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear",
+        "assets",
+        "pair",
+        "SDK to web events",
+        "read-only",
+        "revocation"
+      ],
+      "browser": false,
+      "externalModel": false
+    },
+    "stdio": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "trace",
+        "terminal-read-loss",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 8,
+      "extensionTrace": {
+        "reads": {
+          "outcomes": ["lost", "wrong-run", "expired-clock", "current"],
+          "writes": 0,
+          "reads": 4
+        },
+        "skill": true,
+        "mcp": "stdio",
+        "language": false,
+        "verified": true,
+        "service": "stopped",
+        "output": "digest-only",
+        "modelFeedback": ["skill", "echo"],
+        "terminalMarkerHidden": true
+      },
+      "receipts": 8,
+      "paired": 8,
+      "workers": 3,
+      "proof": 1,
+      "used": {
+        "tokens": 520,
+        "requests": 13,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 520
+      },
+      "commit": "224d1967fd20014942dd53d9a2511b1b0e7ca832",
+      "reopened": {
+        "reports": [
+          {
+            "name": "original",
+            "expectation": "verified",
+            "views": 3
+          },
+          {
+            "name": "empty",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "result",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "stop",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "duplicate",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "other",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "lease-op",
+            "expectation": "denied",
+            "views": 3
+          },
+          {
+            "name": "lease-project",
+            "expectation": "denied",
+            "views": 3
+          },
+          {
+            "name": "restored-1",
+            "expectation": "verified",
+            "views": 3
+          },
+          {
+            "name": "restored-2",
+            "expectation": "verified",
+            "views": 3
+          }
+        ],
+        "generations": 10,
+        "unchanged": true
+      }
+    },
+    "https": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "trace",
+        "terminal-read-loss",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 8,
+      "extensionTrace": {
+        "reads": {
+          "outcomes": ["lost", "wrong-run", "expired-clock", "current"],
+          "writes": 0,
+          "reads": 4
+        },
+        "skill": true,
+        "mcp": "https",
+        "language": false,
+        "verified": true,
+        "service": "stopped",
+        "output": "digest-only",
+        "modelFeedback": ["skill", "echo"],
+        "mcpMethods": ["initialize", "notifications/initialized", "tools/list", "tools/call", "delete"],
+        "terminalMarkerHidden": true
+      },
+      "receipts": 8,
+      "paired": 8,
+      "workers": 3,
+      "proof": 1,
+      "used": {
+        "tokens": 520,
+        "requests": 13,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 520
+      },
+      "commit": "efa46410f74bfe454ad5947371fa0173524c9701",
+      "reopened": {
+        "reports": [
+          {
+            "name": "original",
+            "expectation": "verified",
+            "views": 3
+          },
+          {
+            "name": "empty",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "result",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "stop",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "duplicate",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "other",
+            "expectation": "review",
+            "views": 3
+          },
+          {
+            "name": "lease-op",
+            "expectation": "denied",
+            "views": 3
+          },
+          {
+            "name": "lease-project",
+            "expectation": "denied",
+            "views": 3
+          },
+          {
+            "name": "restored-1",
+            "expectation": "verified",
+            "views": 3
+          },
+          {
+            "name": "restored-2",
+            "expectation": "verified",
+            "views": 3
+          }
+        ],
+        "generations": 10,
+        "unchanged": true
+      }
+    },
+    "cancel": {
+      "browser": "149.0.7827.0",
+      "live": false,
+      "loopback": true,
+      "toolsCalls": 1,
+      "peerClosed": true,
+      "controls": 1,
+      "originalLookups": 2,
+      "reopens": 2,
+      "unchanged": true,
+      "run": "review",
+      "https": "pending",
+      "actions": ["inspect-only"],
+      "projectsWritten": 0,
+      "reviewCount": 0,
+      "service": "review",
+      "operations": 2,
+      "usage": {
+        "tokens": 160,
+        "requests": 4,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 160
+      }
+    }
+  },
+  "reports": {
+    "self": {
+      "sha256": "537a30cb8162d11cbdda63920073a4f233c1cc5d8a5d4936cf62412ff3f29a37"
+    },
+    "stdio": {
+      "sha256": "c89b16d41b7d9bcdcc78689b031a911b5a4d92af307a73753fd46f477e84491f",
+      "commit": "224d1967fd20014942dd53d9a2511b1b0e7ca832"
+    },
+    "https": {
+      "sha256": "c6b4c9fca0dc3945800db9abd55554da69967a3992e1e484118cde4c6187c0e0",
+      "commit": "efa46410f74bfe454ad5947371fa0173524c9701"
+    },
+    "final-stdio": {
+      "sha256": "b2de0cdff9c236fb9cd686d16b0adba9ee6478b93fb6d76eee1a0fe6b0b0474a",
+      "commit": "0b0cf8e8543cf9d4754d5dbb801aca066baedf04"
+    },
+    "final-https": {
+      "sha256": "1cfdf19906e95066568fd12cca44a0763ad6f747e657eb597b9f2f273d9b7674",
+      "commit": "ca58e4a2e4c63efb0d1419d823eb7de96a4c71fb"
+    },
+    "cancel": {
+      "sha256": "5b40859090582081020e29c63ad65bc802650f6201e970153bfc630261ec4734"
+    }
+  }
+}

@@ -1092,3 +1092,76 @@ test('N193–195 E09 reassembles each baseline and diagnostic report without pro
     );
   }
 });
+
+test('N198 E12 ties the two terminal drivers and cancellation to the same Linux ARM64 diagnostic', () => {
+  const e = read(
+    'web-terminal-after-r32.json',
+    'cde19180c882dfbf4d4ce2ba45a79568dab6c2bd0aeef803c65eb1eda0b9f127',
+  );
+  assert.equal(e.r32, r32?.sha256);
+  assert.equal(e.scope.virtualization, 'VZ');
+  assert.equal(e.scope.platform, 'linux-arm64');
+  for (const k of [
+    'candidate',
+    'nativeLinuxX64',
+    'safari',
+    'windowsExecution',
+    'macExecution',
+    'live',
+    'release',
+  ])
+    assert.equal(e.scope[k], false);
+  assert.notEqual(e.diagnostic.manifest, index.builds['R32']?.['linux-arm64']?.manifestSha256);
+  assert.equal(e.diagnostic.web, e.samples.self.build);
+  assert.equal(e.local.smoke.build, e.diagnostic.web);
+  assert.equal(e.local.mcp.length, 7);
+  assert(e.local.mcp.includes('cancel passed'));
+  assert.notEqual(e.drivers.initial.archive, e.drivers.final.archive);
+  assert.deepEqual(e.guest.containersAfterFinal, [0, 0]);
+  const commits = new Set<string>();
+  for (const [key, item] of Object.entries(e.reports) as [string, { sha256: string; commit?: string }][]) {
+    const name = key.replace(/^final-/, '');
+    const sample = { ...e.samples[name] };
+    if (name === 'stdio' || name === 'https') {
+      assert(item.commit && /^[a-f0-9]{40}$/.test(item.commit));
+      commits.add(item.commit);
+      sample.commit = item.commit;
+      assert.equal(sample.platform + '-' + sample.arch, e.scope.platform);
+      assert.equal(sample.live, false);
+      assert.deepEqual([sample.receipts, sample.paired], [8, 8]);
+      const trace = sample.extensionTrace;
+      assert.equal(trace.mcp, name);
+      assert(trace.skill && trace.verified && trace.terminalMarkerHidden);
+      assert.deepEqual([trace.output, trace.service], ['digest-only', 'stopped']);
+      assert.deepEqual(trace.reads, {
+        outcomes: ['lost', 'wrong-run', 'expired-clock', 'current'],
+        writes: 0,
+        reads: 4,
+      });
+      assert(sample.reopened.unchanged && sample.reopened.generations === 10);
+      assert.deepEqual(sample.reopened.reports, [
+        { name: 'original', expectation: 'verified', views: 3 },
+        ...['empty', 'result', 'stop', 'duplicate', 'other'].map((name) => ({
+          name,
+          expectation: 'review',
+          views: 3,
+        })),
+        ...['lease-op', 'lease-project'].map((name) => ({ name, expectation: 'denied', views: 3 })),
+        ...['restored-1', 'restored-2'].map((name) => ({ name, expectation: 'verified', views: 3 })),
+      ]);
+    }
+    assert.equal(
+      createHash('sha256')
+        .update(JSON.stringify(sample) + '\n')
+        .digest('hex'),
+      item.sha256,
+    );
+  }
+  assert.equal(commits.size, 4);
+  assert.equal(Object.keys(e.reports).length, 6);
+  const c = e.samples.cancel;
+  assert(c.loopback && !c.live && c.peerClosed && c.unchanged && e.guest.privateCancellationRetained);
+  assert.deepEqual([c.toolsCalls, c.controls, c.originalLookups, c.reopens], [1, 1, 2, 2]);
+  assert.deepEqual([c.run, c.service, c.https, c.actions], ['review', 'review', 'pending', ['inspect-only']]);
+  assert.deepEqual([c.projectsWritten, c.reviewCount, c.operations, c.usage.requests], [0, 0, 2, 4]);
+});

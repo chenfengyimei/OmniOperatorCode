@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { validate } from '@omnioperator/pd-contracts';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { operate } from '@omnioperator/product-sdk/operator-v1';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
 import type {
@@ -1599,6 +1600,16 @@ test('WB19 historical terminal observations cannot turn a missing proof into a v
             operations: [{ ordinal: 1, result: false, stop: false }],
             terminal: { generation: 1, expires, verified: false, service: 'review', output: 'digest-only' },
           });
+          const expected = {
+            lease: { generation: 1, expires, operation: run },
+            state: 'completed',
+            verified: false,
+            service: { state: 'review' },
+            output: 'digest-only',
+          };
+          const terminal = { action: 'terminal', run } as const;
+          expect.soft(await observe(terminal)).toMatchObject(expected);
+          expect.soft(await operate(project, terminal, root)).toMatchObject(expected);
         } finally {
           await reopened.close();
         }

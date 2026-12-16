@@ -1,6 +1,7 @@
 import type { Readiness, ToolTrace } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Tools } from './channel.js';
+import { useDeadline } from './ticket.js';
 import { when } from './ui.js';
 
 function Extensions({ data, en }: { data: NonNullable<ToolTrace['scope']>; en: boolean }) {
@@ -158,32 +159,63 @@ const services = {
 };
 export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
   const { request, error, lang: en } = tools;
-  const [data, set] = useState<ToolTrace>();
-  const [failed, fail] = useState(false);
+  const [attempt, refresh] = useState(0);
+  const [last, settle] = useState<{ run: string; attempt: number; data?: ToolTrace }>();
   useEffect(() => {
     let live = true;
     void request<ToolTrace>({ action: 'toolTrace', run })
-      .then((t) => {
-        if (t.run !== run) throw Error('CONFLICT');
-        if (live) set(t);
+      .then((data) => {
+        if (data.run !== run) throw Error('CONFLICT');
+        if (live) settle({ run, attempt, data });
       })
       .catch((e) => {
         if (live) {
-          fail(true);
+          settle({ run, attempt });
           error(e);
         }
       });
     return () => {
       live = false;
     };
-  }, [request, error, run]);
+  }, [request, error, run, attempt]);
+  // A failed refresh cannot leave an old verified status on screen.
+  const result = last?.run === run && last.attempt === attempt ? last : undefined;
+  const data = result?.data;
+  const t = data?.terminal;
+  const expired = useDeadline(t?.expires);
+  const reload = (
+    <button
+      type="button"
+      className="outline"
+      aria-disabled={!result || undefined}
+      onKeyDown={(event) => {
+        if (event.repeat && event.key === 'Enter') event.preventDefault();
+      }}
+      onClick={() => {
+        if (result) refresh((n) => n + 1);
+      }}
+    >
+      {en ? 'Recheck records' : '重新核对记录'}
+    </button>
+  );
   if (!data)
     return (
-      <p role="status">
-        {failed ? (en ? 'Trace unavailable' : '无法核对轨迹') : en ? 'Checking records…' : '正在核对记录…'}
-      </p>
+      <section className="model-scope tool-observation" aria-label={en ? 'Build records' : '构建记录'}>
+        <div className="bar range-nav">
+          <p role="status">
+            {result
+              ? en
+                ? 'Trace unavailable'
+                : '无法核对轨迹'
+              : en
+                ? 'Checking records…'
+                : '正在核对记录…'}
+          </p>
+          <span className="spacer" />
+          {reload}
+        </div>
+      </section>
     );
-  const t = data.terminal;
   const i = Number(en);
   const count = data.operations.filter((o) => o.result && o.stop).length;
   return (
@@ -197,6 +229,7 @@ export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
             {count} / {data.operations.length}
           </b>
         </span>
+        {reload}
       </div>
       {data.scope && (
         <>
@@ -229,7 +262,10 @@ export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
       {t && (
         <p>
           {en ? 'Terminal lease' : '终端租约'} #{t.generation} · {en ? 'Expires' : '到期时间'}{' '}
-          {when(t.expires)} · {t.verified ? (en ? 'Verified' : '已核对') : en ? 'Unverified' : '待核查'}
+          {when(t.expires)}
+          {expired && <strong role="status"> · {en ? 'Lease expired' : '观察租约已过期'}</strong>}
+          {' · '}
+          {t.verified ? (en ? 'Receipts verified' : '已核对回执') : en ? 'Unverified' : '待核查'}
           {t.service !== 'none' && ' · ' + services[t.service][i]}
         </p>
       )}
