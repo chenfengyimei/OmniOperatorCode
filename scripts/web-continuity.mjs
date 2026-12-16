@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 delete process.env.OPENCODE_GO_API_KEY;
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const target = process.argv.slice(2).find((arg) => arg !== '--switch-timings');
+const kit = target && realpathSync(target);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (n) => import(kit ? pathToFileURL(join(prefix, n, 'dist/index.js')).href : '@omnioperator/' + n);
 const { startDaemon } = await pkg('product-daemon'),
@@ -204,7 +205,28 @@ async function historyProbe(page, p, q) {
   checks.push('re-pair+invalid-link+scope');
   const changes = [],
     frames = [],
-    inputs = [];
+    inputs = [],
+    beforeRead = [],
+    reading = [],
+    afterRead = [];
+  // Timestamp the same WB08 read at both ends of the automation transport.
+  // Do not subtract timestamps belonging to different processes.
+  const timed = process.argv.includes('--switch-timings');
+  let request, sent, received;
+  const observe = (r) => {
+    if (r.method() === 'POST' && r.postDataJSON().body.action === 'thread') {
+      assert(!request, 'unexpected second thread read during one switch');
+      sent = performance.now();
+      request = r;
+    }
+  };
+  const reply = (r) => {
+    if (r.request() === request) received = performance.now();
+  };
+  if (timed) {
+    page.on('request', observe);
+    page.on('response', reply);
+  }
   for (let n = 0; n < 20; n++) {
     // Keep the automation round trip and the in-page input-to-frame sample
     // separate. Locator polling intervals differ between browser engines.
@@ -232,10 +254,18 @@ async function historyProbe(page, p, q) {
       },
       'Turn ' + (n % 2 ? 9998 : 9999),
     );
+    request = sent = received = undefined;
     const start = performance.now();
     await choose(page, n % 2 ? 'Alpha' : 'Beta');
     await turn(n % 2 ? 9998 : 9999).waitFor();
-    changes.push(performance.now() - start);
+    const end = performance.now();
+    changes.push(end - start);
+    if (timed) {
+      assert(start <= sent && sent <= received && received <= end);
+      beforeRead.push(sent - start);
+      reading.push(received - sent);
+      afterRead.push(end - received);
+    }
     const elapsed = await page.evaluate(() => window.frameTime);
     assert(elapsed > 0, 'missing frame');
     frames.push(elapsed);
@@ -250,6 +280,15 @@ async function historyProbe(page, p, q) {
         return performance.now() - start;
       }, n),
     );
+  }
+  if (timed) {
+    page.off('request', observe);
+    page.off('response', reply);
+    samples.switchTiming = {
+      toRequest: stats(beforeRead),
+      toHeaders: stats(reading),
+      toLocator: stats(afterRead),
+    };
   }
   samples.switch = stats(changes);
   samples.switchFrames = stats(frames);

@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { openJournal } from '@omnioperator/product-store';
 import { withTempDirectory } from '@omnioperator/testing';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 test('transaction failures roll back receipts, facts and events together', () => {
   const db = openJournal(':memory:', 'project');
@@ -92,3 +92,76 @@ test('conversation windows paginate only matching, bound rows and never return r
     db.close();
   }
 });
+
+test('WB08 revisits at most eight heads without rescanning or sharing mutable results', () => {
+  const db = openJournal(':memory:', 'lab');
+  db.atomic(() => {
+    for (let i = 0; i < 6; i++) {
+      db.put('run', String(i), { session: 'target' });
+      db.put('binding', String(i), { trust: i === 5 ? 2 : 1 });
+    }
+  });
+  const get = vi.spyOn(StatementSync.prototype, 'get');
+  const selections = () =>
+    get.mock.calls.filter(([session]: readonly unknown[]) => session === 'target').length;
+  const head = () => db.sessionRuns('target', 1, 0, 4);
+  try {
+    const first = head();
+    first.ids.pop();
+    first.total = 0;
+    expect(head()).toEqual({ ids: ['4', '3', '2', '1'], total: 5, next: 4 });
+    expect(selections()).toBe(1);
+    expect(db.sessionRuns('target', 1, 4, 4).ids).toEqual(['0']);
+    expect(db.sessionRuns('target', 1, 0, 1).ids).toEqual(['4']);
+    expect(db.sessionRuns('target', 2, 0, 4).ids).toEqual(['5']);
+    expect(head().ids).toEqual(['4', '3', '2', '1']);
+    const count = selections();
+    for (let i = 0; i < 8; i++) db.sessionRuns('other-' + i, 1, 0, 4);
+    expect(head().total).toBe(5);
+    expect(selections()).toBe(count + 1);
+  } finally {
+    get.mockRestore();
+    db.close();
+  }
+});
+
+test('WB08 rollback, binding edits without events and other connections invalidate head membership', () =>
+  withTempDirectory((dir) => {
+    const path = join(dir, 'web.sqlite');
+    const db = openJournal(path, 'lab');
+    const head = () => db.sessionRuns('session', 1, 0, 4);
+    try {
+      db.atomic(() => {
+        db.put('run', 'one', { session: 'session' });
+        db.put('binding', 'one', { trust: 1 });
+      });
+      expect(head().ids).toEqual(['one']);
+      expect(() =>
+        db.atomic(() => {
+          db.remove('binding', 'one');
+          expect(head().ids).toEqual([]);
+          db.put('binding', 'one', { trust: 1 });
+          expect(head().ids).toEqual(['one']);
+          db.put('run', 'one', { session: 'other' });
+          expect(head().ids).toEqual([]);
+          throw Error('rollback');
+        }),
+      ).toThrow('rollback');
+      expect(head().ids).toEqual(['one']);
+      db.atomic(() => db.put('binding', 'one', { trust: 2 }));
+      expect(head().ids).toEqual([]);
+      const outside = new DatabaseSync(path);
+      try {
+        outside.prepare("UPDATE records SET body=? WHERE kind='binding'").run(JSON.stringify({ trust: 1 }));
+        expect(head().ids).toEqual(['one']);
+        outside.exec("DELETE FROM records WHERE kind='binding'");
+        expect(head().ids).toEqual([]);
+      } finally {
+        outside.close();
+      }
+      expect(db.cursor()).toBe(0);
+    } finally {
+      db.close();
+    }
+    expect(head).toThrow();
+  }));

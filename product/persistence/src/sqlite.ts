@@ -85,8 +85,11 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     );
     return last && String(last['id']);
   }
-  // Count and select at the same SQLite snapshot. Keep the run bodies in the
-  // journal until the host revalidates the small visible page.
+  // WB08 revisits the first four ids when switching conversations. Keep only
+  // that small selection in this open journal, never bodies or authorization
+  // decisions. The host still revalidates every visible row on each request.
+  const heads = new Map<string, { trust: number; ids: string[]; total: number }>();
+  let version: number | undefined;
   function sessionRuns(session: string, trust: number, offset: number, limit: number) {
     requireThat(
       Number.isSafeInteger(offset) &&
@@ -95,6 +98,23 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         limit > 0 &&
         limit <= pageLimit,
     );
+    const first = offset === 0 && limit === 4 && !db.isTransaction;
+    if (first) {
+      // data_version detects commits by other connections only. Local writes
+      // invalidate before BEGIN, including transactions which later roll back.
+      const current = Number(row('PRAGMA data_version')?.['data_version']);
+      requireThat(Number.isSafeInteger(current), 'REVIEW');
+      if (current !== version) {
+        heads.clear();
+        version = current;
+      }
+      const prior = heads.get(session);
+      if (prior && prior.trust === trust) {
+        const { ids, total } = prior;
+        return { ids: ids.slice(), total, next: ids.length < total ? ids.length : null };
+      }
+    }
+    // Count and select at the same SQLite snapshot.
     const result = row(
       `WITH visible AS MATERIALIZED (
         SELECT r.rowid AS seq, r.id
@@ -114,9 +134,16 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     requireThat(offset <= total, 'CONFLICT');
     const ids = JSON.parse(String(result?.['ids'])) as string[];
     const end = offset + ids.length;
+    if (first) {
+      heads.delete(session);
+      const oldest = heads.keys().next();
+      if (heads.size >= 8 && !oldest.done) heads.delete(oldest.value);
+      heads.set(session, { trust, total, ids: ids.slice() });
+    }
     return { ids, total, next: end < total ? end : null };
   }
   function atomic<T>(fn: () => T): T {
+    heads.clear();
     db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -278,6 +305,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       if (!closed) {
         closed = true;
         try {
+          heads.clear();
           statements.clear();
           db.close();
         } finally {
