@@ -1,0 +1,227 @@
+{
+  "base": "901e8a97d670e29a5f6fc950ec92831d9f9f4bef",
+  "node": "24.16.0",
+  "pnpm": "11.25.0",
+  "candidate": {
+    "archiveSha256": "9813676052f94cf3817ace03c897d1a5639c8d9eb83c30a94060702c5c3a0678",
+    "manifestSha256": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+    "web": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+    "source": "6a20d283c65b4433c3386c4d63bbea4213d3af9c",
+    "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+    "components": 81,
+    "files": 1306
+  },
+  "candidateRecord": "40b4dd9482c9f4150afd2791e737ea5b4c6594f9948a0ef1edb1e239a828cd97",
+  "files": {
+    "services/web/src/gateway.ts": "03fa013340273ebf53efc48826783ee3a4524c407db9ca02d76490eca342c5ed",
+    "services/web/src/launcher.ts": "5bd0c32f2f1a660c147c6402a02ccf645ce8aa3e7626a4fdcc6a974f625a3114",
+    "tests/web/host.test.ts": "0772c13838400a99a7d7a7c8ce8eaf17e1677051155853165abc5f20efefe634",
+    "scripts/web-project-scope.mjs": "b5cab0806fab9972ff5e051d35c72a5c9da6534bd94d6972e9c8c84ffb4ed49a",
+    "scripts/web-startup.mjs": "f26d1dcef5ec18b7d51cc4fe86f1ed1a74971b8290b5cd4a6c7eaf1692229640",
+    "scripts/web-continuity-probe.mjs": "844cb153cba42c7b2b1e30ca88c688a4e2a3aa6139bbc3ded33c06b3c4e5b254",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "scripts/web-smoke.mjs": "f498a799252e2f8dab92560f1534eac0810704732e2940d15505326540aa2304"
+  },
+  "browsers": {
+    "macos-chrome": {
+      "original": {
+        "platform": "darwin-arm64",
+        "source": "R30",
+        "observe": true,
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": false,
+          "mixedRetained": true,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "CONFLICT",
+          "retained": true,
+          "secondRetained": true,
+          "draftVisibleAfterRestore": true
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      },
+      "updated": {
+        "platform": "darwin-arm64",
+        "source": "workspace",
+        "observe": false,
+        "engine": "chromium",
+        "browser": "159.0.8154.108",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": true,
+          "mixedRetained": false,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "LOCKED",
+          "retained": false,
+          "secondRetained": false,
+          "draftVisibleAfterRestore": false
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      }
+    },
+    "macos-chromium": {
+      "original": {
+        "platform": "darwin-arm64",
+        "source": "R30",
+        "observe": true,
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": false,
+          "mixedRetained": true,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "CONFLICT",
+          "retained": true,
+          "secondRetained": true,
+          "draftVisibleAfterRestore": true
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      },
+      "updated": {
+        "platform": "darwin-arm64",
+        "source": "workspace",
+        "observe": false,
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": true,
+          "mixedRetained": false,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "LOCKED",
+          "retained": false,
+          "secondRetained": false,
+          "draftVisibleAfterRestore": false
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      }
+    },
+    "macos-webkit": {
+      "original": {
+        "platform": "darwin-arm64",
+        "source": "R30",
+        "observe": true,
+        "engine": "webkit",
+        "browser": "26.5",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": false,
+          "mixedRetained": true,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "CONFLICT",
+          "retained": true,
+          "secondRetained": true,
+          "draftVisibleAfterRestore": true
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      },
+      "updated": {
+        "platform": "darwin-arm64",
+        "source": "workspace",
+        "observe": false,
+        "engine": "webkit",
+        "browser": "26.5",
+        "lateDraftExcluded": true,
+        "renewal": {
+          "newPair": true,
+          "mixedRetained": false,
+          "freshRetained": true
+        },
+        "replacement": {
+          "error": "LOCKED",
+          "retained": false,
+          "secondRetained": false,
+          "draftVisibleAfterRestore": false
+        },
+        "emptyAfterRevoke": true,
+        "peerSaved": true,
+        "writes": 3,
+        "modelRequests": 0
+      }
+    }
+  },
+  "workspaceCLI": {
+    "platform": "darwin-arm64",
+    "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+    "writers": 1,
+    "decoyRequests": 0,
+    "checks": [
+      "concurrent CLI",
+      "stale build",
+      "terminal fallback",
+      "signed hint",
+      "separate consent",
+      "forget page",
+      "root replacement",
+      "unclaimed grant",
+      "launcher list and explicit re-registration",
+      "idle page",
+      "occupied port",
+      "stale instance",
+      "daemon and conversation retained"
+    ],
+    "externalModel": false
+  },
+  "workspaceSmoke": {
+    "checks": [
+      "pair",
+      "file-tree",
+      "binary-refused+32-lines+opaque-location+back-forward+rescan",
+      "index+quote",
+      "plan+SSE+IPC",
+      "identifier-pattern",
+      "OWA+ARCS",
+      "layout",
+      "IME+two-client-drafts+history-search",
+      "read-only+revoke",
+      "lost-reply+two-lookups",
+      "inert-markup",
+      "double-submit+pause-resume-cancel+parallel-session",
+      "trust-revocation"
+    ],
+    "platform": "darwin-arm64",
+    "browser": "156.0.8078.4",
+    "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+    "readyMs": 538,
+    "calls": 4,
+    "packaged": false,
+    "live": false,
+    "receipts": {
+      "creates": 1,
+      "createLookups": 1,
+      "submits": 1,
+      "automaticSubmits": 0,
+      "firstMessageRefused": 1,
+      "draftKept": true
+    }
+  },
+  "externalModel": false
+}

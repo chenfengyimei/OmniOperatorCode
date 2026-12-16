@@ -239,10 +239,26 @@ test('N207 N208 the two hardware profiles count idle HTTP objects separately fro
 
 const queueHash = '03d528bdadc8cca45de45cf00c6e6529f93da65b67a3c17959925c093b00702d';
 
+// Biome wraps small arrays differently. Pin the checked-in file AND reconstruct
+// the original two-space, LF-terminated evidence without requiring Git history.
+function formattedRecord(name: string, original: string, formatted: string) {
+  const data = read(name, formatted);
+  const bytes = JSON.stringify(data, null, 2) + '\n';
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), original);
+  return data;
+}
+function queueRecord() {
+  return formattedRecord(
+    'web-queue-after-r30.json',
+    queueHash,
+    '7b3bebf79f41b698c3d265446e3819d9682cffb70b16b3211312a274e3628791',
+  );
+}
+
 // E04 and E05 use the same original build request in each trial. A rejected
 // request and an approved request that later hits its cap are distinct outcomes.
 test('N184–186 two tabs rejoin the same queue while a different conversation finishes', () => {
-  const d = read('web-queue-after-r30.json', queueHash);
+  const d = queueRecord();
   assert.equal(d.source, pin?.source);
   assert.equal(d.record, pin?.sha256);
   assert.equal(d.conditions.timeOverride, false);
@@ -300,7 +316,7 @@ test('N184–186 two tabs rejoin the same queue while a different conversation f
 });
 
 test('N184 WF20 the host expires the original ticket before delayed opposite decisions arrive', () => {
-  const d = read('web-queue-after-r30.json', queueHash);
+  const d = queueRecord();
   const record = d.hostExpiry;
   const mac = d.engines['macos-chrome'];
   assert.equal(record.manifest, mac.manifest);
@@ -320,9 +336,10 @@ test('N184 WF20 the host expires the original ticket before delayed opposite dec
 });
 
 test('N192 N218 two fresh read-only hosts confirm the interrupted contract without another edit', () => {
-  const d = read(
+  const d = formattedRecord(
     'web-publication-after-r30.json',
     '10c123ca8ac519bb6adc9e5453cfcb29077440840f399fc8113fe8b2f74f3afd',
+    '622a47422c872a8654595aff193388d9c7cf63944f2eb3dd90974187407ad817',
   );
   assert.equal(d.source, pin?.source);
   assert.equal(d.record, pin?.sha256);
@@ -377,4 +394,35 @@ test('N192 N218 two fresh read-only hosts confirm the interrupted contract witho
   }
   assert.equal(repeated, 7);
   assert.equal(d.engines['macos-firefox'].control.observation.actions, 30);
+});
+
+test('N171 N178 distinguish the R30 root replacement from the fixed gateway on the same browser', () => {
+  const record = read(
+    'web-scope-after-r30.json',
+    '71924ecfa3d110a12d086b68ac1b7ff0a69307f93f461d6c8eab43a535eac7e3',
+  );
+  assert.deepEqual(record.candidate, index.builds['R30']?.['darwin-arm64']);
+  assert.equal(record.candidateRecord, pin?.sha256);
+  assert.equal(record.workspaceCLI.build, record.candidate.web);
+  assert.equal(record.workspaceSmoke.build, record.candidate.web);
+  assert.deepEqual(Object.keys(record.browsers).sort(), ['macos-chrome', 'macos-chromium', 'macos-webkit']);
+  for (const key of Object.keys(record.browsers)) {
+    const { original, updated } = record.browsers[key];
+    assert.equal(original.browser, updated.browser);
+    for (const trial of [original, updated]) {
+      const prior = trial === original;
+      assert.equal(trial.source, prior ? 'R30' : 'workspace');
+      assert.equal(trial.observe, prior);
+      assert.deepEqual(trial.renewal, { newPair: !prior, mixedRetained: prior, freshRetained: true });
+      assert.deepEqual(trial.replacement, {
+        error: prior ? 'CONFLICT' : 'LOCKED',
+        retained: prior,
+        secondRetained: prior,
+        draftVisibleAfterRestore: prior,
+      });
+      assert(trial.lateDraftExcluded && trial.emptyAfterRevoke && trial.peerSaved);
+      assert.equal(trial.writes, 3);
+      assert.equal(trial.modelRequests, 0);
+    }
+  }
 });

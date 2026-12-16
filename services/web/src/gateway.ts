@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
@@ -69,6 +69,12 @@ function emptyCursor(value: unknown, after: number) {
     value.events.length === 0
   );
 }
+function refused(error: unknown) {
+  return error instanceof Error && (error.message === 'CONFLICT' || error.message === 'DENIED');
+}
+// Canonical paths belong to the local launcher. Only the nested scope can
+// enter a page grant.
+type Registration = { path: string; scope: Scope };
 function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown) {
   switch (body.action) {
     case 'modelScope':
@@ -93,23 +99,57 @@ export async function startWeb(options: {
   root?: string;
   notice: (code: string) => void;
   requestDirectory?: () => void;
+  invalidated?: (project: string) => void;
 }) {
   const { table, build } = assets(options.assets);
   const client = await connect(options.root ? { root: options.root } : {});
-  const projects = new Map<string, Scope>();
+  const projects = new Map<string, Registration>();
   const sessions = pairing(build, Date.now, options.notice);
   const daemon = (await client.call('daemon.status', {})).id;
   let origin = '';
   let closing: Promise<void> | undefined;
   let nextHint = 0;
   const waiting = new Map<string, AbortController>();
+  function invalidate(entry: Registration) {
+    // A delayed check must not remove a later registration, even when the
+    // original directory has returned with the same trust revision.
+    const { id } = entry.scope;
+    if (projects.get(id) !== entry) return;
+    projects.delete(id);
+    sessions.forget(id);
+    options.invalidated?.(id);
+  }
+  async function status(project: string, entry: Registration | undefined) {
+    try {
+      const info = await client.call('projects.status', { project });
+      ensure(projects.get(project) === entry, 'LOCKED');
+      if (entry && (!info.trusted || entry.scope.trust !== info.revision)) invalidate(entry);
+      return info;
+    } catch (error) {
+      // A temporary I/O or transport failure cannot establish revocation.
+      if (entry && refused(error)) invalidate(entry);
+      throw error;
+    }
+  }
   async function register(path: string, trust = false, check?: (canonical: string) => void) {
-    const p = await client.projects.open({ path: resolve(path) });
+    const target = resolve(path);
+    const known = [...projects.values()].find((entry) => relative(entry.path, target) === '');
+    const p = await client.projects.open({ path: target }).catch((error) => {
+      if (known && refused(error)) invalidate(known);
+      throw error;
+    });
+    if (known && known.scope.id !== p.info.id) {
+      invalidate(known);
+      throw Error('CONFLICT');
+    }
     check?.(p.info.path);
     if (!p.info.trusted && trust) await p.trust(true);
-    const info = await client.call('projects.status', { project: p.info.id });
+    const previous = projects.get(p.info.id);
+    const info = await status(p.info.id, previous);
     ensure(info.trusted);
     check?.(info.path);
+    const current = projects.get(info.id);
+    if (current) return { ...current.scope };
     const scope = {
       id: info.id,
       name: basename(info.path)
@@ -117,8 +157,8 @@ export async function startWeb(options: {
         .slice(0, 128),
       trust: info.revision,
     };
-    projects.set(info.id, scope);
-    return scope;
+    projects.set(info.id, { path: info.path, scope });
+    return { ...scope };
   }
   const checkDaemon = async () => {
     ensure(!closing, 'LOCKED');
@@ -175,21 +215,38 @@ export async function startWeb(options: {
       id = e.request;
       const message = sessions.accept(e, origin, req.headers['x-omni-proof']?.toString(), raw);
       if ('response' in message) return json(reply({ ok: true, request: id, result: message.response }));
-      await checkDaemon();
       const { scope } = message;
-      async function checkProject() {
-        const info = await client.call('projects.status', { project: scope.id });
-        if (!info.trusted || info.revision !== scope.trust) {
-          projects.delete(scope.id);
-          sessions.revoke(e.connection);
-          throw Error('LOCKED');
+      const entry = projects.get(scope.id);
+      ensure(entry && entry.scope.trust === scope.trust, 'LOCKED');
+      await checkDaemon();
+      const checkProject = async () => {
+        try {
+          await status(scope.id, entry);
+        } catch (error) {
+          ensure(projects.get(scope.id) === entry, 'LOCKED');
+          throw error;
+        }
+        checkSession();
+      };
+      function checkSession() {
+        ensure(
+          !closing &&
+            projects.get(scope.id) === entry &&
+            sessions.list().some((row) => row.id === e.connection && row.claimed),
+          'LOCKED',
+        );
+      }
+      async function dispatch(params: Parameters<typeof workbench>[0]) {
+        try {
+          return await workbench(params, options.root);
+        } catch (error) {
+          // A root change may race dispatch. Only a separate status check
+          // distinguishes it from an ordinary command revision conflict.
+          if (refused(error)) await checkProject();
+          throw error;
         }
       }
-      function checkSession() {
-        ensure(!closing && sessions.list().some((row) => row.id === e.connection && row.claimed), 'LOCKED');
-      }
       await checkProject();
-      checkSession();
       if ('selection' in message) {
         ensure(options.requestDirectory, 'UNAVAILABLE');
         const now = Date.now();
@@ -199,15 +256,15 @@ export async function startWeb(options: {
         return json(reply({ ok: true, request: id, result: { notified: true } }));
       }
       if (message.params.body.action === 'confirm' && message.mode !== 'work') {
-        const t = (await workbench(
-          { ...message.params, body: { action: 'ticket', ticket: message.params.body.ticket } },
-          options.root,
-        )) as { kind: string };
+        const t = (await dispatch({
+          ...message.params,
+          body: { action: 'ticket', ticket: message.params.body.ticket },
+        })) as { kind: string };
         ensure((t.kind === 'commit' ? 'git' : 'delivery') === message.mode);
         checkSession();
       }
       sent = 'key' in e.body;
-      let value = await workbench(message.params, options.root);
+      let value = await dispatch(message.params);
       const command = message.params.body;
       // Only the time of the response is negotiable. Never wait on a write,
       // a session body, an advancing watermark or another reader's request.
@@ -232,11 +289,10 @@ export async function startWeb(options: {
             checkSession();
             await checkDaemon();
             await checkProject();
-            checkSession();
             if (controller.signal.aborted || performance.now() >= deadline) break;
             // The same signed project, trust revision and host generation are
             // required on every read. There is no cache or detached subscriber.
-            value = await workbench(message.params, options.root);
+            value = await dispatch(message.params);
             if (!emptyCursor(value, command.after)) break;
           }
         } finally {
@@ -246,7 +302,6 @@ export async function startWeb(options: {
       }
       await checkDaemon();
       await checkProject();
-      checkSession();
       const checked = projection(e.body, value);
       const result = message.finish(checked);
       return json(reply({ ok: true, request: id, result }));
@@ -294,6 +349,7 @@ export async function startWeb(options: {
     origin,
     instance: sessions.instance,
     register,
+    localProjects: () => new Map([...projects].map(([id, entry]) => [id, entry.path])),
     forget(id: string) {
       ensure(projects.delete(id));
       sessions.forget(id);
@@ -301,7 +357,9 @@ export async function startWeb(options: {
     list: sessions.list,
     revoke: sessions.revoke,
     allow: (code: string, mode: Mode, ids?: string[]) => {
-      const scopes = [...projects.values()].filter((s) => !ids || ids.includes(s.id));
+      const scopes = [...projects.values()]
+        .map((entry) => entry.scope)
+        .filter((s) => !ids || ids.includes(s.id));
       ensure(scopes.length > 0 && (!ids || ids.length === scopes.length));
       sessions.allow(code, mode, scopes);
     },

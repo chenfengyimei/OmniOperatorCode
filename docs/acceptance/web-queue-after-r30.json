@@ -22,14 +22,8 @@
           "width": 1400,
           "browser": "159.0.8154.108",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -58,14 +52,8 @@
           "width": 320,
           "browser": "159.0.8154.108",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -95,14 +83,8 @@
           "width": 1400,
           "browser": "159.0.8154.108",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -141,14 +123,8 @@
           "width": 1400,
           "browser": "156.0.8078.4",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -177,14 +153,8 @@
           "width": 320,
           "browser": "156.0.8078.4",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -214,14 +184,8 @@
           "width": 1400,
           "browser": "156.0.8078.4",
           "tty": true,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -260,14 +224,8 @@
           "width": 1400,
           "browser": "26.5",
           "tty": true,
-          "retained": [
-            0,
-            0
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [0, 0],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -296,14 +254,8 @@
           "width": 320,
           "browser": "26.5",
           "tty": true,
-          "retained": [
-            0,
-            0
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [0, 0],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -333,14 +285,8 @@
           "width": 1400,
           "browser": "26.5",
           "tty": true,
-          "retained": [
-            0,
-            0
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [0, 0],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -379,14 +325,8 @@
           "width": 1400,
           "browser": "158.0.4370.45",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -415,14 +355,8 @@
           "width": 320,
           "browser": "158.0.4370.45",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -452,14 +386,8 @@
           "width": 1400,
           "browser": "158.0.4370.45",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -499,14 +427,8 @@
           "width": 1400,
           "browser": "159.0.8154.108",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -535,14 +457,8 @@
           "width": 320,
           "browser": "159.0.8154.108",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -572,14 +488,8 @@
           "width": 1400,
           "browser": "159.0.8154.108",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -619,14 +529,8 @@
           "width": 1400,
           "browser": "151.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -655,14 +559,8 @@
           "width": 320,
           "browser": "151.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -692,14 +590,8 @@
           "width": 1400,
           "browser": "151.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -739,14 +631,8 @@
           "width": 1400,
           "browser": "149.0.7827.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -775,14 +661,8 @@
           "width": 320,
           "browser": "149.0.7827.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -812,14 +692,8 @@
           "width": 1400,
           "browser": "149.0.7827.0",
           "tty": false,
-          "retained": [
-            2,
-            2
-          ],
-          "modelOrder": [
-            "B",
-            "A"
-          ],
+          "retained": [2, 2],
+          "modelOrder": ["B", "A"],
           "requests": 2,
           "tokens": 60,
           "reserved": 0,
@@ -860,14 +734,8 @@
         "width": 1400,
         "browser": "159.0.8154.108",
         "tty": true,
-        "retained": [
-          2,
-          2
-        ],
-        "modelOrder": [
-          "B",
-          "A"
-        ],
+        "retained": [2, 2],
+        "modelOrder": ["B", "A"],
         "requests": 2,
         "tokens": 60,
         "reserved": 0,
@@ -931,9 +799,7 @@
       "step": "scan-return",
       "stage": "index",
       "outcome": "missing Close on full page",
-      "actions": [
-        "scan"
-      ],
+      "actions": ["scan"],
       "modelRequests": 0
     },
     {

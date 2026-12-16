@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -28,7 +29,10 @@ for (const key of [
   'NODE_PATH',
 ])
   delete process.env[key];
-const kit = process.argv[2] && realpathSync(process.argv[2]);
+const args = process.argv.slice(2);
+const scope = args[0] === '--scope';
+if (scope) args.shift();
+const kit = args[0] && realpathSync(args[0]);
 const node = kit ? join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name) =>
@@ -180,6 +184,45 @@ try {
   assert.equal(remaining.length, 1);
   assert.notEqual(remaining[0].id, project);
   assert.equal((await client.call('projects.status', { project })).trusted, true);
+  if (scope) {
+    const peer = { project: remaining[0].id, trust: remaining[0].trust };
+    peer.generation = (await second.send({ action: 'open' }, 200, peer)).result.generation;
+    await winner.command('use ' + source, /项目 [a-f0-9-]{36}/);
+    const third = await pretend(origin);
+    await winner.command('allow ' + third.code + ' read ' + project, /授权完成/);
+    assert.deepEqual((await third.send({ action: 'claim' })).result.projects, page.projects);
+    const active = { project, trust };
+    active.generation = (await third.send({ action: 'open' }, 200, active)).result.generation;
+    const pending = await pretend(origin);
+    await winner.command('allow ' + pending.code + ' read ' + project, /授权完成/);
+    renameSync(source, join(dir, 'retained'));
+    mkdirSync(source);
+    const denied = await third.send({ action: 'usage' }, 401, active);
+    assert.equal(denied.error, 'LOCKED');
+    assert(!('result' in denied));
+    await pending.send({ action: 'claim' }, 401);
+    await until(() => winner.log.includes('项目入口已失效 ' + project), 'invalidation notice');
+    const list = await winner.command('projects', new RegExp(peer.project));
+    assert(!list.includes(project));
+    renameSync(source, join(dir, 'replacement'));
+    renameSync(join(dir, 'retained'), source);
+    await third.send({ action: 'usage' }, 401, active);
+    assert((await second.send({ action: 'usage' }, 200, peer)).ok);
+    const fourth = await pretend(origin);
+    await winner.command('allow ' + fourth.code + ' read ' + project, /操作无效/);
+    await winner.command('use ' + source, /项目 [a-f0-9-]{36}/);
+    await winner.command('allow ' + fourth.code + ' read ' + project, /授权完成/);
+    assert.deepEqual((await fourth.send({ action: 'claim' })).result.projects, page.projects);
+    active.generation = (await fourth.send({ action: 'open' }, 200, { project, trust })).result.generation;
+    renameSync(source, join(dir, 'retained'));
+    mkdirSync(source);
+    const invalid = await winner.command('use ' + source, /未加入项目/);
+    assert(invalid.includes('项目入口已失效 ' + project));
+    renameSync(source, join(dir, 'replacement2'));
+    renameSync(join(dir, 'retained'), source);
+    await fourth.send({ action: 'usage' }, 401, active);
+    assert((await second.send({ action: 'usage' }, 200, peer)).ok);
+  }
   const conversation = await p.conversations.create({ title: 'Preserve after gateway loss' });
   // Simulate only this fixture's launcher loss. Its daemon and open project survive.
   winner.child.kill('SIGKILL');
@@ -223,6 +266,9 @@ try {
         'signed hint',
         'separate consent',
         'forget page',
+        ...(scope
+          ? ['root replacement', 'unclaimed grant', 'launcher list and explicit re-registration', 'idle page']
+          : []),
         'occupied port',
         'stale instance',
         'daemon and conversation retained',

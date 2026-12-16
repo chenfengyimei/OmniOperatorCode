@@ -208,8 +208,9 @@ async function signedPage(
   path: string,
   getCode: () => string,
   mode: 'chat' | 'read',
+  registered?: { id: string; trust: number },
 ) {
-  const { id: project, trust } = await host.register(path);
+  const { id: project, trust } = registered ?? (await host.register(path));
   const connection = randomUUID();
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   let generation = 0;
@@ -251,10 +252,173 @@ async function signedPage(
   const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
   expect((await call({ action: 'pair', publicKey: data })).ok).toBe(true);
   host.allow(getCode(), mode);
-  expect((await call({ action: 'claim' })).ok).toBe(true);
+  const claim = await call({ action: 'claim' });
+  expect(claim.ok).toBe(true);
+  expect(claim.result).toEqual({
+    mode,
+    waiting: false,
+    projects: [{ id: project, trust, name: 'project' }],
+  });
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB03 renewing a project retires its old grants before a late read or write can remove the new registration', () =>
+  lab(async ({ root, path, p, client }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    try {
+      const old = await signedPage(host, path, () => code, 'chat');
+      const idle = await signedPage(host, path, () => code, 'read');
+      const late = old.packet({ action: 'create', key: randomUUID(), title: 'retired' });
+      await p.trust(false);
+      await (await client.projects.open({ path })).trust(true);
+      const registration = await host.register(path);
+      const fresh = await signedPage(host, path, () => code, 'chat', registration);
+      const locked = { ok: false, error: 'LOCKED', accepted: 'no' };
+      expect(await idle.call({ action: 'usage' })).toMatchObject(locked);
+      expect(await late()).toMatchObject(locked);
+      const second = await signedPage(host, path, () => code, 'read', registration);
+      expect((await fresh.call({ action: 'usage' })).ok).toBe(true);
+      expect((await second.call({ action: 'usage' })).ok).toBe(true);
+      expect(await p.conversations.list()).toEqual([]);
+    } finally {
+      await host.close();
+    }
+  }));
+test.each(['directory', 'file'])(
+  'WB03 a replacement %s invalidates even the idle grant after the original root returns',
+  (kind) =>
+    lab(async ({ root, path, p }) => {
+      browserAssets(path);
+      let code = '';
+      const host = await startWeb({
+        root,
+        assets: path,
+        notice: (v) => {
+          code = v;
+        },
+      });
+      try {
+        const reader = await signedPage(host, path, () => code, 'read');
+        const idle = await signedPage(host, path, () => code, 'chat');
+        const late = idle.packet({ action: 'create', key: randomUUID(), title: 'retired' });
+        const moved = path + '-away';
+        renameSync(path, moved);
+        if (kind === 'file') writeFileSync(path, 'replacement');
+        else mkdirSync(path);
+        const refusal = await reader.call({ action: 'usage' });
+        renameSync(path, path + '-replacement');
+        renameSync(moved, path);
+        const locked = { ok: false, error: 'LOCKED', accepted: 'no' };
+        expect(refusal).toMatchObject(locked);
+        expect(refusal).not.toHaveProperty('result');
+        expect(host.list()).toEqual([]);
+        const fresh = await signedPage(host, path, () => code, 'read');
+        expect(await late()).toMatchObject(locked);
+        expect(await reader.call({ action: 'usage' })).toMatchObject(locked);
+        expect((await fresh.call({ action: 'usage' })).ok).toBe(true);
+        expect(await p.conversations.list()).toEqual([]);
+      } finally {
+        await host.close();
+      }
+    }),
+);
+test('WB03 the launcher detects root replacement while the page is idle', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const retired: string[] = [];
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+      invalidated: (id) => retired.push(id),
+    });
+    try {
+      const idle = await signedPage(host, path, () => code, 'chat');
+      const late = idle.packet({ action: 'create', key: randomUUID(), title: 'after restore' });
+      renameSync(path, path + '-away');
+      mkdirSync(path);
+      await expect(host.register(path, true)).rejects.toThrow('CONFLICT');
+      renameSync(path, path + '-replacement');
+      renameSync(path + '-away', path);
+      const fresh = await signedPage(host, path, () => code, 'read');
+      expect(await late()).toMatchObject({ ok: false, error: 'LOCKED', accepted: 'no' });
+      expect(retired).toEqual([p.id]);
+      expect((await fresh.call({ action: 'usage' })).ok).toBe(true);
+      expect(await p.conversations.list()).toEqual([]);
+    } finally {
+      await host.close();
+    }
+  }));
+test('WB03 registering a redirected canonical root cannot silently trust its replacement', () =>
+  lab(async ({ root, path, client, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    try {
+      const idle = await signedPage(host, path, () => code, 'read');
+      expect(host.localProjects().get(p.id)).toEqual(path);
+      const target = path + '-other';
+      mkdirSync(target);
+      const other = await client.projects.open({ path: target });
+      renameSync(path, path + '-away');
+      symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
+      await expect(host.register(path, true)).rejects.toThrow('CONFLICT');
+      expect(host.localProjects().size).toBe(0);
+      expect((await client.call('projects.status', { project: other.id })).trusted).toBe(false);
+      expect(await idle.call({ action: 'usage' })).toMatchObject({ ok: false, error: 'LOCKED' });
+    } finally {
+      await host.close();
+    }
+  }));
+test('WB03 a failed status read or a draft revision conflict does not revoke the project', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (v) => {
+        code = v;
+      },
+    });
+    try {
+      const { call } = await signedPage(host, path, () => code, 'chat');
+      const c = await p.conversations.create({ title: 'one' });
+      renameSync(path, path + '-away');
+      const unavailable = await call({ action: 'usage' });
+      renameSync(path + '-away', path);
+      expect(unavailable).toMatchObject({ ok: false, error: 'FAILED', accepted: 'no' });
+      const save = { action: 'save' as const, session: c.id, text: 'only draft', revision: 0 };
+      expect((await call({ ...save, key: randomUUID() })).ok).toBe(true);
+      expect(await call({ ...save, key: randomUUID() })).toMatchObject({
+        ok: false,
+        error: 'CONFLICT',
+        accepted: 'unknown',
+      });
+      expect(await call({ action: 'draft', session: c.id })).toMatchObject({
+        result: { revision: 1, text: 'only draft' },
+      });
+    } finally {
+      await host.close();
+    }
+  }));
 test('WB05 a repeated signed write is denied without claiming its original was never dispatched', () =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);

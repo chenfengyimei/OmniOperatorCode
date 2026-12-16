@@ -65,12 +65,7 @@
           },
           "source": {
             "browser": "159.0.8154.108",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -118,12 +113,7 @@
           },
           "source": {
             "browser": "156.0.8078.4",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -171,12 +161,7 @@
           },
           "source": {
             "browser": "26.5",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 0
           },
@@ -224,12 +209,7 @@
           },
           "source": {
             "browser": "162.0.1",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -272,10 +252,7 @@
       "observation": {
         "browser": "162.0.1",
         "channel": "moz-firefox",
-        "checked": [
-          "publish",
-          "intervene"
-        ],
+        "checked": ["publish", "intervene"],
         "actions": 30,
         "repeatedAndDenied": 2,
         "responsesWithoutPostBody": 53
@@ -310,12 +287,7 @@
           },
           "source": {
             "browser": "159.0.8154.108",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -373,12 +345,7 @@
           },
           "source": {
             "browser": "156.0.8078.4",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -436,12 +403,7 @@
           },
           "source": {
             "browser": "26.5",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 0
           },
@@ -499,12 +461,7 @@
           },
           "source": {
             "browser": "162.0.1",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -546,10 +503,7 @@
         "observation": {
           "browser": "162.0.1",
           "channel": "moz-firefox",
-          "checked": [
-            "publish",
-            "intervene"
-          ],
+          "checked": ["publish", "intervene"],
           "actions": 30,
           "repeatedAndDenied": 2,
           "responsesWithoutPostBody": 54
@@ -573,12 +527,7 @@
           },
           "source": {
             "browser": "158.0.4370.45",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -636,12 +585,7 @@
           },
           "source": {
             "browser": "159.0.8154.108",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -699,12 +643,7 @@
           },
           "source": {
             "browser": "151.0",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },
@@ -762,12 +701,7 @@
           },
           "source": {
             "browser": "149.0.7827.0",
-            "writes": [
-              "ar.subject",
-              "ar.subject",
-              "ar.change",
-              "ar.publish"
-            ],
+            "writes": ["ar.subject", "ar.subject", "ar.change", "ar.publish"],
             "lookups": 0,
             "repeatedAndDenied": 1
           },

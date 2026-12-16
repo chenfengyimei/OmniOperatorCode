@@ -68,6 +68,8 @@ export async function launchWeb(options: {
     const web = await startWeb({
       root,
       assets,
+      invalidated: (id) =>
+        output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。'),
       requestDirectory: () =>
         output('已配对的网页申请添加项目。请在此输入 pick 选取目录，或用 use 加入已信任目录。'),
       notice: (code) =>
@@ -101,7 +103,6 @@ export async function launchWeb(options: {
         flag: 'wx',
       });
       renameSync(temp, entry);
-      const selected = new Map<string, string>();
       let pending: ReturnType<typeof pendingDirectory> | undefined;
       async function add(path: string, confirmed: boolean, check?: (actual: string) => void) {
         try {
@@ -112,10 +113,9 @@ export async function launchWeb(options: {
             check?.(actual);
             canonical = actual;
           });
-          selected.set(info.id, canonical);
           output('项目 ' + info.id + ' · ' + canonical);
         } catch {
-          output('未加入项目。核对目录后可输入 trust 及完整路径来建立信任。');
+          output('未加入项目。请核对目录身份和授信状态。仅在确认目录可信后使用 trust 及完整路径。');
         }
       }
       await add(directory, trust);
@@ -165,10 +165,10 @@ export async function launchWeb(options: {
             await add(choice.path, cmd === 'trust-picked', choice.confirm(arg, Date.now()));
             continue;
           }
+          const selected = web.localProjects();
           if (cmd === 'remove') {
             ensure(arg && selected.has(arg) && line.trim().split(/\s+/).length === 2);
             web.forget(arg);
-            selected.delete(arg);
             output('已移除入口，包含该项目的页面须重新配对。本机项目信任与数据保留。');
             continue;
           }
