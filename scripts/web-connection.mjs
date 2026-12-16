@@ -18,6 +18,8 @@ for (const k of [
 ])
   delete process.env[k];
 const resume = process.argv.includes('--resume');
+const release = process.argv.includes('--release');
+assert(!release || !resume, 'Run page exit and freeze trials separately');
 const dir = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 const kit = dir && realpathSync(dir);
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
@@ -66,6 +68,34 @@ async function paired(existing) {
   await page.locator('.sessions').getByText(title, { exact: true }).click();
   await button(page, '清除').waitFor();
   return page;
+}
+// Inspect the gateway instead of inferring revocation from a closing tab.
+// Only the test page can lose its own pre-signed lock. No command is replayed.
+async function pageExit(other, interrupt) {
+  const [peer] = web.list();
+  const page = await paired();
+  const grant = web.list().find((item) => item.id !== peer.id);
+  assert(grant?.claimed);
+  let locks = 0;
+  await page.context().route(web.origin + '/workbench/v1', (route) => {
+    const req = route.request();
+    if (req.method() === 'POST' && req.postDataJSON().body.action === 'lock') {
+      locks++;
+      if (interrupt) return route.abort('connectionreset');
+    }
+    return route.fallback();
+  });
+  await page.goto(web.origin + '/info');
+  await delay(250);
+  await page.context().close();
+  await delay(250);
+  const retained = web.list().some((item) => item.id === grant.id);
+  if (retained) web.revoke(grant.id);
+  assert.deepEqual(web.list(), [peer]);
+  assert(await button(other, '清除').isEnabled());
+  assert.equal(locks, 1, 'Did not observe one page lock');
+  assert.equal(retained, interrupt, 'Page grant retention differed from the controlled lock delivery');
+  return { interrupt, locks, retained, revokedLocally: retained, peerStillAuthorized: true };
 }
 async function disconnect(page) {
   await button(page, '清除').click();
@@ -131,6 +161,15 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(await p.conversations.list(), initial);
   checks.push('offline-revocation+no-confirmation+peer-unaffected');
+  let exits;
+  if (release) {
+    exits = [await pageExit(second, false), await pageExit(second, true)];
+    assert.deepEqual(events, []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await p.conversations.list(), initial);
+    assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
+    checks.push('pagehide-lock+lost-lock+targeted-revocation');
+  }
   let lifecycle;
   if (resume) {
     const { checkResume } = await import('./web-resume.mjs');
@@ -179,6 +218,7 @@ try {
       checks,
       closeMs,
       lifecycle,
+      ...(exits && { exits, packaged: !!kit, modelRequests: 0 }),
       mutations: events.length,
       externalModel: false,
     }),

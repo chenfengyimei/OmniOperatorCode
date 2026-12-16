@@ -1,11 +1,20 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import { useRef, useState } from 'react';
 import { type Conversation, key, NotSent, type Run, type Thread, type Tools } from './channel.js';
-import { type DeliveryCommand, type Intent, matchesTicket, type Pending, resolvedIntent } from './intent.js';
+import {
+  bindWrite,
+  type DeliveryCommand,
+  type Intent,
+  matchesTicket,
+  type Pending,
+  type RecentIntent,
+  verifiedIntent,
+  type WriteBinding,
+} from './intent.js';
 
 // Branching never transfers the parent's draft. Keep each outstanding create
 // with the project binding so that changing conversations cannot drop its key.
-type Branch = { key: string; state: 'sending' | 'unknown' | 'checking' };
+type Branch = { key: string; binding: WriteBinding; state: 'sending' | 'unknown' | 'checking' };
 export function useBranchCreation(tools: Tools, parent: string) {
   const [entries, set] = useState(() => new Map<string, Branch>());
   const active = useRef(new Set<string>());
@@ -20,11 +29,12 @@ export function useBranchCreation(tools: Tools, parent: string) {
   }
   async function create(title: string) {
     if (!parent || pending || active.current.has(parent) || !tools.allow('chat')) return;
-    const original = key();
+    const command = { action: 'create', key: key(), parent, title } satisfies WebCommand;
+    const original = { key: command.key, binding: bindWrite(tools.project, command) };
     active.current.add(parent);
-    update({ key: original, state: 'sending' });
+    update({ ...original, state: 'sending' });
     try {
-      const child = await tools.request<Conversation>({ action: 'create', key: original, parent, title });
+      const child = await tools.request<Conversation>(command);
       if (child.parent !== parent || !child.id || child.id === parent) throw Error('REVIEW');
       update();
       return child.id;
@@ -32,7 +42,7 @@ export function useBranchCreation(tools: Tools, parent: string) {
       if (e instanceof NotSent) {
         update();
         tools.error(e);
-      } else update({ key: original, state: 'unknown' });
+      } else update({ ...original, state: 'unknown' });
     } finally {
       active.current.delete(parent);
       tools.refresh();
@@ -44,11 +54,11 @@ export function useBranchCreation(tools: Tools, parent: string) {
     active.current.add(parent);
     update({ ...pending, state: 'checking' });
     try {
-      const { intent } = await tools.request<{ intent: Intent | null }>({
+      const { intent } = await tools.request<{ intent: RecentIntent | null }>({
         action: 'lookup',
         intent: pending.key,
       });
-      const result = resolvedIntent({ action: 'create', key: pending.key }, intent);
+      const result = await verifiedIntent({ action: 'create', key: pending.key }, pending.binding, intent);
       if (!result || (result.state === 'accepted' && result.reference === parent)) throw Error('REVIEW');
       update();
       tools.refresh();
@@ -174,12 +184,13 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
       return;
     update(entry, 'checking');
     try {
-      const { intent } = await tools.request<{ intent: Intent | null }>({
+      const { intent } = await tools.request<{ intent: RecentIntent | null }>({
         action: 'lookup',
         intent: entry.key,
       });
-      const result = resolvedIntent(
+      const result = await verifiedIntent(
         { key: entry.key, action: command.action, target: subject(command), base: command.revision },
+        bindWrite(tools.project, { ...command, key: entry.key }),
         intent,
       );
       if (!result || result.state === 'checking') {
@@ -221,6 +232,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
 
 type Decision = Extract<WebCommand, { action: 'decide' }>;
 type ApprovalEntry = Pick<Decision, 'approval' | 'key' | 'decision'> & {
+  binding: WriteBinding;
   run: string;
   state: 'sending' | 'unknown' | 'checking';
 };
@@ -251,11 +263,12 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
   async function decide(run: string, command: Omit<Decision, 'key' | 'action'>) {
     const { approval, decision } = command;
     if (!run || controlling(run) || current.current.has(approval) || !tools.allow('approval')) return;
-    const original = { approval, decision, run, key: key() };
+    const body = { action: 'decide', ...command, key: key() } satisfies Decision;
+    const original = { approval, decision, run, key: body.key, binding: bindWrite(tools.project, body) };
     update(approval, { ...original, state: 'sending' });
     report(undefined);
     try {
-      const result = await tools.request<{ id: string }>({ action: 'decide', ...command, key: original.key });
+      const result = await tools.request<{ id: string }>(body);
       if (result.id !== approval) throw Error('REVIEW');
       finish(approval);
     } catch (e) {
@@ -273,11 +286,15 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
     if (original?.state !== 'unknown') return;
     update(approval, { ...original, state: 'checking' });
     try {
-      const { intent } = await tools.request<{ intent: Intent | null }>({
+      const { intent } = await tools.request<{ intent: RecentIntent | null }>({
         action: 'lookup',
         intent: original.key,
       });
-      const result = resolvedIntent({ action: 'decide', approval, key: original.key }, intent);
+      const result = await verifiedIntent(
+        { action: 'decide', approval, key: original.key },
+        original.binding,
+        intent,
+      );
       if (!result || result.state === 'checking') throw Error('REVIEW');
       report({ key: original.key, state: result.state });
       finish(approval);
@@ -296,7 +313,15 @@ export function useOperationReceipt(tools: Tools) {
   const { request, error } = tools;
   // Preserve only the operation reference in this authorized view. An
   // interrupted response must never lead to another signed edit.
-  const [unconfirmed, track] = useState<Pending>();
+  const [unconfirmed, setPending] = useState<Pending & { binding: WriteBinding }>();
+  function track(command: Extract<WebCommand, { key: string }>) {
+    setPending({
+      action: command.action,
+      key: command.key,
+      binding: bindWrite(tools.project, command),
+      ...('ticket' in command ? { ticket: command.ticket } : {}),
+    });
+  }
   const [checking, check] = useState(false);
   const [receipt, report] = useState<Pick<Intent, 'state' | 'reason' | 'reference'>>();
   const writing = useRef(false);
@@ -318,16 +343,16 @@ export function useOperationReceipt(tools: Tools) {
     looking.current = true;
     check(true);
     try {
-      const { intent } = await request<{ intent: Intent | null }>({
+      const { intent } = await request<{ intent: RecentIntent | null }>({
         action: 'lookup',
         intent: unconfirmed.key,
       });
-      const result = resolvedIntent(unconfirmed, intent);
+      const result = await verifiedIntent(unconfirmed, unconfirmed.binding, intent);
       if (!result) {
         report({ state: 'checking' });
         return;
       }
-      track(undefined);
+      setPending(undefined);
       report(
         result.state === 'declined'
           ? { state: result.state, ...(result.reason && { reason: result.reason }) }
@@ -374,12 +399,7 @@ export function useDelivery(tools: Tools) {
       refresh();
     } catch (error) {
       if (error instanceof NotSent) tools.error(error);
-      else
-        receipt.track({
-          action: command.action,
-          key: command.key,
-          ...('ticket' in command ? { ticket: command.ticket } : {}),
-        });
+      else receipt.track(command);
     } finally {
       receipt.finish();
     }

@@ -28,6 +28,7 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
   const info = { width, language: en ? 'en' : 'zh' };
   const locks = {};
   const cross = {};
+  let cancelTrace;
   let cancelled;
   let stage = 'setup';
   const button = (name) => page.getByRole('button', { name, exact: true });
@@ -237,11 +238,37 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
       stage = 'cancel-before-dispatch';
       await prepare(3);
       const cancel = await chat(3);
+      // A trusted click may miss a moving control. Distinguish that case
+      // from a lost request or an unobserved browser failure event.
+      await cancel.evaluate((button) => {
+        const trace = { moves: [], events: [] };
+        const watch = (e) => {
+          const rect = button.getBoundingClientRect();
+          const target = button.contains(e.target)
+            ? 'trigger'
+            : e.target.closest('dialog .primary')
+              ? 'confirm'
+              : 'other';
+          if (trace.events.length < 8) {
+            trace.events.push([e.type, target]);
+            trace.moves.push(Math.round(rect.top));
+          }
+        };
+        for (const type of ['pointerdown', 'pointerup', 'click'])
+          document.addEventListener(type, watch, true);
+        window.cancelTrace = trace;
+      });
+      cancelTrace = true;
       await cancel.click();
       const confirm = page
         .getByRole('dialog')
         .getByRole('button', { name: en ? 'Cancel run' : '取消运行', exact: true });
+      stage = 'cancel-dialog';
+      await confirm.waitFor();
+      stage = 'cancel-confirm';
       await Promise.all([page.waitForEvent('requestfailed', (r) => command(r, 'control')), confirm.click()]);
+      assert(cancelled);
+      stage = 'cancel-check';
       await inbox(1);
       await card(3);
       const { reject, approve } = await locked();
@@ -290,6 +317,16 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
       ...info,
       failed: true,
       stage,
+      ...(cancelTrace && {
+        cancel: {
+          sentToDriver: !!cancelled,
+          trace: await page.evaluate(() => window.cancelTrace).catch(() => undefined),
+          dialog: await page
+            .locator('dialog[open]')
+            .count()
+            .catch(() => -1),
+        },
+      }),
       ...(controls && { cross }),
       line,
       locks,

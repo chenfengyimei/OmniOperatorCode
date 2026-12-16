@@ -1,6 +1,7 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 
 export type DeliveryCommand = Extract<WebCommand, { action: 'prepare' | 'confirm' }>;
+type Write = Extract<WebCommand, { key: string }>;
 export type Pending = {
   action: string;
   key: string;
@@ -208,22 +209,57 @@ export async function matchesInspection(
     )
       return false;
   }
-  // The current operator proposal is flat except for the ordered file list.
-  // Keep that order. Compare with the host's canonical digest in the fixture.
-  const sorted = Object.fromEntries(
-    Object.entries(proposal).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-  );
-  return (await sha256(sorted)) === digest;
+  return (await sha256(proposal)) === digest;
 }
 
 async function sha256(value: unknown) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
+  // Match product-store.digest for nested references and edits. Arrays (in
+  // particular the operator's file order) must never be sorted.
+  const json = JSON.stringify(value, (_, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Capture the actual WB05 command before any later edits or navigation.
+// Keep only its fingerprint in the pending entry. A hashing failure must
+// never release a command whose acceptance remains unknown.
+export function bindWrite(project: { id: string; trust: number }, command: Write) {
+  return {
+    trust: project.trust,
+    digest: sha256([project.id, project.trust, command]).catch(() => undefined),
+  };
+}
+export type WriteBinding = ReturnType<typeof bindWrite>;
+
+export async function verifiedIntent(original: Pending, binding: WriteBinding, reply: RecentIntent | null) {
+  if (
+    !reply ||
+    !resolvedIntent(original, reply) ||
+    reply.trust !== binding.trust ||
+    !hasId(reply.hash) ||
+    !Number.isSafeInteger(reply.at) ||
+    (reply.reference !== undefined && !hasId(reply.reference)) ||
+    (reply.revision !== undefined && !Number.isSafeInteger(reply.revision))
+  )
+    return;
+  if (reply.state === 'declined') {
+    if (!hasId(reply.reason) || reply.revision !== undefined) return;
+    if ((original.action === 'submit' || original.action === 'create') && reply.reference !== undefined)
+      return;
+  } else {
+    if (reply.reason !== undefined) return;
+    // The journal captures creation, not the current revision of the run.
+    if (['create', 'submit', 'feedback'].includes(original.action) && reply.revision !== 1) return;
+  }
+  return reply.hash === (await binding.digest) ? reply : undefined;
+}
+
 // WB05 stores no session reference for save. Verify the original WB08
-// fields in canonical key order before accepting a lookup, including a
-// refusal. Another writer can have saved exactly the same text.
+// fields even on refusal. Another writer can have saved the same text.
 export async function matchesSave(
   project: { id: string; trust: number },
   session: string,
@@ -232,18 +268,13 @@ export async function matchesSave(
 ) {
   if (
     !intent ||
-    !resolvedIntent(original, intent) ||
-    intent.trust !== project.trust ||
     intent.reference !== undefined ||
     !Number.isSafeInteger(original.base) ||
     original.base < 0 ||
-    !Number.isSafeInteger(original.base + 1) ||
-    (intent.state === 'declined'
-      ? !hasId(intent.reason) || intent.revision !== undefined
-      : intent.reason !== undefined)
+    !Number.isSafeInteger(original.base + 1)
   )
     return false;
   const { action, key, base: revision, text } = original;
   const body = { action, key, revision, session, text } satisfies WebCommand;
-  return intent.hash === (await sha256([project.id, project.trust, body]));
+  return !!(await verifiedIntent(original, bindWrite(project, body), intent));
 }

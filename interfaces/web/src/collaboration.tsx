@@ -432,7 +432,7 @@ export function Collaboration({
     };
   }, [start]);
   async function perform(cmd: WebCommand) {
-    const edit = 'key' in cmd ? { key: cmd.key, action: cmd.action } : undefined;
+    const edit = 'key' in cmd ? cmd : undefined;
     if (edit && !edits.begin()) return;
     const thisQuery = ++sequence.current;
     wait(true);

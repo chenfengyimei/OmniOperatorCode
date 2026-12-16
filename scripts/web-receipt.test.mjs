@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  bindWrite,
   linkedTicket,
   matchesInspection,
   matchesRecent,
@@ -11,6 +12,7 @@ import {
   matchesTicket,
   resolvedIntent,
   validRecent,
+  verifiedIntent,
 } from '../interfaces/web/src/intent.ts';
 
 const session = randomUUID();
@@ -189,6 +191,103 @@ for (const reference of [undefined, '', randomUUID()]) {
 // Lexicographic proposal fields, with the host's file order unchanged.
 // web-ticket-history.mjs also obtains this digest from the actual store.
 const project = { id: randomUUID(), trust: 3 };
+// Reference bytes use the journal's canonical order. The UI sees the
+// same nested fields in dispatch order, including line anchors.
+for (const action of ['create', 'submit', 'feedback']) {
+  const key = randomUUID();
+  const anchor = { file: 'two.txt', line: 3, index: 9, end: 4, digest: '3'.repeat(64) };
+  const change = {
+    file: 'two.txt',
+    line: 7,
+    end: 7,
+    digest: '4'.repeat(64),
+    side: 'base',
+    candidate: '5'.repeat(64),
+    base: '6'.repeat(64),
+  };
+  const message = { key, action, session, text: '改动 · change', mode: 'ask', revision: 2 };
+  const command =
+    action === 'create'
+      ? { key, title: '分支', action, parent: session }
+      : action === 'submit'
+        ? { ...message, anchor }
+        : { ...message, run: run.id, change };
+  const canonical =
+    action === 'create'
+      ? { action, key, parent: session, title: '分支' }
+      : action === 'submit'
+        ? {
+            action,
+            anchor: { digest: anchor.digest, end: 4, file: 'two.txt', index: 9, line: 3 },
+            key,
+            mode: 'ask',
+            revision: 2,
+            session,
+            text: message.text,
+          }
+        : {
+            action,
+            change: {
+              base: change.base,
+              candidate: change.candidate,
+              digest: change.digest,
+              end: 7,
+              file: 'two.txt',
+              line: 7,
+              side: 'base',
+            },
+            key,
+            mode: 'ask',
+            revision: 2,
+            run: run.id,
+            session,
+            text: message.text,
+          };
+  const binding = bindWrite(project, command);
+  const hash = createHash('sha256')
+    .update(JSON.stringify([project.id, project.trust, canonical]))
+    .digest('hex');
+  const base = { key, action, at: 1, hash, trust: project.trust };
+  const accepted = { ...base, state: 'accepted', reference: randomUUID(), revision: 1 };
+  const declined = {
+    ...base,
+    state: 'declined',
+    reason: 'CONFLICT',
+    ...(action === 'feedback' && { reference: run.id }),
+  };
+  for (const entry of [accepted, declined]) {
+    assert.equal(await verifiedIntent(command, binding, entry), entry);
+    for (const invalid of [
+      { hash: '0'.repeat(64) },
+      { hash: undefined },
+      { trust: 4 },
+      { key: randomUUID() },
+      { at: null },
+      { action: 'control' },
+      { state: 'checking' },
+      { revision: 2 },
+      { revision: '1' },
+      { reference: 7 },
+      ...(entry === accepted
+        ? [{ revision: undefined }, { reason: 'DENIED' }, { state: 'declined', reason: 'CONFLICT' }]
+        : [{ reason: undefined }, { reason: '' }, { revision: 1 }]),
+    ])
+      assert.equal(await verifiedIntent(command, binding, { ...entry, ...invalid }), undefined);
+    assert.equal(
+      await verifiedIntent(command, bindWrite({ ...project, id: randomUUID() }, command), entry),
+      undefined,
+    );
+    assert.equal(
+      await verifiedIntent(command, { ...binding, digest: Promise.resolve(undefined) }, entry),
+      undefined,
+    );
+  }
+  if (command.anchor) command.anchor.line++;
+  else if (command.change) command.change.side = 'candidate';
+  else command.parent = randomUUID();
+  assert.equal(await verifiedIntent(command, binding, accepted), accepted);
+  assert.equal(await verifiedIntent(command, bindWrite(project, command), accepted), undefined);
+}
 const proposal = {
   base: 'd'.repeat(64),
   branch: null,

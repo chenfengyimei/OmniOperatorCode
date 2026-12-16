@@ -1740,3 +1740,241 @@ test('N173 N180 N181 manual saves and overlapping sends keep independent receipt
   assert.equal(after.regular.length, 10);
   assert(after.regular.every((r) => r.passed && r.submits === 1 && r.modelRequests === 1));
 });
+
+test('N180 N203 N218 R28 reconciles drafts and tickets on the same packaged build', () => {
+  const pointer = index['r28'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r28.json', directory));
+  const scope = checkRecord('R28', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, []);
+  type Trial = {
+    platform: string;
+    browser: string;
+    build: string;
+    packaged: boolean;
+    observe?: boolean;
+    externalModel?: boolean;
+    passed?: boolean;
+    results: unknown[];
+  };
+  type Engine = {
+    smoke: {
+      browser: string;
+      build: string;
+      packaged: boolean;
+      receipts: { automaticSubmits: number };
+      channel?: string;
+      transportRepeats?: unknown;
+    };
+    tickets: Trial;
+    recent: Trial;
+    manual?: Trial;
+    overlap?: Trial;
+    drafts?: Trial;
+  };
+  type Cuts = {
+    confirmations: number;
+    result: { cut: string; observations?: { originalKey: boolean; review: boolean }[] }[];
+    linked?: string[];
+    linkedKeyboardWidth?: number;
+    guards: string[];
+  };
+  type Platform = {
+    direct?: {
+      manifest: string;
+      guards: Cuts;
+      cross: Cuts;
+      partial: {
+        reserved: number;
+        unknown: number;
+        observations: { operations: number; deliverables: number; unresolved: number }[];
+      };
+    };
+    pooled?: { groups: string[]; nPerVersion: number };
+    allSamples?: { nPerVersion: number; investigate: string[] };
+  };
+  const report = JSON.parse(bytes.toString('utf8')) as {
+    resourceFailure: { group: string; actualGrants: number; contexts: number };
+    engines: Record<string, Engine>;
+    platforms: Record<string, Platform>;
+  };
+  assert.equal(report.resourceFailure.group, 'macos-chrome');
+  assert.equal(report.resourceFailure.actualGrants, 1);
+  assert.equal(report.resourceFailure.contexts, 0);
+  const reference = JSON.parse(
+    readFileSync(new URL('web-draft-saves-after-r27.json', directory), 'utf8'),
+  ) as {
+    updatedWeb: string;
+    identicalResults: { after: { manual: unknown[]; overlap: unknown[]; regular: unknown[] } };
+  };
+  const history = JSON.parse(
+    readFileSync(new URL('web-firefox-recovery-after-r27.json', directory), 'utf8'),
+  ) as {
+    recent: { updated: { results: unknown[] } };
+    tickets: { updated: { results: unknown[] } };
+  };
+  const expected = {
+    'darwin-arm64': ['macos-chrome', 'macos-chromium', 'macos-webkit', 'macos-moz'],
+    'win32-x64': ['win-edge', 'win-chrome', 'win-firefox'],
+    'linux-arm64': ['arm-chromium'],
+  };
+  assert.deepEqual(Object.keys(report.engines).sort(), Object.values(expected).flat().sort());
+  for (const [platform, names] of Object.entries(expected)) {
+    const pin = index.builds['R28']?.[platform];
+    const run = report.platforms[platform];
+    assert(pin && run?.pooled);
+    assert.equal(run.pooled.nPerVersion, 45);
+    assert.equal(new Set(run.pooled.groups).size, 5);
+    if (platform === 'win32-x64') {
+      assert.equal(run.allSamples?.nPerVersion, 90);
+      assert.deepEqual(run.allSamples.investigate, ['checkpoint']);
+    }
+    assert.equal(pin.web, reference.updatedWeb);
+    assert.notEqual(pin.web, index.builds['R27']?.[platform]?.web);
+    if (platform !== 'linux-arm64') assert(!run.direct);
+    for (const name of names) {
+      const group = report.engines[name];
+      assert(group);
+      const { smoke, recent, tickets, manual, overlap, drafts } = group;
+      assert(smoke.packaged && smoke.build === pin.web && smoke.receipts.automaticSubmits === 0);
+      for (const part of [recent, tickets, manual, overlap, drafts]) {
+        if (!part) continue;
+        assert(part.packaged && !part.observe && part.externalModel === false);
+        assert.deepEqual([part.platform, part.browser, part.build], [platform, smoke.browser, pin.web]);
+      }
+      assert.deepEqual(recent.results, history.recent.updated.results);
+      assert.deepEqual(tickets.results, history.tickets.updated.results);
+      if (name === 'macos-moz') {
+        assert.equal(smoke.channel, 'moz-firefox');
+        assert.deepEqual(smoke.transportRepeats, [
+          { samePacket: true, accepted: 'unknown', error: 'DENIED' },
+        ]);
+        assert(!manual && !overlap && !drafts);
+        continue;
+      }
+      assert(manual?.passed && overlap?.passed && drafts?.passed);
+      const { after } = reference.identicalResults;
+      assert.deepEqual(manual.results, after.manual);
+      assert.deepEqual(overlap.results, after.overlap);
+      assert.deepEqual(drafts.results, after.regular);
+    }
+  }
+  const direct = report.platforms['linux-arm64']?.direct;
+  assert(direct);
+  assert.equal(direct.manifest, index.builds['R28']?.['linux-arm64']?.manifestSha256);
+  for (const trial of [direct.guards, direct.cross]) {
+    assert.equal(trial.confirmations, 4);
+    assert.deepEqual(
+      trial.result.map((r) => r.cut),
+      ['apply', 'undo', 'staged-index', 'commit'],
+    );
+    for (const cut of trial.result.filter((r) => r.cut !== 'staged-index')) {
+      assert.equal(cut.observations?.length, 2);
+      assert(cut.observations.every((row) => row.originalKey && row.review));
+    }
+  }
+  assert.equal(direct.guards.linkedKeyboardWidth, 320);
+  assert.deepEqual(
+    direct.guards.linked,
+    ['applied', 'restored', 'committed'].flatMap((s) => ['review', 'review', s]),
+  );
+  assert(direct.cross.guards.includes('R27-accepted-apply-to-R28') && !direct.cross.linked);
+  assert.deepEqual([direct.partial.reserved, direct.partial.unknown], [0, 262144]);
+  assert.equal(direct.partial.observations.length, 3);
+  for (const record of direct.partial.observations)
+    assert.deepEqual([record.operations, record.deliverables, record.unresolved], [0, 0, 1]);
+});
+
+test('N173 N208 N218 checks original submissions before clearing and verifies page grants independently', () => {
+  const source = readFileSync(new URL('web-submission-after-r28.json', directory), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  assert.equal(
+    createHash('sha256').update(source).digest('hex'),
+    '52b5a703f56f394d3f8633679740ad66d2e93a61e02e79ffe81c465963466a30',
+  );
+  type Message = {
+    scenario: string;
+    before: { locked: boolean; preserved: boolean; hostRevision: number; clears: number };
+    submits: number;
+    lookups: number;
+    modelRequests: number;
+    revoked: boolean;
+    clears: number;
+  };
+  const report = JSON.parse(source) as {
+    base: string;
+    originalWeb: string;
+    updatedWeb: string;
+    externalModel: boolean;
+    headless: boolean;
+    browsers: Record<string, { platform: string; originalPackage: boolean; updatedPackage: boolean }>;
+    diagnosticKits: Record<string, { web: string; revision: { commit: string; modified: boolean } }>;
+    identical: { before: Message[]; after: Message[]; pageExit: unknown[] };
+    webkitFirstAttempts: { failed: { stage: string; states: string[]; modelRequests: number } }[];
+    armGuest: { guards: { linked: string[]; linkedKeyboardWidth: number } };
+  };
+  assert(report.headless && !report.externalModel);
+  assert.notEqual(report.originalWeb, report.updatedWeb);
+  assert.deepEqual(Object.keys(report.diagnosticKits).sort(), ['linux-arm64', 'win32-x64']);
+  assert.deepEqual(Object.keys(report.browsers).sort(), [
+    'arm-chromium',
+    'macos-chrome',
+    'macos-chromium',
+    'macos-webkit',
+    'win-chrome',
+    'win-edge',
+    'win-firefox',
+  ]);
+  for (const group of Object.values(report.browsers)) {
+    const pin = index.builds['R28']?.[group.platform];
+    assert(group.originalPackage && pin?.source === report.base && pin.web === report.originalWeb);
+    const diagnostic = report.diagnosticKits[group.platform];
+    assert.equal(group.updatedPackage, Boolean(diagnostic));
+    if (diagnostic) {
+      assert.equal(diagnostic.web, report.updatedWeb);
+      assert.deepEqual(diagnostic.revision, { commit: report.base, modified: true });
+    }
+  }
+  const { before, after, pageExit } = report.identical;
+  for (const cases of [before, after]) {
+    assert.deepEqual(
+      cases.map((r) => r.scenario),
+      ['wrong-trust', 'wrong-hash', 'no-revision', 'false-decline', 'accepted-with-reason'],
+    );
+    assert(cases.every((r) => r.submits === 1 && r.modelRequests === 1 && r.revoked));
+  }
+  assert(before.every((r) => !r.before.locked && r.lookups === 1));
+  assert.deepEqual(
+    before.map((r) => r.before.clears),
+    [1, 1, 1, 0, 1],
+  );
+  for (const row of after) {
+    assert.deepEqual(row.before, { locked: true, preserved: true, hostRevision: 1, clears: 0 });
+    assert.equal(row.lookups, 2);
+    assert.equal(row.clears, 1);
+  }
+  assert.deepEqual(
+    pageExit,
+    [false, true].map((interrupt) => ({
+      interrupt,
+      locks: 1,
+      retained: interrupt,
+      revokedLocally: interrupt,
+      peerStillAuthorized: true,
+    })),
+  );
+  assert.equal(report.webkitFirstAttempts.length, 2);
+  for (const { failed } of report.webkitFirstAttempts) {
+    assert.equal(failed.stage, 'cancel-before-dispatch');
+    assert.equal(failed.states.at(-1), 'approval');
+    assert.equal(failed.modelRequests, 0);
+  }
+  assert.equal(report.armGuest.guards.linkedKeyboardWidth, 320);
+  assert.deepEqual(
+    report.armGuest.guards.linked,
+    ['applied', 'restored', 'committed'].flatMap((s) => ['review', 'review', s]),
+  );
+});

@@ -22,8 +22,11 @@ for (const name of [
 const observe = process.argv.includes('--observe');
 const manual = process.argv.includes('--manual');
 const overlap = process.argv.includes('--overlap');
-assert(!overlap || !manual);
-const directory = process.argv.slice(2).find((s) => !['--observe', '--manual', '--overlap'].includes(s));
+const submission = process.argv.includes('--submission');
+assert(Number(overlap) + Number(manual) + Number(submission) <= 1);
+const directory = process.argv
+  .slice(2)
+  .find((s) => !['--observe', '--manual', '--overlap', '--submission'].includes(s));
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
@@ -65,6 +68,15 @@ try {
             assets,
           }),
         );
+  } else if (submission) {
+    for (const scenario of [
+      'wrong-trust',
+      'wrong-hash',
+      'no-revision',
+      'false-decline',
+      'accepted-with-reason',
+    ])
+      results.push(await journey(scenario));
   } else if (overlap) {
     for (const scenario of ['accepted', 'both-lost', 'newer-same', 'not-dispatched', 'missing-save'])
       results.push(await journey(scenario));
@@ -188,11 +200,48 @@ async function journey(scenario) {
           ? submitFirst
             ? submissions[0]
             : saves[0].key
-          : lookups.length
+          : lookups.length && !submission
             ? saves[1].key
             : submissions[0];
         assert.equal(body.intent, expected);
         lookups.push(body.intent);
+        if (submission && lookups.length === 1) {
+          const reply = await route.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 9000 });
+          try {
+            const data = await reply.json();
+            const intent = data.result.intent;
+            assert(
+              data.ok &&
+                intent.key === body.intent &&
+                intent.state === 'accepted' &&
+                intent.action === 'submit',
+            );
+            assert(intent.trust === trust && intent.revision === 1 && intent.reference);
+            switch (scenario) {
+              case 'wrong-trust':
+                intent.trust++;
+                break;
+              case 'wrong-hash':
+                intent.hash = '0'.repeat(64);
+                break;
+              case 'no-revision':
+                delete intent.revision;
+                break;
+              case 'false-decline':
+                intent.state = 'declined';
+                intent.reason = 'CONFLICT';
+                break;
+              case 'accepted-with-reason':
+                intent.reason = 'DENIED';
+                break;
+              default:
+                throw Error('Unexpected scenario');
+            }
+            return await route.fulfill({ json: data });
+          } finally {
+            await reply.dispose();
+          }
+        }
       }
       if (!body.key) return route.continue();
       assert.equal(body.session, session);
@@ -479,6 +528,55 @@ async function journey(scenario) {
       assert(await input.isDisabled());
       assert.equal(await input.inputValue(), sent);
       stage = 'lookup';
+      if (submission) {
+        await response('lookup', () => check.click());
+        // The UI either unlocks the composer or returns to the original check.
+        await page
+          .locator('.composer textarea:enabled')
+          .or(check.and(page.locator(':not([aria-busy=true])')))
+          .waitFor();
+        const locked = await input.isDisabled();
+        const preserved = (await input.inputValue()) === sent;
+        const row = await draft();
+        const before = { locked, preserved, hostRevision: row.revision, clears: saves.length - 1 };
+        const accepted = await lookup(submissions[0]);
+        assert.deepEqual(accepted, record);
+        assert.equal(
+          (await project.run(record.reference).result(AbortSignal.timeout(9000))).state,
+          'completed',
+        );
+        if (!observe) {
+          assert(locked && preserved && (await check.isVisible()));
+          assert.equal(row.text, sent);
+          assert.equal(row.revision, 1);
+          assert.equal(saves.length, 1);
+          const { intent } = await response('lookup', () => check.click());
+          assert.deepEqual(intent, record);
+          await page.locator('.composer textarea:enabled').waitFor();
+          assert.equal(await input.inputValue(), '');
+          assert.equal(saves.length, 2);
+          assert.equal(saves[1].revision, 1);
+        }
+        const final = await draft();
+        assert.equal(lookups.length, observe ? 1 : 2);
+        assert.equal(calls, 1);
+        assert.equal(submissions.length, 1);
+        assert.deepEqual(errors, []);
+        if (!observe) assert(final.revision === 2 && final.text === '');
+        web.revoke();
+        await page.getByText('连接已锁定').waitFor();
+        return {
+          scenario,
+          before,
+          submits: submissions.length,
+          lookups: lookups.length,
+          modelRequests: calls,
+          clears: saves.length - 1,
+          hostRevision: final.revision,
+          revoked: true,
+          passed: !observe,
+        };
+      }
       const { intent } = await response('lookup', () => check.click());
       assert(intent.key === record.key && intent.action === 'submit' && intent.state === 'accepted');
       assert(intent.reference && intent.reference === record.reference);

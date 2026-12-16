@@ -1,4 +1,4 @@
-import type { BranchPage, ThreadPage } from '@omnioperator/wb-contracts';
+import type { BranchPage, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Conversation,
@@ -11,7 +11,14 @@ import {
   type Tools,
 } from './channel.js';
 import { type Bookmark, checkPage, useHistory } from './history.js';
-import { matchesRun, matchesSave, type RecentIntent, resolvedIntent } from './intent.js';
+import {
+  bindWrite,
+  matchesRun,
+  matchesSave,
+  type RecentIntent,
+  verifiedIntent,
+  type WriteBinding,
+} from './intent.js';
 import { ToolObservation } from './observations.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
@@ -30,10 +37,11 @@ type DraftOutcome = number | Save | undefined;
 type Submission = {
   key: string;
   action: 'submit' | 'feedback';
+  binding: WriteBinding;
   target: string;
   draft: number | undefined | Promise<DraftOutcome>;
 };
-type Pending = { key: string; action: 'create' } | Submission | Save;
+type Pending = { key: string; action: 'create'; binding: WriteBinding } | Submission | Save;
 export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
@@ -588,7 +596,8 @@ export function Chat(props: Props) {
         intent: pending.key,
       });
       if (!active(pending)) return;
-      const result = resolvedIntent(pending, intent);
+      const result = await verifiedIntent(pending, pending.binding, intent);
+      if (!active(pending)) return;
       if (!result) throw Error('REVIEW');
       if (result.state === 'declined') {
         if (pending.action === 'create') keepDraft();
@@ -636,31 +645,31 @@ export function Chat(props: Props) {
     let submission: Submission | undefined;
     try {
       if (!target) {
-        const createKey = key();
-        pin({ key: createKey, action: 'create' });
-        target = await request<Conversation>({
+        const create = {
           action: 'create',
           title: Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 48).join(''),
-          key: createKey,
-        });
+          key: key(),
+        } satisfies WebCommand;
+        pin({ key: create.key, action: 'create', binding: bindWrite(tools.project, create) });
+        target = await request<Conversation>(create);
       }
       if (!mounted.current) return;
       const body = { key: key(), text: value, mode, revision: target.revision, session: target.id };
+      let message: Extract<WebCommand, { action: 'submit' | 'feedback' }>;
+      if (anchor && 'run' in anchor) {
+        const { run, ...change } = anchor;
+        message = { action: 'feedback', ...body, run, change };
+      } else message = { action: 'submit', ...body, ...(anchor ? { anchor } : {}) };
       const command: Submission = {
         key: body.key,
-        action: anchor && 'run' in anchor ? 'feedback' : 'submit',
+        action: message.action,
+        binding: bindWrite(tools.project, message),
         target: target.id,
         draft: saving.current ?? rev,
       };
       submission = command;
       pin(command);
-      let result: Record<string, unknown>;
-      if (anchor && 'run' in anchor) {
-        const { run, ...change } = anchor;
-        result = await request({ action: 'feedback', ...body, run, change });
-      } else {
-        result = await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
-      }
+      const result = await request<Record<string, unknown>>(message);
       if (!matchesRun(command.target, result)) throw Error('REVIEW');
       await accepted(command);
     } catch (e) {
