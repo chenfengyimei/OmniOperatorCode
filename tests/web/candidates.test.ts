@@ -1343,3 +1343,102 @@ test('N203 only the selected original receipt may populate Recovery across page 
     }
   }
 });
+
+test('N173 N203 N218 R27 binds read-only recovery, conflicting decisions and repeated packets to their kits', () => {
+  const pointer = index['r27'];
+  assert(pointer);
+  const bytes = readFileSync(new URL('web-r27.json', directory));
+  const scope = checkRecord('R27', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, ['linux-x64']);
+  assert.deepEqual(scope.bridges, []);
+  type Packaged = { platform: string; build: string; browser: string; packaged: boolean };
+  type Visit = {
+    width: number;
+    language: string;
+    writes: number;
+    lookups: number;
+    mismatchesBlocked: number;
+    wrongShown: boolean;
+    lateReplaced: boolean;
+    sameKeyKept: boolean;
+    concurrentInsert: boolean;
+    oldestVerified: boolean;
+    revoked: boolean;
+  };
+  type Attempt = { attempts: number; lookups: number; locked?: boolean };
+  type Group = {
+    smoke: Packaged & {
+      transportRepeats?: unknown;
+      channel?: string;
+      receipts: { automaticSubmits: number };
+    };
+    recent?: Packaged & { results: Visit[] };
+    controls?: Packaged & { results: { outcomes: Attempt[] }[] };
+    approvals?: Packaged & { checks: { approvalReceipts?: { cross: Record<string, boolean> }[] }[] };
+    stream: Packaged & { results: { stream: { after: { active: boolean; visible: boolean } } }[] };
+  };
+  const { engines } = JSON.parse(bytes.toString('utf8')) as { engines: Record<string, Group> };
+  const expected = {
+    'macos-chrome': 'darwin-arm64',
+    'macos-chromium': 'darwin-arm64',
+    'macos-webkit': 'darwin-arm64',
+    'macos-moz': 'darwin-arm64',
+    'win-edge': 'win32-x64',
+    'win-chrome': 'win32-x64',
+    'win-firefox': 'win32-x64',
+    'arm-chromium': 'linux-arm64',
+  };
+  assert.deepEqual(Object.keys(engines).sort(), Object.keys(expected).sort());
+  for (const [name, platform] of Object.entries(expected)) {
+    const group = engines[name];
+    const pin = index.builds['R27']?.[platform];
+    assert(group && pin);
+    const { smoke, stream, recent, controls, approvals } = group;
+    for (const trial of [smoke, stream, recent, controls, approvals]) {
+      if (!trial) continue;
+      assert.deepEqual(
+        [trial.platform, trial.build, trial.browser, trial.packaged],
+        [platform, pin.web, smoke.browser, true],
+      );
+    }
+    assert.equal(smoke.receipts.automaticSubmits, 0);
+    assert.equal(stream.results.length, 6);
+    for (const {
+      stream: { after },
+    } of stream.results)
+      assert(after.active && after.visible);
+    if (name === 'macos-moz') {
+      assert.equal(smoke.channel, 'moz-firefox');
+      assert.deepEqual(smoke.transportRepeats, [{ samePacket: true, accepted: 'unknown', error: 'DENIED' }]);
+      assert(!recent && !controls && !approvals);
+      continue;
+    }
+    assert(recent && controls && approvals);
+    assert.deepEqual(
+      recent.results.map((r) => [r.width, r.language]),
+      [
+        [320, 'zh'],
+        [320, 'en'],
+        [1420, 'zh'],
+        [1420, 'en'],
+      ],
+    );
+    for (const row of recent.results) {
+      assert(row.sameKeyKept && row.concurrentInsert && row.revoked && row.oldestVerified);
+      assert(!row.lateReplaced && !row.wrongShown);
+      assert.deepEqual([row.lookups, row.mismatchesBlocked, row.writes], [17, 8, 0]);
+    }
+    assert.equal(controls.results.length, 4);
+    for (const { outcomes } of controls.results) {
+      assert.equal(outcomes.length, 10);
+      assert(outcomes.every((o) => o.attempts === 1));
+      assert.equal(outcomes.filter((o) => o.locked && o.lookups === 7).length, 7);
+    }
+    const decisions = approvals.checks[1]?.approvalReceipts;
+    assert(decisions && decisions.length === 4);
+    for (const { cross } of decisions) {
+      assert(cross['independent'] && cross['decisionBlocksCancel'] && cross['unknownBlocksCancel']);
+      assert(cross['cancelBlocksReject'] && cross['cancelBlocksApprove']);
+    }
+  }
+});
