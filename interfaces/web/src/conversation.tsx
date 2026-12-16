@@ -11,16 +11,21 @@ import {
   type Tools,
 } from './channel.js';
 import { type Bookmark, checkPage, useHistory } from './history.js';
-import { type Intent, resolvedIntent } from './intent.js';
+import { type Intent, matchesRun, resolvedIntent } from './intent.js';
 import { ToolObservation } from './observations.js';
 import type { useBranchCreation } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
-type Pending =
-  | { key: string; action: 'create' }
-  | { key: string; action: 'submit' | 'feedback'; target: string };
+type Submission = {
+  key: string;
+  action: 'submit' | 'feedback';
+  target: string;
+  draft: number | undefined | Promise<number | undefined>;
+};
+type Cleanup = { key: string; action: 'save'; base: number };
+type Pending = { key: string; action: 'create' } | Submission | Cleanup;
 export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
 type Props = {
   tools: Tools;
@@ -270,6 +275,9 @@ export function Chat(props: Props) {
     [mode, select] = useState<Mode>(cached?.mode ?? 'ask');
   const [busy, setBusy] = useState(false),
     [rev, revision] = useState<number | undefined>(cached?.base);
+  const saving = useRef<Promise<number | undefined> | undefined>(undefined);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const draftRead = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const quote = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -280,10 +288,10 @@ export function Chat(props: Props) {
   const enIndex = en ? 1 : 0;
   useEffect(() => {
     if (!session || current?.state !== 'open') return;
-    let ok = true;
+    const read = ++draftRead.current;
     void request<Saved>({ action: 'draft', session })
       .then((d) => {
-        if (!ok) return;
+        if (read !== draftRead.current) return;
         const local = drafts.get(session);
         if (local && (local.base ?? 0) !== d.revision && local.text !== d.text) {
           compare(d);
@@ -294,10 +302,10 @@ export function Chat(props: Props) {
         revision(d.revision);
       })
       .catch((e) => {
-        if (ok) error(e);
+        if (read === draftRead.current) error(e);
       });
     return () => {
-      ok = false;
+      draftRead.current++;
     };
   }, [request, session, current?.state, error, drafts]);
   function write(text: string, choice: Mode, base = rev) {
@@ -314,28 +322,105 @@ export function Chat(props: Props) {
       edit(row.text);
     }
   }
-  async function save(text: string) {
-    if (rev === undefined || !current || conflict) return;
+  async function persist(text: string, base: number, intent: string): Promise<Saved> {
+    const result = await request<{ revision: number }>({
+      action: 'save',
+      key: intent,
+      revision: base,
+      text,
+      session,
+    });
+    if (result.revision !== base + 1) throw Error('REVIEW');
+    return { text, revision: result.revision };
+  }
+  async function save(text: string, base: number) {
     try {
-      const result = await request<{ revision: number }>({
-        action: 'save',
-        key: key(),
-        revision: rev,
-        text,
-        session,
-      });
-      if (!mounted.current) return;
+      const result = await persist(text, base, key());
+      if (!mounted.current) return result.revision;
+      draftRead.current++;
       revision(result.revision);
       const local = drafts.get(session);
       // Saving can finish after a send has pinned its own receipt.
       if (local?.text === text && !local.pending) drafts.delete(session);
       else if (local) local.base = result.revision;
+      return result.revision;
     } catch (e) {
       if (!mounted.current) return;
       if (e instanceof Error && e.message === 'CONFLICT') {
         const server = await request<Saved>({ action: 'draft', session });
         if (mounted.current) compare(server);
+        return undefined;
       } else throw e;
+    }
+  }
+  function saveDraft() {
+    if (rev === undefined || !current || conflict || saving.current || sending.current || pending) return;
+    setSavingDraft(true);
+    saving.current = save(value, rev)
+      .catch((e) => {
+        if (mounted.current) error(e);
+        return undefined;
+      })
+      .finally(() => {
+        saving.current = undefined;
+        if (mounted.current) setSavingDraft(false);
+      });
+  }
+  function active(command: Pending) {
+    return mounted.current && drafts.get(session)?.pending === command;
+  }
+  function finishCleanup(command: Cleanup, next: Saved) {
+    if (!active(command)) return;
+    draftRead.current++;
+    // A refused clear leaves the submitted revision on the host. Keep the
+    // empty local edit in this binding until a newer revision is observed.
+    if (next.revision === command.base) {
+      drafts.set(session, { text: '', mode, base: command.base });
+      edit('');
+    } else {
+      drafts.delete(session);
+      edit(next.text);
+    }
+    compare(undefined);
+    revision(next.revision);
+    track(undefined);
+  }
+  async function accepted(command: Submission) {
+    // Pin the revision at dispatch, even if the save acknowledgement was
+    // overtaken by the run. A later read can describe another writer's draft.
+    const base = await command.draft;
+    if (!active(command)) return;
+    draftRead.current++;
+    compare(undefined);
+    edit('');
+    clear();
+    latest();
+    refresh();
+    if (session !== command.target || !base) {
+      drafts.delete(session);
+      track(undefined);
+      choose(command.target);
+      return;
+    }
+    // Acknowledging the run never acknowledges the separate draft write.
+    // Switch keys before dispatch so a remount can only query this save.
+    const cleanup: Cleanup = { action: 'save', key: key(), base };
+    drafts.set(session, { text: '', mode, base, pending: cleanup });
+    track(cleanup);
+    try {
+      finishCleanup(cleanup, await persist('', base, cleanup.key));
+    } catch (e) {
+      if (!active(cleanup)) return;
+      if (e instanceof NotSent) {
+        finishCleanup(cleanup, { text: '', revision: base });
+        error(e);
+      } else if (e instanceof Error && e.message === 'CONFLICT') {
+        try {
+          finishCleanup(cleanup, await request<Saved>({ action: 'draft', session }));
+        } catch (reason) {
+          if (active(cleanup)) error(reason);
+        }
+      } else error(Error('REVIEW'));
     }
   }
   // Pin the command before sending. A lost reply or remounted composer must
@@ -373,9 +458,16 @@ export function Chat(props: Props) {
         action: 'lookup',
         intent: pending.key,
       });
-      if (!mounted.current) return;
+      if (!active(pending)) return;
       const result = resolvedIntent(pending, intent);
       if (!result) throw Error('REVIEW');
+      if (pending.action === 'save') {
+        const row = await request<Saved>({ action: 'draft', session });
+        if (row.revision < pending.base || (result.state === 'accepted' && row.revision === pending.base))
+          throw Error('REVIEW');
+        finishCleanup(pending, row);
+        return;
+      }
       if (result.state === 'declined') {
         keepDraft(pending.action === 'create' ? undefined : pending.target);
         if (result.reason) error(Error(result.reason));
@@ -385,12 +477,7 @@ export function Chat(props: Props) {
         keepDraft(result.reference);
         return;
       }
-      drafts.delete(session);
-      track(undefined);
-      edit('');
-      clear();
-      choose(pending.target);
-      refresh();
+      await accepted(pending);
     } catch (e) {
       if (mounted.current) error(e);
     } finally {
@@ -432,23 +519,22 @@ export function Chat(props: Props) {
       }
       if (!mounted.current) return;
       const body = { key: key(), text: value, mode, revision: target.revision, session: target.id };
+      const command: Submission = {
+        key: body.key,
+        action: anchor && 'run' in anchor ? 'feedback' : 'submit',
+        target: target.id,
+        draft: saving.current ?? rev,
+      };
+      pin(command);
+      let result: Record<string, unknown>;
       if (anchor && 'run' in anchor) {
-        pin({ key: body.key, action: 'feedback', target: target.id });
         const { run, ...change } = anchor;
-        await request({ action: 'feedback', ...body, run, change });
+        result = await request({ action: 'feedback', ...body, run, change });
       } else {
-        pin({ key: body.key, action: 'submit', target: target.id });
-        await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
+        result = await request({ action: 'submit', ...body, ...(anchor ? { anchor } : {}) });
       }
-      if (!mounted.current) return;
-      drafts.delete(session);
-      track(undefined);
-      edit('');
-      clear();
-      latest();
-      if (rev) await save('').catch(error);
-      if (mounted.current) choose(target.id);
-      refresh();
+      if (!matchesRun(command.target, result)) throw Error('REVIEW');
+      await accepted(command);
     } catch (e) {
       if (mounted.current) {
         if (e instanceof NotSent) {
@@ -536,11 +622,18 @@ export function Chat(props: Props) {
               )}
               <button
                 type="button"
-                disabled={unavailable || !tools.allow('chat')}
+                disabled={busy || !!branch.pending || (!archived && !!pending) || !tools.allow('chat')}
                 onClick={() => void change(archived ? 'resume' : 'archive')}
               >
                 {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
               </button>
+              {archived && pending && (
+                <span role="status">
+                  {en
+                    ? 'Restore to check the original request. Nothing will be resent.'
+                    : '恢复会话后可核查原请求，不会重发。'}
+                </span>
+              )}
               <Confirm
                 label={en ? 'Clear' : '清除'}
                 title={en ? 'Clear session content?' : '清除会话内容？'}
@@ -644,10 +737,23 @@ export function Chat(props: Props) {
               {pending && !busy && (
                 <div className="draft-conflict">
                   <p>
-                    {en ? 'Awaiting confirmation' : '等待确认受理结果'} · <code>{short(pending.key)}</code>
+                    {pending.action === 'save'
+                      ? en
+                        ? 'Message accepted. Draft cleanup unconfirmed.'
+                        : '消息已受理，草稿清理待核查'
+                      : en
+                        ? 'Awaiting confirmation'
+                        : '等待确认受理结果'}{' '}
+                    · <code>{short(pending.key)}</code>
                   </p>
                   <button type="button" onClick={() => void reconcile()}>
-                    {en ? 'Inspect original request' : '按原请求核查'}
+                    {pending.action === 'save'
+                      ? en
+                        ? 'Check draft cleanup'
+                        : '核查草稿清理'
+                      : en
+                        ? 'Inspect original request'
+                        : '按原请求核查'}
                   </button>
                 </div>
               )}
@@ -750,8 +856,10 @@ export function Chat(props: Props) {
                 {session && (
                   <button
                     type="button"
-                    disabled={unavailable || !!conflict || rev === undefined || value.length > 4096}
-                    onClick={() => void save(value).catch(error)}
+                    disabled={
+                      unavailable || savingDraft || !!conflict || rev === undefined || value.length > 4096
+                    }
+                    onClick={saveDraft}
                   >
                     {en ? 'Save draft' : '保存草稿'}
                   </button>

@@ -817,3 +817,96 @@ test('N173 N184 R24 retains unknown decisions without locking other approvals or
     }
   }
 });
+
+test('R24 offline supplement pins all six form runs and separates the ARM64 review from settled work', () => {
+  const data = readFileSync(new URL('web-r24-supplement.json', directory));
+  assert.equal(
+    createHash('sha256').update(data).digest('hex'),
+    '664e72ba5fdfebcd961a5610698b791817253ea8d596880bfb1ad5222e3a0752',
+  );
+  type Cuts = {
+    cases: string[];
+    reopens: number;
+    extraTickets: number;
+    extraOperations: number;
+    extraCharges: number;
+  };
+  type Extension = {
+    extensionTrace: { terminalMarkerHidden: boolean; service: string; mcp: string; output: string };
+  };
+  const { source, reportSha256, forms, direct } = JSON.parse(data.toString('utf8')) as {
+    source: string;
+    reportSha256: string;
+    forms: Record<
+      string,
+      { platform: string; manifest: string; build: string; passed: number; filtered: number }
+    >;
+    direct: {
+      manifest: string;
+      engine: { proofCuts: Cuts };
+      failure: { cuts: Cuts; exits: number[]; original: string; corrected: string };
+      extensions: Extension;
+      tls: Extension;
+      handoff: { handoff: { extraDispatches: number; extraWrites: number; staleReports: string[] } };
+      partial: { unknown: number; reserved: number; observations: unknown[] };
+    };
+  };
+  assert.equal(reportSha256, index['r24']?.sha256);
+  assert.equal(source, index['r24']?.source);
+  const platforms = {
+    'macos-chrome': 'darwin-arm64',
+    'macos-chromium': 'darwin-arm64',
+    'macos-webkit': 'darwin-arm64',
+    'arm-chromium': 'linux-arm64',
+    'win-edge': 'win32-x64',
+    'win-firefox': 'win32-x64',
+  };
+  assert.deepEqual(Object.keys(forms).sort(), Object.keys(platforms).sort());
+  for (const [name, platform] of Object.entries(platforms)) {
+    const row = forms[name],
+      pin = index.builds['R24']?.[platform];
+    assert(row && pin);
+    assert.deepEqual(
+      [row.platform, row.manifest, row.build, row.passed, row.filtered],
+      [platform, pin.manifestSha256, pin.web, 1, 4],
+    );
+  }
+  assert.equal(direct.manifest, forms['arm-chromium']?.manifest);
+  for (const [cuts, count] of [
+    [direct.engine.proofCuts, 10],
+    [direct.failure.cuts, 16],
+  ] as const) {
+    assert.equal(new Set(cuts.cases).size, count);
+    assert.deepEqual(
+      [cuts.reopens, cuts.extraOperations, cuts.extraTickets, cuts.extraCharges],
+      [2, 0, 0, 0],
+    );
+  }
+  assert.deepEqual(direct.failure.exits, [0, 31, 0]);
+  assert.notEqual(direct.failure.original, direct.failure.corrected);
+  for (const [trial, kind] of [
+    [direct.extensions, 'stdio'],
+    [direct.tls, 'https'],
+  ] as const) {
+    const trace = trial.extensionTrace;
+    assert.deepEqual(
+      [trace.mcp, trace.terminalMarkerHidden, trace.output, trace.service],
+      [kind, true, 'digest-only', 'stopped'],
+    );
+  }
+  const { handoff } = direct.handoff;
+  assert.deepEqual(handoff.staleReports, ['running', 'settled']);
+  assert.deepEqual([handoff.extraWrites, handoff.extraDispatches], [0, 0]);
+  assert.deepEqual([direct.partial.unknown, direct.partial.reserved], [262144, 0]);
+  assert.deepEqual(
+    direct.partial.observations,
+    [0, 1, 2].map((round) => ({
+      round,
+      state: 'review',
+      operations: 0,
+      deliverables: 0,
+      requests: 2,
+      unresolved: 1,
+    })),
+  );
+});

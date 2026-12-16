@@ -2,7 +2,22 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { matchesTicket, resolvedIntent } from '../interfaces/web/src/intent.ts';
+import { matchesRun, matchesTicket, resolvedIntent } from '../interfaces/web/src/intent.ts';
+
+const session = randomUUID();
+const run = { session, id: randomUUID() };
+assert(matchesRun(session, run));
+for (const invalid of [undefined, '', 7, false, {}, []]) {
+  assert(!matchesRun(session, { ...run, id: invalid }));
+  assert(!matchesRun(session, { ...run, session: invalid }));
+}
+assert(!matchesRun(randomUUID(), run));
+const cleanup = { action: 'save', key: randomUUID(), base: 1 };
+const saved = { key: cleanup.key, action: 'save', state: 'accepted', revision: 2 };
+assert.equal(resolvedIntent(cleanup, saved), saved);
+for (const revision of [1, 3, '2', undefined]) assert(!resolvedIntent(cleanup, { ...saved, revision }));
+assert(!resolvedIntent(cleanup, { ...saved, action: 'submit' }));
+assert(!resolvedIntent(cleanup, { ...saved, key: randomUUID() }));
 
 const ticket = {
   id: randomUUID(),

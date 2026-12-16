@@ -18,7 +18,13 @@ for (const name of [
 ])
   delete process.env[name];
 const navigation = process.argv.includes('--navigation');
-const directory = process.argv.slice(2).find((s) => s !== '--navigation');
+const draftRead = process.argv.includes('--draft-read');
+const observe = process.argv.includes('--observe');
+assert(!draftRead || !navigation, 'Choose either --draft-read or --navigation');
+assert(!observe || draftRead, '--observe requires --draft-read');
+const directory = process.argv
+  .slice(2)
+  .find((s) => !['--navigation', '--draft-read', '--observe'].includes(s));
 const kit = directory && realpathSync(directory);
 const base = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (name, file = 'index') =>
@@ -41,6 +47,7 @@ const results = [];
 try {
   for (const width of [320, 1420]) for (const en of [false, true]) await journey(width, en);
   assert.equal(results.length, 4, 'Branch receipt check failed');
+  const passed = draftRead && results.every((r) => r.passed);
   console.log(
     JSON.stringify({
       platform: process.platform + '-' + process.arch,
@@ -48,10 +55,12 @@ try {
       browser: browser.version(),
       packaged: !!kit,
       build: JSON.parse(readFileSync(join(assets, 'manifest.json'))).build,
+      ...(draftRead && { draftRead, observe, passed }),
       results,
       externalModel: false,
     }),
   );
+  if (draftRead && !observe && !passed) process.exitCode = 1;
 } finally {
   await browser.close();
 }
@@ -66,6 +75,7 @@ async function journey(width, en) {
   const attempts = [],
     lookups = [],
     errors = [];
+  const saves = [];
   const probes = ['empty', 'wrong-key', 'wrong-action', 'checking', 'missing-reference', 'wrong-decline'];
   const info = { width, language: en ? 'en' : 'zh' };
   let daemon, client, web, code, context, project, parent;
@@ -105,6 +115,26 @@ async function journey(width, en) {
       if (new URL(req.url()).origin !== web.origin) throw Error('external');
       if (req.method() !== 'POST') return route.continue();
       const { body, request } = req.postDataJSON();
+      if (draftRead) {
+        if (body.key) {
+          assert(body.action === 'save' && body.session === parent.id);
+          attempts.push(body.key);
+          saves.push(body.revision);
+        }
+        if (body.action !== 'draft' || !gate) return route.continue();
+        assert(body.session === parent.id && !gate.used);
+        gate.used = true;
+        const reply = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 8000 });
+        try {
+          const { ok, result } = await reply.json();
+          assert(ok);
+          gate.received.resolve(result);
+          await gate.release.promise;
+          return await route.fulfill({ response: reply });
+        } finally {
+          await reply.dispose();
+        }
+      }
       if (navigation && (body.key || body.action === 'lookup')) {
         const step = gate;
         assert(step && !step.used);
@@ -207,6 +237,85 @@ async function journey(width, en) {
     assert(code && (await pin.textContent()) === code);
     if (en) await button('EN').click();
     web.allow(code, 'chat', [project.id]);
+    if (draftRead) {
+      const save = button(en ? 'Save draft' : '保存草稿');
+      const latest = () => read({ action: 'draft', session: parent.id }, generation);
+      async function response(action, trigger) {
+        const [reply] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.action === action,
+          ),
+          trigger(),
+        ]);
+        const value = await reply.json();
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
+        return value;
+      }
+      stage = 'first-save';
+      const initial = await response('draft', () => select(parent.info.title));
+      assert(initial.ok && initial.result.revision === 0);
+      await input.fill('Draft A');
+      const first = await response('save', () => save.click());
+      assert(first.ok && first.result.revision === 1);
+      await input.fill('Draft B');
+      await select(en ? 'New conversation' : '新建会话');
+      assert.equal(await input.inputValue(), '');
+      stage = 'hold-draft';
+      gate = { received: Promise.withResolvers(), release: Promise.withResolvers() };
+      await select(parent.info.title);
+      const old = await Promise.race([gate.received.promise, delay(8500, null, { ref: false })]);
+      assert(old && old.revision === 1 && old.text === 'Draft A');
+      assert.equal(await input.inputValue(), 'Draft B');
+      stage = 'save-newer';
+      const second = await response('save', () => save.click());
+      assert(second.ok && second.result.revision === 2);
+      const newer = await latest();
+      assert(newer.revision === 2 && newer.text === 'Draft B');
+      assert.equal(await input.inputValue(), 'Draft B');
+      // Deliver the real, older read only after the second save has settled.
+      // An enabled composer must preserve both the text and its revision.
+      stage = 'release-draft';
+      const late = await response('draft', () => gate.release.resolve());
+      assert(late.ok && late.result.revision === 1 && late.result.text === old.text);
+      gate = undefined;
+      const visible = await input.inputValue();
+      assert(visible === 'Draft A' || visible === 'Draft B');
+      stage = 'third-save';
+      await input.fill('Draft C');
+      const third = await response('save', () => save.click());
+      const final = await latest();
+      assert.deepEqual(saves.slice(0, 2), [0, 1]);
+      assert.equal(attempts.length, 3);
+      assert.equal(new Set(attempts).size, 3);
+      const intent = (await read({ action: 'lookup', intent: attempts[2] }, generation)).intent;
+      assert(intent.key === attempts[2] && intent.action === 'save');
+      const saved = saves[2] === 2;
+      if (saved) {
+        assert(third.ok && third.result.revision === 3 && intent.state === 'accepted');
+        assert(final.revision === 3 && final.text === 'Draft C');
+      } else {
+        assert(saves[2] === 1 && third.error === 'CONFLICT' && intent.state === 'declined');
+        assert(final.revision === 2 && final.text === 'Draft B');
+      }
+      assert.equal((await client.call('runs.list', { project: project.id })).length, 0);
+      assert.equal((await client.call('usage.get', { project: project.id })).requests, 0);
+      assert.equal((await project.approvals()).length, 0);
+      assert.deepEqual(errors, []);
+      results.push({
+        ...info,
+        delayedRevision: old.revision,
+        saveBases: saves,
+        keptNewer: visible === 'Draft B',
+        finalSave: intent.state,
+        hostRevision: final.revision,
+        modelRequests: 0,
+        approvals: 0,
+        passed: visible === 'Draft B' && saved,
+      });
+      return;
+    }
     await select(parent.info.title);
     await input.fill(text);
     await plan.click();

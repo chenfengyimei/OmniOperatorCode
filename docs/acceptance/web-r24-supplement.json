@@ -1,0 +1,351 @@
+{
+  "label": "R24",
+  "source": "2cabff5251306aad5167815eee98d967309e3156",
+  "reportSha256": "a6e01cbf20836e330dfd8af6f4e2a5dac0cee6b5d7371a843ef191b7aa70a7a1",
+  "scope": "offline supplement only",
+  "drivers": {
+    "scripts/product-candidate.mjs": "94542a0e71196dd574ee813a53274bdefc2d83a0a0a171e976e043f49cbdc078",
+    "scripts/web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a",
+    "scripts/web-journey.mjs": "4c6aa969f716bb63dceebf9b63ea861078e3c974ffebeb19d8a0de07f8ae600a",
+    "scripts/web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+    "scripts/web-handoff.mjs": "61e22c3108e19948b1789d6c1649446684fef2c9d88839a601cc6a19d75273ab",
+    "scripts/web-extensions.mjs": "4f6306b021893e5da7845d97a3c7f5798dfb670562f99e734a2837fcc63483b3",
+    "tests/engineering/stdio-fixture.ts": "6e9f1bc90a9af73363cf539b1f7325f1f5a35135c6584f803ab85fe713658d5f",
+    "tests/product/https-fixture.ts": "425c6e584d5399119cb92a0dfd46d0645c564afbd167bfe6c82b17c5fdcb3fcf",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "scripts/web-arcs.mjs": "5c9c0bb2d38e9928d9d95f4585841f7e26821f8af99f25d6d4579327717e8ce0",
+    "tests/product/collaboration.test.ts": "338d6d23b170e0e48de12fc18d4d796a716ed00f65b2ad70979eec1ebab55d2a",
+    "tests/product/fixture.ts": "6edcdcfc4b8828174b17d41d6309ac2a19d3d8c232498e314b4bac1c285921d1",
+    "tests/web/forms.ts": "dd8cba7db66f50a9ac254a967e736f83da08316dc967ff46cf6346e6ac7bfbe1",
+    "tests/web/editor.ts": "4c9ce6f7ab256037d80c36ccbca4a9533a8fea05e0e9fe2d4d4787a04f8c3d93",
+    "pnpm-lock.yaml": "121f8f0f979be0486dd3c4324220fb86c1fc00b7beea3fae0877ee6ec77b10d4"
+  },
+  "forms": {
+    "macos-chrome": {
+      "label": "R24",
+      "platform": "darwin-arm64",
+      "manifest": "a91cc0692ad94346451f9b56c5b1075901c363059bfae6407802a178b8a5828e",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    },
+    "macos-chromium": {
+      "label": "R24",
+      "platform": "darwin-arm64",
+      "manifest": "a91cc0692ad94346451f9b56c5b1075901c363059bfae6407802a178b8a5828e",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    },
+    "macos-webkit": {
+      "label": "R24",
+      "platform": "darwin-arm64",
+      "manifest": "a91cc0692ad94346451f9b56c5b1075901c363059bfae6407802a178b8a5828e",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    },
+    "arm-chromium": {
+      "label": "R24",
+      "platform": "linux-arm64",
+      "manifest": "65991e99544890fd4ab96e9f2caa9f6a4c971a2a2f74bac80b589fe951b39429",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    },
+    "win-edge": {
+      "label": "R24",
+      "platform": "win32-x64",
+      "manifest": "0eecf9cd8176dbc17fb33bbe697bdf2da4e814343a6b0341840717dd1ebf6a18",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    },
+    "win-firefox": {
+      "label": "R24",
+      "platform": "win32-x64",
+      "manifest": "0eecf9cd8176dbc17fb33bbe697bdf2da4e814343a6b0341840717dd1ebf6a18",
+      "build": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+      "passed": 1,
+      "filtered": 4
+    }
+  },
+  "direct": {
+    "platform": "linux-arm64",
+    "environment": "Ubuntu 24.04.5 ARM64 in VZ with dedicated Docker",
+    "manifest": "65991e99544890fd4ab96e9f2caa9f6a4c971a2a2f74bac80b589fe951b39429",
+    "web": "873749904913c81ecc2717db907a00aa31a126ea22d482acad348af40a3e903a",
+    "engine": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "trace",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 8,
+      "receipts": 6,
+      "paired": 6,
+      "workers": 3,
+      "proof": 1,
+      "used": {
+        "tokens": 440,
+        "requests": 11,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 440
+      },
+      "commit": "6355ab90d9c749efbe1083caad3cdcf8a0d8cfce",
+      "takeover": {
+        "afterBaseline": true,
+        "rejected": 4,
+        "withdrawn": true,
+        "approvalUnchanged": true
+      },
+      "proofCuts": {
+        "cases": [
+          "stop-absent",
+          "stop-changed",
+          "result-changed",
+          "original-result",
+          "other-boot",
+          "different-suite",
+          "other-approval",
+          "other-input",
+          "seal-lost",
+          "pointer-lost"
+        ],
+        "reopens": 2,
+        "extraTickets": 0,
+        "extraOperations": 0,
+        "extraCharges": 0
+      }
+    },
+    "emptyBeforeAndAfter": true,
+    "extensions": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "trace",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 8,
+      "extensionTrace": {
+        "skill": true,
+        "mcp": "stdio",
+        "language": false,
+        "verified": true,
+        "service": "stopped",
+        "output": "digest-only",
+        "modelFeedback": ["skill", "echo"],
+        "terminalMarkerHidden": true
+      },
+      "receipts": 8,
+      "paired": 8,
+      "workers": 3,
+      "proof": 1,
+      "used": {
+        "tokens": 520,
+        "requests": 13,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 520
+      },
+      "commit": "5d4c2ff3124279de38ad7c80db58deafd735bed9"
+    },
+    "tls": {
+      "browser": "149.0.7827.0",
+      "platform": "linux",
+      "arch": "arm64",
+      "steps": [
+        "pair",
+        "plan",
+        "opposite-decisions",
+        "build",
+        "trace",
+        "verify",
+        "diff-feedback",
+        "same-candidate",
+        "resume-latest",
+        "apply",
+        "undo",
+        "apply",
+        "commit",
+        "stale-feedback"
+      ],
+      "live": false,
+      "interventions": 8,
+      "extensionTrace": {
+        "skill": true,
+        "mcp": "https",
+        "language": false,
+        "verified": true,
+        "service": "stopped",
+        "output": "digest-only",
+        "modelFeedback": ["skill", "echo"],
+        "mcpMethods": ["initialize", "notifications/initialized", "tools/list", "tools/call", "delete"],
+        "terminalMarkerHidden": true
+      },
+      "receipts": 8,
+      "paired": 8,
+      "workers": 3,
+      "proof": 1,
+      "used": {
+        "tokens": 520,
+        "requests": 13,
+        "reserved": 0,
+        "unknown": 0,
+        "cost": 520
+      },
+      "commit": "15ad8015545ed774222b0cadd219cd506dfaed89"
+    },
+    "failure": {
+      "platform": "linux-arm64",
+      "browser": "149.0.7827.0",
+      "live": false,
+      "original": "474ca8667547c057dc6aced77e85dba917b2b522b3f71bfc6fe07c2e0646f682",
+      "corrected": "9fd408e58234181bf206c4985818cdd2fed0ed35329300ba0da23a0d89aca449",
+      "exits": [0, 31, 0],
+      "refusedOldProof": true,
+      "staleTicket": "blocked-web-and-operator-then-rejected",
+      "extraModelRequestsDuringChecks": 0,
+      "receipts": 3,
+      "clean": true,
+      "requests": 20,
+      "tokens": 800,
+      "reopens": 2,
+      "cuts": {
+        "cases": [
+          "stop-absent",
+          "stop-changed",
+          "result-changed",
+          "original-result",
+          "other-boot",
+          "different-suite",
+          "other-approval",
+          "other-input",
+          "seal-lost",
+          "pointer-lost",
+          "previous-pass",
+          "exit-zero",
+          "exit-other",
+          "wrong-key",
+          "wrong-reason",
+          "wrong-state"
+        ],
+        "reopens": 2,
+        "extraTickets": 0,
+        "extraOperations": 0,
+        "extraCharges": 0
+      }
+    },
+    "handoff": {
+      "platform": "linux",
+      "arch": "arm64",
+      "live": false,
+      "states": [
+        ["plan", "completed"],
+        ["build", "cancelled"],
+        ["build", "completed"],
+        ["ask", "completed"],
+        ["build", "completed"]
+      ],
+      "tickets": [["apply", "applied"], ["undo", "restored"], ["apply", "applied"], ["commit", "committed"]],
+      "requests": 11,
+      "tokens": 440,
+      "unknown": 0,
+      "reserved": 0,
+      "verified": true,
+      "commit": "af77561d5c1a61933b2ffcbfd07202f98facd26f",
+      "proof": 1,
+      "receipts": 6,
+      "browser": "149.0.7827.0",
+      "handoff": {
+        "cut": "stopped-before-handoff-commit",
+        "offlineUntil": "replacement-settled",
+        "originalIntents": 3,
+        "staleReports": ["running", "settled"],
+        "browserChecked": [
+          "prior-cancelled",
+          "replacement-settled",
+          "developer-settled",
+          "public-transfer",
+          "eight-resolved"
+        ],
+        "reviewerGenerations": [1, 2],
+        "developerGenerations": [1],
+        "reopens": 2,
+        "unchangedUsage": true,
+        "extraWrites": 0,
+        "extraDispatches": 0
+      }
+    },
+    "partial": {
+      "platform": "linux-arm64",
+      "browser": "149.0.7827.0",
+      "live": false,
+      "truncated": 1,
+      "observations": [
+        {
+          "round": 0,
+          "state": "review",
+          "operations": 0,
+          "deliverables": 0,
+          "requests": 2,
+          "unresolved": 1
+        },
+        {
+          "round": 1,
+          "state": "review",
+          "operations": 0,
+          "deliverables": 0,
+          "requests": 2,
+          "unresolved": 1
+        },
+        {
+          "round": 2,
+          "state": "review",
+          "operations": 0,
+          "deliverables": 0,
+          "requests": 2,
+          "unresolved": 1
+        }
+      ],
+      "unknown": 262144,
+      "reserved": 0,
+      "originalRun": true,
+      "clean": true
+    }
+  },
+  "testToolsSha256": {
+    "win32-x64": "395a3643a807962eefb21ea6f3c1450de38403c42606d56a9e12a3f7b0174295",
+    "linux-arm64": "9307e635ac5355d643705c611b9a767bd510b7f2e9fa64c6a5951fc994a561db"
+  }
+}
