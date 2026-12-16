@@ -1,11 +1,16 @@
-import { it, expect } from 'vitest';
-import { openProject } from '@omnioperator/owa-composition';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { openProject } from '@omnioperator/owa-composition';
+import { control } from '@omnioperator/owa-composition/control-v1';
 import { gateway } from '@omnioperator/rt-gateway';
-import { price, definition, limits, mock, answer, owner } from '../runtime/fixtures.js';
+import { expect, it } from 'vitest';
+import { answer, definition, limits, mock, owner, price } from '../runtime/fixtures.js';
+import { agents, cap, output, profiles } from './agents.js';
+import { budget, disk, proposal, spec } from './common.js';
 import { options, until } from './system.js';
-import { proposal, spec } from './common.js';
-import { output } from './agents.js';
+
 function worker() {
   return runtimeAdapter({ memory: true }, (id, profile) => ({
     id,
@@ -94,6 +99,69 @@ for (const cut of [
       }
     } finally {
       await p.close();
+    }
+  });
+for (const phase of ['before', 'after'] as const)
+  it('WF25–26 stop ' + phase + ' durable handoff and reopen twice', async () => {
+    const home = disk();
+    const settings = { ...home, profiles, budget, perRun: cap };
+    const child = spawnSync(process.execPath, [resolve('tests/owa/handoff-cut.mjs')], {
+      input: JSON.stringify({ phase, settings, spec, proposal: proposal('a') }),
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    expect(child.error, child.stderr).toBeUndefined();
+    if (process.platform === 'win32') expect(child.status, child.stderr).not.toBe(0);
+    else expect(child.signal, child.stderr).toBe('SIGKILL');
+    const cut = JSON.parse(readFileSync(join(home.directory, 'cut.json'), 'utf8')) as {
+      phase: string;
+      task: string;
+      assignment: string;
+      intervention: string;
+      packet?: unknown;
+    };
+    expect(cut.phase).toBe(phase);
+    const dispatched: string[] = [];
+    let prior: unknown;
+    for (let i = 0; i < 2; i++) {
+      const runtime = agents(
+        (profile) => {
+          dispatched.push(profile);
+          return JSON.stringify(output);
+        },
+        join(home.directory, 'runtime'),
+      );
+      const host = openProject(options({ ...settings, runtime }));
+      try {
+        await host.ready;
+        const client = host.connect();
+        await host.tick();
+        if (phase === 'after') await until(() => client.getTask(cut.task).state === 'completed');
+        await host.tick();
+        const task = client.getTask(cut.task);
+        const transfers = control(host).explain(cut.task).handoffs;
+        const allocations = host.allocations();
+        expect(host.intervention.get(cut.intervention).state).toBe('running');
+        expect(dispatched).toEqual(phase === 'before' ? [] : ['b']);
+        if (phase === 'before') {
+          expect(task).toMatchObject({ assignment: cut.assignment, generation: 1, state: 'waiting-review' });
+          expect(transfers).toEqual([]);
+          expect(allocations).toMatchObject([{ id: cut.assignment, state: 'review' }]);
+          expect(host.evidence()).toEqual([]);
+        } else {
+          expect(task).toMatchObject({ profile: 'b', generation: 2, state: 'completed' });
+          expect(transfers).toEqual([cut.packet]);
+          expect(allocations).toHaveLength(2);
+          expect(allocations.find((a) => a.id === cut.assignment)?.state).toBe('cancelled');
+          expect(allocations.find((a) => a.id === task.assignment)?.state).toBe('settled');
+          expect(host.evidence()).toHaveLength(1);
+        }
+        const snapshot = { task, transfers, allocations, usage: host.usage(), evidence: host.evidence() };
+        if (prior) expect(snapshot).toEqual(prior);
+        prior = snapshot;
+      } finally {
+        await host.close();
+      }
     }
   });
 it('E F05 independent cancellation while a second workstream verifies', async () => {

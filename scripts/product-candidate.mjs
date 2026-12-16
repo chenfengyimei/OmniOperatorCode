@@ -127,7 +127,13 @@ if (extensions) {
 }
 const proofCuts = process.argv.includes('--web-proof-cuts');
 const failedSuite = process.argv.includes('--web-recheck-failure');
-if (failedSuite) {
+const handoffCut = process.argv.includes('--web-handoff');
+if (handoffCut)
+  assert(
+    !failedSuite && process.platform === 'linux' && !config.directory,
+    'The handoff cut runs only in a dedicated, direct Linux project',
+  );
+if (failedSuite || handoffCut) {
   assert(
     process.argv.includes('--web') &&
       exercise &&
@@ -143,7 +149,7 @@ if (failedSuite) {
       !proofCuts &&
       !interruptDelivery &&
       !publishLab,
-    'The failed recheck is a separate offline two-file project',
+    'Use a separate offline two-file project',
   );
   delete process.env.OPENCODE_GO_API_KEY;
 }
@@ -208,7 +214,7 @@ async function lab(seq) {
     seen = 0,
     truncated = 0,
     index = 0;
-  let checkInFlight, takeover, probeFailure, extension, link;
+  let checkInFlight, takeover, probeFailure, extension, link, handoff;
   let correction = false;
   // A fixed time-sensitive regression. Only the test process reads the clock.
   // No project, suite, binding, host time or receipt is edited between checks.
@@ -386,6 +392,10 @@ async function lab(seq) {
       parent = git('rev-parse', 'HEAD');
     }
     mark('daemon');
+    if (handoffCut) {
+      const { handoffProbe } = await import('./web-handoff.mjs');
+      handoff = handoffProbe({ kit, tmp, root, path });
+    }
     daemon = await startDaemon(root);
     mark('connect');
     client = await connect({ root, start: false });
@@ -395,6 +405,7 @@ async function lab(seq) {
       dir = join(root, 'projects', project);
     mark('trust');
     await p.trust(true);
+    handoff?.restore();
     if (pin) writeFileSync(join(dir, 'git.json'), JSON.stringify({ ...pin, project }), { mode: 0o600 });
     mark('scan');
     await client.call('workspace.scan', { project });
@@ -487,6 +498,7 @@ async function lab(seq) {
         partialTool,
         disconnect,
         proofCuts,
+        handoff,
         failure: failedSuite
           ? {
               boundary,
@@ -518,6 +530,64 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (handoff) {
+        preserveForReview = true;
+        mark('handoff-reopen');
+        const { checkDelivery } = await import('./web-manual.mjs');
+        const { workbench } = await pkg('product-sdk', 'workbench-v1');
+        const before = await checkDelivery(
+          { pkg, client, project, p, path, root, git, original, file, parent },
+          true,
+        );
+        const runs = await client.call('runs.list', { project });
+        const workers = await client.call('workers.list', { project });
+        for (let i = 0; i < 2; i++) {
+          const reopened = await restart();
+          const trust = reopened.p.info.revision;
+          const ask = (body, generation) => workbench({ project, trust, generation, body }, root);
+          const { generation } = await ask({ action: 'open' }, 0);
+          for (const intent of result.originalIntents) {
+            assert.deepEqual(
+              (await ask({ action: 'lookup', intent: intent.key }, generation)).intent,
+              intent,
+            );
+          }
+          assert.deepEqual(
+            await checkDelivery({ pkg, project, path, root, git, original, file, parent, ...reopened }, true),
+            before,
+          );
+          assert.deepEqual(await client.call('runs.list', { project }), runs);
+          assert.deepEqual(await client.call('workers.list', { project }), workers);
+          assert.equal(seen, before.requests);
+        }
+        assert.equal(seen, 11);
+        console.log(
+          JSON.stringify({
+            ...before,
+            browser: result.browser,
+            handoff: {
+              cut: 'stopped-before-handoff-commit',
+              offlineUntil: 'replacement-settled',
+              originalIntents: result.originalIntents.length,
+              staleReports: ['running', 'settled'],
+              browserChecked: [
+                'prior-cancelled',
+                'replacement-settled',
+                'developer-settled',
+                'public-transfer',
+                'eight-resolved',
+              ],
+              reviewerGenerations: [1, 2],
+              developerGenerations: [1],
+              reopens: 2,
+              unchangedUsage: true,
+              extraWrites: 0,
+              extraDispatches: 0,
+            },
+          }),
+        );
+        preserveForReview = false;
+      }
       if (failedSuite) {
         preserveForReview = true;
         const { checkReopened } = await import('./web-recheck.mjs');
@@ -1060,6 +1130,7 @@ async function lab(seq) {
     if (webTrial) console.error(JSON.stringify({ stage: step, retain: preserveForReview }));
     throw e;
   } finally {
+    handoff?.restore();
     client?.close();
     await daemon?.close();
     extension?.close();

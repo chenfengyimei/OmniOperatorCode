@@ -1,7 +1,7 @@
 // N207. Alternate two independently pinned local packages. No user profile,
 // source tree, model configuration or guest engine is needed.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +20,8 @@ const { builds } = JSON.parse(
   readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)),
 );
 const args = process.argv.slice(2);
+const breakdown = args.at(-1) === '--open-breakdown';
+if (breakdown) args.pop();
 assert.equal(args.length, 2, 'Expected two unpacked local packages');
 const count = 900,
   rounds = 9;
@@ -42,6 +44,7 @@ assert.notEqual(left.id, right.id, 'Need distinct packages');
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'oc-pair-')));
 const path = join(base, 'project');
 const order = [];
+const opening = [];
 let digest;
 function stats(values) {
   const sorted = values.toSorted((a, b) => a - b);
@@ -64,12 +67,27 @@ async function run({ name, startDaemon, connect, rows }) {
   let start = performance.now();
   const record = () => row.push(Number((performance.now() - start).toFixed(3)));
   const daemon = await startDaemon(root);
+  const started = breakdown && performance.now();
   let client;
   try {
     client = await connect({ root, start: false });
+    const connected = breakdown && performance.now();
     const p = await client.projects.open({ path });
+    const opened = breakdown && performance.now();
     if (!p.info.trusted) await p.trust(true);
     record();
+    if (breakdown) {
+      assert.equal(p.info.trusted, rows.length > 0);
+      const ms = (n) => Number(n.toFixed(3));
+      opening.push({
+        name,
+        round: rows.length + 1,
+        daemon: ms(started - start),
+        connect: ms(connected - started),
+        project: ms(opened - connected),
+        trust: p.info.trusted ? null : ms(row[0] - (opened - start)),
+      });
+    }
     const project = p.id;
     for (let n = 0; n < 2; n++) {
       start = performance.now();
@@ -122,6 +140,7 @@ try {
       digest,
       rounds,
       order,
+      ...(breakdown ? { opening } : {}),
       columns,
       before,
       after,

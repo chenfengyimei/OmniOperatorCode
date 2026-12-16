@@ -4,6 +4,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 
+// An identifier inside the metadata can itself contain "a-b". Compare the
+// selected line separately and verify the entire reference against the request.
+export function verifyFeedback(quote, { text, run, change }, original) {
+  const [prompt, separator, reference, line, ...rest] = quote.split('\n');
+  assert.equal(prompt, text);
+  assert.equal(separator, '');
+  assert(reference.startsWith('[Diff reference ') && reference.endsWith(']'));
+  assert.deepEqual(JSON.parse(reference.slice('[Diff reference '.length, -1)), { run, ...change });
+  assert.equal(line, original.replace('a-b', 'a+b'));
+  assert.deepEqual(rest, []);
+}
+
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
 export async function journey({
   mark,
@@ -26,6 +38,7 @@ export async function journey({
   partialTool,
   disconnect,
   proofCuts,
+  handoff,
   failure,
   extension,
   cuts,
@@ -248,6 +261,13 @@ export async function journey({
     }
     stage('build');
     await click('新建会话');
+    const commands = [];
+    const track = (req) => {
+      if (req.method() !== 'POST') return;
+      const { action, key } = req.postDataJSON().body;
+      if (['ar.intervene', 'submit', 'decide'].includes(action)) commands.push({ action, key });
+    };
+    if (handoff) page.on('request', track);
     if (exercise) {
       const task = await p.conversations.create({ title: 'Engineering acceptance' });
       await click('Refresh');
@@ -265,10 +285,33 @@ export async function journey({
     }
     await send('构建', objective);
     await approvals();
+    if (handoff) {
+      stage('handoff-disconnect');
+      await handoff.cut(page);
+    }
     await done();
+    if (handoff) page.off('request', track);
     const info = await p.inspect(),
       review = info.reviews[0];
     const run = review.decision.id;
+    const originalIntents = [];
+    if (handoff) {
+      assert.deepEqual(
+        commands.map((c) => c.action),
+        ['ar.intervene', 'submit', 'decide'],
+      );
+      const { workbench } = await pkg('product-sdk', 'workbench-v1');
+      const trust = (await p.status()).revision;
+      const ask = (body, generation) => workbench({ project, trust, generation, body }, root);
+      const { generation } = await ask({ action: 'open' }, 0);
+      for (const c of commands) {
+        const { intent } = await ask({ action: 'lookup', intent: c.key }, generation);
+        assert.equal(intent.state, 'accepted');
+        assert.equal(intent.action, c.action);
+        if (c.action !== 'ar.intervene') assert.equal(intent.reference, run);
+        originalIntents.push(intent);
+      }
+    }
     assert.equal(readFileSync(join(path, file), 'utf8'), original);
     assert.deepEqual(
       review.tests.map((r) => r.status),
@@ -282,7 +325,7 @@ export async function journey({
       const row = info.interventions.recent.find((t) => t.run === run);
       const cases = row.tasks.flatMap((t) => t.governance.cases);
       assert.equal(new Set(cases.filter((c) => c.state === 'resolved').map((c) => c.kind)).size, 8);
-      if (proofCuts) {
+      if (proofCuts || handoff) {
         assert.equal(row.unresolved, false);
         assert.equal(row.workers.length, 3);
         const old = row.workers.filter((w) => w.state === 'cancelled');
@@ -353,7 +396,11 @@ export async function journey({
       await turn.locator('.tool-observation').getByText('已批准', { exact: true }).waitFor();
       assert.equal(await turn.locator('li[data-paired=true]').count(), paired);
     }
-    await click('OWA 工作台');
+    if (handoff) {
+      stage('handoff-inspect');
+      const res = await responseFor('organization', () => click('OWA 工作台'));
+      await handoff.inspect(page, res, run);
+    } else await click('OWA 工作台');
     const graph = page.locator('.contents .lineage');
     await graph.first().waitFor();
     assert.equal(await graph.count(), 2);
@@ -392,7 +439,7 @@ export async function journey({
       await done();
       const thread = await client.call('conversations.get', { project, session: body.session });
       const quote = thread.history.at(-1).input;
-      assert(quote.includes('[Diff reference ') && quote.includes('a+b') && !quote.includes('a-b'));
+      verifyFeedback(quote, body, original);
       const { workbench } = await pkg('product-sdk', 'workbench-v1');
       const reject = async (changes) => {
         const command = { ...body, key: randomUUID(), change: { ...body.change, ...changes } };
@@ -525,6 +572,7 @@ export async function journey({
       used: before,
       commit: oid,
     };
+    if (handoff) return { ...record, originalIntents };
     if (proofCuts) return record;
     console.log(JSON.stringify(record));
   } catch (e) {
