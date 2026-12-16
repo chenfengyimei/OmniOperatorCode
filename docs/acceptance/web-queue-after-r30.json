@@ -1,0 +1,952 @@
+{
+  "source": "6a20d283c65b4433c3386c4d63bbea4213d3af9c",
+  "record": "40b4dd9482c9f4150afd2791e737ea5b4c6594f9948a0ef1edb1e239a828cd97",
+  "driverBase": "7859df12d9fb93505de7f09b0d286d7712c95f83",
+  "drivers": {
+    "scripts/web-queue.mjs": "3dcf6fdadc16dc5bbabc062c89c99c1687576322ea8a530b82ef10ec05933325",
+    "scripts/web-clients.mjs": "56a994a76242b5ba1b151c8e456700036d16b77d545c3a5d5d9c1842a31b8516",
+    "scripts/product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "docs/acceptance/web-candidate.json": "9ac3c93c572b212653636bca832c7772b06cc5205d9b1b654f933c618522db8b",
+    "scripts/web-privacy.mjs": "f09c3f8a12898d9dbb2235f22b11ddaece6ff9023f15495d7a0d25cbbc9fcfd3"
+  },
+  "archive": "5bf26345ad4c732a1407b6db4cd775c2a505b9b9a5c2a3217885aa367b5a2ba4",
+  "engines": {
+    "macos-chrome": {
+      "platform": "darwin-arm64",
+      "label": "R30",
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "engine": "chromium",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "159.0.8154.108",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "159.0.8154.108",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "159.0.8154.108",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "macos-chromium": {
+      "platform": "darwin-arm64",
+      "label": "R30",
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "engine": "chromium",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "156.0.8078.4",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "156.0.8078.4",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "156.0.8078.4",
+          "tty": true,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "macos-webkit": {
+      "platform": "darwin-arm64",
+      "label": "R30",
+      "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+      "engine": "webkit",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "26.5",
+          "tty": true,
+          "retained": [
+            0,
+            0
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "26.5",
+          "tty": true,
+          "retained": [
+            0,
+            0
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "26.5",
+          "tty": true,
+          "retained": [
+            0,
+            0
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "win-edge": {
+      "platform": "win32-x64",
+      "label": "R30",
+      "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+      "engine": "chromium",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "158.0.4370.45",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "158.0.4370.45",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "158.0.4370.45",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "win-chrome": {
+      "platform": "win32-x64",
+      "label": "R30",
+      "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+      "engine": "chromium",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "159.0.8154.108",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "159.0.8154.108",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "159.0.8154.108",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "win-firefox": {
+      "platform": "win32-x64",
+      "label": "R30",
+      "manifest": "7d67697892c1785a2b7ec99a662d90101a8755f0adb09a7cb2d45b010af8456d",
+      "engine": "firefox",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "151.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "151.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "151.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    },
+    "arm-chromium": {
+      "platform": "linux-arm64",
+      "label": "R30",
+      "manifest": "6f163046f2c4573f88ec15a59f6071df600440b782105f038dbef9a09281fa5b",
+      "engine": "chromium",
+      "stages": [
+        {
+          "order": "cli",
+          "width": 1400,
+          "browser": "149.0.7827.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.rejected",
+          "build": "cancelled",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 19,
+          "converged": 2
+        },
+        {
+          "order": "approve",
+          "width": 320,
+          "browser": "149.0.7827.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        },
+        {
+          "order": "race",
+          "width": 1400,
+          "browser": "149.0.7827.0",
+          "tty": false,
+          "retained": [
+            2,
+            2
+          ],
+          "modelOrder": [
+            "B",
+            "A"
+          ],
+          "requests": 2,
+          "tokens": 60,
+          "reserved": 0,
+          "unknown": 0,
+          "writes": [
+            "scan",
+            "create",
+            "submit",
+            "submit",
+            "control",
+            "create",
+            "submit",
+            "control",
+            "decide",
+            "decide"
+          ],
+          "decision": "approval.approved",
+          "build": "failed",
+          "reason": "BUDGET",
+          "receipts": 1,
+          "cursorBefore": 13,
+          "cursorAfter": 20,
+          "converged": 2
+        }
+      ],
+      "externalModel": false,
+      "isolatedExecution": false
+    }
+  },
+  "hostExpiry": {
+    "platform": "darwin-arm64",
+    "label": "R30",
+    "manifest": "88c69bf91146497f0f94c3926c4a053a7622a7ceccb7e4f145b00a091f92fcdd",
+    "engine": "chromium",
+    "stages": [
+      {
+        "order": "expiry",
+        "width": 1400,
+        "browser": "159.0.8154.108",
+        "tty": true,
+        "retained": [
+          2,
+          2
+        ],
+        "modelOrder": [
+          "B",
+          "A"
+        ],
+        "requests": 2,
+        "tokens": 60,
+        "reserved": 0,
+        "unknown": 0,
+        "writes": [
+          "scan",
+          "create",
+          "submit",
+          "submit",
+          "control",
+          "create",
+          "submit",
+          "control",
+          "decide",
+          "decide"
+        ],
+        "decision": "approval.expired",
+        "build": "cancelled",
+        "receipts": 1,
+        "deadline": {
+          "beforeMs": 6235,
+          "afterMs": 3876
+        },
+        "cursorBefore": 13,
+        "cursorAfter": 19,
+        "converged": 2
+      }
+    ],
+    "externalModel": false,
+    "isolatedExecution": false
+  },
+  "macMixed": {
+    "platform": "darwin-arm64",
+    "engine": "chromium",
+    "browser": "159.0.8154.108",
+    "build": "fb34d728a35cd362d3103fd21915c328cd7be8ebd952ef173a5d5986ef2f99e7",
+    "packaged": true,
+    "checks": [
+      "4096+8000+16384-utf8+overflow-preserved-no-submit",
+      "prompt+origin+disclosure-rejected",
+      "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+      "local-download-exact-preview+allowlisted-counters-only",
+      "TUI+CLI+SDK+web-one-decision",
+      "open-dialog-client-expiry+native-reject"
+    ],
+    "modelRequests": 0,
+    "externalModel": false
+  },
+  "conditions": {
+    "syntheticBuildDeclaration": true,
+    "independentProfilePerTrial": true,
+    "tabsInSameContext": true,
+    "budget": 50000,
+    "engineUsed": false,
+    "temporaryLocalModel": true,
+    "timeOverride": false
+  },
+  "preliminary": [
+    {
+      "group": "macos-chromium",
+      "step": "scan-return",
+      "stage": "index",
+      "outcome": "missing Close on full page",
+      "actions": [
+        "scan"
+      ],
+      "modelRequests": 0
+    },
+    {
+      "group": "macos-chromium",
+      "step": "separate contexts",
+      "outcome": "three trials before same-context and cursor checks",
+      "included": false
+    },
+    {
+      "group": "macos-webkit",
+      "step": "launch",
+      "outcome": "default browser location unavailable",
+      "enteredPage": false
+    }
+  ]
+}

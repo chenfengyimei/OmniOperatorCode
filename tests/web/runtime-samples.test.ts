@@ -236,3 +236,85 @@ test('N207 N208 the two hardware profiles count idle HTTP objects separately fro
     assert.equal(control.closed.grants + control.closed.children, 0);
   }
 });
+
+const queueHash = '03d528bdadc8cca45de45cf00c6e6529f93da65b67a3c17959925c093b00702d';
+
+// E04 and E05 use the same original build request in each trial. A rejected
+// request and an approved request that later hits its cap are distinct outcomes.
+test('N184–186 two tabs rejoin the same queue while a different conversation finishes', () => {
+  const d = read('web-queue-after-r30.json', queueHash);
+  assert.equal(d.source, pin?.source);
+  assert.equal(d.record, pin?.sha256);
+  assert.equal(d.conditions.timeOverride, false);
+  assert.equal(d.conditions.tabsInSameContext, true);
+  assert.equal(d.conditions.engineUsed, false);
+  assert.equal(d.conditions.budget, 50000);
+  assert.equal(d.macMixed.modelRequests, 0);
+  assert(d.macMixed.checks.includes('TUI+CLI+SDK+web-one-decision'));
+  assert.deepEqual(Object.keys(d.engines).sort(), Object.keys(main.engines).sort());
+  const winners = new Set();
+  for (const [id, baseline] of Object.entries<{ smoke: { browser: string; platform: string } }>(
+    main.engines,
+  )) {
+    const r = d.engines[id];
+    assert.equal(r.label, 'R30');
+    assert.equal(r.platform, baseline.smoke.platform);
+    assert.equal(r.manifest, index.builds['R30']?.[r.platform]?.manifestSha256);
+    assert(!r.externalModel && !r.isolatedExecution);
+    assert.deepEqual(
+      r.stages.map((t: { order: string }) => t.order),
+      ['cli', 'approve', 'race'],
+    );
+    for (const trial of r.stages) {
+      assert.equal(trial.tty, id.startsWith('macos-'));
+      assert.equal(trial.browser, baseline.smoke.browser);
+      assert.equal(trial.width, trial.order === 'approve' ? 320 : 1400);
+      assert.equal(trial.receipts, 1);
+      assert.equal(trial.converged, 2);
+      assert.deepEqual(trial.modelOrder, ['B', 'A']);
+      assert.deepEqual([trial.requests, trial.tokens, trial.reserved, trial.unknown], [2, 60, 0, 0]);
+      assert.deepEqual(trial.writes, [
+        'scan',
+        'create',
+        'submit',
+        'submit',
+        'control',
+        'create',
+        'submit',
+        'control',
+        'decide',
+        'decide',
+      ]);
+      assert.deepEqual(trial.retained, id === 'macos-webkit' ? [0, 0] : [2, 2]);
+      const approved = trial.decision === 'approval.approved';
+      if (!approved) assert.equal(trial.decision, 'approval.rejected');
+      if (trial.order === 'race') winners.add(trial.decision);
+      else assert.equal(approved, trial.order === 'approve');
+      assert.equal(trial.build, approved ? 'failed' : 'cancelled');
+      assert.equal(trial.reason, approved ? 'BUDGET' : undefined);
+      assert.deepEqual([trial.cursorBefore, trial.cursorAfter], [13, approved ? 20 : 19]);
+      assert.equal(trial.deadline, undefined);
+    }
+  }
+  assert.deepEqual(winners, new Set(['approval.approved', 'approval.rejected']));
+});
+
+test('N184 WF20 the host expires the original ticket before delayed opposite decisions arrive', () => {
+  const d = read('web-queue-after-r30.json', queueHash);
+  const record = d.hostExpiry;
+  const mac = d.engines['macos-chrome'];
+  assert.equal(record.manifest, mac.manifest);
+  assert.equal(record.platform, 'darwin-arm64');
+  assert.equal(record.stages.length, 1);
+  const [t] = record.stages;
+  assert.equal(t.browser, mac.stages[0].browser);
+  assert.equal(t.order, 'expiry');
+  assert(t.deadline.beforeMs > 0 && t.deadline.beforeMs <= 7000 && t.deadline.afterMs > 0);
+  assert.equal(t.decision, 'approval.expired');
+  assert.equal(t.receipts, 1);
+  assert.equal(t.build, 'cancelled');
+  assert.deepEqual(t.writes, mac.stages[0].writes);
+  assert.deepEqual(t.modelOrder, ['B', 'A']);
+  assert.deepEqual([t.requests, t.tokens, t.reserved, t.unknown], [2, 60, 0, 0]);
+  assert(t.tty && t.converged === 2 && t.cursorAfter > t.cursorBefore);
+});

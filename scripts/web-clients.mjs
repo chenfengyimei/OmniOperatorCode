@@ -1,11 +1,11 @@
 // Opt-in client contention in web-privacy's synthetic directory. No credential, no grants.
 import assert from 'node:assert/strict';
-import { spawn, execFile } from 'node:child_process';
-import { join } from 'node:path';
-import { once } from 'node:events';
-import { promisify } from 'node:util';
-import { setTimeout as delay } from 'node:timers/promises';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 
 function terminal(node, args, env) {
   // Use a real terminal. Do not mock isTTY, stdin, the SDK or the authority.
@@ -33,14 +33,18 @@ function terminal(node, args, env) {
     output = '';
   }
   return {
-    async prepare() {
+    async prepare(approval) {
       await observe(/›/, 'startup');
       child.stdin.write('/approvals\n');
-      await observe(/pending/, 'pending request');
+      await observe(approval ? new RegExp(approval.id) : /pending/, 'pending request');
     },
     async reject(approval) {
       child.stdin.write('/reject ' + approval.id + ' ' + approval.revision + '\n');
       await observe(/cancelled|CONFLICT/, 'decision');
+    },
+    async empty() {
+      child.stdin.write('/approvals\n');
+      await observe(/\[\]/, 'empty approval inbox');
     },
     async close() {
       if (child.exitCode === null) child.stdin.end('/exit\n');
@@ -54,7 +58,7 @@ function terminal(node, args, env) {
     },
   };
 }
-export async function compete({ kit, root, path, p, c, client, tab, btn }) {
+export function approvalClients(kit, root, path, session) {
   const mac = process.platform === 'darwin';
   const node = join(kit, 'bin', process.platform === 'win32' ? 'node.exe' : 'node');
   const cli = join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/index.js');
@@ -62,22 +66,26 @@ export async function compete({ kit, root, path, p, c, client, tab, btn }) {
   for (const name of ['SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'HOME'])
     if (process.env[name]) env[name] = process.env[name];
   const args = [cli, '--project', path];
-  const { cursor } = await client.call('events.list', { project: p.id, after: 0 });
-  const run = await c.submit({ mode: 'ask', text: 'Synthetic client collision', requestKey: randomUUID() });
-  assert.equal((await run.result(AbortSignal.timeout(5000))).state, 'approval');
-  const [approval] = await p.approvals();
   const invoke = (...parts) =>
     promisify(execFile)(node, [...args, '--json', 'approval', ...parts], {
       env,
       timeout: 12000,
       windowsHide: true,
     });
+  return { invoke, openTerminal: () => (mac ? terminal(node, [...args, 'resume', session], env) : null) };
+}
+export async function compete({ kit, root, path, p, c, client, tab, btn }) {
+  const { cursor } = await client.call('events.list', { project: p.id, after: 0 });
+  const run = await c.submit({ mode: 'ask', text: 'Synthetic client collision', requestKey: randomUUID() });
+  assert.equal((await run.result(AbortSignal.timeout(5000))).state, 'approval');
+  const [approval] = await p.approvals();
+  const { invoke, openTerminal } = approvalClients(kit, root, path, c.id);
   const listed = JSON.parse((await invoke('list')).stdout);
   assert.deepEqual(
     listed.map((a) => [a.id, a.revision]),
     [[approval.id, approval.revision]],
   );
-  const tty = mac ? terminal(node, [...args, 'resume', c.id], env) : null;
+  const tty = openTerminal();
   let participants;
   const gate = async (route) => {
     const r = route.request();
