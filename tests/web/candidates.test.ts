@@ -1978,3 +1978,49 @@ test('N173 N208 N218 checks original submissions before clearing and verifies pa
     ['applied', 'restored', 'committed'].flatMap((s) => ['review', 'review', s]),
   );
 });
+
+test('N170 N209 N218 distinguish abandoning a challenge, losing the lock and missing the cancel button', () => {
+  const text = readFileSync(new URL('web-pairing-after-r28.json', directory), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  );
+  assert.equal(
+    createHash('sha256').update(text).digest('hex'),
+    '191e6611d075b18cdcd951fc88ae56fa9e8c60cbc7c67006eebe18ee28c74658',
+  );
+  type Loss = {
+    fault: string;
+    claimed: boolean;
+    locked: boolean;
+    opens: number;
+    locks: number;
+    retained: boolean;
+  };
+  type Pointer = { width: number; shift: number; hit: boolean; opened: boolean; modelRequests: number };
+  const record = JSON.parse(text) as {
+    original: unknown;
+    headless: boolean;
+    externalModel: boolean;
+    browsers: { name: string; pairMutations: number; pairModelRequests: number }[];
+    common: { pairLoss: { before: Loss[]; after: Loss[] }; pointer: { before: Pointer[]; after: Pointer[] } };
+  };
+  assert.deepEqual(record.original, index.builds['R28']?.['darwin-arm64']);
+  assert(record.headless && !record.externalModel);
+  assert.deepEqual(
+    record.browsers.map((b) => b.name),
+    ['chrome', 'chromium', 'webkit'],
+  );
+  assert(record.browsers.every((b) => b.pairMutations === 0 && b.pairModelRequests === 0));
+  const { pairLoss, pointer } = record.common;
+  assert.equal(pairLoss.before.filter((x) => x.retained).length, 8);
+  assert.equal(pairLoss.before.filter((x) => x.retained && x.claimed).length, 4);
+  assert.equal(new Set(pairLoss.after.map((x) => x.fault)).size, 10);
+  for (const row of pairLoss.after) {
+    assert(row.locked && row.locks === 1);
+    assert.equal(row.retained, row.fault === 'lost-lock');
+    assert.equal(row.opens, row.fault === 'open' ? 1 : 0);
+  }
+  assert.equal(pointer.before.filter((x) => x.width === 1420 && x.shift === 39 && !x.opened).length, 2);
+  assert.equal(pointer.after.length, 4);
+  assert(pointer.after.every((x) => x.shift === 0 && x.hit && x.opened && x.modelRequests === 0));
+});

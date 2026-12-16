@@ -1,6 +1,38 @@
 import type { Envelope, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 export type Project = { id: string; name: string; trust: number };
-export type Access = { mode: string; projects: Project[]; waiting: boolean };
+export type Access = { mode: string; projects: Project[]; waiting: false };
+type Claim = Access | { waiting: true };
+type Challenge = { code: string; expires: number };
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// Only an explicit wait can start another poll. The gateway checks the
+// actual permissions and trust again when a project is opened.
+export function checkedClaim(info: Claim): Claim {
+  if (info.waiting === true && Object.keys(info).length === 1) return info;
+  if (
+    info.waiting !== false ||
+    typeof info.mode !== 'string' ||
+    !info.mode ||
+    !Array.isArray(info.projects) ||
+    !info.projects.length
+  )
+    throw Error('REVIEW');
+  const ids = new Set<string>();
+  for (const p of info.projects) {
+    if (
+      !p ||
+      typeof p.id !== 'string' ||
+      !uuid.test(p.id) ||
+      ids.has(p.id) ||
+      typeof p.name !== 'string' ||
+      !Number.isSafeInteger(p.trust) ||
+      p.trust < 1
+    )
+      throw Error('REVIEW');
+    ids.add(p.id);
+  }
+  return info;
+}
 export type Request = <T>(body: WebCommand, wait?: AbortSignal) => Promise<T>;
 // Only a correlated pre-dispatch refusal proves that no intent was sent.
 export class NotSent extends Error {}
@@ -124,14 +156,39 @@ export async function start(onLock: (reason: string) => void) {
   }
   const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));
   release = { ...(await packet({ action: 'lock' })).init, keepalive: true };
-  const challenge = await send<{ code: string; expires: number }>({ action: 'pair', publicKey });
+  let challenge: Challenge;
+  try {
+    challenge = await send<Challenge>({ action: 'pair', publicKey });
+    if (
+      typeof challenge.code !== 'string' ||
+      !/^\d{6}$/.test(challenge.code) ||
+      !Number.isSafeInteger(challenge.expires) ||
+      challenge.expires < 1
+    )
+      throw Error('REVIEW');
+  } catch (error) {
+    // The gateway can already hold a challenge even though the caller has
+    // no Channel to close yet.
+    close();
+    throw error;
+  }
   document.addEventListener('keydown', activity);
   document.addEventListener('pointerdown', activity);
   return {
-    ...challenge,
+    code: challenge.code,
+    expires: challenge.expires,
     close,
     connection,
-    claim: () => send<Access>({ action: 'claim' }),
+    async claim() {
+      try {
+        return checkedClaim(await send<Claim>({ action: 'claim' }));
+      } catch (error) {
+        // A lost response may have consumed the grant. Abandon just this
+        // page, even when the user stays on the locked screen.
+        close();
+        throw error;
+      }
+    },
     async lock() {
       try {
         await send({ action: 'lock' });

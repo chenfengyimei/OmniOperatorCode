@@ -28,8 +28,17 @@ const mixed = args.includes('--mixed');
 const keyboard = args.includes('--approval-keys');
 const controls = args.includes('--approval-controls');
 const receipts = controls || args.includes('--approval-receipts');
+const pointer = args.includes('--approval-pointer');
+assert(!pointer || !(receipts || keyboard || mixed), 'Run the pointer trials in a fresh profile');
 const release = args.find(
-  (a) => !['--mixed', '--approval-keys', '--approval-receipts', '--approval-controls'].includes(a),
+  (a) =>
+    ![
+      '--mixed',
+      '--approval-keys',
+      '--approval-receipts',
+      '--approval-controls',
+      '--approval-pointer',
+    ].includes(a),
 );
 const kit = release ? realpathSync(release) : null;
 if (mixed) assert(kit, 'Pass the local package to the multi-client test');
@@ -79,6 +88,18 @@ try {
     headless: true,
     ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
   });
+  if (pointer) {
+    const { approvalPointer } = await import('./web-approval-pointer.mjs');
+    const results = [];
+    for (const width of [320, 1420])
+      for (const en of [false, true])
+        results.push(await approvalPointer({ browser, web, getCode: () => code, p, client, width, en }));
+    if (results.some((r) => Math.abs(r.shift) > 1 || !r.hit || !r.opened)) {
+      console.error(JSON.stringify(results));
+      throw Error('Cancel moved or failed to open while the pointer was down');
+    }
+    checks.push({ approvalPointer: results });
+  }
   if (keyboard) {
     const { approvalKeys } = await import('./web-key-driver.mjs');
     const results = [];

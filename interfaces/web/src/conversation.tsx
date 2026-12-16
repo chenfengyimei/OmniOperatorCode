@@ -92,6 +92,7 @@ function Turn({
   const split = Math.max(diff, run.input.lastIndexOf('\n\n[Source reference '));
   const text = run.answer || (run.state === 'running' ? relevant.map((e) => e.text ?? '').join('') : '');
   const timeline = relevant.filter((e) => !e.text);
+  const cancellable = ['queued', 'running', 'approval', 'paused'].includes(run.state);
   async function control(command: 'pause' | 'resume' | 'cancel') {
     await commands.control(run, command);
   }
@@ -134,11 +135,20 @@ function Turn({
       {run.state === 'running' && !text && (
         <p className="muted">{en ? 'Waiting for the next event…' : '正在等待下一条执行事件…'}</p>
       )}
-      {timeline.length > 0 && (
+      {/* The thread can arrive before its events. Keep the disclosure in place
+          so the first event cannot move Cancel between pointerdown and up. */}
+      {(cancellable || timeline.length > 0) && (
         <details className="timeline">
           <summary>
-            {en ? 'Timeline' : '执行时间线'} · {timeline.length}
+            {en ? 'Timeline' : '执行时间线'} · {timeline.length || '—'}
           </summary>
+          {!timeline.length && (
+            <p>
+              {en
+                ? 'No timeline entries for this run in the current view.'
+                : '当前视图暂无本次运行的时间线记录。'}
+            </p>
+          )}
           {timeline.map((e) => (
             <p key={e.sequence}>
               <code>#{e.sequence}</code> {e.kind} · {when(e.at)}
@@ -178,7 +188,7 @@ function Turn({
             {run.state === 'paused' ? (en ? 'Resume' : '继续') : en ? 'Pause' : '暂停'}
           </button>
         )}
-        {['queued', 'running', 'approval', 'paused'].includes(run.state) && (
+        {cancellable && (
           <Confirm
             label={en ? 'Cancel run' : '取消运行'}
             title={en ? 'Cancel this run?' : '取消本次运行？'}

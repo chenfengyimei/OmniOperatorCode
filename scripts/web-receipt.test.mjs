@@ -2,6 +2,7 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { checkedClaim } from '../interfaces/web/src/channel.ts';
 import {
   bindWrite,
   linkedTicket,
@@ -14,6 +15,30 @@ import {
   validRecent,
   verifiedIntent,
 } from '../interfaces/web/src/intent.ts';
+
+const claimProject = { id: randomUUID(), name: 'sample', trust: 1 };
+const grant = {
+  waiting: false,
+  mode: 'read',
+  projects: [claimProject, { ...claimProject, id: randomUUID() }],
+};
+assert.deepEqual(checkedClaim({ waiting: true }), { waiting: true });
+assert.equal(checkedClaim(grant), grant);
+for (const change of [
+  { waiting: true },
+  { waiting: undefined },
+  { waiting: 0 },
+  { mode: '' },
+  { mode: ['work'] },
+  { projects: undefined },
+  { projects: [] },
+  { projects: [claimProject, claimProject] },
+  { projects: [null] },
+  ...[{ id: 'wrong' }, { id: [claimProject.id] }, { name: {} }, { trust: 0 }, { trust: 1.5 }].map((bad) => ({
+    projects: [claimProject, { ...claimProject, id: randomUUID(), ...bad }],
+  })),
+])
+  assert.throws(() => checkedClaim({ ...grant, ...change }), /REVIEW/);
 
 const session = randomUUID();
 const run = { session, id: randomUUID() };

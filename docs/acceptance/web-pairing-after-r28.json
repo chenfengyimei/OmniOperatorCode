@@ -1,0 +1,313 @@
+{
+  "platform": "darwin-arm64",
+  "base": "ff69e84ddc3fe1600220b5055fcd1e9e649c3664",
+  "original": {
+    "archiveSha256": "7265c223a5bfac26eb53a2315982266b3f84945a84c0ebe924abccdc18eb291f",
+    "manifestSha256": "fcbda7335acdd4bb786e75cbac57d0b9ec87b9f0e1016b93090bae7a5c98c087",
+    "web": "a5214722a7c1ad8285cb65c90fbad233473ce06e3766bd3640d641e69f53ccc5",
+    "source": "52febb9a6a61f2bd29033611d2a1f39478aa86de",
+    "sbomSha256": "df4493361d0bb626b0eb99e7d97d9ba78b531bfdee725ab8f3424d878becd08b",
+    "components": 81,
+    "files": 1306
+  },
+  "updatedWeb": "09687e506a15325545376e4928981d356aae02d6b149618cd408b0d883ea1dc6",
+  "node": "24.16.0",
+  "headless": true,
+  "externalModel": false,
+  "browsers": [
+    {
+      "name": "chrome",
+      "version": "159.0.8154.108",
+      "closeMs": {
+        "before": 253,
+        "after": 251
+      },
+      "pairMutations": 0,
+      "pairModelRequests": 0
+    },
+    {
+      "name": "chromium",
+      "version": "156.0.8078.4",
+      "closeMs": {
+        "before": 251,
+        "after": 252
+      },
+      "pairMutations": 0,
+      "pairModelRequests": 0
+    },
+    {
+      "name": "webkit",
+      "version": "26.5",
+      "closeMs": {
+        "before": 252,
+        "after": 252
+      },
+      "pairMutations": 0,
+      "pairModelRequests": 0
+    }
+  ],
+  "common": {
+    "pairLoss": {
+      "before": [
+        {
+          "fault": "pair",
+          "claimed": false,
+          "locked": true,
+          "claims": 0,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "invalid-code",
+          "claimed": false,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "waiting",
+          "claimed": false,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "before-claim",
+          "claimed": false,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "claimed",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "wrong-request",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "empty-scope",
+          "claimed": true,
+          "locked": false,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        },
+        {
+          "fault": "missing-state",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 1,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "open",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 1,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "lost-lock",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 0,
+          "retained": true
+        }
+      ],
+      "after": [
+        {
+          "fault": "pair",
+          "claimed": false,
+          "locked": true,
+          "claims": 0,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "invalid-code",
+          "claimed": false,
+          "locked": true,
+          "claims": 0,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "waiting",
+          "claimed": false,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "before-claim",
+          "claimed": false,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "claimed",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "wrong-request",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "empty-scope",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "missing-state",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "open",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 1,
+          "locks": 1,
+          "retained": false
+        },
+        {
+          "fault": "lost-lock",
+          "claimed": true,
+          "locked": true,
+          "claims": 1,
+          "opens": 0,
+          "locks": 1,
+          "retained": true
+        }
+      ]
+    },
+    "pointer": {
+      "before": [
+        {
+          "width": 320,
+          "language": "zh",
+          "shift": -1,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "shift": -1,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "shift": 39,
+          "hit": false,
+          "opened": false,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "shift": 39,
+          "hit": false,
+          "opened": false,
+          "modelRequests": 0
+        }
+      ],
+      "after": [
+        {
+          "width": 320,
+          "language": "zh",
+          "shift": 0,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 320,
+          "language": "en",
+          "shift": 0,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "zh",
+          "shift": 0,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        },
+        {
+          "width": 1420,
+          "language": "en",
+          "shift": 0,
+          "hit": true,
+          "opened": true,
+          "modelRequests": 0
+        }
+      ]
+    }
+  },
+  "drivers": {
+    "scripts/web-approval-pointer.mjs": "37aa7e57bdf433b598bd965ea7e3c2ff8cae4210fd86fc15f8bcc5b895c27be4",
+    "scripts/web-pair-loss.mjs": "1747e915ff9d6d1030a5b1de8ccbdebcf909e215ebff7331c873ac11f4774a7d",
+    "scripts/web-connection.mjs": "a5f3e0021d496f521d4766d34505fa903ae27187824ccf5dda9b669898db595b",
+    "scripts/web-privacy.mjs": "f09c3f8a12898d9dbb2235f22b11ddaece6ff9023f15495d7a0d25cbbc9fcfd3"
+  }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Project } from './channel.js';
+import { type Project, uuid } from './channel.js';
 
 const paths = {
   chat: 'c',
@@ -21,7 +21,6 @@ export type Location = {
   run: string;
 };
 export const home: Location = { page: 'chat', session: '', panel: undefined, run: '' };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function revision(value: string | undefined) {
   return !!value && /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 }

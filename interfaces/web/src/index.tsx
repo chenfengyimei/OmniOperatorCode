@@ -1042,6 +1042,15 @@ function App() {
         {reason ? (
           <>
             <p>{describe(reason, en)}</p>
+            <p>
+              {en ? 'Before pairing again, run ' : '重新配对前，在启动终端用 '}
+              <code>pages</code>
+              {en
+                ? ' in the launch terminal. If the old page is still listed, run '
+                : ' 核对旧页。若仍在列表中，用 '}
+              <code>{en ? 'revoke PAGE_ID' : 'revoke 页面编号'}</code>
+              {en ? ' for that page.' : ' 单独撤销。'}
+            </p>
             <button type="button" className="primary" onClick={() => location.reload()}>
               {en ? 'Pair again' : '重新配对'}
             </button>

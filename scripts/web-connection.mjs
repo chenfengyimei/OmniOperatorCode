@@ -19,9 +19,12 @@ for (const k of [
   delete process.env[k];
 const resume = process.argv.includes('--resume');
 const release = process.argv.includes('--release');
-assert(!release || !resume, 'Run page exit and freeze trials separately');
+const pairing = process.argv.includes('--pair-loss');
+const observe = process.argv.includes('--observe');
+assert([resume, release, pairing].filter(Boolean).length <= 1, 'Run lifecycle trials separately');
 const dir = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 const kit = dir && realpathSync(dir);
+assert(!observe || (pairing && kit), 'Observation requires a packaged pairing trial');
 const prefix = kit ? join(kit, 'lib/node_modules/@omnioperator') : resolve('interfaces');
 const pkg = (n) => import(kit ? pathToFileURL(join(prefix, n, 'dist/index.js')).href : '@omnioperator/' + n);
 const { startDaemon } = await pkg('product-daemon'),
@@ -161,6 +164,16 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(await p.conversations.list(), initial);
   checks.push('offline-revocation+no-confirmation+peer-unaffected');
+  let lost;
+  if (pairing) {
+    const { pairLoss } = await import('./web-pair-loss.mjs');
+    lost = await pairLoss({ browser, web, peerPage: second, observe });
+    assert.deepEqual(events, []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await p.conversations.list(), initial);
+    assert.equal((await client.call('usage.get', { project: p.id })).requests, 0);
+    checks.push('pairing-interruption+independent-peer');
+  }
   let exits;
   if (release) {
     exits = [await pageExit(second, false), await pageExit(second, true)];
@@ -218,6 +231,7 @@ try {
       checks,
       closeMs,
       lifecycle,
+      ...(lost && { lost, observe, packaged: !!kit, modelRequests: 0 }),
       ...(exits && { exits, packaged: !!kit, modelRequests: 0 }),
       mutations: events.length,
       externalModel: false,
