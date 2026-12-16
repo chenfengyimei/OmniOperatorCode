@@ -878,8 +878,14 @@ type Ticket = {
   candidate: string;
 };
 type Review = {
-  decision: { base: string; candidate: string; evidence: string[] };
-  proof: null | { job: string; state: string; digest: string | null };
+  decision: { id: string; base: string; candidate: string; evidence: string[] };
+  proof: null | {
+    job: string;
+    state: string;
+    candidate: string;
+    digest: string | null;
+    test?: { status: string; exit: number | null };
+  };
   eligible: boolean;
   tests: unknown;
   changes: Change[];
@@ -905,10 +911,42 @@ function useDeadline(at?: number) {
   }, [at]);
   return at !== undefined && at <= Date.now();
 }
-function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
+function TicketView({
+  tools,
+  ticket: t,
+  review,
+  epoch,
+}: {
+  tools: Tools;
+  ticket: Ticket;
+  review?: Review;
+  epoch: number;
+}) {
   const { request, error, refresh, lang: en } = tools;
   const [record, show] = useState<Ticket>();
   const expired = useDeadline(t.state === 'pending' ? t.expires : undefined);
+  const [checked, setChecked] = useState<{ epoch: number; value: Review }>();
+  useEffect(() => {
+    if (review || t.state !== 'pending' || expired || !epoch) return;
+    let current = true;
+    void request<Review>({ action: 'review', run: t.run })
+      .then((value) => {
+        if (current) setChecked({ epoch, value });
+      })
+      .catch((e) => {
+        if (current) error(e);
+      });
+    return () => {
+      current = false;
+    };
+  }, [epoch, request, error, review, t.run, t.state, expired]);
+  const source = review ?? (checked?.epoch === epoch ? checked.value : undefined);
+  const canApprove =
+    source?.decision.id === t.run &&
+    source.decision.candidate === t.candidate &&
+    source.proof?.candidate === t.candidate &&
+    source.proof.state === 'passed' &&
+    !!source.proof.digest;
   const label = {
     apply: en ? 'Apply' : '写回',
     undo: en ? 'Undo' : '撤销',
@@ -944,9 +982,13 @@ function TicketView({ tools, ticket: t }: { tools: Tools; ticket: Ticket }) {
                 label={decision === 'approve' ? (en ? 'Confirm ' : '确认') + label : en ? 'Reject' : '拒绝'}
                 title={label}
                 primary={decision === 'approve'}
-                disabled={expired || !tools.allow(t.kind === 'commit' ? 'git' : 'delivery')}
+                disabled={
+                  expired ||
+                  (decision === 'approve' && !canApprove) ||
+                  !tools.allow(t.kind === 'commit' ? 'git' : 'delivery')
+                }
                 run={async () => {
-                  if (t.expires <= Date.now()) return;
+                  if (t.expires <= Date.now() || (decision === 'approve' && !canApprove)) return;
                   try {
                     await request({
                       action: 'confirm',
@@ -1027,7 +1069,7 @@ export function ReviewPane({
     .filter((t) => t.state === 'pending')
     .reduce((n, t) => Math.max(n, t.expires), 0);
   const elapsed = useDeadline(latestPending || undefined);
-  if (!run || !v)
+  if (!run || !v || v.decision.id !== run)
     return (
       <Empty icon={evidence ? 'shield' : 'diff'}>
         {en ? 'Select a verified candidate from the conversation.' : '在对话中选择已验证的候选版本。'}
@@ -1073,6 +1115,13 @@ export function ReviewPane({
           <code>{short(proof.job)}</code>
         </p>
       )}
+      {proof?.state === 'failed' && proof.test?.status === 'failed' && (
+        <p role="alert" className="warning">
+          {en
+            ? `The pinned test failed with exit code ${proof.test.exit}. Write-back is blocked. Request a correction in Build, then verify the new candidate.`
+            : `原测试未通过，退出码 ${proof.test.exit}。已阻止写回。可在对话中选择“构建”请求修正，再复验新候选。`}
+        </p>
+      )}
       {v.eligible && changes.length > 0 ? (
         <>
           <footer>
@@ -1103,7 +1152,7 @@ export function ReviewPane({
               </p>
             </Confirm>
           </footer>
-          {proof?.state === 'passed' && proof.digest && !committed && (
+          {proof?.state === 'passed' && proof.digest && proof.candidate === candidate && !committed && (
             <footer>
               {(['apply', 'undo', 'commit'] as const).map((kind) => (
                 <button
@@ -1140,7 +1189,7 @@ export function ReviewPane({
         <p>{en ? 'Read only' : '只读记录'}</p>
       )}
       {v.tickets.toReversed().map((t) => (
-        <TicketView key={t.id + t.state} tools={tools} ticket={t} />
+        <TicketView key={t.id + t.state} tools={tools} ticket={t} review={v} epoch={epoch} />
       ))}
     </section>
   );
@@ -1181,7 +1230,7 @@ export function Recovery({ tools, epoch }: { tools: Tools; epoch: number }) {
         <Detail data={data?.diagnostics} />
       </details>
       {data?.tickets.map((t) => (
-        <TicketView tools={tools} key={t.id + t.state} ticket={t} />
+        <TicketView tools={tools} key={t.id + t.state} ticket={t} epoch={epoch} />
       ))}
       <h3>{en ? 'Recent intents' : '近期操作'}</h3>
       {data?.items.map((i) => (

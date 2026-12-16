@@ -126,6 +126,27 @@ if (extensions) {
   delete process.env.OPENCODE_GO_API_KEY;
 }
 const proofCuts = process.argv.includes('--web-proof-cuts');
+const failedSuite = process.argv.includes('--web-recheck-failure');
+if (failedSuite) {
+  assert(
+    process.argv.includes('--web') &&
+      exercise &&
+      multi &&
+      process.env.OMNI_GIT_PROFILE &&
+      !live &&
+      !manual &&
+      !webCuts &&
+      !staleGuest &&
+      !partialTool &&
+      !disconnect &&
+      !extensions &&
+      !proofCuts &&
+      !interruptDelivery &&
+      !publishLab,
+    'The failed recheck is a separate offline two-file project',
+  );
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 if (proofCuts)
   assert(
     process.argv.includes('--web') &&
@@ -188,6 +209,10 @@ async function lab(seq) {
     truncated = 0,
     index = 0;
   let checkInFlight, takeover, probeFailure, extension, link;
+  let correction = false;
+  // A fixed time-sensitive regression. Only the test process reads the clock.
+  // No project, suite, binding, host time or receipt is edited between checks.
+  const boundary = failedSuite ? Date.now() + (config.directory ? 70000 : 40000) : 0;
   const firstTools = extensions ? ['skill', 'mcp_query'] : [];
   const server = createServer(async (req, res) => {
     assert.equal(req.url, '/v1/chat/completions');
@@ -249,7 +274,7 @@ async function lab(seq) {
               ? {
                   file: other ? secondFile : file,
                   before: other ? 'add(a,b)-1' : 'a-b',
-                  after: other ? 'add(a,b)' : 'a+b',
+                  after: other ? 'add(a,b)' : correction ? '(a+b)+0' : 'a+b',
                   expected: 'observed',
                 }
               : { suite: 'unit' };
@@ -312,6 +337,11 @@ async function lab(seq) {
       ...extension?.files,
       'packages/check/check.cjs':
         (disconnect ? 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1450);' : '') +
+        (failedSuite
+          ? "if(!Number.isNaN(require('../math/add.cjs')(NaN,0)))process.exit(32);if(Date.now()>=" +
+            boundary +
+            "&&Object.is(require('../math/add.cjs')(-0,-0),-0))process.exit(31);"
+          : '') +
         "if(require('../math/add.cjs')(2,3)!==5)process.exit(1);" +
         (multi
           ? "for(const [a,b] of [[2,3],[0,-4],[-5,2],[0,0],[2.5,0.25]])for(const f of ['../net/total.cjs','../math/add.cjs'])if(require(f)(a,b)!==a+b)process.exit(1);"
@@ -457,6 +487,16 @@ async function lab(seq) {
         partialTool,
         disconnect,
         proofCuts,
+        failure: failedSuite
+          ? {
+              boundary,
+              correct() {
+                assert(!correction && index === 7);
+                correction = true;
+                index = 0;
+              },
+            }
+          : undefined,
         extension,
         cuts: webCuts
           ? {
@@ -478,6 +518,41 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (failedSuite) {
+        preserveForReview = true;
+        const { checkReopened } = await import('./web-recheck.mjs');
+        for (let i = 0; i < 2; i++) {
+          mark('recheck-restart');
+          const host = await restart();
+          await checkReopened({ ...host, pkg, root, project, result });
+          assert.equal(git('rev-parse', 'HEAD'), parent);
+          assert.equal(git('status', '--porcelain'), '');
+          assert.equal(seen, result.used.requests);
+        }
+        const { used, report } = result;
+        const { exerciseProofs } = await import('./web-proofs.mjs');
+        const trust = (await client.projects.open({ path })).info.revision;
+        client.close();
+        await daemon.close();
+        client = daemon = undefined;
+        const cuts = await exerciseProofs({
+          mark,
+          root,
+          project,
+          trust,
+          pkg,
+          job: result.proof.job,
+          source: result.run,
+          failure: result,
+        });
+        assert.equal(git('rev-parse', 'HEAD'), parent);
+        assert.equal(git('status', '--porcelain'), '');
+        assert.equal(seen, used.requests);
+        console.log(
+          JSON.stringify({ ...report, requests: used.requests, tokens: used.tokens, reopens: 2, cuts }),
+        );
+        preserveForReview = false;
+      }
       if (link) {
         preserveForReview = true;
         mark('link-review');
@@ -610,7 +685,7 @@ async function lab(seq) {
     const session = await p.conversations.create({ title: 'Synthetic ' + seq });
     const { collaborate, caseKinds } = exercise ? await pkg('product-sdk', 'collaboration-v1') : {};
     if (exercise) {
-      const trust = (await p.status()).revision;
+      const trust = (await client.projects.open({ path })).info.revision;
       await collaborate(
         project,
         { trust, key: 'mandate', action: 'intervene', data: { session: session.id, kinds: caseKinds } },

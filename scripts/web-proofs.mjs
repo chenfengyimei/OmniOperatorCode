@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-export async function exerciseProofs({ mark, root, project, trust, pkg, job, source }) {
+export async function exerciseProofs({ mark, root, project, trust, pkg, job, source, failure }) {
   const { openJournal, digest } = await pkg('product-store');
   const { startDaemon } = await pkg('product-daemon');
   const { workbench } = await pkg('product-sdk', 'workbench-v1');
@@ -34,8 +34,9 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
       }
       if (!proof) {
         const value = await read();
-        assert.equal(value.proof.state, 'passed');
+        assert.equal(value.proof.state, failure ? 'failed' : 'passed');
         assert.equal(value.proof.job, job);
+        if (failure) assert.deepEqual(value.proof, failure.proof);
         return value.proof;
       }
       await assert.rejects(read(), /DENIED|REVIEW/);
@@ -45,7 +46,7 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
             action: 'prepare',
             run: source,
             candidate: proof.candidate,
-            proof: proof.digest,
+            proof: failure ? failure.previous.digest : proof.digest,
             kind: 'apply',
             key: randomUUID(),
           },
@@ -53,6 +54,13 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
         ),
         /DENIED|REVIEW/,
       );
+      if (failure) {
+        const { operate } = await pkg('product-sdk', 'operator-v1');
+        await assert.rejects(
+          operate(project, { action: 'prepare', kind: 'apply', run: source, key: randomUUID() }, root),
+          /DENIED|REVIEW/,
+        );
+      }
     } finally {
       await daemon.close();
     }
@@ -130,7 +138,52 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
       },
     ],
     ['seal-lost', 'verification-seal', job, null],
+    ['pointer-lost', 'verification', source, null],
   ];
+  if (failure)
+    mutations.push(
+      ['previous-pass', 'verification', source, () => failure.previous.job],
+      [
+        'exit-zero',
+        'candidate',
+        job,
+        (x) => {
+          x.report.operations[0].test.exit = 0;
+        },
+      ],
+      [
+        'exit-other',
+        'candidate',
+        job,
+        (x) => {
+          x.report.operations[0].test.exit = 30;
+        },
+      ],
+      [
+        'wrong-key',
+        'candidate',
+        job,
+        (x) => {
+          x.report.operations[0].key = replacement;
+        },
+      ],
+      [
+        'wrong-reason',
+        'run',
+        job,
+        (x) => {
+          x.reason = 'DENIED';
+        },
+      ],
+      [
+        'wrong-state',
+        'run',
+        job,
+        (x) => {
+          x.state = 'completed';
+        },
+      ],
+    );
   if (initial.bridged)
     mutations.push([
       'wrong-guest',
@@ -145,8 +198,8 @@ export async function exerciseProofs({ mark, root, project, trust, pkg, job, sou
     const saved = modify((db) => {
       const entry = db.need(kind, id);
       if (change) {
-        const copy = structuredClone(entry);
-        change(copy);
+        let copy = structuredClone(entry);
+        copy = change(copy) ?? copy;
         assert.notDeepEqual(entry, copy);
         db.put(kind, id, copy);
       } else db.remove(kind, id);

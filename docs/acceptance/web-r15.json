@@ -1,0 +1,5647 @@
+{
+  "source": "99f9986f42e21854d763a0d8fac0d81046b2118e",
+  "status": "local review only",
+  "platforms": {
+    "darwin-arm64": {
+      "environment": "macOS/VZ",
+      "kit": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "27.2.0",
+        "manifest": "492db51c4a5b4a0ae30cb37685c5a8ca9935b662acd7a56423de881ec43e90ae",
+        "started": "2026-12-15T18:48:30.987Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1306,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-15T18:48:35.512Z"
+      },
+      "web": {
+        "platform": "darwin-arm64",
+        "version": "1.0.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "darwin",
+        "connections": 6,
+        "pages": 35,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "archives": [
+          "0333f83387f7eaa7d28ab9207cf9b649c282fb16a8f9a6eb572708c468cff586",
+          "f42717b3d1d3de56729faac6f97ffd4f42d15f8f2a2ded598f1089838963ae9f",
+          "310ec7a620ffab89aeb67be026fb30eb865930e640677d88276ad6273acf16a3"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R14",
+          "R14-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R15",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R14-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R15-web+R15-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R14",
+          "R14-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "readyMs": 644,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "scan": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+          "unavailable-preview+explicit-read",
+          "declined-after-unknown+old-index+explicit-rescan",
+          "correlated-not-sent",
+          "before-send+two-missing-lookups+no-retry"
+        ],
+        "attempts": 5,
+        "lookups": 7,
+        "host": [1, "DENIED", 2],
+        "modelRequests": 0
+      },
+      "connection": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 254,
+        "mutations": 0,
+        "externalModel": false
+      },
+      "focus": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "version": "156.0.8078.4",
+        "engine": "chromium",
+        "viewports": [320, 640, 1024, 1400],
+        "checks": [
+          {
+            "language": "zh",
+            "forcedColors": false,
+            "reducedMotion": true
+          },
+          {
+            "language": "en",
+            "forcedColors": true,
+            "reducedMotion": true
+          }
+        ],
+        "hints": 1,
+        "externalModel": false
+      },
+      "privacy": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "checks": [
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 2
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "history": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 60.23,
+            "p95": 114.37,
+            "p99": 115.52,
+            "max": 115.52,
+            "raw": [
+              39.23, 60.98, 61.93, 59.54, 59.73, 60.11, 58.43, 59.01, 60.23, 60.37, 59.92, 59.29, 59.69,
+              60.77, 113.51, 112.09, 60.64, 111.41, 115.52, 114.37
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 48.7,
+            "p95": 48.8,
+            "p99": 65,
+            "max": 65,
+            "raw": [
+              48.8, 47.9, 48.5, 48.4, 48.4, 48.3, 48.5, 48.7, 48.8, 48.7, 48.7, 48.7, 48.7, 48.8, 65, 48.7,
+              48.3, 48.8, 48, 47.8
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 31.3,
+            "p95": 32.6,
+            "p99": 32.9,
+            "max": 32.9,
+            "raw": [
+              30.9, 31.4, 31.1, 31.2, 31, 31.4, 31.3, 31.5, 31.6, 31.6, 31.6, 31.4, 30.9, 31.4, 32.9, 17.8,
+              31.3, 18.9, 31.1, 32.6
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 77,
+            "p95": 173,
+            "p99": 178,
+            "max": 178,
+            "raw": [
+              32, 3, 5, 178, 164, 151, 136, 124, 55, 10, 7, 173, 154, 131, 113, 94, 77, 51, 35, 17, 127, 89,
+              41, 72, 25, 8, 5, 157, 132, 98, 77, 45
+            ]
+          },
+          "catchUpMs": [1254, 3365, 6373],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 14,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 3,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      "stream-faults": {
+        "platform": "darwin-arm64",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 80.26,
+            "p95": 1606.23,
+            "p99": 1606.23,
+            "max": 1606.23,
+            "raw": [1606.23, 95.95, 80.26, 79.95, 79.07]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 80.66,
+            "p95": 145.39,
+            "p99": 145.39,
+            "max": 145.39,
+            "raw": [145.39, 78.59, 78.25, 81.09, 80.66]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 93.58,
+            "p95": 106.29,
+            "p99": 106.29,
+            "max": 106.29,
+            "raw": [106.29, 93.49, 93.58, 77.55, 94.49]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "baseline": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.28,
+            "p95": 4.5,
+            "p99": 4.5,
+            "max": 4.5
+          },
+          "shell": {
+            "n": 9,
+            "p50": 87.38,
+            "p95": 273.54,
+            "p99": 273.54,
+            "max": 273.54
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 176.54,
+            "p95": 177.79,
+            "p99": 177.79,
+            "max": 177.79
+          },
+          "switch": {
+            "n": 18,
+            "p50": 57.83,
+            "p95": 913.53,
+            "p99": 913.53,
+            "max": 913.53
+          }
+        },
+        "samples": {
+          "server": [
+            4.500750000000039, 2.941834000000199, 1.1979160000000775, 1.828958000000057, 1.606999999999971,
+            1.1498750000000655, 1.127249999999549, 1.0692079999998896, 1.2805419999995138
+          ],
+          "shell": [
+            103.48775, 80.63991699999997, 87.37995799999999, 85.24204199999986, 88.15504099999998,
+            82.41091699999924, 80.33233300000029, 115.83470900000066, 273.5408749999997
+          ],
+          "authorized": [
+            174.65654099999995, 177.36204199999997, 174.64662499999986, 177.79008299999987,
+            175.92474999999968, 177.2415000000001, 175.92254200000025, 176.53587499999958, 176.73491699999977
+          ],
+          "switch": [
+            117.55475000000001, 57.441417, 386.36525000000006, 56.54562499999997, 62.99016699999993,
+            56.59016699999984, 72.22854099999995, 57.83262500000001, 633.4872079999996, 56.298791999999594,
+            63.69908399999986, 55.64825000000019, 64.6683750000002, 56.248875000000226, 913.5327079999997,
+            55.39508399999977, 510.60662499999944, 56.033666999999696
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 224149504,
+            "heapUsed": 69846752,
+            "external": 4664580
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 226869248,
+            "heapUsed": 85530104,
+            "external": 5584427
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 227459072,
+            "heapUsed": 70032672,
+            "external": 4685928
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 228540416,
+            "heapUsed": 84908192,
+            "external": 5582668
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 209174528,
+            "heapUsed": 73270840,
+            "external": 5845678
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 210239488,
+            "heapUsed": 87487296,
+            "external": 6746299
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 210337792,
+            "heapUsed": 75697464,
+            "external": 6969265
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 211632128,
+            "heapUsed": 89839360,
+            "external": 7881673
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 198688768,
+            "heapUsed": 79024016,
+            "external": 8141491
+          }
+        ],
+        "jsGzip": 100833,
+        "rssDelta": -15958016,
+        "externalModel": false
+      },
+      "release120": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "browser": "156.0.8078.4",
+        "observe": false,
+        "seconds": 120.36,
+        "initial": {
+          "projects": [95846400, 95092736],
+          "daemon": {
+            "rss": 102744064,
+            "heapUsed": 21087312,
+            "external": 3859457,
+            "pipes": 10,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 98975744,
+            "heapUsed": 19807088,
+            "external": 4233277,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              113033216, 113590272, 97452032, 18044344, 3911961, 10, 0, 0, 0, 94289920, 19108912, 4284700, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              100466688, 113606656, 96370688, 18062848, 3911979, 10, 0, 0, 0, 93683712, 20162152, 4285005, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              99237888, 99516416, 96157696, 20411080, 4002671, 10, 0, 0, 0, 93978624, 22779256, 4384054, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              99237888, 97697792, 96141312, 20421640, 4002689, 10, 0, 0, 0, 93995008, 22851408, 4384359, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              99713024, 97910784, 96813056, 16339160, 3997632, 10, 0, 0, 0, 94765056, 25397664, 4483408, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              99500032, 97845248, 96681984, 16348072, 3997650, 10, 0, 0, 0, 94715904, 25498928, 4483713, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              100270080, 97943552, 96894976, 18596088, 4096534, 10, 0, 0, 0, 96043008, 16109336, 4265338, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              100220928, 97959936, 96894976, 18622784, 4096552, 10, 0, 0, 0, 96043008, 16196760, 4265643, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              100319232, 98172928, 97009664, 20893896, 4195436, 10, 0, 0, 0, 95928320, 16357528, 4323227, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              100319232, 98172928, 97009664, 20914728, 4195454, 10, 0, 0, 0, 95928320, 15686960, 4309133, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              77742080, 95485952, 78938112, 16541096, 4156925, 10, 0, 0, 0, 96059392, 16623056, 4381566, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              76529664, 65044480, 73596928, 16550448, 4156943, 10, 0, 0, 0, 60522496, 15983576, 4366764, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              77463552, 66945024, 75366400, 17196432, 4224489, 10, 0, 0, 0, 70385664, 16132032, 4424366, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              62144512, 65142784, 71319552, 17204880, 4224507, 10, 0, 0, 0, 67223552, 16234336, 4424671, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              65617920, 62210048, 72712192, 17175560, 4279732, 10, 0, 0, 0, 69976064, 16382352, 4482705, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              62390272, 59473920, 70860800, 17184096, 4279750, 10, 0, 0, 0, 66961408, 16466032, 4483010, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              64421888, 61898752, 73613312, 17038768, 4331787, 10, 0, 0, 0, 70385664, 16653272, 4548880, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              71614464, 70533120, 76120064, 15478576, 3831456, 10, 0, 0, 0, 70434816, 16723360, 4549185, 1, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              72810496, 71024640, 77201408, 16218128, 3891136, 10, 0, 0, 0, 71073792, 16892896, 4607788, 1, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              72155136, 69713920, 75956224, 16226560, 3891154, 10, 0, 0, 0, 69697536, 16967328, 4608093, 1, 0,
+              1, 0, 0, 0
+            ]
+          }
+        ],
+        "switches": [
+          {
+            "click": 37.4,
+            "locator": 75.52,
+            "total": 112.91,
+            "frame": 83.7,
+            "post": [55.8, 7.3, 6.7]
+          },
+          {
+            "click": 31.87,
+            "locator": 21.54,
+            "total": 53.41,
+            "frame": 48.2,
+            "post": [5.6, 4.8, 5.5]
+          },
+          {
+            "click": 87.93,
+            "locator": 22.16,
+            "total": 110.09,
+            "frame": 48.2,
+            "post": [6.1, 5.2, 4.9]
+          },
+          {
+            "click": 31.23,
+            "locator": 22.85,
+            "total": 54.08,
+            "frame": 48.2,
+            "post": [6.2, 5.1, 5.2]
+          },
+          {
+            "click": 56.07,
+            "locator": 21.48,
+            "total": 77.55,
+            "frame": 48.7,
+            "post": [5, 4.6, 4.6]
+          },
+          {
+            "click": 31.25,
+            "locator": 22.17,
+            "total": 53.42,
+            "frame": 48,
+            "post": [5, 4, 4.3]
+          },
+          {
+            "click": 28.35,
+            "locator": 21.92,
+            "total": 50.26,
+            "frame": 43,
+            "post": [5.9, 4.6, 3.7]
+          },
+          {
+            "click": 30.85,
+            "locator": 21.68,
+            "total": 52.53,
+            "frame": 48.2,
+            "post": [5.2, 4.1, 4.1]
+          },
+          {
+            "click": 32.25,
+            "locator": 22.55,
+            "total": 54.8,
+            "frame": 39.2,
+            "post": [6.5, 4.4, 4.3]
+          },
+          {
+            "click": 30.8,
+            "locator": 21.19,
+            "total": 51.99,
+            "frame": 48.5,
+            "post": [5.7, 4.4, 5]
+          },
+          {
+            "click": 28.94,
+            "locator": 21.67,
+            "total": 50.6,
+            "frame": 43.5,
+            "post": [4.7, 4, 4.7]
+          },
+          {
+            "click": 31.82,
+            "locator": 22.3,
+            "total": 54.12,
+            "frame": 48.5,
+            "post": [4.6, 5.3, 5]
+          },
+          {
+            "click": 33.04,
+            "locator": 22.54,
+            "total": 55.58,
+            "frame": 39.4,
+            "post": [6.3, 4.2, 4.2]
+          },
+          {
+            "click": 32.2,
+            "locator": 20.74,
+            "total": 52.94,
+            "frame": 48.4,
+            "post": [4.4, 3.6, 4.2]
+          },
+          {
+            "click": 33.44,
+            "locator": 23.52,
+            "total": 56.97,
+            "frame": 37.9,
+            "post": [5.9, 4.3, 4.6]
+          },
+          {
+            "click": 31.63,
+            "locator": 21.37,
+            "total": 53,
+            "frame": 48.5,
+            "post": [4.5, 4, 5.2]
+          },
+          {
+            "click": 33.88,
+            "locator": 21.53,
+            "total": 55.41,
+            "frame": 37.2,
+            "post": [5.6, 4.1, 4.4]
+          },
+          {
+            "click": 31.55,
+            "locator": 21.01,
+            "total": 52.56,
+            "frame": 48.4,
+            "post": [4.2, 3.7, 4.3]
+          },
+          {
+            "click": 28.92,
+            "locator": 21.38,
+            "total": 50.3,
+            "frame": 45.2,
+            "post": [4.9, 4.6, 3.4]
+          },
+          {
+            "click": 31.81,
+            "locator": 21.31,
+            "total": 53.12,
+            "frame": 48.1,
+            "post": [4.5, 3.5, 4.1]
+          }
+        ],
+        "ms": {
+          "click": {
+            "n": 20,
+            "p50": 31.81,
+            "p95": 56.07,
+            "p99": 87.93,
+            "max": 87.93
+          },
+          "locator": {
+            "n": 20,
+            "p50": 21.67,
+            "p95": 23.52,
+            "p99": 75.52,
+            "max": 75.52
+          },
+          "total": {
+            "n": 20,
+            "p50": 53.41,
+            "p95": 110.09,
+            "p99": 112.91,
+            "max": 112.91
+          },
+          "frame": {
+            "n": 20,
+            "p50": 48.2,
+            "p95": 48.7,
+            "p99": 83.7,
+            "max": 83.7
+          },
+          "hostRoundtrip": {
+            "n": 60,
+            "p50": 4.6,
+            "p95": 6.5,
+            "p99": 55.8,
+            "max": 55.8
+          }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 70254592,
+            "heapUsed": 16987928,
+            "external": 4608110,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 76054528,
+            "heapUsed": 16285024,
+            "external": 3891171,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false,
+        "columns": [
+          "projects[0]",
+          "projects[1]",
+          "daemon.rss",
+          "daemon.heapUsed",
+          "daemon.external",
+          "daemon.pipes",
+          "daemon.tcp",
+          "daemon.servers",
+          "daemon.timers",
+          "gateway.rss",
+          "gateway.heapUsed",
+          "gateway.external",
+          "gateway.pipes",
+          "gateway.tcp",
+          "gateway.servers",
+          "gateway.timers",
+          "grants",
+          "contexts"
+        ]
+      },
+      "engine": {
+        "browser": "156.0.8078.4",
+        "platform": "darwin",
+        "arch": "arm64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "receipts": 6,
+        "paired": 6,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 440
+        },
+        "commit": "9fdb401714eb02d232e0ef9040b00c3f0f358ded",
+        "takeover": {
+          "afterBaseline": true,
+          "rejected": 4,
+          "withdrawn": true,
+          "approvalUnchanged": true
+        },
+        "proofCuts": {
+          "cases": [
+            "stop-absent",
+            "stop-changed",
+            "result-changed",
+            "original-result",
+            "other-boot",
+            "different-suite",
+            "other-approval",
+            "other-input",
+            "seal-lost",
+            "wrong-guest"
+          ],
+          "reopens": 2,
+          "extraTickets": 0,
+          "extraOperations": 0,
+          "extraCharges": 0
+        }
+      },
+      "extensions": {
+        "browser": "156.0.8078.4",
+        "platform": "darwin",
+        "arch": "arm64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "extensionTrace": {
+          "skill": true,
+          "mcp": "stdio",
+          "language": false,
+          "verified": true,
+          "service": "stopped",
+          "output": "digest-only",
+          "modelFeedback": ["skill", "echo"],
+          "terminalMarkerHidden": true
+        },
+        "receipts": 8,
+        "paired": 8,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 520,
+          "requests": 13,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 520
+        },
+        "commit": "4485628e3a77b4d73b0dae296f63a562a66b90e9"
+      },
+      "compare": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "27ce4730a9ea1ad87c0ecb9c954419d4366b7d0d4fb5316629764a300169d839",
+          "rows": [
+            [167.775, 78.986, 66.999, 0.796, 1.414, 4.045, 5.585],
+            [151.483, 75.439, 60.463, 0.541, 0.829, 1.222, 3.909],
+            [153.803, 70.317, 58.491, 0.727, 1, 1.249, 4.244],
+            [174.423, 77.7, 63.287, 0.548, 0.924, 1.901, 3.37],
+            [176.891, 84.819, 69.076, 0.632, 1.349, 1.404, 4.766],
+            [177.957, 86.548, 68.05, 0.599, 0.894, 1.625, 3.799],
+            [182.934, 84.467, 81.597, 0.976, 1.541, 1.694, 4.852],
+            [178.466, 80.182, 68.136, 0.642, 0.808, 1.38, 5.444],
+            [189.896, 94.469, 124.574, 0.547, 1.337, 1.776, 4.776]
+          ],
+          "ms": {
+            "open": {
+              "p50": 176.891,
+              "p95": 189.896,
+              "p99": 189.896,
+              "max": 189.896
+            },
+            "firstScan": {
+              "p50": 80.182,
+              "p95": 94.469,
+              "p99": 94.469,
+              "max": 94.469
+            },
+            "warmScan": {
+              "p50": 68.05,
+              "p95": 124.574,
+              "p99": 124.574,
+              "max": 124.574
+            },
+            "status": {
+              "p50": 0.632,
+              "p95": 0.976,
+              "p99": 0.976,
+              "max": 0.976
+            },
+            "usage": {
+              "p50": 1,
+              "p95": 1.541,
+              "p99": 1.541,
+              "max": 1.541
+            },
+            "checkpoint": {
+              "p50": 1.625,
+              "p95": 4.045,
+              "p99": 4.045,
+              "max": 4.045
+            },
+            "drain": {
+              "p50": 4.766,
+              "p95": 5.585,
+              "p99": 5.585,
+              "max": 5.585
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "492db51c4a5b4a0ae30cb37685c5a8ca9935b662acd7a56423de881ec43e90ae",
+          "rows": [
+            [179.696, 74.044, 58.594, 0.721, 1.322, 2.977, 4.101],
+            [162.14, 81.633, 61.599, 0.65, 0.874, 1.245, 4.482],
+            [166.453, 82.333, 72.787, 1.269, 1.593, 2.263, 6.547],
+            [166.581, 81.791, 67.78, 0.894, 0.862, 1.366, 4.602],
+            [185.539, 91.515, 68.294, 0.689, 1.128, 1.868, 5.015],
+            [184.661, 79.06, 81.541, 0.651, 1.407, 1.459, 5.01],
+            [199.212, 97.481, 66.679, 0.651, 1.052, 1.301, 4.586],
+            [169.018, 87.38, 72.416, 0.715, 1.525, 1.774, 4.431],
+            [198.554, 100.783, 82.42, 0.77, 0.919, 2.059, 3.915]
+          ],
+          "ms": {
+            "open": {
+              "p50": 179.696,
+              "p95": 199.212,
+              "p99": 199.212,
+              "max": 199.212
+            },
+            "firstScan": {
+              "p50": 82.333,
+              "p95": 100.783,
+              "p99": 100.783,
+              "max": 100.783
+            },
+            "warmScan": {
+              "p50": 68.294,
+              "p95": 82.42,
+              "p99": 82.42,
+              "max": 82.42
+            },
+            "status": {
+              "p50": 0.715,
+              "p95": 1.269,
+              "p99": 1.269,
+              "max": 1.269
+            },
+            "usage": {
+              "p50": 1.128,
+              "p95": 1.593,
+              "p99": 1.593,
+              "max": 1.593
+            },
+            "checkpoint": {
+              "p50": 1.774,
+              "p95": 2.977,
+              "p99": 2.977,
+              "max": 2.977
+            },
+            "drain": {
+              "p50": 4.586,
+              "p95": 6.547,
+              "p99": 6.547,
+              "max": 6.547
+            }
+          }
+        },
+        "investigate": ["status"],
+        "modelRequests": 0
+      },
+      "cross": {
+        "platform": "darwin",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "185165e766bf318db8b53716557654be3f9b2698",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "156.0.8078.4",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ],
+        "guards": [
+          "R14-accepted-apply-to-R15",
+          "expired-dialog-no-confirm",
+          "late-rejection-conflict",
+          "review-lock-and-committed-no-undo"
+        ]
+      },
+      "compare2": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "27ce4730a9ea1ad87c0ecb9c954419d4366b7d0d4fb5316629764a300169d839",
+          "rows": [
+            [199.403, 81.99, 84.711, 0.924, 1.651, 3.886, 6.01],
+            [174.893, 72.361, 59.502, 0.768, 1.264, 1.323, 4.156],
+            [182.248, 81.098, 70.132, 0.889, 1.139, 1.635, 8.752],
+            [182.012, 79.627, 65.304, 0.527, 0.908, 1.574, 4.225],
+            [161.554, 74.863, 64.361, 0.821, 1.203, 1.37, 5.06],
+            [166.798, 84.543, 76.773, 0.878, 1.409, 1.444, 5.447],
+            [164.756, 86.349, 63.766, 0.576, 0.811, 1.193, 5.115],
+            [169.352, 69.094, 57.858, 0.609, 0.851, 1.097, 3.989],
+            [168.987, 73.082, 60.487, 0.606, 0.817, 1.446, 4.019]
+          ],
+          "ms": {
+            "open": {
+              "p50": 169.352,
+              "p95": 199.403,
+              "p99": 199.403,
+              "max": 199.403
+            },
+            "firstScan": {
+              "p50": 79.627,
+              "p95": 86.349,
+              "p99": 86.349,
+              "max": 86.349
+            },
+            "warmScan": {
+              "p50": 64.361,
+              "p95": 84.711,
+              "p99": 84.711,
+              "max": 84.711
+            },
+            "status": {
+              "p50": 0.768,
+              "p95": 0.924,
+              "p99": 0.924,
+              "max": 0.924
+            },
+            "usage": {
+              "p50": 1.139,
+              "p95": 1.651,
+              "p99": 1.651,
+              "max": 1.651
+            },
+            "checkpoint": {
+              "p50": 1.444,
+              "p95": 3.886,
+              "p99": 3.886,
+              "max": 3.886
+            },
+            "drain": {
+              "p50": 5.06,
+              "p95": 8.752,
+              "p99": 8.752,
+              "max": 8.752
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "492db51c4a5b4a0ae30cb37685c5a8ca9935b662acd7a56423de881ec43e90ae",
+          "rows": [
+            [186.6, 89.04, 66.72, 0.768, 1.325, 3.491, 4.296],
+            [158.634, 72.109, 69.796, 0.926, 1.325, 1.641, 4.652],
+            [173.758, 86.695, 79.899, 0.913, 1.519, 2.033, 5.31],
+            [195.034, 74.831, 73.134, 0.581, 0.961, 1.203, 5.104],
+            [160.262, 73.459, 103.772, 0.774, 1.139, 1.574, 7.984],
+            [200.56, 82.137, 66.63, 0.821, 1.082, 1.561, 5.374],
+            [159.01, 75.788, 66.111, 0.82, 1.034, 1.467, 3.975],
+            [196.348, 86.366, 67.508, 0.781, 0.871, 1.662, 4.541],
+            [155.837, 69.723, 57.267, 0.674, 0.783, 1.321, 3.404]
+          ],
+          "ms": {
+            "open": {
+              "p50": 173.758,
+              "p95": 200.56,
+              "p99": 200.56,
+              "max": 200.56
+            },
+            "firstScan": {
+              "p50": 75.788,
+              "p95": 89.04,
+              "p99": 89.04,
+              "max": 89.04
+            },
+            "warmScan": {
+              "p50": 67.508,
+              "p95": 103.772,
+              "p99": 103.772,
+              "max": 103.772
+            },
+            "status": {
+              "p50": 0.781,
+              "p95": 0.926,
+              "p99": 0.926,
+              "max": 0.926
+            },
+            "usage": {
+              "p50": 1.082,
+              "p95": 1.519,
+              "p99": 1.519,
+              "max": 1.519
+            },
+            "checkpoint": {
+              "p50": 1.574,
+              "p95": 3.491,
+              "p99": 3.491,
+              "max": 3.491
+            },
+            "drain": {
+              "p50": 4.652,
+              "p95": 7.984,
+              "p99": 7.984,
+              "max": 7.984
+            }
+          }
+        },
+        "investigate": ["warmScan"],
+        "modelRequests": 0
+      },
+      "compare3": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "27ce4730a9ea1ad87c0ecb9c954419d4366b7d0d4fb5316629764a300169d839",
+          "rows": [
+            [169.77, 68.568, 61.481, 0.796, 1.28, 3.237, 5.536],
+            [150.969, 71.674, 59.16, 0.715, 0.859, 1.208, 3.704],
+            [155.74, 70.708, 59.715, 0.832, 0.832, 1.261, 3.909],
+            [162.225, 69.081, 63.447, 0.69, 0.971, 1.347, 4.827],
+            [148.64, 70.642, 59.013, 0.665, 0.837, 1.314, 3.947],
+            [151.053, 69.572, 58.145, 0.557, 0.856, 1.355, 3.889],
+            [149.373, 68.891, 58.799, 0.56, 0.839, 1.126, 3.863],
+            [177.91, 86.528, 75.227, 0.624, 0.862, 1.841, 5.114],
+            [191.395, 89.471, 74.235, 0.968, 1.138, 1.655, 5.787]
+          ],
+          "ms": {
+            "open": {
+              "p50": 155.74,
+              "p95": 191.395,
+              "p99": 191.395,
+              "max": 191.395
+            },
+            "firstScan": {
+              "p50": 70.642,
+              "p95": 89.471,
+              "p99": 89.471,
+              "max": 89.471
+            },
+            "warmScan": {
+              "p50": 59.715,
+              "p95": 75.227,
+              "p99": 75.227,
+              "max": 75.227
+            },
+            "status": {
+              "p50": 0.69,
+              "p95": 0.968,
+              "p99": 0.968,
+              "max": 0.968
+            },
+            "usage": {
+              "p50": 0.859,
+              "p95": 1.28,
+              "p99": 1.28,
+              "max": 1.28
+            },
+            "checkpoint": {
+              "p50": 1.347,
+              "p95": 3.237,
+              "p99": 3.237,
+              "max": 3.237
+            },
+            "drain": {
+              "p50": 3.947,
+              "p95": 5.787,
+              "p99": 5.787,
+              "max": 5.787
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "492db51c4a5b4a0ae30cb37685c5a8ca9935b662acd7a56423de881ec43e90ae",
+          "rows": [
+            [159.53, 67.967, 57.602, 0.751, 1.458, 3.226, 4.071],
+            [148.163, 69.609, 57.353, 0.707, 0.867, 1.185, 3.514],
+            [167.187, 78.479, 58.573, 0.582, 0.798, 1.181, 4.319],
+            [151.062, 69.866, 61.194, 0.715, 0.853, 1.416, 4.399],
+            [151.411, 71.859, 58.4, 0.641, 0.927, 1.256, 4.203],
+            [152.38, 70.598, 59.593, 0.67, 0.955, 1.218, 4.182],
+            [182.717, 68.692, 57.113, 0.525, 0.841, 1.462, 4.102],
+            [154.377, 70.123, 65.228, 1.133, 0.945, 1.364, 4.458],
+            [182.072, 81.636, 71.542, 1.061, 1.207, 2.919, 8.054]
+          ],
+          "ms": {
+            "open": {
+              "p50": 154.377,
+              "p95": 182.717,
+              "p99": 182.717,
+              "max": 182.717
+            },
+            "firstScan": {
+              "p50": 70.123,
+              "p95": 81.636,
+              "p99": 81.636,
+              "max": 81.636
+            },
+            "warmScan": {
+              "p50": 58.573,
+              "p95": 71.542,
+              "p99": 71.542,
+              "max": 71.542
+            },
+            "status": {
+              "p50": 0.707,
+              "p95": 1.133,
+              "p99": 1.133,
+              "max": 1.133
+            },
+            "usage": {
+              "p50": 0.927,
+              "p95": 1.458,
+              "p99": 1.458,
+              "max": 1.458
+            },
+            "checkpoint": {
+              "p50": 1.364,
+              "p95": 3.226,
+              "p99": 3.226,
+              "max": 3.226
+            },
+            "drain": {
+              "p50": 4.203,
+              "p95": 8.054,
+              "p99": 8.054,
+              "max": 8.054
+            }
+          }
+        },
+        "investigate": ["drain"],
+        "modelRequests": 0
+      },
+      "foreground": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "chromium",
+        "browser": "156.0.8078.4",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 253,
+        "lifecycle": {
+          "checks": [
+            "freeze+quiet+covered+resync",
+            "freeze+quiet+covered+resync",
+            "same-request-delivery",
+            "revoke-while-frozen"
+          ],
+          "cycles": ["freeze", "resume", "freeze", "resume", "freeze", "resume"],
+          "ms": {
+            "n": 9,
+            "raw": [278, 274, 276, 271, 264, 289, 290, 290, 278],
+            "create": [1, 1, 1, 1, 1, 3, 3, 2, 2],
+            "p50": 278,
+            "p95": 290,
+            "p99": 290,
+            "max": 290
+          },
+          "modelRequests": 0
+        },
+        "mutations": 0,
+        "externalModel": false
+      },
+      "baseline2": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.21,
+            "p95": 6.05,
+            "p99": 6.05,
+            "max": 6.05
+          },
+          "shell": {
+            "n": 9,
+            "p50": 84.76,
+            "p95": 170.99,
+            "p99": 170.99,
+            "max": 170.99
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 176.52,
+            "p95": 283,
+            "p99": 283,
+            "max": 283
+          },
+          "switch": {
+            "n": 18,
+            "p50": 57,
+            "p95": 207.68,
+            "p99": 207.68,
+            "max": 207.68
+          }
+        },
+        "samples": {
+          "server": [
+            6.051500000000033, 3.091041000000132, 1.4840840000001663, 0.9232500000002801, 1.1932499999998072,
+            1.20575000000008, 1.312542000000576, 1.1569589999999152, 1.0084170000000086
+          ],
+          "shell": [
+            170.98775, 88.44445799999994, 79.97433299999966, 92.32083299999977, 84.75925000000007,
+            78.4496250000002, 79.69783300000017, 84.73983299999963, 92.40608299999985
+          ],
+          "authorized": [
+            282.999458, 176.49299999999994, 176.5173749999999, 176.01341699999966, 177.91537500000004,
+            174.16829199999938, 177.17824999999993, 176.67220799999996, 174.6086669999995
+          ],
+          "switch": [
+            207.68258300000002, 56.99545799999987, 69.2696249999999, 56.681125000000065, 65.27587500000027,
+            56.36520900000005, 61.78266699999995, 55.758792000000085, 64.14729199999965, 55.78833399999985,
+            62.80491700000039, 58.25291599999946, 55.89400000000023, 56.788000000000466, 66.80179100000078,
+            55.495874999999614, 60.829375000000255, 56.34479199999987
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 194248704,
+            "heapUsed": 70130336,
+            "external": 4664321
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 199786496,
+            "heapUsed": 85417560,
+            "external": 5559463
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 204423168,
+            "heapUsed": 74978152,
+            "external": 5840698
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 205127680,
+            "heapUsed": 89874712,
+            "external": 6725988
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 205488128,
+            "heapUsed": 78429560,
+            "external": 6986462
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 206143488,
+            "heapUsed": 92646320,
+            "external": 7879210
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 207421440,
+            "heapUsed": 81316120,
+            "external": 8167611
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 203358208,
+            "heapUsed": 95194248,
+            "external": 9072765
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 203866112,
+            "heapUsed": 83370768,
+            "external": 9269149
+          }
+        ],
+        "jsGzip": 100833,
+        "rssDelta": -10780672,
+        "externalModel": false
+      },
+      "scale2": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 80.32,
+            "p95": 110.86,
+            "p99": 110.86,
+            "max": 110.86,
+            "raw": [110.86, 79.4, 80.32, 79.86, 80.43]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 79.55,
+            "p95": 79.81,
+            "p99": 79.81,
+            "max": 79.81,
+            "raw": [77.91, 73.15, 79.55, 79.72, 79.81]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 93.58,
+            "p95": 93.95,
+            "p99": 93.95,
+            "max": 93.95,
+            "raw": [91.78, 93.58, 77.01, 93.95, 93.79]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "scale3": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 79.9,
+            "p95": 191.07,
+            "p99": 191.07,
+            "max": 191.07,
+            "raw": [191.07, 79.46, 79.48, 79.9, 80.56]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 79.5,
+            "p95": 79.53,
+            "p99": 79.53,
+            "max": 79.53,
+            "raw": [78.28, 79.53, 79.53, 79.02, 79.5]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 92.78,
+            "p95": 93.15,
+            "p99": 93.15,
+            "max": 93.15,
+            "raw": [92.11, 76.37, 93.15, 93.04, 92.78]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "scale4": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 79.64,
+            "p95": 176.18,
+            "p99": 176.18,
+            "max": 176.18,
+            "raw": [176.18, 79.03, 79.64, 79.79, 79.58]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 79.28,
+            "p95": 79.87,
+            "p99": 79.87,
+            "max": 79.87,
+            "raw": [79.29, 79.05, 79.87, 79.26, 79.28]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 77.58,
+            "p95": 94.23,
+            "p99": 94.23,
+            "max": 94.23,
+            "raw": [75.32, 94.08, 77.58, 76.87, 94.23]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      }
+    },
+    "win32-x64": {
+      "environment": "Windows/WSL2",
+      "kit": {
+        "platform": "win32-x64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "10.0.26300",
+        "manifest": "2771fff51d0f820d15710748243e800a16b4fb892fd3ab371a2bfff96c0c54c1",
+        "started": "2026-12-15T18:49:34.892Z",
+        "wslLauncherPresent": true,
+        "wsl2": "not-run",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1307,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-15T18:49:46.622Z"
+      },
+      "web": {
+        "platform": "win32-x64",
+        "version": "1.0.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "win32",
+        "connections": 24,
+        "pages": 47,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Windows initial switch · concurrent destination preserved, transient EPERM recovered",
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "archives": [
+          "f1ff52cef628f896561ccf97ef669638e5efaf065ff3b1138c2e48e38ffe827e",
+          "487ee153ccab8bf818af439d7a640aab0457bf8cede5f4f46bbb2a8307d49444",
+          "6bb73e9f914991425ce20ff8c7263727a98ae83f11ceecda14203689de396a0d"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R14",
+          "R14-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R15",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R14-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R15-web+R15-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R14",
+          "R14-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "readyMs": 1318,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "scan": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+          "unavailable-preview+explicit-read",
+          "declined-after-unknown+old-index+explicit-rescan",
+          "correlated-not-sent",
+          "before-send+two-missing-lookups+no-retry"
+        ],
+        "attempts": 5,
+        "lookups": 7,
+        "host": [1, "DENIED", 2],
+        "modelRequests": 0
+      },
+      "connection": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 255,
+        "mutations": 0,
+        "externalModel": false
+      },
+      "focus": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "version": "158.0.4370.45",
+        "engine": "chromium",
+        "viewports": [320, 640, 1024, 1400],
+        "checks": [
+          {
+            "language": "zh",
+            "forcedColors": false,
+            "reducedMotion": true
+          },
+          {
+            "language": "en",
+            "forcedColors": true,
+            "reducedMotion": true
+          }
+        ],
+        "hints": 1,
+        "externalModel": false
+      },
+      "privacy": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "checks": [
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 2
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "history": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "browser": "158.0.4370.45",
+        "engine": "chromium",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 243.89,
+            "p95": 252.19,
+            "p99": 253.79,
+            "max": 253.79,
+            "raw": [
+              232.39, 248.59, 246.15, 244.95, 243.57, 243.89, 243.57, 241.49, 241.82, 241.41, 243.91, 242.43,
+              240.72, 235.86, 253.79, 249.97, 252.19, 248.64, 246.37, 246.17
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 131.1,
+            "p95": 147.9,
+            "p99": 162.5,
+            "max": 162.5,
+            "raw": [
+              131.1, 130.6, 129.5, 125.6, 131.2, 147.1, 132, 130.3, 147.6, 147.7, 147, 129.2, 130.9, 147.9,
+              130.8, 130.8, 129.4, 162.5, 147.3, 147.4
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 5.8,
+            "p95": 31.8,
+            "p99": 32.7,
+            "max": 32.7,
+            "raw": [
+              27.1, 30.3, 32.7, 1.5, 1.4, 1.9, 3.4, 5.8, 1.9, 4.1, 1.8, 4.2, 6.9, 8.5, 27.5, 27.5, 26.6, 31.4,
+              31.8, 1.3
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 90,
+            "p95": 197,
+            "p99": 202,
+            "max": 202,
+            "raw": [
+              28, 151, 22, 197, 71, 34, 106, 34, 128, 68, 175, 48, 14, 101, 46, 202, 138, 145, 196, 44, 96,
+              115, 36, 90, 30, 104, 46, 134, 9, 149, 29, 190
+            ]
+          },
+          "catchUpMs": [5159, 5159, 7707],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 68,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 41,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 34,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 6,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      "stream-faults": {
+        "platform": "win32-x64",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 91.59,
+            "p95": 152.06,
+            "p99": 152.06,
+            "max": 152.06,
+            "raw": [152.06, 91.59, 90.24, 92.67, 91.11]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 90.52,
+            "p95": 102.25,
+            "p99": 102.25,
+            "max": 102.25,
+            "raw": [89.15, 90.52, 102.25, 91.11, 89.22]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 91.05,
+            "p95": 122.07,
+            "p99": 122.07,
+            "max": 122.07,
+            "raw": [122.07, 75.05, 90.71, 91.16, 91.05]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "baseline": {
+        "platform": "win32-x64",
+        "browser": "158.0.4370.45",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 3.97,
+            "p95": 8.11,
+            "p99": 8.11,
+            "max": 8.11
+          },
+          "shell": {
+            "n": 9,
+            "p50": 122.02,
+            "p95": 162.52,
+            "p99": 162.52,
+            "max": 162.52
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 186.88,
+            "p95": 306.97,
+            "p99": 306.97,
+            "max": 306.97
+          },
+          "switch": {
+            "n": 18,
+            "p50": 64.12,
+            "p95": 235.11,
+            "p99": 235.11,
+            "max": 235.11
+          }
+        },
+        "samples": {
+          "server": [
+            8.109300000000076, 4.624899999999798, 3.7006999999998698, 3.271299999999883, 3.9731999999994514,
+            3.705300000000534, 3.983799999999974, 3.7330999999994674, 4.298700000000281
+          ],
+          "shell": [
+            162.5181, 102.43460000000005, 123.55519999999979, 122.66740000000027, 113.07999999999993,
+            114.07009999999991, 114.61840000000029, 122.01720000000023, 130.82300000000032
+          ],
+          "authorized": [
+            306.96770000000015, 199.05330000000004, 184.3986, 186.88370000000032, 187.9942000000001,
+            184.04080000000067, 188.0652, 186.15440000000035, 186.6938999999993
+          ],
+          "switch": [
+            235.10670000000027, 63.872899999999845, 122.43019999999979, 64.12310000000025, 58.20859999999993,
+            124.80879999999979, 116.71750000000065, 129.20589999999993, 60.70520000000033, 63.25759999999991,
+            57.5671999999995, 62.86989999999969, 108.90149999999994, 119.60279999999966, 57.483799999999974,
+            64.52270000000044, 114.16820000000007, 62.26649999999972
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 191295488,
+            "heapUsed": 69946728,
+            "external": 4760080
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 193671168,
+            "heapUsed": 85483416,
+            "external": 5689217
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 192831488,
+            "heapUsed": 69504720,
+            "external": 4774416
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 194449408,
+            "heapUsed": 84772224,
+            "external": 5716396
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 194887680,
+            "heapUsed": 72789040,
+            "external": 5957377
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 196268032,
+            "heapUsed": 86953712,
+            "external": 6878089
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 196136960,
+            "heapUsed": 75817176,
+            "external": 7152740
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 198062080,
+            "heapUsed": 89724952,
+            "external": 8081950
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 194703360,
+            "heapUsed": 73991688,
+            "external": 4915533
+          }
+        ],
+        "jsGzip": 100833,
+        "rssDelta": 11337728,
+        "externalModel": false
+      },
+      "release120": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "browser": "158.0.4370.45",
+        "observe": false,
+        "seconds": 120.66,
+        "initial": {
+          "projects": [82661376, 82456576],
+          "daemon": {
+            "rss": 86888448,
+            "heapUsed": 21688040,
+            "external": 3995303,
+            "pipes": 9,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 84721664,
+            "heapUsed": 18339352,
+            "external": 4367871,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5343599
+            },
+            "active": [
+              97193984, 97361920, 88616960, 19964264, 4059803, 9, 0, 0, 0, 87126016, 24162712, 4454482, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              64262144, 64335872, 65024000, 15098480, 3964556, 9, 0, 0, 0, 65896448, 14756240, 4361851, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5340860
+            },
+            "active": [
+              64782336, 65536000, 66936832, 15952992, 4033264, 9, 0, 0, 0, 67891200, 15326448, 4419722, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              64782336, 65630208, 66936832, 16107752, 4035756, 9, 0, 0, 0, 67891200, 15761296, 4422585, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5334572
+            },
+            "active": [
+              65306624, 65982464, 67223552, 16063896, 4089682, 9, 0, 0, 0, 67829760, 16224648, 4481443, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              65253376, 65929216, 67170304, 16215432, 4092174, 9, 0, 0, 0, 67846144, 16123936, 4492498, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5333036
+            },
+            "active": [
+              65822720, 65605632, 67461120, 16177200, 4146142, 14, 0, 0, 0, 68374528, 16340360, 4551694, 3, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              65826816, 65667072, 67465216, 16355608, 4148634, 9, 0, 0, 0, 68378624, 16576440, 4562749, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5287045
+            },
+            "active": [
+              66150400, 65769472, 67731456, 16283504, 4201491, 24, 0, 0, 0, 69115904, 17456656, 4636014, 17,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              66150400, 65769472, 67731456, 16472304, 4203983, 9, 0, 0, 0, 69226496, 16248008, 4608791, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5388507
+            },
+            "active": [
+              66236416, 65941504, 67895296, 16361600, 4256907, 9, 0, 0, 0, 70721536, 16543864, 4676854, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              66215936, 65921024, 67899392, 16512888, 4259399, 9, 0, 0, 0, 70721536, 16775216, 4679717, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5336904
+            },
+            "active": [
+              66338816, 65937408, 68210688, 16488152, 4313367, 9, 0, 0, 0, 70369280, 16975608, 4738897, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              66338816, 65937408, 68214784, 16638816, 4315859, 9, 0, 0, 0, 70418432, 17239192, 4749952, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5333264
+            },
+            "active": [
+              66322432, 65978368, 69140480, 16556808, 4369600, 12, 0, 0, 0, 70885376, 17430272, 4808826, 4, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              66322432, 65978368, 69144576, 16714600, 4372092, 9, 0, 0, 0, 70885376, 17665096, 4819881, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5330415
+            },
+            "active": [
+              66347008, 66048000, 69283840, 16672600, 4426060, 9, 0, 0, 0, 71413760, 17159240, 4863724, 8, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              66347008, 66048000, 69124096, 16857528, 4428552, 9, 0, 0, 0, 71413760, 17396272, 4866587, 2, 0,
+              1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 5334292
+            },
+            "active": [
+              66383872, 66048000, 69173248, 16799672, 4482740, 9, 0, 0, 0, 71385088, 17542984, 4932998, 2, 3,
+              1, 0, 1, 1
+            ],
+            "idle": [
+              66383872, 66048000, 69173248, 16954232, 4485232, 9, 0, 0, 0, 71389184, 17776672, 4935861, 2, 0,
+              1, 0, 0, 0
+            ]
+          }
+        ],
+        "switches": [
+          {
+            "click": 34.03,
+            "locator": 203.39,
+            "total": 237.42,
+            "frame": 146.7,
+            "post": [100, 16.4, 10.7]
+          },
+          {
+            "click": 33.97,
+            "locator": 91.38,
+            "total": 125.34,
+            "frame": 47.1,
+            "post": [11.7, 12.7, 7.7]
+          },
+          {
+            "click": 34.6,
+            "locator": 81.74,
+            "total": 116.34,
+            "frame": 64.8,
+            "post": [10.5, 12.3, 8]
+          },
+          {
+            "click": 32.77,
+            "locator": 86.74,
+            "total": 119.52,
+            "frame": 64.4,
+            "post": [11, 11.7, 9.4]
+          },
+          {
+            "click": 38.99,
+            "locator": 90.89,
+            "total": 129.88,
+            "frame": 62.2,
+            "post": [11.8, 12.8, 9.1]
+          },
+          {
+            "click": 31.94,
+            "locator": 82.64,
+            "total": 114.58,
+            "frame": 47.1,
+            "post": [11.6, 11.1, 7.8]
+          },
+          {
+            "click": 36.45,
+            "locator": 87.48,
+            "total": 123.93,
+            "frame": 46.8,
+            "post": [10.9, 12, 7.3]
+          },
+          {
+            "click": 33.66,
+            "locator": 76.55,
+            "total": 110.21,
+            "frame": 48.5,
+            "post": [12, 11.2, 8]
+          },
+          {
+            "click": 36.69,
+            "locator": 86.17,
+            "total": 122.86,
+            "frame": 47.8,
+            "post": [10.7, 11.1, 8]
+          },
+          {
+            "click": 34.67,
+            "locator": 24.33,
+            "total": 59,
+            "frame": 46.8,
+            "post": [11.3, 11.6, 8.8]
+          },
+          {
+            "click": 36.71,
+            "locator": 82.4,
+            "total": 119.11,
+            "frame": 47.7,
+            "post": [10.7, 11.1, 7.9]
+          },
+          {
+            "click": 32.07,
+            "locator": 87.75,
+            "total": 119.82,
+            "frame": 47.6,
+            "post": [10.6, 11.2, 7.5]
+          },
+          {
+            "click": 36.07,
+            "locator": 91.51,
+            "total": 127.58,
+            "frame": 46.7,
+            "post": [10.6, 10.7, 7.7]
+          },
+          {
+            "click": 33.09,
+            "locator": 83.56,
+            "total": 116.65,
+            "frame": 47.3,
+            "post": [10.9, 12, 7.6]
+          },
+          {
+            "click": 36.78,
+            "locator": 90.42,
+            "total": 127.2,
+            "frame": 64.3,
+            "post": [9.7, 12.1, 7.4]
+          },
+          {
+            "click": 34.74,
+            "locator": 79.1,
+            "total": 113.84,
+            "frame": 47.5,
+            "post": [11.2, 11.4, 7]
+          },
+          {
+            "click": 38,
+            "locator": 75.27,
+            "total": 113.26,
+            "frame": 47.7,
+            "post": [10.3, 11, 7.5]
+          },
+          {
+            "click": 33.02,
+            "locator": 88.36,
+            "total": 121.39,
+            "frame": 48.7,
+            "post": [10.2, 12, 6.8]
+          },
+          {
+            "click": 34.58,
+            "locator": 80.52,
+            "total": 115.1,
+            "frame": 48.1,
+            "post": [10.4, 11.7, 6.5]
+          },
+          {
+            "click": 32.78,
+            "locator": 86.45,
+            "total": 119.23,
+            "frame": 65.1,
+            "post": [9.7, 13.5, 6.6]
+          }
+        ],
+        "ms": {
+          "click": {
+            "n": 20,
+            "p50": 34.58,
+            "p95": 38,
+            "p99": 38.99,
+            "max": 38.99
+          },
+          "locator": {
+            "n": 20,
+            "p50": 86.17,
+            "p95": 91.51,
+            "p99": 203.39,
+            "max": 203.39
+          },
+          "total": {
+            "n": 20,
+            "p50": 119.23,
+            "p95": 129.88,
+            "p99": 237.42,
+            "max": 237.42
+          },
+          "frame": {
+            "n": 20,
+            "p50": 47.7,
+            "p95": 65.1,
+            "p99": 146.7,
+            "max": 146.7
+          },
+          "hostRoundtrip": {
+            "n": 60,
+            "p50": 10.7,
+            "p95": 12.8,
+            "p99": 100,
+            "max": 100
+          }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 71393280,
+            "heapUsed": 17795656,
+            "external": 4935878,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 68567040,
+            "heapUsed": 17012376,
+            "external": 4485249,
+            "pipes": 2,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false,
+        "columns": [
+          "projects[0]",
+          "projects[1]",
+          "daemon.rss",
+          "daemon.heapUsed",
+          "daemon.external",
+          "daemon.pipes",
+          "daemon.tcp",
+          "daemon.servers",
+          "daemon.timers",
+          "gateway.rss",
+          "gateway.heapUsed",
+          "gateway.external",
+          "gateway.pipes",
+          "gateway.tcp",
+          "gateway.servers",
+          "gateway.timers",
+          "grants",
+          "contexts"
+        ]
+      },
+      "engine": {
+        "browser": "158.0.4370.45",
+        "platform": "win32",
+        "arch": "x64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "receipts": 6,
+        "paired": 6,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 440
+        },
+        "commit": "d7947f19769567b47ad38be129326ba5d84bc702",
+        "takeover": {
+          "afterBaseline": true,
+          "rejected": 4,
+          "withdrawn": true,
+          "approvalUnchanged": true
+        },
+        "proofCuts": {
+          "cases": [
+            "stop-absent",
+            "stop-changed",
+            "result-changed",
+            "original-result",
+            "other-boot",
+            "different-suite",
+            "other-approval",
+            "other-input",
+            "seal-lost",
+            "wrong-guest"
+          ],
+          "reopens": 2,
+          "extraTickets": 0,
+          "extraOperations": 0,
+          "extraCharges": 0
+        }
+      },
+      "extensions": {
+        "browser": "158.0.4370.45",
+        "platform": "win32",
+        "arch": "x64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "extensionTrace": {
+          "skill": true,
+          "mcp": "stdio",
+          "language": false,
+          "verified": true,
+          "service": "stopped",
+          "output": "digest-only",
+          "modelFeedback": ["skill", "echo"],
+          "terminalMarkerHidden": true
+        },
+        "receipts": 8,
+        "paired": 8,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 520,
+          "requests": 13,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 520
+        },
+        "commit": "07a0919a56dee1a5e6d9277bd462abc5279b972e"
+      },
+      "compare": {
+        "platform": "win32-x64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "06e93f58e14779cb2fa2afff1451ef6bdb25436a49cc23644791c7ad46d532bd",
+          "rows": [
+            [397.396, 707.355, 461.829, 1.889, 2.291, 8, 30.8],
+            [342.766, 688.524, 464.859, 1.189, 1.948, 4.671, 30.534],
+            [330.515, 688.252, 469.716, 1.255, 1.628, 4.806, 29.709],
+            [330.033, 779.706, 455.21, 1.584, 2.351, 5.081, 30.595],
+            [342.787, 693.469, 458.108, 1.491, 2.285, 5.128, 30.802],
+            [333.935, 704.059, 478.749, 1.322, 1.983, 5.218, 28.422],
+            [333.685, 695.337, 454.281, 1.373, 1.873, 5.377, 29.729],
+            [346.705, 702.615, 480.685, 1.173, 1.513, 4.714, 29.113],
+            [333.908, 731.256, 455.119, 1.581, 1.598, 4.759, 30.009]
+          ],
+          "ms": {
+            "open": {
+              "p50": 333.935,
+              "p95": 397.396,
+              "p99": 397.396,
+              "max": 397.396
+            },
+            "firstScan": {
+              "p50": 702.615,
+              "p95": 779.706,
+              "p99": 779.706,
+              "max": 779.706
+            },
+            "warmScan": {
+              "p50": 461.829,
+              "p95": 480.685,
+              "p99": 480.685,
+              "max": 480.685
+            },
+            "status": {
+              "p50": 1.373,
+              "p95": 1.889,
+              "p99": 1.889,
+              "max": 1.889
+            },
+            "usage": {
+              "p50": 1.948,
+              "p95": 2.351,
+              "p99": 2.351,
+              "max": 2.351
+            },
+            "checkpoint": {
+              "p50": 5.081,
+              "p95": 8,
+              "p99": 8,
+              "max": 8
+            },
+            "drain": {
+              "p50": 30.009,
+              "p95": 30.802,
+              "p99": 30.802,
+              "max": 30.802
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "2771fff51d0f820d15710748243e800a16b4fb892fd3ab371a2bfff96c0c54c1",
+          "rows": [
+            [380.858, 681.649, 455.198, 1.298, 2.073, 7.526, 32.596],
+            [330.465, 709.027, 466.127, 1.732, 1.677, 4.892, 30.424],
+            [329.325, 695.901, 470.078, 1.386, 1.957, 4.648, 30.055],
+            [335.624, 683.959, 464.728, 1.734, 2.365, 5.859, 27.35],
+            [335.568, 718.18, 477.808, 1.254, 1.684, 4.941, 27.841],
+            [338.185, 696.607, 447.962, 1.481, 2.328, 5.083, 30.474],
+            [333.15, 718.053, 483.394, 1.728, 1.677, 4.799, 29.711],
+            [443.498, 708.751, 473.128, 1.369, 1.933, 5.864, 30.991],
+            [334.607, 721.016, 489.839, 1.39, 2.174, 5.237, 30.945]
+          ],
+          "ms": {
+            "open": {
+              "p50": 335.568,
+              "p95": 443.498,
+              "p99": 443.498,
+              "max": 443.498
+            },
+            "firstScan": {
+              "p50": 708.751,
+              "p95": 721.016,
+              "p99": 721.016,
+              "max": 721.016
+            },
+            "warmScan": {
+              "p50": 470.078,
+              "p95": 489.839,
+              "p99": 489.839,
+              "max": 489.839
+            },
+            "status": {
+              "p50": 1.39,
+              "p95": 1.734,
+              "p99": 1.734,
+              "max": 1.734
+            },
+            "usage": {
+              "p50": 1.957,
+              "p95": 2.365,
+              "p99": 2.365,
+              "max": 2.365
+            },
+            "checkpoint": {
+              "p50": 5.083,
+              "p95": 7.526,
+              "p99": 7.526,
+              "max": 7.526
+            },
+            "drain": {
+              "p50": 30.424,
+              "p95": 32.596,
+              "p99": 32.596,
+              "max": 32.596
+            }
+          }
+        },
+        "investigate": [],
+        "modelRequests": 0
+      },
+      "cross": {
+        "platform": "win32",
+        "arch": "x64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "afe4beac725adeb1be88e715a8354eef2c5a587e",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "158.0.4370.45",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ],
+        "guards": [
+          "R14-accepted-apply-to-R15",
+          "expired-dialog-no-confirm",
+          "late-rejection-conflict",
+          "review-lock-and-committed-no-undo"
+        ]
+      },
+      "windows": {
+        "platform": "win32-x64",
+        "elevated": true,
+        "checks": [
+          "crlf-and-case",
+          "junction-and-file-link-omitted",
+          "parent-replaced-by-junction",
+          "same-bytes-new-object",
+          "hardlink-read-and-scan-denied",
+          "share-refused-index-preserved-rescan",
+          "acl-refused-index-preserved-rescan",
+          "revoked"
+        ],
+        "warmScanMs": {
+          "files": 32,
+          "n": 9,
+          "p50": 27.79,
+          "p95": 28.27,
+          "p99": 28.27
+        },
+        "modelRequests": 0
+      },
+      "windows-helper": {
+        "checks": ["system-root-missing", "reply-missing", "deadline-with-late-success"],
+        "coldMs": [254, 207, 218, 206],
+        "timeoutMs": 6011,
+        "index": 4,
+        "reopensPerFault": 2,
+        "modelRequests": 0
+      },
+      "system": {
+        "platform": "win32",
+        "login": "isolated registration, conflict and removal",
+        "sessionStart": false,
+        "isolatedDaemonStart": false,
+        "credential": "DPAPI store, read, rotate, remove"
+      },
+      "rotation": {
+        "platform": "win32",
+        "beforeSwitch": "old",
+        "afterSwitch": "new",
+        "reopens": 2,
+        "removed": true,
+        "rejections": ["corrupt-ciphertext"]
+      },
+      "foreground": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "chromium",
+        "browser": "158.0.4370.45",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 261,
+        "lifecycle": {
+          "checks": [
+            "freeze+quiet+covered+resync",
+            "freeze+quiet+covered+resync",
+            "same-request-delivery",
+            "revoke-while-frozen"
+          ],
+          "cycles": ["freeze", "resume", "freeze", "resume", "freeze", "resume"],
+          "ms": {
+            "n": 9,
+            "raw": [275, 286, 279, 281, 271, 275, 285, 271, 282],
+            "create": [6, 6, 5, 5, 6, 6, 6, 6, 6],
+            "p50": 279,
+            "p95": 286,
+            "p99": 286,
+            "max": 286
+          },
+          "modelRequests": 0
+        },
+        "mutations": 0,
+        "externalModel": false
+      }
+    },
+    "linux-arm64": {
+      "environment": "Linux ARM64 guest/direct Docker",
+      "kit": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "6.8.0-147-generic",
+        "manifest": "e93a4e8ac581cffd0e4b664487db8db699ab4d483e1e1631d3a30d1ef7683873",
+        "started": "2026-12-15T18:49:15.293Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1165,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-15T18:49:17.877Z"
+      },
+      "web": {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "startup": {
+        "platform": "linux-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "writers": 1,
+        "decoyRequests": 0,
+        "checks": [
+          "concurrent CLI",
+          "stale build",
+          "terminal fallback",
+          "signed hint",
+          "separate consent",
+          "forget page",
+          "occupied port",
+          "stale instance",
+          "daemon and conversation retained"
+        ],
+        "externalModel": false
+      },
+      "backpressure": {
+        "platform": "linux",
+        "connections": 6,
+        "pages": 35,
+        "events": 1024,
+        "contiguous": true,
+        "reopened": true
+      },
+      "install": [
+        "Upgrade fault checks passed · injected ENOSPC, before and after pointer switch, stale marker refused",
+        "Installed preview · incompatible, unhealthy and corrupt candidates refused, upgrade and rollback passed",
+        "Local verification, web, backpressure, upgrade, rollback and uninstall checks passed"
+      ],
+      "upgrade": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "archives": [
+          "384f837d31b50942d06f7c35114e68088ee85cbaa9b02a57debcc536e33df804",
+          "d8f7f3a732b59a6195add225e09f2ca29196da278658b2c75001241c7e0e63e2",
+          "d6c115003aeb576f5e83a039904e1d781caa977df2eeb82460d38e78ff592adc"
+        ],
+        "checks": [
+          "three-pinned-packages",
+          "N162-fresh-cold-copy",
+          "legacy-title-hidden-by-R14",
+          "R14-authorized-draft+revoked-project",
+          "legacy-title-hidden-by-R15",
+          "old-gateway-locked+stale-read-rejected+fresh-pair",
+          "R14-writer-conflict",
+          "prior-decision-final+dual-SDK-single-winner+zero-requests",
+          "N162-SDK+R15-web+R15-host",
+          "registry-and-project-stay-v1",
+          "three-refusals-unknown-version+unchanged-bytes",
+          "missing-registry-identity-rejected",
+          "legacy-title-hidden-by-R14",
+          "R14-re-paired-page+matching-cold-copy",
+          "N162-cold-rollback+workspace-intact"
+        ],
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "readyMs": 477,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "scan": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+          "unavailable-preview+explicit-read",
+          "declined-after-unknown+old-index+explicit-rescan",
+          "correlated-not-sent",
+          "before-send+two-missing-lookups+no-retry"
+        ],
+        "attempts": 5,
+        "lookups": 7,
+        "host": [1, "DENIED", 2],
+        "modelRequests": 0
+      },
+      "connection": {
+        "platform": "linux-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 258,
+        "mutations": 0,
+        "externalModel": false
+      },
+      "focus": {
+        "platform": "linux-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "version": "149.0.7827.0",
+        "engine": "chromium",
+        "viewports": [320, 640, 1024, 1400],
+        "checks": [
+          {
+            "language": "zh",
+            "forcedColors": false,
+            "reducedMotion": true
+          },
+          {
+            "language": "en",
+            "forcedColors": true,
+            "reducedMotion": true
+          }
+        ],
+        "hints": 1,
+        "externalModel": false
+      },
+      "privacy": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "checks": [
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 2
+        },
+        "external": false,
+        "leaks": 0
+      },
+      "history": {
+        "platform": "linux-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "browser": "149.0.7827.0",
+        "engine": "chromium",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "continuity": {
+        "checks": [
+          "back-forward+focus+inspector",
+          "re-pair+invalid-link+scope",
+          "10000-history+20-switches",
+          "window+bookmark+unrelated-event",
+          "late-response+same-name-projects",
+          "1024-contiguous+two-slow+two-lost-reads+independent-project",
+          "clear+stale-bookmark"
+        ],
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "live": false,
+        "samples": {
+          "switch": {
+            "n": 20,
+            "p50": 114.87,
+            "p95": 119.93,
+            "p99": 127.63,
+            "max": 127.63,
+            "raw": [
+              99.39, 117.44, 115.46, 63.92, 65.86, 67.89, 127.63, 115.6, 118.77, 116.49, 115.33, 116.32,
+              118.42, 114.82, 66.64, 66.51, 119.93, 67.81, 65.13, 114.87
+            ]
+          },
+          "switchFrames": {
+            "n": 20,
+            "p50": 47.1,
+            "p95": 66.6,
+            "p99": 78.4,
+            "max": 78.4,
+            "raw": [
+              64.2, 64.2, 45, 47.1, 45.4, 44.2, 78.4, 65.7, 61.9, 63.2, 66.6, 45.9, 60.1, 45.9, 45.3, 46, 62,
+              44.7, 46, 62.2
+            ]
+          },
+          "inputFrames": {
+            "n": 20,
+            "p50": 29.2,
+            "p95": 31.9,
+            "p99": 34.2,
+            "max": 34.2,
+            "raw": [
+              23.1, 26.2, 28.8, 30, 27.2, 31.9, 34.2, 28.3, 26.9, 29.1, 29.2, 29.9, 28.4, 30.7, 30.4, 31.7,
+              24, 31.9, 31.3, 30.4
+            ]
+          },
+          "anchorDrift": 0,
+          "commitToFrame": {
+            "n": 32,
+            "p50": 61,
+            "p95": 163,
+            "p99": 170,
+            "max": 170,
+            "raw": [
+              144, 95, 37, 56, 26, 134, 90, 44, 140, 106, 61, 10, 26, 10, 163, 133, 105, 70, 32, 73, 27, 24,
+              170, 141, 109, 82, 57, 31, 5, 62, 19, 13
+            ]
+          },
+          "catchUpMs": [1574, 3336, 6861],
+          "streams": [
+            {
+              "cursor": 1026,
+              "batches": 66,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 17,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 65,
+              "missed": 0,
+              "breaks": 0,
+              "reads": 5,
+              "overlaps": 0
+            },
+            {
+              "cursor": 1026,
+              "batches": 64,
+              "missed": 0,
+              "breaks": 2,
+              "reads": 3,
+              "overlaps": 0
+            }
+          ]
+        }
+      },
+      "stream-faults": {
+        "platform": "linux-arm64",
+        "engine": "chromium",
+        "browser": "149.0.7827.0",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "unfinished+no-tool",
+          "complete+usage-missing",
+          "abort+late-response",
+          "trust-revoked+fresh-pair",
+          "budget-refusal",
+          "two-restarts+same-runs"
+        ],
+        "observations": [
+          {
+            "states": ["review"],
+            "requests": 1,
+            "unknown": 16384,
+            "reserved": 0,
+            "cost": 16384,
+            "tokens": 0,
+            "history": 0,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed"],
+            "requests": 2,
+            "unknown": 32768,
+            "reserved": 0,
+            "cost": 32768,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled"],
+            "requests": 3,
+            "unknown": 49152,
+            "reserved": 0,
+            "cost": 49152,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          },
+          {
+            "states": ["review", "completed", "cancelled", "cancelled", "failed"],
+            "requests": 4,
+            "unknown": 65536,
+            "reserved": 0,
+            "cost": 65536,
+            "tokens": 0,
+            "history": 1,
+            "operations": 0
+          }
+        ],
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "engine": "chromium",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches"
+        ],
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 92.83,
+            "p95": 125.49,
+            "p99": 125.49,
+            "max": 125.49,
+            "raw": [125.49, 90.44, 89.81, 94.63, 92.83]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 94.72,
+            "p95": 105.51,
+            "p99": 105.51,
+            "max": 105.51,
+            "raw": [93.28, 98.05, 105.51, 94.72, 93.67]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 90.98,
+            "p95": 105.11,
+            "p99": 105.11,
+            "max": 105.11,
+            "raw": [86.04, 105.11, 90.98, 75.52, 92.8]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "baseline": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "profile": "9 fresh contexts / 2 same-name projects",
+        "ms": {
+          "server": {
+            "n": 9,
+            "p50": 1.81,
+            "p95": 6.1,
+            "p99": 6.1,
+            "max": 6.1
+          },
+          "shell": {
+            "n": 9,
+            "p50": 84.11,
+            "p95": 104.22,
+            "p99": 104.22,
+            "max": 104.22
+          },
+          "authorized": {
+            "n": 9,
+            "p50": 184.87,
+            "p95": 290.5,
+            "p99": 290.5,
+            "max": 290.5
+          },
+          "switch": {
+            "n": 18,
+            "p50": 57.6,
+            "p95": 215.62,
+            "p99": 215.62,
+            "max": 215.62
+          }
+        },
+        "samples": {
+          "server": [
+            6.098006999999939, 2.736979999999903, 1.5088450000000648, 1.2200929999999062, 1.604261999999835,
+            2.2960180000000037, 1.8118890000000647, 1.220342999999957, 2.5527289999999994
+          ],
+          "shell": [
+            104.22132699999997, 86.85048099999995, 68.79446300000018, 77.67182500000035, 96.1825960000001,
+            82.06469200000038, 81.15218499999992, 84.10741700000017, 88.83049599999958
+          ],
+          "authorized": [
+            290.50155700000005, 181.86086, 180.13109600000007, 183.77441700000008, 188.4229949999999,
+            188.842623, 184.8714659999996, 185.27767799999947, 181.95869299999958
+          ],
+          "switch": [
+            215.62075299999992, 59.24051200000008, 56.53236600000014, 54.80722700000001, 57.24516300000005,
+            57.60466499999984, 71.97761300000002, 114.05586400000038, 72.07990500000005, 54.662141999999676,
+            58.23775400000022, 59.66043200000013, 60.91048299999966, 56.95228499999939, 54.04009500000029,
+            56.75378300000011, 57.603415000000496, 55.974028000000544
+          ]
+        },
+        "released": [
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 211795968,
+            "heapUsed": 69151296,
+            "external": 4599942
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 214810624,
+            "heapUsed": 84040736,
+            "external": 5479123
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 214679552,
+            "heapUsed": 72955856,
+            "external": 5744191
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 215334912,
+            "heapUsed": 87407400,
+            "external": 6624217
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 215093248,
+            "heapUsed": 68956520,
+            "external": 4639445
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 215748608,
+            "heapUsed": 82716992,
+            "external": 5518982
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 215371776,
+            "heapUsed": 69415808,
+            "external": 5726644
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 216027136,
+            "heapUsed": 82838952,
+            "external": 6606351
+          },
+          {
+            "pages": 0,
+            "contexts": 0,
+            "rss": 215724032,
+            "heapUsed": 71156040,
+            "external": 6815529
+          }
+        ],
+        "jsGzip": 100833,
+        "rssDelta": 12611584,
+        "externalModel": false
+      },
+      "release120": {
+        "platform": "linux-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "browser": "149.0.7827.0",
+        "observe": false,
+        "seconds": 120.38,
+        "initial": {
+          "projects": [94617600, 93847552],
+          "daemon": {
+            "rss": 99749888,
+            "heapUsed": 26112296,
+            "external": 3874795,
+            "pipes": 10,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "gateway": {
+            "rss": 96550912,
+            "heapUsed": 18287664,
+            "external": 4232616,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 1,
+            "timers": 0
+          },
+          "grants": 0,
+          "contexts": 0
+        },
+        "samples": [
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              114429952, 117121024, 102633472, 23803360, 3926103, 10, 0, 0, 0, 98516992, 17123464, 4284648, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              114434048, 117121024, 102633472, 23812224, 3926121, 10, 0, 0, 0, 98648064, 18176376, 4284953, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115339264, 117133312, 102875136, 25988984, 4015877, 10, 0, 0, 0, 98648064, 20721288, 4383066, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115339264, 117133312, 102875136, 25999544, 4015895, 10, 0, 0, 0, 98648064, 20800248, 4383371, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115777536, 117145600, 103530496, 28132736, 4105651, 10, 0, 0, 0, 99696640, 23267456, 4481484, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115777536, 117149696, 103530496, 28141648, 4105669, 10, 0, 0, 0, 99696640, 23368536, 4481789, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 117194752, 104054784, 30215656, 4195425, 10, 0, 0, 0, 99958784, 19196392, 4485885, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 117211136, 104054784, 30242192, 4195443, 10, 0, 0, 0, 99958784, 19273184, 4486190, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 117432320, 106151936, 32339240, 4285199, 10, 0, 0, 0, 99958784, 18696784, 4527520, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 117432320, 106151936, 32359944, 4285217, 10, 0, 0, 0, 99958784, 18767336, 4527825, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 117583872, 108904448, 34493128, 4374973, 10, 0, 0, 0, 100220928, 18907912, 4584864,
+              1, 3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 117583872, 108904448, 34502312, 4374991, 10, 0, 0, 0, 100220928, 18983256, 4585169,
+              1, 0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 117837824, 110739456, 16093360, 3859652, 10, 0, 0, 0, 100352000, 19101128, 4642208,
+              1, 3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 117837824, 110739456, 16102128, 3859670, 10, 0, 0, 0, 100352000, 19203160, 4642513,
+              1, 0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 117977088, 110739456, 18144432, 3949426, 10, 0, 0, 0, 100483072, 19347504, 4699409,
+              1, 3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 117981184, 110739456, 18153264, 3949444, 10, 0, 0, 0, 100483072, 19431080, 4699714,
+              1, 0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115970048, 118108160, 110739456, 20214864, 4039200, 10, 0, 0, 0, 100483072, 19535352, 4764093,
+              1, 3, 1, 0, 1, 1
+            ],
+            "idle": [
+              115970048, 83877888, 110739456, 20223928, 4039218, 10, 0, 0, 0, 82825216, 15575552, 4226811, 1,
+              0, 1, 0, 0, 0
+            ]
+          },
+          {
+            "view": {
+              "nodes": 116,
+              "estimatedJsHeap": 10000000
+            },
+            "active": [
+              115974144, 83877888, 110989312, 22320752, 4128974, 10, 0, 0, 0, 83349504, 16541000, 4298880, 1,
+              3, 1, 0, 1, 1
+            ],
+            "idle": [
+              77447168, 83877888, 110989312, 22329280, 4128992, 10, 0, 0, 0, 83349504, 15895880, 4284442, 1,
+              0, 1, 0, 0, 0
+            ]
+          }
+        ],
+        "switches": [
+          {
+            "click": 30.06,
+            "locator": 181.33,
+            "total": 211.39,
+            "frame": 113.9,
+            "post": [70.5, 9.8, 7.7]
+          },
+          {
+            "click": 30.59,
+            "locator": 23.39,
+            "total": 53.98,
+            "frame": 44.3,
+            "post": [6.6, 8.1, 8.2]
+          },
+          {
+            "click": 35.95,
+            "locator": 76.57,
+            "total": 112.52,
+            "frame": 44.6,
+            "post": [7.2, 9.2, 9.1]
+          },
+          {
+            "click": 28.79,
+            "locator": 24.01,
+            "total": 52.8,
+            "frame": 48.1,
+            "post": [7.1, 6, 5.5]
+          },
+          {
+            "click": 40.9,
+            "locator": 25.44,
+            "total": 66.35,
+            "frame": 48.1,
+            "post": [10.9, 6, 6.2]
+          },
+          {
+            "click": 30.37,
+            "locator": 24.21,
+            "total": 54.58,
+            "frame": 47.3,
+            "post": [6.9, 6.4, 5.7]
+          },
+          {
+            "click": 37.7,
+            "locator": 25.7,
+            "total": 63.4,
+            "frame": 45.8,
+            "post": [7.6, 6.7, 5.7]
+          },
+          {
+            "click": 25.73,
+            "locator": 75.5,
+            "total": 101.22,
+            "frame": 49.8,
+            "post": [6, 6, 5.7]
+          },
+          {
+            "click": 35.93,
+            "locator": 23.66,
+            "total": 59.59,
+            "frame": 48.2,
+            "post": [6.1, 5.5, 6.7]
+          },
+          {
+            "click": 29.74,
+            "locator": 24.35,
+            "total": 54.09,
+            "frame": 48.2,
+            "post": [5.5, 5.1, 5.2]
+          },
+          {
+            "click": 37.37,
+            "locator": 23.61,
+            "total": 60.98,
+            "frame": 47.6,
+            "post": [5.5, 5.8, 5.3]
+          },
+          {
+            "click": 29.32,
+            "locator": 22.84,
+            "total": 52.16,
+            "frame": 47.8,
+            "post": [4.7, 5.1, 5.4]
+          },
+          {
+            "click": 40.84,
+            "locator": 24.39,
+            "total": 65.24,
+            "frame": 45.7,
+            "post": [5.7, 4.8, 5.8]
+          },
+          {
+            "click": 26.76,
+            "locator": 77.04,
+            "total": 103.8,
+            "frame": 47.6,
+            "post": [18.6, 5.6, 4.6]
+          },
+          {
+            "click": 33.85,
+            "locator": 23.94,
+            "total": 57.8,
+            "frame": 48,
+            "post": [4.8, 5.3, 5.7]
+          },
+          {
+            "click": 26.49,
+            "locator": 23.28,
+            "total": 49.77,
+            "frame": 48.2,
+            "post": [5.3, 4.7, 6]
+          },
+          {
+            "click": 38.64,
+            "locator": 23.94,
+            "total": 62.58,
+            "frame": 46,
+            "post": [5.1, 5.4, 4.7]
+          },
+          {
+            "click": 29.43,
+            "locator": 23.58,
+            "total": 53.01,
+            "frame": 46,
+            "post": [4.8, 4.5, 4.8]
+          },
+          {
+            "click": 36.37,
+            "locator": 23.01,
+            "total": 59.38,
+            "frame": 49.9,
+            "post": [6.8, 5.3, 6.3]
+          },
+          {
+            "click": 28.16,
+            "locator": 22.73,
+            "total": 50.9,
+            "frame": 49.5,
+            "post": [5.7, 5, 5.1]
+          }
+        ],
+        "ms": {
+          "click": {
+            "n": 20,
+            "p50": 30.37,
+            "p95": 40.84,
+            "p99": 40.9,
+            "max": 40.9
+          },
+          "locator": {
+            "n": 20,
+            "p50": 23.94,
+            "p95": 77.04,
+            "p99": 181.33,
+            "max": 181.33
+          },
+          "total": {
+            "n": 20,
+            "p50": 59.38,
+            "p95": 112.52,
+            "p99": 211.39,
+            "max": 211.39
+          },
+          "frame": {
+            "n": 20,
+            "p50": 47.8,
+            "p95": 49.9,
+            "p99": 113.9,
+            "max": 113.9
+          },
+          "hostRoundtrip": {
+            "n": 60,
+            "p50": 5.7,
+            "p95": 9.8,
+            "p99": 70.5,
+            "max": 70.5
+          }
+        },
+        "closed": {
+          "gateway": {
+            "rss": 83349504,
+            "heapUsed": 15916352,
+            "external": 4284459,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "daemon": {
+            "rss": 110989312,
+            "heapUsed": 22388136,
+            "external": 4129009,
+            "pipes": 1,
+            "tcp": 0,
+            "servers": 0,
+            "timers": 0
+          },
+          "children": 0,
+          "grants": 0
+        },
+        "externalModel": false,
+        "columns": [
+          "projects[0]",
+          "projects[1]",
+          "daemon.rss",
+          "daemon.heapUsed",
+          "daemon.external",
+          "daemon.pipes",
+          "daemon.tcp",
+          "daemon.servers",
+          "daemon.timers",
+          "gateway.rss",
+          "gateway.heapUsed",
+          "gateway.external",
+          "gateway.pipes",
+          "gateway.tcp",
+          "gateway.servers",
+          "gateway.timers",
+          "grants",
+          "contexts"
+        ]
+      },
+      "engine": {
+        "browser": "149.0.7827.0",
+        "platform": "linux",
+        "arch": "arm64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "receipts": 6,
+        "paired": 6,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 440,
+          "requests": 11,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 440
+        },
+        "commit": "744f6c8736925c70637c390376d03bdedad90893",
+        "takeover": {
+          "afterBaseline": true,
+          "rejected": 4,
+          "withdrawn": true,
+          "approvalUnchanged": true
+        },
+        "proofCuts": {
+          "cases": [
+            "stop-absent",
+            "stop-changed",
+            "result-changed",
+            "original-result",
+            "other-boot",
+            "different-suite",
+            "other-approval",
+            "other-input",
+            "seal-lost"
+          ],
+          "reopens": 2,
+          "extraTickets": 0,
+          "extraOperations": 0,
+          "extraCharges": 0
+        }
+      },
+      "extensions": {
+        "browser": "149.0.7827.0",
+        "platform": "linux",
+        "arch": "arm64",
+        "steps": [
+          "pair",
+          "plan",
+          "opposite-decisions",
+          "build",
+          "trace",
+          "verify",
+          "diff-feedback",
+          "same-candidate",
+          "resume-latest",
+          "apply",
+          "undo",
+          "apply",
+          "commit",
+          "stale-feedback"
+        ],
+        "live": false,
+        "interventions": 8,
+        "extensionTrace": {
+          "skill": true,
+          "mcp": "stdio",
+          "language": false,
+          "verified": true,
+          "service": "stopped",
+          "output": "digest-only",
+          "modelFeedback": ["skill", "echo"],
+          "terminalMarkerHidden": true
+        },
+        "receipts": 8,
+        "paired": 8,
+        "workers": 3,
+        "proof": 1,
+        "used": {
+          "tokens": 520,
+          "requests": 13,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 520
+        },
+        "commit": "f7cc047ef65b0762f3ee780ea11909602e97ebee"
+      },
+      "compare": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "17512028d605ccd6c1d7f89ecb649d12f4dbc7b731f431772ef534bec02f94d2",
+          "rows": [
+            [260.355, 75.932, 56.474, 1.227, 3.465, 6.43, 9.68],
+            [279.644, 70.17, 56.329, 1.307, 2.171, 2.342, 8.496],
+            [219.977, 61.661, 43.738, 1.31, 1.235, 3.527, 6.583],
+            [205.151, 60.033, 48.715, 3.524, 4.394, 6.112, 11.223],
+            [307.298, 97.034, 56.982, 0.77, 2.328, 3.119, 8.259],
+            [248.219, 82.707, 56.058, 2.104, 1.758, 3.234, 6.654],
+            [229.804, 66.387, 49.033, 1.215, 1.134, 2.489, 9.045],
+            [187.362, 53.985, 44.557, 1.079, 1.374, 2.249, 5.874],
+            [217.985, 62.461, 44.322, 1.778, 1.002, 2.646, 5.441]
+          ],
+          "ms": {
+            "open": {
+              "p50": 229.804,
+              "p95": 307.298,
+              "p99": 307.298,
+              "max": 307.298
+            },
+            "firstScan": {
+              "p50": 66.387,
+              "p95": 97.034,
+              "p99": 97.034,
+              "max": 97.034
+            },
+            "warmScan": {
+              "p50": 49.033,
+              "p95": 56.982,
+              "p99": 56.982,
+              "max": 56.982
+            },
+            "status": {
+              "p50": 1.307,
+              "p95": 3.524,
+              "p99": 3.524,
+              "max": 3.524
+            },
+            "usage": {
+              "p50": 1.758,
+              "p95": 4.394,
+              "p99": 4.394,
+              "max": 4.394
+            },
+            "checkpoint": {
+              "p50": 3.119,
+              "p95": 6.43,
+              "p99": 6.43,
+              "max": 6.43
+            },
+            "drain": {
+              "p50": 8.259,
+              "p95": 11.223,
+              "p99": 11.223,
+              "max": 11.223
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "e93a4e8ac581cffd0e4b664487db8db699ab4d483e1e1631d3a30d1ef7683873",
+          "rows": [
+            [262.243, 69.886, 51.908, 1.101, 1.744, 6.037, 8.043],
+            [245.616, 67.658, 47.592, 0.847, 2.036, 2.842, 6.324],
+            [215.11, 64.623, 46.751, 0.83, 1.764, 2.53, 7.258],
+            [226.721, 64.11, 48.189, 0.88, 0.964, 2.967, 7.543],
+            [257.257, 67.313, 47.875, 5.552, 4.507, 4.25, 9.979],
+            [241.77, 66.86, 55.917, 1.317, 0.974, 3.212, 7.412],
+            [218.7, 74.085, 81.068, 2.021, 4.03, 4.012, 6.57],
+            [233.213, 62.437, 38.884, 0.655, 0.975, 1.916, 4.652],
+            [207.526, 53.806, 43.774, 1.034, 0.985, 3.019, 5.376]
+          ],
+          "ms": {
+            "open": {
+              "p50": 233.213,
+              "p95": 262.243,
+              "p99": 262.243,
+              "max": 262.243
+            },
+            "firstScan": {
+              "p50": 66.86,
+              "p95": 74.085,
+              "p99": 74.085,
+              "max": 74.085
+            },
+            "warmScan": {
+              "p50": 47.875,
+              "p95": 81.068,
+              "p99": 81.068,
+              "max": 81.068
+            },
+            "status": {
+              "p50": 1.034,
+              "p95": 5.552,
+              "p99": 5.552,
+              "max": 5.552
+            },
+            "usage": {
+              "p50": 1.744,
+              "p95": 4.507,
+              "p99": 4.507,
+              "max": 4.507
+            },
+            "checkpoint": {
+              "p50": 3.019,
+              "p95": 6.037,
+              "p99": 6.037,
+              "max": 6.037
+            },
+            "drain": {
+              "p50": 7.258,
+              "p95": 9.979,
+              "p99": 9.979,
+              "max": 9.979
+            }
+          }
+        },
+        "investigate": ["warmScan", "status"],
+        "modelRequests": 0
+      },
+      "compare2": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "files": 900,
+        "digest": "7bdb3a12cd1e5c9f3f17f1018de4f66156316f1315b83a519e061234efe88dd4",
+        "rounds": 9,
+        "order": [
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15",
+          "R15",
+          "R14",
+          "R14",
+          "R15"
+        ],
+        "columns": ["open", "firstScan", "warmScan", "status", "usage", "checkpoint", "drain"],
+        "before": {
+          "name": "R14",
+          "id": "17512028d605ccd6c1d7f89ecb649d12f4dbc7b731f431772ef534bec02f94d2",
+          "rows": [
+            [267.485, 70.563, 55.812, 1.822, 3.05, 7.076, 8.004],
+            [193.222, 50.183, 41.118, 1.088, 1.427, 3.567, 4.416],
+            [178.492, 47.58, 33.974, 0.689, 0.989, 2.361, 4.621],
+            [180.075, 55.897, 42.829, 0.859, 1.403, 3.447, 9.223],
+            [219.62, 60.563, 51.538, 1.127, 1.374, 2.213, 11.195],
+            [227.197, 55.1, 42.829, 0.884, 1.015, 2.271, 5.222],
+            [193.394, 56.093, 39.79, 0.996, 0.876, 1.712, 5.371],
+            [214.615, 56.547, 41.377, 1.429, 1.303, 3.175, 9.381],
+            [212.727, 57.12, 40.408, 2.185, 1.168, 2.224, 5.001]
+          ],
+          "ms": {
+            "open": {
+              "p50": 212.727,
+              "p95": 267.485,
+              "p99": 267.485,
+              "max": 267.485
+            },
+            "firstScan": {
+              "p50": 56.093,
+              "p95": 70.563,
+              "p99": 70.563,
+              "max": 70.563
+            },
+            "warmScan": {
+              "p50": 41.377,
+              "p95": 55.812,
+              "p99": 55.812,
+              "max": 55.812
+            },
+            "status": {
+              "p50": 1.088,
+              "p95": 2.185,
+              "p99": 2.185,
+              "max": 2.185
+            },
+            "usage": {
+              "p50": 1.303,
+              "p95": 3.05,
+              "p99": 3.05,
+              "max": 3.05
+            },
+            "checkpoint": {
+              "p50": 2.361,
+              "p95": 7.076,
+              "p99": 7.076,
+              "max": 7.076
+            },
+            "drain": {
+              "p50": 5.371,
+              "p95": 11.195,
+              "p99": 11.195,
+              "max": 11.195
+            }
+          }
+        },
+        "after": {
+          "name": "R15",
+          "id": "e93a4e8ac581cffd0e4b664487db8db699ab4d483e1e1631d3a30d1ef7683873",
+          "rows": [
+            [222.679, 66.048, 37.865, 0.776, 2.161, 5.138, 6.035],
+            [212.399, 55.22, 43.817, 0.979, 1.155, 2.704, 6.443],
+            [199.998, 48.053, 34.012, 1.522, 1.642, 3.18, 4.4],
+            [176.358, 55.686, 41.376, 1.135, 2.427, 3.401, 7.687],
+            [224.316, 66.78, 57.35, 1.223, 1.281, 2.637, 6.341],
+            [224.232, 76.657, 53.03, 2.35, 2.122, 2.645, 7.534],
+            [289.496, 74.76, 47.683, 1.902, 1.208, 4.564, 5.86],
+            [214.904, 69.635, 47.243, 1.244, 1.436, 2.144, 5.635],
+            [198.969, 64.632, 41.106, 0.956, 1.489, 2.88, 5.412]
+          ],
+          "ms": {
+            "open": {
+              "p50": 214.904,
+              "p95": 289.496,
+              "p99": 289.496,
+              "max": 289.496
+            },
+            "firstScan": {
+              "p50": 66.048,
+              "p95": 76.657,
+              "p99": 76.657,
+              "max": 76.657
+            },
+            "warmScan": {
+              "p50": 43.817,
+              "p95": 57.35,
+              "p99": 57.35,
+              "max": 57.35
+            },
+            "status": {
+              "p50": 1.223,
+              "p95": 2.35,
+              "p99": 2.35,
+              "max": 2.35
+            },
+            "usage": {
+              "p50": 1.489,
+              "p95": 2.427,
+              "p99": 2.427,
+              "max": 2.427
+            },
+            "checkpoint": {
+              "p50": 2.88,
+              "p95": 5.138,
+              "p99": 5.138,
+              "max": 5.138
+            },
+            "drain": {
+              "p50": 6.035,
+              "p95": 7.687,
+              "p99": 7.687,
+              "max": 7.687
+            }
+          }
+        },
+        "investigate": [],
+        "modelRequests": 0
+      }
+    },
+    "linux-x64": {
+      "environment": "WSL2 guest only",
+      "kit": {
+        "platform": "linux-x64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "6.18.33.2-microsoft-standard-WSL2",
+        "manifest": "044e8bb79844fbc91d33e13eb076d2aea214388f4a00e44f3805e1dc6f572b0c",
+        "started": "2026-12-16T04:48:26.149Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1165,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-16T04:48:32.051Z"
+      },
+      "web": {
+        "platform": "linux-x64",
+        "version": "1.0.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
+        "checks": [
+          "WB 1.0-1.5 + modelScope + directory hint + branchHistory + readiness + hidden run",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      }
+    }
+  },
+  "engines": {
+    "wk": {
+      "scan": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+          "unavailable-preview+explicit-read",
+          "declined-after-unknown+old-index+explicit-rescan",
+          "correlated-not-sent",
+          "before-send+two-missing-lookups+no-retry"
+        ],
+        "attempts": 5,
+        "lookups": 7,
+        "host": [1, "DENIED", 2],
+        "modelRequests": 0
+      },
+      "focus": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "version": "26.5",
+        "engine": "webkit",
+        "viewports": [320, 640, 1024, 1400],
+        "checks": [
+          {
+            "language": "zh",
+            "forcedColors": false,
+            "reducedMotion": true
+          },
+          {
+            "language": "en",
+            "forcedColors": false,
+            "reducedMotion": true
+          }
+        ],
+        "hints": 1,
+        "externalModel": false
+      },
+      "connection": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "webkit",
+        "browser": "26.5",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 251,
+        "mutations": 0,
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "readyMs": 2425,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "history": {
+        "platform": "darwin-arm64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "browser": "26.5",
+        "engine": "webkit",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "privacy": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "checks": [
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "darwin-arm64",
+        "engine": "webkit",
+        "browser": "26.5",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 2
+        },
+        "external": false,
+        "leaks": 0
+      }
+    },
+    "ff": {
+      "scan": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "checks": [
+          "accepted-response-lost+view-change+wrong-key+wrong-action+checking",
+          "unavailable-preview+explicit-read",
+          "declined-after-unknown+old-index+explicit-rescan",
+          "correlated-not-sent",
+          "before-send+two-missing-lookups+no-retry"
+        ],
+        "attempts": 5,
+        "lookups": 7,
+        "host": [1, "DENIED", 2],
+        "modelRequests": 0
+      },
+      "focus": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "version": "151.0",
+        "engine": "firefox",
+        "viewports": [320, 640, 1024, 1400],
+        "checks": [
+          {
+            "language": "zh",
+            "forcedColors": false,
+            "reducedMotion": true
+          },
+          {
+            "language": "en",
+            "forcedColors": false,
+            "reducedMotion": true
+          }
+        ],
+        "hints": 1,
+        "externalModel": false
+      },
+      "connection": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "engine": "firefox",
+        "browser": "151.0",
+        "checks": [
+          "disconnect-covered+dialog-dismissed+fresh-read",
+          "offline-revocation+no-confirmation+peer-unaffected",
+          "slow-body+concurrent-stop+daemon-retained"
+        ],
+        "closeMs": 255,
+        "mutations": 0,
+        "externalModel": false
+      },
+      "smoke": {
+        "checks": [
+          "pair",
+          "file-tree",
+          "binary-refused+32-lines+opaque-location+back-forward+rescan",
+          "index+quote",
+          "plan+SSE+IPC",
+          "OWA+ARCS",
+          "layout",
+          "IME+two-client-drafts+history-search",
+          "read-only+revoke",
+          "lost-reply+two-lookups",
+          "inert-markup",
+          "double-submit+pause-resume-cancel+parallel-session",
+          "trust-revocation"
+        ],
+        "platform": "win32-x64",
+        "browser": "151.0",
+        "readyMs": 2424,
+        "calls": 4,
+        "packaged": true,
+        "live": false
+      },
+      "history": {
+        "platform": "win32-x64",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "browser": "151.0",
+        "engine": "firefox",
+        "checks": [
+          "empty-profile+no-model+first-local-answer-without-isolation",
+          "R105-loopback-parent-and-branch",
+          "two-cold-starts+legacy-hidden+tampered-blocked",
+          "six-sealed-synthetic-reviews+two-outside-delivery-window",
+          "12-branch-exchanges-exact-bytes",
+          "31-turns-variable-pages-both-directions+24-bounded",
+          "browser-read-only-history-and-current-review",
+          "192-SSE-deltas-before-end+durable-result"
+        ],
+        "requests": 4,
+        "externalModel": false,
+        "peakPageBytes": 243582,
+        "branchPages": 3,
+        "isolatedExecution": false
+      },
+      "privacy": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "packaged": true,
+        "checks": [
+          "4096+8000+16384-utf8+overflow-preserved-no-submit",
+          "prompt+origin+disclosure-rejected",
+          "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+          "local-download-exact-preview+allowlisted-counters-only",
+          "open-dialog-client-expiry+native-reject"
+        ],
+        "modelRequests": 0,
+        "externalModel": false
+      },
+      "boundaries": {
+        "platform": "win32-x64",
+        "engine": "firefox",
+        "browser": "151.0",
+        "packaged": true,
+        "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+        "states": ["completed", "failed", "review"],
+        "history": 1,
+        "requests": 3,
+        "duplicates": 1,
+        "operations": 0,
+        "preSend": {
+          "attempts": 1,
+          "lookups": 2
+        },
+        "external": false,
+        "leaks": 0
+      }
+    }
+  },
+  "drivers": {
+    "product-candidate.mjs": "665f3a6bb308ff933acca40852883815e67e6a935a964960f9daa00e2296315b",
+    "product-install.test.mjs": "7b53e92218314c28e8a84f9d5c19d063a78e35722b009606148833fe97902718",
+    "product-backpressure.test.mjs": "ff120ecdc9a8e357ffe669af85e0f8c502249fe9a7f06dee509ca7ec125cb662",
+    "web-baseline.mjs": "a16ec2f5ed8000022aef2ab5c3c65ae2dfda431d5f3fd700bf8c28285c3a1ed8",
+    "web-clients.mjs": "99eb8a41af5187f758774e21cc1b0556ac819821590737b95dc76cc2aafc4270",
+    "web-continuity.mjs": "630fe03161e2228952ccda1e4ed52e8e321aaac9b65d4fc1fbcf7f951a7fb22f",
+    "web-cuts.mjs": "01bc267d19ddb67c8438438769c296d6d93c08b515dea92db617508ee3ff2b07",
+    "web-focus.mjs": "1be3ce9d5b2f6d25993af79020b55af84bf5ae4cd1aa14b95ede61a82da3a9b7",
+    "web-journey.mjs": "0321b3ef428b001f89f867cb6fe6e7c94789b069a860ed81a49f61085006ed17",
+    "web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+    "web-privacy.mjs": "fa321c748f3db8db7c2f58db9c8027c175486f4b07fc7467a83160ae729073c0",
+    "web-rehearsal.mjs": "f6e23c931b28104d39afdcd5cbb7fd4b07d8d5f3ec66ad5a132b81f8d3228977",
+    "web-resources.mjs": "ed7ed4027e152b672f6d02e3c1fb73a11d3f01409c3882a06ab346e67891f395",
+    "web-scale.mjs": "fd83bfc1587e0ae4ea826b463f4711fe61a576d2b8a999828e957c4bbb23d997",
+    "web-smoke.mjs": "1c675b969adebe6bde5c9c8c73a3f0e3f33a56bd6eff0fef3fd7a949b0ec42d1",
+    "web-startup.mjs": "9eba639782116651b6a939835f42424750cd70a45386681ea0cfe5ee16390c1d",
+    "web-stream-faults.mjs": "b988c243f9c3b7b41b776c0d4a03577490b475c1c75fc8382f950edff1a8c129",
+    "web-upgrade.mjs": "517deb24bd96c4481653d36baaa2c80d961ab76276f8d9961df5d0545f748f84",
+    "web-history.mjs": "41bf2cd42c79e0b0d44f182fc27a8423dbb041b4d952a2b84ed3824e1abbc62a",
+    "web-proofs.mjs": "5659fbfdfd86371bd1d3cbe895e2912f1a17b9013865e6b6d3a195749e543c51",
+    "web-windows.mjs": "385077123a636a25288e68b08b4578681ea16b2dbc49f9d6d0fa07fabe91ea61",
+    "web-connection.mjs": "a43c62f34fa56bc12aa29b1ec1bf3ceda4215de98a460ecbd84d93c96bec5777",
+    "product-system.test.mjs": "ed0b0530456b429e0e3b18d5e7f9b4318b8ff7f452160e256e6a798986787e55",
+    "product-rotation.test.mjs": "ba5303b0685451d2fb3ba0cf4e33dad3bc3fc3ac9e48c30f199cc2e4d13e3aef",
+    "web-scan.mjs": "27d3d1167a84e68bd693b69cabc83912e048ddf085ae86c27cc0e29fe02652ae",
+    "web-compare.mjs": "9d0758e688bc59a411d0ceee366efe7ba7a915bb8f2699c9935c7bbcfd143e50",
+    "web-windows-helper.mjs": "95cd72f7946fa4a11ae30d5720e31398547254411eff3957f65f78260c26ad90",
+    "web-boundaries.mjs": "04e25e574a56dcdcb364ca171df1bdb17a9b273be106db4bd9351161885cd9f2",
+    "web-extensions.mjs": "4f6306b021893e5da7845d97a3c7f5798dfb670562f99e734a2837fcc63483b3",
+    "web-bridge-fault.mjs": "576e4315265c6d2a6c330f16990540d4484068f6ede81dae4912f4458801921b",
+    "product-integrity.mjs": "c704960a80c05182175004ed159c39a144cb6245bb45bc056f5b5448d9229299",
+    "web-resume.mjs": "9c8279446f630fd6b7339ac35fa6d194a9f984c055ab66103a6168d74b90d2c6"
+  },
+  "offline": {
+    "command": "pnpm run verify",
+    "passed": 905,
+    "skipped": 40,
+    "filesPassed": 111,
+    "filesSkipped": 8
+  },
+  "observations": [
+    "Windows first engineering project stopped at scan with UNAVAILABLE before guest binding or model use. Two separate scans took 251 ms (instrumented copy) and 219 ms (packaged). No model requests. Fresh full project passed. Cause unresolved.",
+    "Mac and Firefox had an approval expiry driver timeout. Mac passed independently with the old driver. Firefox privacy here uses the updated driver in followUp.",
+    "ARM Chromium lost one response body in the history driver. Independent retry with original driver passed. Page and gateway bytes checked separately in followUp.",
+    "No native Linux x64 desktop, live model, remote CI, publication or stage approval.",
+    "Mac synthetic diff first display 1606.23 ms exceeded 1000 ms. Retained three independent five-view repeats. Separate project-switch outlier 913.53 ms."
+  ],
+  "followUp": {
+    "samePackagesNewDrivers": {
+      "macos": {
+        "privacy2": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "privacy3": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "privacy-mixed": {
+          "platform": "darwin-arm64",
+          "engine": "chromium",
+          "browser": "156.0.8078.4",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "TUI+CLI+SDK+web-one-decision",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history2": {
+          "platform": "darwin-arm64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "156.0.8078.4",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 79,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        }
+      },
+      "arm": {
+        "history2": {
+          "platform": "linux-arm64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "149.0.7827.0",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 78,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "history3": {
+          "platform": "linux-arm64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "149.0.7827.0",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 78,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "history4": {
+          "platform": "linux-arm64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "149.0.7827.0",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 79,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        },
+        "privacy2": {
+          "platform": "linux-arm64",
+          "engine": "chromium",
+          "browser": "149.0.7827.0",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        }
+      },
+      "wk": {
+        "history2": {
+          "platform": "darwin-arm64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "26.5",
+          "engine": "webkit",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 80,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        }
+      },
+      "win": {
+        "privacy2": {
+          "platform": "win32-x64",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "privacy-mixed": {
+          "platform": "win32-x64",
+          "engine": "chromium",
+          "browser": "158.0.4370.45",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "CLI+SDK+web-one-decision",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history2": {
+          "platform": "win32-x64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "158.0.4370.45",
+          "engine": "chromium",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 77,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        }
+      },
+      "ff": {
+        "privacy2": {
+          "platform": "win32-x64",
+          "engine": "firefox",
+          "browser": "151.0",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "privacy3": {
+          "platform": "win32-x64",
+          "engine": "firefox",
+          "browser": "151.0",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "packaged": true,
+          "checks": [
+            "4096+8000+16384-utf8+overflow-preserved-no-submit",
+            "prompt+origin+disclosure-rejected",
+            "declaration-absent-cross-project-rejected-incompatible-no-path-expired",
+            "local-download-exact-preview+allowlisted-counters-only",
+            "open-dialog-client-expiry+native-reject"
+          ],
+          "modelRequests": 0,
+          "externalModel": false
+        },
+        "history2": {
+          "platform": "win32-x64",
+          "build": "8f94bd50626979e2758c34fc93898a96d2c82f53e669d895e4ba5e32fc19ed00",
+          "browser": "151.0",
+          "engine": "firefox",
+          "checks": [
+            "empty-profile+no-model+first-local-answer-without-isolation",
+            "R105-loopback-parent-and-branch",
+            "two-cold-starts+legacy-hidden+tampered-blocked",
+            "six-sealed-synthetic-reviews+two-outside-delivery-window",
+            "12-branch-exchanges-exact-bytes",
+            "31-turns-variable-pages-both-directions+24-bounded",
+            "browser-read-only-history-and-current-review",
+            "192-SSE-deltas-before-end+durable-result"
+          ],
+          "inspected": 87,
+          "deltas": 192,
+          "requests": 4,
+          "externalModel": false,
+          "peakPageBytes": 243582,
+          "branchPages": 3,
+          "isolatedExecution": false
+        }
+      }
+    },
+    "drivers": {
+      "web-privacy.mjs": "4fad36039874503c9ed08b1406042ef1ac98c8b8c7fee1831ef779b82cde850f",
+      "web-history.mjs": "f16aaccb5038c5e4f979c50d9b503e9b876bcd351e682472260adb0352d59faf"
+    },
+    "wf31": {
+      "red": {
+        "build": "R15 linux-arm64",
+        "drivers": {
+          "scripts/._product-candidate.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/product-candidate.mjs": "94d1d73723b30a158df76e3cd1fe582fd1e0b2b737d11a132349f56859c08346",
+          "scripts/._web-journey.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-journey.mjs": "d37290d76a79522ca511906a3e42415ed60423e254cb93dcca3a878977c12ba9",
+          "scripts/._web-recheck.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-recheck.mjs": "30b2c5577f62b57f0e9dd5fe31cfb8345070ac44f2b30d141badfa23edf73e51"
+        },
+        "reopened": {
+          "kit": "kit",
+          "before": {
+            "ticket": 0,
+            "operation": 8,
+            "run": 6,
+            "verification-seal": 1,
+            "web-intent": 17,
+            "charge": 3
+          },
+          "requests": 11,
+          "unknown": 0,
+          "reserved": 0,
+          "reason": "REVIEW",
+          "exit": null,
+          "reopens": 2,
+          "sameCounts": true,
+          "clean": true
+        },
+        "missingTest": true
+      },
+      "diagnostics": {
+        "reopenDriver": "3802f8cbcac3ecaa557427b4e8d09f2421ad463e48ddab49ee089f844ea34b60"
+      },
+      "wf31a": {
+        "modified": true,
+        "platform": "linux-arm64",
+        "web": "b2683903ecc668cc3083fdaaa78e5d1f1ef2f21a18fb283239b238c91a08f96b",
+        "manifestSha256": "8506aa0b40072f3066f4e5eee194e800217542df1c275607eefac0c93bc3f912",
+        "archiveSha256": "691ea8d9cb7f2f724750cddfcfaccb1e2a2a069bf1f4e010a3b4121e31985688",
+        "drivers": {
+          "scripts/._product-candidate.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/product-candidate.mjs": "94d1d73723b30a158df76e3cd1fe582fd1e0b2b737d11a132349f56859c08346",
+          "scripts/._web-journey.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-journey.mjs": "d37290d76a79522ca511906a3e42415ed60423e254cb93dcca3a878977c12ba9",
+          "scripts/._web-recheck.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-recheck.mjs": "30b2c5577f62b57f0e9dd5fe31cfb8345070ac44f2b30d141badfa23edf73e51"
+        },
+        "result": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "live": false,
+          "original": "bedc25983a7ca965723c99342b62df45018b105fb86fd5113d364e433e74db76",
+          "corrected": "0b7b5a7463b8ade60300a10ae0a28f4f67e56068ea32ab8f7ab491de31c8cf5f",
+          "exits": [0, 31, 0],
+          "refusedOldProof": true,
+          "extraModelRequestsDuringChecks": 0,
+          "receipts": 3,
+          "clean": true,
+          "requests": 20,
+          "tokens": 800,
+          "reopens": 2
+        }
+      },
+      "wf31b": {
+        "modified": true,
+        "platform": "linux-arm64",
+        "web": "1ba988d950d17c2d0342416aa36986f973e42d573053b42ccd38e33c590b74e3",
+        "manifestSha256": "d40eef732a15882e50d91879cc007c7cca52444a0b0d2ddc5c03005a7666ccd5",
+        "archiveSha256": "d09cf339e0da8ca90ca91ac76940cad0c4a23eebb0fa3b8e14314744dbf81fdb",
+        "drivers": {
+          "scripts/._product-candidate.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/product-candidate.mjs": "ea5785b27e60e4836b358577b709f7e6f55de11b8e4783c71e2ae11502580fc6",
+          "scripts/._web-journey.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-journey.mjs": "d37290d76a79522ca511906a3e42415ed60423e254cb93dcca3a878977c12ba9",
+          "scripts/._web-recheck.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-recheck.mjs": "329c849e35957fed7544ce6b82bad8c19963bbded4391a24c8266fcebd837661",
+          "scripts/._web-proofs.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a"
+        },
+        "error": "navigation after stale ticket rejection",
+        "reopened": {
+          "kit": "pre16b",
+          "before": {
+            "ticket": 1,
+            "operation": 8,
+            "run": 6,
+            "verification-seal": 2,
+            "web-intent": 19,
+            "charge": 3
+          },
+          "requests": 11,
+          "unknown": 0,
+          "reserved": 0,
+          "reason": "TEST_FAILED",
+          "exit": 31,
+          "reopens": 2,
+          "sameCounts": true,
+          "clean": true
+        }
+      },
+      "wf31c": {
+        "modified": true,
+        "platform": "linux-arm64",
+        "web": "1ba988d950d17c2d0342416aa36986f973e42d573053b42ccd38e33c590b74e3",
+        "manifestSha256": "d40eef732a15882e50d91879cc007c7cca52444a0b0d2ddc5c03005a7666ccd5",
+        "archiveSha256": "d09cf339e0da8ca90ca91ac76940cad0c4a23eebb0fa3b8e14314744dbf81fdb",
+        "drivers": {
+          "scripts/._product-candidate.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/product-candidate.mjs": "ea5785b27e60e4836b358577b709f7e6f55de11b8e4783c71e2ae11502580fc6",
+          "scripts/._web-journey.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-journey.mjs": "d37290d76a79522ca511906a3e42415ed60423e254cb93dcca3a878977c12ba9",
+          "scripts/._web-recheck.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+          "scripts/._web-proofs.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a"
+        },
+        "result": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "live": false,
+          "original": "0f2df199364925756c014fbc522bacdb6f3071df8e10cff558e8f809a3de0ba9",
+          "corrected": "8b1382045a3c6d902e67c30d2e3256dc79c776858e98b453db59d051aa4604b1",
+          "exits": [0, 31, 0],
+          "refusedOldProof": true,
+          "staleTicket": "blocked-web-and-operator-then-rejected",
+          "extraModelRequestsDuringChecks": 0,
+          "receipts": 3,
+          "clean": true,
+          "requests": 20,
+          "tokens": 800,
+          "reopens": 2,
+          "cuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost",
+              "pointer-lost",
+              "previous-pass",
+              "exit-zero",
+              "exit-other",
+              "wrong-key",
+              "wrong-reason",
+              "wrong-state"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        }
+      },
+      "wf31d": {
+        "modified": true,
+        "platform": "linux-arm64",
+        "web": "1ba988d950d17c2d0342416aa36986f973e42d573053b42ccd38e33c590b74e3",
+        "manifestSha256": "58029d0730856adde3e7739643b4f6296ebdcc3e76fba6e60d3c88a358c5edda",
+        "archiveSha256": "8e5764923f2d0683aa3d143f1f48842ee023e93b006963a20dbd6990d838b93b",
+        "drivers": {
+          "scripts/._product-candidate.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/product-candidate.mjs": "ea5785b27e60e4836b358577b709f7e6f55de11b8e4783c71e2ae11502580fc6",
+          "scripts/._web-journey.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-journey.mjs": "d37290d76a79522ca511906a3e42415ed60423e254cb93dcca3a878977c12ba9",
+          "scripts/._web-recheck.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-recheck.mjs": "48ee60f84207b5e1a3903904da26e0197dd7fe7bb92b40fdacdb5cc63359fc43",
+          "scripts/._web-proofs.mjs": "54f6afc2bfaaccd79a0a2e07a35326cbe8687c1585d7ca0380351a0bce391a02",
+          "scripts/web-proofs.mjs": "d028d6973462ef17f5e4bc85dbd90700b592b37547050189503f53e0b88e1e4a"
+        },
+        "result": {
+          "platform": "linux-arm64",
+          "browser": "149.0.7827.0",
+          "live": false,
+          "original": "37df64ee65516d0abc250ba81a047f6a804f5e8336a063076295cce3950c65e6",
+          "corrected": "70ceabe04a5fbebc5b163aebf56451adcffb30831c0f283c2dc712503a255dd5",
+          "exits": [0, 31, 0],
+          "refusedOldProof": true,
+          "staleTicket": "blocked-web-and-operator-then-rejected",
+          "extraModelRequestsDuringChecks": 0,
+          "receipts": 3,
+          "clean": true,
+          "requests": 20,
+          "tokens": 800,
+          "reopens": 2,
+          "cuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost",
+              "pointer-lost",
+              "previous-pass",
+              "exit-zero",
+              "exit-other",
+              "wrong-key",
+              "wrong-reason",
+              "wrong-state"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        },
+        "positiveControl": {
+          "browser": "149.0.7827.0",
+          "platform": "linux",
+          "arch": "arm64",
+          "steps": [
+            "pair",
+            "plan",
+            "opposite-decisions",
+            "build",
+            "trace",
+            "verify",
+            "diff-feedback",
+            "same-candidate",
+            "resume-latest",
+            "apply",
+            "undo",
+            "apply",
+            "commit",
+            "stale-feedback"
+          ],
+          "live": false,
+          "interventions": 8,
+          "receipts": 6,
+          "paired": 6,
+          "workers": 3,
+          "proof": 1,
+          "used": {
+            "tokens": 440,
+            "requests": 11,
+            "reserved": 0,
+            "unknown": 0,
+            "cost": 440
+          },
+          "commit": "c77495ba58cd54d38320cfbe2722e7f10ce46a56",
+          "takeover": {
+            "afterBaseline": true,
+            "rejected": 4,
+            "withdrawn": true,
+            "approvalUnchanged": true
+          },
+          "proofCuts": {
+            "cases": [
+              "stop-absent",
+              "stop-changed",
+              "result-changed",
+              "original-result",
+              "other-boot",
+              "different-suite",
+              "other-approval",
+              "other-input",
+              "seal-lost",
+              "pointer-lost"
+            ],
+            "reopens": 2,
+            "extraTickets": 0,
+            "extraOperations": 0,
+            "extraCharges": 0
+          }
+        }
+      }
+    }
+  }
+}

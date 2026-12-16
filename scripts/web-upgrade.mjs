@@ -42,11 +42,14 @@ const checks = [];
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const { builds } = records('web-candidate.json');
 const from = hash(readFileSync(process.argv[3]));
-const chain = ['R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15'];
+const chain = Object.keys(builds)
+  .filter((name) => /^R[1-9]\d*$/.test(name))
+  .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 const n = chain.findIndex((name) => builds[name]?.[platform]?.archiveSha256 === from);
 assert(n >= 0 && n < chain.length - 1, 'Unknown predecessor');
 const previous = chain[n],
   candidate = chain[n + 1];
+assert.equal(Number(candidate.slice(1)), Number(previous.slice(1)) + 1, 'Missing adjacent candidate');
 const pins = [
   records('N162-close/packages.json')[platform],
   builds[previous][platform],

@@ -84,8 +84,14 @@ function Turn({
       {text && <Text value={text} />}
       {run.reason && (
         <p className="warning">
-          {run.reason} ·{' '}
-          {en ? 'Inspect the original request before continuing.' : '继续前请在核查中心查看原操作。'}
+          {run.reason === 'TEST_FAILED'
+            ? en
+              ? 'The pinned test failed. Review the original candidate for the test result.'
+              : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
+            : run.reason +
+              (en
+                ? ' · Inspect the original request before continuing.'
+                : ' · 继续前请在核查中心查看原操作。')}
         </p>
       )}
       {run.state === 'running' && !text && (

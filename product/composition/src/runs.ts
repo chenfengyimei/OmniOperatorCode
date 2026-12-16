@@ -15,7 +15,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { prepareBuild } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { conversationHistory, localHistory } from './history.js';
-import { sealVerification } from './verification.js';
+import { type FailedTest, sealVerification, verification } from './verification.js';
 import { issueLease } from './terminal.js';
 
 type Charge = {
@@ -251,7 +251,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
       db.put('charge', run.id, charge);
       change(run, 'running');
     });
-    const finish = (answer?: string, error?: unknown) =>
+    const finish = (answer?: string | FailedTest, error?: unknown) =>
       db.atomic(() => {
         const r = get(run.id);
         if (!started) db.remove('charge', run.id);
@@ -264,10 +264,20 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           });
         else db.put('charge', run.id, { ...charge, state: 'unknown' });
         if (r.state !== 'running') return;
-        if (answer !== undefined) {
+        if (typeof answer === 'object') {
+          requireThat(check && !started && answer.status === 'failed', 'REVIEW');
+          sealVerification(db, run.id, check, answer);
+          change(r, 'failed', { reason: 'TEST_FAILED' });
+          const result = verification(db, check.run, p.revision);
+          requireThat(result?.job === run.id && result.test?.status === 'failed', 'REVIEW');
+        } else if (answer !== undefined) {
           if (check) sealVerification(db, run.id, check);
           change(r, 'completed', { answer });
-        } else if (db.get('bridge-intent', run.id) || (started && (known !== started || work)))
+        } else if (
+          db.get('bridge-intent', run.id) ||
+          (check && db.get('execution-ref', run.id)) ||
+          (started && (known !== started || work))
+        )
           change(r, 'review', { reason: 'REVIEW' });
         else change(r, 'failed', { reason: fault(error) });
       });
@@ -298,7 +308,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           requireThat(known === started && tokens <= reserved, 'BUDGET');
         },
       };
-      let answer: string;
+      let answer: string | FailedTest;
       if (work) {
         requireThat(engineering && bridge, 'UNAVAILABLE');
         answer = await (work.spec.bridge ? bridge.remoteBuild : engineering.build)(

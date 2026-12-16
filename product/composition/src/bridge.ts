@@ -13,6 +13,7 @@ import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
+import { type FailedTest, proofSnapshot } from './verification.js';
 
 type Config = ReturnType<typeof pins>;
 type Wire = Awaited<ReturnType<typeof channel>>;
@@ -186,11 +187,11 @@ async function exchange<T>(
 }
 type Outcome = {
   summaries?: CaseView[];
-  answer: string;
+  answer: string | FailedTest;
   candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
   evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
-  review: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
+  review?: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
   dependencies?: {
     task: string;
     run: string;
@@ -207,6 +208,25 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
   const { candidate, ref, evidence, review, answer, workers, tasks, operations } = result;
   const version = ref.ref;
   const { spec } = plan;
+  // A negative observation carries no PD19 review. The host also re-derives
+  // the sole result from the original receipt before sealing it in runs.ts.
+  const failed = typeof answer !== 'string';
+  if (failed)
+    requireThat(
+      answer?.status === 'failed' &&
+        !review &&
+        spec.verification &&
+        !spec.independentReview &&
+        !spec.mandate &&
+        !spec.writable.length &&
+        !spec.extras.length &&
+        candidate.report.candidate === spec.base &&
+        operations.length === 1 &&
+        operations[0]?.operation === answer.operation,
+      'REVIEW',
+    );
+  else
+    requireThat(review && answer === 'Verified isolated candidate ' + candidate.report.candidate, 'REVIEW');
   const requested = spec.mandate?.kinds ?? [];
   const takeover = requested.includes('takeover');
   const reviewer = tasks.find((t) => t.profile === 'reviewer');
@@ -252,7 +272,8 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       workers.length === tasks.length + Number(takeover) &&
       tasks.every(
         (task) =>
-          task.state === 'completed' && workers.some((w) => w.state === 'settled' && w.taskId === task.id),
+          task.state === (failed ? 'replanning' : 'completed') &&
+          workers.some((w) => w.state === 'settled' && w.taskId === task.id),
       ) &&
       tasks.some((t) => t.profile === 'developer') &&
       (!spec.independentReview || tasks.some((t) => t.profile === 'reviewer')) &&
@@ -266,7 +287,6 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       version.approval === approval &&
       candidate.base === spec.base &&
       treeDigest(candidate.files) === candidate.report.candidate &&
-      answer === 'Verified isolated candidate ' + candidate.report.candidate &&
       evidence.proofs.length === operations.length &&
       operations.length > 0 &&
       new Set(evidence.proofs.map((p) => p.operation)).size === operations.length &&
@@ -284,7 +304,8 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
   });
   requireThat(treeDigest(source) === spec.base, 'REVIEW');
-  const tests = review.payload.tests;
+  const tests = failed ? [answer] : review?.payload.tests;
+  requireThat(tests, 'REVIEW');
   requireThat(
     tests.every((t) => evidence.proofs.some((p) => p.operation === t.operation)),
     'REVIEW',
@@ -339,17 +360,22 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       requireThat(worker.run === id, 'REVIEW');
       db.put('worker-view', worker.id, worker);
     }
-    recordReview(
-      db,
-      id,
-      source,
-      candidate.files,
-      spec.writable,
-      candidate.report.candidate,
-      evidence.proofs.map((p) => p.operation),
-      tests,
-    );
+    if (!failed)
+      recordReview(
+        db,
+        id,
+        source,
+        candidate.files,
+        spec.writable,
+        candidate.report.candidate,
+        evidence.proofs.map((p) => p.operation),
+        tests,
+      );
     db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
+    if (failed) {
+      const observed = proofSnapshot(db, id, true).failure;
+      requireThat(observed && digest(answer) === digest(observed), 'REVIEW');
+    }
   });
   return answer;
 }

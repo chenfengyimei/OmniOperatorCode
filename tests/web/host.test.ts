@@ -948,6 +948,78 @@ test('WB file disappeared after indexing is a conflict and path is private', () 
     ).rejects.toThrow(/^CONFLICT$/);
   }));
 
+test('WF31 a missing, rolled back or inconsistent recheck cannot restore a previous result', () =>
+  lab(async ({ root, p, client, stop }) => {
+    const project = p.id,
+      trust = p.info.revision;
+    const conversation = (await p.conversations.create({ title: 'Offline rechecks' })).id;
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    const created = Date.now();
+    const sources: string[] = [];
+    try {
+      db.atomic(() => {
+        for (const variant of ['legacy', 'lost', 'old', 'torn', 'altered']) {
+          const run = randomUUID(),
+            prior = randomUUID(),
+            latest = randomUUID();
+          sources.push(run);
+          const candidate = journalDigest(variant);
+          const decision = validate('pd19', {
+            id: run,
+            project,
+            base: journalDigest('base'),
+            candidate,
+            state: 'requested',
+            evidence: ['fixture'],
+          });
+          const payload = { decision, tests: [], changes: [] };
+          db.put('review', run, { payload, seal: journalDigest(payload) });
+          for (const id of [run, prior, latest]) {
+            db.put('binding', id, { trust, model: 1 });
+            db.put(
+              'run',
+              id,
+              validate('pd10', {
+                id,
+                project,
+                created,
+                revision: 4,
+                session: conversation,
+                mode: 'build',
+                key: randomUUID(),
+                ...(id === run
+                  ? { state: 'completed', answer: 'Verified isolated candidate ' + candidate }
+                  : { state: 'failed', reason: 'DENIED' }),
+              }),
+            );
+            if (id !== run) db.put('recheck', id, { run, candidate, trust, policy: journalDigest('policy') });
+          }
+          if (variant !== 'lost') db.put('verification', run, variant === 'old' ? prior : latest);
+          if (variant === 'torn') db.put('execution-evidence', latest, { proofs: [] });
+          if (variant === 'altered') db.put('verification-seal', latest, journalDigest('other'));
+        }
+      });
+      db.checkpoint();
+    } finally {
+      db.close();
+    }
+    for (let n = 0; n < 2; n++) {
+      const daemon = await startDaemon(root);
+      try {
+        const read = await session(root, project, trust);
+        const review = (run: string) => read({ action: 'review', run });
+        const [legacy, ...invalid] = sources;
+        expect(await review(legacy ?? '')).toMatchObject({ proof: { state: 'failed', digest: null } });
+        for (const run of invalid) await expect(review(run)).rejects.toThrow('REVIEW');
+        expect(await read({ action: 'recent', after: 0 })).toMatchObject({ items: [], tickets: [] });
+      } finally {
+        await daemon.close();
+      }
+    }
+  }));
+
 test('WB19 historical terminal observations cannot turn a missing proof into a verified stop', () =>
   lab(async ({ root, p, client, stop }) => {
     const project = p.id,

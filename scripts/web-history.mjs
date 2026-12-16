@@ -2,6 +2,7 @@
 // The browser and both post-restart queries run on the actual supplied installation.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { channel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -49,6 +50,31 @@ const chunks = Array.from(
 const finalText = chunks.join('');
 const held = Promise.withResolvers();
 const deltas = new Set();
+// Chromium can discard the response body as soon as the view changes.
+// Keep the gateway's exact outgoing JSON until the corresponding browser
+// response arrives. No second fetch and no change to headers or body.
+const responses = new Map();
+let inspected = 0;
+const requests = channel('http.server.request.start');
+function capture({ request: req, response: res }) {
+  if (
+    req.method !== 'POST' ||
+    req.url !== '/workbench/v1' ||
+    req.socket.remoteAddress !== '127.0.0.1' ||
+    !web ||
+    req.headers.origin !== web.origin ||
+    'http://' + req.headers.host !== web.origin
+  )
+    return;
+  const end = res.end;
+  res.end = function (body, ...rest) {
+    const data = JSON.parse(body);
+    assert.equal(typeof data.request, 'string');
+    assert(!responses.has(data.request));
+    responses.set(data.request, body);
+    return end.call(this, body, ...rest);
+  };
+}
 const model = createServer(async (req, res) => {
   assert.equal(req.url, '/v1/chat/completions');
   let raw = '';
@@ -295,18 +321,25 @@ async function browse(first = false) {
   });
   // Inspect the same bytes as the browser, without a second request or
   // replacing responses while the page is navigating or stopping.
-  tab.on('response', async (response) => {
+  tab.on('response', (response) => {
     const req = response.request();
     if (req.method() !== 'POST') return;
-    const { action, after } = req.postDataJSON().body;
+    const { request, body: command } = req.postDataJSON();
+    const { action, after } = command;
+    const body = responses.get(request);
+    responses.delete(request);
     if (!['thread', 'branchHistory', 'events', 'review', 'snapshot'].includes(action)) return;
-    const body = await response.text();
+    if (!body) {
+      errors.push('missing response for ' + action);
+      return;
+    }
+    inspected++;
     if (
       !response.ok() ||
       (!first && (body.includes(retired) || body.includes('Original') || body.includes('Old branch')))
     )
       errors.push(action);
-    if (!first && action === 'events' && req.postDataJSON().body.session === names.Stream && response.ok()) {
+    if (!first && action === 'events' && command.session === names.Stream && response.ok()) {
       for (const e of JSON.parse(body).result.events) if (e.kind === 'run.text') deltas.add(e.sequence);
     }
     if (action === 'thread' || action === 'branchHistory') {
@@ -431,6 +464,7 @@ async function stream() {
   checks.push('192-SSE-deltas-before-end+durable-result');
 }
 try {
+  requests.subscribe(capture);
   mkdirSync(path);
   model.listen(0, '127.0.0.1');
   await once(model, 'listening');
@@ -458,6 +492,8 @@ try {
       browser: browser.version(),
       engine,
       checks,
+      inspected,
+      deltas: deltas.size,
       requests: received.length,
       externalModel: false,
       peakPageBytes: Math.max(...frames.map((f) => f.bytes)),
@@ -470,6 +506,8 @@ try {
   await closePage();
   await browser?.close();
   await web?.close();
+  requests.unsubscribe(capture);
+  responses.clear();
   await stop();
   model.closeAllConnections();
   model.close();

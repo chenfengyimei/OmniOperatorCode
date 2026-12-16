@@ -26,6 +26,7 @@ export async function journey({
   partialTool,
   disconnect,
   proofCuts,
+  failure,
   extension,
   cuts,
 }) {
@@ -425,6 +426,31 @@ export async function journey({
     assert.equal(check.tests.length, 1);
     assert.equal(check.tests[0].status, 'passed');
     assert.deepEqual(await usage(), before);
+    if (failure) {
+      const { failedRecheck } = await import('./web-recheck.mjs');
+      return await failedRecheck({
+        failure,
+        page,
+        browser,
+        stage,
+        click,
+        confirm,
+        approvals,
+        send,
+        responseFor,
+        pkg,
+        root,
+        project,
+        p,
+        client,
+        before,
+        review,
+        check,
+        usage,
+        git,
+        parent,
+      });
+    }
     await click('审查差异与证据');
     if (cuts) {
       assert(!live && exercise && before.unknown === 0 && before.reserved === 0);

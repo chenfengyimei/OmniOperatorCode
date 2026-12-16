@@ -36,7 +36,12 @@ import { projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
 import { declaration, extensionFiles, fixedSuite, validity, validForModel } from './environment.js';
-import { type Recheck, suiteController, policy as verificationPolicy } from './verification.js';
+import {
+  type Recheck,
+  type FailedTest,
+  suiteController,
+  policy as verificationPolicy,
+} from './verification.js';
 import { readItem } from './workspace.js';
 
 function take<T>(r: Result<T>): T {
@@ -537,6 +542,7 @@ export async function build(
       };
     });
     let verified: string | undefined;
+    let failed: FailedTest | undefined;
     // A deterministic proof failure requires review. Waiting on a completed
     // worker until the entire host deadline cannot change its receipts.
     let validationFailed = false;
@@ -640,11 +646,24 @@ export async function build(
             const last = report.operations.at(-1),
               edit = report.operations.findLast((o) => o.kind === 'edit');
             const evidence = take(journal.load()).map((e) => e.evidence);
+            // A single stopped, nonzero unit test is a conclusive *negative*
+            // observation only on the fixed, read-only verification path.
+            const rejected =
+              spec.verification &&
+              !spec.writable.length &&
+              !requests.length &&
+              proofsAll.length === 1 &&
+              last?.kind === 'test' &&
+              last.test?.status === 'failed' &&
+              last.test.exit !== null &&
+              Number.isSafeInteger(last.test.exit) &&
+              last.test.exit > 0 &&
+              last.test.exit <= 255;
             requireThat(
               scope &&
                 allocation.id === assigned &&
-                last?.test?.status === 'passed' &&
-                last.test.exit === 0 &&
+                last?.test &&
+                (rejected || (last.test.status === 'passed' && last.test.exit === 0)) &&
                 last.test.candidate === report.candidate &&
                 proofsAll.length === operations.length &&
                 extraProofs.length === auxKeys.size &&
@@ -653,6 +672,8 @@ export async function build(
                     (op) =>
                       op.state === 'settled' &&
                       op.operationId === f.operationId &&
+                      op.result?.status === 'ok' &&
+                      op.result.effect !== 'unknown' &&
                       op.result?.digest === f.digest &&
                       evidence.some(
                         (e) =>
@@ -706,7 +727,6 @@ export async function build(
               );
               confirm('integration', [spec.base, report.candidate, last.digest]);
             }
-            verified = report.candidate;
             db.atomic(() => {
               const files = restored?.files ?? entries;
               db.put('candidate', id, { report, files, base: spec.base });
@@ -719,6 +739,7 @@ export async function build(
                 return { operation: op.operationId, result: op.digest, stop: hash(stop) };
               });
               db.put('execution-evidence', id, { binding, proofs });
+              if (rejected) return;
               recordReview(
                 db,
                 id,
@@ -732,6 +753,12 @@ export async function build(
                 ),
               );
             });
+            if (rejected) {
+              requireThat(last.test.exit !== null, 'REVIEW');
+              failed = { operation: last.operationId, status: 'failed', exit: last.test.exit };
+              return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
+            }
+            verified = report.candidate;
             return { content: verified, valid: true, ttl: 60000, visibility: [] };
           } catch (error) {
             validationFailed = true;
@@ -850,6 +877,24 @@ export async function build(
         }
         observe();
         requireThat(!validationFailed, 'REVIEW');
+        if (failed) {
+          const [task] = c.listTasks();
+          const [worker] = host.allocations();
+          const decisions = c.getReport(goal.id).acceptance;
+          requireThat(
+            live() &&
+              task?.id === dev.id &&
+              task.state === 'replanning' &&
+              worker?.id === assigned &&
+              worker.state === 'settled' &&
+              decisions.length === 1 &&
+              decisions[0]?.taskId === dev.id &&
+              decisions[0].verdict === 'rejected' &&
+              !candidate.ledger.pending('candidate').length,
+            'REVIEW',
+          );
+          return failed;
+        }
         const state = c.getGoal(goal.id).state;
         if (state === 'completed') break;
         requireThat(!['cancelled', 'failed', 'blocked'].includes(state), 'REVIEW');

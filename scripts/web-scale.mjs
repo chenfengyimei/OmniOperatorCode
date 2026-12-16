@@ -89,7 +89,7 @@ assert.equal(totalLines, 10000);
 const review = {
   changes,
   tests: [],
-  decision: { base: 'd'.repeat(64), candidate: 'e'.repeat(64), evidence: [] },
+  decision: { id: run.id, base: 'd'.repeat(64), candidate: 'e'.repeat(64), evidence: [] },
   proof: null,
   tickets: [],
   eligible: false,

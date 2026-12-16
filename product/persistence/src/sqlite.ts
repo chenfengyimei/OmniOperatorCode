@@ -76,6 +76,15 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       .all(kind)
       .map((r) => JSON.parse(String(r['body'])) as T);
   }
+  // Recheck and pointer are inserted together in submit. Read the immutable
+  // job ids in journal order, even when two requests have the same timestamp.
+  function latestRecheck(source: string) {
+    const last = row(
+      "SELECT id FROM records WHERE kind='recheck' AND json_extract(body,'$.run')=? ORDER BY rowid DESC LIMIT 1",
+      source,
+    );
+    return last && String(last['id']);
+  }
   // Count and select at the same SQLite snapshot. Keep the run bodies in the
   // journal until the host revalidates the small visible page.
   function sessionRuns(session: string, trust: number, offset: number, limit: number) {
@@ -256,6 +265,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     get,
     need,
     list,
+    latestRecheck,
     sessionRuns,
     put,
     remove,

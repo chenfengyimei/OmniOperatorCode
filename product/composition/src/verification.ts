@@ -9,6 +9,9 @@ import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import type { createCodingHost } from '@omnioperator/engineering-host';
+import { checksum } from './link.js';
+import { recentReviews } from './review.js';
 
 type VerificationSpec = {
   configDigest: string;
@@ -23,7 +26,8 @@ type VerificationSpec = {
   base: string;
 };
 
-import { recentReviews } from './review.js';
+export type FailedTest = { operation: string; status: 'failed'; exit: number };
+type Operations = ReturnType<ReturnType<typeof createCodingHost>['facts']>;
 
 export type Recheck = { run: string; candidate: string; trust: number; policy: string; evidenceVersion?: 1 };
 export function policy(spec: VerificationSpec) {
@@ -39,7 +43,7 @@ export function policy(spec: VerificationSpec) {
 }
 // Keep the historical reference and authorization. Never rebind an old
 // operation to credentials, a boot generation or a guest from this process.
-export function proofSnapshot(db: Journal, id: string) {
+export function proofSnapshot(db: Journal, id: string, negative = false) {
   const ticket = validate('pd12', db.need('approval', id));
   const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
   const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);
@@ -48,10 +52,11 @@ export function proofSnapshot(db: Journal, id: string) {
     id,
   );
   const bridge = spec.bridge ? db.need<{ binding: string; digest: string }>('bridge-stop', id) : null;
-  const candidate = db.need<{ files: FileEntry[]; base: string; report: { candidate: string } }>(
-    'candidate',
-    id,
-  );
+  const candidate = db.need<{
+    files: FileEntry[];
+    base: string;
+    report: { candidate: string; operations: Operations };
+  }>('candidate', id);
   const expected = bindingOf(ref);
   const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
   requireThat(
@@ -76,11 +81,58 @@ export function proofSnapshot(db: Journal, id: string) {
       facts.proofs.every((item) => sha(item.stop) && sha(item.result)),
     'REVIEW',
   );
+  let failure: FailedTest | undefined;
+  if (negative) {
+    const [op] = candidate.report.operations;
+    const [receipt] = facts.proofs;
+    requireThat(
+      spec.verification &&
+        !db.get('review', id) &&
+        candidate.report.candidate === spec.base &&
+        candidate.report.operations.length === 1 &&
+        op?.kind === 'test' &&
+        op.test?.candidate === spec.base &&
+        op.test.status === 'failed' &&
+        op.test.exit !== null &&
+        Number.isSafeInteger(op.test.exit) &&
+        op.test.exit > 0 &&
+        op.test.exit <= 255 &&
+        sha(op.test.outputDigest) &&
+        facts.proofs.length === 1 &&
+        receipt &&
+        op.operationId === receipt.operation &&
+        op.digest === receipt.result &&
+        sha(op.key),
+      'REVIEW',
+    );
+    const record = db.need<{ id: string; operation: string; key: string }>('operation', op.key);
+    const { status, exit, outputDigest } = op.test;
+    const bytes = JSON.stringify({ key: op.key, result: { status, exit, outputDigest } });
+    requireThat(
+      record.id === id &&
+        record.key === op.key &&
+        record.operation === op.operationId &&
+        checksum(Buffer.from(bytes)) === receipt.result,
+      'REVIEW',
+    );
+    failure = { operation: record.operation, status, exit };
+  }
   return {
     facts,
     spec,
+    failure,
     candidate: candidate.report.candidate,
-    seal: digest([db.project, id, binding, ticket, spec, facts, bridge, candidate, db.need('review', id)]),
+    seal: digest([
+      db.project,
+      id,
+      binding,
+      ticket,
+      spec,
+      facts,
+      bridge,
+      candidate,
+      failure ?? db.need('review', id),
+    ]),
   };
 }
 
@@ -93,44 +145,63 @@ function attest(
 ) {
   return digest([db.project, job, ref, source.seal, result.seal]);
 }
-export function sealVerification(db: Journal, job: string, ref: Recheck) {
-  if (ref.evidenceVersion === 1)
-    db.put(
-      'verification-seal',
-      job,
-      attest(db, job, ref, proofSnapshot(db, ref.run), proofSnapshot(db, job)),
-    );
+export function sealVerification(db: Journal, job: string, ref: Recheck, failure?: FailedTest) {
+  if (failure) requireThat(ref.evidenceVersion === 1, 'REVIEW');
+  if (ref.evidenceVersion === 1) {
+    const result = proofSnapshot(db, job, !!failure);
+    if (failure) requireThat(result.failure && digest(failure) === digest(result.failure), 'REVIEW');
+    db.put('verification-seal', job, attest(db, job, ref, proofSnapshot(db, ref.run), result));
+  }
 }
 export function verification(db: Journal, run: string, trust: number) {
   const job = db.get<string>('verification', run);
-  if (!job) return null;
+  requireThat(job === db.latestRecheck(run), 'REVIEW');
+  if (job === undefined) return null;
   const ref = db.need<Recheck>('recheck', job),
     r = db.need<ProductRun>('run', job);
   requireThat(ref.trust === trust && ref.run === run, 'DENIED');
-  if (r.state !== 'completed') return { job, candidate: ref.candidate, state: r.state, digest: null };
-  const review = recentReviews(db, trust, job)[0];
+  requireThat(
+    r.id === job &&
+      r.mode === 'build' &&
+      db.need<{ trust: number }>('binding', job).trust === trust &&
+      r.project === db.project &&
+      r.session === db.need<ProductRun>('run', run).session,
+    'REVIEW',
+  );
+  const seal = db.get<string>('verification-seal', job);
+  const negative = r.state === 'failed' && r.reason === 'TEST_FAILED';
+  if (r.state !== 'completed' && !negative) {
+    requireThat(seal === undefined && !db.get('execution-evidence', job), 'REVIEW');
+    return { job, candidate: ref.candidate, state: r.state, digest: null };
+  }
   const original = recentReviews(db, trust, run)[0];
   const source = proofSnapshot(db, run);
-  const result = proofSnapshot(db, job);
+  const result = proofSnapshot(db, job, negative);
   const { facts, spec } = result;
-  const seal = db.get<string>('verification-seal', job);
   requireThat(
-    (ref.evidenceVersion === undefined && seal === undefined) ||
+    (!negative && ref.evidenceVersion === undefined && seal === undefined) ||
       (ref.evidenceVersion === 1 && seal === attest(db, job, ref, source, result)),
     'REVIEW',
   );
-  const test = review?.tests.at(-1);
   requireThat(
     original &&
       original.decision.candidate === ref.candidate &&
       original.decision.base === source.spec.base &&
       source.candidate === ref.candidate &&
       policy(source.spec) === ref.policy &&
-      r.project === db.project &&
-      r.session === db.need<ProductRun>('run', run).session &&
       result.candidate === ref.candidate &&
       spec.base === ref.candidate &&
-      review &&
+      facts.proofs.length === 1 &&
+      spec.verification === run &&
+      policy(spec) === ref.policy,
+    'REVIEW',
+  );
+  if (result.failure)
+    return { job, candidate: ref.candidate, state: 'failed', test: result.failure, digest: null };
+  const review = recentReviews(db, trust, job)[0];
+  const test = review?.tests.at(-1);
+  requireThat(
+    review &&
       review.tests.length === 1 &&
       review.decision.evidence.length === 1 &&
       review.decision.evidence[0] === test?.operation &&
@@ -139,10 +210,7 @@ export function verification(db: Journal, run: string, trust: number) {
       review.changes.length === 0 &&
       test?.status === 'passed' &&
       test.exit === 0 &&
-      facts.proofs.length === 1 &&
-      facts.proofs[0]?.operation === test.operation &&
-      spec.verification === run &&
-      policy(spec) === ref.policy,
+      facts.proofs[0]?.operation === test.operation,
     'REVIEW',
   );
   return { job, candidate: ref.candidate, state: 'passed', test, digest: digest([ref, job, test, facts]) };

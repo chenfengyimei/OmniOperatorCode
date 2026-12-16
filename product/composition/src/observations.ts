@@ -57,14 +57,17 @@ function originalScope(
 function complete(db: Journal, id: string, keys: string[], trust: number) {
   if (!keys.length || new Set(keys).size !== keys.length || !db.get('execution-evidence', id)) return false;
   try {
+    let negative = false;
     // A recorded recheck links both sets of receipts. Don't advertise either
     // as complete when a torn write or lost seal invalidates the pair.
     const origin = db.get<Recheck>('recheck', id)?.run;
     if (origin) {
       const v = verification(db, origin, trust);
-      if (v?.job !== id || v.state !== 'passed') return false;
-    } else if (db.get('verification', id)) verification(db, id, trust);
-    const proofs = proofSnapshot(db, id).facts.proofs;
+      if (v?.job !== id) return false;
+      negative = v.state === 'failed' && v.test?.status === 'failed';
+      if (!negative && v.state !== 'passed') return false;
+    } else verification(db, id, trust);
+    const proofs = proofSnapshot(db, id, negative).facts.proofs;
     const observed = new Set(proofs.map((e) => e.operation));
     return (
       keys.length === proofs.length &&

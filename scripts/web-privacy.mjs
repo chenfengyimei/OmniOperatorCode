@@ -209,12 +209,17 @@ try {
   // before opening its dialog. The view may be showing an earlier snapshot.
   const inboxTab = tab.locator('.rail button').filter({ hasText: '审批中心' }).first();
   await inboxTab.locator('.badge').filter({ hasText: /^1$/ }).waitFor();
+  // Move only the wall clock, before loading the approval. Advancing the
+  // entire scheduler also fires unrelated transport and lifecycle timers.
+  await tab.clock.setSystemTime(a.expires - 3000);
   await inboxTab.click();
   await btn('仅批准本次').click();
   await tab.getByRole('dialog').waitFor();
-  await tab.clock.fastForward(301000);
+  const approve = btn('仅批准本次', tab.getByRole('dialog'));
+  assert(await approve.isEnabled());
   await tab.getByText('已过期，不能继续审批', { exact: true }).waitFor();
-  assert(await btn('仅批准本次', tab.getByRole('dialog')).isDisabled());
+  assert(await approve.isDisabled());
+  assert((await tab.evaluate(() => Date.now())) >= a.expires);
   // Only the client clock advanced. Explicitly settle the real pending request.
   await p.decide(a.id, a.revision, 'reject');
   assert.equal((await job.status()).state, 'cancelled');

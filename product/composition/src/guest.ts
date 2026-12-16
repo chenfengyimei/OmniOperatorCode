@@ -226,7 +226,7 @@ async function run() {
       ref: db.need('execution-ref', id),
       evidence: db.need('execution-evidence', id),
       candidate: db.need('candidate', id),
-      review: db.need('review', id),
+      ...(typeof answer === 'string' ? { review: db.need('review', id) } : {}),
       summaries: db.list('case-view'),
       workers: db.list('worker-view'),
       tasks: db.list('task-view'),
