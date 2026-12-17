@@ -6,6 +6,17 @@ import { join } from 'node:path';
 import { amountFixture } from '../tests/web/amount-fixture.ts';
 import { assertCorrection } from './web-recheck.mjs';
 
+// Keep the completed UI assertions in the private fixture before the optional
+// WSL read. A failed observation must still fail the trial and retain the fixture.
+export async function observeDelivery(tmp, result, observe) {
+  writeFileSync(
+    join(tmp, 'delivery-before-observation.json'),
+    JSON.stringify({ status: 'observation pending', result }),
+    { flag: 'wx', mode: 0o600, flush: true },
+  );
+  return observe();
+}
+
 // Deliberately distinct from the automated intervention and fault modes.
 export function manualAmountMode(args) {
   const kit = args.find((arg) => !arg.startsWith('--'));
@@ -22,6 +33,10 @@ export function amountMode(args) {
   assert(kit);
   const expected = [kit, flag, '--web', '--intervene', '--inspect-governance'];
   const delay = args.find((s) => s.startsWith('--web-slow-guest'));
+  if (args.includes('--web-trace-wsl')) {
+    assert(!delay && ['--web-amount=undo', '--web-amount=commit'].includes(flag));
+    expected.push('--web-trace-wsl');
+  }
   if (delay) {
     assert.equal(flag, '--web-amount=undo');
     assert.match(delay, /^--web-slow-guest=[a-f0-9]{64},[a-f0-9]{64}$/);

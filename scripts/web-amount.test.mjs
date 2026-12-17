@@ -1,12 +1,41 @@
 // No engine or program execution. Only the trusted F-C fixture defines the two allowed edits.
 import assert from 'node:assert/strict';
-import { amountMode, amounts, manualAmountMode } from './web-amount.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { amountMode, amounts, manualAmountMode, observeDelivery } from './web-amount.mjs';
 import { verifyFeedback } from './web-journey.mjs';
 import { manualAmount } from './web-manual-amount.mjs';
 
 const flags = ['--web', '--intervene', '--inspect-governance', '--web-amount=undo', 'kit'];
 assert.equal(amountMode(flags), 'undo');
 const slow = '--web-slow-guest=' + 'a'.repeat(64) + ',' + 'b'.repeat(64);
+const timing = '--web-trace-wsl';
+for (const mode of ['undo', 'commit'])
+  assert.equal(amountMode([...flags.map((s) => s.replace('undo', mode)), timing]), mode);
+for (const extra of [timing, slow, '--live', '--manual', '--web-link-cut'])
+  assert.throws(() => amountMode([...flags, timing, extra]));
+assert.throws(() => amountMode([...flags.map((s) => s.replace('undo', 'index')), timing]));
+const dir = mkdtempSync(join(tmpdir(), 'oc-amount-observation-'));
+try {
+  let reads = 0;
+  const result = { mode: 'commit', tickets: [['commit', 'committed']], finalReopens: 2 };
+  const timeout = Object.assign(new Error('observation timeout'), { code: 'ETIMEDOUT' });
+  const observe = () => {
+    reads++;
+    throw timeout;
+  };
+  await assert.rejects(observeDelivery(dir, result, observe), (e) => e === timeout);
+  const saved = () => JSON.parse(readFileSync(join(dir, 'delivery-before-observation.json'), 'utf8'));
+  assert.deepEqual(saved(), { status: 'observation pending', result });
+  await assert.rejects(observeDelivery(dir, { mode: 'undo' }, observe), { code: 'EEXIST' });
+  assert.equal(reads, 1);
+  assert.deepEqual(saved().result, result);
+  const next = mkdtempSync(join(dir, 'independent-'));
+  assert.deepEqual(await observeDelivery(next, result, async () => ({ host: [] })), { host: [] });
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
 assert.equal(amountMode([...flags, slow]), 'undo');
 assert.throws(() => amountMode([...flags, slow, slow]));
 assert.throws(() => amountMode([...flags, slow.slice(0, -1)]));

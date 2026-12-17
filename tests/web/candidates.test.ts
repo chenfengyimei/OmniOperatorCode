@@ -2586,3 +2586,60 @@ test('N219 N221 R34 keeps the unverified Windows operation outside both complete
     assert.throws(() => checkRecord('R34', { ...pointer, sha256 }, next, index));
   }
 });
+
+test('N212 N219 R35 separates a verified local effect from the failed WSL observation', () => {
+  const pointer = index['r35'];
+  assert(pointer);
+  const bytes = readFileSync(new URL(pointer.record, directory));
+  const scope = checkRecord('R35', pointer, bytes, index);
+  assert.deepEqual(
+    scope.amounts?.map((g) => g.host),
+    ['darwin-arm64'],
+  );
+  assert.deepEqual(scope.interruptedAmounts, [
+    { host: 'win32-x64', transport: 'wsl2', mode: 'commit', phase: 'post-delivery', effect: 'committed' },
+  ]);
+  const original = JSON.parse(bytes.toString());
+  const windows = original.platforms['win32-x64'];
+  assert.deepEqual(windows.amountUndo.tickets, [
+    ['apply', 'applied'],
+    ['undo', 'restored'],
+  ]);
+  assert.equal(windows.amountUndo.finalReopens, 2);
+  assert.equal(windows.amountUndo.candidate, original.amounts['darwin-arm64'].runs[0].candidate);
+  assert.equal(windows.amountObservation.fixture, windows.amountUndo.fixture);
+  assert.deepEqual(windows.amountObservation.usage, windows.amountUndo.used);
+  assert.deepEqual(windows.coldAudit.proofs, 28);
+  for (const mode of ['undo', 'commit']) {
+    const observation = windows.amountTimings[mode];
+    const model = observation.guestMsFromReady.model;
+    const renewals: number[] = observation.renewBeforeModelMs;
+    assert(model > 5000 && renewals.length > 0);
+    let previous = 0;
+    for (const ms of [...renewals, model]) {
+      assert(ms >= previous && ms - previous < 5000);
+      previous = ms;
+    }
+    assert.equal(observation.hostReceipts, 4);
+    assert.equal(observation.hostSuccessfulExits, 8);
+  }
+  for (const change of [
+    { liveReport: true },
+    { replayed: true },
+    { cleanupVerified: true },
+    { retained: false },
+    { guestManifest: '0'.repeat(64) },
+    { matchedStops: 3 },
+    { matchedReceipts: 3 },
+    { head: 'missing' },
+    { newCommits: 2 },
+    { remote: true },
+    { indexMatched: false },
+  ]) {
+    const altered = structuredClone(original);
+    Object.assign(altered.platforms['win32-x64'].amountObservation, change);
+    const next = Buffer.from(JSON.stringify(altered));
+    const sha256 = createHash('sha256').update(next).digest('hex');
+    assert.throws(() => checkRecord('R35', { ...pointer, sha256 }, next, index));
+  }
+});

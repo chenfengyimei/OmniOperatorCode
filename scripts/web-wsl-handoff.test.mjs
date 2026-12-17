@@ -34,6 +34,11 @@ try {
   assert.deepEqual(call(), [original]);
   assert.throws(() => call());
   assert.equal(readFileSync(args.calls, 'utf8'), '111');
+  const timing = { calls: join(dir, 'timing'), phase: 'timing' };
+  assert.deepEqual(call(timing), [args.guest + '/stop.mjs', 'timing', args.expected]);
+  for (let i = 1; i < 8; i++) assert.deepEqual(call(timing), [original]);
+  assert.throws(() => call(timing));
+  assert.throws(() => instrument(src, true));
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -31,6 +31,17 @@ const billingMode = manualAmount
   : billing?.amountMode(process.argv.slice(2));
 if (manualAmount) assert(!process.env.OPENCODE_GO_API_KEY, 'Manual F-C requires an offline profile');
 const slowGuest = process.argv.slice(2).find((arg) => arg.startsWith('--web-slow-guest'));
+const traceWsl = process.argv.includes('--web-trace-wsl');
+if (traceWsl)
+  assert(
+    ['undo', 'commit'].includes(billingMode) &&
+      process.platform === 'win32' &&
+      process.arch === 'x64' &&
+      config.directory &&
+      !process.env.CI &&
+      !process.env.OPENCODE_GO_API_KEY,
+    'Only an independent offline F-C project may observe the dedicated WSL guest',
+  );
 if (slowGuest)
   assert(
     billingMode === 'undo' &&
@@ -329,7 +340,7 @@ async function lab(seq) {
         probeFailure = e;
       }
     }
-    if (link && !stop && action === 'test' && index === 1) link.arm();
+    if (link && !traceWsl && !stop && action === 'test' && index === 1) link.arm();
     if (body.tools) extension?.observe(index, body.messages.at(-1));
     const other = multi && index > firstTools.length + 3;
     const reviewer =
@@ -512,9 +523,9 @@ async function lab(seq) {
       const { handoffProbe } = await import('./web-handoff.mjs');
       handoff = handoffProbe({ kit, tmp, root, path });
     }
-    if (disconnect && process.platform === 'win32') {
+    if ((disconnect || traceWsl) && process.platform === 'win32') {
       const { linkCut } = await import('./web-bridge-fault.mjs');
-      link = linkCut(config.directory, tmp, { kit, phase: stop, root, path });
+      link = linkCut(config.directory, tmp, { kit, phase: traceWsl ? 'timing' : stop, root, path });
     }
     daemon = await startDaemon(root);
     mark('connect');
@@ -687,6 +698,12 @@ async function lab(seq) {
         assert(result && seen === result.used.requests);
         assert.equal(independentReviews, 2);
         if (qualification) result.qualification = await qualification.check();
+        if (traceWsl) {
+          mark('amount-observation');
+          result.timing = await billing.observeDelivery(tmp, { ...result, independentReviews }, () =>
+            link.check(),
+          );
+        }
         console.log(JSON.stringify({ ...result, independentReviews }));
         preserveForReview = false;
         return;

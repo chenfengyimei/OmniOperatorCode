@@ -27,6 +27,29 @@ type Result = {
   kit: { platform: string; manifest: string; status: string; cleanup: string };
   web: { platform: string; build: string };
   upgrade?: { platform: string; archives: string[]; externalModel: boolean; checks: string[] };
+  amountObservation?: {
+    mode: string;
+    phase: string;
+    error: string;
+    exit: number;
+    guestManifest: string;
+    deliveryReached: boolean;
+    retained: boolean;
+    replayed: boolean;
+    liveReport: boolean;
+    cleanupVerified: boolean;
+    stopConfirmed: boolean;
+    matchedStops: number;
+    matchedReceipts: number;
+    bridgeLost: number;
+    tickets: [string, string][];
+    head: string;
+    newCommits: number;
+    identityMatched: boolean;
+    indexMatched: boolean;
+    clean: boolean;
+    remote: boolean;
+  };
   amountReview?: {
     mode: string;
     phase: string;
@@ -260,9 +283,39 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
   const interruptedAmounts = [];
   for (const host of targets) {
     const review = evidence.platforms[host]?.amountReview;
-    if (!review) continue;
+    const observation = evidence.platforms[host]?.amountObservation;
+    if (!review && !observation) continue;
     const guest = guests[host];
-    assert(guest && guest.version === label && guest.transport && review.guest.matched === true);
+    assert(guest && guest.version === label && guest.transport);
+    assert(!evidence.amounts?.[host], 'Interrupted F-C trial counted as passed');
+    // The observer can fail after both tickets settled. Never infer a missing
+    // stop from a timeout or a complete live trial from a cold receipt.
+    if (observation) {
+      assert(!review && host === 'win32-x64' && guest.transport === 'wsl2');
+      const { mode, phase } = observation;
+      assert(mode === 'commit' && phase === 'post-delivery');
+      assert(observation.error === 'ETIMEDOUT' && observation.exit === 1);
+      assert.equal(observation.guestManifest, guest.manifestSha256);
+      assert(observation.deliveryReached === true && observation.retained === true);
+      assert.equal(observation.replayed, false);
+      assert.equal(observation.liveReport, false);
+      assert.equal(observation.cleanupVerified, false);
+      assert.equal(observation.stopConfirmed, true);
+      assert.equal(observation.matchedStops, 4);
+      assert.equal(observation.matchedReceipts, 4);
+      assert.equal(observation.bridgeLost, 0);
+      assert.deepEqual(observation.tickets, [
+        ['apply', 'applied'],
+        ['commit', 'committed'],
+      ]);
+      assert.match(observation.head, /^[a-f0-9]{40}$/);
+      assert.equal(observation.newCommits, 1);
+      assert(observation.indexMatched === true && observation.identityMatched === true);
+      assert(observation.clean === true && observation.remote === false);
+      interruptedAmounts.push({ host, transport: guest.transport, mode, phase, effect: 'committed' });
+      continue;
+    }
+    assert(review && review.guest.matched === true);
     assert(amountModes.includes(review.mode));
     assert.equal(review.phase, 'build');
     assert.equal(review.replayed, false);
@@ -281,7 +334,6 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert.equal(review.host.types['bridge-lost'], 1);
     for (const kind of ['bridge-stop', 'candidate', 'execution-evidence', 'ticket'])
       assert.equal(review.host.types[kind] ?? 0, 0);
-    assert(!evidence.amounts?.[host], 'Unresolved F-C trial counted as passed');
     interruptedAmounts.push({ host, transport: guest.transport, mode: review.mode });
   }
   assert.deepEqual(

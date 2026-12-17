@@ -59,6 +59,14 @@ node scripts/product-candidate.mjs --web --manual-amount=commit "/已解压的�
 
 仅当输出 `manual: true`、`verified: true`、`finalReopens: 2` 且进程正常结束时，记录该模式的工程结果。另行记录实测浏览器、系统账号、图形交互、可访问性和清理情况。手工结果与[自动化七模式](../specifications/WEB.md#双包工程复验)分列，不据此推断其他冲突切点、八类介入或实网结果。
 
+## Windows 工程的计时观察
+
+仅在验收仓库的独立合成工程使用。先校验同版本 Windows 和 Linux x64 两包，核对专用 WSL2 原绑定、启动代次、时间、容器引擎和空闲状态。除测试用 `OMNI_CONTAINER_FIXTURE`、`OMNI_GIT_PROFILE` 外，按专用环境登记设置 `OMNI_WEB_TEST_GUEST` 和 `OMNI_WEB_TEST_ENGINE`。缺少可核实的身份、存在待查作业、持有实网密钥或处于 CI 时停止。不要使用 R19、R20、R34 或 R35 的保留实例。
+
+在两份独立工程上分别选 `pnpm run web:candidate --web-amount=undo --web-trace-wsl <解压包>` 或 `commit` 模式。测试入口只给首个客户机构建和专用宿主装载计时观察，其他七次连接沿用原客户机入口。比较同一进程内的就绪、续期、隔离探测、首模型请求、回执和退出。两台机器的时间不能直接相减。观察不改变执行授权和五秒期限，不用于制造断链。
+
+若计时或引擎检查失败，驱动仍失败，保留原档案。交付步骤已返回时，先在原私有夹具中查看 `delivery-before-observation.json`。其中 `observation pending` 仅保留已完成的交付核对，不能作为整轮通过证明。旧试验可能没有此文件。核对原意图、停止凭据、签名回执、用量和只读 Git 后，分别记录实际效果、观察失败与清理。严禁为取得报告再点提交。参见 [R35 原单](../acceptance/WEB_FAULTS.md#r35-windows-提交后观察超时)。
+
 ## 后续桌面接入清单
 
 桌面应用需独立立项。本阶段留下[架构图](../roadmap/phase7/ARCHITECTURE.md#1-入口选择)、[能力映射](../roadmap/phase7/CONTRACTS.md)、[交互规格](../roadmap/phase7/WORKBENCH.md)与[验收剧本](../roadmap/phase7/ACCEPTANCE.md)。后续设计评审需覆盖下列问题。
