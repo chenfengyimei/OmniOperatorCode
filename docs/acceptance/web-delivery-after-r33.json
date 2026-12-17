@@ -1,0 +1,2307 @@
+{
+  "base": "ba6bed0ea8f4468ffeea93d75d82e6b35431e549",
+  "earlier": "830ae7319e730a198107e2d4875375a1c2c1dbc74fd06f826a916b175d9bef50",
+  "modified": true,
+  "scope": {
+    "mac": "macOS 27.2.1 arm64",
+    "linux": "VZ Ubuntu 24.04.5 arm64",
+    "model": "loopback only",
+    "headless": true,
+    "windows": false,
+    "linuxDesktop": false,
+    "safari": false
+  },
+  "negative": {
+    "R33": {
+      "log": "9a81fdf398f5c0971cdefe8d8946d39a34f476b38dce7602518a0cca75610667",
+      "failure": "not-written"
+    },
+    "diagnostic1": {
+      "log": "c989fcc95cbe6bea0c7395fe3b546004f3a6fdde6c5c34b4edc48896b473838d",
+      "failure": "stale review during a delayed read"
+    },
+    "epochOnly": {
+      "log": "71f2854f75f3730a36066cf0d64f67d81f290526389c6d4619eca93dcff4cba5",
+      "failure": "local expiry cannot clear a pending host receipt"
+    }
+  },
+  "first": {
+    "mac": {
+      "sha": "7514c346c795f32459e5f915750d87c5e45ace5ad7a8b9ee67e5e91e84ca3cde",
+      "manifestSha256": "bdd9b7846f7cc0291c8e4fc2b37924a7faebf1e1e49ca1f116bbcc13a2b80a7b",
+      "web": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c"
+    },
+    "arm": {
+      "sha": "9ff7e56a425fcacdf068a41fc5aaab79c6d0a75b97529957bcea2f6faca0e649",
+      "manifestSha256": "5cc55bb8ebbd56a0796f963ab05e586b45dc296341a7d273fcb44b00ca0447d5",
+      "web": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c"
+    },
+    "drivers": {
+      "hash": "00649509f05eb02244951fb605a83e967a03b84cffec928ce8c66216095b5846",
+      "files": {
+        "scripts/web-amount.mjs": "50e2d8e34db84393426d14f81e1ab176379868dd4d9d69364fbdcea0c2e18d6f",
+        "scripts/web-amount.test.mjs": "01c3936adf3ad6f0b27e389910010706233e573a963b5758de353c72ce2520a8",
+        "scripts/product-candidate.mjs": "9c56cbc613fd9a076b602bef3132e1ff863d5ee7a7066a1b9caca829f0b33b05",
+        "scripts/web-scale.mjs": "78a4e4237049f1433e6adb5cb62873a91c52af08ba75c6f1eec16c4474e8bc98",
+        "scripts/web-journey.mjs": "68f8312951ef0e93bc2e5214c7329eff34e30359c5bd2470c739c35fd164559a",
+        "scripts/web-recheck.mjs": "e32bd812055445535762cc69eee8afd38f0690b9772b00c5f703719c946d20e8",
+        "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "scripts/web-cuts.mjs": "03b1cf930f28ac0c860ebebddfc27b4f4cf83a7dddd4488e9e89c887f6fe4889",
+        "tests/web/amount-fixture.ts": "2add5e65137e4ccc47152f462cc672c758f3c054fcc399a5f571933b6c4f3c1f"
+      }
+    },
+    "guestBridgeManifest": "84dcafbf1ca518f66eb43a26d628c08670cf6ffd6a6a7b9cd6ff46485cdc04ca",
+    "sameVersionBridge": false,
+    "macRuns": {
+      "kit": {
+        "platform": "darwin-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "27.2.0",
+        "manifest": "bdd9b7846f7cc0291c8e4fc2b37924a7faebf1e1e49ca1f116bbcc13a2b80a7b",
+        "started": "2026-12-17T06:03:29.142Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1306,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-17T06:03:33.952Z"
+      },
+      "web": {
+        "platform": "darwin-arm64",
+        "version": "1.0.0",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+        "checks": [
+          "WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "chromium-scale": {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply"
+        ],
+        "locks": 12,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 81.57,
+            "p95": 98.34,
+            "p99": 98.34,
+            "max": 98.34,
+            "raw": [98.34, 82.53, 81.57, 80.01, 81.2]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 79.27,
+            "p95": 96.71,
+            "p99": 96.71,
+            "max": 96.71,
+            "raw": [79.56, 79.27, 77.54, 78.41, 96.71]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 92.58,
+            "p95": 108.46,
+            "p99": 108.46,
+            "max": 108.46,
+            "raw": [106.82, 91.5, 92.58, 108.46, 90.74]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "chrome-scale": {
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "engine": "chromium",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply"
+        ],
+        "locks": 12,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 80.34,
+            "p95": 132.6,
+            "p99": 132.6,
+            "max": 132.6,
+            "raw": [132.6, 80.34, 79.15, 79.35, 81.04]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 78.46,
+            "p95": 91.28,
+            "p99": 91.28,
+            "max": 91.28,
+            "raw": [75.44, 77.59, 91.28, 79.22, 78.46]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 90.66,
+            "p95": 95.91,
+            "p99": 95.91,
+            "max": 95.91,
+            "raw": [90.66, 73.33, 94.49, 95.91, 78.58]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "webkit-scale": {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "engine": "webkit",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply"
+        ],
+        "locks": 12,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 79.99,
+            "p95": 103.82,
+            "p99": 103.82,
+            "max": 103.82,
+            "raw": [103.82, 79.99, 79.02, 81.09, 79.62]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 78.46,
+            "p95": 79.34,
+            "p99": 79.34,
+            "max": 79.34,
+            "raw": [77.82, 79.18, 78.46, 79.34, 78.24]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 94.63,
+            "p95": 95.44,
+            "p99": 95.44,
+            "max": 95.44,
+            "raw": [92.24, 94.37, 95.44, 94.63, 95.05]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "window": {
+        "mode": "window",
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "restored"]
+        ],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "windowCheck": {
+          "hiddenPending": true,
+          "recent": 8,
+          "rejected": 9,
+          "writes": 1
+        },
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "dcfa19a75b36a6ba4d401b412adb27ea032ebdf6",
+          "index": "f0c7a75cb07b6ee4cedd362645a502b090c2b9f469cee6fb3e14b36884a264ae",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "restored",
+          "head": "dcfa19a75b36a6ba4d401b412adb27ea032ebdf6",
+          "index": "f0c7a75cb07b6ee4cedd362645a502b090c2b9f469cee6fb3e14b36884a264ae",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "commit": {
+        "mode": "commit",
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["commit", "committed"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "declined"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "c5b91755cab3e100115348049a7e5fe6b10b7a59",
+          "index": "6777e88b41f0ae5f35e96ca9fce142e2fe69aaa78c2fe567bc1ed8ff45a76570",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "committed",
+          "head": "0657470d0758ef482399448e311e1383623ec97e",
+          "index": "a7442794ab26b968fd5fbaa27a48f25848c5bbb10f313cf07f2e0687dcd4ba10",
+          "tree": "0fe649f7cdb5ed7ecffe39b92ea35a5bb71d1764183cf8f5f700cd10b0c22572"
+        }
+      },
+      "later": {
+        "mode": "later",
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["undo", "rejected"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": true,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "declined"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "424c46927668405a630bc2b6d4a375673daf19ce",
+          "index": "9afc7ca2207be2df8494d7eb2e11e8fc1831e5e0cd47b358546751b4face21a7",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "later",
+          "head": "424c46927668405a630bc2b6d4a375673daf19ce",
+          "index": "9afc7ca2207be2df8494d7eb2e11e8fc1831e5e0cd47b358546751b4face21a7",
+          "tree": "303e0451cb2b7e84f76550d5e0df856e7f0ab27c47a9165ff59ee046f660d9b0"
+        }
+      }
+    },
+    "guestRuns": {
+      "kit": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "6.8.0-147-generic",
+        "manifest": "5cc55bb8ebbd56a0796f963ab05e586b45dc296341a7d273fcb44b00ca0447d5",
+        "started": "2026-12-17T06:04:16.735Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1165,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-17T06:04:19.561Z"
+      },
+      "web": {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+        "checks": [
+          "WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "engine": "chromium",
+        "build": "9bdd3ee6d4e7632e717a4a936180396816e2aab4506d311cb506a0accd754c7c",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply"
+        ],
+        "locks": 12,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 100.29,
+            "p95": 122.01,
+            "p99": 122.01,
+            "max": 122.01,
+            "raw": [122.01, 100.29, 96.21, 102.7, 78.82]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 94.55,
+            "p95": 101.74,
+            "p99": 101.74,
+            "max": 101.74,
+            "raw": [94.55, 92.36, 93.56, 99.8, 101.74]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 78.59,
+            "p95": 122.2,
+            "p99": 122.2,
+            "max": 122.2,
+            "raw": [74.68, 122.2, 101.97, 78.59, 72.65]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "window": {
+        "mode": "window",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "restored"]
+        ],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "windowCheck": {
+          "hiddenPending": true,
+          "recent": 8,
+          "rejected": 9,
+          "writes": 1
+        },
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "3a500277d122eece04601af64c24198d1ea6e1f8",
+          "index": "ca97622cd41a2df4677ec9550508907ca310547e0cb48a8a43362840ca9850fa",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "restored",
+          "head": "3a500277d122eece04601af64c24198d1ea6e1f8",
+          "index": "ca97622cd41a2df4677ec9550508907ca310547e0cb48a8a43362840ca9850fa",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "commit": {
+        "mode": "commit",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["commit", "committed"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "declined"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "433dd6edad385acd70eeb48236d7e729ee98f5e0",
+          "index": "57d4f3cb92435ddab3e758db0c0cd169c5d19315f93d156d034f4f2f26195da5",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "committed",
+          "head": "610a99591b4a4e4f99ef44c7370a5d67614f7b22",
+          "index": "abf4b62e1e1d68a64ee0dd351ac6d244a8f2bd38f56291b4b37e1884aa7d8db8",
+          "tree": "0fe649f7cdb5ed7ecffe39b92ea35a5bb71d1764183cf8f5f700cd10b0c22572"
+        }
+      },
+      "later": {
+        "mode": "later",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["undo", "rejected"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": true,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "declined"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "5787b0af3daf232d3e135fe3d759e528fa5942db",
+          "index": "e94051a662ff795c5d00e32953ae93841f642aaca6dc148d37a0803616c4f87d",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "later",
+          "head": "5787b0af3daf232d3e135fe3d759e528fa5942db",
+          "index": "e94051a662ff795c5d00e32953ae93841f642aaca6dc148d37a0803616c4f87d",
+          "tree": "303e0451cb2b7e84f76550d5e0df856e7f0ab27c47a9165ff59ee046f660d9b0"
+        }
+      },
+      "replace": {
+        "mode": "replace",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "rejected"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          }
+        ],
+        "conflictCheckedInBrowser": true,
+        "receipts": [["prepare", "accepted"], ["confirm", "declined"], ["confirm", "accepted"]],
+        "generations": 3,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "daea5da665c2f62ef0b4682772361ddaea411672",
+          "index": "8608d460cb43219d46bd8843e32698ce709b7042ba53c146caccacf374a51e0a",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "replace",
+          "head": "daea5da665c2f62ef0b4682772361ddaea411672",
+          "index": "8608d460cb43219d46bd8843e32698ce709b7042ba53c146caccacf374a51e0a",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "unrelated": {
+        "mode": "unrelated",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "rejected"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          }
+        ],
+        "conflictCheckedInBrowser": true,
+        "receipts": [["prepare", "accepted"], ["confirm", "declined"], ["confirm", "accepted"]],
+        "generations": 3,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "1732289ee2b260c8082431ca185052e4dce9b58c",
+          "index": "3f760cc6d36a47233022fef7f9a0efe51146e3d73426c2027a652bed4faf2ed7",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "unrelated",
+          "head": "1732289ee2b260c8082431ca185052e4dce9b58c",
+          "index": "3f760cc6d36a47233022fef7f9a0efe51146e3d73426c2027a652bed4faf2ed7",
+          "tree": "91d095e27bd9fffbf117ff53937949d8272855df2a15a06cf00eed0025efadbb"
+        }
+      },
+      "index": {
+        "mode": "index",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "rejected"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          }
+        ],
+        "conflictCheckedInBrowser": true,
+        "receipts": [["prepare", "accepted"], ["confirm", "declined"], ["confirm", "accepted"]],
+        "generations": 3,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "9f6b325163671381840587cf76b018d92e7cccfe",
+          "index": "216f009eb4647ffba8da15de23e0f70d41dfb0bee55cbb15485fce9931bbd12b",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "index",
+          "head": "9f6b325163671381840587cf76b018d92e7cccfe",
+          "index": "d40b3552c2f5cfd8152961deb5754ba9f61a0512b97f1d5394a4ff46e89b002f",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "undo": {
+        "mode": "undo",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["undo", "restored"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "8a609e2c8ea2dd50dd256b9b1e8c4010480fbcb3",
+          "index": "12493dfa23cfe5b70014a9c98373aab40cbce5da6c3158c3a2a170307a2215ef",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "restored",
+          "head": "8a609e2c8ea2dd50dd256b9b1e8c4010480fbcb3",
+          "index": "12493dfa23cfe5b70014a9c98373aab40cbce5da6c3158c3a2a170307a2215ef",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "guard": {
+        "platform": "linux",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "e4a076bbef10253e149518533b81ed1485d25358",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "149.0.7827.0",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ],
+        "guards": [
+          "prepare-not-dispatched",
+          "expired-dialog-no-confirm",
+          "late-rejection-conflict",
+          "review-lock-and-committed-no-undo"
+        ],
+        "refusals": ["prepare"],
+        "linked": [
+          "review",
+          "review",
+          "applied",
+          "review",
+          "review",
+          "restored",
+          "review",
+          "review",
+          "committed"
+        ],
+        "linkedKeyboardWidth": 320
+      },
+      "conflict": {
+        "platform": "linux",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [["apply", "rejected"], ["apply", "rejected"], ["apply", "applied"], ["undo", "rejected"]],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "refusals": ["confirm", "confirm", "confirm"],
+        "browser": "149.0.7827.0",
+        "confirmations": 4,
+        "restarts": 2,
+        "checks": ["new-file", "other-client", "apply", "owner-edited"],
+        "ownerChangePreserved": true,
+        "headAndIndexUnchanged": true
+      }
+    },
+    "firefoxTestEngine": {
+      "log": "7057a86396be9863bcbb5b74265fad7043bc588c53726f97569e689d0dc31c54",
+      "failure": "browserType.launch: Timeout 180000ms exceeded."
+    }
+  },
+  "second": {
+    "arm": {
+      "sha": "a40214ecac8795a8f3fff385bc443d9b22544c0685008a56ed77eba31ee346d0",
+      "manifestSha256": "90b9e88ea21f0a8425e37c1dc64578eec401bd2d590479d1cd9acfe77d240caa",
+      "web": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5"
+    },
+    "drivers": {
+      "hash": "1a74fb7f5d27cb1d05488933773ac4422091ac7f50a5b42e61d172bd92770352",
+      "files": {
+        "scripts/web-amount.mjs": "50e2d8e34db84393426d14f81e1ab176379868dd4d9d69364fbdcea0c2e18d6f",
+        "scripts/web-amount.test.mjs": "01c3936adf3ad6f0b27e389910010706233e573a963b5758de353c72ce2520a8",
+        "scripts/product-candidate.mjs": "9c56cbc613fd9a076b602bef3132e1ff863d5ee7a7066a1b9caca829f0b33b05",
+        "scripts/web-scale.mjs": "7048f70bd6abbf43dd2f82a96abfe3e5b81190f38591713e3ccf36b5b7eadd3c",
+        "scripts/web-journey.mjs": "68f8312951ef0e93bc2e5214c7329eff34e30359c5bd2470c739c35fd164559a",
+        "scripts/web-recheck.mjs": "e32bd812055445535762cc69eee8afd38f0690b9772b00c5f703719c946d20e8",
+        "scripts/web-manual.mjs": "464980d47faa75dc3f34aae371892bc4a971b360099e8e6723ad6575d3b824ce",
+        "scripts/web-cuts.mjs": "3a4c4032433f46a48c477bb8d3d7e1f3acc45a1b9d38fa54668896f71abfe710",
+        "tests/web/amount-fixture.ts": "2add5e65137e4ccc47152f462cc672c758f3c054fcc399a5f571933b6c4f3c1f"
+      }
+    },
+    "guestRuns": {
+      "kit": {
+        "platform": "linux-arm64",
+        "node": "24.16.0",
+        "schema": 1,
+        "os": "6.8.0-147-generic",
+        "manifest": "90b9e88ea21f0a8425e37c1dc64578eec401bd2d590479d1cd9acfe77d240caa",
+        "started": "2026-12-17T06:10:03.800Z",
+        "checks": [
+          "manifest",
+          "install",
+          "daemon-ipc",
+          "cli",
+          "workspace",
+          "local-api",
+          "model-via-loopback",
+          "two-restarts"
+        ],
+        "externalModel": "not-run",
+        "isolation": "not-run",
+        "remoteGit": "not-run",
+        "files": 1165,
+        "status": "passed",
+        "cleanup": "passed",
+        "finished": "2026-12-17T06:10:06.476Z"
+      },
+      "web": {
+        "platform": "linux-arm64",
+        "version": "1.0.0",
+        "build": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5",
+        "versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+        "checks": [
+          "WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear",
+          "assets",
+          "pair",
+          "SDK to web events",
+          "read-only",
+          "revocation"
+        ],
+        "browser": false,
+        "externalModel": false
+      },
+      "scale": {
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "engine": "chromium",
+        "build": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5",
+        "packaged": true,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply",
+          "new-snapshot-delayed-review",
+          "host-clears-deadline"
+        ],
+        "locks": 14,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 98.93,
+            "p95": 115.38,
+            "p99": 115.38,
+            "max": 115.38,
+            "raw": [115.38, 95.8, 100.87, 98.93, 96.68]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 102.82,
+            "p95": 107.25,
+            "p99": 107.25,
+            "max": 107.25,
+            "raw": [102.82, 83.86, 95.2, 107.25, 107.02]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 87.77,
+            "p95": 102.7,
+            "p99": 102.7,
+            "max": 102.7,
+            "raw": [87.77, 77.07, 91.05, 102.7, 81.24]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      "window": {
+        "mode": "window",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "rejected"],
+          ["undo", "restored"]
+        ],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "windowCheck": {
+          "hiddenPending": true,
+          "recent": 8,
+          "rejected": 9,
+          "writes": 1
+        },
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "de03668df0efac9a99ca6df4980321bd42162322",
+          "index": "c37c534c361f819546d30906e8196cf3bf38abf4707b76a4966eef402e76f0ef",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "restored",
+          "head": "de03668df0efac9a99ca6df4980321bd42162322",
+          "index": "c37c534c361f819546d30906e8196cf3bf38abf4707b76a4966eef402e76f0ef",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        }
+      },
+      "commit": {
+        "mode": "commit",
+        "platform": "linux-arm64",
+        "browser": "149.0.7827.0",
+        "fixture": "0801302646af6cfb08a65ae9e3a64d62734f6db9a760a81e2cfb1b5918bfc135",
+        "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+        "first": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+        "candidate": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+        "tasks": [
+          {
+            "profile": "developer",
+            "generation": 1,
+            "assignments": [[1, "settled"]]
+          },
+          {
+            "profile": "reviewer",
+            "generation": 2,
+            "assignments": [[1, "cancelled"], [2, "settled"]]
+          }
+        ],
+        "correction": {
+          "line": 2,
+          "tests": [["failed", 1], ["passed", 0]],
+          "paired": 6,
+          "originalTickets": 0,
+          "distinctOperations": 14
+        },
+        "tests": [["failed", 1], ["passed", 0]],
+        "approvals": [
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "cbac0ee1b76cfae86fe53c5ff991b2a55694c57b815af4e71a061cda23918b57",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "8694e2325b0730ce7877cb73f52d3416b56c7778ecb5494ddc38d33956f30921",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": ["packages/amount/index.mjs", "packages/fees/index.mjs"],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          },
+          {
+            "base": "d8776c823addb5bfaf21b1bde1b536277a0b2d1d59cb25ca5f0f0d9e7f081a75",
+            "files": ["packages/amount/index.mjs", "packages/fees/index.mjs", "amount.test.mjs"],
+            "writable": [],
+            "suite": "6df8a7225fc89774e0148fd0ca49e88cb41dd1f9759f0babfea9e4d1d1038d40"
+          }
+        ],
+        "paired": 6,
+        "workers": 3,
+        "recheck": {
+          "sameCandidate": true,
+          "freshOperation": true,
+          "exits": [0, 0]
+        },
+        "tickets": [["apply", "applied"], ["commit", "committed"]],
+        "controls": [
+          {
+            "after": "original",
+            "available": ["准备写回"],
+            "recheck": true
+          },
+          {
+            "after": "applied",
+            "available": ["准备撤销", "准备提交"],
+            "recheck": false
+          }
+        ],
+        "conflictCheckedInBrowser": false,
+        "receipts": [
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "accepted"],
+          ["confirm", "accepted"],
+          ["prepare", "declined"]
+        ],
+        "generations": 4,
+        "finalReopens": 2,
+        "used": {
+          "tokens": 800,
+          "requests": 20,
+          "reserved": 0,
+          "unknown": 0,
+          "cost": 800
+        },
+        "externalModel": false,
+        "remote": false,
+        "independentReviews": 2,
+        "initial": {
+          "state": "original",
+          "head": "1f5c402f53ad862a47c1b0917680b5dd5ad370ad",
+          "index": "d527da1412561d45efd09307e9a6c4f3d394c547b9ac8f7efba1416780238855",
+          "tree": "100992765defa152ecaeac1793f549ecfd99b3f1e7ea8e9f5590dcbadced7fc9"
+        },
+        "last": {
+          "state": "committed",
+          "head": "0cb15de6150e4e130efbddd6d432097e98f7c8c3",
+          "index": "fbfa7519894bb217f830c7cf55df4f0304ad9bdfbca01c0036c5aaf0f4fc6156",
+          "tree": "0fe649f7cdb5ed7ecffe39b92ea35a5bb71d1764183cf8f5f700cd10b0c22572"
+        }
+      },
+      "guard": {
+        "platform": "linux",
+        "arch": "arm64",
+        "live": false,
+        "states": [
+          ["plan", "completed"],
+          ["build", "cancelled"],
+          ["build", "completed"],
+          ["ask", "completed"],
+          ["build", "completed"]
+        ],
+        "tickets": [
+          ["apply", "applied"],
+          ["undo", "restored"],
+          ["apply", "applied"],
+          ["commit", "committed"]
+        ],
+        "requests": 11,
+        "tokens": 440,
+        "unknown": 0,
+        "reserved": 0,
+        "verified": true,
+        "commit": "ffaac54c840889ac74078b6ed976a991ffeb8f36",
+        "proof": 1,
+        "receipts": 6,
+        "browser": "149.0.7827.0",
+        "confirmations": 4,
+        "result": [
+          {
+            "cut": "apply",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "applied",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "undo",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": false
+              }
+            ],
+            "settled": "restored",
+            "syntheticOwnerRepair": true
+          },
+          {
+            "cut": "staged-index",
+            "refused": "CONFLICT"
+          },
+          {
+            "cut": "commit",
+            "observations": [
+              {
+                "restart": 1,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              },
+              {
+                "restart": 2,
+                "originalKey": true,
+                "review": true,
+                "gitVerified": true
+              }
+            ],
+            "settled": "committed",
+            "syntheticOwnerRepair": false
+          }
+        ],
+        "guards": [
+          "prepare-not-dispatched",
+          "browser-expired-host-pending",
+          "expired-dialog-no-confirm",
+          "late-rejection-conflict",
+          "review-lock-and-committed-no-undo"
+        ],
+        "refusals": ["prepare"],
+        "linked": [
+          "review",
+          "review",
+          "applied",
+          "review",
+          "review",
+          "restored",
+          "review",
+          "review",
+          "committed"
+        ],
+        "linkedKeyboardWidth": 320
+      }
+    },
+    "macSource": [
+      {
+        "platform": "darwin-arm64",
+        "browser": "159.0.8154.108",
+        "engine": "chromium",
+        "build": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5",
+        "packaged": false,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply",
+          "new-snapshot-delayed-review",
+          "host-clears-deadline"
+        ],
+        "locks": 14,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 79.73,
+            "p95": 120.37,
+            "p99": 120.37,
+            "max": 120.37,
+            "raw": [120.37, 80.49, 79.73, 78.81, 78.48]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 77.94,
+            "p95": 93.39,
+            "p99": 93.39,
+            "max": 93.39,
+            "raw": [77.57, 78.42, 77.12, 93.39, 77.94]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 75.41,
+            "p95": 90.16,
+            "p99": 90.16,
+            "max": 90.16,
+            "raw": [90.16, 75.41, 69.37, 77.25, 73.66]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "156.0.8078.4",
+        "engine": "chromium",
+        "build": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5",
+        "packaged": false,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply",
+          "new-snapshot-delayed-review",
+          "host-clears-deadline"
+        ],
+        "locks": 14,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 81.18,
+            "p95": 120.21,
+            "p99": 120.21,
+            "max": 120.21,
+            "raw": [120.21, 79.76, 81.18, 81.26, 80.83]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 81.32,
+            "p95": 82.01,
+            "p99": 82.01,
+            "max": 82.01,
+            "raw": [79.28, 79.07, 82.01, 81.32, 81.36]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 94.87,
+            "p95": 95.86,
+            "p99": 95.86,
+            "max": 95.86,
+            "raw": [78.31, 91.39, 94.87, 95.86, 95.16]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      },
+      {
+        "platform": "darwin-arm64",
+        "browser": "26.5",
+        "engine": "webkit",
+        "build": "d4996c5ab74c704b2f7422b77575ebb44306c38f460e3bf49ff064291f369bb5",
+        "packaged": false,
+        "fixture": "F-E synthetic views",
+        "checks": [
+          "malformed-no-position+hidden-controls+emoji+eof+first-last",
+          "200-files+10000-lines+window+split+crlf+filter+readonly",
+          "512-task-deep-chain+worker-scope+path-collapse",
+          "hard-cycle+diamond+foreign-run-missing",
+          "watermark+duplicate+stalled-page-refused",
+          "opaque-graph-back-forward-read-only",
+          "1000-edges+cyclic-network+bounded-depth+separate-batches",
+          "pending-ticket-read-only+base-mismatch+current",
+          "not-written",
+          "written-outside-window",
+          "restored",
+          "hidden-pending",
+          "expired-pending",
+          "settlement-blocked",
+          "old-host",
+          "invalid-hint",
+          "already-written-pending-apply",
+          "new-snapshot-delayed-review",
+          "host-clears-deadline"
+        ],
+        "locks": 14,
+        "ms": {
+          "review": {
+            "n": 5,
+            "p50": 79.46,
+            "p95": 109.12,
+            "p99": 109.12,
+            "max": 109.12,
+            "raw": [109.12, 80.07, 79.46, 78.59, 79.11]
+          },
+          "tasks": {
+            "n": 5,
+            "p50": 78.78,
+            "p95": 79.51,
+            "p99": 79.51,
+            "max": 79.51,
+            "raw": [78.57, 79.51, 78.78, 79.2, 78.53]
+          },
+          "graph": {
+            "n": 5,
+            "p50": 94.14,
+            "p95": 110.48,
+            "p99": 110.48,
+            "max": 110.48,
+            "raw": [94.3, 93.7, 94.14, 93.86, 110.48]
+          }
+        },
+        "reads": 75,
+        "externalModel": false,
+        "externalEffects": false
+      }
+    ]
+  },
+  "raw": {
+    "mac/kit": "73e81c8b28092be40d5bc86aa4e7c73a754f39c41e6d762b12efd0b3302242e4",
+    "mac/web": "0f2420083d555872e7837f9183bc99703524691f5c57c3b48bdc2b9d7763197e",
+    "mac/chromium-scale": "349613123219fbf850f266a18c509aad81fd7a9c4530293ff80a2e652e359197",
+    "mac/chrome-scale": "6b430011a9c572b4ee788364e9b18cd6a75b1d50d8d947ed3b427d0b03de6f8b",
+    "mac/webkit-scale": "db93f3e083701b999afa19fe146fe060cad58442a88ffdf520828be1df3fc3f9",
+    "mac/window": "0e22b2488b28eb657bfaa70b26794e965f50e2ccbd2b0c379e58c79ce82c0500",
+    "mac/commit": "c844a8c7c0e48163e5f398cbe00170734f82da07dbb5ab7c028ee170bfbfc2a9",
+    "mac/later": "7854b076a5255664cee12bdf2f23e46c41dc19f274758443a3fd239c34861810",
+    "arm/kit": "cfac06bebe9b2a2fc2c04b000320718a6be54796e5e7f96c100b5c311e63ba70",
+    "arm/web": "92b6d582175e04773d580221d2fcfbfada51830c4fd71219be370b235b1ad185",
+    "arm/scale": "27dc7504efab0b9d5be62b305dd2aca72e5423ea5edc4942583ab9f2a202dfcd",
+    "arm/window": "4e5af4dceff566abb47bc174eb17e21dce9281d7f95635638a4e7ebd35187bca",
+    "arm/commit": "e7ef597975a707db42c4ca2559caf922b4e7a0d4eeb4707711904ff48726598d",
+    "arm/later": "8bfae97cf1a97b9f8afad9d0c51033cd5c8ecb770d56558e6946e87ebef2f923",
+    "arm/replace": "49b9936a28a3c758c0fc8315465b3b833b727b6a2a60e6097e72d3c9f84e3144",
+    "arm/unrelated": "f1de32bd80e29b81dd9de753ea96651d505451219f6ad3073e793525fbe63a75",
+    "arm/index": "cf26cd1d48fa28d59e28028469f43863330cc5d6b2bd3c5a1119d2e38ac4efbe",
+    "arm/undo": "e15cde5518363f25f29f931ea44d5873a8ca2a4bdecafef11c1a23475f30a17d",
+    "arm/guard": "a1ec75b79e0d38638102d7eef0812dffa0c57efec935c0b41dbdbf04e1a7352c",
+    "arm/conflict": "4cc798b06599cea663b9d0d527d48f2022dbdf0072a735b24395ab794b132fa2",
+    "d2/arm/kit": "31620f758d931793ee38c937956df4753dc89581085d581c20cd3a24e014ca19",
+    "d2/arm/web": "103d70ecf43d09c2f04b8097034155eddd91be24c86480e91e8c3c77682175b3",
+    "d2/arm/scale": "de493e5226e3f93806bdde5d87f67cf780330cfbd0e8cf56537014f2acdf235b",
+    "d2/arm/window": "e8375551c8803499b5625f45c3a0ee2efb12ceaba2e7ace000c4de49aa3ea78d",
+    "d2/arm/commit": "9311492b99cc3536da23b7cd93ddf19d00f986715b9a3d2b3feab4686dbb0b74",
+    "d2/arm/guard": "385c0917c7bee5a54ce512754c0a2caebe52030923055225de29cf75a9a78150",
+    "chrome-final": "4e7d3699a36ba6f6861afc24b70d28569c4245e816ed01101058ec6d7b86b87b",
+    "chromium-final": "ceb4edd2611dbc7fbaf43e4ff19488305b7eaad066586215a85e74618f13cba2",
+    "webkit-final": "7be5db9cdc8a0aede8eca2ece9eca3beccef2d6ef3f1be798607463ad13b8f3b"
+  }
+}

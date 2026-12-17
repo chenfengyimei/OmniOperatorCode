@@ -17,7 +17,7 @@ import {
   threadPage,
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
-import { currentDraft } from './control.js';
+import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { diffReference } from './feedback.js';
@@ -547,16 +547,14 @@ export async function dispatch(
         const review = recentReviews(db, trust, b.run)[0];
         requireThat(review, 'REVIEW');
         const proof = verification(db, b.run, trust);
+        const eligible =
+          recentReviews(db, trust).some((r) => r.decision.id === b.run) &&
+          !!buildEvidence(db, b.run, trust, proof);
         return {
           ...review,
           proof,
-          eligible:
-            recentReviews(db, trust).some((r) => r.decision.id === b.run) &&
-            !!buildEvidence(db, b.run, trust, proof),
-          tickets: db
-            .list<Ticket>('ticket')
-            .filter((t) => t.run === b.run && t.trust === trust)
-            .slice(-8),
+          eligible,
+          ...reviewDelivery(db, trust, b.run, review.decision.candidate, eligible),
         };
       }
       case 'verify': {

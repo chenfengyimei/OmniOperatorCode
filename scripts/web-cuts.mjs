@@ -439,9 +439,20 @@ export async function recoverDeliveries(options) {
         await button('确认写回').click();
         const dialog = page.getByRole('dialog');
         await dialog.waitFor();
+        const reread = cuts.checkTickets && response('review');
         await page.clock.fastForward(125000);
         await dialog.getByText('单据已过期，不能继续确认。').waitFor();
         assert(await button('确认写回', dialog).isDisabled());
+        if (reread) {
+          const snapshot = (await (await reread).json()).result;
+          assert.equal(snapshot.delivery.pendingUntil, ticket.expires);
+          assert.equal(snapshot.decision.id, run);
+          const controls = page.locator('.inspector button').filter({ hasText: /^(准备|复验原候选)/ });
+          assert(
+            await controls.evaluateAll((buttons) => buttons.length === 4 && buttons.every((b) => b.disabled)),
+          );
+          guards.push('browser-expired-host-pending');
+        }
         assert.equal(confirmations, count);
         assert.equal(readFileSync(first, 'utf8'), original);
         // Only the disposable client clock advanced. A fresh client verifies

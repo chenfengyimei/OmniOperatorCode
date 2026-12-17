@@ -1470,3 +1470,182 @@ test('E10 E11 R33 binds the selected candidate to a new approved build and prese
     );
   }
 });
+
+const amount33 = read(
+  'web-amount-after-r33.json',
+  '830ae7319e730a198107e2d4875375a1c2c1dbc74fd06f826a916b175d9bef50',
+);
+
+test('E06 E10 E13 E14 F-C keeps both R33 reviews, independent approvals and physical outcomes separate', () => {
+  const a = amount33;
+  assert.equal(a.source, kit33.source);
+  assert.equal(a.record, r33.sha256);
+  assert.equal(a.driverArchive, kit33.driverArchive);
+  assert.equal(Object.keys(a.raw).length, 41);
+  for (const target of ['darwin-arm64', 'linux-arm64']) {
+    const pin = index.builds['R33']?.[target];
+    assert(pin);
+    assert.equal(a.platforms[target].archiveSha256, pin.archiveSha256);
+    assert.equal(a.platforms[target].manifestSha256, pin.manifestSha256);
+    assert.equal(a.platforms[target].web, pin.web);
+  }
+  assert.equal(a.newGuest.guestManifest, a.platforms['linux-arm64'].manifestSha256);
+  assert.notEqual(a.oldGuest.image, a.newGuest.image);
+  assert(a.newGuest.sameKitBridge && a.newGuest.beforeAfterEmpty);
+  assert.equal(a.mac.kit.manifest, a.platforms['darwin-arm64'].manifestSha256);
+  assert.equal(a.mac.kit.cleanup, 'passed');
+  const modes = ['undo', 'commit', 'replace', 'unrelated', 'index', 'later'];
+  for (const [group, platform, version] of [
+    [a.fc4.direct, 'linux-arm64', '149.0.7827.0'],
+    [a.fc4.bridge, 'darwin-arm64', '159.0.8154.108'],
+  ] as const) {
+    assert.equal(group.length, modes.length);
+    for (const [i, r] of group.entries()) {
+      assert.equal(r.mode, modes[i]);
+      assert.equal(r.platform, platform);
+      assert.equal(r.browser, version);
+      assert.equal(r.fixture, a.mac.source[0].fixture.fingerprint);
+      assert.equal(new Set([r.base, r.first, r.candidate]).size, 3);
+      assert.equal(r.candidate, a.fc4.direct[0].candidate);
+      assert.deepEqual(r.tasks, [
+        { profile: 'developer', generation: 1, assignments: [[1, 'settled']] },
+        {
+          profile: 'reviewer',
+          generation: 2,
+          assignments: [
+            [1, 'cancelled'],
+            [2, 'settled'],
+          ],
+        },
+      ]);
+      assert.equal(r.independentReviews, 2);
+      assert.deepEqual(r.tests, [
+        ['failed', 1],
+        ['passed', 0],
+      ]);
+      assert.deepEqual(r.correction, {
+        line: 2,
+        tests: r.tests,
+        paired: 6,
+        originalTickets: 0,
+        distinctOperations: 14,
+      });
+      assert.deepEqual(r.recheck, { sameCandidate: true, freshOperation: true, exits: [0, 0] });
+      assert.equal(r.approvals.length, 4);
+      const writable = ['packages/amount/index.mjs', 'packages/fees/index.mjs'];
+      for (const [j, scope] of r.approvals.entries()) {
+        assert.equal(scope.base, [r.base, r.first, r.base, r.candidate][j]);
+        assert.equal(scope.suite, r.approvals[0].suite);
+        assert.deepEqual(scope.files, [...writable, 'amount.test.mjs']);
+        assert.deepEqual(scope.writable, j % 2 ? [] : writable);
+      }
+      assert.deepEqual(r.used, { requests: 20, tokens: 800, cost: 800, reserved: 0, unknown: 0 });
+      assert(!r.externalModel && !r.remote);
+      assert.equal(r.finalReopens, 2);
+      const before = r.checkpoints[0];
+      const end = r.checkpoints.at(-1);
+      assert.deepEqual(r.checkpoints.at(-2), end);
+      assert.equal(r.conflictCheckedInBrowser, i >= 2);
+      assert.equal(before.state, 'original');
+      assert.equal(end.state, ['restored', 'committed', ...modes.slice(2)][i]);
+      assert.equal(before.head !== end.head, r.mode === 'commit');
+      assert.equal(before.index !== end.index, ['index', 'commit'].includes(r.mode));
+      assert.equal(before.tree !== end.tree, ['commit', 'unrelated', 'later'].includes(r.mode));
+      const written = ['undo', 'commit', 'later'].includes(r.mode);
+      assert.deepEqual(r.tickets[0], ['apply', written ? 'applied' : 'rejected']);
+      assert.equal(r.tickets.length, written ? 2 : 1);
+      if (written)
+        assert.deepEqual(
+          r.tickets[1],
+          r.mode === 'commit'
+            ? ['commit', 'committed']
+            : ['undo', r.mode === 'undo' ? 'restored' : 'rejected'],
+        );
+      if (i >= 2)
+        assert.deepEqual(r.receipts.slice(-2), [
+          ['confirm', 'declined'],
+          ['confirm', 'accepted'],
+        ]);
+      if (r.mode === 'commit') assert.deepEqual(r.receipts.at(-1), ['prepare', 'declined']);
+      // Preserve the original UI defect, including on the same-version Mac bridge.
+      assert.equal(r.controls.length, r.tickets.length);
+      for (const c of r.controls) assert.deepEqual(c.available, ['准备写回', '准备撤销', '准备提交']);
+    }
+  }
+});
+
+test('WF33–36 a cold copy without a ticket is distinct from a fresh cross-version recovery', () => {
+  const a = amount33;
+  const lost = a.crossInterrupted;
+  assert.equal(lost.outcome, 'unverified');
+  assert.equal(lost.replayed, false);
+  assert(lost.separateNewProject);
+  assert.equal(lost.copy.integrity, 'ok');
+  assert.equal(lost.copy.lastEvent, 'run.completed');
+  assert.equal(lost.copy.deliveryIntents, 0);
+  for (const key of ['ticket', 'delivery-intent', 'git-intent', 'applied', 'delivery'])
+    assert.equal(lost.copy.records[key], 0);
+  const f = a.faults;
+  assert.equal(f.previousManifest, index.builds['R32']?.['linux-arm64']?.manifestSha256);
+  assert(f.cross.guards.includes('R32-accepted-apply-to-R33'));
+  for (const trial of [f.earlierGuest.guard, f.bridge.guard, f.cross]) {
+    assert.deepEqual(trial.tickets, [
+      ['apply', 'applied'],
+      ['undo', 'restored'],
+      ['apply', 'applied'],
+      ['commit', 'committed'],
+    ]);
+    assert.equal(trial.confirmations, 4);
+    for (const r of trial.result) {
+      if (r.cut === 'staged-index') assert.equal(r.refused, 'CONFLICT');
+      else {
+        assert.equal(r.observations.length, 2);
+        for (const row of r.observations) assert(row.originalKey && row.review);
+      }
+    }
+  }
+  for (const r of [f.earlierGuest.conflict, f.bridge.conflict])
+    assert(r.ownerChangePreserved && r.headAndIndexUnchanged && r.restarts === 2);
+  for (const r of [f.recheckBridge, f.recheckDirect]) {
+    assert.deepEqual(r.exits, [0, 31, 0]);
+    assert.equal(r.extraModelRequestsDuringChecks, 0);
+    assert.equal(r.cuts.cases.length, r === f.recheckBridge ? 20 : 19);
+    assert.equal(r.cuts.extraTickets + r.cuts.extraCharges + r.cuts.extraOperations, 0);
+  }
+});
+
+test('N199 N203 delivery hints follow settlement even when the pending ticket has left the review window', () => {
+  const a = read(
+    'web-delivery-after-r33.json',
+    'eb4d4975015be3d011b199ad3756dfd9609e21752327e6819c22d80d1923ecf8',
+  );
+  assert.equal(a.earlier, '830ae7319e730a198107e2d4875375a1c2c1dbc74fd06f826a916b175d9bef50');
+  assert(a.modified && !a.first.sameVersionBridge && !a.scope.safari && !a.scope.linuxDesktop);
+  assert.equal(a.first.guestBridgeManifest, amount33.newGuest.guestManifest);
+  assert.notEqual(a.first.arm.web, a.second.arm.web);
+  for (const report of [a.first.macRuns, a.first.guestRuns, a.second.guestRuns]) {
+    const w = report.window;
+    assert.deepEqual(w.windowCheck, { hiddenPending: true, recent: 8, rejected: 9, writes: 1 });
+    assert.equal(w.tickets.length, 11);
+    assert.deepEqual(w.tickets[0], ['apply', 'applied']);
+    for (const ticket of w.tickets.slice(1, -1)) assert.deepEqual(ticket, ['undo', 'rejected']);
+    assert.deepEqual(w.tickets.at(-1), ['undo', 'restored']);
+    assert.equal(w.initial.head, w.last.head);
+    assert.equal(w.initial.index, w.last.index);
+    assert.equal(w.initial.tree, w.last.tree);
+    assert.notEqual(report.commit.initial.head, report.commit.last.head);
+    for (const r of [w, report.commit]) {
+      assert.equal(r.finalReopens, 2);
+      assert.deepEqual(r.controls, [
+        { after: 'original', available: ['准备写回'], recheck: true },
+        { after: 'applied', available: ['准备撤销', '准备提交'], recheck: false },
+      ]);
+    }
+  }
+  assert(a.second.guestRuns.guard.guards.includes('browser-expired-host-pending'));
+  for (const r of [a.second.guestRuns.scale, ...a.second.macSource]) {
+    assert.equal(r.build, a.second.arm.web);
+    assert.deepEqual(r.checks.slice(-2), ['new-snapshot-delayed-review', 'host-clears-deadline']);
+    assert.equal(r.externalEffects, false);
+  }
+});

@@ -1678,9 +1678,12 @@ test('WF32 a historical review alone cannot authorize a first recheck or a local
       const host = await startDaemon(root);
       try {
         const query = await session(root, project, trust);
-        expect
-          .soft(await query({ action: 'review', run }))
-          .toMatchObject({ eligible: false, proof: null, decision: { candidate } });
+        expect.soft(await query({ action: 'review', run })).toMatchObject({
+          eligible: false,
+          proof: null,
+          decision: { candidate },
+          delivery: { kinds: [], pendingUntil: 0 },
+        });
         await expect
           .soft(query({ action: 'verify', run, candidate, key: randomUUID() }))
           .rejects.toThrow('REVIEW');

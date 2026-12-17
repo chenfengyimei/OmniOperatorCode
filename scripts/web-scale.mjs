@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 delete process.env.OPENCODE_GO_API_KEY;
-const checkTicket = process.argv[2] === '--ticket';
+const checkDelivery = process.argv[2] === '--delivery';
+const checkTicket = checkDelivery || process.argv[2] === '--ticket';
 const directory = process.argv[checkTicket ? 3 : 2];
 const kit = directory ? realpathSync(directory) : null;
 const dir = kit
@@ -125,7 +126,7 @@ function paths({ subject, offset, depth }) {
     more,
   };
 }
-const cursor = 1;
+let cursor = 1;
 function page(items, after = 0) {
   const end = after + 32;
   return {
@@ -146,7 +147,7 @@ function result(b) {
     case 'claim':
       return { waiting: false, mode: fault === 'ticket' ? 'work' : 'read', projects: [project] };
     case 'lock':
-      assert(checkTicket && fault === 'ticket' && ++locks <= 3);
+      assert(checkTicket && fault === 'ticket' && ++locks <= visits);
       return { locked: true };
     case 'open':
       return { generation: 1, trust: 1, cursor };
@@ -201,6 +202,8 @@ function result(b) {
 }
 const samples = { review: [], tasks: [], graph: [] };
 const checks = [];
+let visits = 0;
+let pauseReview;
 const browser = await runtime.launch({
   headless: true,
   ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
@@ -228,6 +231,7 @@ try {
         });
       if (url.pathname === '/workbench/v1') {
         const { request, body } = req.postDataJSON();
+        if (body.action === 'review' && pauseReview) await pauseReview();
         const value = result(body);
         return r.fulfill({ json: { request, ok: true, result: value } });
       }
@@ -379,6 +383,14 @@ try {
       base,
       candidate,
     };
+    const openReview = async () => {
+      visits++;
+      await tab.goto(origin);
+      await tab.locator('.rail').getByText(session.title, { exact: true }).click();
+      await click('审查差异与证据');
+      await tab.locator('.inspector .patch').first().waitFor();
+    };
+    review.delivery = { kinds: ['apply'], pendingUntil: ticket.expires };
     for (const [eligible, sameBase] of [
       [false, true],
       [true, false],
@@ -386,15 +398,81 @@ try {
     ]) {
       review.eligible = eligible;
       review.tickets = [{ ...ticket, base: sameBase ? base : 'f'.repeat(64) }];
-      await tab.goto(origin);
-      await tab.locator('.rail').getByText(session.title, { exact: true }).click();
-      await click('审查差异与证据');
+      await openReview();
       const approval = btn('确认写回');
       await approval.waitFor();
       assert.equal(await btn('拒绝').isEnabled(), true);
       assert.equal(await approval.isEnabled(), eligible && sameBase, 'read-only or mismatched ticket');
     }
     checks.push('pending-ticket-read-only+base-mismatch+current');
+    if (checkDelivery) {
+      const write = ['准备写回'];
+      const after = ['准备撤销', '准备提交'];
+      const older = Array.from({ length: 8 }, () => ({ ...ticket, id: randomUUID(), state: 'rejected' }));
+      // A previous effect or live ticket can be outside the eight visible rows.
+      for (const [name, kinds, tickets, until, expected, verify] of [
+        ['not-written', ['apply'], [], 0, write, true],
+        ['written-outside-window', ['undo', 'commit'], older, 0, after, false],
+        ['restored', ['apply'], [{ ...ticket, kind: 'undo', state: 'restored' }], 0, write, true],
+        ['hidden-pending', ['apply'], older, ticket.expires, [], false],
+        ['expired-pending', ['apply'], [{ ...ticket, expires: 1 }], 0, write, true],
+        ['settlement-blocked', [], older, 0, [], false],
+        ['old-host', null, [], 0, [], false],
+        ['invalid-hint', ['apply', 'undo', 'commit'], [], 0, [], false],
+        ['already-written-pending-apply', ['undo', 'commit'], [ticket], ticket.expires, [], false],
+      ]) {
+        review.delivery = kinds ? { kinds, pendingUntil: until } : undefined;
+        review.tickets = tickets;
+        await openReview();
+        const active = tab.locator('.inspector button:enabled').filter({ hasText: /^准备(写回|撤销|提交)$/ });
+        assert.deepEqual(await active.allTextContents(), expected, name);
+        assert.equal(await btn('复验原候选').isEnabled(), verify, name);
+        if (tickets.includes(ticket)) {
+          assert(await btn('确认写回').isDisabled());
+          assert(await btn('拒绝').isEnabled());
+        }
+        checks.push(name);
+      }
+      // An event has advanced the project while the replacement review is
+      // still loading. No stale controls may be used during this interval.
+      review.delivery = { kinds: ['apply'], pendingUntil: 0 };
+      review.tickets = [];
+      await openReview();
+      assert(await btn('准备写回').isEnabled());
+      const started = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      pauseReview = () => {
+        started.resolve(true);
+        return release.promise;
+      };
+      try {
+        cursor++;
+        review.delivery = { kinds: ['undo', 'commit'], pendingUntil: 0 };
+        assert(await Promise.race([started.promise, tab.waitForTimeout(5000)]), 'missing review request');
+        assert(await btn('准备写回').isDisabled(), 'stale review during a delayed read');
+        assert(await btn('复验原候选').isDisabled());
+      } finally {
+        pauseReview = undefined;
+        release.resolve();
+      }
+      await tab
+        .locator('.inspector button:enabled')
+        .filter({ hasText: /^准备撤销$/ })
+        .waitFor();
+      checks.push('new-snapshot-delayed-review');
+      // A locally elapsed deadline is not evidence that the host has
+      // released the proposal. Force the host to report it as still live.
+      review.delivery = { kinds: ['apply'], pendingUntil: 1 };
+      await openReview();
+      assert(await btn('准备写回').isDisabled(), 'local expiry cannot clear a pending host receipt');
+      review.delivery = { kinds: ['apply'], pendingUntil: 0 };
+      cursor++;
+      await tab
+        .locator('.inspector button:enabled')
+        .filter({ hasText: /^准备写回$/ })
+        .waitFor();
+      checks.push('host-clears-deadline');
+    }
   }
   assert.deepEqual(unexpected, []);
   const ms = Object.fromEntries(

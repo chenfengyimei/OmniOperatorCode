@@ -57,9 +57,39 @@ type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate'> & {
 };
 type Applied = { id: string; run: string; state: 'applied' | 'restored' | 'committed'; commit?: string };
 const busy = (t: Ticket) => t.state === 'writing' || t.state === 'review';
+function settled(db: Journal, tickets: Ticket[], run?: string) {
+  return !publicationOpen(db, run) && !tickets.some((t) => (!run || t.run === run) && busy(t));
+}
 export function ensureSettled(db: Journal, run?: string) {
-  requireThat(!publicationOpen(db, run), 'REVIEW');
-  requireThat(!db.list<Ticket>('ticket').some((t) => (!run || t.run === run) && busy(t)), 'REVIEW');
+  requireThat(settled(db, db.list<Ticket>('ticket'), run), 'REVIEW');
+}
+
+function deliveryKinds(last: Applied | undefined, undo: Undo | undefined, candidate: string): Kind[] {
+  if (!last || last.state === 'restored') return ['apply'];
+  if (last.state === 'applied' && undo?.candidate === candidate) return ['undo', 'commit'];
+  return [];
+}
+
+// WB16 gives the page a read-only hint, never a replacement for snapshot().
+// The last effect and live proposals may both predate the eight visible tickets.
+export function reviewDelivery(
+  db: Journal,
+  trust: number,
+  run: string,
+  candidate: string,
+  eligible: boolean,
+) {
+  const all = db.list<Ticket>('ticket');
+  const rows = all.filter((t) => t.run === run && t.trust === trust);
+  const now = db.now();
+  let pendingUntil = 0;
+  for (const t of rows)
+    if (t.state === 'pending' && t.expires > now) pendingUntil = Math.max(pendingUntil, t.expires);
+  const kinds =
+    eligible && settled(db, all)
+      ? deliveryKinds(db.get<Applied>('applied', run), db.get<Undo>('undo', run), candidate)
+      : [];
+  return { tickets: rows.slice(-8), delivery: { kinds, pendingUntil } };
 }
 function event(db: Journal, t: Ticket) {
   db.put('ticket', t.id, t);
@@ -120,12 +150,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   const undo = db.get<Undo>('undo', run);
   const last = db.get<Applied>('applied', run);
-  requireThat(
-    kind === 'apply'
-      ? !last || last.state === 'restored'
-      : last?.state === 'applied' && undo?.candidate === d.candidate,
-    'CONFLICT',
-  );
+  requireThat(deliveryKinds(last, undo, d.candidate).includes(kind), 'CONFLICT');
   const original = new Map(undo?.original ?? []);
   const repo = repository(p.path, directory, p.id);
   const writer = kind === 'commit' ? repo?.writer() : undefined;

@@ -4,7 +4,7 @@ import { type Change, Changes } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, SourcePage, Tools } from './channel.js';
 import { key, matchesSource, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
-import { type RecentPage, type Ticket, validRecent } from './intent.js';
+import { type DeliveryHint, deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
 import { BudgetView } from './privacy.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
 import { RecentIntents } from './recent.js';
@@ -1064,6 +1064,7 @@ type Review = {
     test?: { status: string; exit: number | null };
   };
   eligible: boolean;
+  delivery?: DeliveryHint;
   tests: unknown;
   changes: Change[];
   tickets: Ticket[];
@@ -1167,8 +1168,14 @@ function TicketView({
     };
   }, [epoch, request, error, review, t.run, t.state, expired]);
   const source = review ?? (checked?.epoch === epoch ? checked.value : undefined);
+  const hint = deliveryHint(source?.delivery);
   const canApprove =
     source?.eligible === true &&
+    !!hint &&
+    hint.pendingUntil >= t.expires &&
+    hint.kinds.includes(t.kind) &&
+    t.project === tools.project.id &&
+    t.trust === tools.project.trust &&
     source.decision.id === t.run &&
     source.decision.base === t.base &&
     source.decision.candidate === t.candidate &&
@@ -1243,6 +1250,24 @@ function TicketView({
     </article>
   );
 }
+function deliveryGuidance(en: boolean, pending: boolean, kinds: Ticket['kind'][]) {
+  if (pending)
+    return en
+      ? 'A receipt is still pending. Check the original in Recovery before starting another action.'
+      : '还有单据待决定。请先到“核查与恢复”查看原单。';
+  if (!kinds.length)
+    return en
+      ? 'Delivery is unavailable. Check the original receipt and local service before continuing.'
+      : '交付暂不可用。请先核查原单据和本机服务。';
+  if (kinds.includes('apply'))
+    return en
+      ? 'Undo and local commit are available only after writing the files.'
+      : '写回后才能撤销或本地提交。';
+  return en
+    ? 'Already written. Review the files before undoing or committing locally.'
+    : '已写回。请核对文件后再撤销或本地提交。';
+}
+
 export function ReviewPane({
   closeInspector,
   tools,
@@ -1261,17 +1286,17 @@ export function ReviewPane({
   evidence?: boolean;
 }) {
   const { request, error, refresh, lang: en } = tools;
-  const [page, set] = useState<{ review: Review; revision: number }>();
+  const [page, set] = useState<{ review: Review; revision: number; epoch: number }>();
   const v = page?.review;
   const revision = delivery.revision;
-  const stale = page?.revision !== revision;
+  const stale = page?.revision !== revision || page.epoch !== epoch;
   useEffect(() => {
     if (!epoch) return;
     if (!run) return;
     let ok = true;
     void request<Review>({ action: 'review', run })
       .then((x) => {
-        if (ok) set({ review: x, revision });
+        if (ok) set({ review: x, revision, epoch });
       })
       .catch((e) => {
         if (ok) {
@@ -1283,10 +1308,13 @@ export function ReviewPane({
       ok = false;
     };
   }, [request, error, run, epoch, revision]);
-  const latestPending = v?.tickets
-    .filter((t) => t.state === 'pending')
-    .reduce((n, t) => Math.max(n, t.expires), 0);
-  const elapsed = useDeadline(latestPending || undefined);
+  const hint = deliveryHint(v?.delivery);
+  const deadline = hint?.pendingUntil || undefined;
+  const elapsed = useDeadline(deadline);
+  // The browser clock can request a read, never release a host hold.
+  useEffect(() => {
+    if (elapsed && deadline) refresh();
+  }, [elapsed, deadline, refresh]);
   if (!run || !v || v.decision.id !== run)
     return (
       <Empty icon={evidence ? 'shield' : 'diff'}>
@@ -1296,8 +1324,9 @@ export function ReviewPane({
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
   const blocked = delivery.busy || stale || v.tickets.some(unresolved);
-  const pending = !!latestPending && !elapsed;
+  const pending = !!deadline || v.tickets.some((t) => t.state === 'pending' && t.expires > Date.now());
   const committed = v.tickets.some((t) => t.state === 'committed');
+  const kinds = hint?.kinds ?? [];
   return (
     <section className="contents">
       <div className="bar">
@@ -1350,6 +1379,7 @@ export function ReviewPane({
               blocked ||
               pending ||
               committed ||
+              !kinds.includes('apply') ||
               !tools.allow('approval') ||
               !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
             }
@@ -1387,6 +1417,11 @@ export function ReviewPane({
         (v.eligible && changes.length > 0 && proof?.state === 'passed')) && (
         <DeliveryNotice delivery={delivery} en={en} />
       )}
+      {v.eligible && changes.length > 0 && !committed && !blocked && (
+        <p className="muted" role="status">
+          {deliveryGuidance(en, pending, kinds)}
+        </p>
+      )}
       {v.eligible &&
         changes.length > 0 &&
         proof?.state === 'passed' &&
@@ -1399,7 +1434,12 @@ export function ReviewPane({
                 type="button"
                 className="outline"
                 key={kind}
-                disabled={blocked || pending || !tools.allow(kind === 'commit' ? 'git' : 'delivery')}
+                disabled={
+                  blocked ||
+                  pending ||
+                  !kinds.includes(kind) ||
+                  !tools.allow(kind === 'commit' ? 'git' : 'delivery')
+                }
                 onClick={() =>
                   void delivery.submit({
                     action: 'prepare',

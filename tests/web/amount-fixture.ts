@@ -84,6 +84,7 @@ export function amountFixture(path: string, home: string, profile: string) {
   return {
     first,
     fingerprint,
+    initial: Object.freeze({ ...files }),
     advance() {
       const next = change(2);
       assert.notEqual(commit('Move the fee function in the synthetic workspace'), parent);

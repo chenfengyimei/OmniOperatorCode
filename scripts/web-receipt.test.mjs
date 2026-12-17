@@ -2,10 +2,10 @@
 // an engine. Physical outcomes are tested separately on disposable projects.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { assertCorrection } from './web-recheck.mjs';
 import { checkedClaim, matchesSource } from '../interfaces/web/src/channel.ts';
 import {
   bindWrite,
+  deliveryHint,
   linkedTicket,
   matchesInspection,
   matchesRecent,
@@ -16,6 +16,17 @@ import {
   validRecent,
   verifiedIntent,
 } from '../interfaces/web/src/intent.ts';
+import { assertCorrection } from './web-recheck.mjs';
+
+for (const kinds of [[], ['apply'], ['undo', 'commit']]) {
+  const hint = { kinds, pendingUntil: 0 };
+  assert.deepEqual(deliveryHint(hint), hint);
+}
+for (const kinds of ['apply', null, ['apply', 'commit'], ['apply', 'undo'], ['undo', 'undo'], ['push']])
+  assert.equal(deliveryHint({ kinds, pendingUntil: 0 }), undefined);
+for (const pendingUntil of [undefined, null, -1, '1', 1.5, Infinity, 2 ** 53])
+  assert.equal(deliveryHint({ kinds: ['apply'], pendingUntil }), undefined);
+assert.equal(deliveryHint(undefined), undefined);
 
 const source = { index: 3, file: 'example.mjs', digest: 'f'.repeat(64) };
 // E10. A later successful build in the same conversation is insufficient.

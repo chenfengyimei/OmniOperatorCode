@@ -6,14 +6,13 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 // An identifier inside the metadata can itself contain "a-b". Compare the
 // selected line separately and verify the entire reference against the request.
-export function verifyFeedback(quote, { text, run, change }, original) {
-  const [prompt, separator, reference, line, ...rest] = quote.split('\n');
+export function verifyFeedback(quote, { text, run, change }, expected) {
+  const [prompt, separator, reference, ...lines] = quote.split('\n');
   assert.equal(prompt, text);
   assert.equal(separator, '');
   assert(reference.startsWith('[Diff reference ') && reference.endsWith(']'));
   assert.deepEqual(JSON.parse(reference.slice('[Diff reference '.length, -1)), { run, ...change });
-  assert.equal(line, original.replace('a-b', 'a+b'));
-  assert.deepEqual(rest, []);
+  assert.equal(lines.join('\n'), expected);
 }
 
 // Sole caller is product-candidate with an empty owner profile and a new synthetic repository.
@@ -43,6 +42,7 @@ export async function journey({
   failure,
   extension,
   terminalChecks,
+  amount,
   buildProofs,
   upgrade,
   cuts,
@@ -131,7 +131,7 @@ export async function journey({
       await click(label);
       await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
     };
-    const approvals = async (runId) => {
+    const approvals = async (runId, rechecking) => {
       const turn = runId ? page.locator('[data-turn="' + runId + '"]') : page.locator('.turn').last();
       const pending = turn.getByText(en ? 'approval' : '待审批', { exact: true });
       if (runId) {
@@ -144,7 +144,19 @@ export async function journey({
       }
       await pending.waitFor();
       const view = en ? 'View approval' : '查看审批范围';
-      await activate(turn.getByRole('button', { name: view, exact: true }), view);
+      const show = () => activate(turn.getByRole('button', { name: view, exact: true }), view);
+      if (amount) {
+        const response = await (await responseFor('inbox', show)).json();
+        assert(response.ok && response.result.items.length === 1);
+        const { run, scope } = response.result.items[0];
+        assert.equal(run, (await p.approvals())[0].run);
+        if (runId) assert.equal(run, runId);
+        assert.equal(scope.program, 'node');
+        assert.deepEqual(scope.files.toSorted(), amount.files.toSorted());
+        assert.deepEqual(scope.writable.toSorted(), rechecking ? [] : amount.writable);
+        assert.equal(scope.base, rechecking ?? amount.base);
+        amount.scopes.push(scope);
+      } else await show();
       await confirm(en ? 'Approve once' : '仅批准本次');
       await page
         .getByText(en ? 'No requests awaiting approval' : '暂无待审批操作', { exact: true })
@@ -291,7 +303,9 @@ export async function journey({
     stage('plan');
     await send(
       en ? 'Plan' : '规划',
-      'Plan how to verify a synthetic addition function for positive, zero and negative inputs.',
+      amount
+        ? 'Plan checks for refund sign, payments and an optional fee.'
+        : 'Plan how to verify a synthetic addition function for positive, zero and negative inputs.',
     );
     if (live) await approvals();
     await done();
@@ -360,6 +374,12 @@ export async function journey({
     const run = review.decision.id;
     const originalIntents = handoff ? await lookupIntents(run) : [];
     assert.equal(readFileSync(join(path, file), 'utf8'), original);
+    if (amount) {
+      amount.verify('original');
+      assert.equal(review.decision.base, amount.base);
+      assert.equal(review.decision.candidate, amount.first);
+      assert.deepEqual(review.changes.map((c) => c.file).sort(), amount.writable);
+    }
     assert.deepEqual(
       review.tests.map((r) => r.status),
       ['failed', 'passed'],
@@ -372,7 +392,7 @@ export async function journey({
       const row = info.interventions.recent.find((t) => t.run === run);
       const cases = row.tasks.flatMap((t) => t.governance.cases);
       assert.equal(new Set(cases.filter((c) => c.state === 'resolved').map((c) => c.kind)).size, 8);
-      if (proofCuts || handoff) {
+      if (proofCuts || handoff || amount) {
         assert.equal(row.unresolved, false);
         assert.equal(row.workers.length, 3);
         const old = row.workers.filter((w) => w.state === 'cancelled');
@@ -466,6 +486,10 @@ export async function journey({
       stage('handoff-inspect');
       const res = await responseFor('organization', () => click('OWA 工作台'));
       await handoff.inspect(page, res, run);
+    } else if (amount) {
+      const { inspectAmount } = await import('./web-amount.mjs');
+      const res = await responseFor('organization', () => click('OWA 工作台'));
+      amount.graph = await inspectAmount(page, res, run, workers);
     } else await click(en ? 'Orchestration' : 'OWA 工作台');
     const graph = page.locator('.contents .lineage');
     await graph.first().waitFor();
@@ -542,7 +566,7 @@ export async function journey({
       assert.equal(body.run, run);
       assert.equal(body.change.file, file);
       assert.equal(body.change.side, 'candidate');
-      assert(!JSON.stringify(body).includes('a+b'));
+      assert(!JSON.stringify(body).includes(amount ? 'refund ? -120' : 'a+b'));
       await page
         .locator('.turn')
         .last()
@@ -551,7 +575,9 @@ export async function journey({
       await done();
       const thread = await client.call('conversations.get', { project, session: body.session });
       const quote = thread.history.at(-1).input;
-      verifyFeedback(quote, body, original);
+      const expected = amount ? '  return refund ? -120 : cents;\n' : original.replace('a-b', 'a+b');
+      if (amount) assert.equal(body.change.line, 2);
+      verifyFeedback(quote, body, expected);
       const { workbench } = await pkg('product-sdk', 'workbench-v1');
       const reject = async (changes) => {
         const command = { ...body, key: randomUUID(), change: { ...body.change, ...changes } };
@@ -566,7 +592,7 @@ export async function journey({
       rejectStale = () => reject({});
       feedback = {
         body,
-        verify: (input, command) => verifyFeedback(input, command, original),
+        verify: (input, command) => verifyFeedback(input, command, expected),
         select,
       };
       const after = await usage();
@@ -581,7 +607,7 @@ export async function journey({
     assert(answer.ok && answer.result?.id);
     if (keyboard) await keyboard.focused('verification return', button('Close'));
     await click('Close');
-    await approvals(answer.result.id);
+    await approvals(answer.result.id, amount?.first);
     await done();
     const check = (await p.inspect()).reviews[0];
     assert.notEqual(check.decision.id, run);
@@ -591,6 +617,56 @@ export async function journey({
     assert.equal(check.tests.length, 1);
     assert.equal(check.tests[0].status, 'passed');
     assert.deepEqual(await usage(), before);
+    if (amount) {
+      assert(!live && exercise && paired === 6);
+      assert.equal(amount.scopes.length, 2);
+      assert.equal(amount.scopes[0].suite, amount.scopes[1].suite);
+      assert.equal(amount.scopes[0].image, amount.scopes[1].image);
+      assert(!review.decision.evidence.includes(check.tests[0].operation));
+      const row = info.interventions.recent.find((t) => t.run === run);
+      assert.deepEqual(row.tasks.map((t) => t.profile).sort(), ['developer', 'reviewer']);
+      stage('amount-correction');
+      const { reviseAmount, deliverAmount } = await import('./web-amount.mjs');
+      const revised = await reviseAmount({
+        amount,
+        page,
+        pkg,
+        root,
+        project,
+        p,
+        client,
+        feedback,
+        review,
+        check,
+        usage,
+        before,
+        send,
+        responseFor,
+        approvals,
+        confirm,
+        click,
+        done,
+      });
+      stage('amount-delivery');
+      await page.close();
+      await web.close();
+      web = undefined;
+      return await deliverAmount({
+        amount,
+        pkg,
+        root,
+        path,
+        project,
+        run: revised.run,
+        assets,
+        browser,
+        before: revised.before,
+        review,
+        revised,
+        paired,
+        workers: workers.length,
+      });
+    }
     if (failure) {
       const { failedRecheck } = await import('./web-recheck.mjs');
       return await failedRecheck({

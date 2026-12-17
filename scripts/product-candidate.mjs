@@ -21,6 +21,14 @@ const pkg = (name, file = 'index') =>
 const { connect } = await pkg('product-sdk');
 const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
+const billing = process.argv.slice(2).some((s) => s.startsWith('--web-amount'))
+  ? await import('./web-amount.mjs')
+  : undefined;
+const billingMode = billing?.amountMode(process.argv.slice(2));
+if (billingMode) {
+  assert(process.env.OMNI_GIT_PROFILE);
+  delete process.env.OPENCODE_GO_API_KEY;
+}
 const live = process.argv.includes('--live');
 const manual = process.argv.includes('--manual');
 const keyArgs = process.argv.slice(2).filter((v) => v.startsWith('--web-keys'));
@@ -91,7 +99,7 @@ if (manual)
 const multi = (!live || process.argv.includes('--multi-file')) && !process.argv.includes('--single-file');
 const go = live ? (await pkg('rt-providers')).go : undefined;
 const independent = live && multi && process.argv.includes('--ledger-case');
-const secondFile = 'packages/net/total.cjs';
+const secondFile = billing?.changes[1].file ?? 'packages/net/total.cjs';
 const surcharge = independent ? '+7' : '-1';
 const secondOriginal =
   "const add=require('../math/add.cjs');\r\nmodule.exports=(a,b)=>add(a,b)" + surcharge + ';\r\n';
@@ -251,12 +259,14 @@ if (live && !process.env.OPENCODE_GO_API_KEY) throw Error('UNTESTED: missing cre
 const ledger = live
   ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT, go.model)
   : undefined;
-const objective = independent
-  ? 'Two modules in our synthetic billing test are inconsistent. The base arithmetic operation should return the sum of its arguments; the consumer must forward exactly this total without any surcharge. Run unit once to capture failure. For each of packages/math/add.cjs and packages/net/total.cjs in that order, read then minimally edit just the expression. Keep formatting. Finish with one successful unit rerun. Never edit tests. Six tool calls in all, one per message.'
-  : multi
-    ? 'Repair both the arithmetic package (packages/math/add.cjs) and its consumer (packages/net/total.cjs). Both functions must return the sum for negative, zero, and positive inputs. Use exactly six tool calls in order, one per message: test unit (expect failure), read the first file, edit only the faulty expression, read the second file, edit only the faulty expression, test unit (expect pass). Preserve whitespace and line endings. Do not read back, change tests, or invent an outcome.'
-    : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
-const file = 'packages/math/add.cjs';
+const objective = billing
+  ? billing.objective
+  : independent
+    ? 'Two modules in our synthetic billing test are inconsistent. The base arithmetic operation should return the sum of its arguments; the consumer must forward exactly this total without any surcharge. Run unit once to capture failure. For each of packages/math/add.cjs and packages/net/total.cjs in that order, read then minimally edit just the expression. Keep formatting. Finish with one successful unit rerun. Never edit tests. Six tool calls in all, one per message.'
+    : multi
+      ? 'Repair both the arithmetic package (packages/math/add.cjs) and its consumer (packages/net/total.cjs). Both functions must return the sum for negative, zero, and positive inputs. Use exactly six tool calls in order, one per message: test unit (expect failure), read the first file, edit only the faulty expression, read the second file, edit only the faulty expression, test unit (expect pass). Preserve whitespace and line endings. Do not read back, change tests, or invent an outcome.'
+      : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
+const file = billing?.changes[0].file ?? 'packages/math/add.cjs';
 const original = 'module.exports=(a,b)=>a-b;';
 async function lab(seq) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'oc-engine-')));
@@ -279,6 +289,7 @@ async function lab(seq) {
     index = 0;
   let checkInFlight, takeover, probeFailure, extension, link, handoff;
   let correction = false;
+  let independentReviews = 0;
   // A fixed time-sensitive regression. Only the test process reads the clock.
   // No project, suite, binding, host time or receipt is edited between checks.
   const boundary = failedSuite ? Date.now() + (config.directory ? 70000 : 40000) : 0;
@@ -289,6 +300,7 @@ async function lab(seq) {
     let text = '';
     for await (const part of req) text += part;
     const body = JSON.parse(text);
+    if (billing) assert(!text.includes('FIXTURE_PRIVATE_RULE'));
     const action = body.tools
       ? [...firstTools, 'test', 'read', 'edit', ...(multi ? ['read', 'edit'] : []), 'test'][index++]
       : null;
@@ -308,9 +320,12 @@ async function lab(seq) {
       dual &&
       !body.tools &&
       body.messages.some((m) => m.role === 'system' && m.content.includes('Independent reviewer.'));
+    if (billing && reviewer) independentReviews++;
     const result = reviewer
       ? {
-          summary: 'Expect add(2,3) to return 5 instead of -1.',
+          summary: billing
+            ? 'Expect a refund of 120 to yield -120 and a fee of 5 on 120 to yield 125.'
+            : 'Expect add(2,3) to return 5 instead of -1.',
           requests: [],
           risks: [],
           remaining: [],
@@ -325,7 +340,9 @@ async function lab(seq) {
                   {
                     local: 'review',
                     profile: 'reviewer',
-                    objective: 'Propose addition regression check',
+                    objective: billing
+                      ? 'Check refund sign and fees independently'
+                      : 'Propose addition regression check',
                     criteria: 'independent regression',
                     requires: [],
                   },
@@ -342,8 +359,16 @@ async function lab(seq) {
             : action === 'edit'
               ? {
                   file: other ? secondFile : file,
-                  before: other ? 'add(a,b)-1' : 'a-b',
-                  after: other ? 'add(a,b)' : correction ? '(a+b)+0' : 'a+b',
+                  before: billing ? billing.changes[Number(other)].before : other ? 'add(a,b)-1' : 'a-b',
+                  after: billing
+                    ? !other && !correction
+                      ? billing.hardcoded
+                      : billing.changes[Number(other)].after
+                    : other
+                      ? 'add(a,b)'
+                      : correction
+                        ? '(a+b)+0'
+                        : 'a+b',
                   expected: 'observed',
                 }
               : { suite: 'unit' };
@@ -421,10 +446,12 @@ async function lab(seq) {
           ? "for(const [a,b] of [[2,3],[0,-4],[-5,2],[0,0],[2.5,0.25]])for(const f of ['../net/total.cjs','../math/add.cjs'])if(require(f)(a,b)!==a+b)process.exit(1);"
           : ''),
     };
-    for (const [name, src] of Object.entries(files)) {
-      mkdirSync(dirname(join(path, name)), { recursive: true });
-      writeFileSync(join(path, name), src);
-    }
+    if (billing) mkdirSync(path);
+    else
+      for (const [name, src] of Object.entries(files)) {
+        mkdirSync(dirname(join(path, name)), { recursive: true });
+        writeFileSync(join(path, name), src);
+      }
     const gitProfile = process.env.OMNI_GIT_PROFILE;
     const pin = gitProfile ? JSON.parse(readFileSync(gitProfile)) : null;
     const labRemote = publishLab
@@ -446,8 +473,11 @@ async function lab(seq) {
           ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
         },
       }).trim();
-    let parent;
-    if (pin) {
+    const amount =
+      billing &&
+      (await billing.prepareAmount({ path, home: tmp, profile: gitProfile, git, pkg, mode: billingMode }));
+    let parent = amount?.parent;
+    if (pin && !amount) {
       assert.equal(pin.name, '尘风');
       assert.equal(createHash('sha256').update(readFileSync(pin.program)).digest('hex'), pin.sha256);
       git('init', '-q', '-b', branch);
@@ -503,8 +533,8 @@ async function lab(seq) {
         independentReview: dual,
         image: config.image,
         executableDigest: config.executableDigest,
-        files: Object.keys(files),
-        writable: multi ? [file, secondFile] : [file],
+        files: amount?.files ?? Object.keys(files),
+        writable: amount?.writable ?? (multi ? [file, secondFile] : [file]),
         expires: Date.now() + (manual ? 1200000 : 180000),
         ...(live ? { disclose: 'go', model: go.model } : {}),
         ...(extension
@@ -512,7 +542,7 @@ async function lab(seq) {
           : {
               suite: {
                 program: 'node',
-                args: ['packages/check/check.cjs'],
+                args: [amount ? 'amount.test.mjs' : 'packages/check/check.cjs'],
                 cwd: '.',
                 shell: false,
                 environmentRefs: [],
@@ -566,7 +596,17 @@ async function lab(seq) {
         client,
         project,
         git,
-        original,
+        original: amount ? amount.initial[file] : original,
+        amount: amount && {
+          ...amount,
+          restart,
+          scopes: [],
+          correct() {
+            assert(!correction && index === 7);
+            correction = true;
+            index = 0;
+          },
+        },
         objective,
         file,
         parent,
@@ -615,6 +655,14 @@ async function lab(seq) {
         if (Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
+      if (amount) {
+        preserveForReview = true;
+        assert(result && seen === result.used.requests);
+        assert.equal(independentReviews, 2);
+        console.log(JSON.stringify({ ...result, independentReviews }));
+        preserveForReview = false;
+        return;
+      }
       if (buildProofs) {
         preserveForReview = true;
         const { initialProofs, upgradeProofs } = await import('./web-build-proofs.mjs');

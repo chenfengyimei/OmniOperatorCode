@@ -152,6 +152,23 @@ export type Ticket = {
   observed?: { file: string; digest: string | null }[];
 };
 
+export type DeliveryHint = { kinds: Ticket['kind'][]; pendingUntil: number };
+
+// A truncated receipt list cannot reconstruct the host's last settled effect.
+// Treat an old, invalid or contradictory projection as read-only.
+export function deliveryHint(value: DeliveryHint | undefined) {
+  if (!value || !Number.isSafeInteger(value.pendingUntil) || value.pendingUntil < 0) return;
+  const { kinds } = value;
+  if (
+    !Array.isArray(kinds) ||
+    new Set(kinds).size !== kinds.length ||
+    !kinds.every((k) => k === 'apply' || k === 'undo' || k === 'commit') ||
+    (kinds.includes('apply') && kinds.length > 1)
+  )
+    return;
+  return value;
+}
+
 // Before settlement, prepare refers to a run. Confirm always refers to
 // the original ticket, even when the decision is still being checked.
 export function linkedTicket(verified: RecentIntent) {
