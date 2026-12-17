@@ -1649,3 +1649,198 @@ test('N199 N203 delivery hints follow settlement even when the pending ticket ha
     assert.equal(r.externalEffects, false);
   }
 });
+
+const r34 = index['r34'];
+assert(r34);
+const kit34 = read(r34.record, r34.sha256);
+
+test('N170 N195 N205 N209 R34 separates seven complete browser groups from the Firefox subset', () => {
+  assert.equal(kit34.inputs['web-r33.json'], r33.sha256);
+  assert.equal(Object.keys(kit34.raw).length, 142);
+  assert.deepEqual(Object.keys(kit34.engines).sort(), Object.keys(groups33).sort());
+  const moz = kit34.mozilla;
+  assert.equal(moz.smoke.channel, 'moz-firefox');
+  assert.deepEqual(moz.distribution, read('web-macos-after-r30.json').distribution);
+  assert.deepEqual(moz.smoke.transportRepeats, [{ samePacket: true, accepted: 'unknown', error: 'DENIED' }]);
+  assert(!moz.scale && !moz.revoke && !moz.continuity);
+  for (const [name, target] of Object.entries({ ...groups33, mozilla: 'darwin-arm64' })) {
+    const g = name === 'mozilla' ? moz : kit34.engines[name];
+    const pin = index.builds['R34']?.[target];
+    assert(pin && g.restart.manifest === pin.manifestSha256);
+    for (const key of ['smoke', 'restart', 'source-wide', 'source-narrow'])
+      assert.deepEqual([g[key].platform, g[key].build, g[key].browser], [target, pin.web, g.smoke.browser]);
+    assert.equal(g.smoke.receipts.automaticSubmits, 0);
+    assert.equal(g.smoke.checks.length, 14);
+    assert.deepEqual(g.restart.lost, ['declined', 'accepted']);
+    assert.deepEqual(
+      g.restart.rounds.map((r: Record<string, number>) => [r['writes'], r['lookups']]),
+      [
+        [2, 0],
+        [0, 2],
+        [0, 2],
+      ],
+    );
+    for (const width of ['wide', 'narrow']) {
+      const ref = g['source-' + width];
+      assert.equal(ref.narrow, width === 'narrow');
+      assert(ref.fixture.crlf && ref.fixture.readOnly && ref.onlySelected && !ref.externalModel);
+      assert.deepEqual(
+        [ref.beforeReselect, ref.selected, ref.requests, ref.unknown, ref.reserved],
+        [0, 5, 1, 0, 0],
+      );
+      assert.deepEqual(ref.declined, [{ index: 3, line: 4, original: true, kept: true, reason: 'CONFLICT' }]);
+    }
+    if (name === 'mozilla') continue;
+    for (const key of ['history', 'scale', 'continuity', 'revoke']) {
+      const x = g[key];
+      assert.deepEqual(
+        [x.platform, x.build, key === 'revoke' ? x.revocation.browser.version : x.browser],
+        [target, pin.web, g.smoke.browser],
+      );
+    }
+    const rev = g.revoke.revocation;
+    assert(rev.peerRetained && rev.browser.locked && !rev.browser.writes);
+    assert.equal(rev.results.length, 14);
+    for (const row of rev.results) assert.equal(row.reported, row.removed);
+    assert.equal(g.history.deltas, 192);
+    assert(g.history.checks.includes('six-reviews-without-receipts-refused'));
+    assert.equal(g.scale.checks.length, 19);
+    assert.deepEqual(g.scale.checks.slice(-2), ['new-snapshot-delayed-review', 'host-clears-deadline']);
+    assert(!g.scale.externalEffects && g.scale.locks >= 13);
+    verifyContinuity(g.continuity.samples);
+    for (const k of ['review', 'tasks', 'graph']) {
+      verifyTiming(g.scale.ms[k], 5);
+      assert(g.scale.ms[k].p95 <= 1000);
+    }
+  }
+});
+
+test('N184 N205–209 N216 R34 tracks cleanup, mixed approvals and two browser restorations', () => {
+  const wsl = kit34.platforms['linux-x64'];
+  assert.match(wsl.kit.os, /WSL2/);
+  assert(!wsl.web.browser && !wsl.upgrade && !wsl.additional);
+  for (const target of new Set(Object.values(groups33))) {
+    const p = kit34.platforms[target];
+    assert(p.system.isolatedDaemonStart && !p.system.sessionStart);
+    assert.equal(p.upgrade.checks.length, 15);
+    assert(p.backpressure.contiguous && p.backpressure.reopened && p.backpressure.events === 1024);
+    assert.equal(p.baseline.jsGzip, 112106);
+    for (const k of ['shell', 'authorized', 'server', 'switch'])
+      verifyTiming(p.baseline.ms[k], k === 'switch' ? 18 : 9, p.baseline.samples[k]);
+    assert(p.baseline.ms.shell.p95 <= 1500 && p.baseline.ms.authorized.p95 <= 2000);
+    const a = p.additional;
+    for (const name of Object.keys(a))
+      assert.deepEqual([a[name].platform, a[name].build], [target, p.web.build]);
+    const r = a.resources;
+    assert(!r.observe && !r.externalModel);
+    assert.deepEqual([r.samples.length, r.closed.children, r.closed.grants], [10, 0, 0]);
+    for (const s of r.samples) assert.deepEqual([s.idle.grants, s.idle.contexts], [0, 0]);
+    assert.equal(a.privacy.checks[4], (target === 'darwin-arm64' ? 'TUI+' : '') + 'CLI+SDK+web-one-decision');
+    for (const k of ['privacy', 'approval', 'pointer', 'recovery']) assert.equal(a[k].modelRequests, 0);
+    assert.equal(a.approval.checks[0].approvalKeys.length, 4);
+    assert.equal(a.pointer.checks[0].approvalPointer.length, 4);
+    const probes = a.recovery.checks[0].approvalReceipts;
+    assert.equal(probes.length, 4);
+    for (const q of probes) {
+      assert.deepEqual(
+        [q.attempts, q.lostReplies, q.lookups, q.webRejections, q.nativeRejections],
+        [4, 1, 9, 2, 2],
+      );
+      assert(q.cross.independent && q.cross.unknownBlocksCancel && q.cross.cancelBlocksApprove);
+    }
+    assert.equal(a.contrast.checks.length, 8);
+    assert.equal(a.theme.checks.length, 8);
+    for (const row of a.theme.checks) assert.deepEqual([row.frames, row.failed], [15, 0]);
+    if (target === 'linux-arm64') assert(!a.restore);
+    else {
+      assert.deepEqual(a.restore.persisted, []);
+      assert.deepEqual(
+        a.restore.cycles.map((x: Record<string, unknown>) => [
+          x['restored'],
+          x['revokedBeforeRestore'],
+          x['newGrantsBeforeConsent'],
+        ]),
+        [
+          [true, false, 0],
+          [true, true, 0],
+        ],
+      );
+      assert.deepEqual([a.restore.mutations, a.restore.modelRequests], [0, 0]);
+    }
+  }
+});
+
+test('E06 E10–11 E13–15 R34 verifies physical outcomes and the older pending ticket on two distinct paths', () => {
+  const audit = kit34.amounts['darwin-arm64'].guestAudit;
+  assert.equal(audit.manifest, kit34.guestExecution['darwin-arm64'].manifestSha256);
+  assert.deepEqual(
+    [audit.projects, audit.jobs, audit.matched, audit.records, audit.proofs],
+    [10, 37, 37, 37, 127],
+  );
+  for (const target of ['darwin-arm64', 'linux-arm64']) {
+    const group = kit34.amounts[target];
+    for (const run of group.runs) {
+      assert.equal(run.fixture, kit34.mozilla['source-wide'].fixture.fingerprint);
+      assert.equal(run.candidate, amount33.fc4.direct[0].candidate);
+      assert.deepEqual(run.tasks, amount33.fc4.direct[0].tasks);
+      assert.equal(run.independentReviews, 2);
+      assert.deepEqual(run.correction, {
+        line: 2,
+        tests: [
+          ['failed', 1],
+          ['passed', 0],
+        ],
+        paired: 6,
+        originalTickets: 0,
+        distinctOperations: 14,
+      });
+      assert.deepEqual(run.recheck, { sameCandidate: true, freshOperation: true, exits: [0, 0] });
+      assert.deepEqual(run.used, { requests: 20, tokens: 800, cost: 800, reserved: 0, unknown: 0 });
+      assert.equal(run.approvals.length, 4);
+      for (const [i, x] of run.approvals.entries()) {
+        assert.equal(x.base, [run.base, run.first, run.base, run.candidate][i]);
+        assert.deepEqual(x.writable, i % 2 ? [] : ['packages/amount/index.mjs', 'packages/fees/index.mjs']);
+      }
+      const written = ['undo', 'window', 'commit', 'later'].includes(run.mode);
+      const controls = [{ after: 'original', available: ['准备写回'], recheck: true }];
+      if (written) controls.push({ after: 'applied', available: ['准备撤销', '准备提交'], recheck: false });
+      assert.deepEqual(run.controls, controls);
+      assert.deepEqual(run.tickets[0], ['apply', written ? 'applied' : 'rejected']);
+      assert.equal(run.conflictCheckedInBrowser, !written || run.mode === 'later');
+      if (run.mode === 'window') {
+        assert.deepEqual(run.windowCheck, { hiddenPending: true, recent: 8, rejected: 9, writes: 1 });
+        assert.deepEqual(run.tickets.slice(1, -1), Array(9).fill(['undo', 'rejected']));
+      }
+      if (written)
+        assert.deepEqual(
+          run.tickets.at(-1),
+          run.mode === 'commit'
+            ? ['commit', 'committed']
+            : ['undo', run.mode === 'later' ? 'rejected' : 'restored'],
+        );
+    }
+    const { guards, conflicts, recheck, cross } = kit34.recovery[target];
+    assert(guards.guards.includes('browser-expired-host-pending'));
+    assert.equal(guards.linkedKeyboardWidth, 320);
+    assert(conflicts.ownerChangePreserved && conflicts.headAndIndexUnchanged);
+    assert.deepEqual(recheck.exits, [0, 31, 0]);
+    assert(recheck.refusedOldProof && recheck.cuts.cases.length === (target === 'linux-arm64' ? 19 : 20));
+    assert.deepEqual(
+      [recheck.cuts.extraTickets, recheck.cuts.extraOperations, recheck.cuts.extraCharges],
+      [0, 0, 0],
+    );
+    if (target === 'linux-arm64') assert(cross.guards.includes('R33-accepted-apply-to-R34'));
+    else assert(!cross);
+    for (const sample of cross ? [guards, cross] : [guards]) {
+      assert(sample.verified && !sample.live);
+      assert.equal(sample.result.length, 4);
+      for (const cut of sample.result) {
+        if (cut.cut === 'staged-index') assert.equal(cut.refused, 'CONFLICT');
+        else {
+          assert.equal(cut.observations.length, 2);
+          for (const observation of cut.observations) assert(observation.originalKey && observation.review);
+        }
+      }
+    }
+  }
+});

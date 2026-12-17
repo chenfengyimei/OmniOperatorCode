@@ -1,13 +1,16 @@
 // Offline harness for private host-to-guest transport and phase metering.
-import { PassThrough, Transform } from 'node:stream';
+
+import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import assert from 'node:assert/strict';
-import { channel } from '../product/composition/dist/link.js';
-import { summarizeCases, readCases } from '../product/composition/dist/cases.js';
+import { PassThrough, Transform } from 'node:stream';
+import { mock } from 'node:test';
+import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
+import { channel, executionReady, executionRenewals } from '../product/composition/dist/link.js';
 import { account } from './product-account.mjs';
+
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'phase6-ledger-')));
 let ledger;
 try {
@@ -96,6 +99,81 @@ for (const mode of ['auth', 'corrupt', 'replay', 'wrong-key', 'opposite-directio
   down.destroy();
 }
 console.log('Bridge V2 authentication, frame replay and persistent phase limits passed');
+
+// Only advance the timers in this standalone harness. Exercise the real frame
+// scheduler without sleeping, launching a guest or charging a model request.
+mock.timers.enable({ apis: ['setInterval'] });
+try {
+  const id = 'run';
+  const binding = 'a'.repeat(64);
+  const build = executionReady(id, binding, false, true);
+  const verify = executionReady(id, binding, true, undefined);
+  assert.deepEqual(build, { type: 'build-ready', id, binding });
+  assert.deepEqual(verify, { type: 'verification-ready', id, binding });
+  for (const flag of [undefined, false, 1, 'true'])
+    assert.equal(executionReady(id, binding, false, flag), undefined);
+  let active = true;
+  const received = [];
+  const start = (verification = false) =>
+    executionRenewals(
+      id,
+      binding,
+      verification,
+      () => active,
+      (m) => received.push(m),
+    );
+  const normal = start();
+  const legacy = start();
+  const recheck = start(true);
+  for (const bad of [
+    verify,
+    { ...build, id: 'other' },
+    { ...build, binding: 'b'.repeat(64) },
+    { type: 'need' },
+  ])
+    assert.throws(() => normal.accept(bad), /DENIED/);
+  for (const bad of [build, { type: 'model' }]) assert.throws(() => recheck.accept(bad), /DENIED/);
+  assert(!normal.started && !recheck.started);
+  mock.timers.tick(6532);
+  assert.equal(received.length, 0);
+  assert.equal(normal.accept(build), false);
+  assert.throws(() => normal.accept(build), /DENIED/);
+  mock.timers.tick(6532);
+  assert.deepEqual(received, Array(8).fill({ type: 'renew' }));
+  assert(!legacy.started);
+  assert(normal.accept({ type: 'model' }) && legacy.accept({ type: 'model' }));
+  assert.throws(() => legacy.accept(build), /DENIED/);
+  assert.equal(recheck.accept(verify), false);
+  assert.throws(() => recheck.accept(verify), /DENIED/);
+  mock.timers.tick(800);
+  assert.equal(received.length, 11);
+  normal.close();
+  active = false;
+  mock.timers.tick(800);
+  active = true;
+  mock.timers.tick(5000);
+  assert.equal(received.length, 11);
+  for (const stopped of [normal, legacy, recheck])
+    assert.throws(() => stopped.accept({ type: 'model' }), /DENIED/);
+  let failures = 0;
+  const broken = executionRenewals(
+    id,
+    binding,
+    false,
+    () => true,
+    () => {
+      failures++;
+      throw Error('disconnected');
+    },
+  );
+  broken.accept(build);
+  mock.timers.tick(5000);
+  assert.equal(failures, 1);
+  assert.throws(() => broken.accept({ type: 'model' }), /DENIED/);
+} finally {
+  mock.timers.reset();
+}
+console.log('Bridge V2 early renewals, legacy peers, binding, revocation and transport closure passed');
 
 const kinds = ['assist', 'takeover', 'integration', 'review', 'arbitration', 'recovery', 'human', 'domain'];
 const hidden = 'private-content';

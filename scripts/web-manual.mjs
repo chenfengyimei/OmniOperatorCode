@@ -74,36 +74,58 @@ export async function journey(options) {
   assert(!live && !process.env.CI && parent && process.env.OMNI_GIT_PROFILE);
   const { startWeb } = await pkg('web-gateway');
   const assets = join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web');
+  const trial = options.amount && (await import('./web-manual-amount.mjs')).manualAmount(options);
   let pending = false;
-  const web = await startWeb({
-    root,
-    assets,
-    notice: () => {
-      pending = true;
-      console.log('收到本机页面配对申请。请核对当前测试页面。');
-    },
-  });
-  let input, timer;
-  try {
+  let input, timer, web;
+  async function open() {
+    pending = false;
+    web = await startWeb({
+      root,
+      assets,
+      notice: () => {
+        pending = true;
+        console.log('收到本机页面配对申请。请核对当前测试页面。');
+      },
+    });
     await web.register(path);
-    input = createInterface({ input: process.stdin, terminal: false });
-    timer = setTimeout(() => input.close(), 1200000);
     console.log(web.origin);
     console.log('在测试浏览器打开本机地址，在此输入页面配对码。仅使用合成项目和本地模型。');
-    console.log(
-      '依次规划、新建会话、构建、审批、复验、写回、撤销、再写回、提交。可输入 status，finish 核查并退出，exit 放弃。',
-    );
+  }
+  try {
+    await open();
+    input = createInterface({ input: process.stdin, terminal: false });
+    timer = setTimeout(() => input.close(), 1200000);
+    if (trial) console.log(trial.hint());
+    else
+      console.log(
+        '依次规划、新建会话、构建、审批、复验、写回、撤销、再写回、提交。可输入 status，finish 核查并退出，exit 放弃。',
+      );
     for await (const command of input) {
       if (command === 'exit') break;
       if (/^\d{6}$/.test(command)) {
         try {
           assert(pending);
-          web.allow(command, 'work');
+          web.allow(command, 'work', trial ? [options.project] : undefined);
           pending = false;
           console.log('paired');
         } catch {
           console.log('pairing failed');
         }
+        continue;
+      }
+      if (trial && command !== 'status') {
+        if (command === trial.next()) {
+          // The page must be closed before checking the last effect and
+          // restarting the daemon. No business command is issued here.
+          if (command === 'reopen' || command === 'finish') {
+            await web.close();
+            web = undefined;
+          }
+          const result = await trial.check();
+          if (command === 'finish') return result;
+          if (command === 'reopen') await open();
+        }
+        console.log(trial.hint());
         continue;
       }
       if (!['status', 'finish'].includes(command)) continue;
@@ -115,6 +137,6 @@ export async function journey(options) {
   } finally {
     clearTimeout(timer);
     input?.close();
-    await web.close();
+    await web?.close();
   }
 }

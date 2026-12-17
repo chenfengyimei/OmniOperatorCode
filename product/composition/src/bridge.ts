@@ -8,7 +8,7 @@ import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { type CaseView, readCases } from './cases.js';
 import { checkReference, type Instrument, type Plan } from './engineering.js';
-import { channel, checksum, pins } from './link.js';
+import { channel, checksum, executionRenewals, pins } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { recordReview } from './review.js';
@@ -416,6 +416,7 @@ export async function remoteBuild(
     wire.send({
       version: 2,
       action: 'execute',
+      ...(!spec.verification && { buildReady: true }),
       project: db.project,
       id,
       binding,
@@ -434,7 +435,7 @@ export async function remoteBuild(
       db.atomic(() => db.put('materialized', id, { ...stats, trust, run: id }));
     }
     const pending = new Set(content.flatMap((c) => c.parts));
-    let renewed: ReturnType<typeof setInterval> | undefined;
+    const renewals = executionRenewals(id, binding, !!spec.verification, live, wire.send);
     try {
       for (let count = 0; count <= content.length + 12; count++) {
         const m = await wire.read();
@@ -445,29 +446,18 @@ export async function remoteBuild(
         }
         if (m['type'] === 'need') {
           const part = m['part'];
-          requireThat(!renewed && typeof part === 'string' && pending.delete(part), 'DENIED');
+          requireThat(!renewals.started && typeof part === 'string' && pending.delete(part), 'DENIED');
           const name = content.find((c) => c.parts.includes(part))?.name;
           const bytes = name && plan.chunks.get(name);
           requireThat(bytes && checksum(bytes) === part, 'DENIED');
           wire.send({ part, data: Buffer.from(bytes).toString('base64') });
           continue;
         }
-        if (spec.verification) {
-          requireThat(
-            !renewed && m['type'] === 'verification-ready' && m['id'] === id && m['binding'] === binding,
-            'DENIED',
-          );
-        } else requireThat(m['type'] === 'model', 'DENIED');
-        if (!renewed)
-          renewed = setInterval(() => {
-            try {
-              if (live()) wire.send({ type: 'renew' });
-              else clearInterval(renewed);
-            } catch {
-              clearInterval(renewed);
-            }
-          }, 800);
-        if (spec.verification) continue;
+        if (!renewals.accept(m)) {
+          // Exactly one readiness frame, outside the original model budget.
+          count--;
+          continue;
+        }
         const req = m['req'] as Parameters<typeof source.stream>[0];
         requireThat(
           req.model === s.model &&
@@ -516,7 +506,7 @@ export async function remoteBuild(
       }
       throw Error('BUDGET');
     } finally {
-      clearInterval(renewed);
+      renewals.close();
       pending.clear();
     }
   }).catch((reason: unknown) => {

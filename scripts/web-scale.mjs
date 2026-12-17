@@ -460,6 +460,42 @@ try {
         .filter({ hasText: /^准备撤销$/ })
         .waitFor();
       checks.push('new-snapshot-delayed-review');
+      // A settled receipt stays visible during a later snapshot refresh.
+      // Its presence alone must never unlock the next action.
+      review.tickets = [{ ...ticket, kind: 'undo', state: 'restored' }];
+      review.delivery = { kinds: ['apply'], pendingUntil: 0 };
+      cursor++;
+      const restored = tab.locator('.inspector .record .status[data-state=restored]');
+      const guidance = tab
+        .locator('.inspector p[role=status]')
+        .filter({ hasText: '写回后才能撤销或本地提交。' });
+      await restored.waitFor();
+      await guidance.waitFor();
+      const refreshing = Promise.withResolvers();
+      const resume = Promise.withResolvers();
+      pauseReview = () => {
+        refreshing.resolve(true);
+        return resume.promise;
+      };
+      try {
+        cursor++;
+        assert(
+          await Promise.race([refreshing.promise, tab.waitForTimeout(5000)]),
+          'missing restored refresh',
+        );
+        assert(await restored.isVisible());
+        assert.equal(await guidance.count(), 0);
+        for (const name of [...write, ...after, '复验原候选']) assert(await btn(name).isDisabled(), name);
+      } finally {
+        pauseReview = undefined;
+        resume.resolve();
+      }
+      await guidance.waitFor();
+      assert(await restored.isVisible());
+      for (const name of [...write, '复验原候选']) assert(await btn(name).isEnabled(), name);
+      for (const name of after) assert(await btn(name).isDisabled(), name);
+      checks.push('restored-receipt-before-fresh-review');
+      review.tickets = [];
       // A locally elapsed deadline is not evidence that the host has
       // released the proposal. Force the host to report it as still live.
       review.delivery = { kinds: ['apply'], pendingUntil: 1 };

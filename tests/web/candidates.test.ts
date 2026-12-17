@@ -2506,3 +2506,83 @@ test('N192 N209 N215 R30 keeps official Firefox BiDi observations separate from 
     assert.deepEqual([form.label, form.passed, form.filtered], ['R30', 1, 4]);
   }
 });
+
+test('N219 N221 R34 keeps the unverified Windows operation outside both completed F-C groups', () => {
+  const pointer = index['r34'];
+  assert(pointer);
+  const bytes = readFileSync(new URL(pointer.record, directory));
+  const scope = checkRecord('R34', pointer, bytes, index);
+  assert.deepEqual(scope.unverifiedRuntimes, []);
+  assert.deepEqual(
+    scope.amounts?.map((g) => [g.host, g.transport, g.modes.length]),
+    [
+      ['darwin-arm64', 'vz', 7],
+      ['linux-arm64', 'direct', 7],
+    ],
+  );
+  assert.deepEqual(scope.interruptedAmounts, [{ host: 'win32-x64', transport: 'wsl2', mode: 'undo' }]);
+  const original = JSON.parse(bytes.toString('utf8'));
+  const review = original.platforms['win32-x64'].amountReview;
+  assert(review.retained && !review.replayed && !review.deliveryReached && !review.stopConfirmed);
+  assert.deepEqual(review.head, { commits: 1, files: 7, unchanged: true, clean: true, noRemotes: true });
+  assert.deepEqual(review.host.charges, [['settled', 40, 1]]);
+  assert.equal(review.host.lostAfterMs, 9245);
+  assert.equal(review.guest.run, 'running');
+  assert(review.guest.executionRef && !review.guest.receipt && !review.guest.types['execution-evidence']);
+  for (const change of [
+    (x: typeof original) => {
+      delete x.amounts['darwin-arm64'];
+    },
+    (x: typeof original) => {
+      x.amounts['linux-arm64'].manifest = x.amounts['darwin-arm64'].manifest;
+    },
+    (x: typeof original) => {
+      x.amounts['darwin-arm64'].guestManifest = index.builds['R33']?.['linux-arm64']?.manifestSha256;
+    },
+    (x: typeof original) => {
+      x.amounts['linux-arm64'].transport = 'wsl2';
+    },
+    (x: typeof original) => {
+      x.amounts['darwin-arm64'].runs[0].used.unknown = 1;
+    },
+    (x: typeof original) => {
+      x.amounts['darwin-arm64'].runs[1].checkpoints.at(-1).head = '0'.repeat(40);
+    },
+    (x: typeof original) => {
+      x.amounts['linux-arm64'].runs[1].mode = 'undo';
+    },
+    (x: typeof original) => {
+      x.amounts['linux-arm64'].runs[1].candidate = 'f'.repeat(64);
+    },
+    (x: typeof original) => {
+      x.amounts['linux-arm64'].runs[0].finalReopens = 1;
+    },
+    (x: typeof original) => {
+      x.amounts['darwin-arm64'].runs[0].tickets.pop();
+    },
+    (x: typeof original) => {
+      x.platforms['win32-x64'].amountReview.replayed = true;
+    },
+    (x: typeof original) => {
+      x.platforms['win32-x64'].amountReview.deliveryReached = true;
+    },
+    (x: typeof original) => {
+      x.platforms['win32-x64'].amountReview.guest.types['execution-evidence'] = 1;
+    },
+    (x: typeof original) => {
+      x.platforms['win32-x64'].amountReview.guest.receipt = true;
+    },
+    (x: typeof original) => {
+      x.platforms['win32-x64'].amountReview.host.types['bridge-stop'] = 1;
+    },
+    (x: typeof original) => {
+      delete x.platforms['win32-x64'].amountReview;
+    },
+  ]) {
+    const altered = structuredClone(original);
+    change(altered);
+    const next = Buffer.from(JSON.stringify(altered));
+    const sha256 = createHash('sha256').update(next).digest('hex');
+    assert.throws(() => checkRecord('R34', { ...pointer, sha256 }, next, index));
+  }
+});

@@ -7,7 +7,7 @@ import { type CandidateIndex, checkRecord } from './check-candidate.ts';
 
 const columns = ['open', 'firstScan', 'warmScan', 'status', 'usage', 'checkpoint', 'drain'] as const;
 type Metric = (typeof columns)[number];
-type Side = { name: string; manifestSha256: string; rows: number[][] };
+type Side = { name: string; manifestSha256?: string | undefined; id?: string; rows: number[][] };
 type Timings = {
   platform: string;
   node: string;
@@ -22,8 +22,10 @@ type Timings = {
     round: number;
     daemon: number;
     connect: number;
-    projectMs: number;
-    trustMs: number | null;
+    projectMs?: number;
+    trustMs?: number | null;
+    project?: number;
+    trust?: number | null;
   }[];
 };
 export type Group = Timings & { before: Side; after: Side };
@@ -88,7 +90,11 @@ function collect(
     assert.equal(g.opening.length, 18);
     for (const [side, run] of sides.entries()) {
       const pin = index.builds[control ? label : run.name]?.[platform];
-      assert(pin && run.manifestSha256 === pin.manifestSha256);
+      // The CLI emits id. Earlier assembled reports named the same digest
+      // manifestSha256. Never let a second field mask a conflicting pin.
+      const raw = 'id' in run;
+      assert(pin && raw !== 'manifestSha256' in run);
+      assert.equal(raw ? run.id : run.manifestSha256, pin.manifestSha256);
       assert.equal(run.rows.length, 9);
       const signature = JSON.stringify(run.rows);
       assert(!seen.has(signature), 'Repeated sample group or side');
@@ -99,8 +105,12 @@ function collect(
         const position = 2 * i + (first ? 0 : 1);
         const step = g.opening[position];
         assert(step && step.round === i + 1 && step.name === run.name && g.order[position] === run.name);
-        assert([step.daemon, step.connect, step.projectMs].every(valid));
-        assert(i === 0 ? valid(step.trustMs) : step.trustMs === null);
+        assert(raw ? !('projectMs' in step || 'trustMs' in step) : !('project' in step || 'trust' in step));
+        const project = raw ? step.project : step.projectMs;
+        const trust = raw ? step.trust : step.trustMs;
+        assert(project !== undefined && trust !== undefined);
+        assert([step.daemon, step.connect, project].every(valid));
+        assert(i === 0 ? valid(trust) : trust === null);
         samples.push({ name: run.name, group, first, fresh: i === 0, row });
       }
     }

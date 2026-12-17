@@ -39,6 +39,34 @@ test('N207 retains both orders, fresh profiles and reopens without dropping the 
   assert.deepEqual(compareSamples(data.reverse(), index, 'R28', 'win32-x64'), report);
 });
 
+test('N207 reads direct CLI samples and rejects missing or conflicting manifest pins', () => {
+  const data = groups();
+  const read = () => compareSamples(data, index, 'R28', 'win32-x64');
+  const prior = read();
+  const g = data[0];
+  assert(g?.before.manifestSha256 && g.after.manifestSha256);
+  const id = g.before.manifestSha256;
+  g.before.id = g.after.manifestSha256;
+  assert.throws(read);
+  delete g.before.manifestSha256;
+  assert.throws(read);
+  delete g.before.id;
+  assert.throws(read);
+  g.before.id = id;
+  assert.throws(read);
+  for (const step of g.opening) {
+    if (step.name !== g.before.name) continue;
+    assert(step.projectMs !== undefined && step.trustMs !== undefined);
+    step.project = step.projectMs;
+    step.trust = step.trustMs;
+    delete step.projectMs;
+    delete step.trustMs;
+  }
+  assert.deepEqual(read(), prior);
+  g.before.manifestSha256 = g.after.manifestSha256;
+  assert.throws(read);
+});
+
 test('N207 excludes mismatched packages, order, fixture, missing and malformed measurements', () => {
   const data = groups();
   const invalid = () => compareSamples(data, index, 'R28', 'win32-x64');
@@ -260,4 +288,30 @@ test('N207 R31 keeps identical-package controls out of the guest version compari
   row.orderControl.modulePaths = 1;
   row.orderControl.roots[0].manifestSha256 = guest.compare1.before.manifestSha256;
   assert.throws(() => check(copy));
+});
+
+test('N207 R34 retains the original ARM64 trigger, isolated repeat and root controls', () => {
+  const data = JSON.parse(readFileSync(new URL('web-r34.json', directory), 'utf8'));
+  for (const platform of ['win32-x64', 'darwin-arm64', 'linux-arm64']) {
+    const p = data.platforms[platform];
+    const start: Group[] = p.pooled.groups.map((name: string) => p[name]);
+    const compare = (samples: Group[]) => compareSamples(samples, index, 'R34', platform);
+    const first = compare(start);
+    if (platform !== 'linux-arm64') {
+      assert.deepEqual(first.findings, []);
+      assert.equal(first.overall.open.before.n, 18);
+      continue;
+    }
+    assert.deepEqual(first.findings, ['status']);
+    assert.equal(first.overall.status.deltaMs, 0.482);
+    const repeat: Group[] = p.repeat.pooled.groups.map((name: string) => p.repeat[name]);
+    assert.deepEqual(compare(repeat).findings, []);
+    const all = compare([...start, ...repeat]);
+    assert.deepEqual(all.findings, []);
+    assert.equal(all.overall.status.after.n, 54);
+    assert.deepEqual(all.status.omitOneGroupDeltaMs, [-0.056, 0.287]);
+    const control = rootControls(p.controls, index, 'R34', platform);
+    assert.deepEqual([control.status.a.p95, control.status.b.p95], [1.921, 1.573]);
+    assert.throws(() => compare([...start, ...p.controls]));
+  }
 });

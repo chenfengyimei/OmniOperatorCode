@@ -21,16 +21,32 @@ const pkg = (name, file = 'index') =>
 const { connect } = await pkg('product-sdk');
 const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
-const billing = process.argv.slice(2).some((s) => s.startsWith('--web-amount'))
-  ? await import('./web-amount.mjs')
-  : undefined;
-const billingMode = billing?.amountMode(process.argv.slice(2));
+const manualAmount = process.argv.slice(2).some((s) => s.startsWith('--manual-amount'));
+const billing =
+  manualAmount || process.argv.slice(2).some((s) => s.startsWith('--web-amount'))
+    ? await import('./web-amount.mjs')
+    : undefined;
+const billingMode = manualAmount
+  ? billing.manualAmountMode(process.argv.slice(2))
+  : billing?.amountMode(process.argv.slice(2));
+if (manualAmount) assert(!process.env.OPENCODE_GO_API_KEY, 'Manual F-C requires an offline profile');
+const slowGuest = process.argv.slice(2).find((arg) => arg.startsWith('--web-slow-guest'));
+if (slowGuest)
+  assert(
+    billingMode === 'undo' &&
+      process.platform === 'darwin' &&
+      process.arch === 'arm64' &&
+      config.directory &&
+      process.env.OMNI_WEB_TEST_ENGINE &&
+      !process.env.OPENCODE_GO_API_KEY,
+    'Use the offline F-C undo trial with a pinned, dedicated VZ engine',
+  );
 if (billingMode) {
   assert(process.env.OMNI_GIT_PROFILE);
   delete process.env.OPENCODE_GO_API_KEY;
 }
 const live = process.argv.includes('--live');
-const manual = process.argv.includes('--manual');
+const manual = manualAmount || process.argv.includes('--manual');
 const keyArgs = process.argv.slice(2).filter((v) => v.startsWith('--web-keys'));
 let keyboardTrial;
 if (keyArgs.length) {
@@ -470,6 +486,8 @@ async function lab(seq) {
           HOME: tmp,
           GIT_CONFIG_NOSYSTEM: '1',
           GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+          // The terminal's status reads must not refresh the index between checkpoints.
+          ...(manualAmount ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
           ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
         },
       }).trim();
@@ -516,6 +534,13 @@ async function lab(seq) {
     if (config.directory)
       for (const key of ['bridge.key', 'bridge.json'])
         writeFileSync(join(dir, key), readFileSync(join(config.directory, key)), { mode: 0o600 });
+    const qualification =
+      slowGuest &&
+      (await import('./web-bridge-fault.mjs')).linkCut(dir, tmp, {
+        kit,
+        phase: 'qualification',
+        pins: slowGuest.split('=')[1].split(','),
+      });
     if (disconnect && !link)
       link = (await import('./web-bridge-fault.mjs')).linkCut(
         dir,
@@ -599,6 +624,7 @@ async function lab(seq) {
         original: amount ? amount.initial[file] : original,
         amount: amount && {
           ...amount,
+          bridged: !!config.directory,
           restart,
           scopes: [],
           correct() {
@@ -652,13 +678,15 @@ async function lab(seq) {
         const history = await Promise.resolve()
           .then(() => client.call('runs.list', { project }))
           .catch(() => null);
-        if (Array.isArray(history) && history.length === 0) preserveForReview = false;
+        // A manual F-C session may already have intents before its first run.
+        if (!manualAmount && Array.isArray(history) && history.length === 0) preserveForReview = false;
         throw error;
       });
       if (amount) {
         preserveForReview = true;
         assert(result && seen === result.used.requests);
         assert.equal(independentReviews, 2);
+        if (qualification) result.qualification = await qualification.check();
         console.log(JSON.stringify({ ...result, independentReviews }));
         preserveForReview = false;
         return;

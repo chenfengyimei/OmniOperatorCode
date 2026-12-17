@@ -62,7 +62,15 @@ export function linkCut(dir, tmp, stop) {
     ])
       assert(guest(['/usr/bin/sha256sum', file]).split(' ')[0] === expected, 'Guest identity mismatch');
   }
-  const handoff = stop && prepareStop(stop, profile, guest, windows);
+  const delayed = stop?.phase === 'qualification';
+  if (delayed) {
+    assert(!windows && guest(['/bin/cat', '/proc/sys/kernel/random/boot_id']) === profile.boot);
+    const guestHome = guest(['/usr/bin/printenv', 'HOME']);
+    assert.match(guestHome, /^\/home\/[a-z_][a-z0-9_.-]*$/i);
+    const manifest = guest(['/usr/bin/sha256sum', `${guestHome}/omnicode-v2/manifest.json`]);
+    assert.equal(manifest.split(' ')[0], profile.packageDigest);
+  }
+  const handoff = stop && prepareProbe(stop, profile, guest, windows);
   let child;
   if (windows) {
     child = attachProject({ ...stop, tmp }, new URL('./web-wsl-handoff.mjs', import.meta.url).href, {
@@ -124,7 +132,8 @@ export function linkCut(dir, tmp, stop) {
       child?.confirm();
       const observation = handoff?.observe();
       if (!handoff) assert.equal(readFileSync(lost, 'utf8'), 'confirmed');
-      assert.equal(readFileSync(calls, 'utf8'), '11', 'one original connection, one inspection');
+      // F-C has two builds and two rechecks, each with a separate inspection.
+      assert.equal(readFileSync(calls, 'utf8'), '11'.repeat(delayed ? 4 : 1));
       for (let i = 0; i < 12; i++) {
         if (empty()) return observation;
         await pause(250);
@@ -134,19 +143,29 @@ export function linkCut(dir, tmp, stop) {
   };
 }
 
-function prepareStop({ kit, phase }, { packageDigest: expected, instance }, guest, windows) {
-  assert(['before', 'after'].includes(phase) && !process.env.CI && !process.env.OPENCODE_GO_API_KEY);
+function prepareProbe({ kit, phase, pins }, { packageDigest: expected, instance }, guest, windows) {
+  assert(!process.env.CI && !process.env.OPENCODE_GO_API_KEY);
+  const delayed = phase === 'qualification';
   const { id, m } = verifyKit(kit);
-  const { builds } = JSON.parse(
-    readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)),
-  );
-  const pins = Object.values(builds).find((row) => row[m.platform]?.manifestSha256 === id);
   assert.match(expected, /^[a-f0-9]{64}$/);
-  assert.equal(pins?.[windows ? 'linux-x64' : 'linux-arm64']?.manifestSha256, expected);
+  if (delayed) {
+    assert(!windows && m.platform === 'darwin-arm64');
+    assert.deepEqual(pins, [id, expected]);
+    const bridge = join(kit, 'lib/node_modules/@omnioperator/product-host/dist/bridge.js');
+    assert(readFileSync(bridge, 'utf8').includes('buildReady: true'), 'Host predates early renewals');
+  } else {
+    assert(['before', 'after'].includes(phase));
+    const { builds } = JSON.parse(
+      readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url)),
+    );
+    const pair = Object.values(builds).find((row) => row[m.platform]?.manifestSha256 === id);
+    assert.equal(pair?.[windows ? 'linux-x64' : 'linux-arm64']?.manifestSha256, expected);
+  }
   const base = windows ? '/home/omnicode' : '/tmp';
   const dir = guest(['/usr/bin/mktemp', '-d', base + '/web-handoff.XXXXXXXXXX']);
   assert(dir.startsWith(base + '/') && /^web-handoff\.[a-zA-Z0-9]{10}$/.test(dir.slice(base.length + 1)));
-  const code = readFileSync(new URL('./web-handoff-guest.mjs', import.meta.url), 'utf8');
+  const source = delayed ? './web-qualification-guest.mjs' : './web-handoff-guest.mjs';
+  const code = readFileSync(new URL(source, import.meta.url), 'utf8');
   assert.equal(guest(['/usr/bin/tee', `${dir}/stop.mjs`], code), code.trim());
   return {
     dir,
@@ -154,6 +173,17 @@ function prepareStop({ kit, phase }, { packageDigest: expected, instance }, gues
     launch: windows ? undefined : vzEntry(dir, instance, phase, expected),
     observe() {
       const record = JSON.parse(guest(['/usr/bin/cat', `${dir}/observed.json`]));
+      if (delayed) {
+        const { delay, received, first } = record;
+        assert(Number.isSafeInteger(delay) && delay >= 6500 && Number.isSafeInteger(first) && first > delay);
+        assert(Array.isArray(received) && received.length >= 7);
+        let prior = 0;
+        for (const ms of [...received, first]) {
+          assert(Number.isSafeInteger(ms) && ms >= prior && ms - prior < 5000);
+          prior = ms;
+        }
+        return { delay, received, first };
+      }
       const committed = phase === 'after';
       assert.deepEqual(record, {
         phase,
@@ -175,7 +205,7 @@ function vzEntry(dir, instance, phase, expected) {
   const expectedArgs = ['shell', '--workdir', '/tmp', instance, '--', '/usr/bin/sg', 'docker', '-c', entry];
   return [
     'const n=fs.statSync(calls).size;',
-    `if(n>2||JSON.stringify(args)!==JSON.stringify(${JSON.stringify(expectedArgs)}))process.exit(89);`,
+    `if(n>${phase === 'qualification' ? 8 : 2}||JSON.stringify(args)!==JSON.stringify(${JSON.stringify(expectedArgs)}))process.exit(89);`,
     `if(n===1)args[args.length-1]=${JSON.stringify(first)};`,
   ].join('\n');
 }

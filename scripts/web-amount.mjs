@@ -6,12 +6,28 @@ import { join } from 'node:path';
 import { amountFixture } from '../tests/web/amount-fixture.ts';
 import { assertCorrection } from './web-recheck.mjs';
 
+// Deliberately distinct from the automated intervention and fault modes.
+export function manualAmountMode(args) {
+  const kit = args.find((arg) => !arg.startsWith('--'));
+  const flag = args.find((arg) => arg.startsWith('--manual-amount'));
+  assert(kit && flag && /^--manual-amount=(undo|commit)$/.test(flag));
+  assert.deepEqual(args.toSorted(), [kit, '--web', flag].sort());
+  return flag.split('=')[1];
+}
+
 export function amountMode(args) {
   const flag = args.find((arg) => arg.startsWith('--web-amount'));
   assert(flag && /^--web-amount=(undo|commit|replace|unrelated|index|later|window)$/.test(flag));
   const kit = args.find((arg) => !arg.startsWith('--'));
   assert(kit);
-  assert.deepEqual(args.toSorted(), [kit, flag, '--web', '--intervene', '--inspect-governance'].sort());
+  const expected = [kit, flag, '--web', '--intervene', '--inspect-governance'];
+  const delay = args.find((s) => s.startsWith('--web-slow-guest'));
+  if (delay) {
+    assert.equal(flag, '--web-amount=undo');
+    assert.match(delay, /^--web-slow-guest=[a-f0-9]{64},[a-f0-9]{64}$/);
+    expected.push(delay);
+  }
+  assert.deepEqual(args.toSorted(), expected.sort());
   return flag.split('=')[1];
 }
 
@@ -490,6 +506,28 @@ export async function deliverAmount({
           .locator('button:enabled')
           .filter({ hasText: /^准备(写回|撤销|提交)$/ })
           .allTextContents();
+      // A new ticket may render before the review for the latest SSE epoch.
+      // Guidance only appears for a current, idle review. Sample every control
+      // in that same render, without retrying a delivery request.
+      async function checkControls(written) {
+        const hint = written ? '已写回。请核对文件后再撤销或本地提交。' : '写回后才能撤销或本地提交。';
+        const { buttons, available, recheck } = await inspector
+          .locator('p[role=status]')
+          .filter({ hasText: hint })
+          .evaluate((status) => {
+            const all = Array.from(status.closest('section.contents').querySelectorAll('footer button'));
+            const prepare = all.filter((b) => /^准备(写回|撤销|提交)$/.test(b.textContent));
+            return {
+              buttons: prepare.map((b) => b.textContent),
+              available: prepare.filter((b) => b.matches(':enabled')).map((b) => b.textContent),
+              recheck: all.filter((b) => b.textContent === '复验原候选').map((b) => b.matches(':enabled')),
+            };
+          });
+        assert.deepEqual(buttons, ['准备写回', '准备撤销', '准备提交']);
+        assert.deepEqual(available, written ? ['准备撤销', '准备提交'] : ['准备写回']);
+        assert.deepEqual(recheck, [!written]);
+        return { available, recheck: recheck[0] };
+      }
       const ready = inspector.getByRole('button', { name: '准备' + label, exact: true });
       await ready.waitFor();
       if (held) {
@@ -512,11 +550,7 @@ export async function deliverAmount({
         assert.deepEqual(sent, [['confirm', rejected.body.key]]);
         windowCheck = { hiddenPending: true, recent: 8, rejected: decisions.length - 1, writes: sent.length };
       }
-      const available = await enabledPreparations();
-      const recheck = await inspector.getByRole('button', { name: '复验原候选', exact: true }).isEnabled();
-      assert.deepEqual(available, last === 'original' ? ['准备写回'] : ['准备撤销', '准备提交']);
-      assert.equal(recheck, last === 'original');
-      controls.push({ after: last, available, recheck });
+      controls.push({ after: last, ...(await checkControls(last === 'applied')) });
       const prepared = await send('prepare', '准备' + label);
       assert(prepared.data.ok, prepared.data.error);
       const ticket = prepared.data.result;
@@ -571,12 +605,17 @@ export async function deliverAmount({
           .locator('.status[data-state=' + last + ']')
           .waitFor();
         decisions.push(confirmed);
-        if (kind === 'undo') assert.deepEqual(await enabledPreparations(), ['准备写回']);
-        if (kind === 'apply') assert.deepEqual(await enabledPreparations(), ['准备撤销', '准备提交']);
         if (kind === 'commit') {
-          assert.deepEqual(await enabledPreparations(), []);
+          assert.equal(
+            await inspector
+              .locator('button')
+              .filter({ hasText: /^准备(写回|撤销|提交)$/ })
+              .count(),
+            0,
+          );
+          assert(await inspector.getByRole('button', { name: '复验原候选', exact: true }).isDisabled());
           assert.equal(confirmed.commit, verify('committed').head);
-        }
+        } else await checkControls(kind === 'apply');
       }
       verify(last);
     } finally {

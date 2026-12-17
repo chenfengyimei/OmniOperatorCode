@@ -9,7 +9,7 @@ import { requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { build, type Plan } from './engineering.js';
-import { channel, checksum, restricted } from './link.js';
+import { channel, checksum, executionReady, restricted } from './link.js';
 import { receiveSnapshot } from './snapshot.js';
 
 const base = join(homedir(), 'omnicode-v2');
@@ -173,6 +173,7 @@ async function run() {
   async function receive() {
     while (live()) {
       const m = await wire.read();
+      requireThat(live(), 'DENIED');
       if (m['type'] === 'renew') {
         deadline = Date.now() + 5000;
         continue;
@@ -181,9 +182,10 @@ async function run() {
       response.resolve(m['frames']);
     }
   }
-  // Verification never contacts a model. Start renewal only after all requested
-  // content blocks have arrived so that renewals cannot be mistaken for data.
-  if (spec.verification) wire.send({ type: 'verification-ready', id, binding });
+  // No more content replies are outstanding. Slow isolation qualification
+  // can precede the first model frame even on a normal build.
+  const ready = executionReady(id, binding, !!spec.verification, request['buildReady']);
+  if (ready) wire.send(ready);
   void receive().catch(stop);
   const source: ModelSource = {
     model: settings.model,

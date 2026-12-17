@@ -2,10 +2,63 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { frameLimit, requireThat } from '@omnioperator/product-core';
 import { validate } from '@omnioperator/pd-contracts';
+import { frameLimit, requireThat } from '@omnioperator/product-core';
 
 export const checksum = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
+
+// The guest still expects content replies during transfer. It can only
+// consume renewals once it switches to the execution reader.
+export function executionRenewals(
+  id: string,
+  binding: string,
+  verification: boolean,
+  live: () => boolean,
+  send: (frame: { type: 'renew' }) => void,
+) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let closed = false;
+  function close() {
+    closed = true;
+    clearInterval(timer);
+  }
+  return {
+    get started() {
+      return timer !== undefined;
+    },
+    accept(message: Record<string, unknown>) {
+      requireThat(!closed && live(), 'DENIED');
+      const kind = message['type'];
+      if (kind !== 'model') {
+        requireThat(
+          !timer &&
+            kind === (verification ? 'verification-ready' : 'build-ready') &&
+            message['id'] === id &&
+            message['binding'] === binding,
+          'DENIED',
+        );
+      } else requireThat(!verification, 'DENIED');
+      // Older build guests start with a model frame. Both paths share
+      // one timer and the same revocation, expiry and shutdown checks.
+      timer ??= setInterval(() => {
+        try {
+          if (!closed && live()) send({ type: 'renew' });
+          else close();
+        } catch {
+          close();
+        }
+      }, 800);
+      return kind === 'model';
+    },
+    close,
+  };
+}
+
+export function executionReady(id: string, binding: string, verification: boolean, buildReady: unknown) {
+  if (verification) return { type: 'verification-ready', id, binding };
+  return buildReady === true ? { type: 'build-ready', id, binding } : undefined;
+}
+
 export function restricted(file: string, limit: number) {
   const st = lstatSync(file, { throwIfNoEntry: false });
   requireThat(st, 'UNAVAILABLE');

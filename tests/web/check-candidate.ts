@@ -15,6 +15,8 @@ type Pointer = {
   status: string;
   sha256: string;
   unverifiedRuntimes?: string[];
+  amountHosts?: string[];
+  amountReviews?: string[];
 };
 type Build = { source: string; manifestSha256: string; archiveSha256: string; web: string };
 export type CandidateIndex = { builds: Record<string, Record<string, Build>> } & Record<
@@ -25,6 +27,23 @@ type Result = {
   kit: { platform: string; manifest: string; status: string; cleanup: string };
   web: { platform: string; build: string };
   upgrade?: { platform: string; archives: string[]; externalModel: boolean; checks: string[] };
+  amountReview?: {
+    mode: string;
+    phase: string;
+    replayed: boolean;
+    retained: boolean;
+    deliveryReached: boolean;
+    stopConfirmed: boolean;
+    guest: {
+      manifest: string;
+      matched: boolean;
+      receipt: boolean;
+      run: string;
+      executionRef: boolean;
+      types: Record<string, number>;
+    };
+    host: { run: string; originalBinding: boolean; types: Record<string, number> };
+  };
   bridgeReview?: {
     guestManifest: string;
     guest: string;
@@ -39,6 +58,99 @@ type Result = {
 
 type Guest = { version?: string; guest: string; manifestSha256: string; transport?: string };
 
+const amountModes = ['commit', 'index', 'later', 'replace', 'undo', 'unrelated', 'window'];
+type AmountGroup = {
+  manifest: string;
+  transport: string;
+  guestManifest?: string;
+  image: string;
+  emptyBeforeAndAfter: boolean;
+  runs: {
+    platform: string;
+    mode: string;
+    candidate: string;
+    finalReopens: number;
+    externalModel: boolean;
+    remote: boolean;
+    tickets: [string, string][];
+    conflictCheckedInBrowser: boolean;
+    used: { unknown: number; reserved: number };
+    checkpoints: { state: string; head: string; index: string; tree: string }[];
+  }[];
+};
+
+// F-C is an optional, independently pinned set of trials. A bootable Linux
+// archive alone says nothing about which host actually ran the browser.
+function checkAmounts(
+  label: string,
+  pointer: Pointer,
+  groups: Record<string, AmountGroup> | undefined,
+  builds: Record<string, Build>,
+  guests: Record<string, Guest>,
+) {
+  if (pointer.amountHosts === undefined && groups === undefined) return [];
+  assert(groups && Array.isArray(pointer.amountHosts) && pointer.amountHosts.length > 0);
+  assert.deepEqual(Object.keys(groups).sort(), pointer.amountHosts);
+  const candidates = new Set<string>();
+  const summary = pointer.amountHosts.map((host) => {
+    const group = groups[host];
+    const pin = builds[host];
+    assert(group && pin && !pointer.unverifiedRuntimes?.includes(host));
+    assert.equal(group.manifest, pin.manifestSha256);
+    assert.match(group.image, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(group.emptyBeforeAndAfter, true);
+    if (host.startsWith('linux-')) {
+      assert.equal(group.transport, 'direct');
+      assert.equal(group.guestManifest, undefined);
+    } else {
+      const guest = guests[host];
+      assert(guest && guest.version === label && guest.transport);
+      assert.equal(group.transport, guest.transport);
+      assert.equal(group.guestManifest, guest.manifestSha256);
+    }
+    const modes = group.runs.map((run) => run.mode);
+    assert.deepEqual(modes.toSorted(), amountModes);
+    for (const run of group.runs) {
+      assert.equal(run.platform, host);
+      assert.match(run.candidate, /^[a-f0-9]{64}$/);
+      candidates.add(run.candidate);
+      assert.deepEqual(
+        [run.finalReopens, run.externalModel, run.remote, run.used.unknown, run.used.reserved],
+        [2, false, false, 0, 0],
+      );
+      const before = run.checkpoints[0];
+      const after = run.checkpoints.at(-1);
+      assert(before && after && before.state === 'original');
+      for (const point of run.checkpoints) {
+        assert.match(point.head, /^[a-f0-9]{40}$/);
+        assert.match(point.index, /^[a-f0-9]{64}$/);
+        assert.match(point.tree, /^[a-f0-9]{64}$/);
+      }
+      assert.deepEqual(run.checkpoints.at(-2), after);
+      const committed = run.mode === 'commit';
+      const restored = run.mode === 'undo' || run.mode === 'window';
+      const written = committed || restored || run.mode === 'later';
+      const tickets = [['apply', written ? 'applied' : 'rejected']];
+      if (run.mode === 'window') tickets.push(...Array(9).fill(['undo', 'rejected']));
+      if (written)
+        tickets.push(committed ? ['commit', 'committed'] : ['undo', restored ? 'restored' : 'rejected']);
+      assert.deepEqual(run.tickets, tickets);
+      assert.equal(run.conflictCheckedInBrowser, !written || run.mode === 'later');
+      assert.equal(
+        run.checkpoints.some((point) => point.state === 'applied'),
+        written,
+      );
+      assert.equal(after.state, committed ? 'committed' : restored ? 'restored' : run.mode);
+      assert.equal(before.head !== after.head, committed);
+      assert.equal(before.index !== after.index, committed || run.mode === 'index');
+      assert.equal(before.tree !== after.tree, committed || ['unrelated', 'later'].includes(run.mode));
+    }
+    return { host, transport: group.transport, modes };
+  });
+  assert.equal(candidates.size, 1, 'Different F-C candidates');
+  return summary;
+}
+
 export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, index: CandidateIndex) {
   assert.equal(pointer.record, `web-${label.toLowerCase()}.json`);
   assert.equal(digest(bytes), pointer.sha256, 'Candidate report digest mismatch');
@@ -47,6 +159,7 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     status: string;
     platforms: Record<string, Result>;
     guestExecution?: Record<string, Guest>;
+    amounts?: Record<string, AmountGroup>;
   };
   assert.match(pointer.source, /^[a-f0-9]{40}$/);
   assert.equal(evidence.source, pointer.source);
@@ -143,7 +256,45 @@ export function checkRecord(label: string, pointer: Pointer, bytes: Buffer, inde
     assert(!Object.hasOwn(item, review.planned + '-' + review.width), 'Unresolved trial counted as passed');
     interruptedKeyboardTrials.push({ host, trial: review.planned, width: review.width });
   }
-  return { bridges, interruptedKeyboardTrials, unverifiedRuntimes };
+  const amounts = checkAmounts(label, pointer, evidence.amounts, builds, guests);
+  const interruptedAmounts = [];
+  for (const host of targets) {
+    const review = evidence.platforms[host]?.amountReview;
+    if (!review) continue;
+    const guest = guests[host];
+    assert(guest && guest.version === label && guest.transport && review.guest.matched === true);
+    assert(amountModes.includes(review.mode));
+    assert.equal(review.phase, 'build');
+    assert.equal(review.replayed, false);
+    assert.equal(review.retained, true);
+    assert.equal(review.deliveryReached, false);
+    assert.equal(review.guest.manifest, guest.manifestSha256);
+    assert.equal(review.guest.run, 'running');
+    assert.equal(review.guest.executionRef, true);
+    assert.equal(review.guest.types['execution-ref'], 1);
+    assert.equal(review.guest.types['execution-evidence'] ?? 0, 0);
+    assert.equal(review.host.run, 'review');
+    assert.equal(review.host.originalBinding, true);
+    assert.equal(review.stopConfirmed, false);
+    assert.equal(review.guest.receipt, false);
+    assert.equal(review.host.types['bridge-intent'], 1);
+    assert.equal(review.host.types['bridge-lost'], 1);
+    for (const kind of ['bridge-stop', 'candidate', 'execution-evidence', 'ticket'])
+      assert.equal(review.host.types[kind] ?? 0, 0);
+    assert(!evidence.amounts?.[host], 'Unresolved F-C trial counted as passed');
+    interruptedAmounts.push({ host, transport: guest.transport, mode: review.mode });
+  }
+  assert.deepEqual(
+    interruptedAmounts.map((r) => r.host),
+    pointer.amountReviews ?? [],
+  );
+  return {
+    bridges,
+    interruptedKeyboardTrials,
+    unverifiedRuntimes,
+    ...(amounts.length > 0 && { amounts }),
+    ...(interruptedAmounts.length > 0 && { interruptedAmounts }),
+  };
 }
 
 export function verifyCandidate(
