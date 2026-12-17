@@ -1,4 +1,4 @@
-// The first authenticated F-C build only. Observe phase times, never messages or worktree data.
+// First authenticated build of a disposable WSL trial. Never record message bodies.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const kit = '/home/omnicode/omnicode-v2/';
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 assert.equal(process.execPath, kit + 'bin/node');
 const [phase, expected] = process.argv.slice(2);
-assert.equal(phase, 'timing');
+assert(['timing', 'receipt-cut'].includes(phase));
 const bytes = readFileSync(kit + 'manifest.json');
 assert.equal(sha(bytes), expected);
 const files = JSON.parse(bytes).files;
@@ -34,15 +34,18 @@ process.once('exit', (code) => {
   observe('exit-' + code);
   writeFileSync(dir + '/observed.json', JSON.stringify(times), { mode: 0o600, flag: 'wx' });
 });
+const committed = "wire.send({ type: 'committed', id, binding });";
+// Suppress just the final notification after the original signed receipt is flushed.
+// The guest returns normally and closes the channel. Never stop a running worker.
+const flushed = "writeFileSync(receipt, saved, { flag: 'wx', mode: 0o600, flush: true });";
 const steps = {
   'guest.js': [
     ['wire.send(ready);', "{wire.send(ready);note('ready')}"],
     ["if (m['type'] === 'renew') {", "if (m['type'] === 'renew') { note('renew');"],
     ["wire.send({ type: 'model', req });", "note('model');wire.send({ type: 'model', req });"],
-    [
-      "wire.send({ type: 'committed', id, binding });",
-      "wire.send({ type: 'committed', id, binding });note('committed');",
-    ],
+    phase === 'receipt-cut'
+      ? [flushed + '\n        ' + committed, flushed + "note('receipt-cut');"]
+      : [committed, committed + "note('committed');"],
   ],
   'engineering.js': [
     [

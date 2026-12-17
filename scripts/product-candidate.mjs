@@ -32,6 +32,20 @@ const billingMode = manualAmount
 if (manualAmount) assert(!process.env.OPENCODE_GO_API_KEY, 'Manual F-C requires an offline profile');
 const slowGuest = process.argv.slice(2).find((arg) => arg.startsWith('--web-slow-guest'));
 const traceWsl = process.argv.includes('--web-trace-wsl');
+const receiptCut = process.argv.includes('--web-wsl-receipt-cut');
+if (receiptCut)
+  assert(
+    process.argv.length === 5 &&
+      process.argv.includes('--web') &&
+      process.platform === 'win32' &&
+      process.arch === 'x64' &&
+      config.directory &&
+      process.env.OMNI_WEB_TEST_GUEST &&
+      process.env.OMNI_WEB_TEST_ENGINE &&
+      process.env.OMNI_GIT_PROFILE &&
+      !process.env.OPENCODE_GO_API_KEY,
+    'Use only --web --web-wsl-receipt-cut with an offline disposable WSL pair',
+  );
 if (traceWsl)
   assert(
     ['undo', 'commit'].includes(billingMode) &&
@@ -340,7 +354,7 @@ async function lab(seq) {
         probeFailure = e;
       }
     }
-    if (link && !traceWsl && !stop && action === 'test' && index === 1) link.arm();
+    if (link && disconnect && !stop && action === 'test' && index === 1) link.arm();
     if (body.tools) extension?.observe(index, body.messages.at(-1));
     const other = multi && index > firstTools.length + 3;
     const reviewer =
@@ -523,9 +537,10 @@ async function lab(seq) {
       const { handoffProbe } = await import('./web-handoff.mjs');
       handoff = handoffProbe({ kit, tmp, root, path });
     }
-    if ((disconnect || traceWsl) && process.platform === 'win32') {
+    if ((disconnect || traceWsl || receiptCut) && process.platform === 'win32') {
       const { linkCut } = await import('./web-bridge-fault.mjs');
-      link = linkCut(config.directory, tmp, { kit, phase: traceWsl ? 'timing' : stop, root, path });
+      const phase = receiptCut ? 'receipt-cut' : traceWsl ? 'timing' : stop;
+      link = linkCut(config.directory, tmp, { kit, phase, root, path });
     }
     daemon = await startDaemon(root);
     mark('connect');
@@ -652,6 +667,7 @@ async function lab(seq) {
         ledger,
         exercise,
         staleGuest,
+        receiptCut,
         partialTool,
         disconnect,
         proofCuts,
@@ -690,7 +706,8 @@ async function lab(seq) {
           .then(() => client.call('runs.list', { project }))
           .catch(() => null);
         // A manual F-C session may already have intents before its first run.
-        if (!manualAmount && Array.isArray(history) && history.length === 0) preserveForReview = false;
+        if (!manualAmount && !receiptCut && Array.isArray(history) && history.length === 0)
+          preserveForReview = false;
         throw error;
       });
       if (amount) {
@@ -859,6 +876,23 @@ async function lab(seq) {
           JSON.stringify({ ...report, requests: used.requests, tokens: used.tokens, reopens: 2, cuts }),
         );
         preserveForReview = false;
+      }
+      if (receiptCut) {
+        preserveForReview = true;
+        mark('receipt-recovery');
+        const { checkRecovery } = await import('./web-wsl-handoff.mjs');
+        const report = await checkRecovery({ result, project, root, pkg, git, parent, p, client, restart });
+        assert.equal(report.requests, seen);
+        mark('receipt-observation');
+        writeFileSync(join(tmp, 'recovered.json'), JSON.stringify(report), {
+          flag: 'wx',
+          mode: 0o600,
+          flush: true,
+        });
+        const timing = await link.check();
+        console.log(JSON.stringify({ ...report, timing }));
+        preserveForReview = false;
+        return;
       }
       if (link) {
         preserveForReview = true;

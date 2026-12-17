@@ -67,6 +67,14 @@ node scripts/product-candidate.mjs --web --manual-amount=commit "/已解压的�
 
 若计时或引擎检查失败，驱动仍失败，保留原档案。交付步骤已返回时，先在原私有夹具中查看 `delivery-before-observation.json`。其中 `observation pending` 仅保留已完成的交付核对，不能作为整轮通过证明。旧试验可能没有此文件。核对原意图、停止凭据、签名回执、用量和只读 Git 后，分别记录实际效果、观察失败与清理。严禁为取得报告再点提交。参见 [R35 原单](../acceptance/WEB_FAULTS.md#r35-windows-提交后观察超时)。
 
+## Windows 空闲退出与完成通知丢失
+
+沿用上节的独立环境与身份核对。只用新装、尚无工程作业的专用 WSL2，在空闲时等它自然退出。`wsl --list --running` 为空时，底层虚拟机仍可能存在。不要对共享宿主执行全局关机。新启动后核对机器、密钥、包、时钟、引擎及代次，以包内 `environment/product-pair.mjs` 在新目录配对，保留第一次配对。仅启动代次可不同。代次未变时跳过第 1 步，不计 WF38。禁止对待查环境重新配对。
+
+1. 用第一次配对的 `fixture.json` 设置 `OMNI_CONTAINER_FIXTURE`，新配对目录设置 `OMNI_WEB_REPAIRED`。执行 `node scripts/product-candidate.mjs --web --web-stale-guest <解压包>`，核对 DENIED、零请求、无桥接作业、原树不变。
+2. 确认客户机仍无作业。撤下 `OMNI_WEB_REPAIRED`，仅为新工程设置新配对的 `OMNI_CONTAINER_FIXTURE`。执行 `node scripts/product-candidate.mjs --web --web-wsl-receipt-cut <解压包>`。测试只在首次执行的客户机进程内省略签名回执刷盘后的 `committed` 通知。客户机正常退出，第二次连接用原入口只查回执。禁止追加交付、实网或其他故障参数。
+3. 首次及两次重开均核对原键、同一候选、操作与停止证明、费用、零交付及干净的 Git。观察前在私有夹具独占保存 `recovered.json`，只有两端时序和引擎检查也通过才计整项通过。遇异常保留原件，零重发。此项不覆盖运行中强停、无停止凭据或物理失联。
+
 ## 后续桌面接入清单
 
 桌面应用需独立立项。本阶段留下[架构图](../roadmap/phase7/ARCHITECTURE.md#1-入口选择)、[能力映射](../roadmap/phase7/CONTRACTS.md)、[交互规格](../roadmap/phase7/WORKBENCH.md)与[验收剧本](../roadmap/phase7/ACCEPTANCE.md)。后续设计评审需覆盖下列问题。

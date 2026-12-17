@@ -35,6 +35,7 @@ export async function journey({
   ledger,
   exercise,
   staleGuest,
+  receiptCut,
   partialTool,
   disconnect,
   proofCuts,
@@ -207,7 +208,7 @@ export async function journey({
       const originalIntents = [];
       assert.deepEqual(
         commands.map((c) => c.action),
-        ['ar.intervene', 'submit', 'decide'],
+        receiptCut ? ['submit', 'decide'] : ['ar.intervene', 'submit', 'decide'],
       );
       const { workbench } = await pkg('product-sdk', 'workbench-v1');
       const trust = (await p.status()).revision;
@@ -230,6 +231,19 @@ export async function journey({
       await approvals();
       const subject = await cancelQuery({ page, service: extension.cancelledQuery, confirm, responseFor });
       return { browser: browser.version(), subject };
+    }
+    if (receiptCut) {
+      stage('receipt-cut');
+      page.on('request', track);
+      await send('构建', objective);
+      await approvals();
+      await done();
+      page.off('request', track);
+      const runs = await client.call('runs.list', { project });
+      assert.equal(runs.length, 1);
+      const [run] = runs;
+      assert.equal(run.state, 'completed');
+      return { browser: browser.version(), run, originalIntents: await lookupIntents(run.id) };
     }
     if (partialTool || disconnect) {
       assert(!live && (!exercise || disconnect) && !cuts && !staleGuest);

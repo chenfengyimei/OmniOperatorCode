@@ -64,6 +64,7 @@ export function linkCut(dir, tmp, stop) {
   }
   const delayed = stop?.phase === 'qualification';
   const timing = stop?.phase === 'timing';
+  const receiptCut = stop?.phase === 'receipt-cut';
   if (delayed) {
     assert(!windows && guest(['/bin/cat', '/proc/sys/kernel/random/boot_id']) === profile.boot);
     const guestHome = guest(['/usr/bin/printenv', 'HOME']);
@@ -135,7 +136,11 @@ export function linkCut(dir, tmp, stop) {
       if (!handoff) assert.equal(readFileSync(lost, 'utf8'), 'confirmed');
       // F-C has two builds and two rechecks, each with a separate inspection.
       assert.equal(readFileSync(calls, 'utf8'), '11'.repeat(delayed || timing ? 4 : 1));
-      if (timing) {
+      if (receiptCut) {
+        const { checkCutTrace } = await import('./web-wsl-handoff.mjs');
+        observation.host = JSON.parse(readFileSync(calls + '.timing', 'utf8'));
+        checkCutTrace(observation.host, observation.guest);
+      } else if (timing) {
         const host = JSON.parse(readFileSync(calls + '.timing', 'utf8'));
         assert(host.some(([event]) => event === 'ready'));
         assert(host.some(([event]) => event === 'model'));
@@ -156,7 +161,7 @@ export function linkCut(dir, tmp, stop) {
 function prepareProbe({ kit, phase, pins }, { packageDigest: expected, instance }, guest, windows) {
   assert(!process.env.CI && !process.env.OPENCODE_GO_API_KEY);
   const delayed = phase === 'qualification';
-  const timing = phase === 'timing';
+  const timing = phase === 'timing' || phase === 'receipt-cut';
   const { id, m } = verifyKit(kit);
   assert.match(expected, /^[a-f0-9]{64}$/);
   if (delayed) {
@@ -188,6 +193,7 @@ function prepareProbe({ kit, phase, pins }, { packageDigest: expected, instance 
     launch: windows ? undefined : vzEntry(dir, instance, phase, expected),
     observe() {
       const record = JSON.parse(guest(['/usr/bin/cat', `${dir}/observed.json`]));
+      if (phase === 'receipt-cut') return { guest: record };
       if (timing) {
         for (const event of ['ready', 'probe', 'qualified', 'model', 'committed', 'exit-0'])
           assert(record.some(([name]) => name === event));

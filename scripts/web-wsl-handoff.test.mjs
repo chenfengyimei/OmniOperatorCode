@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { entry, instrument } from './web-wsl-handoff.mjs';
+import { checkCutTrace, entry, instrument } from './web-wsl-handoff.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'oc-observer-'));
 try {
@@ -39,6 +39,29 @@ try {
   for (let i = 1; i < 8; i++) assert.deepEqual(call(timing), [original]);
   assert.throws(() => call(timing));
   assert.throws(() => instrument(src, true));
+  const cut = { calls: join(dir, 'receipt-cut'), phase: 'receipt-cut' };
+  assert.deepEqual(call(cut), [args.guest + '/stop.mjs', 'receipt-cut', args.expected]);
+  assert.deepEqual(call(cut), [original]);
+  assert.throws(() => call(cut));
+  const trace = (...events) => events.map((event, i) => [event, i]);
+  const host = trace('ready', 'renew', 'model', 'exit-0', 'receipt', 'exit-0');
+  const guest = trace('ready', 'probe', 'renew', 'qualified', 'model', 'receipt-cut', 'exit-0');
+  checkCutTrace(host, guest);
+  for (const invalid of [
+    host.filter(([name]) => name !== 'receipt'),
+    host.with(1, ['committed', 1]),
+    host.with(2, ['model', 4]),
+    host.with(3, ['exit-3', 3]),
+    host.concat([['model', 6]]),
+  ])
+    assert.throws(() => checkCutTrace(invalid, guest));
+  for (const invalid of [
+    guest.with(5, ['committed', 5]),
+    guest.with(6, ['exit-3', 6]),
+    guest.filter(([name]) => name !== 'qualified'),
+    guest.filter(([name]) => name !== 'model'),
+  ])
+    assert.throws(() => checkCutTrace(host, invalid));
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
