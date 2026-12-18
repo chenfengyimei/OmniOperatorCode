@@ -2963,6 +2963,22 @@ Q1、Q7、Q12，2026-12-17。产品仍为 `6c7f548`，受测包和网页摘要�
 - [WF38 和完成通知丢失](WEB_FAULTS.md#r35-windows-旧代次与完成通知丢失)使用新 WSL2。旧代次拒绝，无桥接作业。新工程一次执行、一次查证、两个原键、六对凭据，连续两次重开未增加执行、交付或费用。两个驱动均退出 0。外层读取保活进程退出码失败，原值不可追认，两份临时日志已保留。既有停止证明的丢信与 WF32 缺证分开判断。
 - 测试侧只改独立验收脚本。Node 24.16.0、pnpm 11.25.0，`pnpm run check:web`、变动脚本 Biome 检查通过。Windows 包内 Node 另核试验入口、拒绝路径和原包完整性。原报告、索引及包构建输入不变。
 
+### R35 本地可运行链路补测
+
+2026-12-18，N186、N189–190、N197、N203、N218、N222。沿用 R35 源码和本地测试装配，只使用离线模型、回环模型和合成项目。没有设置实网凭证，没有访问 H1 原实例，也没有重新打包。
+
+**主会话、模型和 Worker。** `pnpm run test:runtime` 通过 14 个文件、66 项测试。`test:model` 的 10 项和 `test:worker` 的 2 项也通过。Runtime smoke 通过 9 个离线会话，模型标记为 `offline`，用量 72 tokens。OWA smoke 通过 2 个 assignment、4 个 steps，使用量 80 tokens，结束时 pending 为 0。
+
+**OWA 与 ARCS 调度。** `pnpm run test:owa` 通过 10 个文件、78 项测试，1 个 crash 测试按环境跳过。调度、autonomy、coordination、recovery、control、intervention 和 communication 均通过。OWA integration 通过 Main SSE 规划、并发授权读写和独立证据。`test:owa-recovery` 另通过 41 项，包含交接前后强停和两次重开。主会话到 Worker 的排队、并发、取消、旧代回报拒绝及恢复均在本地链路覆盖。
+
+**产品宿主与模型用量。** `pnpm run test:product` 通过 12 个文件、76 项测试，平台文件 9 项按环境跳过。测试覆盖 Main 经 Runtime 流式回复、回放不重复扣费、本地模型中断后两次重开不再派发、并发会话的 FIFO、取消和未知用量隔离、审批范围、排队控制和撤权。Product smoke 通过，模型请求为 0。Coding smoke 通过观察、编辑、编译器、测试选择和 ledger。
+
+**网页与浏览器。** `pnpm run test:web` 通过 11 个文件、213 项测试。`web:smoke` 在显式指定本机已有 Chromium headless 后通过配对、索引与引用、规划与 SSE、IPC、OWA/ARCS、布局及只读撤权 6 项检查。`web-arcs` 的 browser 项通过 1 项，其他 4 项由该脚本跳过。首次默认运行失败的原因是 Playwright 期待的旧 headless 可执行文件不存在，未改代码或安装依赖，改用已有本地浏览器后通过。
+
+**完整本地验证。** `pnpm run verify` 通过，包含 119 个测试文件、1018 项测试，另有 8 个文件、40 项测试按环境跳过。随后 `test:integration` 通过 42 项、跳过 4 项，`test:runtime-integration` 通过 4 项、跳过 1 项，`test:isolation` 通过 8 项、跳过 6 项。跳过项均为专用 Linux 容器、容器故障注入、工程 Worker 容器矩阵或产品平台矩阵，未将其计入通过。专用 `test:owa-integration` 已确认由脚本拒绝执行，原因是当前 macOS 没有 Linux 容器镜像和 `OMNI_CONTAINER_FIXTURE`，退出码 2。
+
+这些结果证明当前本地模型和合成链路可运行，不能替代 Q10b 外部模型、三主平台真实桌面、H1 历史效果或 N222 的整包平台判据。平台测试中被跳过的项目仍按原阻断保留。
+
 ### R35 收尾交接
 
 按[原判据第 7 节](../roadmap/phase7/ACCEPTANCE.md#7-n222-最终判据)交接当前阻断，未提交阶段确认。节点仍查[唯一节点表](../roadmap/PHASE7.md#四正式节点)。[E01–E20 原索引](#r32-对照整阶段判据)只作历史对照，本轮增量见[共同业务和工程](#r35-共同业务和工程)、[Safari 桌面补证](#r35-safari-桌面补证)、[中文输入与应用切换](#r35-safari-中文输入与应用切换)、[输入源切换](#r35-safari-输入源切换)、[系统长粘贴](#r35-safari-系统长粘贴与上下文预算)及[放大与连续拒绝](#r35-safari-放大与连续拒绝)。[WF01–48 原表](WEB_FAULTS.md)和[R35 增量](WEB_FAULTS.md#r35-其他切点)分别保留。旧证据未自动升版。
