@@ -1,0 +1,406 @@
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import type { Envelope, WebCommand } from '@omnioperator/wb-contracts';
+import { pairing } from '@omnioperator/web-gateway';
+import { expect, test } from 'vitest';
+
+const build = 'f'.repeat(64),
+  origin = 'http://127.0.0.1:53129';
+const project = { id: randomUUID(), name: 'project', trust: 3 };
+const scope = { project: project.id, trust: project.trust };
+function fixture(manual = false) {
+  let time = 100;
+  let cleaned = 0;
+  const notices: string[] = [];
+  const host = pairing(build, () => time, manual ? (code) => notices.push(code) : undefined);
+  function page() {
+    const connection = randomUUID();
+    const keys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
+    function send(
+      body: WebCommand,
+      fields: Partial<Envelope> = {},
+      reload?: string,
+      signed = reload,
+      sequence?: string,
+      signedSequence = sequence,
+    ) {
+      const e: Envelope = {
+        version: '1.6.0',
+        instance: host.instance,
+        build,
+        connection,
+        request: randomUUID(),
+        activity: false,
+        body,
+        ...fields,
+      };
+      const raw = Buffer.from(JSON.stringify(e));
+      const prefix =
+        origin +
+        '\nPOST\n/workbench/v1\n' +
+        (signed ? 'reload ' + signed + '\n' : signedSequence ? 'sequence ' + signedSequence + '\n' : '');
+      const proof = sign('sha256', Buffer.concat([Buffer.from(prefix), raw]), {
+        key: keys.privateKey,
+        dsaEncoding: 'ieee-p1363',
+      }).toString('hex');
+      return host.accept(e, origin, proof, raw, {
+        ...(reload ? { reload } : {}),
+        ...(sequence ? { sequence } : {}),
+      });
+    }
+    function pair(entry: { launch?: string; reload?: string } = {}, fields: Partial<Envelope> = {}) {
+      const e: Envelope = {
+        version: '1.6.0',
+        instance: host.instance,
+        build,
+        connection,
+        request: randomUUID(),
+        activity: false,
+        body: { action: 'pair', publicKey },
+        ...fields,
+      };
+      return host.accept(e, origin, undefined, Buffer.from(JSON.stringify(e)), entry);
+    }
+    function ordered(sequence: number, body: WebCommand, fields: Partial<Envelope> = {}, signed = sequence) {
+      return send(
+        body,
+        { version: '1.8.0', ...fields },
+        undefined,
+        undefined,
+        String(sequence),
+        String(signed),
+      );
+    }
+    return { connection, send, pair, ordered, claim: () => send({ action: 'claim' }) };
+  }
+  const prepare = () => host.prepareLaunch(project, () => cleaned++);
+  function open() {
+    const tab = page();
+    const grant = prepare();
+    tab.pair({ launch: host.redeem(grant.token) });
+    expect(tab.claim()).toMatchObject({ response: { mode: 'work', projects: [project], waiting: false } });
+    return tab;
+  }
+  return {
+    host,
+    page,
+    notices,
+    prepare,
+    open,
+    cleaned: () => cleaned,
+    advance: (ms: number) => {
+      time += ms;
+    },
+  };
+}
+
+test('a launch requires both private steps, either token is consumed once, never first-come-first-served', () => {
+  const { host, prepare, cleaned, page, notices } = fixture();
+  const grant = prepare();
+  const stranger = page();
+  expect(() => stranger.pair()).toThrow('LOCKED');
+  expect(() => stranger.pair({ reload: randomUUID() })).toThrow('LOCKED');
+  expect(host.list()).toEqual([]);
+  expect(() => host.redeem('0'.repeat(64))).toThrow('LOCKED');
+  expect(() => page().pair({ launch: grant.token })).toThrow('LOCKED');
+  const proof = host.redeem(grant.token);
+  expect(proof).not.toBe(grant.token);
+  expect(() => host.redeem(grant.token)).toThrow('LOCKED');
+  expect(() => page().pair({ launch: proof }, { version: '1.5.0' })).toThrow('DENIED');
+  expect(() => page().pair({ launch: proof }, { instance: randomUUID() })).toThrow('VERSION');
+  const tab = page();
+  tab.pair({ launch: proof });
+  expect(() => page().pair({ launch: proof })).toThrow('LOCKED');
+  expect(cleaned()).toBe(1);
+  expect(notices).toHaveLength(0);
+  expect(tab.claim()).toMatchObject({ response: { mode: 'work', projects: [project] } });
+  expect(() => tab.send({ action: 'open' }, { ...scope, project: randomUUID() })).toThrow('DENIED');
+  expect(() => tab.send({ action: 'open' }, { ...scope, trust: 4 })).toThrow('DENIED');
+});
+
+test('a direct window has each workbench permission only for its opened project', () => {
+  const tab = fixture().open();
+  const result = tab.send({ action: 'open' }, scope);
+  if (!('finish' in result) || !result.finish) throw Error();
+  result.finish({ generation: 9 });
+  const commands: WebCommand[] = [
+    { action: 'scan', key: randomUUID() },
+    { action: 'ar.subject', id: 'area', kind: 'workstream', key: randomUUID() },
+    {
+      action: 'decide',
+      key: randomUUID(),
+      approval: randomUUID(),
+      digest: build,
+      decision: 'reject',
+      revision: 1,
+    },
+    {
+      action: 'prepare',
+      key: randomUUID(),
+      run: randomUUID(),
+      kind: 'apply',
+      candidate: build,
+      proof: build,
+    },
+    {
+      action: 'prepare',
+      key: randomUUID(),
+      run: randomUUID(),
+      kind: 'commit',
+      candidate: build,
+      proof: build,
+    },
+  ];
+  for (const command of commands) {
+    const opened = { ...scope, generation: 9 };
+    expect(() => tab.send(command, { ...opened, project: randomUUID() })).toThrow('DENIED');
+    expect(() => tab.send(command, { ...opened, generation: 10 })).toThrow('CONFLICT');
+    expect(tab.send(command, opened)).toMatchObject({ mode: 'work', params: { ...opened, body: command } });
+  }
+});
+
+test('overlapping launchers can redeem their own window once without cancelling each other', () => {
+  const { host, prepare, page, cleaned } = fixture();
+  const first = prepare();
+  const second = prepare();
+  const tab = page();
+  tab.pair({ launch: host.redeem(second.token) });
+  second.cancel();
+  const other = page();
+  other.pair({ launch: host.redeem(first.token) });
+  expect(tab.claim()).toMatchObject({ response: { mode: 'work' } });
+  expect(other.claim()).toMatchObject({ response: { mode: 'work' } });
+  expect(cleaned()).toBe(2);
+  expect(host.list().filter((p) => p.claimed)).toHaveLength(2);
+});
+
+test.each(['cancel', 'forget', 'stop', 'timeout', 'rollback'])('pending launch ends on %s', (reason) => {
+  const { host, prepare, cleaned, advance } = fixture();
+  const grant = prepare();
+  if (reason === 'cancel') grant.cancel();
+  if (reason === 'forget') host.forget(project.id);
+  if (reason === 'stop') host.revoke();
+  if (reason === 'timeout') advance(90000);
+  if (reason === 'rollback') advance(-1);
+  expect(() => host.redeem(grant.token)).toThrow('LOCKED');
+  expect(cleaned()).toBe(1);
+  expect(host.list()).toEqual([]);
+});
+
+test('only a signed transfer from a direct page can rotate its key and keep its original generation', () => {
+  const { open, page, host } = fixture();
+  const first = open();
+  const result = first.send({ action: 'open' }, scope);
+  if (!('finish' in result) || !result.finish) throw Error();
+  result.finish({ generation: 9 });
+  const reading = first.send({ action: 'usage' }, { ...scope, generation: 9 });
+  const entry = randomUUID();
+  expect(() => first.send({ action: 'lock' }, {}, entry, randomUUID())).toThrow('DENIED');
+  first.send({ action: 'lock' }, {}, entry);
+  expect(() => first.send({ action: 'projects' })).toThrow('LOCKED');
+  if (!('finish' in reading) || !reading.finish) throw Error();
+  expect(() => reading.finish?.({})).toThrow('LOCKED');
+  const stranger = page();
+  expect(() => stranger.pair({ reload: randomUUID() })).toThrow('LOCKED');
+  const next = page();
+  next.pair({ reload: entry });
+  expect(next.claim()).toMatchObject({ response: { mode: 'work', projects: [project] } });
+  const reopened = next.send({ action: 'open' }, scope);
+  if (!('finish' in reopened) || !reopened.finish) throw Error();
+  expect(() => reopened.finish?.({ generation: 10 })).toThrow('LOCKED');
+  const repeat = page();
+  expect(() => repeat.pair({ reload: entry })).toThrow('LOCKED');
+  expect(
+    host
+      .list()
+      .filter((row) => row.claimed)
+      .map((row) => row.id),
+  ).toEqual([next.connection]);
+});
+
+test.each(['timeout', 'explicit lock', 'revoke', 'forget', 'clock rollback'])(
+  'no refresh grant after %s',
+  (reason) => {
+    const { open, page, host, advance } = fixture();
+    const first = open(),
+      entry = randomUUID();
+    first.send({ action: 'lock' }, {}, reason === 'explicit lock' ? undefined : entry);
+    if (reason === 'timeout') advance(10000);
+    if (reason === 'revoke') host.revoke(first.connection);
+    if (reason === 'forget') host.forget(project.id);
+    if (reason === 'clock rollback') advance(-1);
+    const next = page();
+    expect(() => next.pair({ reload: entry })).toThrow('LOCKED');
+    expect(host.list()).toHaveLength(0);
+  },
+);
+
+test.each([false, true])(
+  'a legacy refresh cannot extend the idle or absolute deadline (active=%s)',
+  (active) => {
+    const { open, page, advance } = fixture();
+    const first = open(),
+      entry = randomUUID();
+    if (active)
+      for (let i = 0; i < 29; i++) {
+        advance(960000);
+        first.send({ action: 'projects' }, { activity: true });
+      }
+    advance(active ? 959999 : 1799999);
+    first.send({ action: 'lock' }, {}, entry);
+    const next = page();
+    next.pair({ reload: entry });
+    next.claim();
+    advance(1);
+    expect(() => next.send({ action: 'projects' })).toThrow('LOCKED');
+  },
+);
+
+const current = { version: '1.8.0' } as const;
+function launched(f: ReturnType<typeof fixture>) {
+  const tab = f.page();
+  const proof = f.host.redeem(f.prepare().token);
+  expect(tab.pair({ launch: proof }, current)).toMatchObject({ direct: true, sequenced: true });
+  expect(tab.ordered(1, { action: 'claim' })).toMatchObject({
+    response: { mode: 'work', projects: [project] },
+  });
+  return tab;
+}
+
+test('a live launcher window survives inactivity and sleep but still binds trust, generation and revocation', () => {
+  const f = fixture();
+  const tab = launched(f);
+  tab.ordered(2, { action: 'open' }, scope).finish?.({ generation: 9 });
+  const target = { ...scope, generation: 9 };
+  f.advance(30 * 60 * 1000);
+  expect(tab.ordered(3, { action: 'usage' }, target).finish?.({})).toEqual({});
+  f.advance(9 * 60 * 60 * 1000);
+  expect(() => tab.ordered(4, { action: 'usage' }, { ...target, trust: 4 })).toThrow('DENIED');
+  expect(() => tab.ordered(5, { action: 'usage' }, { ...target, generation: 10 })).toThrow('CONFLICT');
+  const reload = randomUUID();
+  tab.send({ action: 'lock' }, current, reload);
+  const resumed = f.page();
+  expect(resumed.pair({ reload }, current)).toMatchObject({ sequenced: true });
+  expect(() => tab.ordered(6, { action: 'projects' })).toThrow('LOCKED');
+  expect(() => resumed.claim()).toThrow('DENIED');
+  resumed.ordered(1, { action: 'claim' });
+  f.advance(48 * 60 * 60 * 1000);
+  const read = resumed.ordered(2, { action: 'usage' }, target);
+  f.host.revoke(resumed.connection);
+  expect(() => read.finish?.({})).toThrow('LOCKED');
+  expect(() => resumed.ordered(3, { action: 'projects' })).toThrow('LOCKED');
+});
+
+test('signed request order permits concurrent reads, rejects replay even after eviction, and never reopens a write', () => {
+  const f = fixture();
+  const tab = launched(f);
+  tab.ordered(2, { action: 'open' }, scope).finish?.({ generation: 9 });
+  const fields = { ...scope, generation: 9, request: randomUUID() };
+  const write = { action: 'scan', key: randomUUID() } as const;
+  expect(() => tab.ordered(3, write, fields, 4)).toThrow('DENIED');
+  expect(() => tab.send({ action: 'projects' }, current)).toThrow('DENIED');
+  expect(() => tab.ordered(3, { action: 'projects' }, { version: '1.7.0' })).toThrow('DENIED');
+  tab.ordered(4, { action: 'projects' });
+  tab.ordered(3, write, fields);
+  expect(() => tab.ordered(3, write, fields)).toThrow('DENIED');
+  expect(() => tab.ordered(4, { action: 'projects' })).toThrow('DENIED');
+  expect(() => tab.ordered(5, write, fields)).toThrow('DENIED');
+  tab.ordered(4099, { action: 'projects' });
+  expect(() => tab.ordered(3, write, fields)).toThrow('DENIED');
+  tab.ordered(24001, { action: 'projects' });
+  expect(() => tab.ordered(4099, { action: 'projects' })).toThrow('DENIED');
+  expect(tab.ordered(24000, { action: 'projects' }).response).toMatchObject({ mode: 'work' });
+  tab.send({ action: 'lock' }, current);
+  expect(f.host.list()).toEqual([]);
+});
+
+test('manual work and legacy claims cannot switch to the window lifetime', () => {
+  const f = fixture(true);
+  const manual = f.page();
+  expect(manual.pair({}, current)).toMatchObject({ sequenced: false });
+  f.host.allow(f.notices[0] ?? '', 'work', [project]);
+  expect(() => manual.ordered(1, { action: 'claim' })).toThrow('DENIED');
+  manual.send({ action: 'claim' }, current);
+  const classic = f.open();
+  expect(() => classic.ordered(1, { action: 'projects' })).toThrow('DENIED');
+  f.advance(1800000);
+  expect(() => manual.send({ action: 'projects' }, current)).toThrow('LOCKED');
+  expect(() => classic.send({ action: 'projects' })).toThrow('LOCKED');
+});
+
+test.each(['chat', 'work'] as const)('manual %s cannot be converted into an automatic refresh', (mode) => {
+  const { page, notices, host } = fixture(true),
+    tab = page();
+  tab.pair();
+  expect(tab.claim()).toMatchObject({ response: { waiting: true } });
+  host.allow(notices[0] ?? '', mode, [project]);
+  expect(tab.claim()).toMatchObject({ response: { mode } });
+  if (mode === 'chat') {
+    expect(() =>
+      tab.send({ action: 'ar.subject', id: 'area', kind: 'workstream', key: randomUUID() }, scope),
+    ).toThrow('DENIED');
+  }
+  expect(() => tab.send({ action: 'lock' }, {}, randomUUID())).toThrow('DENIED');
+  tab.send({ action: 'lock' });
+  expect(host.list()).toEqual([]);
+});
+
+const nativeScope = { ...scope, version: '1.7.0', generation: 5 } as const;
+
+test.each(['read', 'work'] as const)('a manual %s page cannot open native dialogs', (mode) => {
+  const { host, notices, page } = fixture(true);
+  const tab = page();
+  tab.pair({}, { version: '1.7.0' });
+  host.allow(notices[0] ?? '', mode, [project]);
+  tab.claim();
+  tab.send({ action: 'open' }, scope).finish?.({ generation: 5 });
+  expect(() => tab.send({ action: 'addLocalProject' }, nativeScope)).toThrow('DENIED');
+  expect(() => tab.send({ action: 'showDirectory' }, nativeScope)).toThrow('DENIED');
+  expect(tab.send({ action: 'chooseProject' }, nativeScope)).toMatchObject({ selection: true });
+});
+
+test('only the requesting direct page gains a confirmed project and its reload retains the same scopes', () => {
+  const { open, page } = fixture();
+  const next = { ...project, id: randomUUID() };
+  const tab = open(),
+    peer = open();
+  const add = { action: 'addLocalProject' } as const;
+  expect(() => tab.send(add, nativeScope)).toThrow('CONFLICT');
+  tab.send({ action: 'open' }, scope).finish?.({ generation: 5 });
+  expect(() => tab.send(add, { ...nativeScope, generation: 6 })).toThrow('CONFLICT');
+  expect(() => tab.send(add, { ...nativeScope, trust: 4 })).toThrow('DENIED');
+  expect(() => tab.send(add, { ...nativeScope, version: '1.6.0' })).toThrow('DENIED');
+  const request = randomUUID();
+  const show = tab.send({ action: 'showDirectory' }, { ...nativeScope, request });
+  expect(() => show.attach?.(next)).toThrow('DENIED');
+  expect(() => tab.send(add, { ...nativeScope, request })).toThrow('DENIED');
+  const choice = tab.send(add, nativeScope);
+  choice.attach?.(next);
+  expect(() => choice.attach?.({ ...next, id: randomUUID() })).toThrow('DENIED');
+  tab.send(add, nativeScope).attach?.(next);
+  expect(() => tab.send(add, nativeScope).attach?.({ ...next, trust: 4 })).toThrow('CONFLICT');
+  expect(tab.send({ action: 'projects' })).toMatchObject({ response: { projects: [project, next] } });
+  expect(peer.send({ action: 'projects' })).toMatchObject({ response: { projects: [project] } });
+  expect(() => peer.send({ action: 'open' }, { ...scope, project: next.id })).toThrow('DENIED');
+  expect(() => tab.send(add, { ...nativeScope, project: next.id })).toThrow('CONFLICT');
+  const late = tab.send(add, nativeScope);
+  const reload = randomUUID();
+  tab.send({ action: 'lock' }, nativeScope, reload);
+  expect(() => late.attach?.({ ...next, id: randomUUID() })).toThrow('LOCKED');
+  const fresh = page();
+  fresh.pair({ reload }, { version: '1.7.0' });
+  expect(fresh.claim()).toMatchObject({ response: { mode: 'work', projects: [project, next] } });
+  expect(() => late.check?.()).toThrow('LOCKED');
+  for (let i = 2; i < 16; i++) fresh.send(add, nativeScope).attach?.({ ...next, id: randomUUID() });
+  expect(() => fresh.send(add, nativeScope)).toThrow('BUDGET');
+  expect(fresh.send({ action: 'showDirectory' }, nativeScope).directory).toBe('showDirectory');
+});
+
+test('revoking the initiating page invalidates a pending native confirmation', () => {
+  const { host, open } = fixture();
+  const tab = open();
+  tab.send({ action: 'open' }, scope).finish?.({ generation: 5 });
+  const selection = tab.send({ action: 'addLocalProject' }, nativeScope);
+  host.revoke(tab.connection);
+  expect(() => selection.attach?.({ ...project, id: randomUUID() })).toThrow('LOCKED');
+});

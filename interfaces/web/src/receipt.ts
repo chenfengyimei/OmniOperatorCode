@@ -406,11 +406,14 @@ export function useDelivery(tools: Tools) {
     tools.refresh();
   }
   const receipt = useOperationReceipt({ ...tools, refresh });
-  async function submit(command: DeliveryCommand) {
+  async function submit(command: DeliveryCommand | Extract<WebCommand, { action: 'verify' }>) {
     if (!receipt.begin()) return;
     try {
       const result = await tools.request<Record<string, unknown>>(command);
-      if (!matchesTicket(command, result)) throw Error('REVIEW');
+      if (command.action === 'verify') {
+        if (typeof result['id'] !== 'string' || !result['id'] || result['id'] === command.run)
+          throw Error('REVIEW');
+      } else if (!matchesTicket(command, result)) throw Error('REVIEW');
       refresh();
     } catch (error) {
       if (error instanceof NotSent) tools.error(error);

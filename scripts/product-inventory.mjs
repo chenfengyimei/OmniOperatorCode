@@ -135,6 +135,8 @@ export function inventory({ base, platform, packages, edges, web }) {
     'product/web/1.4.0.lock.json',
     'product/web/1.5.0.lock.json',
     'product/web/1.6.0.lock.json',
+    'product/web/1.7.0.lock.json',
+    'product/web/1.8.0.lock.json',
   ];
   write('BUILD.json', {
     format: 1,

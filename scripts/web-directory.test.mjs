@@ -2,17 +2,38 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { backend, pendingDirectory, decodeSelection } from '../services/web/src/directory.ts';
+import { desktopTarget, launchDocument } from '../services/web/src/desktop.ts';
+import { backend, decodeSelection, pendingDirectory } from '../services/web/src/directory.ts';
 
 for (const platform of ['win32', 'darwin', 'linux']) {
   const env = { DISPLAY: ':9', SystemRoot: 'C:\\Windows' };
   assert(backend(platform, true, env, () => true));
-  for (const key of ['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) {
+  const ordinary = desktopTarget(platform, true, false, env, () => true);
+  assert(ordinary && !ordinary.app);
+  assert(desktopTarget(platform, true, true, env, () => true)?.app);
+  assert.deepEqual(
+    desktopTarget(platform, true, true, env, (file) => file === ordinary.file),
+    ordinary,
+  );
+  assert(!desktopTarget(platform, false, true, env, () => true));
+  assert(!desktopTarget(platform, true, true, env, () => false));
+  for (const key of ['CI', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'])
+    assert(!desktopTarget(platform, true, true, { ...env, [key]: 'test' }, () => true));
+  for (const key of ['CI', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) {
     assert(!backend(platform, true, { ...env, [key]: 'test' }, () => true));
   }
   assert(!backend(platform, false, env, () => true));
   assert(!backend(platform, true, env, () => false));
 }
+assert(!desktopTarget('linux', true, true, {}, () => true));
+assert(!desktopTarget('win32', true, true, { SystemRoot: 'C:\\temp' }, () => true));
+const token = 'a'.repeat(64);
+assert.throws(() => launchDocument('https://other.invalid', token));
+assert.throws(() => launchDocument('http://127.0.0.1:12345/', token));
+assert.throws(() => launchDocument('http://127.0.0.1:12345', '123456'));
+const html = launchDocument('http://127.0.0.1:12345', token);
+assert.equal(html.split(token).length, 2);
+assert(html.includes('action="http://127.0.0.1:12345/launch" method="post"'));
 assert(!backend('linux', true, {}, () => true));
 assert(!backend('win32', true, { SystemRoot: 'D:\\custom' }, () => true));
 assert.equal(

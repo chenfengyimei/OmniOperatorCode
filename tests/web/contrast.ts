@@ -99,6 +99,32 @@ async function indicator(button: Locator) {
   return visible ? sample(button, 'outline') : 0;
 }
 
+export async function checkBoardOverview(page: Page) {
+  const tabs = page.locator('.wb-tabs button');
+  const metrics = page.locator('.wb-metrics > button');
+  const primary = page.locator('.wb-cta .primary');
+  const status = page.locator('.wb-kicker .wb-state');
+  await status.waitFor();
+  const size = Math.min(await shortest(tabs, 6), await shortest(metrics, 3), await shortest(primary, 1));
+  assert(size >= 24, 'Overview action targets');
+  // Check actual solid control surfaces. Do not substitute a flat color for the hero gradient.
+  const text = Math.min(
+    await sample(tabs.first(), 'text'),
+    await sample(tabs.nth(1), 'text'),
+    await sample(metrics.first().locator('small'), 'text'),
+    await sample(primary, 'text'),
+    await sample(status, 'text'),
+  );
+  assert(text >= 4.5, 'Overview control text');
+  await tabs.first().focus();
+  await page.keyboard.press('Tab');
+  const focus = await indicator(tabs.nth(1));
+  assert(focus >= 3, 'Keyboard focus must reach Activity and remain visible');
+  await page.keyboard.press('Shift+Tab');
+  assert(await tabs.first().evaluate((el) => document.activeElement === el));
+  return { size, text, focus };
+}
+
 async function navigate(page: Page, line: Locator) {
   const buttons = page.locator('.code button');
   assert.equal(await buttons.count(), 200);

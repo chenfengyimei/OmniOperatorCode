@@ -1,8 +1,28 @@
 # OmniOperatorCode
 
-**第七阶段本地候选**　[启动与配对](docs/specifications/WEB.md) · [验收证据与未测项](docs/acceptance/WEB.md) ·　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
+**第七阶段本地候选**　[启动工作台](docs/specifications/WEB.md) · [验收证据与未测项](docs/acceptance/WEB.md) ·　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
 
-源码启动工作台用 `pnpm run web:build` 和 `pnpm run web --project "/已确认的项目目录"`。在终端核实项目并批准当前页。模型凭证、环境配置和远端推送保留在本机受信入口。仅供本机使用，原生 Linux x64 桌面验收保留。
+## 打开工作台
+
+源码版按[工程规范](docs/development/ENGINEERING.md)装好依赖后，在仓库根目录运行 **`pnpm start`**。浏览器自动打开当前项目的完整工作台，无需配对码或选择权限。首次打开陌生目录时，在本机窗口核对路径，选择「信任并打开」。以后启动该项目可直接进入。
+
+启动后先看「工作台」的当前目标、任务进度和待办。选择「开始会话」向 Main 描述需求，在「执行中心」查看任务、依赖与分配。按 **Cmd/Ctrl + K** 搜索会话或页面。详见[使用工作台](docs/specifications/WEB.md#使用工作台)。
+
+点左上角的项目名或首页的「工作目录」，打开[项目与工作目录](docs/specifications/WEB.md#切换和移除项目)。点「添加本机项目」后在系统窗口选择文件夹，确认后在当前页打开。也可以查看目录、切换项目、浏览源码或检查待审批事项。
+
+| 界面 | 从源码运行 | 安装含此功能的版本后 |
+| --- | --- | --- |
+| 浏览器 | `pnpm start` 或 `pnpm run web` | `omnicode web` |
+| 桌面窗口 | `pnpm run desktop` | `omnicode desktop` |
+| 终端交互 | `pnpm run cli` | `omnicode` 或 `omnicode cli` |
+
+保留首个启动终端。要在独立窗口打开其他项目，可以运行 `pnpm start --project "/项目目录"`。桌面入口优先使用浏览器的应用模式。系统确认窗口不可用时按终端提示核对目录。无法自动开窗时，在同机浏览器打开终端提供的一次性文件。
+
+新版直连窗口在本机服务运行期间可以一直打开，查看长任务或切到后台无需定时点击。短暂断线后会自动重连。用完直接关闭窗口即可，需要立即结束本窗口访问时，展开「核查与环境 → 连接管理」并确认断开。
+
+每个窗口默认获得所选项目的 `work` 权限。执行与交付仍须逐笔确认。需要只读等受限模式时，参见[授权与撤销](docs/specifications/WEB.md#授权与撤销)。旧网关仍在运行时，在原终端输入 `stop` 后再启动。R35 及以前的安装包保留原流程。原生 Linux x64 桌面验收保留。
+
+## 已归档阶段
 
 **第六阶段本地开发预览已验收**　[最终复验与交付包清单](docs/acceptance/N162-close/README.md) · [真实模型及三端验收报告](docs/acceptance/N162-candidate/README.md) · [节点与进度](docs/roadmap/PHASE6.md) · [产品架构](docs/architecture/PRODUCT.md) · [参考取舍](docs/legacy/PRODUCT_MATRIX.md) · [PD 协议](docs/protocols/product/README.md) · [预览版操作手册](docs/specifications/PRODUCT.md) · [本地验收证据](docs/acceptance/PRODUCT.md)
 

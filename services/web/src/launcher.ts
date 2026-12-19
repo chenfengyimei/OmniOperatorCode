@@ -1,31 +1,130 @@
-import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
+import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
-import { chooseDirectory, pendingDirectory } from './directory.js';
+import { localTarget, openWindow, prepareWindow } from './desktop.js';
+import { chooseDirectory, confirmStart, directories, pendingDirectory } from './directory.js';
 import { startWeb } from './gateway.js';
+import { documentPath, inbox, requestWindow, windowRequests } from './reopen.js';
 import { ensure, type Mode } from './security.js';
 
-export async function launchWeb(options: {
+const trustPrompt = (path: string) =>
+  '首次使用，请核对目录 ' +
+  JSON.stringify(path) +
+  '。信任并允许本机索引时，90 秒内输入 trust 即可进入工作台。';
+async function present(target: ReturnType<typeof localTarget>, file: string, output: Options['output']) {
+  const fallback = () => {
+    output('请在同机浏览器打开以下一次性文件，直接进入完整工作台。自启动起 90 秒内有效，过期后输入 open。');
+    output(pathToFileURL(file).href);
+  };
+  if (!(await openWindow(target, file))) return fallback();
+  output((target?.app ? '正在打开独立窗口' : '正在打开浏览器') + ' · 当前项目的完整工作台');
+  // The OS accepting a launch does not mean a browser handled the file.
+  // Offer the same document if it hasn't been redeemed. Never mint a second grant.
+  setTimeout(() => {
+    if (existsSync(file)) fallback();
+  }, 5000).unref();
+}
+
+function readEntry(entry: string) {
+  const s = lstatSync(entry, { throwIfNoEntry: false });
+  if (!s) return;
+  ensure(s.isFile() && s.nlink === 1 && s.size <= 1024);
+  const { origin, instance, build } = JSON.parse(readFileSync(entry, 'utf8')) as {
+    origin: string;
+    instance: string;
+    build?: string;
+  };
+  ensure(/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) && /^[a-f0-9-]{36}$/.test(instance));
+  return { origin, instance, build };
+}
+
+async function reopen(root: string, entry: string, options: Options, target: ReturnType<typeof localTarget>) {
+  const { directory, output, assets } = options;
+  // A racing writer may still be starting the daemon. Do not probe a
+  // possibly recycled port. Only the live writer can answer a fresh marker.
+  let current = readEntry(entry);
+  for (let i = 0; i < 60 && !current; i++) {
+    await wait(50);
+    current = readEntry(entry);
+  }
+  ensure(current, 'CONFLICT');
+  const { instance, build } = current;
+  if (!build || build !== JSON.parse(readFileSync(join(assets, 'manifest.json'), 'utf8')).build) {
+    output('旧版工作台仍在运行。请保存编辑，在原终端输入 stop，再重新运行启动命令。');
+    throw Error('VERSION');
+  }
+  ensure(lstatSync(inbox(root, instance), { throwIfNoEntry: false })?.isDirectory(), 'CONFLICT');
+  const client = await connect({ root, start: false });
+  try {
+    const project = await client.projects.open({ path: directory });
+    let info = project.info;
+    const selected = pendingDirectory(directory, Date.now());
+    ensure(selected.path === info.path);
+    if (!info.trusted) {
+      if (!options.trust) {
+        const rl = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 });
+        const abort = new AbortController();
+        rl.once('close', () => abort.abort());
+        try {
+          const choice = target ? await confirmStart(selected.path, abort.signal) : undefined;
+          ensure(!abort.signal.aborted && choice !== false);
+          if (choice === undefined) {
+            output(trustPrompt(selected.path));
+            const answer = await rl
+              .question('', {
+                signal: AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]),
+              })
+              .catch(() => '');
+            ensure(answer.trim() === 'trust');
+          }
+        } finally {
+          rl.close();
+        }
+      }
+      selected.confirm(selected.code, Date.now());
+      info = await project.trust(true);
+    }
+    ensure(info.trusted && info.id === project.id && info.path === selected.path);
+    const file = await requestWindow(root, instance, info.id, info.revision);
+    try {
+      output('已复用本机工作台 · ' + selected.path);
+      await present(target, file, output);
+    } catch {
+      rmSync(file, { force: true });
+      output('未能打开窗口。请核对项目与本机档案权限后重新启动。');
+      throw Error('UNAVAILABLE');
+    }
+  } finally {
+    client.close();
+  }
+}
+
+type Options = {
   action: string;
   directory: string;
   trust: boolean;
+  open?: 'web' | 'desktop' | 'manual';
   assets: string;
   output: (s: string) => void;
-}) {
+};
+export async function launchWeb(options: Options) {
   const { action, directory, trust, assets, output } = options;
+  ensure(!action || ['start', 'status', 'stop'].includes(action), 'INVALID');
   const root = webProfile(),
     lock = join(root, 'web.lock'),
     entry = join(root, 'web.json');
   if (action === 'stop' || action === 'status') {
-    const s = lstatSync(entry, { throwIfNoEntry: false });
-    if (!s) {
+    const current = readEntry(entry);
+    if (!current) {
       output('Web · stopped');
       return;
     }
-    ensure(s.isFile() && s.nlink === 1 && s.size <= 1024);
     // A reused port must not be probed without a live profile writer.
     try {
       const unlock = exclusive(lock);
@@ -35,11 +134,7 @@ export async function launchWeb(options: {
     } catch (error) {
       if (!(error instanceof Error && error.message === 'CONFLICT')) throw error;
     }
-    const { origin, instance } = JSON.parse(readFileSync(entry, 'utf8')) as {
-      origin: string;
-      instance: string;
-    };
-    ensure(/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) && /^[a-f0-9-]{36}$/.test(instance));
+    const { origin, instance } = current;
     const info = (await fetch(origin + '/info', { redirect: 'error', signal: AbortSignal.timeout(1500) })
       .then((r) => r.json())
       .catch(() => null)) as { instance: string } | null;
@@ -62,29 +157,42 @@ export async function launchWeb(options: {
     }
     throw Error('REVIEW');
   }
-  ensure(!action || action === 'start', 'INVALID');
-  const release = exclusive(lock);
+  const target = localTarget(options.open === 'desktop');
+  const manual = options.open === 'manual';
+  let release: () => void;
+  try {
+    release = exclusive(lock);
+  } catch (error) {
+    if (manual || !(error instanceof Error && error.message === 'CONFLICT')) throw error;
+    return reopen(root, entry, options, target);
+  }
   try {
     const web = await startWeb({
       root,
       assets,
       invalidated: (id) =>
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。'),
-      requestDirectory: () =>
-        output('已配对的网页申请添加项目。请在此输入 pick 选取目录，或用 use 加入已信任目录。'),
-      notice: (code) =>
-        output(
-          '核对网页上的配对码 ' +
-            code +
-            ' · 输入 allow ' +
-            code +
-            ' read 或 allow ' +
-            code +
-            ' work（含审批、写回和本地提交）',
-        ),
+      directories,
+      requestDirectory: () => output('网页申请添加项目。请在此输入 pick 选取目录，或用 use 加入已信任目录。'),
+      ...(manual
+        ? {
+            notice: (code: string) =>
+              output(
+                '核对网页上的配对码 ' + code + ' · 输入 allow ' + code + ' read 或 allow ' + code + ' work',
+              ),
+          }
+        : {}),
     });
     const stop = join(root, 'web-stop-' + web.instance);
-    const rl = createInterface({ input: process.stdin, terminal: !!process.stdin.isTTY });
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal: !!process.stdin.isTTY,
+      historySize: 0,
+    });
+    const prepare = (id: string, file: string) =>
+      prepareWindow(file, web.origin, (cleanup) => web.prepareLaunch(id, cleanup), output);
+    let requests: ReturnType<typeof windowRequests> | undefined;
     const lifetime = new AbortController();
     const end = () => {
       lifetime.abort();
@@ -93,41 +201,104 @@ export async function launchWeb(options: {
     rl.once('close', () => lifetime.abort());
     const check = setInterval(() => {
       if (lstatSync(stop, { throwIfNoEntry: false })) end();
+      else if (!lifetime.signal.aborted)
+        void requests?.poll().catch(() => output('另一个终端的打开请求已失效，请核对项目与授信。'));
     }, 300);
     process.once('SIGTERM', end);
     process.once('SIGINT', end);
     try {
+      requests = windowRequests(root, web.instance, web.registerTrusted, prepare);
       const temp = entry + '.' + web.instance;
-      writeFileSync(temp, JSON.stringify({ origin: web.origin, instance: web.instance }), {
+      writeFileSync(temp, JSON.stringify({ origin: web.origin, instance: web.instance, build: web.build }), {
         mode: 0o600,
         flag: 'wx',
       });
       renameSync(temp, entry);
       let pending: ReturnType<typeof pendingDirectory> | undefined;
-      async function add(path: string, confirmed: boolean, check?: (actual: string) => void) {
+      let auto = !manual;
+      let initial: ReturnType<typeof pendingDirectory> | undefined;
+      async function open(id: string) {
+        let cancel: (() => void) | undefined;
+        try {
+          const file = documentPath(root, randomUUID());
+          cancel = prepare(id, file);
+          await present(target, file, output);
+        } catch {
+          cancel?.();
+          output('未能打开本机窗口。请核对项目与本机档案权限后输入 open。');
+        }
+      }
+      async function add(
+        path: string,
+        confirmed: boolean,
+        check?: (actual: string) => void,
+        startup = false,
+      ) {
+        let actualPath: string | undefined;
         try {
           let canonical = resolve(path);
-          const info = await web.register(canonical, confirmed, (actual) => {
+          const info = await web.register(canonical, confirmed, (actual, trusted) => {
             ensure(!lifetime.signal.aborted);
             ensure(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(actual));
             check?.(actual);
             canonical = actual;
+            actualPath = trusted ? undefined : actual;
           });
           output('项目 ' + info.id + ' · ' + canonical);
+          if (auto && !lifetime.signal.aborted) {
+            auto = false;
+            initial = undefined;
+            await open(info.id);
+          }
         } catch {
+          if (auto && !confirmed && actualPath && !check) {
+            try {
+              initial = pendingDirectory(resolve(path), Date.now());
+              ensure(initial.path === actualPath);
+              if (!target || !startup) output(trustPrompt(initial.path));
+              return;
+            } catch {
+              initial = undefined;
+            }
+          }
           output('未加入项目。请核对目录身份和授信状态。仅在确认目录可信后使用 trust 及完整路径。');
         }
       }
-      await add(directory, trust);
-      output('Web · ' + web.origin);
-      output(
-        '本机控制 · projects | pick | remove 项目编号 | use 路径 | trust 路径 | allow 配对码 read|chat|approval|collab|delivery|git|work [项目编号,项目编号] | pages | revoke 页面编号 | stop',
-      );
+      await add(directory, trust, undefined, true);
+      if (target && initial) {
+        const first = initial;
+        const decision = await confirmStart(first.path, lifetime.signal);
+        if (decision === undefined) output(trustPrompt(first.path));
+        else {
+          initial = undefined;
+          if (decision) await add(first.path, true, first.confirm(first.code, Date.now()));
+          else {
+            output('已取消打开，项目未授信。');
+            if (!web.localProjects().size) return;
+          }
+        }
+      }
+      if (manual) output('Web · ' + web.origin);
+      output('本机控制 · 保持此终端开启。输入 open 新开窗口，help 查看命令，stop 关闭网关。');
       for await (const line of rl) {
         const words = line.trim().split(/\s+/);
         const [cmd, arg, mode = 'read', project, ...trailing] = words;
         try {
           if (cmd === 'stop' || lifetime.signal.aborted) break;
+          if (!cmd) continue;
+          if (cmd === 'help') {
+            output('open [项目编号] | projects | pick | remove 项目编号 | use 路径 | trust 路径');
+            if (manual)
+              output('allow 配对码 read|chat|approval|collab|delivery|git|work [项目编号,项目编号]');
+            output('pages | revoke 页面编号 | stop');
+            continue;
+          }
+          const first = initial;
+          initial = undefined;
+          if (cmd === 'trust' && !arg && first) {
+            await add(first.path, true, first.confirm(first.code, Date.now()));
+            continue;
+          }
           if (cmd === 'pick') {
             pending = undefined;
             ensure(!arg);
@@ -167,10 +338,24 @@ export async function launchWeb(options: {
             continue;
           }
           const selected = web.localProjects();
+          if (cmd === 'open') {
+            if (!arg && selected.size !== 1) {
+              output(
+                selected.size
+                  ? '请用 projects 查看项目，再输入 open 项目编号。'
+                  : '请先使用 pick 选择项目或用 use 加入已信任目录。',
+              );
+              continue;
+            }
+            const id = arg ?? selected.keys().next().value;
+            ensure(words.length <= 2 && id && selected.has(id));
+            await open(id);
+            continue;
+          }
           if (cmd === 'remove') {
             ensure(arg && selected.has(arg) && words.length === 2);
             web.forget(arg);
-            output('已移除入口，包含该项目的页面须重新配对。本机项目信任与数据保留。');
+            output('已移除入口，包含该项目的页面已撤权。本机项目信任与数据保留。');
             continue;
           }
           if (cmd === 'projects') {
@@ -178,14 +363,17 @@ export async function launchWeb(options: {
             continue;
           }
           if (cmd === 'pages') {
-            output(JSON.stringify(web.list()));
+            const pages = web.list();
+            output(
+              JSON.stringify(manual ? pages : pages.map(({ id, claimed, mode }) => ({ id, claimed, mode }))),
+            );
             continue;
           }
           if (cmd === 'revoke') {
             if (!arg || words.length !== 2) {
               output('未撤销。请用 pages 核对，每次输入 revoke 和一个完整页面编号。');
             } else if (!web.list().some((row) => row.id === arg) || !web.revoke(arg)) {
-              output('未撤销。未找到该页面或授权已失效。请用 pages 核对 id，不要使用配对码。');
+              output('未撤销。未找到该页面或授权已失效。请用 pages 核对完整 id。');
             } else {
               output('已撤销页面');
             }
@@ -197,7 +385,8 @@ export async function launchWeb(options: {
             continue;
           }
           ensure(
-            cmd === 'allow' &&
+            manual &&
+              cmd === 'allow' &&
               arg &&
               ['read', 'work', 'approval', 'delivery', 'chat', 'collab', 'git'].includes(mode),
           );
@@ -217,6 +406,7 @@ export async function launchWeb(options: {
       process.off('SIGTERM', end);
       rl.close();
       await web.close();
+      requests?.close();
       rmSync(stop, { force: true });
       rmSync(entry, { force: true });
     }

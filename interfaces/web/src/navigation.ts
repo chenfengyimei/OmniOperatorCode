@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { type Project, uuid } from './channel.js';
 
 const paths = {
+  board: 'board',
+  activity: 'activity',
+  execution: 'execution',
+  tree: 'tree',
+  agents: 'agents',
+  results: 'results',
+  team: 'team',
   chat: 'c',
   files: 'source',
   approval: 'inbox',
@@ -10,6 +17,7 @@ const paths = {
   recovery: 'recovery',
   health: 'health',
   intervention: 'intervention',
+  settings: 'settings',
 } as const;
 export type Page = keyof typeof paths;
 export type View = 'changes' | 'tasks' | 'evidence';

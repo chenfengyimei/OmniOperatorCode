@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { test, expect } from 'vitest';
+import { expect, test } from 'vitest';
 import { lab } from './fixture.js';
 
 function invoke(root: string, path: string, args: string[], input = '') {
@@ -55,20 +55,26 @@ test('CLI keeps stdout machine readable and idempotent across independent client
 
 test.each([
   { action: 'trust', answer: 'trust\r', status: 0, error: '' },
+  { action: 'cli', answer: 'trust\r', status: 0, error: '' },
   { action: 'decline', answer: 'no\r', status: 4, error: 'DENIED' },
   { action: 'interrupt', answer: '\x03', status: 130, error: 'INTERRUPTED' },
 ])(
   'first terminal visit owns stdin once and restores it after $action',
-  ({ answer, status, error }) =>
+  ({ action, answer, status, error }) =>
     lab(async ({ root, path, client }) => {
       const cwd = path + '-terminal';
       mkdirSync(cwd);
       const fixture = pathToFileURL(resolve('tests/product/tty-fixture.mjs')).href;
-      const proc = spawn(process.execPath, ['--import', fixture, resolve('interfaces/cli/dist/index.js')], {
-        cwd,
-        env: { ...process.env, OMNICODE_HOME: root },
-        timeout: process.platform === 'win32' ? 12000 : 5000,
-      });
+      const alias = action === 'cli';
+      const proc = spawn(
+        process.execPath,
+        ['--import', fixture, resolve('interfaces/cli/dist/index.js'), ...(alias ? ['cli', cwd] : [])],
+        {
+          cwd: alias ? path : cwd,
+          env: { ...process.env, OMNICODE_HOME: root },
+          timeout: process.platform === 'win32' ? 12000 : 5000,
+        },
+      );
       let out = '';
       let err = '';
       let answered = false;

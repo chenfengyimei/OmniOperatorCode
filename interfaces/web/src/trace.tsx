@@ -17,14 +17,17 @@ export type View = Page<Task> & {
   workers: { id: string; run: string; state: string; generation: number; taskId: string; attempt: number }[];
   cases: unknown;
 };
-type Node = { id: string; distance: number; row: Task | undefined };
+
 const limit = 512;
 
 // Queue entries are never shared between runs. Only declared 'requires'
 // edges contribute to a path. An absent record cannot establish readiness.
-function ancestors(items: Task[], origin: Task) {
+export function ancestors<T extends { id: string; run: string; dependencies: { requires: string[] } | null }>(
+  items: T[],
+  origin: { run: string; id: string },
+) {
   const rows = new Map(items.filter((t) => t.run === origin.run).map((t) => [t.id, t]));
-  const nodes: Node[] = [];
+  const nodes: { id: string; distance: number; row: T | undefined }[] = [];
   const trail = new Map<string, string>();
   const pending = [{ id: origin.id, distance: 0 }];
   const seen = new Set([origin.id]);

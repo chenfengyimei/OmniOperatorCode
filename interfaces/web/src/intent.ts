@@ -108,7 +108,7 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
     return;
   if (
     reply.state === 'accepted' &&
-    ['prepare', 'create', 'submit', 'feedback'].includes(original.action) &&
+    ['prepare', 'create', 'submit', 'feedback', 'verify'].includes(original.action) &&
     !hasId(reply.reference)
   )
     return;

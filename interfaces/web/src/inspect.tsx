@@ -6,6 +6,7 @@ import { key, matchesSource, NotSent } from './channel.js';
 import { useReceiptHeading } from './focus.js';
 import { type DeliveryHint, deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
 import { BudgetView } from './privacy.js';
+import { WorkingFolder } from './projects.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
 import { RecentIntents } from './recent.js';
 import { InspectTicket, unresolved, useDeadline } from './ticket.js';
@@ -223,6 +224,7 @@ function QuoteRange({
 }
 
 export function Files({
+  projects,
   scan,
   tools,
   index,
@@ -232,6 +234,7 @@ export function Files({
   expired,
 }: {
   tools: Tools;
+  projects: () => void;
   scan: ReturnType<typeof useOperationReceipt>;
   file: Item | undefined;
   open: (item?: Item) => void;
@@ -367,6 +370,7 @@ export function Files({
             {index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan' : '扫描'}
           </button>
         </header>
+        <WorkingFolder name={tools.project.name} en={en} show={projects} />
         {scan.unconfirmed && (
           <div className="warning break" role="status">
             <p>
@@ -504,9 +508,13 @@ export function Files({
       <article>
         {!file ? (
           <Empty icon="code">
-            {en
-              ? 'Select a file to inspect its symbols and lines.'
-              : '选择文件查看符号和行号，可按行添加到对话。'}
+            {!index
+              ? en
+                ? 'Scan the working folder to browse its files.'
+                : '扫描当前工作目录后即可浏览项目文件。'
+              : en
+                ? 'Select a file to inspect its symbols and lines.'
+                : '选择文件查看符号和行号，可按行添加到对话。'}
           </Empty>
         ) : (
           <>
@@ -640,7 +648,13 @@ export function Inbox({
   epoch,
   decisions,
   returnToChat,
+  initial = 0,
+  cursor = 0,
+  source,
 }: {
+  initial?: number;
+  cursor?: number;
+  source?: (run: string) => import('react').ReactNode;
   tools: Tools;
   epoch: number;
   decisions: ReturnType<typeof useApprovalDecisions>;
@@ -650,11 +664,11 @@ export function Inbox({
   const heading = useRef<HTMLHeadingElement>(null);
   const deciding = useRef<string | undefined>(undefined);
   const { revision: version, receipt, entries } = decisions;
-  const [verified, preview] = useState<{ scope: ModelScope; version: number }>();
-  const scope = verified?.version === version ? verified.scope : undefined;
+  const [verified, preview] = useState<{ scope: ModelScope; version: number; epoch: number }>();
+  const scope = verified?.version === version && verified.epoch === epoch ? verified.scope : undefined;
   const [expired, expire] = useState(false);
   const [page, update] = useState<Page<Approval>>(),
-    [pos, set] = useState({ after: 0, watermark: 0 });
+    [pos, set] = useState({ after: initial, watermark: cursor });
   useEffect(() => {
     if (!epoch) return;
     let alive = true;
@@ -687,7 +701,7 @@ export function Inbox({
           s.approval.promptUnits !== row.prompt.length
         )
           throw Error('CONFLICT');
-        preview({ scope: s, version });
+        preview({ scope: s, version, epoch });
       })
       .catch((e) => {
         if (!alive) return;
@@ -700,7 +714,7 @@ export function Inbox({
       window.clearTimeout(timer);
     };
   }, [pos, epoch, request, error, version]);
-  const a = page?.items[0];
+  const a = cursor && page?.cursor !== cursor ? undefined : page?.items[0];
   useLayoutEffect(() => {
     // The event refresh can arrive before the decision's reply. Only move
     // focus if the submitted card disappeared and the user didn't move away.
@@ -790,6 +804,7 @@ export function Inbox({
           →
         </button>
       </div>
+      {source?.(a.run)}
       <p className="warning">
         {a.provider} · {a.model} · {en ? 'Expires' : '到期'} {when(a.expires)}
       </p>
@@ -1276,7 +1291,9 @@ export function ReviewPane({
   epoch,
   attach,
   evidence = false,
+  readOnly = false,
 }: {
+  readOnly?: boolean;
   closeInspector: RefObject<HTMLButtonElement | null>;
   tools: Tools;
   delivery: Delivery;
@@ -1287,7 +1304,7 @@ export function ReviewPane({
 }) {
   const { request, error, refresh, lang: en } = tools;
   const [page, set] = useState<{ review: Review; revision: number; epoch: number }>();
-  const v = page?.review;
+  const v = page?.epoch === epoch ? page.review : undefined;
   const revision = delivery.revision;
   const stale = page?.revision !== revision || page.epoch !== epoch;
   useEffect(() => {
@@ -1323,7 +1340,7 @@ export function ReviewPane({
     );
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
-  const blocked = delivery.busy || stale || v.tickets.some(unresolved);
+  const blocked = readOnly || delivery.busy || stale || v.tickets.some(unresolved);
   const pending = !!deadline || v.tickets.some((t) => t.state === 'pending' && t.expires > Date.now());
   const committed = v.tickets.some((t) => t.state === 'committed');
   const kinds = hint?.kinds ?? [];
@@ -1369,7 +1386,7 @@ export function ReviewPane({
             : `原测试未通过，退出码 ${proof.test.exit}。已阻止写回。可在对话中选择“构建”请求修正，再复验新候选。`}
         </p>
       )}
-      {v.eligible && changes.length > 0 ? (
+      {!readOnly && v.eligible && changes.length > 0 ? (
         <footer>
           <Confirm
             focusAfterSubmit={closeInspector}
@@ -1383,14 +1400,7 @@ export function ReviewPane({
               !tools.allow('approval') ||
               !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
             }
-            run={async () => {
-              try {
-                await request({ action: 'verify', run, key: key(), candidate });
-                refresh();
-              } catch (e) {
-                error(e);
-              }
-            }}
+            run={() => delivery.submit({ action: 'verify', run, key: key(), candidate })}
           >
             <p className="mono">{candidate}</p>
             <p>
@@ -1422,7 +1432,8 @@ export function ReviewPane({
           {deliveryGuidance(en, pending, kinds)}
         </p>
       )}
-      {v.eligible &&
+      {!readOnly &&
+        v.eligible &&
         changes.length > 0 &&
         proof?.state === 'passed' &&
         proof.digest &&
@@ -1462,17 +1473,20 @@ export function ReviewPane({
             ))}
           </footer>
         )}
-      {v.tickets.toReversed().map((t) => (
-        <TicketView
-          key={t.id + t.state}
-          tools={tools}
-          delivery={delivery}
-          stale={stale}
-          ticket={t}
-          review={v}
-          epoch={epoch}
-        />
-      ))}
+      {!readOnly &&
+        v.tickets
+          .toReversed()
+          .map((t) => (
+            <TicketView
+              key={t.id + t.state}
+              tools={tools}
+              delivery={delivery}
+              stale={stale}
+              ticket={t}
+              review={v}
+              epoch={epoch}
+            />
+          ))}
     </section>
   );
 }

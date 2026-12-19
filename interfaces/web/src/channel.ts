@@ -40,7 +40,28 @@ export const key = () => crypto.randomUUID();
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 const route = '/workbench/v1';
+export const manualPairing = () => !!document.querySelector('meta[name=omni-manual][content="1"]');
+// This value belongs to the browser's current history entry. Copying a URL
+// to another tab does not copy it. Never put a grant into browser storage.
+function entryId() {
+  const value = window.navigation?.currentEntry?.id;
+  return value && uuid.test(value) ? value : undefined;
+}
 export async function start(onLock: (reason: string) => void) {
+  const tag = document.querySelector<HTMLMetaElement>('meta[name=omni-launch]');
+  const launch = tag?.content;
+  if (tag) {
+    tag.remove();
+    history.replaceState(null, '', '/');
+    if (!launch || !/^[a-f0-9]{64}$/.test(launch)) throw Error('LOCKED');
+  }
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  const resume = !launch && navigation?.type === 'reload' ? entryId() : undefined;
+  const manual = manualPairing();
+  if (!manual && !launch && !resume) throw Error('OPEN_LOCAL');
+  // replaceState allocates a new entry id. A prior reload header must not
+  // be useful during the next handoff, even on the very same URL.
+  if (resume) history.replaceState(null, '', location.href);
   const build = document.querySelector<HTMLMetaElement>('meta[name=workbench]')?.content;
   const response = await fetch('/info', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
   const meta = await response.json();
@@ -49,7 +70,7 @@ export async function start(onLock: (reason: string) => void) {
     !response.ok ||
     build !== meta.build ||
     !Array.isArray(meta.versions) ||
-    !meta.versions.includes('1.6.0')
+    !meta.versions.includes('1.7.0')
   )
     throw Error('VERSION');
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
@@ -60,6 +81,8 @@ export async function start(onLock: (reason: string) => void) {
     instance = meta.instance as string;
   const leaving = new AbortController();
   let closed = false,
+    direct = false,
+    sequence: number | undefined,
     active = false;
   function activity(e: Event) {
     if (e.isTrusted) active = true;
@@ -67,7 +90,19 @@ export async function start(onLock: (reason: string) => void) {
   // A backgrounded document may lose the ability to sign before a fresh
   // promise resolves. Only the one-shot, page-specific lock is signed ahead.
   let release: RequestInit | undefined;
-  function close() {
+  let handoff: { entry: string; request: RequestInit } | undefined;
+  function prepareReload() {
+    handoff = undefined;
+    const entry = entryId();
+    if (!direct || !entry || closed) return;
+    void packet({ action: 'lock' }, undefined, undefined, entry)
+      .then(({ init }) => {
+        if (direct && !closed && entry === entryId())
+          handoff = { entry, request: { ...init, keepalive: true } };
+      })
+      .catch(() => undefined);
+  }
+  function close(leavingPage = false) {
     if (closed) return;
     closed = true;
     // Stop receiving replies for this page. The pre-signed release has its own
@@ -75,32 +110,49 @@ export async function start(onLock: (reason: string) => void) {
     leaving.abort();
     document.removeEventListener('keydown', activity);
     document.removeEventListener('pointerdown', activity);
+    window.navigation?.removeEventListener('currententrychange', prepareReload);
     if (release) {
-      void fetch(route, release).catch(() => undefined);
+      const transfer = direct && leavingPage && handoff?.entry === entryId() ? handoff?.request : undefined;
+      void fetch(route, transfer ?? release).catch(() => undefined);
       release = undefined;
     }
+    handoff = undefined;
   }
-  async function packet(body: WebCommand, project?: Project, generation?: number) {
+  async function packet(body: WebCommand, project?: Project, generation?: number, reload?: string) {
     const req: Envelope = {
       request: key(),
-      version: '1.6.0',
+      version: meta.versions.includes('1.8.0') ? '1.8.0' : '1.7.0',
       build: meta.build,
       instance,
       connection,
       body,
-      activity: active,
+      activity: !reload && active,
       ...(project ? { project: project.id, trust: project.trust } : {}),
       ...(generation ? { generation } : {}),
     };
-    active = false;
+    if (!reload) active = false;
     const raw = JSON.stringify(req);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (body.action === 'pair' && launch) headers['X-Omni-Launch'] = launch;
+    if (body.action === 'pair' && resume) headers['X-Omni-Reload'] = resume;
+    if (reload) headers['X-Omni-Reload'] = reload;
+    // Assign before awaiting the signer. Concurrent reads may arrive out of
+    // order. The pre-signed pagehide release must work at any point in time.
+    const serial = sequence !== undefined && body.action !== 'lock' ? String(++sequence) : undefined;
+    if (serial) headers['X-Omni-Sequence'] = serial;
     if (body.action !== 'pair')
       headers['X-Omni-Proof'] = hex(
         await crypto.subtle.sign(
           { name: 'ECDSA', hash: 'SHA-256' },
           pair.privateKey,
-          new TextEncoder().encode(location.origin + '\nPOST\n' + route + '\n' + raw),
+          new TextEncoder().encode(
+            location.origin +
+              '\nPOST\n' +
+              route +
+              '\n' +
+              (reload ? 'reload ' + reload + '\n' : serial ? 'sequence ' + serial + '\n' : '') +
+              raw,
+          ),
         ),
       );
     const init: RequestInit = {
@@ -126,7 +178,10 @@ export async function start(onLock: (reason: string) => void) {
     if (closed) throw Error('LOCKED');
     const { req, init } = await packet(body, project, generation);
     if (closed) throw Error('LOCKED');
-    const timeout = AbortSignal.timeout(18000);
+    // Each native dialog can stay open for 90 seconds. Allow these launcher
+    // interactions to outlive the ordinary request deadline.
+    const native = body.action === 'addLocalProject' || body.action === 'showDirectory';
+    const timeout = AbortSignal.timeout(native ? 195000 : 18000);
     const poll = body.action === 'events' && !body.session && wait;
     const r = await fetch(route, {
       ...init,
@@ -135,7 +190,13 @@ export async function start(onLock: (reason: string) => void) {
       // origin check. Never carry an editing request across navigation.
       keepalive: ['events', 'thread', 'draft'].includes(body.action),
       ...(poll ? { headers: { ...init.headers, Prefer: 'wait=2' } } : {}),
-      signal: AbortSignal.any(poll ? [timeout, leaving.signal, poll] : [timeout, leaving.signal]),
+      signal: AbortSignal.any([
+        timeout,
+        leaving.signal,
+        ...((native || poll || ['overview', 'tasks', 'execution', 'activity'].includes(body.action)) && wait
+          ? [wait]
+          : []),
+      ]),
     });
     const value = await r.json();
     if (closed) throw Error('LOCKED');
@@ -152,6 +213,12 @@ export async function start(onLock: (reason: string) => void) {
     }
     if (value.ok !== true || !r.ok || !value.result || typeof value.result !== 'object')
       throw Error('REVIEW');
+    // An immediate manual work grant is not a launcher grant.
+    if (body.action === 'pair') {
+      direct = !!(launch || resume) && r.headers.get('X-Omni-Direct') === '1';
+      if (direct && r.headers.get('X-Omni-Sequence') === '1') sequence = 0;
+      if (!direct && !manual) throw Error('LOCKED');
+    }
     return value.result;
   }
   const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));
@@ -175,13 +242,33 @@ export async function start(onLock: (reason: string) => void) {
   document.addEventListener('keydown', activity);
   document.addEventListener('pointerdown', activity);
   return {
+    direct,
+    board: Boolean(meta.versions.includes('1.8.0')),
+    async projects() {
+      const value = await send<Pick<Access, 'projects' | 'mode'>>({ action: 'projects' });
+      const info = checkedClaim({ ...value, waiting: false });
+      if (!direct || info.waiting || info.mode !== 'work' || info.projects.length > 16) throw Error('REVIEW');
+      return info.projects;
+    },
     code: challenge.code,
     expires: challenge.expires,
     close,
     connection,
     async claim() {
       try {
-        return checkedClaim(await send<Claim>({ action: 'claim' }));
+        const info = checkedClaim(await send<Claim>({ action: 'claim' }));
+        if (direct) {
+          if (
+            info.waiting ||
+            info.mode !== 'work' ||
+            info.projects.length > 16 ||
+            (launch && info.projects.length !== 1)
+          )
+            throw Error('REVIEW');
+          window.navigation?.addEventListener('currententrychange', prepareReload);
+          prepareReload();
+        }
+        return info;
       } catch (error) {
         // A lost response may have consumed the grant. Abandon just this
         // page, even when the user stays on the locked screen.
@@ -190,12 +277,16 @@ export async function start(onLock: (reason: string) => void) {
       }
     },
     async lock() {
+      direct = false;
+      handoff = undefined;
+      let confirmed = false;
       try {
-        await send({ action: 'lock' });
+        const result = await send<{ locked: true }>({ action: 'lock' });
+        confirmed = result.locked === true;
         release = undefined;
       } finally {
         close();
-        onLock('LOCKED');
+        onLock(confirmed ? 'DISCONNECTED' : 'DISCONNECT_UNKNOWN');
       }
     },
     async bind(project: Project) {

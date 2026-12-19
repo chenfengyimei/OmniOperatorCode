@@ -267,6 +267,9 @@ export const sixth = catalogue.slice();
 const clearTarget = { session, revision, watermark: nat };
 add(8, 'clearPreview', clearTarget);
 add(8, 'clearSession', { ...clearTarget, digest }, true);
+export const seventh = catalogue.slice();
+add(4, 'addLocalProject');
+add(4, 'showDirectory');
 export const clearPreviewSchema = record({
   ...clearTarget,
   project: id,
@@ -342,6 +345,218 @@ const current = record(
   },
   ['parent'],
 );
+export const eighth = catalogue.slice();
+const paging = { after, watermark: nat };
+const filters = { session, run, task: id };
+const actor = choice('user', 'main', 'worker', 'tool', 'approval', 'delivery', 'host');
+const block = choice('dependency', 'approval', 'review', 'blocked', 'unknown', 'paused', 'intervention');
+const activityFilters = { ...filters, agent: id, state: id, since: amount, before: amount };
+const taskFilters = { ...filters, agent: id, state: id, block, search: text(96) };
+add(
+  6,
+  'overview',
+  { ...paging, session, run, scope: choice('all', 'attention', 'results', 'interventions') },
+  false,
+  ['session', 'run', 'scope'],
+);
+add(7, 'activity', { ...paging, ...activityFilters }, false, Object.keys(activityFilters));
+add(12, 'tasks', { ...paging, ...taskFilters }, false, Object.keys(taskFilters));
+add(12, 'execution', { ...paging, run, flow: choice('information', 'execution') });
+const windowFields = { project: id, trust: pos, generation: pos, cursor: nat, next: nullable(pos) };
+const base = { run, session, mode: choice('ask', 'plan', 'build') };
+const status = choice(
+  'queued',
+  'approval',
+  'paused',
+  'running',
+  'completed',
+  'cancelled',
+  'failed',
+  'review',
+);
+const evidence = choice('missing', 'observed', 'pending', 'passed', 'failed', 'stale', 'unknown');
+const attention = choice(
+  'disclose',
+  'execute',
+  'intervention',
+  'inspect',
+  'failed',
+  'verify',
+  'apply',
+  'undo',
+  'commit',
+  'delivery',
+  'resume',
+);
+const worker = record({
+  id,
+  generation: nat,
+  attempt: nat,
+  state: choice('reserved', 'running', 'review', 'settled', 'cancelled'),
+});
+const counts = record({ total: nat, running: nat, completed: nat, blocked: nat, waiting: nat });
+const assignment = { task: id, profile: id, generation: nat, attempt: nullable(nat) };
+const result = record({
+  candidate: digest,
+  files: nat,
+  tests: nat,
+  proof: evidence,
+  job: nullable(id),
+  ticket: nullable(id),
+  kind: nullable(choice('apply', 'undo', 'commit')),
+  delivery: nullable(id),
+});
+const summary = record({
+  ...base,
+  state: status,
+  created: amount,
+  updated: nullable(amount),
+  tasks: counts,
+  workers: nat,
+  current: nullable(record(assignment)),
+  block: nullable(block),
+  proofs: nat,
+  result: nullable(result),
+  attention: nullable(attention),
+  approval: nullable(nat),
+  recheck: nullable(run),
+});
+export const overviewSchema = record({
+  ...windowFields,
+  total: nat,
+  items: list(summary, 16),
+  tasks: counts,
+  workers: nat,
+  running: nat,
+  lastResult: nullable(summary),
+  pending: nat,
+  checking: nat,
+  interventions: list(session, 32),
+  interventionCount: nat,
+  activities: nat,
+  partial: yes,
+  model: yes,
+  indexed: yes,
+});
+export const activitySchema = record({
+  ...windowFields,
+  items: list(
+    record({
+      sequence: pos,
+      at: amount,
+      run: nullable(run),
+      session: nullable(session),
+      task: nullable(id),
+      mode: nullable(base.mode),
+      agent: actor,
+      kind: choice(
+        'conversation',
+        'request',
+        'run',
+        'approval',
+        'plan',
+        'organization',
+        'task',
+        'assignment',
+        'attempt',
+        'tool',
+        'intervention',
+        'candidate',
+        'verification',
+        'delivery',
+        'collaboration',
+        'recovery',
+      ),
+      state: id,
+      proof: evidence,
+      reference: nullable(id),
+      count: pos,
+    }),
+    64,
+  ),
+});
+export const tasksSchema = record({
+  ...windowFields,
+  total: nat,
+  items: list(
+    record({
+      ...base,
+      id,
+      goal: nullable(id),
+      plan: nullable(id),
+      stream: nullable(id),
+      revision: pos,
+      generation: nat,
+      profile: id,
+      state: id,
+      block: nullable(block),
+      updated: nullable(amount),
+      requires: nullable(list(id, 1024)),
+      missing: nat,
+      workers: list(worker, 64),
+      attempts: nat,
+      proofs: nat,
+      proof: evidence,
+      transfers: nat,
+      requests: nat,
+      intervention: nullable(id),
+      checks: nat,
+      verdict: nullable(id),
+    }),
+    32,
+  ),
+});
+const node = record({
+  kind: choice(
+    'goal',
+    'context',
+    'plan',
+    'run',
+    'approval',
+    'task',
+    'worker',
+    'tool',
+    'candidate',
+    'verification',
+    'delivery',
+    'decision',
+  ),
+  id,
+  state: id,
+  owner: id,
+  attempt: nullable(nat),
+  updated: nullable(amount),
+  proof: evidence,
+  block: nullable(block),
+  task: nullable(id),
+});
+export const executionSchema = record({
+  ...windowFields,
+  ...base,
+  flow: choice('information', 'execution'),
+  total: nat,
+  missing: nat,
+  items: list(
+    record({
+      source: nullable(node),
+      target: node,
+      edge: choice(
+        'origin',
+        'context',
+        'input',
+        'produces',
+        'requires',
+        'authorizes',
+        'assigns',
+        'checks',
+        'decides',
+        'delivers',
+        'unsynced',
+      ),
+    }),
+    48,
+  ),
+});
 export const threadPageSchema = record(
   {
     current,
@@ -403,7 +618,16 @@ export function wire(version: string, commands: typeof catalogue) {
   );
 }
 export function routed(command: (typeof catalogue)[number]) {
-  return !['pair', 'claim', 'projects', 'lock', 'hello', 'chooseProject'].includes(command.action);
+  return ![
+    'pair',
+    'claim',
+    'projects',
+    'lock',
+    'hello',
+    'chooseProject',
+    'addLocalProject',
+    'showDirectory',
+  ].includes(command.action);
 }
 export function local(commands: typeof catalogue) {
   return record({
@@ -432,7 +656,11 @@ export const fifthRequest = wire('1.4.0', fifth);
 export const fifthIPC = local(fifth);
 export const sixthRequest = wire('1.5.0', sixth);
 export const sixthIPC = local(sixth);
-export const requestSchema = wire('1.6.0', catalogue);
+export const seventhRequest = wire('1.6.0', seventh);
+export const seventhIPC = local(seventh);
+export const eighthRequest = wire('1.7.0', eighth);
+export const eighthIPC = local(eighth);
+export const requestSchema = wire('1.8.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

@@ -673,6 +673,51 @@ export type WebCommand =
       revision: number;
       watermark: number;
       digest: string;
+    }
+  | {
+      action: 'addLocalProject';
+    }
+  | {
+      action: 'showDirectory';
+    }
+  | {
+      action: 'overview';
+      after: number;
+      watermark: number;
+      session?: string;
+      run?: string;
+      scope?: 'all' | 'attention' | 'results' | 'interventions';
+    }
+  | {
+      action: 'activity';
+      after: number;
+      watermark: number;
+      session?: string;
+      run?: string;
+      task?: string;
+      agent?: string;
+      state?: string;
+      since?: number;
+      before?: number;
+    }
+  | {
+      action: 'tasks';
+      after: number;
+      watermark: number;
+      session?: string;
+      run?: string;
+      task?: string;
+      agent?: string;
+      state?: string;
+      block?: 'dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention';
+      search?: string;
+    }
+  | {
+      action: 'execution';
+      after: number;
+      watermark: number;
+      run: string;
+      flow: 'information' | 'execution';
     };
 
 export interface ModelScope {
@@ -701,6 +746,314 @@ export interface ModelScope {
     promptUnits: number;
     contextUnits: number | null;
   } | null;
+}
+
+export interface OverviewPage {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  next: number | null;
+  total: number;
+  /**
+   * @minItems 0
+   * @maxItems 16
+   */
+  items: {
+    run: string;
+    session: string;
+    mode: 'ask' | 'plan' | 'build';
+    state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+    created: number;
+    updated: number | null;
+    tasks: {
+      total: number;
+      running: number;
+      completed: number;
+      blocked: number;
+      waiting: number;
+    };
+    workers: number;
+    current: {
+      task: string;
+      profile: string;
+      generation: number;
+      attempt: number | null;
+    } | null;
+    block: ('dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention') | null;
+    proofs: number;
+    result: {
+      candidate: string;
+      files: number;
+      tests: number;
+      proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+      job: string | null;
+      ticket: string | null;
+      kind: ('apply' | 'undo' | 'commit') | null;
+      delivery: string | null;
+    } | null;
+    attention:
+      | (
+          | 'disclose'
+          | 'execute'
+          | 'intervention'
+          | 'inspect'
+          | 'failed'
+          | 'verify'
+          | 'apply'
+          | 'undo'
+          | 'commit'
+          | 'delivery'
+          | 'resume'
+        )
+      | null;
+    approval: number | null;
+    recheck: string | null;
+  }[];
+  tasks: {
+    total: number;
+    running: number;
+    completed: number;
+    blocked: number;
+    waiting: number;
+  };
+  workers: number;
+  running: number;
+  lastResult: {
+    run: string;
+    session: string;
+    mode: 'ask' | 'plan' | 'build';
+    state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+    created: number;
+    updated: number | null;
+    tasks: {
+      total: number;
+      running: number;
+      completed: number;
+      blocked: number;
+      waiting: number;
+    };
+    workers: number;
+    current: {
+      task: string;
+      profile: string;
+      generation: number;
+      attempt: number | null;
+    } | null;
+    block: ('dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention') | null;
+    proofs: number;
+    result: {
+      candidate: string;
+      files: number;
+      tests: number;
+      proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+      job: string | null;
+      ticket: string | null;
+      kind: ('apply' | 'undo' | 'commit') | null;
+      delivery: string | null;
+    } | null;
+    attention:
+      | (
+          | 'disclose'
+          | 'execute'
+          | 'intervention'
+          | 'inspect'
+          | 'failed'
+          | 'verify'
+          | 'apply'
+          | 'undo'
+          | 'commit'
+          | 'delivery'
+          | 'resume'
+        )
+      | null;
+    approval: number | null;
+    recheck: string | null;
+  } | null;
+  pending: number;
+  checking: number;
+  /**
+   * @minItems 0
+   * @maxItems 32
+   */
+  interventions: string[];
+  interventionCount: number;
+  activities: number;
+  partial: boolean;
+  model: boolean;
+  indexed: boolean;
+}
+
+export interface ActivityPage {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  next: number | null;
+  /**
+   * @minItems 0
+   * @maxItems 64
+   */
+  items: {
+    sequence: number;
+    at: number;
+    run: string | null;
+    session: string | null;
+    task: string | null;
+    mode: ('ask' | 'plan' | 'build') | null;
+    agent: 'user' | 'main' | 'worker' | 'tool' | 'approval' | 'delivery' | 'host';
+    kind:
+      | 'conversation'
+      | 'request'
+      | 'run'
+      | 'approval'
+      | 'plan'
+      | 'organization'
+      | 'task'
+      | 'assignment'
+      | 'attempt'
+      | 'tool'
+      | 'intervention'
+      | 'candidate'
+      | 'verification'
+      | 'delivery'
+      | 'collaboration'
+      | 'recovery';
+    state: string;
+    proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+    reference: string | null;
+    count: number;
+  }[];
+}
+
+export interface ExecutionPage {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  next: number | null;
+  run: string;
+  session: string;
+  mode: 'ask' | 'plan' | 'build';
+  flow: 'information' | 'execution';
+  total: number;
+  missing: number;
+  /**
+   * @minItems 0
+   * @maxItems 48
+   */
+  items: {
+    source: {
+      kind:
+        | 'goal'
+        | 'context'
+        | 'plan'
+        | 'run'
+        | 'approval'
+        | 'task'
+        | 'worker'
+        | 'tool'
+        | 'candidate'
+        | 'verification'
+        | 'delivery'
+        | 'decision';
+      id: string;
+      state: string;
+      owner: string;
+      attempt: number | null;
+      updated: number | null;
+      proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+      block:
+        | ('dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention')
+        | null;
+      task: string | null;
+    } | null;
+    target: {
+      kind:
+        | 'goal'
+        | 'context'
+        | 'plan'
+        | 'run'
+        | 'approval'
+        | 'task'
+        | 'worker'
+        | 'tool'
+        | 'candidate'
+        | 'verification'
+        | 'delivery'
+        | 'decision';
+      id: string;
+      state: string;
+      owner: string;
+      attempt: number | null;
+      updated: number | null;
+      proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+      block:
+        | ('dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention')
+        | null;
+      task: string | null;
+    };
+    edge:
+      | 'origin'
+      | 'context'
+      | 'input'
+      | 'produces'
+      | 'requires'
+      | 'authorizes'
+      | 'assigns'
+      | 'checks'
+      | 'decides'
+      | 'delivers'
+      | 'unsynced';
+  }[];
+}
+
+export interface TasksPage {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  next: number | null;
+  total: number;
+  /**
+   * @minItems 0
+   * @maxItems 32
+   */
+  items: {
+    run: string;
+    session: string;
+    mode: 'ask' | 'plan' | 'build';
+    id: string;
+    goal: string | null;
+    plan: string | null;
+    stream: string | null;
+    revision: number;
+    generation: number;
+    profile: string;
+    state: string;
+    block: ('dependency' | 'approval' | 'review' | 'blocked' | 'unknown' | 'paused' | 'intervention') | null;
+    updated: number | null;
+    requires: string[] | null;
+    missing: number;
+    /**
+     * @minItems 0
+     * @maxItems 64
+     */
+    workers: {
+      id: string;
+      generation: number;
+      attempt: number;
+      state: 'reserved' | 'running' | 'review' | 'settled' | 'cancelled';
+    }[];
+    attempts: number;
+    proofs: number;
+    proof: 'missing' | 'observed' | 'pending' | 'passed' | 'failed' | 'stale' | 'unknown';
+    transfers: number;
+    requests: number;
+    intervention: string | null;
+    checks: number;
+    verdict: string | null;
+  }[];
 }
 
 export interface ThreadPage {

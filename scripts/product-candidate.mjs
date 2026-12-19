@@ -21,14 +21,17 @@ const pkg = (name, file = 'index') =>
 const { connect } = await pkg('product-sdk');
 const { startDaemon } = await pkg('product-daemon');
 const config = JSON.parse(readFileSync(process.env.OMNI_CONTAINER_FIXTURE));
+const e20 = process.argv.includes('--web-e20') ? await import('./web-e20.mjs') : undefined;
 const manualAmount = process.argv.slice(2).some((s) => s.startsWith('--manual-amount'));
 const billing =
-  manualAmount || process.argv.slice(2).some((s) => s.startsWith('--web-amount'))
+  e20 || manualAmount || process.argv.slice(2).some((s) => s.startsWith('--web-amount'))
     ? await import('./web-amount.mjs')
     : undefined;
-const billingMode = manualAmount
-  ? billing.manualAmountMode(process.argv.slice(2))
-  : billing?.amountMode(process.argv.slice(2));
+const billingMode = e20
+  ? e20.e20Mode(process.argv.slice(2), process.env)
+  : manualAmount
+    ? billing.manualAmountMode(process.argv.slice(2))
+    : billing?.amountMode(process.argv.slice(2));
 if (manualAmount) assert(!process.env.OPENCODE_GO_API_KEY, 'Manual F-C requires an offline profile');
 const slowGuest = process.argv.slice(2).find((arg) => arg.startsWith('--web-slow-guest'));
 const traceWsl = process.argv.includes('--web-trace-wsl');
@@ -66,7 +69,7 @@ if (slowGuest)
       !process.env.OPENCODE_GO_API_KEY,
     'Use the offline F-C undo trial with a pinned, dedicated VZ engine',
   );
-if (billingMode) {
+if (billingMode && !e20) {
   assert(process.env.OMNI_GIT_PROFILE);
   delete process.env.OPENCODE_GO_API_KEY;
 }
@@ -137,7 +140,8 @@ if (manual)
       !process.argv.includes('--intervene'),
     'Manual Web testing requires the offline two-file fixture',
   );
-const multi = (!live || process.argv.includes('--multi-file')) && !process.argv.includes('--single-file');
+const multi =
+  (!!e20 || !live || process.argv.includes('--multi-file')) && !process.argv.includes('--single-file');
 const go = live ? (await pkg('rt-providers')).go : undefined;
 const independent = live && multi && process.argv.includes('--ledger-case');
 const secondFile = billing?.changes[1].file ?? 'packages/net/total.cjs';
@@ -300,13 +304,15 @@ if (live && !process.env.OPENCODE_GO_API_KEY) throw Error('UNTESTED: missing cre
 const ledger = live
   ? (await import('./product-account.mjs')).account(process.env.OMNI_PRODUCT_ACCOUNT, go.model)
   : undefined;
-const objective = billing
-  ? billing.objective
-  : independent
-    ? 'Two modules in our synthetic billing test are inconsistent. The base arithmetic operation should return the sum of its arguments; the consumer must forward exactly this total without any surcharge. Run unit once to capture failure. For each of packages/math/add.cjs and packages/net/total.cjs in that order, read then minimally edit just the expression. Keep formatting. Finish with one successful unit rerun. Never edit tests. Six tool calls in all, one per message.'
-    : multi
-      ? 'Repair both the arithmetic package (packages/math/add.cjs) and its consumer (packages/net/total.cjs). Both functions must return the sum for negative, zero, and positive inputs. Use exactly six tool calls in order, one per message: test unit (expect failure), read the first file, edit only the faulty expression, read the second file, edit only the faulty expression, test unit (expect pass). Preserve whitespace and line endings. Do not read back, change tests, or invent an outcome.'
-      : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
+const objective = e20
+  ? e20.repair
+  : billing
+    ? billing.objective
+    : independent
+      ? 'Two modules in our synthetic billing test are inconsistent. The base arithmetic operation should return the sum of its arguments; the consumer must forward exactly this total without any surcharge. Run unit once to capture failure. For each of packages/math/add.cjs and packages/net/total.cjs in that order, read then minimally edit just the expression. Keep formatting. Finish with one successful unit rerun. Never edit tests. Six tool calls in all, one per message.'
+      : multi
+        ? 'Repair both the arithmetic package (packages/math/add.cjs) and its consumer (packages/net/total.cjs). Both functions must return the sum for negative, zero, and positive inputs. Use exactly six tool calls in order, one per message: test unit (expect failure), read the first file, edit only the faulty expression, read the second file, edit only the faulty expression, test unit (expect pass). Preserve whitespace and line endings. Do not read back, change tests, or invent an outcome.'
+        : 'Fix addition in packages/math/add.cjs. First run test with suite unit and observe failure. Then read packages/math/add.cjs, edit exactly a-b to a+b and run test with suite unit again. Never change checks. Use one tool at a time.';
 const file = billing?.changes[0].file ?? 'packages/math/add.cjs';
 const original = 'module.exports=(a,b)=>a-b;';
 async function lab(seq) {
@@ -362,6 +368,7 @@ async function lab(seq) {
       !body.tools &&
       body.messages.some((m) => m.role === 'system' && m.content.includes('Independent reviewer.'));
     if (billing && reviewer) independentReviews++;
+    const summary = e20 && !body.tools && !reviewer ? e20.localSummary(body.messages) : undefined;
     const result = reviewer
       ? {
           summary: billing
@@ -402,7 +409,7 @@ async function lab(seq) {
                   file: other ? secondFile : file,
                   before: billing ? billing.changes[Number(other)].before : other ? 'add(a,b)-1' : 'a-b',
                   after: billing
-                    ? !other && !correction
+                    ? !e20 && !other && !correction
                       ? billing.hardcoded
                       : billing.changes[Number(other)].after
                     : other
@@ -424,7 +431,7 @@ async function lab(seq) {
             },
           ],
         }
-      : { content: JSON.stringify(result) };
+      : { content: summary ?? JSON.stringify(result) };
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const frames = [
       { choices: [{ index: 0, delta, finish_reason: null }] },
@@ -512,7 +519,7 @@ async function lab(seq) {
           GIT_CONFIG_NOSYSTEM: '1',
           GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
           // The terminal's status reads must not refresh the index between checkpoints.
-          ...(manualAmount ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
+          ...(manualAmount || e20 ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
           ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
         },
       }).trim();
@@ -604,12 +611,15 @@ async function lab(seq) {
       { mode: 0o600 },
     );
     mark('model-configuration');
-    await client.call('model.set', {
-      project,
-      revision: 0,
+    const target = {
       model: live ? go.model : 'local',
       provider: live ? 'go' : 'local',
       endpoint: live ? go.base : 'http://127.0.0.1:' + server.address().port + '/v1',
+    };
+    await client.call('model.set', {
+      project,
+      revision: 0,
+      ...target,
       tokens: 400000,
       cost: 480000,
       rate: 1000000,
@@ -648,6 +658,8 @@ async function lab(seq) {
         project,
         git,
         original: amount ? amount.initial[file] : original,
+        e20,
+        target: e20 && { ...target, image: config.image, executableDigest: config.executableDigest },
         amount: amount && {
           ...amount,
           bridged: !!config.directory,
@@ -706,10 +718,42 @@ async function lab(seq) {
           .then(() => client.call('runs.list', { project }))
           .catch(() => null);
         // A manual F-C session may already have intents before its first run.
-        if (!manualAmount && !receiptCut && Array.isArray(history) && history.length === 0)
+        if (!e20 && !manualAmount && !receiptCut && Array.isArray(history) && history.length === 0)
           preserveForReview = false;
         throw error;
       });
+      if (e20) {
+        preserveForReview = true;
+        if (!live) {
+          assert.equal(result.used.requests, seen);
+          assert.equal(independentReviews, 1);
+        }
+        const generations = new Set();
+        for (let i = 0; i < 2; i++) {
+          mark('e20-reopen');
+          const reopened = await restart();
+          generations.add(await e20.verifyE20({ pkg, root, project, ...reopened, amount, result }));
+        }
+        assert.equal(generations.size, 2);
+        const { project: _, ...used } = result.used;
+        console.log(
+          JSON.stringify({
+            mode: 'E20',
+            live,
+            browser: result.browser,
+            base: amount.base,
+            candidate: amount.candidate,
+            commit: result.commit,
+            workers: result.workers,
+            proofs: 7,
+            summary: result.delta,
+            used,
+            reopens: generations.size,
+          }),
+        );
+        preserveForReview = false;
+        return;
+      }
       if (amount) {
         preserveForReview = true;
         assert(result && seen === result.used.requests);
@@ -1444,6 +1488,7 @@ async function lab(seq) {
   }
 }
 try {
+  if (e20 && live) e20.checkAccount(go, (await import('@omnioperator/rt-providers')).go, ledger);
   await lab(1);
 } catch (error) {
   if (!keyboardTrial) throw error;

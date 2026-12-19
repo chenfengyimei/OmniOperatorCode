@@ -1,5 +1,9 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
+  ActivityPage,
+  ExecutionPage,
+  OverviewPage,
+  TasksPage,
   BranchPage,
   ClearPreview,
   ModelScope,
@@ -9,6 +13,11 @@ import type {
   WebCommand,
 } from './generated.js';
 import {
+  eighth,
+  overviewSchema,
+  activitySchema,
+  tasksSchema,
+  executionSchema,
   branchPageSchema,
   catalogue,
   clearPreviewSchema,
@@ -21,6 +30,7 @@ import {
   replySchema,
   routed,
   second,
+  seventh,
   sixth,
   third,
   threadPageSchema,
@@ -28,9 +38,21 @@ import {
   wire,
 } from './schema.js';
 
-export type { BranchPage, ClearPreview, ModelScope, Readiness, ThreadPage, ToolTrace, WebCommand };
+export type {
+  ActivityPage,
+  ExecutionPage,
+  OverviewPage,
+  TasksPage,
+  BranchPage,
+  ClearPreview,
+  ModelScope,
+  Readiness,
+  ThreadPage,
+  ToolTrace,
+  WebCommand,
+};
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0' | '1.6.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0' | '1.6.0' | '1.7.0' | '1.8.0';
   request: string;
   build: string;
   instance: string;
@@ -49,7 +71,20 @@ export type WorkbenchRequest = {
     project: string;
     trust: number;
     generation: number;
-    body: Exclude<WebCommand, { action: 'pair' | 'claim' | 'hello' | 'projects' | 'lock' | 'chooseProject' }>;
+    body: Exclude<
+      WebCommand,
+      {
+        action:
+          | 'pair'
+          | 'claim'
+          | 'hello'
+          | 'projects'
+          | 'lock'
+          | 'chooseProject'
+          | 'addLocalProject'
+          | 'showDirectory';
+      }
+    >;
   };
 };
 let engine: Ajv2020 | undefined;
@@ -94,7 +129,15 @@ const v12 = byAction<Envelope>(third, '1.2.0');
 const v13 = byAction<Envelope>(fourth, '1.3.0');
 const v14 = byAction<Envelope>(fifth, '1.4.0');
 const v15 = byAction<Envelope>(sixth, '1.5.0');
-const current = byAction<Envelope>(catalogue, '1.6.0');
+const v16 = byAction<Envelope>(seventh, '1.6.0');
+const v17 = byAction<Envelope>(eighth, '1.7.0');
+const current = byAction<Envelope>(catalogue, '1.8.0');
+export const boardPages = {
+  overview: checker<OverviewPage>(overviewSchema),
+  activity: checker<ActivityPage>(activitySchema),
+  tasks: checker<TasksPage>(tasksSchema),
+  execution: checker<ExecutionPage>(executionSchema),
+};
 export const clearPreview = checker<ClearPreview>(clearPreviewSchema);
 const declaration = checker<Readiness>(readinessSchema);
 const trace = checker<ToolTrace>(toolTraceSchema);
@@ -129,6 +172,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.3.0') return v13(raw);
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
+    if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.7.0') return v17(raw);
   }
   return current(raw);
 }

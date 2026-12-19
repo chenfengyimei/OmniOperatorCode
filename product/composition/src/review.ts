@@ -86,11 +86,15 @@ export function recordReview(
   const payload: Review = { decision, tests, changes };
   requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
+  if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
 }
 
 export function recentReviews(db: Journal, revision: number, selected?: string) {
   const visible: Review[] = [];
-  for (const run of db.list<ProductRun>('run').reverse()) {
+  const rows =
+    selected === undefined ? db.list<ProductRun>('run').reverse() : [db.get<ProductRun>('run', selected)];
+  for (const run of rows) {
+    if (!run) continue;
     if (
       (selected !== undefined && run.id !== selected) ||
       run.mode !== 'build' ||

@@ -209,6 +209,24 @@ try {
   );
   await page.locator('.timeline').first().waitFor();
   checks.push('plan+SSE+IPC');
+  if (!kit) {
+    await click('工作台');
+    await page.locator('.wb-hero h1').filter({ hasText: '请解释这个函数应如何测试' }).waitFor();
+    await page.locator('.wb-hero .wb-state').filter({ hasText: '已完成' }).waitFor();
+    await page.locator('.wb-tabs').getByText('活动流', { exact: true }).click();
+    await page
+      .locator('.wb-event')
+      .filter({ hasText: '计划' })
+      .getByRole('button', { name: '来源会话' })
+      .first()
+      .click();
+    await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
+    await page.locator('.rail .links').getByText('核查与环境', { exact: true }).click();
+    await click('兼容界面');
+    await page.locator('.rail .sessions button').first().click();
+    await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
+    checks.push('overview+plan-activity+source+classic');
+  }
   await click('Inspector');
   await click('任务');
   await shot('thread');

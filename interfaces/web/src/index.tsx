@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   type Access,
   type Channel,
+  manualPairing,
   type Project,
   type Reference,
   type Request,
@@ -10,6 +11,9 @@ import {
   start,
   type Timeline,
 } from './channel.js';
+import { Badge, type Board, destinations, type Focus, parent, sections, usePage } from './board/data.js';
+import { ApprovalSource, ContextStrip, Decisions, Subnav } from './board/home.js';
+import { Details, Workspace } from './board/index.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
@@ -26,9 +30,11 @@ import {
   type View,
 } from './navigation.js';
 import { Health } from './privacy.js';
+import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
-import { Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
+import { ProfileMenu, SettingsPage, type SettingsSection } from './settings.js';
+import { Confirm, Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
 const nav: [Page, IconName, string, string][] = [
   ['chat', 'chat', '对话', 'Chat'],
@@ -41,11 +47,59 @@ const nav: [Page, IconName, string, string][] = [
   ['health', 'shield', '环境与用量', 'Health & usage'],
 ];
 
+function LaunchHelp({ en, expanded = false }: { en: boolean; expanded?: boolean }) {
+  return (
+    <details className="launch-help" open={expanded}>
+      <summary>{en ? 'How to reopen the workbench' : '如何重新打开工作台'}</summary>
+      <p>
+        {en ? 'If the launch terminal is still open, enter ' : '启动终端仍在运行时输入 '}
+        <code>open</code>
+        {en
+          ? ' to open a new full workbench window. For another project, add its project ID.'
+          : ' 打开新的完整工作台窗口。其他项目请在后面附项目编号。'}
+      </p>
+      <p>
+        {en ? 'If the terminal was closed, run ' : '如果启动终端已关闭，在项目目录运行 '}
+        <code>pnpm start</code>
+        {en ? ' from the source checkout. For an installed copy, run ' : '。安装版运行 '}
+        <code>omnicode web</code>
+        {en
+          ? '. The launcher will open a new window without another approval.'
+          : '。启动器会打开新窗口，无需再次授权。'}
+      </p>
+    </details>
+  );
+}
+
+const transient = (e: unknown) =>
+  e instanceof TypeError ||
+  (e instanceof Error && (e.name === 'TimeoutError' || ['UNAVAILABLE', 'INTERRUPTED'].includes(e.message)));
+
+function Reconnect({ en, direct, retry }: { en: boolean; direct: boolean; retry: () => void }) {
+  return (
+    <div className="curtain reconnect" role="status">
+      <Mark size={34} />
+      <h2>{en ? 'Reconnecting to your workbench' : '正在重新连接本机工作台'}</h2>
+      <p>
+        {en
+          ? 'This window will resume automatically. Keep it open while the local service reconnects.'
+          : '本机服务恢复后会自动继续，请保留此窗口，无需刷新。'}
+      </p>
+      <button type="button" className="outline" onClick={retry}>
+        <Icon name="refresh" />
+        {en ? 'Retry now' : '立即重连'}
+      </button>
+      {direct && <LaunchHelp en={en} />}
+    </div>
+  );
+}
+
 function ProjectView({
   channel,
   access,
   project,
   select,
+  updateProjects,
   view,
   navigate,
   request,
@@ -58,6 +112,7 @@ function ProjectView({
   access: Access;
   project: Project;
   select: (p: Project) => void;
+  updateProjects: (projects: Project[]) => void;
   view: Location;
   navigate: (view: Location, replace?: boolean) => void;
   request: Request;
@@ -67,6 +122,10 @@ function ProjectView({
   theme: () => void;
 }) {
   const { session, page, panel, run } = view;
+  const [enabled, toggleBoard] = useState(
+    channel.direct || sections.some(([p]) => p === page) || page === 'team',
+  );
+  const [trail, focus] = useState<Focus[]>([]);
   const [snapshot, set] = useState<Snapshot>(),
     [epoch, bump] = useState(0),
     [tick, advance] = useState(0);
@@ -111,7 +170,19 @@ function ProjectView({
   const [collapsed, hide] = useState(false),
     [compact, density] = useState(false),
     [covered, cover] = useState(document.hidden);
-  const [directory, setDirectory] = useState<'idle' | 'waiting' | 'sent' | 'unavailable'>('idle');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
+  const modern = enabled && channel.board;
+  const overview = usePage(
+    { request, epoch, cursor: snapshot?.cursor ?? 0 },
+    { action: 'overview' },
+    modern && !covered,
+  );
+  const total = overview.data?.pending ?? snapshot?.pending ?? 0;
+  const selectedApproval = usePage(
+    { request, epoch, cursor: snapshot?.cursor ?? 0 },
+    { action: 'overview', session, run },
+    modern && !covered && page === 'approval' && !!run && !!session,
+  );
   const [loading, load] = useState(false);
   const error = useCallback((e: unknown) => warn(describe(e, en)), [en]);
   const refresh = useCallback(() => {
@@ -198,11 +269,68 @@ function ProjectView({
     [navigate, session, run],
   );
   const route = (v: Page) => {
-    navigate({ ...view, page: v, point: undefined });
+    if (channel.board && sections.some(([p]) => p === v)) toggleBoard(true);
+    focus([]);
+    navigate({
+      ...view,
+      page: v,
+      point: undefined,
+      ...(modern && v !== 'chat' ? { panel: undefined, run: '' } : {}),
+    });
     drawer(false);
     show('');
   };
+  const openSettings = (section: SettingsSection = 'profile') => {
+    setSettingsSection(section);
+    route('settings');
+  };
+  const board: Board | undefined =
+    modern && snapshot
+      ? {
+          request,
+          epoch,
+          cursor: snapshot.cursor,
+          snapshot,
+          en,
+          name: project.name,
+          page,
+          session,
+          run,
+          overview: overview.data,
+          folders: () => show('projects'),
+          inspect: ({ run, session, task, tab }) =>
+            focus((history) => [
+              ...history.slice(-15),
+              { run, session, ...(task ? { task } : {}), ...(tab !== undefined ? { tab } : {}) },
+            ]),
+          open: (next, source) => {
+            focus([]);
+            if (source) navigate({ ...home, page: next, session: source.session, run: source.run });
+            else route(next);
+          },
+        }
+      : undefined;
+  const target = trail.at(-1);
+  const boardPage = sections.some(([p]) => p === page) || page === 'team';
   const previousSession = useRef(session);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (modern && overview.error === 'INVALID') {
+      toggleBoard(false);
+      if (boardPage) navigate(home, true);
+      warn(
+        en
+          ? 'Classic view opened. The project host lacks WB 1.8.'
+          : '项目宿主未提供 WB 1.8，已打开兼容界面。',
+      );
+    }
+  }, [modern, overview.error, boardPage, navigate, en]);
+  useEffect(() => {
+    if (!modern && boardPage) navigate(home, true);
+  }, [modern, boardPage, navigate]);
+  useEffect(() => {
+    if (covered) focus([]);
+  }, [covered]);
   useLayoutEffect(() => {
     if (previousSession.current !== session) {
       previousSession.current = session;
@@ -215,9 +343,11 @@ function ProjectView({
     drawer(false);
     show('');
     for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
+    document.querySelector('.body')?.scrollTo(0, 0);
     if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
     else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
-    else heading.current?.focus({ preventScroll: true });
+    else if (mounted.current || page !== 'board') heading.current?.focus({ preventScroll: true });
+    mounted.current = true;
     lastPanel.current = panel;
   }, [page, session, panel]);
   useLayoutEffect(() => {
@@ -279,11 +409,17 @@ function ProjectView({
     }
     document.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', visible);
+    // Returning from the back/forward cache does not consistently emit a
+    // visibilitychange event in every browser. Treat pageshow as another
+    // recovery boundary so the restored window performs an authenticated
+    // read before showing its previous content again.
+    window.addEventListener('pageshow', visible);
     window.addEventListener('offline', visible);
     window.addEventListener('online', visible);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pageshow', visible);
       window.removeEventListener('offline', visible);
       window.removeEventListener('online', visible);
     };
@@ -364,7 +500,7 @@ function ProjectView({
         status(false);
         cover(true);
         reconnect = true;
-        error(e);
+        if (!transient(e)) error(e);
         wait = Math.min(15000, Math.max(500, wait * 2));
       }
       if (live) timer = window.setTimeout(() => void loop(), wait);
@@ -397,19 +533,26 @@ function ProjectView({
   const title =
     page === 'chat'
       ? (active?.title ?? (session ? threadTitle : en ? 'New conversation' : '新对话'))
-      : nav.find((n) => n[0] === page)?.[en ? 3 : 2];
+      : page === 'settings'
+        ? en
+          ? 'Settings'
+          : '设置'
+        : (modern
+            ? [...destinations, ...sections, ['team', 'arcs', '团队观察', 'Team observation'] as const, ...nav]
+            : nav
+          ).find((n) => n[0] === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
   const button = ([target, icon, zh, eng]: (typeof nav)[number]) => (
     <button
       key={target}
       type="button"
-      aria-current={page === target ? 'page' : undefined}
-      className={'nav ' + (page === target ? 'selected' : '')}
+      aria-current={(modern ? parent(page) : page) === target ? 'page' : undefined}
+      className={'nav ' + ((modern ? parent(page) : page) === target ? 'selected' : '')}
       onClick={() => route(target)}
     >
       <Icon name={icon} />
       {en ? eng : zh}
-      {target === 'approval' && !!snapshot?.pending && <b className="badge">{snapshot.pending}</b>}
+      {target === 'approval' && total > 0 && <b className="badge">{total}</b>}
     </button>
   );
   return (
@@ -419,22 +562,18 @@ function ProjectView({
       onBlurCapture={(e) => composing.delete(e.target)}
       className={
         'shell ' +
+        (modern ? 'modern ' : '') +
         (compact ? 'compact ' : '') +
         (menuOpen ? 'drawer ' : '') +
         (collapsed ? 'collapsed ' : '') +
         (panel && page === 'chat' ? 'side' : '')
       }
     >
-      {covered && (
+      {covered && !online && <Reconnect en={en} direct={channel.direct} retry={refresh} />}
+      {covered && online && (
         <div className="curtain" role="status">
           <Mark />
-          {online
-            ? en
-              ? 'Checking page access…'
-              : '正在复核页面权限…'
-            : en
-              ? 'Reconnecting to local service'
-              : '正在重新连接本机服务'}
+          {en ? 'Checking page access…' : '正在复核页面权限…'}
           <button type="button" onClick={refresh}>
             {en ? 'Retry' : '重连'}
           </button>
@@ -470,14 +609,21 @@ function ProjectView({
             <Icon name="panel" />
           </button>
         </header>
-        <button type="button" className="project" onClick={() => show('projects')}>
+        <button
+          type="button"
+          className="project"
+          aria-haspopup="dialog"
+          title={en ? 'Open or switch projects' : '打开或切换项目'}
+          onClick={() => show('projects')}
+        >
           <span className="cube">
-            <Icon name="box" size={19} />
+            <Icon name="folder" size={19} />
           </span>
           <span>
             <b>{project.name}</b>
             <small>
-              {en ? 'Local project' : '本机项目'} · {short(project.id)}
+              {en ? 'Projects & folders' : '工作目录 · 切换项目'}
+              {access.projects.length > 1 && ' (' + access.projects.length + ')'}
             </small>
           </span>
           <Icon name="down" />
@@ -491,7 +637,13 @@ function ProjectView({
             <Icon name="search" />
           </button>
         </div>
-        <div className="links">{nav.slice(1, 7).map(button)}</div>
+        <div className="links">{modern ? destinations.map(button) : nav.slice(1, 7).map(button)}</div>
+        {!modern && channel.board && (
+          <button className="nav" type="button" onClick={() => route('board')}>
+            <Icon name="board" />
+            {en ? 'Workbench' : '工作台'}
+          </button>
+        )}
         <div className="bar label">
           <b>{older ? (en ? 'Archived' : '已归档') : en ? 'Recent' : '最近会话'}</b>
           <button type="button" onClick={() => archive(!older)}>
@@ -526,6 +678,7 @@ function ProjectView({
             <span className="spacer" />
             <Icon name="arrow" size={15} />
           </button>
+          <ProfileMenu en={en} openSettings={openSettings} />
         </footer>
       </div>
       <main inert={covered || menuOpen || inDetails} data-events-through={synced}>
@@ -544,19 +697,81 @@ function ProjectView({
           >
             <Icon name="panel" />
           </button>
-          {page !== 'chat' && (
+          {page !== 'chat' && (!modern || page === 'approval' || page === 'settings') && (
             <button type="button" ref={returnToChat} title="Chat" onClick={() => route('chat')}>
               <Icon name="chat" />
             </button>
           )}
-          <b tabIndex={-1} ref={heading}>
+          <b tabIndex={-1} ref={heading} title={title}>
             {title}
           </b>
+          {modern && (
+            <>
+              <button
+                type="button"
+                className="wb-project"
+                onClick={() => show('projects')}
+                title={project.name}
+              >
+                <Icon name="folder" size={15} />
+                <span>{project.name}</span>
+              </button>
+              <span className="wb-phase">
+                <small>
+                  <span className="dot" /> {online ? (en ? 'Connected' : '已连接') : en ? 'Offline' : '离线'}
+                </small>
+                {overview.data?.items[0] && (
+                  <>
+                    <Badge state={overview.data.items[0].state} en={en} />
+                    {page !== 'chat' && (
+                      <small className="wb-goal">
+                        {
+                          snapshot?.items.find(
+                            (s) => s.id === overview.data?.items[0]?.session && s.state !== 'cleared',
+                          )?.title
+                        }
+                      </small>
+                    )}
+                  </>
+                )}
+              </span>
+            </>
+          )}
           <span className="spacer" />
-          {!!snapshot?.pending && page !== 'approval' && (
-            <button type="button" className="alert" onClick={() => route('approval')}>
+          {modern && (
+            <>
+              <label className="wb-scope">
+                <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
+                <select
+                  autoComplete="off"
+                  aria-label={en ? 'View scope' : '视图范围'}
+                  value={page === 'team' ? 'team' : 'project'}
+                  onChange={(e) => route(e.target.value === 'team' ? 'team' : 'board')}
+                >
+                  <option value="project">{en ? 'My work' : '我的工作'}</option>
+                  <option value="team">{en ? 'Team view' : '团队观察'}</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="wb-key"
+                aria-label={en ? 'Commands' : '命令面板'}
+                onClick={() => show('search')}
+              >
+                <Icon name="search" />
+                <kbd>⌘ K</kbd>
+              </button>
+            </>
+          )}
+          {(total > 0 || modern) && page !== 'approval' && (
+            <button
+              type="button"
+              aria-label={modern ? (en ? 'Pending items ' : '待处理事项 ') + total : undefined}
+              className={total ? 'alert' : 'wb-none'}
+              onClick={() => route('approval')}
+            >
               <Icon name="bell" />
-              {snapshot.pending}
+              {total}
             </button>
           )}
           <button
@@ -588,6 +803,27 @@ function ProjectView({
             </button>
           )}
         </header>
+        {modern && overview.error && (
+          <div className="wrap warning" role="alert">
+            {en ? 'Overview not synced.' : '工作台未同步。'}
+            <button type="button" onClick={refresh}>
+              {en ? 'Refresh' : '刷新数据'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                toggleBoard(false);
+                navigate(home);
+              }}
+            >
+              {en ? 'Open classic view' : '使用兼容界面'}
+            </button>
+          </div>
+        )}
+        {board && page === 'chat' && <ContextStrip c={board} />}
+        {board && ['files', 'health', 'recovery', 'collaboration', 'intervention'].includes(page) && (
+          <Subnav c={board} />
+        )}
         {problem && (
           <div className="bar warning" role="alert">
             {problem}
@@ -664,7 +900,32 @@ function ProjectView({
           </div>
         )}
         {snapshot && (
-          <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
+          <div
+            className={
+              page === 'chat'
+                ? 'body talk'
+                : page === 'approval'
+                  ? 'body inbox'
+                  : page === 'settings'
+                    ? 'body settings-body'
+                    : 'body'
+            }
+          >
+            {board && boardPage && !covered && (
+              <Workspace
+                key={page === 'results' ? page + run : page}
+                c={board}
+                channel={channel}
+                access={access}
+                tools={controls}
+                delivery={delivery}
+                attach={(a) => {
+                  attach(a);
+                  openChat(session);
+                }}
+              />
+            )}
+            {board && page === 'approval' && !covered && <Decisions c={board} />}
             <div hidden={page !== 'chat'} className="thread">
               <Chat
                 key={session}
@@ -693,6 +954,7 @@ function ProjectView({
                 }
                 clear={() => setQuote(undefined)}
                 choose={openChat}
+                projects={() => show('projects')}
                 files={() => route('files')}
                 inbox={() => route('approval')}
                 inspect={(id) => {
@@ -702,6 +964,7 @@ function ProjectView({
             </div>
             {page === 'files' && (
               <Files
+                projects={() => show('projects')}
                 scan={scan}
                 key={snapshot.index}
                 index={snapshot.index}
@@ -717,9 +980,23 @@ function ProjectView({
                 }}
               />
             )}
-            {page === 'approval' && (
-              <Inbox tools={controls} epoch={epoch} decisions={decisions} returnToChat={returnToChat} />
-            )}
+            {page === 'approval' &&
+              (!board || (!covered && (!run || selectedApproval.data || selectedApproval.error))) && (
+                <Inbox
+                  {...(board
+                    ? {
+                        cursor: snapshot.cursor,
+                        source: (id: string) => <ApprovalSource c={board} id={id} />,
+                      }
+                    : {})}
+                  {...(board && run ? { initial: selectedApproval.data?.items[0]?.approval ?? 0 } : {})}
+                  key={run + ':' + (selectedApproval.data?.items[0]?.approval ?? 0)}
+                  tools={controls}
+                  epoch={epoch}
+                  decisions={decisions}
+                  returnToChat={returnToChat}
+                />
+              )}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
             {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
             {(page === 'collaboration' || page === 'intervention') && (
@@ -751,28 +1028,87 @@ function ProjectView({
                     eventsThrough: synced,
                   }}
                 />
+                {access.mode === 'chat' && (
+                  <p>
+                    {en
+                      ? 'This tab can chat. Run the local launcher again to open the full workbench.'
+                      : '本页仅可对话。重新运行本机启动命令即可打开完整工作台。'}
+                  </p>
+                )}
                 <p>
                   {en
                     ? 'Manage credentials, environment setup, backups and publication in the local CLI.'
                     : '凭证管理、环境配置、备份与公网发布请使用本机入口。'}
                 </p>
                 <footer>
+                  {channel.board && (
+                    <button
+                      type="button"
+                      className="outline"
+                      onClick={() => {
+                        toggleBoard(!modern);
+                        navigate({ ...home, page: modern ? 'chat' : 'board' });
+                      }}
+                    >
+                      {modern ? (en ? 'Classic view' : '兼容界面') : en ? 'Workbench' : '新版工作台'}
+                    </button>
+                  )}
                   <button type="button" className="outline" onClick={language}>
                     {en ? '简体中文' : 'English'}
                   </button>
                   <button type="button" className="outline" onClick={() => density(!compact)}>
                     {compact ? '舒适 / Regular' : '紧凑 / Compact'}
                   </button>
-                  <button type="button" className="outline" onClick={() => void channel.lock().catch(error)}>
-                    <Icon name="lock" />
-                    {en ? 'Lock page' : '锁定页面'}
-                  </button>
                 </footer>
+                <details className="connection-settings">
+                  <summary>{en ? 'Connection settings' : '连接管理'}</summary>
+                  <p>
+                    {en
+                      ? 'Close the window when you finish. Use disconnect to end access in this window only.'
+                      : '用完直接关闭窗口即可。如需立即结束本窗口的访问，可在此断开。'}
+                  </p>
+                  <Confirm
+                    label={en ? 'Disconnect this window' : '断开此窗口'}
+                    title={en ? 'End access in this window?' : '要断开此窗口吗？'}
+                    run={() => channel.lock().catch(error)}
+                  >
+                    <p>
+                      {en
+                        ? 'Unsaved edits may be lost. Running tasks and other windows will continue. To return, open a new window from the launcher.'
+                        : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。断开后需要重新启动工作台窗口。'}
+                    </p>
+                  </Confirm>
+                </details>
               </section>
+            )}
+            {page === 'settings' && (
+              <SettingsPage
+                key={project.id + ':' + project.trust}
+                project={project}
+                en={en}
+                dark={dark}
+                language={language}
+                theme={theme}
+                initialSection={settingsSection}
+              />
             )}
           </div>
         )}
+        {board && (
+          <nav className="wb-bottom" aria-label={en ? 'Quick navigation' : '底部导航'}>
+            {destinations.slice(0, 5).map(button)}
+          </nav>
+        )}
       </main>
+      {board && target && !covered && (
+        <Details
+          key={trail.length + target.run + target.task}
+          c={board}
+          target={target}
+          tools={controls}
+          close={() => focus((stack) => stack.slice(0, -1))}
+        />
+      )}
       {page === 'chat' && panel && (
         <div
           id="inspector"
@@ -822,8 +1158,8 @@ function ProjectView({
           title={
             modal === 'projects'
               ? en
-                ? 'Authorized projects'
-                : '已授权项目'
+                ? 'Projects & folders'
+                : '项目与工作目录'
               : en
                 ? 'Quick access'
                 : '快速访问'
@@ -831,48 +1167,30 @@ function ProjectView({
           close={() => show('')}
         >
           {modal === 'projects' ? (
-            <>
-              {access.projects.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  className="nav"
-                  onClick={() => {
-                    show('');
-                    select(p);
-                  }}
-                >
-                  <Icon name="box" />
-                  {p.name} · {short(p.id)}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="nav"
-                disabled={directory === 'waiting'}
-                onClick={() => {
-                  setDirectory('waiting');
-                  void request<{ notified: true }>({ action: 'chooseProject' })
-                    .then((v) => setDirectory(v.notified === true ? 'sent' : 'unavailable'))
-                    .catch(() => setDirectory('unavailable'));
-                }}
-              >
-                <Icon name="add" />
-                {en ? 'Add local project' : '添加本机项目'}
-              </button>
-              <p className="muted" role="status">
-                {directory === 'sent' && (en ? 'Sent to your terminal. ' : '已通知本机终端。')}
-                {directory === 'unavailable' &&
-                  (en ? 'Check the launcher directly. ' : '请直接查看启动终端。')}
-                {en
-                  ? 'In that terminal, enter pick to choose a folder or use with a trusted path. Confirm the directory, then pair a new page. This page keeps its current access.'
-                  : '在启动终端输入 pick 选择目录，也可用 use 加入已信任目录。核对后为新页面配对，本页权限不变。'}
-              </p>
-              <button type="button" className="outline" onClick={() => void channel.lock().catch(error)}>
-                <Icon name="lock" />
-                {en ? 'Lock page' : '锁定页面'}
-              </button>
-            </>
+            <Projects
+              access={access}
+              channel={channel}
+              request={request}
+              project={project}
+              snapshot={snapshot}
+              en={en}
+              route={route}
+              update={updateProjects}
+              select={(next) => {
+                show('');
+                select(next);
+              }}
+              edited={
+                !!quote ||
+                !!branch.pending ||
+                !!commands.entries.length ||
+                decisions.entries.size > 0 ||
+                edits.busy ||
+                scan.busy ||
+                delivery.busy ||
+                [...drafts.values()].some((draft) => draft.text.length > 0 || !!draft.pending)
+              }
+            />
           ) : (
             <>
               <input
@@ -884,7 +1202,16 @@ function ProjectView({
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
-              {nav.filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase())).map(button)}
+              {(modern
+                ? [
+                    ...destinations,
+                    ...sections.filter(([p]) => !destinations.some(([key]) => key === p)),
+                    ...nav.filter(([p]) => !destinations.some(([key]) => key === p)),
+                  ]
+                : nav
+              )
+                .filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase()))
+                .map(button)}
               {snapshot && (
                 <ConversationMatches tools={controls} query={query} items={snapshot.items} open={openChat} />
               )}
@@ -903,10 +1230,23 @@ function App() {
     [reason, fail] = useState(''),
     [access, accept] = useState<Access>(),
     [binding, bind] = useState<Awaited<ReturnType<Channel['bind']>>>();
+  const [retry, setRetry] = useState<() => void>();
   const { hash, write } = useAddress();
   const target = access && locate(hash, access.projects);
   const project = target?.project;
   const bound = binding?.project === project ? binding : undefined;
+  // Preserve the original project objects so adding a scope never resets
+  // the current binding, its composer or its pending receipts.
+  const updateProjects = useCallback(
+    (projects: Project[]) => {
+      accept((current) => {
+        if (!project || !current?.projects.includes(project)) return current;
+        const extra = projects.filter((p) => !current.projects.some((known) => known.id === p.id));
+        return extra.length ? { ...current, projects: [...current.projects, ...extra] } : current;
+      });
+    },
+    [project],
+  );
   const navigate = useCallback(
     (view: Location, replace = false) => {
       if (bound) write(pathFor(bound.project, bound.generation, view), replace);
@@ -936,7 +1276,6 @@ function App() {
           connection.close();
           return;
         }
-        set(connection);
         let wait = 100,
           polls = 0;
         const poll = async () => {
@@ -944,6 +1283,7 @@ function App() {
           try {
             const info = await connection.claim();
             if (!active) return;
+            set(connection);
             if (info.waiting) {
               // Only one outstanding claim. Taper off if the terminal is still waiting.
               timer = window.setTimeout(() => void poll(), wait);
@@ -958,8 +1298,14 @@ function App() {
         lock(e instanceof Error ? e.message : 'LOCKED');
       }
     }
-    const reset = () => {
-      connection?.close();
+    const reset = (event?: PageTransitionEvent) => {
+      // A persisted page is entering the browser back/forward cache. Keep a
+      // direct workbench grant and its in-memory key for the same window. The
+      // page will resume its existing reads when it returns. Releasing here
+      // makes the restored page look like a dead connection and cannot be
+      // recovered without a second launcher window.
+      if (event?.persisted && connection?.direct) return;
+      connection?.close(!!event?.isTrusted && !event.persisted);
       lock('LOCKED');
       active = false;
     };
@@ -973,28 +1319,58 @@ function App() {
   }, [write]);
   useEffect(() => {
     bind(undefined);
-    if (!session || !project || !access) return;
+    setRetry(undefined);
+    if (!session || !project) return;
     let live = true;
-    void session
-      .bind(project)
-      .then((result) => {
-        if (live) bind(result);
-      })
-      .catch(() => {
+    let timer: number | undefined,
+      delay = 500,
+      connecting = false;
+    // The page has already claimed its grant. Only repeat the read-only
+    // project binding, never the launch, claim or a user operation.
+    const connect = async () => {
+      if (!live || connecting) return;
+      connecting = true;
+      clearTimeout(timer);
+      try {
+        const result = await session.bind(project);
         if (live) {
-          session.close();
-          fail('UNAVAILABLE');
-          accept(undefined);
-          set(undefined);
+          setRetry(undefined);
+          bind(result);
         }
-      });
+      } catch (e) {
+        if (!live) return;
+        if (session.direct && transient(e)) {
+          const resume = () => void connect();
+          setRetry(() => resume);
+          timer = window.setTimeout(resume, delay);
+          delay = Math.min(15000, delay * 2);
+          return;
+        }
+        session.close();
+        fail(e instanceof Error ? e.message : 'UNAVAILABLE');
+        accept(undefined);
+        set(undefined);
+      } finally {
+        connecting = false;
+      }
+    };
+    void connect();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [session, project, access]);
+  }, [session, project]);
   useLayoutEffect(() => {
-    if (bound && target?.generation === 0) navigate(home, true);
-  }, [bound, target?.generation, navigate]);
+    if (bound && target?.generation === 0)
+      navigate(session?.direct && session.board ? { ...home, page: 'board' } : home, true);
+  }, [bound, target?.generation, navigate, session]);
+  if (!reason && !session)
+    return (
+      <div className="curtain" role="status">
+        <Mark />
+        {en ? 'Connecting to your workspace…' : '正在连接本机工作台…'}
+      </div>
+    );
   if (session && access) {
     const first = access.projects[0];
     if (!target || !project || (bound && target.generation && target.generation !== bound.generation)) {
@@ -1017,6 +1393,7 @@ function App() {
         </main>
       );
     }
+    if (!bound && retry) return <Reconnect en={en} direct={session.direct} retry={retry} />;
     if (!bound)
       return (
         <div className="curtain" role="status">
@@ -1026,12 +1403,17 @@ function App() {
       );
     return (
       <ProjectView
-        key={project.id}
+        key={project.id + ':' + project.trust + ':' + bound.generation}
         channel={session}
         request={bound.request}
         access={access}
+        updateProjects={updateProjects}
         project={project}
-        view={target.view}
+        view={
+          target.generation === 0 && session.direct && session.board
+            ? { ...home, page: 'board' }
+            : target.view
+        }
         navigate={navigate}
         select={(p) => {
           if (p.id !== project.id) write(projectPath(p));
@@ -1043,6 +1425,17 @@ function App() {
       />
     );
   }
+  const manual = manualPairing();
+  const heading = manual
+    ? reason
+      ? ['连接已锁定', 'Connection locked']
+      : ['连接本机工作台', 'Pair this browser']
+    : reason === 'DISCONNECTED'
+      ? ['已断开此窗口', 'Window disconnected']
+      : reason === 'DISCONNECT_UNKNOWN'
+        ? ['断开结果待确认', 'Disconnection not confirmed']
+        : ['从本机打开工作台', 'Open the local workbench'];
+  const failureDetail = reason && !['OPEN_LOCAL', 'DISCONNECTED', 'DISCONNECT_UNKNOWN'].includes(reason);
   return (
     <div className="pair">
       <header>
@@ -1058,12 +1451,44 @@ function App() {
       </header>
       <article className="pairbox">
         <span className="pairIcon">
-          <Icon name="shield" size={29} />
+          <Icon name={manual ? 'shield' : 'board'} size={29} />
         </span>
-        <h1>
-          {reason ? (en ? 'Connection locked' : '连接已锁定') : en ? 'Pair this browser' : '连接本机工作台'}
-        </h1>
-        {reason ? (
+        <h1>{heading[en ? 1 : 0]}</h1>
+        {!manual ? (
+          <>
+            <p>
+              {reason === 'DISCONNECTED'
+                ? en
+                  ? 'You can close this window. Your tasks will continue.'
+                  : '可以关闭此窗口了，正在执行的任务会继续。'
+                : reason === 'DISCONNECT_UNKNOWN'
+                  ? en
+                    ? 'Check access in the launch terminal with pages before leaving.'
+                    : '本页已停止访问。请在启动终端用 pages 核对是否已断开。'
+                  : reason === 'OPEN_LOCAL'
+                    ? describe(reason, en)
+                    : reason === 'LOCKED'
+                      ? en
+                        ? 'This window can no longer connect because its local page grant ended. Open a new workbench window to continue.'
+                        : '此窗口的本机页面授权已结束。重新打开工作台即可继续。'
+                      : en
+                        ? 'This window can no longer connect. Open a new workbench window to continue.'
+                        : '此窗口的连接已结束，重新打开工作台即可继续。'}
+            </p>
+            {failureDetail && (
+              <p className="muted">
+                {en
+                  ? reason === 'LOCKED'
+                    ? 'The launcher, gateway, project trust or host generation ended this page grant.'
+                    : describe(reason, true)
+                  : reason === 'LOCKED'
+                    ? '启动终端、网关、项目授信或宿主代次已结束本页授权。'
+                    : describe(reason, false)}
+              </p>
+            )}
+            <LaunchHelp en={en} expanded={reason !== 'DISCONNECTED'} />
+          </>
+        ) : reason ? (
           <>
             <p>{describe(reason, en)}</p>
             <p>
@@ -1076,6 +1501,13 @@ function App() {
               {en
                 ? ' and check the list again. The six-digit code is for pairing only.'
                 : '，再查列表确认已移除。六位配对码仅用于配对。'}
+            </p>
+            <p>
+              {en ? 'On a local desktop, enter ' : '在有桌面的本机启动终端输入 '}
+              <code>open</code>
+              {en
+                ? ' in the launch terminal to open the full workbench. For multiple projects, include the project ID.'
+                : ' 打开完整工作台。有多个项目时，请附上项目编号。'}
             </p>
             <button type="button" className="primary" onClick={() => location.reload()}>
               {en ? 'Pair again' : '重新配对'}
@@ -1116,9 +1548,9 @@ function App() {
       </article>
       <footer>
         <Icon name="lock" size={14} />
-        {en
-          ? 'Local connection only. Refreshing requires a new confirmation.'
-          : '仅限本机访问，刷新页面后需重新授权。'}
+        {en ? 'Local access only.' : '仅限本机访问。'}
+        {manual &&
+          (en ? ' Manually paired tabs need approval after refresh.' : '手动配对的页面刷新后需重新授权。')}
       </footer>
     </div>
   );

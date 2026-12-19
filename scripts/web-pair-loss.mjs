@@ -104,6 +104,7 @@ export async function pairLoss({ browser, web, peerPage, observe }) {
           assert.deepEqual(await hint.allTextContents(), [
             'pages',
             en ? 'revoke PAGE_ID' : 'revoke 页面编号',
+            ...(typeof web.prepareLaunch === 'function' ? ['open'] : []),
           ]);
           assert(await page.locator('.pair').evaluate((el) => el.scrollWidth <= el.clientWidth));
           assert(await page.getByRole('button', { name: en ? 'Pair again' : '重新配对' }).isEnabled());

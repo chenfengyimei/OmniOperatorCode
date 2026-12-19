@@ -124,6 +124,35 @@ function search(db: Journal, p: ProductProject, query: string, after: number) {
   }
   return { matches, next: cursor < entries.length ? cursor : null };
 }
+// A hint for a selected WB candidate only. No Git process, tool or write here.
+// The authoritative delivery snapshot below still rechecks repository, identity,
+// policy and every byte, including immediately before applying a ticket.
+export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, candidate: string) {
+  try {
+    const last = db.get<Applied>('applied', run);
+    const { entries, identities } = inventory(p.path);
+    if (last?.state === 'applied') {
+      const undo = db.get<Undo>('undo', run);
+      return undo?.candidate === candidate && undo.after === digest([entries, identities]);
+    }
+    const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
+    if (!last)
+      return (
+        spec.workspaceRevision === db.get('workspace', 'revision') &&
+        digest(entries) === digest(db.get('workspace', 'index')) &&
+        digest(identities) === digest(db.get('workspace', 'identities'))
+      );
+    const files: FileEntry[] = spec.files.map((file) => {
+      const i = entries.findIndex((e) => e.file === file);
+      const item = entries[i];
+      requireThat(item, 'CONFLICT');
+      return [file, readItem(p.path, item, identities[i]).text];
+    });
+    return treeDigest(files) === (last.state === 'restored' ? spec.base : candidate);
+  } catch {
+    return false;
+  }
+}
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
   const review = recentReviews(db, p.revision).find((r) => r.decision.id === run);
   requireThat(

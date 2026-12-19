@@ -4,8 +4,164 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { amountMode, amounts, manualAmountMode, observeDelivery } from './web-amount.mjs';
+import {
+  checkAccount,
+  checkApproval,
+  e20Mode,
+  localSummary,
+  plan,
+  repair,
+  summaryPrompt,
+  summaryUsage,
+  verifySummary,
+} from './web-e20.mjs';
 import { verifyFeedback } from './web-journey.mjs';
 import { manualAmount } from './web-manual-amount.mjs';
+
+// E20 is a separate trial. No environment or live process is inherited here.
+{
+  const args = ['--web', '--web-e20', 'kit'];
+  const env = { OMNI_GIT_PROFILE: 'private' };
+  assert.equal(e20Mode(args, env), 'e20');
+  for (const extra of [
+    '--live',
+    '--web-amount=commit',
+    '--intervene',
+    '--publish-lab',
+    '--web-e20',
+    '--manual',
+    'kit',
+  ])
+    assert.throws(() => e20Mode([...args, extra], env));
+  for (const key of ['OPENCODE_GO_API_KEY', 'OMNI_PRODUCT_ACCOUNT', 'OMNI_WEB_SCREENSHOTS', 'CI'])
+    assert.throws(() => e20Mode(args, { ...env, [key]: 'present' }));
+  const go = { base: 'https://example.invalid', model: 'deepseek-v4.1-flash' };
+  const ledger = { totals: () => ({ pending: 0 }) };
+  checkAccount(go, go, ledger);
+  assert.throws(() => checkAccount(go, go, { totals: () => ({ pending: 1 }) }));
+  assert.throws(() => checkAccount({ ...go, base: 'elsewhere' }, go, ledger));
+  assert.throws(() => checkAccount({ ...go, model: 'other' }, go, ledger));
+  const target = {
+    model: 'local',
+    provider: 'local',
+    endpoint: 'loopback',
+    image: 'image',
+    executableDigest: 'tool',
+  };
+  const prompt = 'Return an actionable plan only.\n' + plan;
+  const item = {
+    run: 'run',
+    digest: 'scope',
+    revision: 1,
+    model: 'local',
+    provider: 'local',
+    prompt,
+    state: 'pending',
+    action: 'disclose',
+    scope: null,
+  };
+  const pending = { ...item, id: item.run, scope: { prompt, model: 'local', endpoint: 'loopback' } };
+  checkApproval(item, pending, target, prompt);
+  for (const change of [
+    { run: 'another' },
+    { digest: 'forged' },
+    { provider: 'go' },
+    { prompt: 'changed' },
+    { revision: 2 },
+    { state: 'approved' },
+  ])
+    assert.throws(() => checkApproval({ ...item, ...change }, pending, target, prompt));
+  assert.throws(() => checkApproval(item, pending, { ...target, endpoint: 'elsewhere' }, prompt));
+  const scope = { base: 'base', files: ['one', 'two', 'test'], writable: ['one', 'two'] };
+  const spec = {
+    ...scope,
+    image: 'image',
+    executableDigest: 'tool',
+    suite: {
+      program: 'node',
+      shell: false,
+      args: ['amount.test.mjs'],
+      cwd: '.',
+      environmentRefs: [],
+      timeoutMs: 2200,
+    },
+    extras: [],
+    extensions: [],
+    independentReview: true,
+  };
+  const execute = { ...item, prompt: repair, action: 'execute', scope };
+  const approved = { ...pending, action: 'execute', scope: { ...pending.scope, prompt: repair, spec } };
+  checkApproval(execute, approved, target, repair);
+  for (const change of [
+    { terminal: {} },
+    { extensions: ['extra'] },
+    { disclose: 'go' },
+    { suite: { ...spec.suite, shell: true } },
+  ])
+    assert.throws(() =>
+      checkApproval(
+        execute,
+        { ...approved, scope: { ...approved.scope, spec: { ...spec, ...change } } },
+        target,
+        repair,
+      ),
+    );
+  assert.throws(() =>
+    checkApproval(
+      { ...execute, scope: { ...scope, writable: ['one', 'two', 'test'] } },
+      approved,
+      target,
+      repair,
+    ),
+  );
+  assert.throws(() => checkApproval(execute, approved, target, repair, 'different'));
+  const recheck = {
+    ...execute,
+    run: 'second',
+    prompt: 'Verify fixed candidate fixed',
+    scope: { ...scope, base: 'fixed', writable: [] },
+  };
+  const second = {
+    ...approved,
+    id: recheck.run,
+    run: recheck.run,
+    scope: {
+      ...approved.scope,
+      prompt: recheck.prompt,
+      spec: { ...spec, ...recheck.scope, verification: execute.run, independentReview: undefined },
+    },
+  };
+  checkApproval(recheck, second, target, repair, 'fixed', execute.run);
+  assert.throws(() => checkApproval(recheck, second, target, repair, 'fixed', 'another'));
+  assert.throws(() => checkApproval(recheck, second, target, repair, 'other', execute.run));
+  const commit = '1'.repeat(40);
+  const objective = summaryPrompt(commit, ['failed', 'passed'], 2);
+  const answer = localSummary([{ role: 'user', content: JSON.stringify({ objective }) }]);
+  verifySummary(answer, commit);
+  assert.equal(localSummary([{ role: 'user', content: JSON.stringify({ objective: plan }) }]), undefined);
+  assert.throws(() => verifySummary(answer, '2'.repeat(40)));
+  assert.throws(() => verifySummary(answer.replace('failed', 'unknown'), commit));
+  assert.throws(() => summaryPrompt(commit, ['passed', 'failed'], 2));
+  const before = { project: 'trial', requests: 10, tokens: 400, cost: 400, reserved: 0, unknown: 0 };
+  const after = { ...before, requests: 11, tokens: 440, cost: 440 };
+  assert.deepEqual(summaryUsage(before, after), {
+    requests: 1,
+    tokens: 40,
+    cost: 40,
+    reserved: 0,
+    unknown: 0,
+  });
+  for (const change of [
+    { requests: 12 },
+    { cost: 441 },
+    { project: 'other' },
+    { unknown: 1 },
+    { reserved: 1 },
+    { tokens: 16785, cost: 16785 },
+  ])
+    assert.throws(() => summaryUsage(before, { ...after, ...change }));
+  assert.throws(() => summaryUsage({ ...before, unknown: 1 }, after));
+}
 
 const flags = ['--web', '--intervene', '--inspect-governance', '--web-amount=undo', 'kit'];
 assert.equal(amountMode(flags), 'undo');

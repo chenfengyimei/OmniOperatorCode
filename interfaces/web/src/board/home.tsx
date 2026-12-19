@@ -1,0 +1,582 @@
+import type { OverviewPage } from '@omnioperator/wb-contracts';
+import { useEffect, useState } from 'react';
+import type { Access, Channel, Project } from '../channel.js';
+import type { Page } from '../navigation.js';
+import { WorkingFolder } from '../projects.js';
+import { Icon, type IconName, short } from '../ui.js';
+import { ActivityFeed } from './timeline.js';
+import {
+  attention,
+  Badge,
+  type Board,
+  label,
+  nextPage,
+  Pager,
+  time,
+  title,
+  usePage,
+  Wait,
+  type Work,
+} from './data.js';
+
+// Decorative project mark. Its connectors carry no task or progress semantics.
+function ProjectArt() {
+  return (
+    <svg className="wb-art" aria-hidden="true" viewBox="0 0 310 176" fill="none">
+      <defs>
+        <linearGradient id="stack" x2="1" y2="1">
+          <stop stopColor="#96b4ff" />
+          <stop offset="1" stopColor="#2255db" />
+        </linearGradient>
+      </defs>
+      <g stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round">
+        <path
+          opacity=".38"
+          strokeDasharray="4 5"
+          d="M4 78 119 10l184 103-109 63zM14 145l206-120M68 175l217-125M31 34l215 124"
+        />
+        <path d="m155 93-55 32H62m93-32 67-38h36M155 93l73 40h42M155 93 81 51H49" opacity=".7" />
+        {[
+          [48, 51],
+          [62, 125],
+          [258, 55],
+          [270, 133],
+        ].map(([x, y]) => (
+          <g key={x} transform={'translate(' + x + ' ' + y + ')'}>
+            <circle r="9" fill="var(--bg)" />
+            <circle r="3.5" fill="currentColor" />
+          </g>
+        ))}
+        <path d="m97 113 58-33 58 33-58 33z" fill="currentColor" fillOpacity=".12" />
+        <path d="m97 98 58-33 58 33-58 33z" fill="var(--bg)" />
+        <path d="m97 77 58-33 58 33v9l-58 33-58-33Z" fill="#315acf" />
+        <path d="m97 77 58-33 58 33-58 33Z" fill="url(#stack)" />
+        <path
+          d="m131 80 9-15h17l-13 22h-17zm46-5-9 15h-17l13-22h17z"
+          transform="rotate(-3 155 77)"
+          stroke="none"
+          fill="white"
+        />
+      </g>
+    </svg>
+  );
+}
+export function ContextStrip({ c }: { c: Board }) {
+  const { en, overview: d, session } = c;
+  const local = usePage(c, { action: 'overview', session }, !!session);
+  const data = session ? local.data : d;
+  const work = data?.items[0];
+  return (
+    <div className="wb-strip">
+      <button type="button" onClick={() => c.open('board')}>
+        <Icon name="board" />
+        {en ? 'Overview' : '工作台'}
+      </button>
+      {session && <b>{title(c, session)}</b>}
+      {work && <Badge state={work.state} en={en} />}
+      {data && (
+        <button type="button" onClick={() => c.open('tree', work)}>
+          {en ? 'Tasks' : '任务'} {data.tasks.total}
+        </button>
+      )}
+      {!!data?.pending && (
+        <button type="button" onClick={() => c.open('approval', work)}>
+          {en ? 'Pending' : '待处理'} {data.pending}
+        </button>
+      )}
+      {data?.lastResult && (
+        <button type="button" onClick={() => c.open('results', data.lastResult ?? undefined)}>
+          {en ? 'Latest result' : '最近成果'}
+        </button>
+      )}
+    </div>
+  );
+}
+function RunLine({ c, w }: { c: Board; w: Work }) {
+  const { en } = c;
+  return (
+    <button type="button" className="wb-row" onClick={() => c.inspect(w)}>
+      <span>
+        <b>{title(c, w.session)}</b>
+        <small>
+          {label(w.mode, en)} · {w.current ? label(w.current.profile, en) : 'Main'} · {time(w.updated, en)}
+        </small>
+      </span>
+      <Badge state={w.state} en={en} />
+      <Icon name="arrow" size={15} />
+    </button>
+  );
+}
+export function ResultLine({ c, w }: { c: Board; w: Work }) {
+  const { en } = c;
+  const r = w.result;
+  if (!r) return null;
+  return (
+    <button type="button" className="wb-row" onClick={() => c.open('results', w)}>
+      <Icon name="diff" />
+      <span>
+        <b>{title(c, w.session)}</b>
+        <small>
+          {short(r.candidate)} · {r.files} {en ? 'files' : '个文件'} · {r.tests} {en ? 'tests' : '项测试'}
+        </small>
+      </span>
+      <Badge state={r.delivery ?? r.proof} en={en} />
+      <Icon name="arrow" size={15} />
+    </button>
+  );
+}
+function Metric({
+  icon,
+  name,
+  detail,
+  go,
+}: {
+  icon: IconName;
+  name: string;
+  detail: string;
+  go: () => void;
+}) {
+  return (
+    <button type="button" onClick={go}>
+      <span className="wb-icon">
+        <Icon name={icon} size={20} />
+      </span>
+      <span>
+        <small>{name}</small>
+        <strong>{detail}</strong>
+      </span>
+      <Icon name="arrow" size={15} />
+    </button>
+  );
+}
+export function Overview({ c }: { c: Board }) {
+  const { overview: d, en, snapshot: s, open } = c;
+  const more = usePage(c, { action: 'overview' }, !!d && d.total > 16);
+  if (!d) return <Wait en={en} error={undefined} />;
+  const w = d.items[0],
+    t = d.tasks;
+  const session = w?.session ?? s.items.find((x) => x.state === 'open')?.id;
+  const start = () => open('chat', { session: session ?? '', run: '' });
+  const active = !!d.pending;
+  const last = d.items.find((x) => x.state === 'completed');
+  const runs = d.total > 16 ? more.data : d;
+  return (
+    <div className="wb-home" data-testid="workbench-overview">
+      <section className="wb-hero">
+        <div>
+          <div className="wrap wb-kicker">
+            <Icon name="target" size={17} />
+            {en ? 'Current goal' : '当前目标'} {w && <Badge state={w.state} en={en} />}
+          </div>
+          <h1>{session ? title(c, session) : en ? 'What would you like to build?' : '今天想完成什么？'}</h1>
+          {w ? (
+            <p>
+              {label(w.mode, en)} · {w.current ? label(w.current.profile, en) : 'Main'}
+              {w.current && ' · ' + (en ? 'Attempt ' : '尝试 ') + (w.current.attempt ?? '—')}
+              {' · '}
+              {w.attention
+                ? attention(w, en)
+                : w.block && w.state !== 'completed'
+                  ? label(w.block, en)
+                  : time(w.updated, en)}
+            </p>
+          ) : (
+            <p>
+              {session
+                ? en
+                  ? 'Continue the conversation or start a new goal.'
+                  : '继续上次会话，或新建会话开始另一个目标。'
+                : en
+                  ? 'Start a conversation with Main to ask a question, plan your work or build a change.'
+                  : '向 Main 描述目标，先提问、制定计划，或直接开始构建。'}
+            </p>
+          )}
+          <div className="wrap wb-cta">
+            <button type="button" className="primary" onClick={() => (active ? open('approval') : start())}>
+              <Icon name={active ? 'bell' : 'chat'} />
+              {active
+                ? en
+                  ? 'Review pending items'
+                  : '查看待处理事项'
+                : session
+                  ? en
+                    ? 'Continue chat'
+                    : '继续会话'
+                  : en
+                    ? 'Start a conversation'
+                    : '开始会话'}
+              <Icon name="arrow" size={15} />
+            </button>
+            <WorkingFolder name={c.name} en={en} show={c.folders} />
+          </div>
+          {last && last !== w && (
+            <button type="button" className="wb-last" onClick={() => c.inspect(last)}>
+              <Icon name="check" size={15} />
+              {en ? 'Last completed' : '最近完成'} · {title(c, last.session)}
+            </button>
+          )}
+        </div>
+        <ProjectArt />
+      </section>
+      <section className="wb-metrics">
+        <Metric
+          icon="pulse"
+          name={en ? 'Current runs' : '当前运行'}
+          detail={d.running ? d.running + (en ? ' active' : ' 个进行中') : en ? 'Idle' : '空闲'}
+          go={() => open('execution')}
+        />
+        <Metric
+          icon="task"
+          name={en ? 'Task progress' : '任务进度'}
+          detail={
+            t.total
+              ? t.completed + ' / ' + t.total + (en ? ' completed' : ' 已完成')
+              : en
+                ? 'No tasks'
+                : '暂无任务'
+          }
+          go={() => open('tree')}
+        />
+        <Metric
+          icon="bell"
+          name={en ? 'My inbox' : '待我处理'}
+          detail={d.pending ? d.pending + (en ? ' pending' : ' 项待处理') : en ? 'All clear' : '暂无待办'}
+          go={() => open('approval')}
+        />
+        {!!t.total && (
+          <div className="wb-progress">
+            <span>
+              {en ? 'Running' : '执行中'} <b>{t.running}</b>
+            </span>
+            <span>
+              {en ? 'Blocked' : '被阻塞'} <b>{t.blocked}</b>
+            </span>
+            <span>
+              {en ? 'Needs attention' : '待人工处理'} <b>{t.waiting}</b>
+            </span>
+            <span>
+              {en ? 'Assignments' : '分配记录'} <b>{d.workers}</b>
+            </span>
+          </div>
+        )}
+      </section>
+      <section className="wb-grid">
+        <div className="wb-card">
+          <header>
+            <h2>{en ? 'Recent activity' : '最近活动'}</h2>
+            <button type="button" onClick={() => open('activity')}>
+              {en ? 'View all' : '查看全部'}
+              <Icon name="arrow" size={14} />
+            </button>
+          </header>
+          <ActivityFeed c={c} preview />
+          {!!d.total && (
+            <>
+              <h3>{en ? 'Runs' : '运行记录'}</h3>
+              {runs?.items.slice(0, 3).map((row) => (
+                <RunLine key={row.run} c={c} w={row} />
+              ))}
+              {(runs?.items.length ?? 0) > 3 && (
+                <details>
+                  <summary>{en ? 'More runs' : '更多运行'}</summary>
+                  {runs?.items.slice(3).map((row) => (
+                    <RunLine key={row.run} c={c} w={row} />
+                  ))}
+                </details>
+              )}
+              <Pager page={more} en={en} />
+            </>
+          )}
+        </div>
+        <div className="wb-card">
+          <header>
+            <h2>{en ? 'Results & evidence' : '成果与证据'}</h2>
+            <button type="button" onClick={() => open('results')}>
+              {en ? 'Open' : '查看成果'}
+              <Icon name="arrow" size={14} />
+            </button>
+          </header>
+          {d.lastResult ? (
+            <ResultLine c={c} w={d.lastResult} />
+          ) : (
+            <p className="wb-blank">
+              {en
+                ? 'Candidate changes and test reports will appear here.'
+                : '构建产生的文件差异和测试证据会显示在这里。'}
+            </p>
+          )}
+          <h3>{en ? 'Project setup' : '项目准备'}</h3>
+          <button type="button" className="wb-row" onClick={() => open('files')}>
+            <Icon name="folder" />
+            <span>
+              <b>{en ? 'Browse source' : '浏览项目源码'}</b>
+              <small>
+                {s.index
+                  ? en
+                    ? 'Index available'
+                    : '已建立文件索引'
+                  : en
+                    ? 'Scan the current folder'
+                    : '扫描当前工作目录'}
+              </small>
+            </span>
+            <Icon name="arrow" size={15} />
+          </button>
+          <button type="button" className="wb-row" onClick={() => open('health')}>
+            <Icon name="shield" />
+            <span>
+              <b>{en ? 'Model & environment' : '模型与环境'}</b>
+              <small>
+                {s.model?.model ?? (en ? 'Model not configured · check setup' : '未配置模型，查看准备条件')}
+              </small>
+            </span>
+            <Icon name="arrow" size={15} />
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+export function Decisions({ c }: { c: Board }) {
+  const { en, open } = c;
+  const queue = usePage(c, { action: 'overview', scope: 'attention' });
+  const orders = usePage(
+    c,
+    { action: 'overview', scope: 'interventions' },
+    (queue.data?.interventionCount ?? 0) > 32,
+  );
+  const d = queue.data;
+  if (!d) return <Wait error={queue.error} en={en} />;
+  const others = d.items.filter((w) => w.approval === null || w.attention === 'inspect' || w.run !== c.run);
+  return (
+    <div className="wb-card wb-decisions">
+      <header>
+        <h2>
+          {en ? 'My inbox' : '待我处理'} · {d.pending}
+        </h2>
+        <span className="spacer" />
+        <button type="button" onClick={() => open('board')}>
+          {en ? 'Back to overview' : '返回工作台'}
+        </button>
+      </header>
+      {!!d.checking && (
+        <button type="button" className="wb-row" onClick={() => open('recovery')}>
+          <Icon name="history" />
+          {en ? 'Checking original requests' : '正在核查原操作'} · {d.checking}
+        </button>
+      )}
+      {(orders.data?.interventions ?? d.interventions).map((session) => (
+        <button
+          type="button"
+          className="wb-row"
+          key={session}
+          onClick={() => open('intervention', { session, run: '' })}
+        >
+          {en ? 'Intervention for next build' : '下次构建的介入安排'} · {title(c, session)}{' '}
+          <Icon name="arrow" />
+        </button>
+      ))}
+      <Pager page={orders} en={en} />
+      {others.map((w) => (
+        <button type="button" className="wb-row" key={w.run} onClick={() => open(nextPage(w), w)}>
+          <span>
+            <b>
+              {attention(w, en)} · {title(c, w.session)}
+            </b>
+            <small>
+              {label(w.mode, en)} · {w.tasks.total} {en ? 'tasks' : '个任务'} ·{' '}
+              {w.result ? short(w.result.candidate) + ' · ' + label(w.result.proof, en) : label(w.state, en)}
+            </small>
+          </span>
+          <Icon name="arrow" />
+        </button>
+      ))}
+      <Pager page={queue} en={en} />
+      {!!c.snapshot.pending && (
+        <p className="muted">
+          {en
+            ? 'Review the full scope below before deciding.'
+            : '请核对下方审批的发送内容与执行范围后再决定。'}
+        </p>
+      )}
+    </div>
+  );
+}
+export function Team({ c, channel, access }: { c: Board; channel: Channel; access: Access }) {
+  const { en, epoch } = c;
+  type Card = { overview: OverviewPage; events: import('@omnioperator/wb-contracts').ActivityPage['items'] };
+  const [cards, show] = useState(new Map<Project, Card | null>());
+  const [choice, select] = useState('');
+  useEffect(() => {
+    let live = true,
+      timer: number;
+    async function read() {
+      const projects = access.projects.filter((p) => !choice || p.id === choice);
+      const results = new Map<Project, Card | null>();
+      async function next() {
+        while (live && projects.length) {
+          const project = projects.shift();
+          if (!project) return;
+          try {
+            const bound = await channel.bind(project);
+            if (!live) return;
+            const card = await bound.request<OverviewPage>({ action: 'overview', after: 0, watermark: 0 });
+            if (
+              card.project !== project.id ||
+              card.trust !== project.trust ||
+              card.generation !== bound.generation
+            )
+              throw Error('CONFLICT');
+            const events = await bound.request<import('@omnioperator/wb-contracts').ActivityPage>({
+              action: 'activity',
+              after: 0,
+              watermark: card.cursor,
+            });
+            if (
+              events.cursor !== card.cursor ||
+              events.project !== card.project ||
+              events.generation !== card.generation ||
+              events.trust !== card.trust
+            )
+              throw Error('CONFLICT');
+            results.set(project, { overview: card, events: events.items.slice(0, 3) });
+          } catch {
+            results.set(project, null);
+          }
+        }
+      }
+      await Promise.all([next(), next()]);
+      if (live) {
+        show(results);
+        timer = window.setTimeout(() => void read(), 6000);
+      }
+    }
+    if (epoch) void read();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [channel, access, epoch, choice]);
+  return (
+    <>
+      <header className="wrap">
+        <h2>{en ? 'Team observation' : '团队观察'}</h2>
+        <select
+          autoComplete="off"
+          aria-label={en ? 'Filter projects' : '筛选项目'}
+          value={choice}
+          onChange={(e) => select(e.target.value)}
+        >
+          <option value="">{en ? 'Authorized projects' : '已授权项目'}</option>
+          {access.projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {short(p.id)}
+            </option>
+          ))}
+        </select>
+        <span className="spacer" />
+        <button type="button" className="outline" onClick={c.folders}>
+          {en ? 'Switch project' : '切换项目'}
+        </button>
+      </header>
+      <p className="muted">
+        {en
+          ? 'Read only. Switch to the source project to take action.'
+          : '仅观察本页已授权的项目。处理任务前请切换到来源项目。'}
+      </p>
+      <div className="wb-grid">
+        {access.projects
+          .filter((p) => !choice || choice === p.id)
+          .map((p) => {
+            const row = cards.get(p);
+            const d = row?.overview;
+            return (
+              <section className="wb-card" key={p.id}>
+                <header>
+                  <Icon name="folder" />
+                  <h2>{p.name}</h2>
+                  <small>{short(p.id)}</small>
+                </header>
+                {d ? (
+                  <>
+                    <p>
+                      {en ? 'Active runs' : '进行中'} {d.running} · Worker {d.workers} ·{' '}
+                      {en ? 'Tasks' : '任务'} {d.tasks.completed}/{d.tasks.total} · {en ? 'Blocked' : '阻塞'}{' '}
+                      {d.tasks.blocked}
+                    </p>
+                    {d.items.slice(0, 4).map((w) => (
+                      <div key={w.run} className="wb-row">
+                        <span>
+                          {label(w.current?.profile ?? 'main', en)} · {label(w.mode, en)}
+                          {w.block && ' · ' + label(w.block, en)}
+                        </span>
+                        <Badge state={w.state} en={en} />
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <Wait error={row === null ? 'UNAVAILABLE' : undefined} en={en} />
+                )}
+                {!!row?.events.length && (
+                  <>
+                    <h3>{en ? 'Recent activity' : '最近活动'}</h3>
+                    {row.events.map((e) => (
+                      <p key={e.sequence}>
+                        {time(e.at, en)} · {label(e.kind, en)} · {label(e.state, en)}
+                      </p>
+                    ))}
+                  </>
+                )}
+              </section>
+            );
+          })}
+      </div>
+    </>
+  );
+}
+export function Subnav({ c }: { c: Board }) {
+  const { page, en } = c;
+  const group: [Page, string, string][] =
+    page === 'health' || page === 'recovery'
+      ? [
+          ['health', '环境与用量', 'Environment'],
+          ['recovery', '核查与恢复', 'Recovery'],
+        ]
+      : page === 'collaboration' || page === 'intervention'
+        ? [
+            ['collaboration', '协作关系', 'Relationships'],
+            ['intervention', '动态介入', 'Intervention'],
+          ]
+        : [
+            ['results', '成果与证据', 'Results'],
+            ['files', '项目源码', 'Source'],
+          ];
+  return (
+    <div className="wb-sub">
+      {group.map(([p, zh, eng]) => (
+        <button type="button" key={p} aria-pressed={page === p} onClick={() => c.open(p)}>
+          {en ? eng : zh}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ApprovalSource({ c, id }: { c: Board; id: string }) {
+  const { en } = c;
+  const scoped = usePage(c, { action: 'overview', run: id });
+  const row = scoped.data?.items[0];
+  if (!row) return <Wait error={scoped.error} en={en} />;
+  return (
+    <div className="wrap">
+      <b>{title(c, row.session)}</b>
+      <Badge state={row.state} en={en} />
+      <button type="button" className="outline" onClick={() => c.inspect(row)}>
+        {en ? 'Run details' : '运行详情'} · {row.tasks.total} {en ? 'tasks' : '个任务'}
+      </button>
+      <button type="button" onClick={() => c.open('chat', row)}>
+        {en ? 'Source chat' : '来源会话'}
+      </button>
+    </div>
+  );
+}

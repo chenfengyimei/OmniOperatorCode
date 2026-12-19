@@ -1,4 +1,4 @@
-// E06 / E13 / E14. Only product-candidate's disposable, offline engineering lab calls this.
+// E06 / E13 / E14. The disposable E20 trial shares the fixture and read-only checks.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

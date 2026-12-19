@@ -57,8 +57,16 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.6.0' };
-    const guarded = action === 'clearPreview' || action === 'clearSession';
+    const e = { ...command(body), version: '1.8.0' };
+    const board = ['overview', 'activity', 'execution', 'tasks'].includes(action);
+    const v17 = { ...e, version: '1.7.0' };
+    if (board) expect(() => envelope(v17)).toThrow('INVALID');
+    else expect(envelope(v17)).toEqual(v17);
+    const native = action === 'addLocalProject' || action === 'showDirectory';
+    const v16 = { ...e, version: '1.6.0' };
+    if (native || board) expect(() => envelope(v16)).toThrow('INVALID');
+    else expect(envelope(v16)).toEqual(v16);
+    const guarded = board || native || action === 'clearPreview' || action === 'clearSession';
     const v15 = { ...e, version: '1.5.0' };
     if (guarded) expect(() => envelope(v15)).toThrow('INVALID');
     else expect(envelope(v15)).toEqual(v15);
@@ -102,7 +110,7 @@ test.each(descriptions())(
       method: 'workbench.v1',
       params: { generation: 1, trust: 1, project: 'p', body },
     };
-    if (['pair', 'hello', 'lock', 'claim', 'projects', 'chooseProject'].includes(action))
+    if (native || ['pair', 'hello', 'lock', 'claim', 'projects', 'chooseProject'].includes(action))
       expect(() => workbenchRequest(local)).toThrow();
     else expect(workbenchRequest(local)).toEqual(local);
   },

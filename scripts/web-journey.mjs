@@ -33,6 +33,8 @@ export async function journey({
   p,
   live,
   ledger,
+  e20,
+  target,
   exercise,
   staleGuest,
   receiptCut,
@@ -132,7 +134,8 @@ export async function journey({
       await click(label);
       await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
     };
-    const approvals = async (runId, rechecking) => {
+    let sentText;
+    const approvals = async (runId, rechecking, originalRun) => {
       const turn = runId ? page.locator('[data-turn="' + runId + '"]') : page.locator('.turn').last();
       const pending = turn.getByText(en ? 'approval' : '待审批', { exact: true });
       if (runId) {
@@ -149,14 +152,21 @@ export async function journey({
       if (amount) {
         const response = await (await responseFor('inbox', show)).json();
         assert(response.ok && response.result.items.length === 1);
-        const { run, scope } = response.result.items[0];
-        assert.equal(run, (await p.approvals())[0].run);
+        const item = response.result.items[0];
+        const { run, scope } = item;
+        const tickets = await p.approvals();
+        assert.equal(tickets.length, 1);
+        assert.equal(run, tickets[0].run);
         if (runId) assert.equal(run, runId);
-        assert.equal(scope.program, 'node');
-        assert.deepEqual(scope.files.toSorted(), amount.files.toSorted());
-        assert.deepEqual(scope.writable.toSorted(), rechecking ? [] : amount.writable);
-        assert.equal(scope.base, rechecking ?? amount.base);
-        amount.scopes.push(scope);
+        if (e20) e20.checkApproval(item, tickets[0], target, sentText, rechecking, originalRun);
+        else assert(scope);
+        if (scope) {
+          assert.equal(scope.program, 'node');
+          assert.deepEqual(scope.files.toSorted(), amount.files.toSorted());
+          assert.deepEqual(scope.writable.toSorted(), rechecking ? [] : amount.writable);
+          assert.equal(scope.base, rechecking ?? amount.base);
+          amount.scopes.push(scope);
+        }
       } else await show();
       await confirm(en ? 'Approve once' : '仅批准本次');
       await page
@@ -166,6 +176,7 @@ export async function journey({
       await click('Chat');
     };
     const send = async (mode, text) => {
+      sentText = mode === '规划' ? 'Return an actionable plan only.\n' + text : text;
       const editor = page.locator('.composer textarea');
       if (keyboard) await keyboard.type(editor, text);
       else await editor.fill(text);
@@ -318,7 +329,7 @@ export async function journey({
     await send(
       en ? 'Plan' : '规划',
       amount
-        ? 'Plan checks for refund sign, payments and an optional fee.'
+        ? (e20?.plan ?? 'Plan checks for refund sign, payments and an optional fee.')
         : 'Plan how to verify a synthetic addition function for positive, zero and negative inputs.',
     );
     if (live) await approvals();
@@ -391,7 +402,7 @@ export async function journey({
     if (amount) {
       amount.verify('original');
       assert.equal(review.decision.base, amount.base);
-      assert.equal(review.decision.candidate, amount.first);
+      assert.equal(review.decision.candidate, e20 ? amount.candidate : amount.first);
       assert.deepEqual(review.changes.map((c) => c.file).sort(), amount.writable);
     }
     assert.deepEqual(
@@ -553,7 +564,7 @@ export async function journey({
     }
     if (directory && !live) await page.screenshot({ path: join(directory, 'review.png') });
     let rejectStale, feedback;
-    if (!live) {
+    if (!live && !e20) {
       stage('diff-feedback');
       const detail = page
         .locator('details')
@@ -621,7 +632,7 @@ export async function journey({
     assert(answer.ok && answer.result?.id);
     if (keyboard) await keyboard.focused('verification return', button('Close'));
     await click('Close');
-    await approvals(answer.result.id, amount?.first);
+    await approvals(answer.result.id, e20 ? amount.candidate : amount?.first, run);
     await done();
     const check = (await p.inspect()).reviews[0];
     assert.notEqual(check.decision.id, run);
@@ -631,7 +642,18 @@ export async function journey({
     assert.equal(check.tests.length, 1);
     assert.equal(check.tests[0].status, 'passed');
     assert.deepEqual(await usage(), before);
-    if (amount) {
+    if (e20) {
+      assert.equal(check.decision.id, answer.result.id);
+      assert.equal(paired, 6);
+      assert.equal(amount.scopes.length, 2);
+      assert.equal(amount.scopes[0].suite, amount.scopes[1].suite);
+      assert(!review.decision.evidence.includes(check.tests[0].operation));
+      assert.deepEqual(
+        amount.graph.tasks.map((t) => t.assignments),
+        [[[1, 'settled']], [[1, 'settled']]],
+      );
+      amount.verify('original');
+    } else if (amount) {
       assert(!live && exercise && paired === 6);
       assert.equal(amount.scopes.length, 2);
       assert.equal(amount.scopes[0].suite, amount.scopes[1].suite);
@@ -754,15 +776,49 @@ export async function journey({
     };
     await deliver('apply', '写回', 'applied');
     assert.notEqual(readFileSync(join(path, file), 'utf8'), original);
-    await deliver('undo', '撤销', 'restored');
-    assert.equal(readFileSync(join(path, file), 'utf8'), original);
-    await deliver('apply', '写回', 'applied');
+    if (e20) amount.verify('applied');
+    else {
+      await deliver('undo', '撤销', 'restored');
+      assert.equal(readFileSync(join(path, file), 'utf8'), original);
+      await deliver('apply', '写回', 'applied');
+    }
     await deliver('commit', '提交', 'committed');
     const oid = git('rev-parse', 'HEAD');
     assert.notEqual(oid, parent);
     assert.equal(git('rev-parse', 'HEAD^'), parent);
     assert.equal(git('status', '--porcelain'), '');
     assert.equal(git('log', '-1', '--format=%an:%cn'), '尘风:尘风');
+    if (e20) {
+      assert.equal(amount.verify('committed').head, oid);
+      assert.deepEqual(await usage(), before);
+      stage('main-summary');
+      await click('Close');
+      await click('新建会话');
+      const prompt = e20.summaryPrompt(
+        oid,
+        review.tests.map((t) => t.status),
+        workers.length,
+      );
+      const reservation = ledger?.reserve({ requests: 1, tokens: 16384, cost: 16384 });
+      await send('咨询', prompt);
+      if (live) await approvals();
+      await done();
+      const used = await usage();
+      const delta = e20.summaryUsage(before, used);
+      if (reservation) assert(ledger.settle(reservation, delta));
+      const last = page.locator('.turn').last();
+      await last.locator('.text').first().waitFor();
+      e20.verifySummary(await last.locator('.text').last().textContent(), oid);
+      return {
+        run,
+        recheck: answer.result.id,
+        commit: oid,
+        workers: workers.length,
+        browser: browser.version(),
+        used,
+        delta,
+      };
+    }
     if (rejectStale) {
       stage('stale-feedback');
       await rejectStale();
@@ -805,7 +861,7 @@ export async function journey({
         phase,
         steps,
         live,
-        usage: usageRecord,
+        usage: e20 && usageRecord ? { ...usageRecord, project: undefined } : usageRecord,
         runs: runs.map(({ mode, state, reason }) => ({ mode, state, reason })),
         errorClass: e.name,
       }),

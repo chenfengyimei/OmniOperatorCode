@@ -20,7 +20,11 @@ for (const [name, digest] of Object.entries(manifest.files)) {
   const body = readFileSync(join(dir, name));
   assert.equal(createHash('sha256').update(body).digest('hex'), digest);
   files.set(name === 'index.html' ? '/' : '/' + name, {
-    body,
+    // The synthetic server below implements a manual challenge and claim.
+    body:
+      name === 'index.html'
+        ? body.toString('utf8').replace('</head>', '<meta name="omni-manual" content="1"></head>')
+        : body,
     contentType: name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html',
   });
 }
@@ -225,7 +229,7 @@ try {
         return r.fulfill({
           json: {
             build: manifest.build,
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'],
             instance,
           },
         });

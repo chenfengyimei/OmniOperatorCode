@@ -1,3 +1,4 @@
+import { observeTask, observeWorker } from './observed-work.js';
 import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -331,7 +332,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     }
     for (const task of tasks) {
       requireThat(task.run === id, 'REVIEW');
-      db.put('task-view', task.id, task);
+      observeTask(db, task);
     }
     if (result.dependencies !== undefined) {
       const ids = new Set(tasks.map((t) => t.id));
@@ -358,7 +359,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     }
     for (const worker of workers) {
       requireThat(worker.run === id, 'REVIEW');
-      db.put('worker-view', worker.id, worker);
+      observeWorker(db, worker);
     }
     if (!failed)
       recordReview(

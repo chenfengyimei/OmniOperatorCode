@@ -1,8 +1,16 @@
 # 第七阶段本地 Web 候选验收记录
 
-2026-12-18 · [唯一进度表](../roadmap/PHASE7.md) · [操作手册](../specifications/WEB.md) · [四包、合成提交与原始短测样本](web-candidate.json) · [验收剧本](../roadmap/phase7/ACCEPTANCE.md)
+2026-12-19 · [唯一进度表](../roadmap/PHASE7.md) · [操作手册](../specifications/WEB.md) · [四包、合成提交与原始短测样本](web-candidate.json) · [验收剧本](../roadmap/phase7/ACCEPTANCE.md)
 
-**[R35 固定候选](#r35-固定候选与验收范围)**　[Windows 提交的实际效果与观察失败](WEB_FAULTS.md#r35-windows-提交后观察超时)和[独立 WSL2 旧代次与丢信恢复](WEB_FAULTS.md#r35-windows-旧代次与完成通知丢失)分列。正式桌面、历史核查和实网范围见[收尾交接](#r35-收尾交接)。尚未提请 N222。
+**[R35 后的源码工作台](#r35-后项目与工作目录)**　启动时直接打开完整工作台，可在本机窗口选目录并在当前页切换。WB 1.7、浏览器回归、Mac 系统对话框与可见窗口分别记录。原 R35 包不含这些改动。
+
+**[R35 固定候选](#r35-固定候选与验收范围)**　[Windows 提交的实际效果与观察失败](WEB_FAULTS.md#r35-windows-提交后观察超时)和[独立 WSL2 旧代次与丢信恢复](WEB_FAULTS.md#r35-windows-旧代次与完成通知丢失)分列。正式桌面、历史核查和实网范围见[收尾交接](#r35-收尾交接)。第七阶段已基本验收，正式 N222 仍待后续专项证据。
+
+## 当前阶段状态 · 基本验收通过
+
+2026-12-19，项目所有者确认第七阶段达到基本验收状态。确认范围包括当前新版工作台、本机启动与目录操作、WB 1.7/1.8 只读投影、网页与契约回归、直连刷新交接、响应式与键盘抽查，以及当前本地短链验证。后续在第七阶段基础上继续专项验收、平台补证、真实后端和发行前验证。
+
+该状态不等于正式 N222 完成、阶段归档、永久快照冻结或发布批准。H1 历史未知效果、X1/X2/X3 平台条件、E19/E20 真实供应商与交付证据、原生 Linux x64 桌面、完整系统无障碍、真实隔离和安装包发行验证继续按原记录保留。未决写入仍按原意图核查，未知结果不自动重试，模拟结果不替代真实平台或真实供应商证据。
 
 **[R33 本地四包](#r33-四包与构建证据)**　七组核对逐页撤销、失效引用、历史评审与两次重启，另验[客户机工程和按行修正](#r33-客户机工程与按行修正)。主平台同版工程、旧执行与系统交互仍阻塞整阶段。
 
@@ -3057,3 +3065,69 @@ Node 24.16.0、pnpm 11.25.0。固定 R35 四包经 `pnpm run web:check-candidate
 - **原操作与费用。** [H1](WEB_FAULTS.md#h1-历史未知效果核查)只在有新增原始依据时核查对应条目。[01 原测试已通过](WEB_FAULTS.md#h1-windows-原操作输出)，工程账本仍待查。18 的工程库无事件，仍缺复验结果和停止证明。两笔均缺复验整项签名回执。02 的读取、17 的编辑各只到 creating，原占用保留。新增的两份容器目录均无原标签关联，不能用其消失作为停止证明。四笔均待补宿主关联。03、04、08 已核到查询、取消和容器停止顺序，缺原测试结果、占用处置和整项回执。05–07、09–10、15–16 的七次交接均需开发者首项入队后的实际效果、停止与整项终态。[11 和 14](WEB_FAULTS.md#h1-windows-八笔原盘时序) 分别核到单项获批后无派发许可且工程登记拒绝、首次容器预检通过。两笔均缺整项结果及停止证明。R18 旧 VZ 磁盘有文件系统错误，保留原状。12 的本地停止与释放已核实，原驱动已调用关闭。只在取得同次对端处理结果或服务关闭完成凭据时继续核查。[第 13 笔](WEB_FAULTS.md#h1-第-13-笔宿主分配失败与安装进度)已核对七项操作、WAL、Git、宿主分配失败和安装暂存进度，待原进程终态或能覆盖余下写入及跨版切点的独立记录。
 - **Q1 与 Q10b。** [Q1 分目录试验](WEB_FAULTS.md#r35-临时日志来源)完成可得归因。只在取得原创建事件时追查旧文件，正式验收独立记录浏览器残留。[第 19 笔](WEB_FAULTS.md#h1-第-19-笔-mac-实网构建)只核原单，保留两端档案与预留。后续 Q10b 须 E19 完整具备，原未决和额度已核清，另获明确实网授权后才可使用全新合成工程。先按[实网步骤](../roadmap/phase7/ACCEPTANCE.md#4-真实模型与真实隔离分账)核实审批、计量、提交后 Main 汇总与独立清理。当前 `web:live` 不可与 `--web-amount` 组合，不能靠非 Web 分支的汇总交差。不沿用历史请求或凭证，不以本机回环结果冲抵费用。待查效果禁止自动重试、换绑、清理或推断成功。
 - **交接资料。** [安装及排障](../specifications/WEB.md)、[原单故障处置](../specifications/PRODUCT.md#故障处置)、[WB 能力及版本](../roadmap/phase7/CONTRACTS.md)、[架构与信任边界](../roadmap/phase7/ARCHITECTURE.md)、[风险](../risks/REGISTER.md)、[本地发行准备](../roadmap/phase7/PLATFORMS.md#4-可交付本地包)、[后续桌面接入](../development/WEB_DESKTOP_CHECK.md#后续桌面接入清单)。回退先核查未决，再停服并使用版本匹配的冷备。禁止用旧包直接写入新档案。
+
+### R35 后本机启动与刷新
+
+2026-12-18，N168–171、N177、N186、N205、N208。[ADR-211](../decisions/README.md#adr-211-由本机启动器配对指定窗口) 与[使用说明](../specifications/WEB.md#打开第一份工程)。基于 `964c8e4` 的工作树，macOS ARM64，Node 24.16.0、pnpm 11.25.0。网页构建号 `0683a6db3413666ab089d52c693a4d3bfe0c0cf428c3046f2312ddb1c5dcd19a`。独立临时档案和合成项目，未替换 R35。
+
+- **入口与权限。** 临时移开一个构建产物后运行 `pnpm run cli --help`，自动构建，恢复文件与原件逐字节一致。实际交互终端用 `pnpm start --project` 启动本机服务，核对目录并输入 `trust`。另开 `pnpm run web <目录> --no-open`，`pnpm run desktop status` 指向同一入口。测试子进程拦截系统开窗，将第二个启动器生成的私有文档交给独立 Edge 无头应用窗口，读到终端已建的一个会话，刷新后仍可读。直接结束该浏览器后 `pages` 仍列一份已领取的 `chat`，在原终端执行 `stop` 并查到网关停止，独立结束临时 Daemon。
+- **离线回归。** `pnpm run test:web` 首轮 229 项，加入启动子进程后 231 项。补测目录替换和拒绝信任后，最终执行 `pnpm exec vitest run tests/web tests/product/cli.test.ts tests/architecture/dependencies.test.ts`，15 个文件 255 项通过。含 232 项 Web、5 项 CLI、18 项架构测试。时钟注入验证空闲、到期、回拨及十秒交接，另验并行启动、旧密钥、错误项目、越权审批、撤权、手动模式和开窗失败清理。表单试验起初用了 Node fetch，因请求模式不符得到 403，改用实际文档导航头验证，保留错误来源拒绝。网关、网页、CLI 的类型检查、根测试类型检查、受影响文件 Biome 检查、`pnpm run check:web`、`pnpm run check:product-api` 通过，七版 WB 锁均未变。另核随包手册生成、`pnpm run check:docs` 和 `git diff --check`。
+- **浏览器。** 指定 `OMNI_WEB_EXECUTABLE` 分别使用 Edge 159.0.4402.55 和 Chrome for Testing 156.0.8078.4。两者各跑 `pnpm run web:direct` 与 `pnpm run web:direct --app`，四组均无头。指定窗口直接进入、复制网址等待配对、入口重放返回 401、连续两次刷新换钥、主动锁定或终端撤权后刷新均待配对。未见 Cookie、Web Storage 或残留证明标签。Edge 的 `pnpm run web:smoke` 通过六组，调用一次回环模型。`pnpm run test:web-arcs` 按脚本选择一项完整浏览器表单通过，另四项未选中。
+- **中断与复核。** Chrome for Testing 的 `node scripts/web-connection.mjs --pair-loss` 首次因锁页新增 `open` 提示与既有断言不符而中止。调整提示顺序，新旧版本分别检查。十种中断复验均锁页，只有主动截断注销的一项留下授权，已定向撤销。`pnpm run web:startup --scope --revoke --browser` 验证单写者、诱饵零请求、目录替换和 14 项撤销，另一页保留。
+- **边界。** 未验系统默认文件关联、可见窗口、Safari、Firefox、Windows 和 Linux 真机。桌面入口使用浏览器应用模式。未启动实网模型、真实隔离、远端 CI 或发布，未变更历史待查项和阶段结论。
+
+### R35 后默认完整工作台
+
+2026-12-18，N165、N169–171、N177、N208。[ADR-212](../decisions/README.md#adr-212-本机启动默认打开完整工作台) 更新上次工作树的默认启动权限。基于 `964c8e4` 的未提交工作树，macOS ARM64、Node 24.16.0、pnpm 11.25.0。最终网页构建号 `165c1f4a37d5e26bcabf524863963b032019b358943d58a51513ac1065e1ab06`。复核[固定参考](../roadmap/phase7/REFERENCES.md)中 DSH `bb6cdc38` 的真实 CLI 与 Host 检查、仓库 `40a7a2a` 的逐页撤销。沿用私有文件和页面签名，不用端口、URL 令牌或持久 Cookie 授权。
+
+- **复现与修复。** 旧工作树只给直连窗口 `chat`，且会在启动终端显示另一个需人工配对的地址。先改直连用例，18 项中 11 项失败，包括权限不符与无手动处理器的拒绝路径。改为由启动器默认授予单项目 `work`，仅显式手动模式创建待批准记录。源码、网页或网关变更后连续执行两次 `pnpm start --help`，首轮自动构建，第二轮直接复用。
+- **命令与页面。** 独立临时档案和合成目录中，非交互子进程运行 `pnpm start --project <目录> --trust`，再用 `open` 和指定同目录的 `pnpm start`、`pnpm run web`、`pnpm run desktop`。由 Chrome for Testing 无头浏览器打开每个一次性文件，五窗分别刷新一次。十次领取均为 `work`，各限同一单项目，终端无需核码，五份页面列表均无六位码。正常停止网关。另用测试子进程模拟系统接收开窗请求但未导航，五秒后通过提示的原文件在无头 Edge 进入 `work`，一份文件已移除。
+- **离线回归。** `pnpm run test:web` 首轮 235 项通过。增加源码默认启动测试并更新页面后，`pnpm exec vitest run tests/web tests/product/cli.test.ts tests/architecture/dependencies.test.ts` 共 15 文件 259 项通过（Web 236、CLI 5、架构 18）。覆盖模拟交互终端的零输入启动、新目录信任与拒绝、页面密钥和项目代次、各类写操作的网关权限、手动限权及撤销。`pnpm run check:web`、`pnpm run check:product-api`、根测试类型检查和改动文件 Biome 检查通过。七版 WB 锁不变。
+- **浏览器回归。** 默认 Playwright 缺少 1228 号可执行文件，改用 `OMNI_WEB_EXECUTABLE` 指向本机 Edge 159.0.4402.55 与 Chrome for Testing 156.0.8078.4。两者各跑 `pnpm run web:direct` 及 `--app`，均为独立无头环境。原页两次刷新保留完整权限，复制地址、重放、撤权和锁定后均无访问权或待批准记录。Edge 的 `pnpm run web:smoke` 通过六组，调用一次回环模型。`pnpm run test:web-arcs` 选中一项完整协作表单通过，其余四项未选中。Chrome 的 `pnpm run web:startup --scope --revoke --browser` 在显式手动模式通过单写者、目录替换与 14 项撤销，`node scripts/web-connection.mjs --pair-loss` 十组中断均锁定，主动截断注销的一项仍需显式撤销。
+- **范围。** 本次没有操作用户工程或停用既有网关。未验系统默认文件关联、真实可见窗口、Safari、Firefox、Windows、原生 Linux 桌面、真实隔离或实网模型。未替换 R35、发包、触发远端 CI 或变更阶段结论。
+
+### R35 后项目与工作目录
+
+2026-12-19，N165、N167、N169–171、N177–178、N193。基于 `964c8e4` 的未提交工作树，macOS ARM64、Node 24.16.0、pnpm 11.25.0，网页构建号 `eff3ad832b7654d125a728b643c65bca756ea1d16aaa1e6f7a99b320a5029918`。见 [ADR-213](../decisions/README.md#adr-213-在本机窗口选取和核对工作目录)、[操作手册](../specifications/WEB.md#切换和移除项目) 和 [WB 契约](../roadmap/phase7/CONTRACTS.md)。
+
+- **取舍。** 按[固定参考矩阵](../roadmap/phase7/REFERENCES.md)只读核对 DSH `bb6cdc38` 的选择能力、取消与不可用，Codex `640a5d9e` 的实际信任对象和 OpenCode `ea5c2690` 的项目选择与退出。采用独立本机确认，放弃向浏览器返回系统绝对路径、远程枚举和跨项目带入草稿。首次打开陌生项目也优先使用本机确认窗口。
+- **协议与权限。** WB 1.7 新增 WB04 `addLocalProject`、`showDirectory`。核对生成差异，1.0–1.6 锁未改，1.7 共 73 项，Schema 摘要 `5420c7f680ff0a71eeb116740e2714546628add136159c8354014b3ffdb8873f`。只允许已打开项目的直连完整工作台使用。实测旧版本、多余字段、IPC 转发、手动 read 和 work、另一窗口、撤权与刷新时迟到的确认、16 项上限及目录替换。旧 `chooseProject` 保留终端通知。
+- **离线检查。** `pnpm run generate`、`pnpm run check:protocols`、`pnpm run check:product-api`、`pnpm run check:web` 通过。首次 `pnpm run test:contracts` 在编译网关时发现两个可选回调的类型错误，修正后 9 个文件 253 项通过。`pnpm run test:web` 13 个文件 244 项通过。最终 `pnpm exec vitest run tests/web tests/product/cli.test.ts tests/architecture/dependencies.test.ts` 15 个文件 267 项通过，其中 CLI 5 项、架构 18 项。根测试类型检查、改动文件 Biome 检查和随包手册生成通过。
+- **两种无头浏览器。** `OMNI_WEB_EXECUTABLE` 指定 Edge 159.0.4402.55、Chrome for Testing 156.0.8078.4。两者均运行 `pnpm run web:folders`，使用独立档案、合成目录、真实网关、SDK 和项目宿主，仅模拟系统选择及显示回调。核对取消、系统不可用、目录替换、同页加入、查看当前目录、扫描及读取第二个项目、草稿保护、切换、刷新后两项授权及关闭面板中止。另测英文深色 320 px，检查请求无路径和附加字段，相关回包无完整目录。两者的 `web:direct` 及 `--app` 均核实直接进入 work、复制网址和重放被拒、刷新换钥及撤销。
+- **浏览器回归。** Edge 的 `web:focus`、`web:contrast`、`web:scale`、`web:scan`、`web:smoke` 通过，冒烟六组使用一次回环模型。`pnpm run test:web-arcs` 选中一项完整表单通过，另四项未选中。Chrome 的 `web:startup --scope --revoke --browser` 通过单写者、诱饵零请求及 14 项撤销，另一页保留。`node scripts/web-connection.mjs --pair-loss` 十组中断均锁定，主动截断注销的一组仍留授权，须在本机撤销。另验 `node scripts/web-project-scope.mjs` 项目隔离。
+- **Mac 原生窗口。** 原包选择器曾返回 [−1713](#r35-目录选择拒绝与桌面账号)。工作树改用 AppKit。独立脚本用定时器验证取消选择、关闭路径展示、取消和接受信任确认。定时器触发选择的试验在 4.8 秒超时。改在有独立标识的临时前台应用中复用选择器代码，预置合成目录，实际点选「示例项目 A」和「选择文件夹」，返回的中文及含空格路径与预期完全一致。第二次点「Cancel」得到取消。该应用未登记或授信项目。
+- **可见工作台。** 另在 Edge 独立窗口核对运行中的源码工作台，面板显示当前目录和完整权限。点「添加本机项目」后出现系统窗口等待提示，重复操作禁用。从网页按 Esc 关闭，重新从首页打开面板，仍为同一项目、一个授权入口。未在该页授信其他目录。自动化未能直接识别实际启动器的系统窗口，未贯通可见工作台点选、原生信任和同页切换全链。
+- **收尾核对。** `pnpm run check:docs`、`pnpm run format:check`、`pnpm run lint` 和 `git diff --check` 通过。Biome 全仓格式和静态检查各 993 个文件。另核对本地文档链接和锚点、运行网关的构建号与网页清单，均一致。
+- **范围。** 未重打 R35、运行远端 CI、发布或调用实网模型。未新验 Safari、Firefox、Windows 和 Linux 原生桌面或真实隔离。保留 N171、N211 的整包桌面缺项及既有阻断，不提请 N222。
+
+### R35 后 Super Agent 工作台
+
+2026-12-19，macOS ARM64，Node.js 24.16.0，pnpm 11.25.0，基于 `964c8e4` 的未提交工作树。[ADR-214](../decisions/README.md#adr-214-工作台总览与只读执行投影)记录范围。源码页面构建 `94a620c283cae14154991b168ecf767c21fa8278ee6d1c4f35cf8f19a3a25dd4`，WB 1.8 锁的 schema 摘要 `dba9c32a5fc0ee836262c64417813a53ad7d614034884124daa487b68738d57f`。不是 R35 原包证据。
+
+- **协议与宿主**　`pnpm run generate` 生成 WB 增量，1.0–1.7 原锁通过，1.8 共 77 项。`pnpm run check:protocols` 和 `pnpm run test:contracts` 通过，契约 253 项。新增宿主用例覆盖摘要无标题与正文、事件分页、清除会话、跨授权隔离、结果未知、代次、缺失依赖和两类边的区分。
+- **网页回归**　构建前直接执行窗口用例曾因启动器发现旧资源失败，重新构建后恢复。首次整套网页检查发现 14 个筛选控件漏关浏览器自动恢复，已逐一补齐，未放宽检查。最终 `pnpm run check:web` 通过，架构检查覆盖 76 层、75 包和 438 个文件。`pnpm run test:web` 通过全部 14 个文件 250 项。另跑 `pnpm exec vitest run tests/web tests/product/cli.test.ts tests/architecture/dependencies.test.ts tests/product/recovery.test.ts` 共 274 项通过。`tests/architecture tests/product tests/security` 共 111 项通过，未启用专用隔离环境的 9 项平台用例跳过。各批有重叠。
+- **真实读链**　Edge 159.0.4402.55，无头 Chromium。运行 `pnpm run web:board` 对应脚本，独立临时目录、真实网关与宿主，任务、尝试与依赖为合成日志。502 个任务、1,000 条依赖。首屏未申请 tasks 和 execution，任务页最多 32 项。验证命令面板、任务筛选、跨页前置路径、Esc 逐层关闭、执行流与信息流、列表、Agent、活动分页和来源会话。320、640、960、1280 像素检查页面溢出，抽查深色、英文、窄屏抽屉。未据此承诺所有数据规模的响应时间。
+- **审批和交付演练**　同一脚本在浏览器测试路由中模拟审批、候选、单据与复验响应，确认审批一次、复验一次。首次写回后撤销，证据失效时隐藏后续准备入口。模拟恢复有效证据并手动刷新后再次写回，确认本地提交并核对分支与提交号。共四张单据，每张只准备和确认一次，已提交后不再提供写回、撤销或提交入口。没有在用户工程中执行、改写、撤销或提交文件。真实隔离、真实写回、本地提交和实网模型未在该演练中运行。
+- **短链和故障**　`web:direct`、`web:folders`、`web:smoke` 及 `node scripts/web-smoke.mjs --faults` 通过。目录选择使用模拟系统回调，覆盖双项目观察后回到单项目。回环模型完成规划，验证总览、活动、返回会话、兼容界面、输入法、并发草稿、只查原键和撤权。另跑 `node scripts/web-project-scope.mjs`、`node scripts/web-connection.mjs --pair-loss` 通过。故意截断注销的一例仍须本机撤销。 `pnpm run test:web-arcs` 选中一项完整表单通过，另四项未选中。
+- **最终构建复测**　Edge 下 `web:focus`、`web:contrast`、`web:scale`、`web:scan`、`web:direct --app`、`web:startup --scope --revoke --browser` 均通过。独立窗口直连 work，复制网址、重放、锁定和撤权后均拒绝，刷新换钥。焦点与对比度检查只覆盖脚本选中的路径，未完成全界面 WCAG 2.2 AA 审计。
+- **新版总览无障碍抽查**　`pnpm run web:board` 在四档浅色布局和 1280 像素深色布局中检查六个标签、三项摘要和主按钮，最小边长 36 CSS 像素。抽查实色控件与状态的文字对比度最低 5.37∶1，Tab 切到活动流的焦点对比度最低 6.45∶1。检查 Shift+Tab 返回、命令面板回车进入任务树和嵌套依赖按 Esc 逐层返回原按钮。未用纯色替代渐变背景测量。
+- **开发检查**　`pnpm run check:product-contracts`、`pnpm run check:product-api`、根测试类型检查及宿主、WB、网关、网页和 CLI 五个包的类型检查通过。`pnpm run check:docs`、`pnpm run format:check`、`pnpm run lint`、`git diff --check` 通过。此次按改动范围短验，未运行全仓 `pnpm run verify`。
+- **本机窗口**　确认旧临时预览没有已连接页面和会话，停止该网关及其专用守护进程。以同一临时档案重新打开受信的 OmniOperatorCode。关闭旧的已锁窗口，核实新窗口进入 `board/new`，已连接、无配对、权限为 work，网关报告 1.0–1.8 和上列构建。该预览未配置模型。
+- **边界**　未重打安装包，未联测真实模型、Windows、Linux x64、Safari、Firefox 或远程 CI。新投影按宿主观察时点取值，不补造旧任务时间和改派理由。未创建快照，不提请 N222。
+
+### R35 后直连窗口持续使用与重连
+
+2026-12-19，macOS ARM64，Node.js 24.16.0，pnpm 11.25.0。基于 `964c8e4` 的未提交源码，页面构建 `223ac9d69489e226901e546dff60b0a355b1197267114021621467129b3fd909`。[ADR-215](../decisions/README.md#adr-215-直连工作台随本机窗口保持连接)仅适用于新传输的直连窗口。
+
+- **现场**　用户反馈旧页「连接已锁定」。核实时原预览端口不可达，`web status` 返回 stale。原实现对直连窗口同样应用 30 分钟无操作和 8 小时累计期限。无法从失效页面确定本次触发的先后顺序。
+- **短验**　`pnpm run check:web`、根测试类型检查和 `pnpm run test:web` 通过，14 个文件共 253 项。旧传输过期、手动 work 不能升级、签名序号乱序、重复、超窗、刷新、权限撤销和宿主代次有单独用例。序号跳到 24,001 验证边界，未做 24,001 次压力试验。另跑 `tests/architecture/dependencies.test.ts tests/product/cli.test.ts tests/security` 共 33 项通过。
+- **直连浏览器**　Edge 159.0.4402.55、Chrome for Testing 156.0.8078.4 各执行 `web:direct` 与 `web:direct --app`。临时测试网关时钟依次快进 31 分钟、9 小时和 48 小时。核对断网遮挡、原页自动恢复、没有额外配对、首次打开项目中断只重读、刷新两次换钥、复制和重放拒绝、撤权后空白、项目菜单无锁页、Esc 取消断开和确认断开后刷新拒绝。测试没有改变系统时钟。
+- **缓存返回补验**　修复浏览器 `pagehide.persisted` 把同一窗口误判为离开的问题。`node scripts/web-direct.mjs` 在隔离 Chromium 中同时派发持久化 `pagehide` 和 `pageshow`，确认工作台仍可用、原直连授权编号不变且没有新增配对。返回页面后会先遮挡，再通过一次新的签名只读请求复核权限。真实关窗、明确撤权、停服、项目授信变化和宿主代次变化仍会要求从本机重新打开。
+- **回归**　Edge 的 `web:folders`、`web:board`、`web:focus`、`web:contrast`、`web:connection --pair-loss`、`web:connection --release`、`web:startup --scope --revoke --browser`、`web:smoke` 及 `--faults`、`node scripts/web-project-scope.mjs` 通过。`pnpm run test:web-arcs` 选中的完整表单一项通过，另四项未选中。故意拦截注销时授权可能保留，按原编号核查。模型仅回环，交付仅模拟。
+- **本机预览**　在独立终端会话复用同一个临时预览档案打开已信任的 OmniOperatorCode。实查 Edge 连接、`pages` 显示已领取且为 work，网关的构建号匹配网页清单。没有设置登录启动项。未验证跨登录持久运行、真实长时间休眠、其他平台、实网模型或真实交付，未重打包或发布。
+
+### 第七阶段基本验收 · 2026-12-19
+
+项目所有者确认第七阶段以当前实现和本地证据达到基本验收状态。该确认承接[R35 后 Super Agent 工作台](#r35-后-super-agent-工作台)、[R35 后项目与工作目录](#r35-后项目与工作目录)、[R35 后直连窗口持续使用与重连](#r35-后直连窗口持续使用与重连)及[R35 本地可运行链路补测](#r35-本地可运行链路补测)的已验范围，后续在第七阶段基础上继续专项验收。
+
+基本验收不关闭正式 N222 门槛。H1 历史未知效果、X1/X2/X3 桌面与平台条件、E19/E20 真实供应商和交付证据、原生 Linux x64 桌面、完整无障碍、真实隔离、安装包发行和阶段快照冻结继续保持未完成状态。后续记录必须沿用现有原键、原项目和原授信边界，未知结果禁止自动重试或推断成功。此次只更新阶段状态，没有创建快照、提交、推送、发布或调用新的真实供应商。

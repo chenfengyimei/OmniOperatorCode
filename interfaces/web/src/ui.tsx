@@ -7,7 +7,8 @@ const reasons: Record<string, string[]> = {
   BUDGET: ['超过请求或执行预算，请缩小范围', 'Request or execution budget exceeded.'],
   APPROVAL: ['尚缺必要的同意或审批，请先核对审批状态', 'Check the required consent and approvals first.'],
   REVIEW: ['结果需要核查，请勿重复操作', 'Review the original operation before continuing.'],
-  LOCKED: ['页面已锁定，请重新配对', 'Page locked. Pair again.'],
+  OPEN_LOCAL: ['请切回启动时自动打开的工作台窗口。', 'Switch to the window opened by the launcher.'],
+  LOCKED: ['此页面的访问权限已失效。', 'This page no longer has access.'],
   VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],
   UNAVAILABLE: ['连接暂不可用，请检查本机服务', 'Check the local service.'],
 };
@@ -20,6 +21,12 @@ export function describe(reason: unknown, en: boolean) {
 }
 
 const paths = {
+  board: 'M3 3h7v8H3zM14 3h7v4h-7zM3 15h7v6H3zM14 11h7v10h-7z',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
+  person: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2q0-5 8-5t8 5v2',
+  check: 'M21 12a9 9 0 1 1-4-7M8 11l4 4 9-10',
+  target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-3-1v4h4',
+  info: 'M12 11v5m0-9v.2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   panel: 'M3 4h18v16H3zM9 4v16',
   add: 'M12 5v14M5 12h14',
   down: 'm6 9 6 6 6-6',
@@ -43,9 +50,22 @@ const paths = {
   branch:
     'M6 8v8m0-1q12 1 12-7M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0m0 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12-14a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 5v2',
+  external: 'M14 4h6v6M20 4l-9 9m-1-8H4v15h15v-6',
   folder: 'M3 5h7l2 3h9v12H3z',
   arrow: 'm9 6 6 6-6 6',
   command: 'M8 8H5a3 3 0 1 1 3-3v14a3 3 0 1 1-3-3h14a3 3 0 1 1-3 3V5a3 3 0 1 1 3 3z',
+  up: 'm6 15 6-6 6 6',
+  settings:
+    'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8m0-6v3m0 14v3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M2 12h3m14 0h3M4.9 19.1 7 17m10-10 2.1-2.1',
+  key: 'M14 7a5 5 0 1 0-1.4 3.5L21 19v-3h-3v-3h-3l-1.4-1.4A5 5 0 0 0 14 7Z',
+  wallet: 'M3 7h18v12H3zM3 7l2-3h14l2 3m-3 6h5v4h-5a2 2 0 1 1 0-4',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h.1M7 17h.1',
+  sliders: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 6v4',
+  palette:
+    'M12 3a9 9 0 0 0 0 18h1.2a1.8 1.8 0 0 0 0-3.6h-.9a1.5 1.5 0 0 1 0-3h4.2A4.5 4.5 0 0 0 21 10.9 8.9 8.9 0 0 0 12 3Z',
+  keyboard: 'M3 6h18v12H3zM6 10h.1m3 0h.1m3 0h.1m3 0h.1m3 0h.1M6 14h8m2 0h2',
+  globe:
+    'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18m-9 9h18M12 3c2.2 2.4 3.3 5.4 3.3 9s-1.1 6.6-3.3 9c-2.2-2.4-3.3-5.4-3.3-9S9.8 5.4 12 3Z',
 };
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 17 }: { name: IconName; size?: number }) {

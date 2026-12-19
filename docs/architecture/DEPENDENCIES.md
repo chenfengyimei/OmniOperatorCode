@@ -79,8 +79,8 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | product-api | interfaces/api/ | product-core, pd-contracts | 回环端口及事件流 |
 | product-daemon | services/daemon/ | product-core, pd-contracts, product-store, product-transport, product-api, product-host | 进程监管、认证路由 |
 | product-sdk | interfaces/sdk/ | wb-contracts, product-transport, product-core, pd-contracts | 本机用户 SDK |
-| wb-contracts | product/web/ | — | WB 1.0.0 至 1.6.0 七版信封、受限命令及校验 |
-| web-gateway | services/web/ | wb-contracts, product-sdk, product-store | 仅 launcher.ts 调用 exclusive 独占 Web 入口锁。 同源配对，经 workbench-v1 和 SDK 登记目录。仅 launcher.ts 可载入 directory.ts，网关包仅该选择器可导入 child_process 以打开固定系统对话框 |
+| wb-contracts | product/web/ | — | WB 1.0.0 至 1.8.0 九版信封、受限命令及只读投影校验 |
+| web-gateway | services/web/ | wb-contracts, product-sdk, product-store | 仅 launcher.ts 调用 exclusive 独占 Web 入口锁。同源配对，经 workbench-v1 和 SDK 登记目录。仅 launcher.ts 可载入 directory.ts、desktop.ts 和处理本机重复启动的 reopen.ts。网关包仅前两处可导入 child_process，分别限于系统选目录与打开本机工作台窗口 |
 | web-ui | interfaces/web/ | wb-contracts | 浏览器只消费 WB 类型和无特权表单描述 |
 | omnicode | interfaces/cli/ | web-gateway, product-core, pd-contracts, product-sdk | 命令与终端视图，本机 operator-v1 子入口只允许该层和测试使用，HTTP 不能访问 |
 | tests | tests/ | wb-contracts, web-gateway, product-delivery, pd-contracts, product-core, product-store, product-host, product-transport, product-api, product-daemon, product-sdk, omnicode, protocols, contracts, core, services, sdk, storage, diagnostics, platform, execution, composition, testing, sb-contracts, sb-policy, sb-core, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery, sb-providers, sb-sdk, rt-contracts, rt-core, rt-session, rt-events, rt-persistence, rt-model, rt-gateway, rt-providers, rt-context, rt-budget, rt-tools, rt-adapters, rt-loop, rt-recovery, rt-worker, rt-sdk, rt-composition, ow-contracts, ar-contracts, project-store, owa-core, arcs-core, arcs-sdk, contract-governance, acceptance-governance, owa-adapters, owa-sdk, owa-composition, md-contracts, ex-contracts, cp-contracts, ex-core, cp-core, md-core, md-providers, engineering-host, cp-intelligence, git-governance, test-governance, coding-pack | 黑盒契约及白盒专项测试，无生产消费者 |

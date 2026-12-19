@@ -47,6 +47,9 @@ const pkg = (name) =>
 const { startDaemon } = await pkg('product-daemon'),
   { connect } = await pkg('product-sdk');
 const cli = join(base, kit ? 'omnicode' : 'cli', 'dist/index.js');
+// This fixture exercises the manual approver, including older kits which
+// predate the explicit switch. Never ask the default launcher to open a UI.
+const manual = !kit || existsSync(join(base, 'web-gateway/dist/desktop.js')) ? ['--no-open'] : [];
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-start-')));
 const root = join(dir, 'state'),
   source = join(dir, 'one', '项目 test'),
@@ -54,7 +57,7 @@ const root = join(dir, 'state'),
   entry = join(root, 'web.json');
 const children = new Set();
 function run(...args) {
-  const child = spawn(node, [cli, 'web', ...args], {
+  const child = spawn(node, [cli, 'web', ...manual, ...args], {
     cwd: dir,
     env: { ...process.env, OMNICODE_HOME: root },
     windowsHide: true,

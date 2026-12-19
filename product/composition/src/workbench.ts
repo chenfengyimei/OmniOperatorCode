@@ -17,6 +17,7 @@ import {
   threadPage,
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
+import { board } from './board.js';
 import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
@@ -159,6 +160,11 @@ export async function dispatch(
   }
   async function execute(): Promise<unknown> {
     switch (b.action) {
+      case 'overview':
+      case 'tasks':
+      case 'activity':
+      case 'execution':
+        return board(db, p, b);
       case 'open':
         return { generation: db.generation, trust, cursor };
       case 'snapshot': {

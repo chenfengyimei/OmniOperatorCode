@@ -5,7 +5,15 @@ import { basename, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { branchPage, modelScope, readiness, reply, threadPage, toolTrace } from '@omnioperator/wb-contracts';
+import {
+  boardPages,
+  branchPage,
+  modelScope,
+  readiness,
+  reply,
+  threadPage,
+  toolTrace,
+} from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
 export { decode, pairing } from './security.js';
@@ -77,6 +85,17 @@ function refused(error: unknown) {
 type Registration = { path: string; scope: Scope };
 function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown) {
   switch (body.action) {
+    case 'overview':
+    case 'activity':
+    case 'tasks':
+    case 'execution': {
+      const result = boardPages[body.action](value);
+      ensure((!body.watermark && !body.after) || result.cursor === body.watermark, 'CONFLICT');
+      ensure(result.next === null || result.next > body.after, 'CONFLICT');
+      if (body.action === 'execution')
+        ensure('flow' in result && result.flow === body.flow && result.run === body.run, 'CONFLICT');
+      return result;
+    }
     case 'modelScope':
       return modelScope(value);
     case 'thread':
@@ -97,11 +116,25 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
 export async function startWeb(options: {
   assets: string;
   root?: string;
-  notice: (code: string) => void;
+  // Providing a local approver opts this instance into manual pairing.
+  notice?: (code: string) => void;
   requestDirectory?: () => void;
+  // Host callbacks take the canonical path of the verified source project.
+  // Neither dialog accepts strings or options supplied by the browser.
+  directories?: {
+    choose: (
+      current: string,
+      signal: AbortSignal,
+    ) => Promise<{ path: string; check: (path: string) => void } | undefined>;
+    show: (current: string, signal: AbortSignal) => Promise<void>;
+  };
   invalidated?: (project: string) => void;
 }) {
   const { table, build } = assets(options.assets);
+  const shell = table.get('/')?.data.toString('utf8') ?? '';
+  const manualShell = options.notice
+    ? shell.replace('</head>', '<meta name="omni-manual" content="1"></head>')
+    : undefined;
   const client = await connect(options.root ? { root: options.root } : {});
   const projects = new Map<string, Registration>();
   const sessions = pairing(build, Date.now, options.notice);
@@ -109,6 +142,7 @@ export async function startWeb(options: {
   let origin = '';
   let closing: Promise<void> | undefined;
   let nextHint = 0;
+  let dialog: AbortController | undefined;
   const waiting = new Map<string, AbortController>();
   function invalidate(entry: Registration) {
     // A delayed check must not remove a later registration, even when the
@@ -131,7 +165,11 @@ export async function startWeb(options: {
       throw error;
     }
   }
-  async function register(path: string, trust = false, check?: (canonical: string) => void) {
+  async function register(
+    path: string,
+    trust = false,
+    check?: (canonical: string, trusted: boolean) => void,
+  ) {
     const target = resolve(path);
     const known = [...projects.values()].find((entry) => relative(entry.path, target) === '');
     const p = await client.projects.open({ path: target }).catch((error) => {
@@ -142,12 +180,12 @@ export async function startWeb(options: {
       invalidate(known);
       throw Error('CONFLICT');
     }
-    check?.(p.info.path);
+    check?.(p.info.path, p.info.trusted);
     if (!p.info.trusted && trust) await p.trust(true);
     const previous = projects.get(p.info.id);
     const info = await status(p.info.id, previous);
     ensure(info.trusted);
-    check?.(info.path);
+    check?.(info.path, info.trusted);
     const current = projects.get(info.id);
     if (current) return { ...current.scope };
     const scope = {
@@ -167,6 +205,14 @@ export async function startWeb(options: {
       throw Error('LOCKED');
     }
   };
+  async function checkDirect(token: string, redeemed: boolean) {
+    const scope = sessions.directScope(token, redeemed);
+    const entry = projects.get(scope.id);
+    ensure(entry && entry.scope.trust === scope.trust, 'LOCKED');
+    await checkDaemon();
+    await status(scope.id, entry);
+    ensure(!closing && projects.get(scope.id) === entry, 'LOCKED');
+  }
   async function request(req: IncomingMessage, res: ServerResponse) {
     let id: string = randomUUID(),
       sent = false;
@@ -186,7 +232,7 @@ export async function startWeb(options: {
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'],
+            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'],
             build,
           });
         const asset = table.get(req.url ?? '');
@@ -196,7 +242,29 @@ export async function startWeb(options: {
           return;
         }
         res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' });
-        res.end(asset.data);
+        res.end(req.url === '/' && manualShell ? manualShell : asset.data);
+        return;
+      }
+      // A private launcher document can navigate here exactly once. A null
+      // Origin alone is never trusted. There is no CORS or project RPC here.
+      if (req.method === 'POST' && req.url === '/launch') {
+        ensure(
+          req.headers.origin === 'null' &&
+            req.headers['content-type'] === 'application/x-www-form-urlencoded' &&
+            (!req.headers['sec-fetch-mode'] || req.headers['sec-fetch-mode'] === 'navigate') &&
+            (!req.headers['sec-fetch-dest'] || req.headers['sec-fetch-dest'] === 'document') &&
+            !req.headers['content-encoding'] &&
+            !req.headers['transfer-encoding'] &&
+            req.headers['content-length'] === '71',
+        );
+        const form = (await body(req)).toString('utf8');
+        ensure(/^launch=[a-f0-9]{64}$/.test(form));
+        const token = form.slice(7);
+        await checkDirect(token, false);
+        ensure(shell.includes('</head>'), 'VERSION');
+        const proof = sessions.redeem(token);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(shell.replace('</head>', '<meta name="omni-launch" content="' + proof + '"></head>'));
         return;
       }
       ensure(
@@ -213,8 +281,23 @@ export async function startWeb(options: {
       ensure(!closing, 'LOCKED');
       const e = decode(raw);
       id = e.request;
-      const message = sessions.accept(e, origin, req.headers['x-omni-proof']?.toString(), raw);
-      if ('response' in message) return json(reply({ ok: true, request: id, result: message.response }));
+      const launch = req.headers['x-omni-launch']?.toString();
+      const reload = req.headers['x-omni-reload']?.toString();
+      const sequence = req.headers['x-omni-sequence']?.toString();
+      if (launch !== undefined) {
+        ensure(e.body.action === 'pair' && e.instance === sessions.instance && e.build === build);
+        await checkDirect(launch, true);
+      }
+      const message = sessions.accept(e, origin, req.headers['x-omni-proof']?.toString(), raw, {
+        ...(launch !== undefined ? { launch } : {}),
+        ...(reload !== undefined ? { reload } : {}),
+        ...(sequence !== undefined ? { sequence } : {}),
+      });
+      if ('response' in message) {
+        if (message.direct) res.setHeader('X-Omni-Direct', '1');
+        if (message.sequenced) res.setHeader('X-Omni-Sequence', '1');
+        return json(reply({ ok: true, request: id, result: message.response }));
+      }
       const { scope } = message;
       const entry = projects.get(scope.id);
       ensure(entry && entry.scope.trust === scope.trust, 'LOCKED');
@@ -254,6 +337,72 @@ export async function startWeb(options: {
         nextHint = now + 10000;
         options.requestDirectory();
         return json(reply({ ok: true, request: id, result: { notified: true } }));
+      }
+      if (message.directory) {
+        const native = options.directories;
+        ensure(native, 'UNAVAILABLE');
+        ensure(!dialog, 'BUDGET');
+        const controller = new AbortController();
+        dialog = controller;
+        const cancel = () => controller.abort();
+        const check = () => {
+          message.check();
+          ensure(
+            !res.destroyed && !controller.signal.aborted && !closing && projects.get(scope.id) === entry,
+            'INTERRUPTED',
+          );
+        };
+        const verifySource = async () => {
+          check();
+          await checkDaemon();
+          await checkProject();
+          await dispatch({
+            project: scope.id,
+            trust: scope.trust,
+            generation: e.generation ?? 0,
+            body: { action: 'open' },
+          });
+          check();
+        };
+        res.once('close', cancel);
+        const monitor = setInterval(() => {
+          try {
+            check();
+          } catch {
+            cancel();
+          }
+        }, 300);
+        try {
+          await verifySource();
+          if (message.directory === 'showDirectory') {
+            await native.show(entry.path, controller.signal);
+            check();
+            return json(reply({ ok: true, request: id, result: { shown: true } }));
+          }
+          const selected = await native.choose(entry.path, controller.signal);
+          check();
+          if (!selected) return json(reply({ ok: true, request: id, result: { cancelled: true } }));
+          await verifySource();
+          selected.check(selected.path);
+          const project = await register(selected.path, true, (actual, trusted) => {
+            check();
+            selected.check(actual);
+            if (!trusted) sent = true;
+          });
+          await verifySource();
+          const target = projects.get(project.id);
+          ensure(target && target.scope.trust === project.trust, 'CONFLICT');
+          await status(project.id, target);
+          check();
+          ensure(projects.get(project.id) === target, 'CONFLICT');
+          selected.check(target.path);
+          message.attach(project);
+          return json(reply({ ok: true, request: id, result: { project } }));
+        } finally {
+          clearInterval(monitor);
+          res.off('close', cancel);
+          dialog = undefined;
+        }
       }
       if (message.params.body.action === 'confirm' && message.mode !== 'work') {
         const t = (await dispatch({
@@ -303,11 +452,23 @@ export async function startWeb(options: {
       await checkDaemon();
       await checkProject();
       const checked = projection(e.body, value);
+      if (['overview', 'activity', 'tasks', 'execution'].includes(command.action)) {
+        const page = checked as { project: string; trust: number; generation: number };
+        ensure(
+          page.project === e.project && page.trust === e.trust && page.generation === e.generation,
+          'CONFLICT',
+        );
+      }
       const result = message.finish(checked);
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
       if (res.destroyed) return;
       const reason = closing && !sent ? 'LOCKED' : error instanceof Error ? error.message : '';
+      if (req.url === '/launch' && req.method === 'POST') {
+        res.writeHead(reason === 'LOCKED' ? 401 : 403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('本次打开请求已失效。请在本机启动终端核对项目，输入 open 打开新窗口。');
+        return;
+      }
       const code = [
         'LOCKED',
         'DENIED',
@@ -347,8 +508,24 @@ export async function startWeb(options: {
   origin = 'http://127.0.0.1:' + addr.port;
   return {
     origin,
+    build,
     instance: sessions.instance,
     register,
+    // A second local CLI can select an already trusted project by ID. Do
+    // not accept a path, a trust decision or a mode from its launch request.
+    async registerTrusted(id: string, revision: number) {
+      await checkDaemon();
+      const info = await status(id, projects.get(id));
+      ensure(info.trusted && info.revision === revision && info.id === id, 'LOCKED');
+      const scope = await register(info.path);
+      ensure(scope.id === id && scope.trust === revision && !closing, 'LOCKED');
+      return scope;
+    },
+    prepareLaunch(id: string, cleanup: () => void) {
+      const entry = projects.get(id);
+      ensure(!closing && entry, 'LOCKED');
+      return sessions.prepareLaunch(entry.scope, cleanup);
+    },
     localProjects: () => new Map([...projects].map(([id, entry]) => [id, entry.path])),
     forget(id: string) {
       ensure(projects.delete(id));
@@ -366,6 +543,7 @@ export async function startWeb(options: {
     close() {
       if (closing) return closing;
       sessions.revoke();
+      dialog?.abort();
       for (const controller of waiting.values()) controller.abort();
       // Drain finished responses briefly. A half-open browser connection must
       // not retain the profile lock. Accepted operations belong to the daemon.

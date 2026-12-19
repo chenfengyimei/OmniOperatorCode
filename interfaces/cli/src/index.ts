@@ -14,9 +14,13 @@ import { interventionView, reviews, setup, tui } from './terminal.js';
 
 const help = `OmniOperatorCode  ${version}  ·  Local Preview
 
-  omnicode [directory]                       启动交互对话
+  omnicode [directory]                       进入终端对话，自动连接本机服务
+  omnicode cli [directory]                   同上，也可用 --project 指定项目
   omnicode init [directory] [--trust]        登记目录，显式允许本机使用
-  omnicode web [start|status|stop] [--project directory] [--trust]
+  omnicode web [directory|start|status|stop] [--project directory] [--trust] [--no-open]
+  omnicode desktop [directory] [--project directory] [--trust] [--no-open]
+  web 打开浏览器，desktop 优先打开独立应用窗口。默认直接进入当前受信项目的完整工作台。
+  首次使用请在系统窗口或启动终端核对并确认目录。仅需手动限权时可用 --no-open。
   omnicode setup | doctor | version
   omnicode ask|plan|run [text]               咨询、规划或申请受控工程执行
   omnicode resume [session]
@@ -71,6 +75,7 @@ async function runCli() {
       stdin: flag,
       background: flag,
       trust: flag,
+      'no-open': flag,
       project: str,
       session: str,
       key: str,
@@ -126,23 +131,34 @@ async function runCli() {
     'export',
     'daemon',
     'web',
+    'desktop',
+    'cli',
     'api',
     'sandbox',
     'logs',
   ]);
-  const interactive = !cmd || (!builtins.has(cmd) && statSync(cmd, { throwIfNoEntry: false })?.isDirectory());
+  const visual = cmd === 'web' || cmd === 'desktop';
+  requireThat(!v['no-open'] || visual);
+  const interactive =
+    !cmd || cmd === 'cli' || (!builtins.has(cmd) && statSync(cmd, { throwIfNoEntry: false })?.isDirectory());
+  if (cmd === 'cli') requireThat(!arg && !(sub && v.project));
   if (interactive && !process.stdin.isTTY) {
     print(help);
     return;
   }
-  const path = resolve(v.project ?? (interactive ? cmd : cmd === 'init' ? sub : undefined) ?? '.');
-  if (cmd === 'web') {
+  const folder = visual && sub && !['start', 'status', 'stop'].includes(sub) ? sub : undefined;
+  const path = resolve(
+    v.project ?? folder ?? (cmd === 'cli' || cmd === 'init' ? sub : interactive ? cmd : undefined) ?? '.',
+  );
+  if (visual) {
     requireThat(!machine && !arg && !v.stdin);
+    if (folder) requireThat(!v.project && statSync(folder, { throwIfNoEntry: false })?.isDirectory());
     const { launchWeb } = await import('@omnioperator/web-gateway');
     return launchWeb({
       directory: path,
-      action: sub ?? 'start',
+      action: folder ? 'start' : (sub ?? 'start'),
       trust: v.trust ?? false,
+      open: v['no-open'] ? 'manual' : cmd,
       assets: fileURLToPath(new URL('./web', import.meta.url)),
       output: (s) => output(safeText(s)),
     });
@@ -184,7 +200,7 @@ async function runCli() {
       call('projects.trust', { project, trusted, revision: revision(p.info.revision), key });
     if (interactive || cmd === 'resume') {
       requireThat(!machine);
-      await tui(client, p, sub ?? v.session);
+      await tui(client, p, cmd === 'cli' ? v.session : (sub ?? v.session));
       return;
     }
     if (cmd === 'terminal' && sub)

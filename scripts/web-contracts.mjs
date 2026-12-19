@@ -6,6 +6,13 @@ import { compile } from 'json-schema-to-typescript';
 import {
   branchPageSchema,
   catalogue,
+  eighth,
+  eighthIPC,
+  eighthRequest,
+  overviewSchema,
+  activitySchema,
+  executionSchema,
+  tasksSchema,
   clearPreviewSchema,
   fifth,
   fifthIPC,
@@ -26,6 +33,9 @@ import {
   second,
   secondIPC,
   secondRequest,
+  seventh,
+  seventhIPC,
+  seventhRequest,
   sixth,
   sixthIPC,
   sixthRequest,
@@ -37,13 +47,15 @@ import {
   wire,
 } from '../product/web/src/schema.ts';
 
-const latest = '1.6.0';
+const latest = '1.8.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
 await check('1.3.0', fourth, fourthRequest, fourthIPC);
 await check('1.4.0', fifth, fifthRequest, fifthIPC);
 await check('1.5.0', sixth, sixthRequest, sixthIPC);
+await check('1.6.0', seventh, seventhRequest, seventhIPC);
+await check('1.7.0', eighth, eighthRequest, eighthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -80,13 +92,21 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = {
-    ...(['1.4.0', '1.5.0', latest].includes(version)
+    ...(version === latest
+      ? {
+          OverviewPage: overviewSchema,
+          ActivityPage: activitySchema,
+          ExecutionPage: executionSchema,
+          TasksPage: tasksSchema,
+        }
+      : {}),
+    ...(['1.4.0', '1.5.0', '1.6.0', '1.7.0', latest].includes(version)
       ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
       : {}),
-    ...(['1.5.0', latest].includes(version)
+    ...(['1.5.0', '1.6.0', '1.7.0', latest].includes(version)
       ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema }
       : {}),
-    ...(version === latest ? { ClearPreview: clearPreviewSchema } : {}),
+    ...(['1.6.0', '1.7.0', latest].includes(version) ? { ClearPreview: clearPreviewSchema } : {}),
   };
   const outputs = [generated, ...(extra ? [extra] : [])];
   for (const [name, def] of Object.entries(projections)) {

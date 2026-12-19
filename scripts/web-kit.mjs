@@ -39,7 +39,17 @@ try {
   const { origin } = web;
   const { instance, version, versions, build } = await (await fetch(origin + '/info')).json();
   assert.equal(version, '1.0.0');
-  assert.deepEqual(versions, ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0']);
+  assert.deepEqual(versions, [
+    '1.0.0',
+    '1.1.0',
+    '1.2.0',
+    '1.3.0',
+    '1.4.0',
+    '1.5.0',
+    '1.6.0',
+    '1.7.0',
+    '1.8.0',
+  ]);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const connection = randomUUID(),
@@ -123,6 +133,19 @@ try {
     403,
   );
   assert.equal((await c.get()).state, 'open');
+  const board = { ...context, version: '1.8.0' };
+  for (const action of ['overview', 'activity', 'tasks']) {
+    const data = await send({ action, after: 0, watermark: 0 }, board);
+    assert.deepEqual(
+      [data.project, data.trust, data.generation],
+      [context.project, context.trust, generation],
+    );
+    assert(!JSON.stringify(data).includes('local verification'));
+  }
+  const native = { ...context, version: '1.7.0' };
+  await send({ action: 'addLocalProject' }, native, 403);
+  await send({ action: 'showDirectory' }, native, 403);
+  assert.equal(hints, 1);
   web.forget(scope.id);
   assert.equal(web.list().length, 0);
   await send({ action: 'usage' }, context, 401);
@@ -133,7 +156,7 @@ try {
       build,
       versions,
       checks: [
-        'WB 1.0-1.6 + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear',
+        'WB 1.0-1.8 + board + native scope + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear',
         'assets',
         'pair',
         'SDK to web events',

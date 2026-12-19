@@ -1,3 +1,4 @@
+import { observeTask, observeWorker } from './observed-work.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -797,12 +798,12 @@ export async function build(
         const next = JSON.stringify([tasks, workers, summaries]);
         if (next === cursor) return;
         db.atomic(() => {
-          for (const t of tasks) db.put('task-view', t.id, t);
+          for (const t of tasks) observeTask(db, t);
           for (const { id: task, goalRevision, planId, workstream, requires } of liveTasks) {
             db.put('web-dependencies', task, { task, run: id, goalRevision, planId, workstream, requires });
           }
           db.event({ kind: 'organization.changed', subject: id, run: id, revision: db.generation });
-          for (const w of workers) db.put('worker-view', w.id, w);
+          for (const w of workers) observeWorker(db, w);
           for (const s of summaries) db.put('case-view', s.task, s);
         });
         cursor = next;

@@ -1,0 +1,249 @@
+// The same private document used by the local launcher, in an isolated browser.
+// No OS associations, real project, existing browser profile or model.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { startWeb } from '@omnioperator/web-gateway';
+import { chromium, firefox, webkit } from 'playwright-core';
+import { launchDocument } from '../services/web/dist/desktop.js';
+
+for (const name of [
+  'OPENCODE_GO_API_KEY',
+  'OMNICODE_HOME',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+])
+  delete process.env[name];
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-direct-')));
+const root = join(dir, 'profile'),
+  source = join(dir, '项目 A'),
+  other = join(dir, '项目 B');
+const file = join(root, 'launch.html');
+let daemon, web, browser;
+try {
+  mkdirSync(source);
+  mkdirSync(other);
+  daemon = await startDaemon(root);
+  // Only the isolated gateway's page clock advances. Leave the journal and
+  // browser on real time and restore the process clock before any test actions.
+  const now = Date.now;
+  let offset = 0;
+  try {
+    Date.now = () => now() + offset;
+    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+  } finally {
+    Date.now = now;
+  }
+  const a = await web.register(source, true);
+  await web.register(other, true);
+  const origin = web.origin;
+  const grant = web.prepareLaunch(a.id, () => rmSync(file, { force: true }));
+  writeFileSync(file, launchDocument(origin, grant.token), { flag: 'wx', mode: 0o600 });
+  const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
+  const app = process.argv.includes('--app');
+  const options = {
+    headless: true,
+    ...(process.env.OMNI_WEB_EXECUTABLE ? { executablePath: process.env.OMNI_WEB_EXECUTABLE } : {}),
+  };
+  let context;
+  if (app) {
+    assert.equal(engine, 'chromium');
+    browser = context = await chromium.launchPersistentContext(join(dir, 'browser'), {
+      ...options,
+      ignoreDefaultArgs: ['about:blank'],
+      args: ['--app=' + pathToFileURL(file).href],
+    });
+  } else {
+    browser = await { chromium, webkit, firefox }[engine].launch(options);
+    context = await browser.newContext();
+  }
+  context.setDefaultTimeout(6000);
+  const page = app ? (context.pages()[0] ?? (await context.waitForEvent('page'))) : await context.newPage();
+  const requests = [];
+  const reloads = new Set();
+  const sequenced = new Set();
+  const errors = [];
+  page.on('request', (r) => {
+    if (r.url().startsWith(origin)) {
+      const cmd = r.url().endsWith('/workbench/v1') ? r.postDataJSON().body.action : r.method();
+      const reload = r.headers()['x-omni-reload'];
+      if (cmd === 'pair' && reload) reloads.add(reload);
+      if (cmd === 'open' && r.headers()['x-omni-sequence']) sequenced.add(r.postDataJSON().connection);
+      requests.push([cmd, !!reload]);
+    }
+    if (
+      !(r.url().startsWith(origin + '/') || r.url() === pathToFileURL(file).href) ||
+      r.url().includes(grant.token)
+    )
+      errors.push('unexpected location');
+  });
+  page.on('pageerror', () => errors.push('page error'));
+  const ready = () => page.getByRole('heading', { name: '今天想完成什么？' }).waitFor();
+  const closed = async (tab) => {
+    await tab.getByRole('heading', { name: '从本机打开工作台', exact: true }).waitFor();
+    assert.equal(await tab.locator('[data-testid=pairing],.rail,.composer').count(), 0);
+    assert(!/连接已锁定|配对|allow |等待本机授权/.test(await tab.locator('body').textContent()));
+  };
+  try {
+    if (!app) await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+    await ready();
+    await page.getByTestId('workbench-overview').waitFor();
+    if (process.env.OMNI_WEB_SCREENSHOTS) {
+      mkdirSync(process.env.OMNI_WEB_SCREENSHOTS, { recursive: true });
+      await page.locator('.wb-home .wb-empty b').waitFor();
+      await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, 'start.png') });
+    }
+    assert(!existsSync(file));
+    assert.equal(await page.getByTestId('pairing').count(), 0);
+    assert(page.url().startsWith(origin + '/#/p/' + a.id + '/'));
+    assert.deepEqual(
+      web.list().map(({ mode, claimed }) => [mode, claimed]),
+      [['work', true]],
+    );
+    const id = web.list()[0].id;
+    assert(sequenced.has(id));
+    // A browser may place the tab in the back/forward cache. This pagehide
+    // must not revoke a direct grant that will return to the same window.
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await ready();
+    assert.equal(web.list()[0]?.id, id);
+    offset += 31 * 60000;
+    assert.equal(web.list()[0]?.id, id);
+    await page.locator('.rail .project').click();
+    await page.locator('dialog[open]').waitFor();
+    assert.equal(await page.getByText(/锁定页面|断开此窗口/).count(), 0);
+    await page.keyboard.press('Escape');
+    await context.setOffline(true);
+    await page.locator('.reconnect').waitFor();
+    offset += 9 * 3600000;
+    if (process.env.OMNI_WEB_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, 'reconnecting.png') });
+    await context.setOffline(false);
+    await page.locator('.curtain').waitFor({ state: 'hidden' });
+    await ready();
+    assert.equal(web.list()[0]?.id, id);
+    assert.equal(requests.filter(([name]) => name === 'pair').length, 1);
+    const copy = await context.newPage();
+    await copy.goto(page.url());
+    await closed(copy);
+    assert.deepEqual(
+      web.list().map((row) => row.id),
+      [id],
+    );
+    await copy.close();
+    const repeat = await context.request.post(origin + '/launch', {
+      headers: {
+        Origin: 'null',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Dest': 'document',
+      },
+      data: 'launch=' + grant.token,
+    });
+    assert.equal(repeat.status(), 401);
+    const before = page.url();
+    await page.reload();
+    await ready();
+    assert.equal(page.url(), before);
+    await page.reload();
+    await ready();
+    assert.equal(reloads.size, 2);
+    const [fresh] = web.list();
+    assert(fresh.claimed && fresh.id !== id && fresh.mode === 'work');
+    assert(sequenced.has(fresh.id));
+    offset += 48 * 3600000;
+    assert.equal(web.list()[0]?.id, fresh.id);
+    assert.equal(web.list().length, 1);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        localStorage.length,
+        sessionStorage.length,
+        document.cookie,
+        document.querySelector('meta[name=omni-launch]'),
+      ]),
+      [0, 0, '', null],
+    );
+    assert.deepEqual(errors, []);
+    assert(!requests.some(([name]) => ['create', 'submit', 'prepare', 'confirm', 'decide'].includes(name)));
+    web.revoke(fresh.id);
+    await page.reload();
+    await closed(page);
+    assert.equal(web.list().length, 0);
+    // An explicit lock must revoke immediately, even on a browser that
+    // supports refresh. A later reload cannot recover that direct grant.
+    const again = web.prepareLaunch(a.id, () => rmSync(file, { force: true }));
+    writeFileSync(file, launchDocument(origin, again.token), { flag: 'wx', mode: 0o600 });
+    let opening = 0;
+    const dropOpen = async (route) => {
+      if (route.request().postDataJSON().body.action === 'open' && ++opening === 1)
+        return route.abort('connectionreset');
+      return route.continue();
+    };
+    await page.route(origin + '/workbench/v1', dropOpen);
+    await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+    await page.locator('.reconnect').waitFor();
+    await ready();
+    assert.equal(opening, 2);
+    await page.unroute(origin + '/workbench/v1', dropOpen);
+    const connected = web.list().find((row) => row.claimed);
+    assert(connected?.mode === 'work');
+    await page.getByRole('button', { name: '本地已连接', exact: true }).click();
+    await page
+      .locator('dl.details dt')
+      .filter({ hasText: /^scope$/ })
+      .locator('+ dd')
+      .getByText('work', { exact: true })
+      .waitFor();
+    const disconnect = (target) => target.getByRole('button', { name: '断开此窗口', exact: true });
+    assert.equal(await disconnect(page).count(), 0);
+    await page.getByText('连接管理', { exact: true }).click();
+    await disconnect(page).click();
+    await page.getByRole('dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert(web.list().some((row) => row.id === connected.id && row.claimed));
+    await disconnect(page).click();
+    await disconnect(page.getByRole('dialog')).click();
+    await page.getByRole('heading', { name: '已断开此窗口', exact: true }).waitFor();
+    assert(!web.list().some((row) => row.id === connected.id));
+    await page.reload();
+    await closed(page);
+    assert.equal(web.list().length, 0);
+    assert.deepEqual(errors, []);
+    console.log(
+      JSON.stringify({
+        engine,
+        version: context.browser().version(),
+        app,
+        direct: 'work',
+        copy: 'denied',
+        replay: 'denied',
+        reload: 'rotated',
+        idle: '31m+9h+48h simulated',
+        reconnect: 'same page and open retry',
+        revoked: 'denied',
+        locked: 'denied',
+        externalModel: false,
+      }),
+    );
+  } catch (error) {
+    console.error({
+      requests: requests.slice(0, 24),
+      errors,
+      pages: web.list().map(({ claimed, mode }) => ({ claimed, mode })),
+    });
+    throw error;
+  }
+} finally {
+  await browser?.close();
+  await web?.close();
+  await daemon?.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}

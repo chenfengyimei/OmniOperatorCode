@@ -23,6 +23,7 @@ import {
   type WriteBinding,
 } from './intent.js';
 import { ToolObservation } from './observations.js';
+import { WorkingFolder } from './projects.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
 import { Confirm, Detail, format, Icon, Mark, Modal, Status, short, Text, when } from './ui.js';
 
@@ -69,6 +70,7 @@ type Props = {
   reviews: (r: { session: string; ids: string[] }) => void;
   inbox: () => void;
   files: () => void;
+  projects: () => void;
   events: Timeline['events'];
 };
 const saveLabels = {
@@ -996,6 +998,13 @@ export function Chat(props: Props) {
                   ? 'Start a conversation, plan a change or request an isolated build.'
                   : '先聊聊问题，制定计划，或在隔离环境中验证改动。'}
               </p>
+              <div className="workspace-links">
+                <WorkingFolder name={tools.project.name} en={en} show={props.projects} />
+                <button type="button" onClick={props.files}>
+                  {en ? 'Browse files' : '浏览文件'}
+                  <Icon name="arrow" size={14} />
+                </button>
+              </div>
               <div className="prompts">
                 {(['ask', 'plan', 'build'] as const).map((m) => (
                   <button

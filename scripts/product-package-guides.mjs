@@ -27,7 +27,7 @@ export function packageGuides(product, web) {
   return {
     'README.md': offline(
       product,
-      '使用浏览器时，先读随包的[本机 Web 工作台手册](WEB.md)，核验归档后再启动和配对。',
+      '核验归档后，在项目目录运行 `omnicode web` 打开完整工作台。详见[本机 Web 工作台手册](WEB.md)。',
     ),
     'WEB.md': offline(
       web,
