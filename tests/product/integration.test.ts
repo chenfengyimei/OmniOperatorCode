@@ -44,7 +44,10 @@ test('Main streams through Runtime, replay does not recharge and clear redacts h
       });
       await expect(c.submit({ ...input, text: 'conflict' })).rejects.toThrow('CONFLICT');
       expect(m.received).toHaveLength(1);
-      expect(JSON.parse(m.received[0] ?? '{}').tools).toBeUndefined();
+      const request = JSON.parse(m.received[0] ?? '{}');
+      expect(request.tools).toBeUndefined();
+      expect(request.messages[0].content).toContain('WORKER CAPABILITY INVENTORY');
+      expect(request.messages[0].content).toContain('Worker assignment tools when build is admitted');
       const branch = await p.conversations.create({ title: 'child', parent: c.id });
       expect((await branch.get()).history).toHaveLength(1);
       const other = await p.conversations.create({ title: 'other' });

@@ -19,7 +19,7 @@ export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
       )}
       {m && (
         <p>
-          {m.provider === 'go'
+          {m.provider !== 'local'
             ? en
               ? 'External model · disclosure requires approval.'
               : '外部模型 · 发送前须批准本次披露。'

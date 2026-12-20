@@ -18,6 +18,12 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
     cwd: root,
     env: {
       ...(secret ? { OPENCODE_GO_API_KEY: secret } : {}),
+      ...(process.platform === 'linux'
+        ? {
+            XDG_RUNTIME_DIR: process.env['XDG_RUNTIME_DIR'],
+            DBUS_SESSION_BUS_ADDRESS: process.env['DBUS_SESSION_BUS_ADDRESS'],
+          }
+        : {}),
       ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
     },
   });

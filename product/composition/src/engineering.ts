@@ -1,4 +1,3 @@
-import { observeTask, observeWorker } from './observed-work.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +12,7 @@ import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { openProject } from '@omnioperator/owa-composition';
 import { control } from '@omnioperator/owa-composition/control-v1';
-import type { ModelSettings, ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
+import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
@@ -30,16 +29,18 @@ import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { summarizeCases } from './cases.js';
+import { declaration, extensionFiles, fixedSuite, validForModel, validity } from './environment.js';
 import { checksum, pins } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
+import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
-import { declaration, extensionFiles, fixedSuite, validity, validForModel } from './environment.js';
 import {
-  type Recheck,
   type FailedTest,
+  type Recheck,
   suiteController,
   policy as verificationPolicy,
 } from './verification.js';
@@ -139,7 +140,11 @@ export function prepareBuild(
     ...(https ? { https } : {}),
     ...(term ? { terminal: term.binding } : {}),
     ...(!recheck && cfg['independentReview'] === true ? { independentReview: true as const } : {}),
-    ...(model.provider === 'go' ? { disclose: 'go' as const } : {}),
+    ...(model.provider === 'go'
+      ? { disclose: 'go' as const }
+      : model.provider !== 'local'
+        ? { disclose: 'remote' as const }
+        : {}),
     ...(bridge ? { bridge } : {}),
     ...(cfg['inventoryDigest'] !== undefined
       ? { mirror: snapshotScope(cfg['inventoryDigest'], index, blocks) }
@@ -159,7 +164,13 @@ export function prepareBuild(
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
-export type Instrument = { started: () => void; usage: (n: number) => void; valid: () => boolean };
+export type Instrument = {
+  credential?: () => string;
+  failure?: (reason: string) => void;
+  started: () => void;
+  usage: (n: number) => void;
+  valid: () => boolean;
+};
 export async function build(
   directory: string,
   db: Journal,
@@ -390,7 +401,8 @@ export async function build(
     };
     const actual = spec.verification
       ? suiteController(s.model)
-      : (upstream ?? engineeringSource(s, db.project, id, spec.extras, spec));
+      : (upstream ??
+        engineeringSource(s, db.project, id, spec.extras, spec, instrument.credential, instrument.failure));
     // A bridge has a single authenticated model lane. Workers may overlap
     // computation, but metering and stream replies must stay paired.
     let lane = Promise.resolve();

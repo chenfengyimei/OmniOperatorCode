@@ -37,6 +37,7 @@ function example(s: Shape): unknown {
   if (s.type === 'boolean') return true;
   if (s.type === 'integer') return s.minimum ?? 0;
   if (s.pattern?.startsWith('^04')) return '04' + '0'.repeat(128);
+  if (s.pattern?.includes('{8,512}')) return 'test-only';
   if (s.pattern?.includes('{64}')) return build;
   if (s.pattern?.includes('{12}')) return randomUUID();
   if (s.pattern?.includes('{1,6}')) return '1.0.0';
@@ -57,35 +58,52 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.8.0' };
-    const board = ['overview', 'activity', 'execution', 'tasks'].includes(action);
-    const v17 = { ...e, version: '1.7.0' };
+    const e = { ...command(body), version: '1.10.0' };
+    const v19 = { ...e, version: '1.9.0' };
+    if (action === 'turnPoint') expect(() => envelope(v19)).toThrow('INVALID');
+    else expect(envelope(v19)).toEqual(v19);
+    const modern = [
+      'turnPoint',
+      'modelConnections',
+      'modelCatalogue',
+      'modelDiscover',
+      'modelConfigure',
+      'modelDefault',
+    ].includes(action);
+    const legacyBody = { ...body };
+    if ('binding' in legacyBody) delete legacyBody.binding;
+    const v18 = { ...e, version: '1.8.0' };
+    if (modern || 'binding' in body) expect(() => envelope(v18)).toThrow('INVALID');
+    const previous = { ...v18, body: legacyBody };
+    if (!modern) expect(envelope(previous)).toEqual(previous);
+    const board = modern || ['overview', 'activity', 'execution', 'tasks'].includes(action);
+    const v17 = { ...previous, version: '1.7.0' };
     if (board) expect(() => envelope(v17)).toThrow('INVALID');
     else expect(envelope(v17)).toEqual(v17);
     const native = action === 'addLocalProject' || action === 'showDirectory';
-    const v16 = { ...e, version: '1.6.0' };
+    const v16 = { ...previous, version: '1.6.0' };
     if (native || board) expect(() => envelope(v16)).toThrow('INVALID');
     else expect(envelope(v16)).toEqual(v16);
     const guarded = board || native || action === 'clearPreview' || action === 'clearSession';
-    const v15 = { ...e, version: '1.5.0' };
+    const v15 = { ...previous, version: '1.5.0' };
     if (guarded) expect(() => envelope(v15)).toThrow('INVALID');
     else expect(envelope(v15)).toEqual(v15);
-    const v14 = { ...e, version: '1.4.0' };
+    const v14 = { ...previous, version: '1.4.0' };
     const observation = guarded || action === 'readiness' || action === 'toolTrace';
     if (observation) expect(() => envelope(v14)).toThrow('INVALID');
     else expect(envelope(v14)).toEqual(v14);
-    const v13 = { ...e, version: '1.3.0' };
+    const v13 = { ...previous, version: '1.3.0' };
     const latestOnly = observation || action === 'branchHistory';
     if (latestOnly) expect(() => envelope(v13)).toThrow('INVALID');
     else expect(envelope(v13)).toEqual(v13);
-    const v12 = { ...e, version: '1.2.0' };
+    const v12 = { ...previous, version: '1.2.0' };
     if (latestOnly || action === 'chooseProject') expect(() => envelope(v12)).toThrow('INVALID');
     else expect(envelope(v12)).toEqual(v12);
-    const prior = { ...e, version: '1.1.0' };
+    const prior = { ...previous, version: '1.1.0' };
     if (latestOnly || action === 'modelScope' || action === 'chooseProject')
       expect(() => envelope(prior)).toThrow('INVALID');
     else expect(envelope(prior)).toEqual(prior);
-    const legacy = command(body);
+    const legacy = command(legacyBody);
     if (
       latestOnly ||
       action === 'find' ||

@@ -8,6 +8,7 @@ import {
 import type { LocalRequest } from '@omnioperator/product-core';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
+import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
 import { recordTitle, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
@@ -18,7 +19,7 @@ import { clearProofs } from './verification.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
-export function projectHost(root: string, directory: string, initial: ProductProject) {
+export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);
   const id = initial.id;
   const db = openJournal(join(directory, 'product.sqlite'), id);
@@ -30,17 +31,33 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     verifyRoot(p, root);
     return p;
   };
-  const runs = coordinator(db, project, directory);
+  const models = connections(db, vault);
+  const runs = coordinator(db, project, directory, models);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
   function handle(r: LocalRequest, beforeClear?: (current: Conversation) => void): unknown {
     if (r.method === 'workbench.v1')
       return import('./workbench.js').then(({ dispatch }) =>
-        dispatch(db, project, handle, r.params, directory, (input, check) => {
-          const id = db.command(input.key, [input, check], () => runs.submit(input, check));
-          runs.wake();
-          return runs.get(id);
-        }),
+        dispatch(
+          db,
+          project,
+          handle,
+          r.params,
+          directory,
+          (input, check) => {
+            const id = db.command(input.key, [input, check], () => runs.submit(input, check));
+            runs.wake();
+            return runs.get(id);
+          },
+          models,
+          (input, binding) => {
+            const id = db.command(input.key, ['runs.submit', input, binding], () =>
+              runs.submit(input, undefined, binding),
+            );
+            runs.wake();
+            return runs.get(id);
+          },
+        ),
       );
     if (r.method === 'collaboration.v1')
       return import('./collaboration.js').then(({ edit }) => edit(db, directory, project(), r.params));
@@ -61,6 +78,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
         const value = { ...p, trusted: a.trusted, revision: p.revision + 1 };
         if (!a.trusted) {
           runs.revoke();
+          models.clear();
           for (const c of sessions()) {
             db.remove('draft', c.id);
             db.remove('next-intervention', c.id);
@@ -122,6 +140,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           for (const v of all) ensureSettled(db, v.id);
           db.remove('draft', c.id);
           db.remove('next-intervention', c.id);
+          db.remove('session-model', c.id);
+          db.remove('session-model-id', c.id);
           db.remove('branch', c.id);
           db.remove('branch-scope', c.id);
           db.remove('title-scope', c.id);
@@ -177,11 +197,17 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       const a = params(r, m);
       return db.page(a.after, a.limit, a.session);
     }
-    if (m === 'model.get') return runs.settings() ?? null;
+    if (m === 'model.get') {
+      const model = runs.settings();
+      // A PD 1.0 client cannot represent an extended WB binding.
+      requireThat(!model || model.provider === 'go' || model.provider === 'local', 'VERSION');
+      return model ?? null;
+    }
     if (m === 'model.set') {
       const { key, ...a } = params(r, m);
       requireThat(p.trusted, 'DENIED');
-      return import('./settings.js').then(({ modelCheck }) => {
+      return import('./settings.js').then(({ checkedSettings, saveSettings, checkLegacyModel }) => {
+        checkLegacyModel(a);
         const fresh = project();
         requireThat(fresh.trusted && fresh.revision === p.revision, 'DENIED');
         return command(key, () => {
@@ -189,11 +215,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             !runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision,
             'CONFLICT',
           );
-          const s = validate('pd13', { ...a, revision: a.revision + 1 });
-          modelCheck(s);
-          db.put('settings', 'model', s);
-          db.event({ kind: 'model.configured', subject: id, revision: s.revision });
-          return s;
+          return saveSettings(db, checkedSettings({ ...a, revision: a.revision + 1 }));
         });
       });
     }

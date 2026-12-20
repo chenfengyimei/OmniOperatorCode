@@ -1,10 +1,13 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { type Change, Changes } from './changes.js';
+import type { Board, Link } from './board/data.js';
+import { InterruptedTurns } from './board/home.js';
+import { Changes, type Review } from './changes.js';
 import type { Anchor, ChangeAnchor, Page, SourcePage, Tools } from './channel.js';
 import { key, matchesSource, NotSent } from './channel.js';
+import { type Approval, checkedScope } from './chat-approval.js';
 import { useReceiptHeading } from './focus.js';
-import { type DeliveryHint, deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
+import { deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
 import { BudgetView } from './privacy.js';
 import { WorkingFolder } from './projects.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
@@ -631,18 +634,6 @@ export function Files({
   );
 }
 
-type Approval = {
-  id: string;
-  run: string;
-  digest: string;
-  revision: number;
-  expires: number;
-  action: string;
-  prompt: string;
-  model: string;
-  provider: string;
-  scope: unknown;
-};
 export function Inbox({
   tools,
   epoch,
@@ -681,26 +672,15 @@ export function Inbox({
         expire(false);
         const row = x.items[0];
         if (!row) return;
-        const { id, digest, revision, expires } = row;
+        const { expires } = row;
         timer = window.setTimeout(
           () => {
             if (alive) expire(true);
           },
           Math.max(0, expires - Date.now()),
         );
-        const s = await request<ModelScope>({ action: 'modelScope', approval: { id, digest, revision } });
+        const s = await checkedScope(request, row);
         if (!alive) return;
-        if (
-          !s.approval ||
-          s.approval.id !== id ||
-          s.approval.digest !== digest ||
-          s.approval.expires !== expires ||
-          s.approval.revision !== revision ||
-          s.model?.provider !== row.provider ||
-          s.model?.model !== row.model ||
-          s.approval.promptUnits !== row.prompt.length
-        )
-          throw Error('CONFLICT');
         preview({ scope: s, version, epoch });
       })
       .catch((e) => {
@@ -771,7 +751,7 @@ export function Inbox({
     return (
       <>
         {pending}
-        <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>
+        {!source && <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>}
       </>
     );
   return (
@@ -1069,21 +1049,6 @@ export function Organization({
     </section>
   );
 }
-type Review = {
-  decision: { id: string; base: string; candidate: string; evidence: string[] };
-  proof: null | {
-    job: string;
-    state: string;
-    candidate: string;
-    digest: string | null;
-    test?: { status: string; exit: number | null };
-  };
-  eligible: boolean;
-  delivery?: DeliveryHint;
-  tests: unknown;
-  changes: Change[];
-  tickets: Ticket[];
-};
 type Delivery = ReturnType<typeof useDelivery>;
 
 function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
@@ -1490,22 +1455,48 @@ export function ReviewPane({
     </section>
   );
 }
-export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: number; delivery: Delivery }) {
+type DiagnosticRun = {
+  id: string;
+  session: string;
+  mode: 'ask' | 'plan' | 'build';
+  state: string;
+  reason?: string;
+};
+type Diagnostics = { unresolved?: DiagnosticRun[] };
+export function Recovery({
+  tools,
+  epoch,
+  delivery,
+  openChat,
+  board,
+  selected,
+}: {
+  board: Board | undefined;
+  selected: Link | undefined;
+  tools: Tools;
+  epoch: number;
+  delivery: Delivery;
+  openChat: (session: string, run: string) => void;
+}) {
   const { trust } = tools.project;
   const revision = delivery.revision;
   type RecoveryPage = RecentPage & { tickets: Ticket[] };
-  const [data, set] = useState<RecoveryPage & { revision: number; epoch: number; diagnostics: unknown }>();
+  const [data, set] = useState<
+    RecoveryPage & { revision: number; epoch: number; diagnostics: Diagnostics }
+  >();
   const { request, error, lang: en } = tools;
   useEffect(() => {
     if (!epoch) return;
     let live = true;
     void Promise.all([
-      request({ action: 'diagnostics' }),
+      request<Diagnostics>({ action: 'diagnostics' }),
       request<RecoveryPage>({ action: 'recent', after: 0 }),
     ])
       .then(([diagnostics, v]) => {
         if (!live) return;
         if (!validRecent(v, 0, trust) || !Array.isArray(v.tickets)) throw Error('REVIEW');
+        if (!diagnostics || typeof diagnostics !== 'object' || !Array.isArray(diagnostics.unresolved))
+          throw Error('REVIEW');
         set({ ...v, diagnostics, revision, epoch });
       })
       .catch((reason) => {
@@ -1515,6 +1506,8 @@ export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: numb
       live = false;
     };
   }, [epoch, request, error, revision, trust]);
+  const unresolved =
+    data?.diagnostics.unresolved?.filter((r) => r.mode === 'build' || !board?.recovery) ?? [];
   return (
     <section className="contents">
       <h2>{en ? 'Verification & recovery' : '核查与恢复'}</h2>
@@ -1524,6 +1517,41 @@ export function Recovery({ tools, epoch, delivery }: { tools: Tools; epoch: numb
           : '断线后按原单据核查。未知效果请在本机核销，避免重复操作。'}
       </p>
       <DeliveryNotice delivery={delivery} en={en} />
+      {selected && board && (
+        <div className="wrap">
+          <button type="button" className="primary" onClick={() => board.inspect(selected)}>
+            {en ? 'Inspect original run' : '查看原运行记录'}
+          </button>
+          <button type="button" className="outline" onClick={() => openChat(selected.session, selected.run)}>
+            {en ? 'Open source chat' : '定位原消息'}
+          </button>
+        </div>
+      )}
+      {!!unresolved.length && (
+        <section className="recovery-runs">
+          <h3>{en ? 'Runs to check' : '待核查的运行'}</h3>
+          {unresolved.map((item) => (
+            <div className="wb-row" key={item.id}>
+              <span>
+                <b>
+                  {item.mode === 'build'
+                    ? en
+                      ? 'Build outcome unconfirmed'
+                      : '工程结果待核查'
+                    : en
+                      ? 'Reply interrupted'
+                      : '回复中断'}
+                </b>
+                <small>{short(item.id)}</small>
+              </span>
+              <button type="button" className="outline" onClick={() => openChat(item.session, item.id)}>
+                {en ? 'Open source chat' : '定位原消息'}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {board?.recovery && <InterruptedTurns c={board} />}
       {data?.tickets.map((t) => (
         <TicketView
           tools={tools}

@@ -1,5 +1,5 @@
 // Local, disposable project and real WB gateway. The task journal is a fixture.
-// Only the delivery segment uses synthetic browser replies. No project command runs.
+// Delivery and the conversation candidate preview use synthetic replies. No project command runs.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,11 +9,12 @@ import { pathToFileURL } from 'node:url';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
 import { openJournal } from '@omnioperator/product-store';
-import { startWeb } from '@omnioperator/web-gateway';
 import { boardPages } from '@omnioperator/wb-contracts';
+import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { checkBoardOverview } from '../tests/web/contrast.ts';
+
 for (const key of [
   'OPENCODE_GO_API_KEY',
   'OMNICODE_HOME',
@@ -41,6 +42,7 @@ let daemon,
   client,
   page,
   review,
+  sample,
   synthetic = false,
   stale = false,
   pending = false;
@@ -228,7 +230,31 @@ try {
       };
       return send(ticket);
     }
-    if (synthetic && body.action === 'review') return send(review);
+    if (sample && body.action === 'thread' && body.session === session) {
+      const response = await route.fetch();
+      const { result } = await response.json();
+      assert.equal(result.items[0].id, run);
+      Object.assign(result.items[0], {
+        input: '优化一下项目搜索，看看能不能只更新改动过的文件。',
+        answer: [
+          '现在搜索会复用上次建立的索引。再次打开项目时，只有新增或修改过的文件需要重新读取。',
+          '',
+          '**索引更新**　`index.ts` 先比较文件摘要。没有变化的文件保留原有索引，已删除的文件会从搜索结果中移除。',
+          '',
+          '**结果排序**　完全匹配的文件名排在前面，接着是路径匹配和正文匹配。',
+          '',
+          '## 验证',
+          '- 修改一个文件后，其他文件可以继续使用原有索引。',
+          '- 重命名或删除文件后，旧路径不再出现在搜索结果中。',
+          '- 空项目首次搜索会返回空列表。',
+          '',
+          '可以在下方审阅这次的候选变更。',
+        ].join('\n'),
+        review: true,
+      });
+      return send(result);
+    }
+    if (synthetic && body.action === 'review') return send(sample ?? review);
     if (synthetic && body.action === 'inbox')
       return send({
         items: pending ? [approval] : [],
@@ -375,6 +401,17 @@ try {
   await checkLayout(320);
   await button('来源会话').click();
   await page.locator('.composer textarea').waitFor();
+  await page.locator('main > header.top + .body.talk').waitFor();
+  await checkLayout(1280);
+  const chatHeader = page.locator('main > header.top');
+  await button('任务 502', chatHeader).waitFor();
+  assert.equal(await chatHeader.locator('.wb-state').count(), 1);
+  await capture('chat-header');
+  await button('任务 502', chatHeader).click();
+  await page.locator('.wb-tree .wb-row').first().waitFor();
+  await nav('会话');
+  await page.locator('.composer textarea').waitFor();
+  await checkLayout(320);
   await button('待我处理', page.locator('.wb-bottom')).click();
   await page.locator('.wb-decisions h2').waitFor();
   await checkLayout(320);
@@ -455,10 +492,107 @@ try {
     .first()
     .waitFor();
   for (const name of ['准备提交', '准备写回', '准备撤销']) assert.equal(await button(name).count(), 0);
+  await button('来源会话').click();
+  await button('最近成果', chatHeader).waitFor();
+  await checkLayout(1280);
+  await button('Inspector', chatHeader).click();
+  const inspector = page.locator('#inspector');
+  await inspector.waitFor();
+  await checkLayout(1280);
+  await capture('inspector-home');
+  const workspaceSearch = inspector.getByLabel('搜索工作台');
+  await workspaceSearch.fill('项目索引');
+  await button('新标签页', inspector).click();
+  assert.equal(await workspaceSearch.inputValue(), '');
+  await button('自定义', inspector).click();
+  await inspector.getByLabel('标签页名称').fill('常用模型');
+  await button('模型与供应商', inspector).click();
+  await button('文件', inspector).click();
+  await capture('inspector-customize');
+  await button('完成', inspector).click();
+  const cards = inspector.locator('.inspector-quick-card');
+  assert.equal(await cards.filter({ hasText: '模型与供应商' }).count(), 1);
+  assert.equal(await cards.filter({ hasText: '文件' }).count(), 0);
+  await button('快捷入口', inspector).click();
+  assert.equal(await workspaceSearch.inputValue(), '项目索引');
+  await workspaceSearch.clear();
+  assert.equal(await cards.filter({ hasText: '文件' }).count(), 1);
+  await checkLayout(320);
+  await button('常用模型', inspector).click();
+  await capture('inspector-320');
+  assert(await inspector.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+  await cards.filter({ hasText: '模型与供应商' }).click();
+  await page.locator('dialog.settings-dialog').getByRole('heading', { name: '模型与供应商' }).waitFor();
+  await button('关闭设置').click();
+  await button('关闭标签页 常用模型', inspector).click();
+  assert.equal(await inspector.locator('.tabs .active').textContent(), '快捷入口');
+  await checkLayout(1280);
+  await button('Inspector', chatHeader).click();
+  await button('最近成果', chatHeader).click();
+  await page.getByText('交付 · 已提交', { exact: true }).waitFor();
   assert.deepEqual(
     review.tickets.map((t) => t.kind),
     ['apply', 'undo', 'apply', 'commit'],
   );
+  assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
+  // Use the real thread envelope, with a response and patches only for the visual fixture.
+  const diffs = [
+    ['src/search/index.ts', '@@ -4,2 +4,3 @@\n-old\n-line\n+new\n+index\n+cache\n'],
+    ['src/search/ranking.ts', '@@ -1,1 +1,2 @@\n-before\n+after\n+sort\n'],
+    ['tests/search/incremental.test.ts', '@@ -0,0 +1,1 @@\n+check()\n\\ No newline at end of file\n'],
+    ['docs/search.md', '@@ -8,1 +8,0 @@\n-old\n'],
+  ];
+  sample = {
+    ...review,
+    changes: diffs.map(([file, patch]) => ({ ...review.changes[0], file, patch })),
+  };
+  const card = page.locator('.change-summary');
+  const revisit = async () => {
+    await page.locator('.rail .new').click();
+    await page.locator('.welcome').waitFor();
+    await page.locator('.sessions').getByText('优化项目索引与增量搜索', { exact: true }).click();
+  };
+  await revisit();
+  await card.waitFor();
+  assert(!(await page.locator('.feed').textContent()).includes(session.slice(0, 10)));
+  assert.equal(await card.locator('li').count(), 3);
+  assert.equal(await card.locator('header .change-counts').textContent(), '+6−4');
+  assert.deepEqual(await card.locator('li .change-counts').allTextContents(), ['+3−2', '+2−1', '+1−0']);
+  await page.mouse.move(350, 340);
+  await capture('conversation-example');
+  await button('再显示 1 个文件', card).click();
+  assert.equal(await card.locator('li').count(), 4);
+  await button('收起', card).click();
+  await button('Theme').click();
+  await page.mouse.move(350, 340);
+  await capture('conversation-dark');
+  const sessionMenu = page.getByRole('menu', { name: '会话操作' });
+  await button('会话操作', chatHeader).click();
+  assert.deepEqual(await sessionMenu.getByRole('menuitem').allTextContents(), ['分支', '归档', '清除']);
+  await capture('conversation-menu');
+  await page.keyboard.press('Escape');
+  await sessionMenu.waitFor({ state: 'hidden' });
+  await checkLayout(320);
+  assert(
+    await card.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await capture('conversation-320');
+  await checkLayout(1280);
+  await button('审查差异与证据', card).click();
+  await inspector.locator('.review-files').waitFor();
+  await capture('conversation-review');
+  await button('Inspector', chatHeader).click();
+  sample.changes[0].patch = 'unrecognised range';
+  await revisit();
+  await card.waitFor();
+  assert.equal(await card.locator('header .change-counts').count(), 0);
+  assert.equal(await card.locator('li .change-counts').count(), 2);
+  sample.decision = { ...sample.decision, id: randomUUID() };
+  await revisit();
+  await page.locator('.change-link').waitFor();
+  assert.equal(await card.count(), 0);
   assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
   assert.deepEqual(errors, []);
   console.log(
@@ -470,6 +604,7 @@ try {
       layouts: [320, 640, 960, 1280],
       accessibility,
       delivery: 'simulated',
+      conversation: 'simulated patches, totals, disclosure, review, unrecognised range and mismatched run',
       writes,
       externalModel: false,
     }),

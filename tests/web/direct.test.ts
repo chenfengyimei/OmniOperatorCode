@@ -404,3 +404,51 @@ test('revoking the initiating page invalidates a pending native confirmation', (
   host.revoke(tab.connection);
   expect(() => selection.attach?.({ ...project, id: randomUUID() })).toThrow('LOCKED');
 });
+
+test('WB 1.9 model actions and turn bindings require a direct work grant, current generation and signed sequence', () => {
+  const version = '1.9.0';
+  const f = fixture(true);
+  const manual = f.page();
+  manual.pair({}, { version });
+  f.host.allow(f.notices[0] ?? '', 'work', [project]);
+  manual.send({ action: 'claim' }, { version });
+  manual.send({ action: 'open' }, { version, ...scope }).finish?.({ generation: 1 });
+  const tab = f.page();
+  tab.pair({ launch: f.host.redeem(f.prepare().token) }, { version });
+  tab.ordered(1, { action: 'claim' }, { version });
+  tab.ordered(2, { action: 'open' }, { version, ...scope }).finish?.({ generation: 1 });
+  const target = { ...scope, version, generation: 1 } as const;
+  const commands: WebCommand[] = [
+    { action: 'modelConnections' },
+    { action: 'modelCatalogue' },
+    { action: 'modelDiscover', connection: randomUUID() },
+    {
+      action: 'modelConfigure',
+      name: 'Test',
+      provider: 'local',
+      key: randomUUID(),
+      port: 11434,
+      model: 'local',
+      revision: 0,
+    },
+    { action: 'modelDefault', revision: 1, key: randomUUID(), connection: randomUUID() },
+    {
+      action: 'submit',
+      session: randomUUID(),
+      revision: 1,
+      text: 'test',
+      key: randomUUID(),
+      mode: 'ask',
+      binding: { revision: 1 },
+    },
+  ];
+  let sequence = 2;
+  for (const command of commands) {
+    expect(() => manual.send(command, target)).toThrow('DENIED');
+    expect(() => tab.ordered(++sequence, command, { ...target, generation: 2 })).toThrow('CONFLICT');
+    expect(tab.ordered(++sequence, command, target)).toMatchObject({
+      mode: 'work',
+      params: { body: command },
+    });
+  }
+});

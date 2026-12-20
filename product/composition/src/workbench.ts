@@ -1,6 +1,5 @@
 import type {
   Conversation,
-  ModelSettings,
   ProductApproval,
   ProductInput,
   ProductProject,
@@ -8,16 +7,20 @@ import type {
   ProductUsage,
   WorkspaceItem,
 } from '@omnioperator/pd-contracts';
-import { fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
+import { validate } from '@omnioperator/pd-contracts';
+import { cleanText, fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
   branchPage,
   clearPreview,
   modelScope,
   threadPage,
+  turnPoint,
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
+import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
@@ -27,7 +30,7 @@ import { interventions } from './interventions.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { recentReviews } from './review.js';
-import { modelCheck } from './settings.js';
+import * as modelSettings from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
 
@@ -86,6 +89,8 @@ export async function dispatch(
   params: Params,
   directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
+  models: Connections,
+  send: (input: ProductInput, binding: Selection) => ProductRun,
 ) {
   const { trust, body: b, generation } = params;
   const verify = () => {
@@ -223,9 +228,21 @@ export async function dispatch(
         requireThat(run.id === b.run && run.mode === 'build' && run.project === p.id, 'DENIED');
         return traceView(db, run, p);
       }
+      case 'modelConnections':
+        if (b.session)
+          requireThat(db.need<Conversation>('conversation', b.session).state !== 'cleared', 'CONFLICT');
+        return models.list(trust, b.session);
+      case 'modelCatalogue':
+        return models.catalogue();
+      case 'modelDiscover':
+        return models.discover(b.connection, trust);
+      case 'modelConfigure':
+      case 'modelDefault': {
+        return models.change(b, trust, verify, modelSettings);
+      }
       case 'modelScope': {
-        const setting = db.get<ModelSettings>('settings', 'model');
-        if (setting) modelCheck(setting);
+        const setting = b.approval ? runModel(db, b.approval.id) : db.get<ModelSettings>('settings', 'model');
+        if (setting) modelSettings.modelCheck(setting);
         const { tokens, requests, unknown, reserved, cost } = pd('usage.get') as ProductUsage;
         let approval = null;
         if (b.approval) {
@@ -281,6 +298,52 @@ export async function dispatch(
             : null,
           usage: { tokens, requests, unknown, reserved, cost },
           approval,
+        });
+      }
+      case 'turnPoint': {
+        const run = visible(b.run);
+        const conversation = db.need<Conversation>('conversation', b.session);
+        const input = db.need<ProductInput>('input', b.run);
+        requireThat(
+          run.project === p.id &&
+            run.id === b.run &&
+            run.session === b.session &&
+            conversation.id === b.session &&
+            conversation.project === p.id &&
+            conversation.state !== 'cleared' &&
+            input.project === p.id &&
+            input.key === run.key &&
+            input.session === b.session &&
+            input.mode === run.mode,
+          'DENIED',
+        );
+        const { state, mode, revision } = run;
+        const interrupted = mode !== 'build' && ['review', 'failed', 'cancelled'].includes(state);
+        const { ordinal, partial } = db.turnPoint(
+          b.session,
+          trust,
+          b.run,
+          interrupted ? revision - 1 : undefined,
+        );
+        const current = config();
+        const model =
+          db.get<ModelSettings>('turn-model', b.run)?.model ??
+          db.get<{ model: string }>('disclosure', b.run)?.model ??
+          (db.get<{ model: number }>('binding', b.run)?.model === current?.revision ? current?.model : null);
+        return turnPoint({
+          project: p.id,
+          trust,
+          generation,
+          cursor,
+          run: run.id,
+          session: b.session,
+          state,
+          mode,
+          revision,
+          model: model ?? null,
+          ordinal,
+          partial: partial ? cleanText(partial) : '',
+          usage: db.get<{ state: string }>('charge', b.run)?.state ?? 'none',
         });
       }
       case 'branchHistory':
@@ -419,7 +482,7 @@ export async function dispatch(
               ...a,
               prompt: d.prompt,
               model: d.model,
-              provider: config()?.provider,
+              provider: runModel(db, a.id)?.provider,
               scope: s
                 ? {
                     files: s.files,
@@ -506,6 +569,13 @@ export async function dispatch(
             lines.slice(a.line - 1, a.end).join('\n');
         }
         requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
+        if (b.binding)
+          return publicRun(
+            send(
+              validate('pd09', { project: p.id, session: b.session, mode: b.mode, text, key: b.key }),
+              b.binding,
+            ),
+          );
         return publicRun(
           pd('runs.submit', { session: b.session, mode: b.mode, text, key: b.key }) as ProductRun,
         );
@@ -623,10 +693,16 @@ export async function dispatch(
   };
   if (!('key' in b)) return projectReply(await execute());
   // Never replay a partially acknowledged command, even across a project-host restart.
-  const hash = digest([p.id, trust, b]);
+  // Credentials never participate in a persistent digest. Configuration is
+  // one-shot, even on duplicate keys. Only lookup may recover a lost reply.
+  const hash = digest([
+    p.id,
+    trust,
+    b.action === 'modelConfigure' ? { action: b.action, key: b.key, revision: b.revision } : b,
+  ]);
   const old = intent(b.key);
   if (old) {
-    requireThat(old.hash === hash, 'CONFLICT');
+    requireThat(b.action !== 'modelConfigure' && old.hash === hash, 'CONFLICT');
     requireThat(old.state === 'accepted', 'REVIEW');
     return { id: old.reference, revision: old.revision, duplicate: true };
   }
@@ -657,6 +733,7 @@ export async function dispatch(
   } catch (error) {
     entry.reason = fault(error);
     if (
+      (b.action === 'modelConfigure' && error instanceof VaultUnavailable) ||
       (b.action === 'scan' && error instanceof NativeReadUnavailable) ||
       ['CONFLICT', 'INVALID', 'DENIED', 'BUDGET', 'APPROVAL'].includes(entry.reason)
     )

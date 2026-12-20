@@ -1,0 +1,966 @@
+// Exercise the launcher, real gateway and project process in a disposable
+// profile. All positive decisions are intercepted before the gateway.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { startDaemon } from '@omnioperator/product-daemon';
+import { connect } from '@omnioperator/product-sdk';
+import { startWeb } from '@omnioperator/web-gateway';
+import { chromium } from 'playwright-core';
+import { launchDocument } from '../services/web/dist/desktop.js';
+
+for (const name of [
+  'OPENCODE_GO_API_KEY',
+  'OMNICODE_HOME',
+  'OMNI_CONTAINER_FIXTURE',
+  'OMNI_GIT_PROFILE',
+  'OMNI_PRODUCT_ACCOUNT',
+])
+  delete process.env[name];
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'omni-model-')));
+const root = join(dir, 'profile'),
+  path = join(dir, 'project'),
+  file = join(root, 'launch.html');
+const secret = 'test-only-' + randomUUID();
+const received = [];
+let discoveries = 0;
+let responseMode = 'normal';
+const model = createServer(async (req, res) => {
+  if (req.url === '/v1/models') {
+    discoveries++;
+    assert.equal(req.method, 'GET');
+    assert(!req.headers.authorization);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        data: [
+          { id: 'model-a' },
+          { id: 'model-alt' },
+          { id: 'model-alt' },
+          { id: 'bad model' },
+          ...Array.from({ length: 63 }, (_, n) => ({ id: 'batch-' + n })),
+        ],
+      }),
+    );
+    return;
+  }
+  assert.equal(req.url, '/v1/chat/completions');
+  assert(!req.headers.authorization);
+  let raw = '';
+  req.setEncoding('utf8');
+  for await (const chunk of req) raw += chunk;
+  assert(!raw.includes(secret));
+  const message = JSON.parse(raw);
+  received.push(message);
+  const behavior = responseMode;
+  responseMode = 'normal';
+  if (behavior === 'quota') {
+    res
+      .writeHead(429)
+      .end(JSON.stringify({ error: { code: 'insufficient_quota', message: 'never show this body' } }));
+    return;
+  }
+  if (behavior === 'partial' || behavior === 'stall') {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const frame = { choices: [{ index: 0, delta: { content: '已完成第一步。' }, finish_reason: null }] };
+    res.write('data: ' + JSON.stringify(frame) + '\n\n');
+    if (behavior === 'partial') res.end();
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  for (const data of [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: { content: 'Local reply ' + message.model + ' ' + received.length },
+          finish_reason: null,
+        },
+      ],
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    ...(behavior === 'unmetered'
+      ? []
+      : [{ choices: [], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } }]),
+  ])
+    res.write('data: ' + JSON.stringify(data) + '\n\n');
+  res.end('data: [DONE]\n\n');
+});
+let daemon, web, client, browser, page;
+const shots = process.env.OMNI_WEB_SCREENSHOTS;
+const capture = async (name) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: join(shots, name + '.png') });
+};
+let stage = 'launch';
+try {
+  mkdirSync(path);
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  daemon = await startDaemon(root);
+  web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+  const project = await web.register(path, true);
+  client = await connect({ root, start: false });
+  const p = await client.projects.open({ path });
+  const grant = web.prepareLaunch(project.id, () => rmSync(file, { force: true }));
+  writeFileSync(file, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'zh-CN' });
+  page.setDefaultTimeout(8000);
+  const errors = [],
+    writes = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (r.method() !== 'POST' || !r.url().endsWith('/workbench/v1')) return;
+    const { body } = r.postDataJSON();
+    if ('key' in body) writes.push(body.action);
+    if (body.action !== 'modelConfigure') assert(!r.postData().includes(secret));
+  });
+  const field = page.locator('.composer textarea');
+  const top = page.locator('main > header.top');
+  const actions = top.getByRole('button', { name: '会话操作' });
+  const menu = page.getByRole('menu', { name: '会话操作' });
+  const item = (name) => menu.getByRole('menuitem', { name, exact: true });
+  const focused = (locator) => locator.evaluate((node) => node === document.activeElement);
+  const checkChatHeader = async () => {
+    await page.locator('main > header.top + .body.talk').waitFor();
+    assert(
+      await top.evaluate((el) => {
+        const next = el.nextElementSibling.getBoundingClientRect();
+        return (
+          Math.abs(el.getBoundingClientRect().bottom - next.top) < 1 && el.scrollWidth <= el.clientWidth + 1
+        );
+      }),
+    );
+    assert.doesNotMatch(await top.textContent(), /任务\s*0/);
+    assert.equal(await page.locator('.feed > .tools, .feed > code, .top .wb-phase').count(), 0);
+  };
+  const picker = page.locator('.model-picker-trigger');
+  const send = page.locator('.composer .send:enabled');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const dialog = page.locator('dialog.settings-dialog');
+  const visibleInSettings = (target) =>
+    target.evaluate((node) => {
+      const panel = node.closest('.settings-scroll').getBoundingClientRect();
+      const rect = node.getBoundingClientRect();
+      return rect.top >= panel.top - 1 && rect.bottom <= panel.bottom + 1;
+    });
+  const close = () => button('关闭设置').click();
+  const saved = () => dialog.locator('.model-confirmation').waitFor();
+  const open = async () => {
+    await picker.click();
+    await page.locator('.model-picker-settings').click();
+    await dialog.waitFor();
+  };
+  const save = () => button('保存并设为默认').click();
+  const local = async (name) => {
+    await open();
+    await button('添加连接').click();
+    await dialog.getByLabel('搜索供应商').fill('ollama');
+    await dialog.locator('[data-provider="local"]').click();
+    await dialog.locator('input[aria-label="模型 ID"]').fill(name);
+    await dialog.locator('input[aria-label="本机端口"]').fill(String(model.address().port));
+    await dialog.locator('input[aria-label="连接名称"]').fill(name + ' connection');
+    if (name === 'model-a') {
+      assert.equal(discoveries, 0);
+      await button('保存并获取模型').click();
+      await dialog.getByLabel('搜索模型').waitFor();
+      assert(await visibleInSettings(dialog.locator('.model-discovery')));
+      assert.equal(discoveries, 1);
+      assert.equal(await dialog.locator('.model-discovery-list button').count(), 65);
+      assert.equal(await dialog.locator('.saved-models span').count(), 1);
+      assert(await button('加入匹配项 · 64').isDisabled());
+      await dialog.getByLabel('搜索模型').fill('batch-');
+      await button('加入匹配项 · 63').click();
+      assert.equal(await dialog.locator('.saved-models span').count(), 64);
+      assert(await button('加入匹配项 · 0').isDisabled());
+      await dialog.getByLabel('搜索模型').fill('alt');
+      assert(await button('加入匹配项 · 1').isDisabled());
+      await button('移除 batch-0').click();
+      await dialog.locator('.model-discovery-list button').click();
+      assert.equal(await dialog.locator('.saved-models span').count(), 64);
+      await button('取消').click();
+    } else {
+      await save();
+      await saved();
+    }
+    await close();
+  };
+  await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+  await page.locator('.profile-trigger').click();
+  await page.getByRole('menuitem', { name: '模型与供应商' }).click();
+  await dialog.locator('input[type=password]').fill(secret);
+  await close();
+  await button('开始会话').click();
+  await checkChatHeader();
+  stage = 'composer focus';
+  await field.click();
+  await page.keyboard.type('Test message');
+  const outline = () => field.evaluate((el) => getComputedStyle(el).outlineStyle);
+  assert.equal(await outline(), 'none');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await outline(), 'solid');
+  await field.click();
+  assert.equal(await outline(), 'none');
+  await capture('empty');
+  stage = 'Go form';
+  await picker.click();
+  await dialog.locator('input[type=password]').waitFor();
+  const search = dialog.getByLabel('搜索供应商');
+  const provider = (id) => dialog.locator('[data-provider="' + id + '"]');
+  assert.equal(await provider('go').getAttribute('aria-pressed'), 'true');
+  const count = await dialog.locator('[data-provider]').count();
+  assert(count >= 136);
+  await dialog.locator('input[type=password]').fill(secret);
+  await dialog.getByLabel('供应商分组').selectOption('discoverable');
+  const withDiscovery = await dialog.locator('[data-provider]').count();
+  assert(withDiscovery >= 95);
+  assert.equal(await provider('alibaba-coding-plan-cn').count(), 0);
+  assert.equal(await provider('deepseek').count(), 1);
+  await dialog.getByLabel('供应商分组').selectOption('plan');
+  await search.fill('qwentokenplan');
+  assert.equal(await dialog.locator('[data-provider]').count(), 4);
+  await provider('qwen-token-plan-individual-cn').click();
+  assert.equal(await dialog.locator('input[type=password]').inputValue(), '');
+  assert(await visibleInSettings(button('保存并获取模型')));
+  await capture('qwen');
+  await search.fill('千问 个人 中国');
+  assert.equal(await dialog.locator('[data-provider]').count(), 1);
+  assert.equal(await provider('qwen-token-plan-individual-cn').count(), 1);
+  await dialog.getByLabel('供应商分组').selectOption('all');
+  await search.fill('claude');
+  await provider('anthropic').click();
+  await search.fill('百炼');
+  await provider('alibaba-coding-plan-cn').click();
+  assert.equal(await button('保存并获取模型').count(), 0);
+  await search.fill('aimlapi');
+  await provider('aimlapi').click();
+  assert.doesNotMatch(await dialog.getByLabel('连接名称').getAttribute('placeholder'), /[/\\]/);
+  await search.fill('github models');
+  await provider('github-models').click();
+  assert.equal(await dialog.getByLabel('模型 ID', { exact: true }).inputValue(), '');
+  await search.fill('cline-pass/kimi-k3');
+  await provider('cline-pass').getByText('cline-pass/kimi-k3', { exact: true }).waitFor();
+  await search.press('Enter');
+  assert.equal(await dialog.getByLabel('模型 ID', { exact: true }).inputValue(), 'cline-pass/kimi-k3');
+  await capture('model-result');
+  await search.fill('deepseek');
+  await search.press('Enter');
+  assert.equal(await provider('deepseek').getAttribute('aria-pressed'), 'true');
+  await dialog.getByLabel('模型 ID', { exact: true }).fill('custom/chat:preview');
+  await button('加入列表').click();
+  await button('移除 custom/chat:preview').click();
+  await search.fill('');
+  await provider('go').click();
+  assert.equal(await dialog.getByLabel('模型 ID', { exact: true }).inputValue(), 'deepseek-v4.1-flash');
+  assert.equal(await dialog.locator('input[type=password]').inputValue(), '');
+  assert(await visibleInSettings(button('保存并设为默认')));
+  await capture('go-form');
+  await dialog.locator('select[aria-label="密钥保存方式"]').selectOption('temporary');
+  await dialog.locator('input[type=password]').fill(secret);
+  // Lose both the original response and the first read. Only another
+  // lookup of that same key may complete the operation.
+  const intercepted = [];
+  const plans = [];
+  const resumeRead = Promise.withResolvers();
+  let firstSession;
+  let original,
+    missed = false,
+    lostDecision,
+    lostSave,
+    failDraftRead,
+    failPointRead;
+  // Keep the interceptor alive across pagehide and the signed refresh handoff.
+  await page.context().route('**/workbench/v1', async (route) => {
+    const { body, request } = route.request().postDataJSON();
+    if (body.action === 'submit' && ['你好', '继续规划'].includes(body.text)) {
+      firstSession ??= body.session;
+      plans.push([body.session, body.mode, body.binding.model]);
+    }
+    if (firstSession && body.session === firstSession && ['thread', 'modelConnections'].includes(body.action))
+      await resumeRead.promise;
+    if (body.action === 'decide' && body.decision !== 'reject') {
+      intercepted.push(body);
+      return route.fulfill({ status: 409, json: { request, ok: false, accepted: 'no', error: 'DENIED' } });
+    }
+    if (body.action === 'decide' && !lostDecision) {
+      lostDecision = body.key;
+      assert((await route.fetch()).ok());
+      return route.abort();
+    }
+    if (body.action === 'draft' && failDraftRead) {
+      failDraftRead = false;
+      return route.abort();
+    }
+    if (body.action === 'turnPoint' && failPointRead) {
+      failPointRead = false;
+      return route.abort();
+    }
+    if (body.action === 'save' && body.text === 'Lost auto-save' && !lostSave) {
+      lostSave = body.key;
+      assert((await route.fetch()).ok());
+      return route.abort();
+    }
+    if (body.action === 'modelConfigure' && !original) {
+      original = body.key;
+      const reply = await route.fetch();
+      assert(reply.ok());
+      assert(!(await reply.text()).includes(secret));
+      return route.abort();
+    }
+    if (original && body.action === 'lookup' && !missed) {
+      assert.equal(body.intent, original);
+      missed = true;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await save();
+  await button('核查原请求').waitFor();
+  assert(missed);
+  assert.equal(writes.filter((action) => action === 'modelConfigure').length, 1);
+  assert.equal(
+    (await dialog.locator('input[type=password]').count())
+      ? await dialog.locator('input[type=password]').inputValue()
+      : '',
+    '',
+  );
+  await button('核查原请求').click();
+  await saved();
+  await close();
+  await send.waitFor();
+  assert.equal(await field.inputValue(), 'Test message');
+  assert.match(await picker.textContent(), /deepseek-v4\.1-flash/);
+  assert(
+    !(await page.evaluate((key) => JSON.stringify([localStorage, sessionStorage]).includes(key), secret)),
+  );
+  await button('Theme').click();
+  await field.click();
+  await capture('go');
+  stage = 'external approval';
+  await send.click();
+  let ticket;
+  for (let n = 0; n < 100 && !ticket; n++) {
+    [ticket] = await p.approvals();
+    if (!ticket) await delay(80);
+  }
+  assert(ticket);
+  assert.equal(ticket.scope.model, 'deepseek-v4.1-flash');
+  assert(!JSON.stringify(ticket).includes(secret));
+  assert.equal(ticket.scope.prompt, 'Test message');
+  await top.getByText('等待审批', { exact: true }).waitFor();
+  await checkChatHeader();
+  const approval = page.locator('.turn-approval');
+  const permission = page.locator('.permission-trigger');
+  const meter = page.locator('.context-meter');
+  const composer = page.locator('.composer');
+  const draftReady = page.locator('.composer[data-draft-ready=true]');
+  const selectPermission = async (mode) => {
+    await permission.click();
+    await page.locator('.permission-menu button[data-mode="' + mode + '"]').click();
+    if (mode !== 'ask') await button('确认启用').click();
+    assert.equal(await permission.getAttribute('data-mode'), mode);
+  };
+  await approval.waitFor();
+  await draftReady.waitFor();
+  assert.equal(
+    await page.locator('.composer .save-draft,.composeWrap .outbound,.composeWrap .caption').count(),
+    0,
+  );
+  assert.equal(await permission.getAttribute('data-mode'), 'ask');
+  assert((await approval.textContent()).includes('https://opencode.ai'));
+  assert.equal(await button('取消运行').count(), 0);
+  await capture('approval');
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert(await approval.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('approval-320');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await approval.locator('summary').click();
+  await approval.locator('pre').filter({ hasText: 'Test message' }).waitFor();
+  await capture('approval-details');
+  await approval.locator('summary').click();
+  await approval.getByRole('button', { name: '仅批准本次' }).click();
+  await button('Dismiss').click();
+  assert.equal(intercepted.length, 1);
+  assert.equal(intercepted[0].approval, ticket.id);
+  assert.equal(intercepted[0].digest, ticket.digest);
+  await selectPermission('assist');
+  await permission.click();
+  await capture('permissions-external');
+  await page.keyboard.press('Escape');
+  assert.equal((await p.approvals()).length, 1);
+  await approval.getByRole('button', { name: '拒绝' }).click();
+  await page.locator('.turn .status[data-state=cancelled]').waitFor();
+  await button('核查原决定').click();
+  await button('核查原决定').waitFor({ state: 'hidden' });
+  assert.equal(writes.filter((a) => a === 'decide').length, 2);
+  assert.equal(intercepted.length, 1);
+  assert.equal((await p.approvals()).length, 0);
+  stage = 'approve only a subsequent message';
+  const checkAuto = async (text, mode) => {
+    const before = intercepted.length;
+    const dispatched = page.waitForResponse(
+      (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.decision === 'approve',
+    );
+    await field.fill(text);
+    await send.click();
+    assert.equal((await dispatched).status(), 409);
+    // The deliberate denial produces a persistent message until dismissed.
+    await button('Dismiss').click();
+    const [item] = await p.approvals();
+    assert(item.scope.prompt.endsWith(text));
+    const attempt = intercepted[before];
+    assert.equal(attempt.approval, item.id);
+    assert.equal(attempt.digest, item.digest);
+    assert.equal(attempt.revision, item.revision);
+    await approval.getByRole('button', { name: '拒绝' }).click();
+    await approval.waitFor({ state: 'hidden' });
+    await page.locator('.turn[data-turn="' + item.run + '"] .status[data-state=cancelled]').waitFor();
+    assert.equal(intercepted.length, before + 1);
+    assert.equal(await permission.getAttribute('data-mode'), mode);
+  };
+  await checkAuto('Only this new question', 'assist');
+  stage = 'draft auto-save';
+  await field.focus();
+  await field.dispatchEvent('compositionstart');
+  await field.fill('Draft auto-save');
+  await delay(1050);
+  assert(!writes.includes('save'));
+  const savedDraft = page.waitForResponse(
+    (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'save' && r.ok(),
+  );
+  await field.dispatchEvent('compositionend');
+  await savedDraft;
+  await draftReady.waitFor();
+  await page.reload();
+  await draftReady.waitFor();
+  assert.equal(await field.inputValue(), 'Draft auto-save');
+  assert.equal(await permission.getAttribute('data-mode'), 'ask');
+  await field.fill('Lost auto-save');
+  await button('核查原保存').waitFor();
+  await delay(1050);
+  assert.equal(writes.filter((a) => a === 'save').length, 2);
+  await button('核查原保存').click();
+  await draftReady.waitFor();
+  assert.equal(await field.inputValue(), 'Lost auto-save');
+  await field.fill('');
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  await selectPermission('full');
+  await selectPermission('ask');
+  await selectPermission('assist');
+  stage = 'local A';
+  await local('model-a');
+  assert.equal(await permission.getAttribute('data-mode'), 'ask');
+  await open();
+  const card = dialog.locator('.provider-card').filter({ hasText: 'model-a connection' });
+  await capture('connections');
+  await card.getByRole('button', { name: '获取上游模型' }).click();
+  await dialog.getByLabel('搜索模型').fill('model');
+  assert.equal(await dialog.locator('.saved-models span').count(), 1);
+  await button('加入匹配项 · 1').click();
+  assert.equal(await dialog.locator('.saved-models span').count(), 2);
+  await dialog.getByLabel('搜索模型').fill('alt');
+  assert.equal(
+    await dialog
+      .locator('.model-discovery-list button')
+      .filter({ hasText: 'model-alt' })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
+  await capture('discovery');
+  await save();
+  await saved();
+  await close();
+  await field.fill('Keep this context');
+  await send.click();
+  await page.getByText('Local reply model-a 1', { exact: true }).first().waitFor();
+  stage = 'local B';
+  await local('model-b');
+  await field.fill('Continue this chat');
+  await send.click();
+  await page.getByText('Local reply model-b 2', { exact: true }).first().waitFor();
+  assert(JSON.stringify(received[1]).includes('Keep this context'));
+  stage = 'session switch';
+  await picker.click();
+  const filterModels = page.getByLabel('搜索模型或连接');
+  await filterModels.fill('unknown');
+  await filterModels.press('Enter');
+  await page.getByText('没有匹配的模型。', { exact: true }).waitFor();
+  await filterModels.fill('model-a connection');
+  assert.equal(await page.locator('.model-picker-menu [data-model]').count(), 2);
+  await filterModels.fill('ALT');
+  assert.equal(await page.locator('.model-picker-menu [data-model]').count(), 1);
+  await filterModels.press('Enter');
+  await picker.filter({ hasText: 'model-alt' }).waitFor();
+  await field.fill('Use A again');
+  await send.click();
+  await page.getByText('Local reply model-alt 3', { exact: true }).first().waitFor();
+  assert.deepEqual(
+    received.map((r) => r.model),
+    ['model-a', 'model-b', 'model-alt'],
+  );
+  assert.equal((await client.call('model.get', { project: p.id })).model, 'model-b');
+  stage = 'reload';
+  await page.reload();
+  await picker.filter({ hasText: 'model-alt' }).waitFor();
+  await open();
+  await button('添加连接').click();
+  await dialog.getByLabel('供应商分组').selectOption('connected');
+  await search.fill('model-alt');
+  assert.equal(await dialog.locator('[data-provider]').count(), 1);
+  assert.equal(await provider('local').count(), 1);
+  await close();
+  await page.getByText('Local reply model-b 2', { exact: true }).first().waitFor();
+  await top.getByText('已完成', { exact: true }).waitFor();
+  assert.equal(await top.locator('.wb-state').count(), 1);
+  stage = 'completed reply tools';
+  const reply = page.locator('.turn').filter({ hasText: 'Local reply model-b 2' });
+  assert.equal(await reply.locator('header,.timeline').count(), 0);
+  // Never touch the system clipboard in a browser test.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copiedAnswer = text;
+        },
+      },
+    });
+  });
+  await reply.getByRole('button', { name: '复制回答' }).click();
+  assert.equal(await page.evaluate(() => window.copiedAnswer), 'Local reply model-b 2');
+  await reply.getByRole('button', { name: '执行时间线' }).click();
+  await reply.locator('.timeline p').first().waitFor();
+  await reply.getByRole('button', { name: '执行时间线' }).click();
+  stage = 'session menu keyboard and clear preview';
+  await draftReady.waitFor();
+  await actions.press('ArrowDown');
+  assert(await focused(item('分支')));
+  await page.keyboard.press('ArrowDown');
+  assert(await focused(item('归档')));
+  await page.keyboard.press('End');
+  assert(await focused(item('清除')));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert(await focused(actions));
+  await actions.click();
+  await item('清除').click();
+  const preview = page.getByRole('dialog', { name: '清除会话内容？' });
+  await preview.getByText(/会话修订/).waitFor();
+  await preview.getByRole('button', { name: '取消 / Cancel' }).click();
+  assert(await focused(actions));
+  assert(!writes.includes('clearSession'));
+  for (const width of [1280, 960, 640, 320]) {
+    stage = 'layout ' + width;
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 810 });
+    await field.click();
+    await field.fill('你好');
+    await checkChatHeader();
+    assert.equal(await outline(), 'none');
+    await capture('chat-' + width);
+    await actions.click();
+    await menu.waitFor();
+    assert(
+      await menu.evaluate((el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return (
+          left >= 0 &&
+          right <= innerWidth &&
+          bottom <= innerHeight &&
+          el.contains(document.elementFromPoint(left + 12, top + 12))
+        );
+      }),
+    );
+    await capture('session-menu-' + width);
+    await field.click();
+    await menu.waitFor({ state: 'hidden' });
+    await meter.hover();
+    const tooltip = page.getByRole('tooltip');
+    await tooltip.waitFor();
+    assert.match(await tooltip.textContent(), /3 \/ 12/);
+    assert(
+      await tooltip.evaluate(
+        (e) =>
+          e.getBoundingClientRect().left >= 0 &&
+          e.getBoundingClientRect().right <= innerWidth &&
+          e.getBoundingClientRect().bottom <= innerHeight,
+      ),
+    );
+    assert.equal(await meter.locator('button,a').count(), 0);
+    await capture('meter-' + width);
+    await field.hover();
+    await tooltip.waitFor({ state: 'hidden' });
+    assert.equal(await composer.locator('.permission-trigger').count(), 1);
+    assert(
+      await page
+        .locator('.composer')
+        .evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1,
+        ),
+    );
+    for (const trigger of [picker, permission, page.locator('.composer .context-trigger')]) {
+      await trigger.click();
+      const menu = page.locator('.composer [role=menu]');
+      await menu.waitFor();
+      assert(
+        await menu.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.left >= 0 &&
+            r.top >= 0 &&
+            r.right <= innerWidth &&
+            r.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(r.left + 15, r.top + 15))
+          );
+        }),
+      );
+      await capture(
+        (trigger === picker ? 'models-' : trigger === permission ? 'permission-' : 'context-') + width,
+      );
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Escape');
+      assert(await trigger.evaluate((el) => el === document.activeElement));
+    }
+    await open();
+    await button('添加连接').click();
+    await capture('settings-' + width);
+    assert(await dialog.locator('.settings-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await close();
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open();
+  await dialog.locator('.provider-shortcuts').waitFor();
+  const shortcuts = await dialog.locator('.provider-shortcuts').textContent();
+  assert(shortcuts.includes('供应商目录 · ' + count));
+  assert(shortcuts.includes(withDiscovery + ' 个入口可请求上游列表'));
+  await dialog.getByRole('button', { name: 'DeepSeek 官方', exact: true }).click();
+  await dialog.locator('.connection-title h3').filter({ hasText: 'DeepSeek' }).waitFor();
+  await button('取消').click();
+  await button('查看全部').click();
+  assert.equal(await dialog.locator('[data-provider]').count(), count);
+  await close();
+  await page.locator('.rail .new').click();
+  await picker.filter({ hasText: 'model-b' }).waitFor();
+  await checkChatHeader();
+  assert.equal(await top.locator('.wb-state').count(), 0);
+  assert.equal(await field.inputValue(), '');
+  stage = 'new plan, delayed first read';
+  const mode = (name) => composer.locator('.seg').getByRole('button', { name, exact: true });
+  await picker.click();
+  await page.locator('.model-picker-menu [data-model="model-alt"]').click();
+  await selectPermission('assist');
+  await mode('规划').click();
+  await field.fill('你好');
+  const probe = await field.evaluateHandle((original) => {
+    const snapshots = new Set();
+    function record() {
+      const get = (selector) => document.querySelector('.composer ' + selector);
+      snapshots.add(
+        JSON.stringify({
+          same: original === get('textarea'),
+          visible: original.getBoundingClientRect().height > 0,
+          focus: original === document.activeElement,
+          mode: get('.seg [aria-pressed=true]')?.textContent,
+          model: get('.model-picker-trigger')?.textContent,
+          permission: get('.permission-trigger')?.dataset.mode,
+          overlay: !!document.querySelector('.curtain'),
+        }),
+      );
+    }
+    record();
+    const observer = new MutationObserver(record);
+    observer.observe(document.querySelector('main'), { childList: true, subtree: true, attributes: true });
+    return () => {
+      observer.disconnect();
+      return Array.from(snapshots, (row) => JSON.parse(row));
+    };
+  });
+  await field.press('Enter');
+  await page.waitForURL((url) => !url.hash.endsWith('/c/new'));
+  await capture('plan-before-thread');
+  const during = { composer: await field.isVisible(), question: await page.locator('.question').isVisible() };
+  resumeRead.resolve();
+  await draftReady.waitFor();
+  await page.getByText('Local reply model-alt 4', { exact: true }).first().waitFor();
+  await capture('plan-after-thread');
+  const states = await probe.evaluate((finish) => finish());
+  await probe.dispose();
+  assert.deepEqual(states, [
+    {
+      same: true,
+      visible: true,
+      focus: true,
+      mode: '规划',
+      model: 'model-alt',
+      permission: 'assist',
+      overlay: false,
+    },
+  ]);
+  assert.deepEqual(during, { composer: true, question: true });
+  assert.equal(await field.inputValue(), '');
+  stage = 'follow-up plan, autosave and switch';
+  await field.fill('继续规划');
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  await send.click();
+  await page.getByText('Local reply model-alt 5', { exact: true }).first().waitFor();
+  await draftReady.waitFor();
+  assert.deepEqual(plans, [
+    [firstSession, 'plan', 'model-alt'],
+    [firstSession, 'plan', 'model-alt'],
+  ]);
+  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await permission.getAttribute('data-mode'), 'assist');
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  assert.equal(await mode('咨询').getAttribute('aria-pressed'), 'true');
+  assert.equal(await permission.getAttribute('data-mode'), 'ask');
+  await page.locator('.sessions').getByText('你好', { exact: true }).click();
+  await draftReady.waitFor();
+  await picker.filter({ hasText: 'model-alt' }).waitFor();
+  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await permission.getAttribute('data-mode'), 'assist');
+  await mode('构建').click();
+  await field.fill('草稿');
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  await page.locator('.sessions').getByText('你好', { exact: true }).click();
+  await draftReady.waitFor();
+  assert.equal(await field.inputValue(), '草稿');
+  assert.equal(await mode('构建').getAttribute('aria-pressed'), 'true');
+  await page.locator('.rail .new').click();
+  await picker.filter({ hasText: 'model-b' }).waitFor();
+  stage = 'permission on first message';
+  await picker.click();
+  await page.locator('.model-picker-menu [data-model="deepseek-v4.1-flash"]').click();
+  await selectPermission('full');
+  await checkAuto('First message in a new chat', 'full');
+  assert.equal(intercepted.length, 3);
+  assert.equal((await p.approvals()).length, 0);
+  stage = 'branch, return, archive and restore from the title menu';
+  await draftReady.waitFor();
+  await actions.click();
+  await item('分支').click();
+  const branch = 'First message in a new chat · 分支';
+  await top.getByText(branch, { exact: true }).waitFor();
+  await actions.click();
+  await item('返回父会话').click();
+  await top.getByText('First message in a new chat', { exact: true }).waitFor();
+  await page.locator('.sessions').getByText(branch, { exact: true }).click();
+  await draftReady.waitFor();
+  await actions.click();
+  await item('归档').click();
+  await top.getByText('新对话', { exact: true }).waitFor();
+  await page.locator('.rail .label button').click();
+  await page.locator('.sessions').getByText(branch, { exact: true }).click();
+  await actions.click();
+  await item('恢复').click();
+  await draftReady.waitFor();
+  await page.locator('.sessions').getByText(branch, { exact: true }).waitFor();
+  assert.equal(writes.filter((action) => action === 'change').length, 2);
+  assert.deepEqual(errors, []);
+  assert.equal(writes.filter((action) => action === 'modelConfigure').length, 4);
+  assert.equal(writes.filter((action) => action === 'submit').length, 8);
+  assert.equal(discoveries, 2);
+  stage = 'interrupted plan and stale usage';
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  await mode('规划').click();
+  const question = '中断后继续原来的规划';
+  responseMode = 'partial';
+  await field.fill(question);
+  await send.click();
+  const resume = page.locator('.resume-turn');
+  const continueBtn = resume.getByRole('button', { name: '从断点继续' });
+  await continueBtn.waitFor();
+  await capture('interrupted-plan');
+  const originalSession = page.url().split('/').at(-1);
+  assert.equal(received.length, 6);
+  await field.fill('不要覆盖我的草稿');
+  assert(await continueBtn.isDisabled());
+  await field.fill('');
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  // Force the interrupted turn out of the initial four-message window.
+  for (let n = 0; n < 5; n++) {
+    if (n === 4) responseMode = 'unmetered';
+    await field.fill('后续问题 ' + n);
+    await send.click();
+    await page
+      .getByText('Local reply model-b ' + (n + 7), { exact: true })
+      .first()
+      .waitFor();
+    await draftReady.waitFor();
+  }
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  responseMode = 'quota';
+  await field.fill('配额不足的提问');
+  await send.click();
+  await resume.getByText(/供应商额度不足/).waitFor();
+  await resume.getByText(/没有可续写的片段/).waitFor();
+  await page.locator('.sessions [title="配额不足的提问"] [data-state=interrupted]').waitFor();
+  assert(!(await page.locator('body').textContent()).includes('never show this body'));
+  stage = 'activity and run details return to the interrupted message';
+  await page.locator('.rail .nav').filter({ hasText: '活动流' }).click();
+  const event = page
+    .locator('.wb-event')
+    .filter({ hasText: '配额不足的提问' })
+    .filter({ hasText: '回复中断' });
+  await event.getByText('回到会话继续').waitFor();
+  assert.equal(await event.getByText('核查原操作').count(), 0);
+  await event.getByText('回复中断').click();
+  const detail = page.locator('dialog .wb-detail');
+  await detail.getByText(/没有派发 Worker 任务/).waitFor();
+  assert.equal(await detail.getByText('任务树').count(), 0);
+  await detail.getByText('回到会话继续').click();
+  await resume.getByText(/供应商额度不足/).waitFor();
+  assert.equal(received.length, 12);
+  const inbox = page.locator('.rail .nav').filter({ hasText: '待我处理' });
+  await inbox.click();
+  const interruptions = page.locator('.wb-interruptions');
+  await interruptions.getByText('中断与用量核查 · 3').waitFor();
+  assert.equal(await inbox.locator('.badge').count(), 0);
+  assert.equal(await interruptions.getByText('回到会话继续').count(), 2);
+  assert.equal(await interruptions.getByText(/用量未确认/).count(), 1);
+  assert.equal(await page.getByText('暂无待审批操作').count(), 0);
+  await capture('interrupted-inbox');
+  const oldPlan = interruptions
+    .locator('button.wb-row')
+    .filter({ hasText: question })
+    .filter({ hasText: '回到会话继续' });
+  await oldPlan.click();
+  await continueBtn.waitFor();
+  assert(page.url().includes('/c/' + originalSession + '/closed/'));
+  await page.reload();
+  await continueBtn.waitFor();
+  await draftReady.waitFor();
+  assert(
+    await continueBtn.evaluate((b) => {
+      const rect = b.getBoundingClientRect();
+      return rect.top > 0 && rect.bottom < window.innerHeight;
+    }),
+  );
+  await top.getByText('回复中断', { exact: true }).waitFor();
+  await capture('checkpoint-after-reload');
+  await continueBtn.click();
+  await resume.getByText(/消息已在输入框中/).waitFor();
+  const draft = await field.inputValue();
+  assert(draft.includes(question) && draft.includes('已完成第一步。'));
+  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(received.length, 12);
+  await resume.getByRole('button', { name: '切换模型' }).click();
+  await page.locator('.model-picker-menu [data-model="model-alt"]').click();
+  assert.equal(await field.inputValue(), draft);
+  await send.click();
+  await page.getByText('Local reply model-alt 13', { exact: true }).first().waitFor();
+  await top.getByText('已完成', { exact: true }).waitFor();
+  assert(JSON.stringify(received.at(-1)).includes('已完成第一步。'));
+  assert.equal(received.length, 13);
+  await inbox.click();
+  await interruptions.locator('button.wb-row').filter({ hasText: '配额不足的提问' }).click();
+  await draftReady.waitFor();
+  await resume.getByRole('button', { name: '恢复到输入框' }).click();
+  await resume.getByText(/消息已在输入框中/).waitFor();
+  assert.equal(await field.inputValue(), '配额不足的提问');
+  assert.equal(await mode('咨询').getAttribute('aria-pressed'), 'true');
+  assert.equal(received.length, 13);
+  await page.setViewportSize({ width: 320, height: 720 });
+  assert(await resume.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('quota-320');
+  stage = 'recover a lost draft read without discarding local input';
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await field.fill('');
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  failDraftRead = true;
+  await page.reload();
+  await button('重新读取草稿').waitFor();
+  await field.fill('保留我的编辑');
+  assert.equal(await send.count(), 0);
+  await button('重新读取草稿').click();
+  const keep = button('保留本地编辑');
+  await page.locator('.composer[data-draft-ready=true]').or(keep).waitFor();
+  if (await keep.isVisible()) await keep.click();
+  await draftReady.waitFor();
+  assert.equal(await field.inputValue(), '保留我的编辑');
+  assert.equal(received.length, 13);
+  stage = 'recover an archived interrupted turn in place';
+  await field.press('Control+s');
+  await draftReady.waitFor();
+  await actions.click();
+  await item('归档').click();
+  await page.locator('.welcome').waitFor();
+  await inbox.click();
+  const archivedRow = interruptions.locator('button.wb-row').filter({ hasText: '配额不足的提问' });
+  await archivedRow.getByText('查看归档').waitFor();
+  await archivedRow.click();
+  await resume.getByRole('button', { name: '恢复会话' }).waitFor();
+  assert.equal(await field.count(), 0);
+  await capture('archived-interruption');
+  await resume.getByRole('button', { name: '恢复会话' }).click();
+  await draftReady.waitFor();
+  assert.equal(await field.inputValue(), '保留我的编辑');
+  assert(await resume.getByRole('button', { name: '恢复到输入框' }).isDisabled());
+  assert.equal(received.length, 13);
+  assert.equal(writes.filter((action) => action === 'change').length, 4);
+  stage = 'another chat finishes while the original stream stalls, then cancel and recover';
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  responseMode = 'stall';
+  await field.fill('长时间没有响应的请求');
+  await send.click();
+  await page.locator('.turn .text').getByText('已完成第一步。', { exact: true }).waitFor();
+  const stalled = page.locator('.sessions [title="长时间没有响应的请求"]');
+  await stalled.locator('[data-state=running]').waitFor();
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  await field.fill('独立会话照常回复');
+  await send.click();
+  await page.getByText('Local reply model-b 15', { exact: true }).first().waitFor();
+  assert(!JSON.stringify(received.at(-1)).includes('长时间没有响应的请求'));
+  await stalled.locator('[data-state=running]').waitFor();
+  await stalled.click();
+  await draftReady.waitFor();
+  failPointRead = true;
+  await page.locator('.turn').getByRole('button', { name: '取消运行' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '取消运行', exact: true }).click();
+  await resume.getByRole('button', { name: '重新核对中断记录' }).click();
+  await continueBtn.click();
+  assert((await field.inputValue()).includes('长时间没有响应的请求'));
+  assert((await field.inputValue()).includes('已完成第一步。'));
+  assert.equal(received.length, 15);
+  assert.equal(await inbox.locator('.badge').count(), 0);
+  assert.deepEqual(errors, []);
+  await browser.close();
+  await web.close();
+  client.close();
+  await daemon.close();
+  browser = web = client = daemon = undefined;
+  assert(!readFileSync(join(root, 'projects', project.id, 'product.sqlite')).includes(secret));
+  console.log(
+    'WB 1.10 · interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
+    { count, withDiscovery },
+  );
+} catch (e) {
+  console.error('Failed stage', stage);
+  if (page && !page.isClosed()) await capture('failed');
+  throw e;
+} finally {
+  await browser?.close();
+  await web?.close();
+  client?.close();
+  await daemon?.close();
+  model.closeAllConnections();
+  model.close();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}

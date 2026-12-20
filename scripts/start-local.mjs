@@ -10,13 +10,21 @@ const sources = (dir) => readdirSync(resolve(root, dir), { recursive: true }).ma
 // A checkout can already have an old launcher and a matching old UI on
 // disk. Build both before handing off, including after a branch switch.
 const manifest = modified('interfaces/cli/dist/web/manifest.json');
-const stale = ['interfaces/cli/src', 'services/web/src', 'product/web/src', 'product/composition/src'].some(
-  (dir) =>
-    sources(dir).some(
-      (file) =>
-        file.endsWith('.ts') &&
-        modified(file) > modified(file.replace('/src/', '/dist/').replace(/\.ts$/, '.js')),
-    ),
+const stale = [
+  'interfaces/cli/src',
+  'interfaces/sdk/src',
+  'services/web/src',
+  'services/daemon/src',
+  'product/web/src',
+  'runtime/providers/src',
+  'product/composition/src',
+  'product/persistence/src',
+].some((dir) =>
+  sources(dir).some(
+    (file) =>
+      file.endsWith('.ts') &&
+      modified(file) > modified(file.replace('/src/', '/dist/').replace(/\.ts$/, '.js')),
+  ),
 );
 if (
   !modified('services/daemon/dist/entry.js') ||
@@ -42,6 +50,9 @@ if (
 }
 // Keep explicit CLI subcommands intact. Starting this checkout with no
 // subcommand, a project path or project options opens the workbench.
+// pnpm 11 passes the optional separator in `pnpm start -- --project ...`.
+const separator = ['cli', 'web', 'desktop'].includes(process.argv[2]) ? 3 : 2;
+if (process.argv[separator] === '--') process.argv.splice(separator, 1);
 const command = process.argv[2];
 if (
   !command ||

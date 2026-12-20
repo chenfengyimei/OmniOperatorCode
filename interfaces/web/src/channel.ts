@@ -121,7 +121,13 @@ export async function start(onLock: (reason: string) => void) {
   async function packet(body: WebCommand, project?: Project, generation?: number, reload?: string) {
     const req: Envelope = {
       request: key(),
-      version: meta.versions.includes('1.8.0') ? '1.8.0' : '1.7.0',
+      version: meta.versions.includes('1.10.0')
+        ? '1.10.0'
+        : meta.versions.includes('1.9.0')
+          ? '1.9.0'
+          : meta.versions.includes('1.8.0')
+            ? '1.8.0'
+            : '1.7.0',
       build: meta.build,
       instance,
       connection,
@@ -243,6 +249,8 @@ export async function start(onLock: (reason: string) => void) {
   document.addEventListener('pointerdown', activity);
   return {
     direct,
+    models: direct && Boolean(meta.versions.includes('1.9.0')),
+    recovery: Boolean(meta.versions.includes('1.10.0')),
     board: Boolean(meta.versions.includes('1.8.0')),
     async projects() {
       const value = await send<Pick<Access, 'projects' | 'mode'>>({ action: 'projects' });
@@ -313,7 +321,7 @@ export type Page<T> = { items: T[]; total: number; next: number | null; cursor: 
 export type Snapshot = Page<Conversation> & {
   pending: number;
   index: number;
-  model: null | { model: string; provider: string; tokens: number; cost: number };
+  model: null | { revision: number; model: string; provider: string; tokens: number; cost: number };
   usage: { requests: number; tokens: number; cost: number; unknown: number; reserved: number };
 };
 export type Thread = ThreadPage;

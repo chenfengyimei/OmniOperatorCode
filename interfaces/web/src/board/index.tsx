@@ -3,6 +3,7 @@ import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
 import { ToolObservation } from '../observations.js';
 import type { useDelivery } from '../receipt.js';
+import { interrupted, runState } from '../turn-recovery.js';
 import { Icon, Modal, short } from '../ui.js';
 import {
   attention,
@@ -202,13 +203,17 @@ export function Details({
 }) {
   const { run, session, task } = target;
   const { en } = c;
-  const [tab, select] = useState(target.tab ?? 0);
+  const [selected, select] = useState(target.tab ?? 0);
   const summary = usePage(c, { action: 'overview', run, session });
   const w = summary.data?.items[0];
+  const chatOnly = !!w && !task && w.mode !== 'build' && !w.tasks.total && !w.workers && !w.proofs;
+  const resume = chatOnly && interrupted(w) && !w.attention;
+  const visibleTab = (index: number) => !chatOnly || index < 2 || index === 5;
+  const tab = visibleTab(selected) ? selected : 0;
   const tasks = usePage(
     c,
     { action: 'tasks', run, session, ...(task ? { task } : {}) },
-    !!task || tab === 2 || tab === 3,
+    !!task || (!chatOnly && (tab === 2 || tab === 3)),
   );
   const row = tasks.data?.items[0];
   const tabs = en
@@ -218,11 +223,14 @@ export function Details({
     <Modal title={task ? (en ? 'Task details' : '任务详情') : en ? 'Run details' : '运行详情'} close={close}>
       <div className="wb-detail">
         <div className="wb-sub">
-          {tabs.map((text, i) => (
-            <button type="button" key={text} aria-pressed={tab === i} onClick={() => select(i)}>
-              {text}
-            </button>
-          ))}
+          {tabs.map(
+            (text, i) =>
+              visibleTab(i) && (
+                <button type="button" key={text} aria-pressed={tab === i} onClick={() => select(i)}>
+                  {text}
+                </button>
+              ),
+          )}
         </div>
         {!w || w.session !== session || w.run !== run ? (
           <Wait en={en} error={summary.data ? 'CONFLICT' : summary.error} />
@@ -230,7 +238,7 @@ export function Details({
           <>
             <h3>{title(c, session)}</h3>
             <div className="wrap">
-              <Badge state={task ? (row?.state ?? null) : w.state} en={en} />
+              <Badge state={task ? (row?.state ?? null) : runState(w)} en={en} />
               <small>
                 {label(w.mode, en)} · {time(w.updated, en)}
               </small>
@@ -239,6 +247,16 @@ export function Details({
               <>
                 {task && row ? (
                   <TaskDetails tab={tab} t={row} c={c} />
+                ) : chatOnly ? (
+                  <p>
+                    {en
+                      ? 'This message is for Main. No Worker was assigned.'
+                      : '这是发给 Main 的消息，没有派发 Worker 任务。'}
+                    {resume &&
+                      (en
+                        ? ' Return to the message to recover your question or continue from a saved excerpt.'
+                        : ' 回到原消息可恢复问题，有回复片段时还可从断点继续。')}
+                  </p>
                 ) : (
                   <p>
                     {en ? 'Tasks' : '任务'} {w.tasks.completed}/{w.tasks.total} · Worker {w.workers} ·{' '}
@@ -326,12 +344,18 @@ export function Details({
               </>
             )}
             <footer>
-              <button type="button" className="outline" onClick={() => c.open('chat', w)}>
-                {en ? 'Source chat' : '来源会话'}
+              <button
+                type="button"
+                className={resume ? 'primary' : 'outline'}
+                onClick={() => c.open('chat', w)}
+              >
+                {resume ? (en ? 'Continue in chat' : '回到会话继续') : en ? 'Source chat' : '来源会话'}
               </button>
-              <button type="button" className="outline" onClick={() => c.open('tree', w)}>
-                {en ? 'Task tree' : '任务树'}
-              </button>
+              {!chatOnly && (
+                <button type="button" className="outline" onClick={() => c.open('tree', w)}>
+                  {en ? 'Task tree' : '任务树'}
+                </button>
+              )}
               {w.result && (
                 <button type="button" className="outline" onClick={() => c.open('results', w)}>
                   {en ? 'Results' : '成果证据'}

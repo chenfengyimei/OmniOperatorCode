@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import {
   type Conversation,
-  type ModelSettings,
   type ProductApproval,
   type ProductInput,
   type ProductProject,
@@ -12,9 +11,13 @@ import {
 } from '@omnioperator/pd-contracts';
 import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { type Connections, runModel, type Selection } from './connections.js';
 import type { prepareBuild } from './engineering.js';
-import { checksum, restricted } from './link.js';
+import { environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
+import { checksum, restricted } from './link.js';
+import { issueLease } from './terminal.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -22,7 +25,6 @@ import {
   sealVerification,
   verification,
 } from './verification.js';
-import { issueLease } from './terminal.js';
 
 type Charge = {
   id: string;
@@ -31,7 +33,13 @@ type Charge = {
   cost: number;
   state: 'reserved' | 'unknown' | 'settled';
 };
-export function coordinator(db: Journal, project: () => ProductProject, directory: string) {
+
+export function coordinator(
+  db: Journal,
+  project: () => ProductProject,
+  directory: string,
+  models: Connections,
+) {
   const all = () => db.list<ProductRun>('run');
   const approvals = () => db.list<ProductApproval>('approval');
   const settings = () => db.get<ModelSettings>('settings', 'model');
@@ -77,7 +85,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     transition('RunStatus', old.state, state);
     return save({ ...old, ...extra, state, revision: old.revision + 1 });
   }
-  function submit(input: ProductInput, check?: import('./verification.js').Recheck) {
+  function submit(input: ProductInput, check?: import('./verification.js').Recheck, choice?: Selection) {
     cleanText(input.text);
     requireThat(input.text.length <= 8000);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
@@ -94,6 +102,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
         db.remove('next-intervention', input.session);
       }
     }
+    if (!check) models.bind(id, input.session, project().revision, choice);
     db.put('input', id, input);
     db.put('binding', id, { model: settings()?.revision ?? 0, trust: project().revision });
     save({
@@ -182,7 +191,8 @@ export function coordinator(db: Journal, project: () => ProductProject, director
   }
   db.atomic(() => {
     for (const r of all()) {
-      if (r.state === 'running') change(r, 'review', { reason: 'REVIEW' });
+      if (r.state === 'running')
+        change(r, 'review', { reason: r.mode === 'build' ? 'REVIEW' : 'MODEL_RESTART' });
       const charge = db.get<Charge>('charge', r.id);
       if (charge?.state === 'reserved') db.put('charge', r.id, { ...charge, state: 'unknown' });
     }
@@ -205,7 +215,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
     if (run.mode === 'build')
       requireThat(!all().some((v) => v.mode === 'build' && v.state === 'review'), 'REVIEW');
-    const s = settings();
+    const s = runModel(db, run.id);
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
     const check = engineering ? pendingRecheck(db, run.id, p.revision) : undefined;
@@ -238,9 +248,11 @@ export function coordinator(db: Journal, project: () => ProductProject, director
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;
-    if (!check && s.provider === 'go') {
+    let credential: string | undefined;
+    if (!check && s.provider !== 'local') {
       if (!work && !disclosure(run, text, s)) return;
-      requireThat(process.env['OPENCODE_GO_API_KEY'], 'UNAVAILABLE');
+      credential = models.key(run.id, p.revision);
+      requireThat(credential, 'UNAVAILABLE');
     }
     const reserved = check ? 0 : work ? 262144 : 16384;
     const cost = check ? 0 : Math.ceil((reserved * s.rate) / 1000000) + (work ? 64 : 0);
@@ -253,6 +265,7 @@ export function coordinator(db: Journal, project: () => ProductProject, director
       started = 0,
       known = 0,
       draft = '';
+    let modelFailure: string | undefined;
     const charge: Charge = { id: run.id, requests: 0, tokens: reserved, cost, state: 'reserved' };
     db.atomic(() => {
       db.put('charge', run.id, charge);
@@ -286,8 +299,8 @@ export function coordinator(db: Journal, project: () => ProductProject, director
           (check && db.get('execution-ref', run.id)) ||
           (started && (known !== started || work))
         )
-          change(r, 'review', { reason: 'REVIEW' });
-        else change(r, 'failed', { reason: fault(error) });
+          change(r, 'review', { reason: modelFailure ?? (work ? 'REVIEW' : 'MODEL_INTERRUPTED') });
+        else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });
     function configured() {
       if (!work) return true;
@@ -299,6 +312,13 @@ export function coordinator(db: Journal, project: () => ProductProject, director
     }
     try {
       const meter = {
+        credential: () => credential ?? '',
+        failure: (reason: string, rejected = false) => {
+          modelFailure ??= reason;
+          // Only a pre-stream HTTP 429 is a rejected attempt in RT. A
+          // partial stream, other HTTP errors or a build keep their holds.
+          if (!work && rejected && started === 1 && known === 0 && !draft) known = 1;
+        },
         valid: () =>
           !closed &&
           configured() &&
@@ -331,9 +351,14 @@ export function coordinator(db: Journal, project: () => ProductProject, director
         );
       } else {
         requireThat(main, 'UNAVAILABLE');
+        // Main has no tools by design. Give it a host-authored capability
+        // inventory so questions about the Worker lane are answered from the
+        // same readiness projection that gates a real build.
+        const workerContext = main.workerCapabilityContext(environmentView(directory, p.id, s, db.now()));
         answer = await main.consult(db.project, run.id, text, {
           settings: s,
           session: run.session,
+          workerContext,
           signal: abort.signal,
           ...meter,
           delta: (chunk) => {

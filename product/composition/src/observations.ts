@@ -1,5 +1,4 @@
 import {
-  type ModelSettings,
   type ProductApproval,
   type ProductProject,
   type ProductRun,
@@ -8,6 +7,7 @@ import {
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { type ToolTrace, toolTrace } from '@omnioperator/wb-contracts';
+import { runModel } from './connections.js';
 import type { Plan } from './engineering.js';
 import { mcpKind } from './environment.js';
 import { executionObservation } from './terminal.js';
@@ -18,7 +18,7 @@ function originalScope(
   p: ProductProject,
 ): Pick<ToolTrace, 'approval' | 'scope'> {
   const id = run.id;
-  const setting = db.get<ModelSettings>('settings', 'model');
+  const setting = runModel(db, id);
   const d = db.get<{ prompt: string; model: string; endpoint: string; spec?: Plan['spec'] }>(
     'disclosure',
     id,

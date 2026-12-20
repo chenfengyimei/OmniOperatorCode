@@ -2,10 +2,12 @@ import type { OverviewPage } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
 import type { Page } from '../navigation.js';
+import { interrupted, runState } from '../turn-recovery.js';
 import { WorkingFolder } from '../projects.js';
 import { Icon, type IconName, short } from '../ui.js';
 import { ActivityFeed } from './timeline.js';
 import {
+  activityState,
   attention,
   Badge,
   type Board,
@@ -61,35 +63,27 @@ function ProjectArt() {
     </svg>
   );
 }
-export function ContextStrip({ c }: { c: Board }) {
-  const { en, overview: d, session } = c;
-  const local = usePage(c, { action: 'overview', session }, !!session);
-  const data = session ? local.data : d;
-  const work = data?.items[0];
+export function ChatStatus({ c }: { c: Board }) {
+  const { en, session } = c;
+  const { data } = usePage(c, { action: 'overview', session });
+  const visible = c.run ? data?.items.find((item) => item.run === c.run) : data?.items[0];
+  const older = usePage(c, { action: 'overview', session, run: c.run }, !!c.run && !!data && !visible);
+  const work = visible ?? older.data?.items[0];
+  const result = data?.lastResult;
   return (
-    <div className="wb-strip">
-      <button type="button" onClick={() => c.open('board')}>
-        <Icon name="board" />
-        {en ? 'Overview' : '工作台'}
-      </button>
-      {session && <b>{title(c, session)}</b>}
-      {work && <Badge state={work.state} en={en} />}
-      {data && (
-        <button type="button" onClick={() => c.open('tree', work)}>
-          {en ? 'Tasks' : '任务'} {data.tasks.total}
+    <>
+      {work && <Badge state={runState(work)} en={en} />}
+      {work && work.tasks.total > 0 && (
+        <button type="button" className="wb-chat-action" onClick={() => c.open('tree', work)}>
+          {en ? 'Tasks' : '任务'} {work.tasks.total}
         </button>
       )}
-      {!!data?.pending && (
-        <button type="button" onClick={() => c.open('approval', work)}>
-          {en ? 'Pending' : '待处理'} {data.pending}
-        </button>
-      )}
-      {data?.lastResult && (
-        <button type="button" onClick={() => c.open('results', data.lastResult ?? undefined)}>
+      {result && (
+        <button type="button" className="wb-chat-action" onClick={() => c.open('results', result)}>
           {en ? 'Latest result' : '最近成果'}
         </button>
       )}
-    </div>
+    </>
   );
 }
 function RunLine({ c, w }: { c: Board; w: Work }) {
@@ -102,7 +96,7 @@ function RunLine({ c, w }: { c: Board; w: Work }) {
           {label(w.mode, en)} · {w.current ? label(w.current.profile, en) : 'Main'} · {time(w.updated, en)}
         </small>
       </span>
-      <Badge state={w.state} en={en} />
+      <Badge state={runState(w)} en={en} />
       <Icon name="arrow" size={15} />
     </button>
   );
@@ -156,7 +150,7 @@ export function Overview({ c }: { c: Board }) {
   const w = d.items[0],
     t = d.tasks;
   const session = w?.session ?? s.items.find((x) => x.state === 'open')?.id;
-  const start = () => open('chat', { session: session ?? '', run: '' });
+  const start = () => open('chat', { session: session ?? '', run: w && interrupted(w) ? w.run : '' });
   const active = !!d.pending;
   const last = d.items.find((x) => x.state === 'completed');
   const runs = d.total > 16 ? more.data : d;
@@ -166,7 +160,7 @@ export function Overview({ c }: { c: Board }) {
         <div>
           <div className="wrap wb-kicker">
             <Icon name="target" size={17} />
-            {en ? 'Current goal' : '当前目标'} {w && <Badge state={w.state} en={en} />}
+            {en ? 'Current goal' : '当前目标'} {w && <Badge state={runState(w)} en={en} />}
           </div>
           <h1>{session ? title(c, session) : en ? 'What would you like to build?' : '今天想完成什么？'}</h1>
           {w ? (
@@ -359,10 +353,16 @@ export function Decisions({ c }: { c: Board }) {
           {en ? 'Back to overview' : '返回工作台'}
         </button>
       </header>
+      {d.pending === 0 && (
+        <p className="wb-clear">
+          <Icon name="check" size={16} />
+          {en ? 'No pending decisions.' : '当前没有需要你处理的操作。'}
+        </p>
+      )}
       {!!d.checking && (
         <button type="button" className="wb-row" onClick={() => open('recovery')}>
           <Icon name="history" />
-          {en ? 'Checking original requests' : '正在核查原操作'} · {d.checking}
+          {en ? 'Check original requests' : '核查原操作'} · {d.checking}
         </button>
       )}
       {(orders.data?.interventions ?? d.interventions).map((session) => (
@@ -384,7 +384,7 @@ export function Decisions({ c }: { c: Board }) {
               {attention(w, en)} · {title(c, w.session)}
             </b>
             <small>
-              {label(w.mode, en)} · {w.tasks.total} {en ? 'tasks' : '个任务'} ·{' '}
+              {label(w.mode, en)} · {w.tasks.total > 0 && w.tasks.total + (en ? ' tasks' : ' 个任务') + ' · '}
               {w.result ? short(w.result.candidate) + ' · ' + label(w.result.proof, en) : label(w.state, en)}
             </small>
           </span>
@@ -510,7 +510,7 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                           {label(w.current?.profile ?? 'main', en)} · {label(w.mode, en)}
                           {w.block && ' · ' + label(w.block, en)}
                         </span>
-                        <Badge state={w.state} en={en} />
+                        <Badge state={runState(w)} en={en} />
                       </div>
                     ))}
                   </>
@@ -522,7 +522,8 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                     <h3>{en ? 'Recent activity' : '最近活动'}</h3>
                     {row.events.map((e) => (
                       <p key={e.sequence}>
-                        {time(e.at, en)} · {label(e.kind, en)} · {label(e.state, en)}
+                        {time(e.at, en)} · {label(activityState(e) === 'interrupted' ? e.mode : e.kind, en)} ·{' '}
+                        {label(activityState(e), en)}
                       </p>
                     ))}
                   </>
@@ -570,7 +571,7 @@ export function ApprovalSource({ c, id }: { c: Board; id: string }) {
   return (
     <div className="wrap">
       <b>{title(c, row.session)}</b>
-      <Badge state={row.state} en={en} />
+      <Badge state={runState(row)} en={en} />
       <button type="button" className="outline" onClick={() => c.inspect(row)}>
         {en ? 'Run details' : '运行详情'} · {row.tasks.total} {en ? 'tasks' : '个任务'}
       </button>
@@ -578,5 +579,64 @@ export function ApprovalSource({ c, id }: { c: Board; id: string }) {
         {en ? 'Source chat' : '来源会话'}
       </button>
     </div>
+  );
+}
+
+// Keep completed replies with missing usage discoverable without turning
+// them into approvals, or displacing an actual decision in the inbox.
+export function InterruptedTurns({ c }: { c: Board }) {
+  const { en } = c;
+  const records = usePage(c, { action: 'overview', scope: 'interruptions' });
+  const d = records.data;
+  if (!d) return records.error ? <Wait error={records.error} en={en} /> : null;
+  if (!d.total) return null;
+  return (
+    <section className="wb-card wb-decisions wb-interruptions">
+      <header>
+        <h2>
+          {en ? 'Interrupted replies and usage' : '中断与用量核查'} · {d.total}
+        </h2>
+        <span className="spacer" />
+        <button type="button" onClick={() => c.open('health')}>
+          {en ? 'View usage' : '查看用量'}
+        </button>
+      </header>
+      <p className="muted">
+        {en
+          ? 'These are historical records. Opening a chat will not send a request.'
+          : '以下是历史记录，无需审批。打开会话不会重新发送消息。'}
+      </p>
+      {d.items.map((w) => {
+        const resume = interrupted(w);
+        const archived = c.snapshot.items.some((row) => row.id === w.session && row.state === 'archived');
+        return (
+          <button type="button" className="wb-row" key={w.run} onClick={() => c.open('chat', w)}>
+            <Icon name={resume ? 'history' : 'info'} size={17} />
+            <span>
+              <b>{title(c, w.session)}</b>
+              <small>
+                {label(w.mode, en)} · {time(w.created, en)} ·{' '}
+                {resume ? (en ? 'Reply interrupted' : '回复中断') : en ? 'Usage unconfirmed' : '用量未确认'}
+              </small>
+            </span>
+            <span className="wb-jump">
+              {archived
+                ? en
+                  ? 'Open archive'
+                  : '查看归档'
+                : resume
+                  ? en
+                    ? 'Continue in chat'
+                    : '回到会话继续'
+                  : en
+                    ? 'View message'
+                    : '查看原消息'}
+            </span>
+            <Icon name="arrow" size={14} />
+          </button>
+        );
+      })}
+      <Pager page={records} en={en} />
+    </section>
   );
 }

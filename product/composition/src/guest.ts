@@ -10,6 +10,7 @@ import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { build, type Plan } from './engineering.js';
 import { channel, checksum, executionReady, restricted } from './link.js';
+import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
 
 const base = join(homedir(), 'omnicode-v2');
@@ -92,7 +93,7 @@ async function run() {
   }
   requireThat(action === 'execute', 'DENIED');
   const ticket = validate('pd12', request['approval']),
-    settings = validate('pd13', request['settings']),
+    settings = checkedSettings(request['settings']),
     record = validate('pd10', request['run']);
   const { trust, objective } = request;
   const spec = request['spec'] as Plan['spec'],
@@ -100,10 +101,14 @@ async function run() {
   requireThat(
     record.id === id &&
       record.project === project &&
+      settings.project === project &&
       record.state === 'running' &&
       record.mode === 'build' &&
       spec.project === project &&
-      (settings.provider === 'local' || (settings.provider === 'go' && spec.disclose === 'go')) &&
+      (settings.provider === 'local' ||
+        ('disclose' in spec &&
+          ((settings.provider === 'go' && spec.disclose === 'go') ||
+            (settings.provider !== 'go' && spec.disclose === 'remote')))) &&
       spec.bridge?.platform === info.platform &&
       Number.isSafeInteger(trust) &&
       typeof trust === 'number' &&

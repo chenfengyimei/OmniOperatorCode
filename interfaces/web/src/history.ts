@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Timeline, Tools } from './channel.js';
+import { readPoint } from './turn-recovery.js';
 
 // "after" counts from newest. Bookmarks count from oldest so appended turns
 // don't shift the reader. They contain no text and never leave the project view.
@@ -7,6 +8,7 @@ export type Bookmark = { id: string; ordinal: number; top: number };
 type Window = Thread & { offset: number };
 type Options = {
   session: string;
+  targetRun: string;
   epoch: number;
   tools: Tools;
   events: Timeline['events'];
@@ -64,14 +66,16 @@ function checkTurns(row: Thread, session: string, after: number, head: Thread) {
 
 export function useHistory({
   session,
+  targetRun,
   epoch,
-  tools: { request, error, refresh },
+  tools: { request, error, refresh, project },
   events,
   title,
   bookmarks,
   unavailable,
 }: Options) {
   const [thread, view] = useState<Window>();
+  const [headPage, trackHead] = useState<Thread>();
   const [paging, busy] = useState(false);
   const [more, attention] = useState(false);
   const current = useRef<Window | undefined>(undefined);
@@ -80,6 +84,7 @@ export function useHistory({
   const follow = useRef(!bookmarks.has(session));
   const returning = useRef(false);
   const anchor = useRef(bookmarks.get(session));
+  const positioned = useRef('');
 
   const remember = useCallback(() => {
     const node = scroller.current;
@@ -131,6 +136,7 @@ export function useHistory({
   useEffect(() => {
     if (!epoch || !session) return;
     const turn = ++sequence.current;
+    if (!targetRun) positioned.current = '';
     busy(false);
     async function read() {
       // Stage the complete visible window at one watermark. Never append a
@@ -138,26 +144,47 @@ export function useHistory({
       const head = await request<Thread>({ action: 'thread', session, after: 0, watermark: 0 });
       if (turn !== sequence.current) return;
       checkTurns(head, session, 0, head);
+      trackHead((old) => (old?.cursor === head.cursor ? old : head));
       const old = current.current;
       if (returning.current) {
         view({ ...head, offset: 0 });
         title(head.current.title);
         return;
       }
-      if (old && old.cursor === head.cursor) return;
+      const jump = !!targetRun && positioned.current !== targetRun;
+      if (!jump && old && old.cursor === head.cursor) return;
+      if (jump) {
+        // Inbox links may target a much older turn, even in the open chat.
+        // A stale locator must never erase the local draft or select a sibling.
+        try {
+          const index = head.items.findIndex((r) => r.id === targetRun);
+          const ordinal =
+            index >= 0
+              ? head.total - 1 - index
+              : (await readPoint(request, project, session, targetRun)).ordinal;
+          if (turn !== sequence.current) return;
+          if (ordinal >= head.total) throw Error('CONFLICT');
+          follow.current = ordinal === head.total - 1;
+          attention(!follow.current);
+          anchor.current = follow.current ? undefined : { id: targetRun, ordinal, top: 12 };
+        } catch (reason) {
+          if (turn !== sequence.current) return;
+          error(reason);
+        }
+      }
       const point = anchor.current;
       const delta = old ? head.total - old.total : 0;
       const from = !follow.current && point ? Math.max(0, head.total - 1 - point.ordinal) : 0;
       const offset =
         !follow.current && point
-          ? old && delta >= 0
+          ? !jump && old && delta >= 0
             ? Math.max(0, Math.min(old.offset + delta, from), from - limit + 1)
             : Math.max(0, from - 2)
           : 0;
       const target = Math.min(
         head.total - offset,
         limit,
-        Math.max(head.items.length, old?.items.length ?? 0, from - offset + 2),
+        Math.max(head.items.length, (!jump && old?.items.length) || 0, from - offset + 2),
       );
       const items: Thread['items'] = [];
       let next: number | null = offset;
@@ -175,7 +202,9 @@ export function useHistory({
         items.length = limit;
         next = offset + limit;
       }
-      if (point && !follow.current && !items.some((r) => r.id === point.id)) {
+      if (jump) positioned.current = targetRun;
+      if (point && !follow.current && items[head.total - offset - 1 - point.ordinal]?.id !== point.id) {
+        if (jump) error(Error('CONFLICT'));
         bookmarks.delete(session);
         anchor.current = undefined;
         follow.current = true;
@@ -196,7 +225,7 @@ export function useHistory({
     return () => {
       sequence.current++;
     };
-  }, [epoch, session, request, title, unavailable, error, bookmarks]);
+  }, [epoch, session, targetRun, project, request, title, unavailable, error, bookmarks]);
 
   useLayoutEffect(() => {
     const node = scroller.current;
@@ -278,5 +307,16 @@ export function useHistory({
     if (follow.current) attention(false);
     remember();
   }
-  return { scroller, scroll, thread, more, page, paging, latest };
+  // A verified approval and a streamed answer can grow after thread render.
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    const feed = node?.firstElementChild;
+    if (!node || !feed) return;
+    const observer = new ResizeObserver(() => {
+      if (follow.current && node.clientHeight) followTail(node);
+    });
+    observer.observe(feed);
+    return () => observer.disconnect();
+  }, [followTail]);
+  return { scroller, scroll, thread, headPage, more, page, paging, latest };
 }

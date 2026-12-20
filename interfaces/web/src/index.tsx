@@ -1,24 +1,37 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  Badge,
+  type Board,
+  destinations,
+  type Focus,
+  label,
+  parent,
+  sections,
+  usePage,
+} from './board/data.js';
+import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
+import { Details, Workspace } from './board/index.js';
+import {
   type Access,
   type Channel,
   manualPairing,
   type Project,
   type Reference,
   type Request,
+  type Run,
   type Snapshot,
   start,
   type Timeline,
 } from './channel.js';
-import { Badge, type Board, destinations, type Focus, parent, sections, usePage } from './board/data.js';
-import { ApprovalSource, ContextStrip, Decisions, Subnav } from './board/home.js';
-import { Details, Workspace } from './board/index.js';
+import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
+import { InspectorHeader, InspectorStart, useInspectorTabs } from './inspector-tabs.js';
+import { type SessionModel, useModels } from './model-config.js';
 import {
   home,
   type Location,
@@ -33,7 +46,8 @@ import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
 import { ConversationMatches } from './search.js';
-import { ProfileMenu, SettingsPage, type SettingsSection } from './settings.js';
+import { ProfileMenu, SettingsOverlay, SettingsPage, type SettingsSection } from './settings.js';
+import { runState } from './turn-recovery.js';
 import { Confirm, Detail, describe, Icon, type IconName, Mark, Modal, short } from './ui.js';
 
 const nav: [Page, IconName, string, string][] = [
@@ -47,17 +61,52 @@ const nav: [Page, IconName, string, string][] = [
   ['health', 'shield', '环境与用量', 'Health & usage'],
 ];
 
-function LaunchHelp({ en, expanded = false }: { en: boolean; expanded?: boolean }) {
+function LaunchHelp({
+  en,
+  expanded = false,
+  projectId,
+  plain = false,
+}: {
+  en: boolean;
+  expanded?: boolean;
+  projectId?: string | undefined;
+  plain?: boolean;
+}) {
+  const command = projectId ? `open ${projectId}` : 'open';
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
   return (
-    <details className="launch-help" open={expanded}>
+    <details className="launch-help" data-testid="launch-help" open={expanded}>
       <summary>{en ? 'How to reopen the workbench' : '如何重新打开工作台'}</summary>
+      {plain && (
+        <p className="launch-note">
+          {en
+            ? 'This tab is a normal local address. It does not carry project access. Use the launcher so a one-use grant can open the correct window.'
+            : '当前标签是普通本机地址，不携带项目授权。请使用启动器打开正确窗口，授权只通过一次性入口传递。'}
+        </p>
+      )}
       <p>
         {en ? 'If the launch terminal is still open, enter ' : '启动终端仍在运行时输入 '}
-        <code>open</code>
+        <code>{command}</code>
         {en
           ? ' to open a new full workbench window. For another project, add its project ID.'
           : ' 打开新的完整工作台窗口。其他项目请在后面附项目编号。'}
       </p>
+      <div className="launch-command">
+        <code>{command}</code>
+        <button type="button" className="outline" onClick={() => void copy()}>
+          {copied ? (en ? 'Copied' : '已复制') : en ? 'Copy command' : '复制命令'}
+        </button>
+      </div>
       <p>
         {en ? 'If the terminal was closed, run ' : '如果启动终端已关闭，在项目目录运行 '}
         <code>pnpm start</code>
@@ -153,6 +202,14 @@ function ProjectView({
   }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
+  const modes = useRef(new Map<string, Run['mode']>()).current;
+  const permissions = useRef(new Map<string, Grant>()).current;
+  const sessionModels = useRef(new Map<string, SessionModel | null>()).current;
+  // A new conversation gets its identity only after submission. Give that
+  // one session the current editor, and the next blank chat a distinct key.
+  const [created, setCreated] = useState<{ id: string; key: string }>();
+  const editorKey = !session ? 'new:' + (created?.id ?? '') : created?.id === session ? created.key : session;
+  const [, modelRevision] = useState(0);
   // Some key events in a composition have no isComposing flag. Track only
   // their originating control, never the text or the entire project.
   const [composing] = useState(() => new WeakSet<EventTarget>());
@@ -171,6 +228,12 @@ function ProjectView({
     [compact, density] = useState(false),
     [covered, cover] = useState(document.hidden);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const shortcuts = useInspectorTabs();
+  const [inspectorHome, setInspectorHome] = useState(false);
+  useEffect(() => {
+    if (page !== 'chat' || panel !== 'changes') setInspectorHome(false);
+  }, [page, panel]);
   const modern = enabled && channel.board;
   const overview = usePage(
     { request, epoch, cursor: snapshot?.cursor ?? 0 },
@@ -189,11 +252,22 @@ function ProjectView({
     advance((i) => i + 1);
   }, []);
   const allow = (right: string) => online && !covered && (access.mode === 'work' || access.mode === right);
+  const models = useModels(
+    project,
+    request,
+    channel.models && allow('work') && !!snapshot,
+    session,
+    snapshot?.model?.revision ?? 0,
+    refresh,
+  );
   const controls = { project, request, lang: en, error, refresh, allow };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
   const commands = useChatCommands(controls, (id) => {
+    sessionModels.delete(id);
+    modes.delete(id);
+    permissions.delete(id);
     drafts.delete(id);
     bookmarks.delete(id);
   });
@@ -205,6 +279,8 @@ function ProjectView({
   const refreshed = useRef(-1);
   const [synced, ack] = useState(0);
   const heading = useRef<HTMLElement>(null);
+  const actionsButton = useRef<HTMLButtonElement>(null);
+  const [actionsOpen, showActions] = useState(false);
   const returnToChat = useRef<HTMLButtonElement>(null);
   const inspector = useRef<HTMLButtonElement>(null);
   const closeInspector = useRef<HTMLButtonElement>(null);
@@ -228,6 +304,8 @@ function ProjectView({
   }, []);
   const openChat = useCallback(
     (s: string) => {
+      if (!s) archive(false);
+      setInspectorHome(false);
       navigate({ ...home, session: s });
       drawer(false);
       show('');
@@ -258,17 +336,26 @@ function ProjectView({
   }
   const missing = useCallback(() => {
     drafts.delete(session);
+    modes.delete(session);
+    sessionModels.delete(session);
+    permissions.delete(session);
     bookmarks.delete(session);
     navigate(home, true);
     warn(en ? 'This conversation is no longer available.' : '此会话已清除或不可访问。');
-  }, [drafts, bookmarks, navigate, session, en]);
+  }, [drafts, modes, sessionModels, permissions, bookmarks, navigate, session, en]);
   const tab = useCallback(
     (panel: View | undefined) => {
+      setInspectorHome(false);
       navigate({ page: 'chat', session, run, panel });
     },
     [navigate, session, run],
   );
+  const openInspectorHome = useCallback(() => {
+    setInspectorHome(true);
+    navigate({ page: 'chat', session, run, panel: 'changes' });
+  }, [navigate, session, run]);
   const route = (v: Page) => {
+    setInspectorHome(false);
     if (channel.board && sections.some(([p]) => p === v)) toggleBoard(true);
     focus([]);
     navigate({
@@ -282,11 +369,37 @@ function ProjectView({
   };
   const openSettings = (section: SettingsSection = 'profile') => {
     setSettingsSection(section);
-    route('settings');
+    setSettingsOpen(true);
   };
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const setSessionModel = useCallback(
+    (id: SessionModel | undefined) => {
+      permissions.delete(session);
+      sessionModels.set(session, id ?? null);
+      modelRevision((value) => value + 1);
+    },
+    [session, sessionModels, permissions],
+  );
+  function enterCreated(target: string, acceptedTitle?: string) {
+    if (session || !target) return;
+    const pending = sessionModels.get('');
+    if (pending !== undefined && !sessionModels.has(target)) sessionModels.set(target, pending);
+    sessionModels.delete('');
+    const mode = modes.get('');
+    if (mode && !modes.has(target)) modes.set(target, mode);
+    modes.delete('');
+    // A delayed receipt may refer to a session already visited and edited.
+    // Never replace that editor's draft or use this shortcut for a refusal.
+    if (acceptedTitle && !drafts.has(target) && !bookmarks.has(target)) {
+      setCreated({ id: target, key: editorKey });
+      setTitle(acceptedTitle);
+      navigate({ ...view, session: target });
+    } else openChat(target);
+  }
   const board: Board | undefined =
     modern && snapshot
       ? {
+          recovery: channel.recovery,
           request,
           epoch,
           cursor: snapshot.cursor,
@@ -313,7 +426,14 @@ function ProjectView({
   const target = trail.at(-1);
   const boardPage = sections.some(([p]) => p === page) || page === 'team';
   const previousSession = useRef(session);
+  const previousEditor = useRef(editorKey);
   const mounted = useRef(false);
+  const selectedState = snapshot?.items.find((row) => row.id === session)?.state;
+  // A restored conversation leaves the archive. Keep it visible in the
+  // rail without overriding a later manual switch back to archived chats.
+  useLayoutEffect(() => {
+    if (selectedState === 'open') archive(false);
+  }, [selectedState]);
   useEffect(() => {
     if (modern && overview.error === 'INVALID') {
       toggleBoard(false);
@@ -332,24 +452,29 @@ function ProjectView({
     if (covered) focus([]);
   }, [covered]);
   useLayoutEffect(() => {
+    const continuing = previousSession.current !== session && previousEditor.current === editorKey;
+    previousEditor.current = editorKey;
     if (previousSession.current !== session) {
       previousSession.current = session;
       last.current = undefined;
       ack(0);
-      setTitle('');
+      if (!continuing) setTitle('');
       setQuote((current) => (current?.session === session ? current : undefined));
       timeline([]);
     }
     drawer(false);
     show('');
+    showActions(false);
     for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
     document.querySelector('.body')?.scrollTo(0, 0);
-    if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
-    else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
-    else if (mounted.current || page !== 'board') heading.current?.focus({ preventScroll: true });
+    if (!continuing) {
+      if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
+      else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
+      else if (mounted.current || page !== 'board') heading.current?.focus({ preventScroll: true });
+    }
     mounted.current = true;
     lastPanel.current = panel;
-  }, [page, session, panel]);
+  }, [page, session, panel, editorKey]);
   useLayoutEffect(() => {
     if (!narrow && navOpen) drawer(false);
     if (covered || modal) return;
@@ -377,6 +502,7 @@ function ProjectView({
   // disconnected page must discard them before painting the privacy cover.
   useLayoutEffect(() => {
     if (!covered) return;
+    showActions(false);
     for (const d of document.querySelectorAll('dialog[open]')) d.dispatchEvent(new Event('cancel'));
     show('');
   }, [covered]);
@@ -480,6 +606,9 @@ function ProjectView({
         if (result.events.length) {
           for (const event of result.events)
             if (event.kind === 'conversation.cleared' && event.session) {
+              permissions.delete(event.session);
+              modes.delete(event.session);
+              sessionModels.delete(event.session);
               drafts.delete(event.session);
               bookmarks.delete(event.session);
             }
@@ -512,7 +641,7 @@ function ProjectView({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [request, tick, session, error, missing, drafts, bookmarks]);
+  }, [request, tick, session, error, missing, drafts, bookmarks, modes, sessionModels, permissions]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
     load(true);
@@ -530,6 +659,7 @@ function ProjectView({
       load(false);
     }
   };
+  const conversation = page === 'chat' && (modern || channel.direct);
   const title =
     page === 'chat'
       ? (active?.title ?? (session ? threadTitle : en ? 'New conversation' : '新对话'))
@@ -538,10 +668,21 @@ function ProjectView({
           ? 'Settings'
           : '设置'
         : (modern
-            ? [...destinations, ...sections, ['team', 'arcs', '团队观察', 'Team observation'] as const, ...nav]
+            ? [
+                ...destinations,
+                ...sections,
+                ['team', 'arcs', '团队观察', 'Team observation'] as const,
+                ...nav,
+              ]
             : nav
           ).find((n) => n[0] === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
+  // The overview is ordered with active runs first, newest first within each group.
+  // Only hint at a session's current state when that row is already available.
+  const signals = new Map<string, string>();
+  for (const item of overview.data?.items ?? []) {
+    if (!signals.has(item.session)) signals.set(item.session, runState(item));
+  }
   const button = ([target, icon, zh, eng]: (typeof nav)[number]) => (
     <button
       key={target}
@@ -563,6 +704,7 @@ function ProjectView({
       className={
         'shell ' +
         (modern ? 'modern ' : '') +
+        (conversation ? 'conversation-view ' : '') +
         (compact ? 'compact ' : '') +
         (menuOpen ? 'drawer ' : '') +
         (collapsed ? 'collapsed ' : '') +
@@ -651,19 +793,30 @@ function ProjectView({
           </button>
         </div>
         <div className="sessions">
-          {list.map((s) => (
-            <button
-              type="button"
-              key={s.id}
-              title={s.title}
-              aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
-              className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
-              onClick={() => openChat(s.id)}
-            >
-              <Icon name={s.parent ? 'branch' : 'chat'} size={15} />
-              <span>{s.title}</span>
-            </button>
-          ))}
+          {list.map((s) => {
+            const state = signals.get(s.id);
+            const indicator =
+              state === 'interrupted' || state === 'running' ? (label(state, en) ?? undefined) : undefined;
+            return (
+              <button
+                type="button"
+                key={s.id}
+                title={s.title}
+                aria-description={indicator}
+                aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
+                className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
+                onClick={() => openChat(s.id)}
+              >
+                {(s.parent || !modern) && <Icon name={s.parent ? 'branch' : 'chat'} size={15} />}
+                <span>{s.title}</span>
+                {indicator && (
+                  <span className="session-signal" data-state={state} title={indicator} aria-hidden="true">
+                    <Icon name={state === 'interrupted' ? 'history' : 'pulse'} size={14} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
           {!list.length && <p className="muted">{en ? 'No conversations yet' : '暂无会话'}</p>}
           {snapshot?.next != null && (
             <button type="button" onClick={() => void more()} disabled={loading}>
@@ -702,10 +855,42 @@ function ProjectView({
               <Icon name="chat" />
             </button>
           )}
+          {conversation && (
+            <button
+              type="button"
+              className="chat-project"
+              onClick={() => show('projects')}
+              title={project.name}
+              aria-label={(en ? 'Switch project · ' : '切换项目 · ') + project.name}
+            >
+              <Icon name="folder" size={16} />
+            </button>
+          )}
           <b tabIndex={-1} ref={heading} title={title}>
             {title}
           </b>
-          {modern && (
+          {conversation && session && (
+            <button
+              type="button"
+              ref={actionsButton}
+              className="session-trigger"
+              aria-label={en ? 'Conversation actions' : '会话操作'}
+              title={en ? 'Conversation actions' : '会话操作'}
+              aria-haspopup="menu"
+              aria-expanded={actionsOpen}
+              aria-controls={actionsOpen ? 'session-actions' : undefined}
+              onClick={() => showActions((v) => !v)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  showActions(true);
+                }
+              }}
+            >
+              <Icon name="more" size={19} />
+            </button>
+          )}
+          {modern && !conversation && (
             <>
               <button
                 type="button"
@@ -720,27 +905,26 @@ function ProjectView({
                 <small>
                   <span className="dot" /> {online ? (en ? 'Connected' : '已连接') : en ? 'Offline' : '离线'}
                 </small>
-                {overview.data?.items[0] && (
+                {page === 'board' && overview.data?.items[0] && (
                   <>
-                    <Badge state={overview.data.items[0].state} en={en} />
-                    {page !== 'chat' && (
-                      <small className="wb-goal">
-                        {
-                          snapshot?.items.find(
-                            (s) => s.id === overview.data?.items[0]?.session && s.state !== 'cleared',
-                          )?.title
-                        }
-                      </small>
-                    )}
+                    <Badge state={runState(overview.data.items[0])} en={en} />
+                    <small className="wb-goal">
+                      {
+                        snapshot?.items.find(
+                          (s) => s.id === overview.data?.items[0]?.session && s.state !== 'cleared',
+                        )?.title
+                      }
+                    </small>
                   </>
                 )}
               </span>
             </>
           )}
+          {board && conversation && session && !covered && <ChatStatus c={board} />}
           <span className="spacer" />
           {modern && (
             <>
-              <label className="wb-scope">
+              <label className="wb-scope" title={en ? 'View scope' : '视图范围'}>
                 <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
                 <select
                   autoComplete="off"
@@ -756,6 +940,7 @@ function ProjectView({
                 type="button"
                 className="wb-key"
                 aria-label={en ? 'Commands' : '命令面板'}
+                title={en ? 'Commands (⌘ / Ctrl K)' : '命令面板 (⌘ / Ctrl K)'}
                 onClick={() => show('search')}
               >
                 <Icon name="search" />
@@ -767,16 +952,17 @@ function ProjectView({
             <button
               type="button"
               aria-label={modern ? (en ? 'Pending items ' : '待处理事项 ') + total : undefined}
+              title={en ? 'Pending items' : '待处理事项'}
               className={total ? 'alert' : 'wb-none'}
               onClick={() => route('approval')}
             >
               <Icon name="bell" />
-              {total}
+              {total || null}
             </button>
           )}
           <button
             type="button"
-            title="Refresh"
+            title={en ? 'Refresh' : '刷新'}
             aria-label="Refresh"
             onClick={() => {
               warn('');
@@ -785,7 +971,7 @@ function ProjectView({
           >
             <Icon name="refresh" />
           </button>
-          <button type="button" aria-label="Theme" onClick={theme}>
+          <button type="button" aria-label="Theme" title={en ? 'Change theme' : '切换主题'} onClick={theme}>
             <Icon name={dark ? 'sun' : 'moon'} />
           </button>
           {page === 'chat' && (
@@ -793,10 +979,15 @@ function ProjectView({
               type="button"
               ref={inspector}
               aria-label="Inspector"
+              title={en ? 'Inspector' : '详情'}
               aria-expanded={!!panel}
               aria-controls={panel ? 'inspector' : undefined}
               aria-pressed={!!panel}
-              onClick={() => tab(panel ? undefined : 'changes')}
+              onClick={() => {
+                if (panel) return tab(undefined);
+                if (!shortcuts.current) shortcuts.append();
+                openInspectorHome();
+              }}
             >
               <Icon name="panel" />
               <span className="desktop">{en ? 'Inspector' : '详情'}</span>
@@ -820,7 +1011,6 @@ function ProjectView({
             </button>
           </div>
         )}
-        {board && page === 'chat' && <ContextStrip c={board} />}
         {board && ['files', 'health', 'recovery', 'collaboration', 'intervention'].includes(page) && (
           <Subnav c={board} />
         )}
@@ -928,8 +1118,26 @@ function ProjectView({
             {board && page === 'approval' && !covered && <Decisions c={board} />}
             <div hidden={page !== 'chat'} className="thread">
               <Chat
-                key={session}
+                key={editorKey}
                 active={page === 'chat'}
+                recovery={channel.recovery}
+                targetRun={channel.recovery && page === 'chat' && !panel ? run : ''}
+                releaseTarget={() => {
+                  if (window.location.hash.endsWith('/c/' + session + '/closed/' + run))
+                    navigate({ ...home, session }, true);
+                }}
+                environment={() => route('health')}
+                checkRun={(id) => navigate({ ...home, page: 'recovery', session, run: id })}
+                inline={modern || channel.direct}
+                preserveComposer={created?.id === session && editorKey === created.key}
+                menu={
+                  conversation
+                    ? { trigger: actionsButton, open: actionsOpen, toggle: showActions }
+                    : undefined
+                }
+                direct={channel.models}
+                permissions={permissions}
+                modes={modes}
                 drafts={drafts}
                 branch={branch}
                 followChat={followChat}
@@ -956,8 +1164,16 @@ function ProjectView({
                 choose={openChat}
                 projects={() => show('projects')}
                 files={() => route('files')}
+                connectModel={() => openSettings('providers')}
+                models={models}
+                modelSelection={
+                  sessionModels.has(session) ? (sessionModels.get(session) ?? undefined) : models.selected
+                }
+                setModelSelection={setSessionModel}
+                enterCreated={enterCreated}
                 inbox={() => route('approval')}
                 inspect={(id) => {
+                  setInspectorHome(false);
                   navigate({ ...view, run: id, panel: 'changes' });
                 }}
               />
@@ -997,8 +1213,18 @@ function ProjectView({
                   returnToChat={returnToChat}
                 />
               )}
+            {board?.recovery && !covered && page === 'approval' && <InterruptedTurns c={board} />}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
-            {page === 'recovery' && <Recovery tools={controls} epoch={epoch} delivery={delivery} />}
+            {page === 'recovery' && (
+              <Recovery
+                tools={controls}
+                epoch={epoch}
+                delivery={delivery}
+                board={board}
+                selected={run ? { session, run } : undefined}
+                openChat={(session, id) => navigate({ ...home, session, run: id })}
+              />
+            )}
             {(page === 'collaboration' || page === 'intervention') && (
               <Collaboration
                 edits={edits}
@@ -1087,6 +1313,9 @@ function ProjectView({
                 project={project}
                 en={en}
                 dark={dark}
+                usage={snapshot?.usage}
+                models={models}
+                snapshotModel={snapshot?.model ?? null}
                 language={language}
                 theme={theme}
                 initialSection={settingsSection}
@@ -1117,24 +1346,32 @@ function ProjectView({
           {...panelSemantics(en ? 'Inspector' : '任务详情', 'complementary', inDetails)}
           inert={covered || menuOpen}
         >
-          <header className="tabs">
-            {(['changes', 'tasks', 'evidence'] as const).map((k) => (
-              <button
-                type="button"
-                key={k}
-                aria-pressed={panel === k}
-                className={panel === k ? 'active' : ''}
-                onClick={() => tab(k)}
-              >
-                {en ? k : { changes: '差异', tasks: '任务', evidence: '证据' }[k]}
-              </button>
-            ))}
-            <span className="spacer" />
-            <button type="button" ref={closeInspector} aria-label="Close" onClick={() => tab(undefined)}>
-              <Icon name="close" />
-            </button>
-          </header>
-          {panel === 'tasks' ? (
+          <InspectorHeader
+            en={en}
+            panel={inspectorHome && shortcuts.current ? undefined : panel}
+            group={shortcuts}
+            showTab={openInspectorHome}
+            showPanel={tab}
+            closeInspector={closeInspector}
+          />
+          {inspectorHome && shortcuts.current ? (
+            <InspectorStart
+              key={shortcuts.current.id}
+              tab={shortcuts.current}
+              update={shortcuts.update}
+              en={en}
+              project={project}
+              items={snapshot?.items ?? []}
+              openChanges={() => tab('changes')}
+              openFiles={() => route('files')}
+              openActivity={() => route('activity')}
+              openChat={(id) => openChat(id ?? '')}
+              openBoard={() => route('board')}
+              openHealth={() => route('health')}
+              openSettings={() => openSettings('providers')}
+              openTasks={() => tab('tasks')}
+            />
+          ) : panel === 'tasks' ? (
             <Organization choose={openChat} tools={controls} epoch={epoch} compact />
           ) : (
             <ReviewPane
@@ -1219,6 +1456,20 @@ function ProjectView({
           )}
         </Modal>
       )}
+      {settingsOpen && !covered && (
+        <SettingsOverlay
+          project={project}
+          en={en}
+          dark={dark}
+          usage={snapshot?.usage}
+          models={models}
+          snapshotModel={snapshot?.model ?? null}
+          language={language}
+          theme={theme}
+          initialSection={settingsSection}
+          close={closeSettings}
+        />
+      )}
     </div>
   );
 }
@@ -1233,6 +1484,8 @@ function App() {
   const [retry, setRetry] = useState<() => void>();
   const { hash, write } = useAddress();
   const target = access && locate(hash, access.projects);
+  const launchProjectId =
+    /^#\/p\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/.exec(hash)?.[1];
   const project = target?.project;
   const bound = binding?.project === project ? binding : undefined;
   // Preserve the original project objects so adding a scope never resets
@@ -1486,7 +1739,12 @@ function App() {
                     : describe(reason, false)}
               </p>
             )}
-            <LaunchHelp en={en} expanded={reason !== 'DISCONNECTED'} />
+            <LaunchHelp
+              en={en}
+              expanded={reason !== 'DISCONNECTED'}
+              projectId={launchProjectId}
+              plain={reason === 'OPEN_LOCAL'}
+            />
           </>
         ) : reason ? (
           <>

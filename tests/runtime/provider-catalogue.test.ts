@@ -1,0 +1,332 @@
+import { gateway } from '@omnioperator/rt-gateway';
+import {
+  discoverModels,
+  providerFailure,
+  providerSession,
+  providers,
+  validModel,
+} from '@omnioperator/rt-providers/catalogue-v1';
+import { afterEach, expect, test, vi } from 'vitest';
+import { request } from './fixtures.js';
+
+const secret = 'test_credential_only';
+const scope = { project: 'project', session: 'session', agent: 'developer' };
+const signal = new AbortController().signal;
+const gate = (id: 'anthropic' | 'google' | 'openai', stream = true) =>
+  gateway(
+    providerSession(id, 'fixture', () => secret, scope, stream),
+    { binding: 'directory', allow: () => true },
+  );
+const response = (events: unknown[]) =>
+  new Response(
+    events
+      .map((event) => 'data: ' + (typeof event === 'string' ? event : JSON.stringify(event)) + '\r\n\r\n')
+      .join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+afterEach(() => vi.unstubAllGlobals());
+test('all catalogue routes use configured origins, valid model IDs, fixed protocol and credential isolation', async () => {
+  const seen = vi.fn(async (url: URL, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    expect(init.redirect).toBe('manual');
+    expect(url.href).not.toContain(secret);
+    const expected =
+      url.hostname === 'api.anthropic.com'
+        ? 'x-api-key'
+        : url.hostname === 'generativelanguage.googleapis.com'
+          ? 'x-goog-api-key'
+          : 'authorization';
+    const auth = ['x-api-key', 'authorization', 'x-goog-api-key'].filter((key) => headers.has(key));
+    if (url.protocol === 'http:') expect(auth).toEqual([]);
+    else {
+      expect(auth).toEqual([expected]);
+      expect(headers.get(expected)).toBe(expected === 'authorization' ? 'Bearer ' + secret : secret);
+    }
+    if (expected === 'x-api-key') expect(headers.get('anthropic-version')).toBe('2023-06-01');
+    return Response.json({
+      models: [
+        { name: 'models/fixture', supportedGenerationMethods: ['generateContent'] },
+        { name: 'embedding', supportedGenerationMethods: ['embedContent'] },
+        ...(url.protocol === 'https:' ? [{ id: secret }] : []),
+        { name: '../escape' },
+        { name: 'https://bad' },
+        { name: 'bad model' },
+      ],
+    });
+  });
+  vi.stubGlobal('fetch', seen);
+  for (const entry of providers) {
+    if (!entry.local) {
+      expect(entry.base).toMatch(/^https:\/\/[a-z0-9.-]+(\/[a-z0-9_.-]+)*$/);
+      expect(entry.defaultModel).toBe(entry.models[0] ?? '');
+      expect(entry.models.length).toBeLessThanOrEqual(16);
+      expect(new Set(entry.models).size).toBe(entry.models.length);
+      for (const id of entry.models) expect(validModel(id, entry.protocol)).toBe(true);
+      if (!entry.models.length)
+        expect(() => providerSession(entry.id, '', () => secret, scope)).toThrow('DENIED');
+    }
+    const n = seen.mock.calls.length;
+    const result = entry.local
+      ? discoverModels(entry.id, undefined, 11434)
+      : discoverModels(entry.id, secret);
+    if (!entry.discoverable) {
+      await expect(result).rejects.toThrow('INVALID');
+      expect(seen).toHaveBeenCalledTimes(n);
+      continue;
+    }
+    const found = await result;
+    expect(seen).toHaveBeenCalledTimes(n + 1);
+    expect(seen.mock.calls[n]?.[0].href).toBe(
+      (entry.local ? 'http://127.0.0.1:11434/v1' : entry.base) + '/models',
+    );
+    expect(found.models).toEqual(entry.protocol === 'gemini' ? ['fixture'] : ['models/fixture', 'embedding']);
+  }
+  await expect(discoverModels('local', secret, 11434)).rejects.toThrow('DENIED');
+  await expect(discoverModels('openai', undefined)).rejects.toThrow('DENIED');
+});
+test('Chat Completions presets pass the runtime gate and only address the configured provider', async () => {
+  const post = vi.fn(async (_url: URL, _init: RequestInit) =>
+    response([
+      { choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 8, completion_tokens: 1 } },
+      '[DONE]',
+    ]),
+  );
+  vi.stubGlobal('fetch', post);
+  for (const entry of providers) {
+    if (entry.local || entry.protocol !== 'openai-completions') continue;
+    const model = entry.defaultModel || 'manually-entered-id';
+    const source = providerSession(entry.id, model, () => secret, scope);
+    const g = gateway(source, { binding: entry.id, allow: () => true });
+    const n = post.mock.calls.length;
+    await expect(g.decide({ ...request, model }, signal), entry.id).resolves.toMatchObject({
+      message: { content: 'ok' },
+      usage: { input: 8, output: 1 },
+    });
+    expect(post).toHaveBeenCalledTimes(n + 1);
+    const attempt = post.mock.calls[n];
+    if (!attempt) throw Error('Missing request for ' + entry.id);
+    const [url, init] = attempt;
+    expect(url.href).toBe(entry.base + '/chat/completions');
+    expect(init.method).toBe('POST');
+    expect(init.redirect).toBe('manual');
+    const headers = new Headers(init.headers);
+    expect(headers.get('authorization')).toBe('Bearer ' + secret);
+    expect(headers.has('x-opencode-session')).toBe(entry.id === 'go');
+    expect(String(init.body)).not.toContain(secret);
+    const data = JSON.parse(String(init.body));
+    expect(data.model).toBe(model);
+    expect(data[entry.id === 'openai' ? 'max_completion_tokens' : 'max_tokens']).toBe(request.maxTokens);
+  }
+});
+test('discovery reports incomplete lists without silently paging or persisting them', async () => {
+  const rows = Array.from({ length: 513 }, (_, index) => ({ id: 'model-' + index }));
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ data: rows }))
+    .mockResolvedValueOnce(Response.json({ models: [{ name: 'models/gemini' }], nextPageToken: 'next' }))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: 'claude' }], has_more: true }));
+  vi.stubGlobal('fetch', fetch);
+  const result = await discoverModels('openrouter', secret);
+  expect(result.models).toHaveLength(512);
+  expect(result.truncated).toBe(true);
+  await expect(discoverModels('google', secret)).resolves.toEqual({ models: ['gemini'], truncated: true });
+  await expect(discoverModels('anthropic', secret)).resolves.toEqual({ models: ['claude'], truncated: true });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+test('redirects, oversized chunked bodies, failed authentication and malformed upstream lists do not retry', async () => {
+  const replies = [
+    [new Response('', { status: 307, headers: { location: 'https://untrusted.invalid' } }), 'DENIED'],
+    [new Response('', { status: 401 }), 'DENIED'],
+    [new Response('', { status: 429 }), 'UNAVAILABLE'],
+    [new Response('', { headers: { 'content-length': '262145' } }), 'BUDGET'],
+    [
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(210000));
+            controller.enqueue(new Uint8Array(55000));
+            controller.close();
+          },
+        }),
+      ),
+      'BUDGET',
+    ],
+    [Response.json({ data: [{ id: 'bad model' }, { id: '/' }, { id: secret }] }), 'INVALID'],
+    [Response.json({ data: [] }), 'INVALID'],
+  ] as const;
+  for (const [reply, code] of replies) {
+    const fetch = vi.fn(async () => reply);
+    vi.stubGlobal('fetch', fetch);
+    await expect(discoverModels('deepseek', secret)).rejects.toThrow(code);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+});
+const anthropic = [
+  {
+    type: 'message_start',
+    message: {
+      usage: {
+        input_tokens: 5,
+        cache_read_input_tokens: 2,
+        cache_creation_input_tokens: 1,
+        output_tokens: 1,
+      },
+    },
+  },
+  { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+  { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Read' } },
+  { type: 'content_block_stop', index: 0 },
+  {
+    type: 'content_block_start',
+    index: 1,
+    content_block: { type: 'tool_use', id: 'read-one', name: 'read', input: {} },
+  },
+  { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"n":' } },
+  { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '2}' } },
+  { type: 'content_block_stop', index: 1 },
+  { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 4 } },
+  { type: 'message_stop' },
+];
+test('Anthropic Messages converts system, text, fragmented tools and final cache usage into a single decision', async () => {
+  const fetch = vi.fn(async (_url: URL, _init: RequestInit) => response(anthropic));
+  vi.stubGlobal('fetch', fetch);
+  const g = gate('anthropic');
+  const input = {
+    ...request,
+    messages: [{ role: 'system' as const, content: 'system' }, ...request.messages],
+  };
+  const out = await g.decide(input, signal);
+  expect(out).toMatchObject({
+    message: { content: 'Read', calls: [{ id: 'read-one', name: 'read', arguments: '{"n":2}' }] },
+    usage: { input: 8, output: 4, cached: 2, reasoning: 0 },
+  });
+  await g.decide(
+    {
+      ...input,
+      messages: [...input.messages, out.message, { role: 'tool', callId: 'read-one', content: 'ok' }],
+    },
+    signal,
+  );
+  const second = fetch.mock.calls[1];
+  if (!second) throw Error('Missing second request');
+  const [url, init] = second;
+  expect(url.href).toBe('https://api.anthropic.com/v1/messages');
+  expect(init.method).toBe('POST');
+  expect(init.headers).toMatchObject({ 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
+  const body = JSON.parse(String(init.body));
+  expect(body.system).toBe('system');
+  expect(body.messages.at(-1)).toMatchObject({
+    role: 'user',
+    content: [{ type: 'tool_result', tool_use_id: 'read-one', content: 'ok' }],
+  });
+  expect(body.tools[0].input_schema.type).toBe('object');
+});
+const gemini = [
+  {
+    candidates: [{ content: { parts: [{ thought: true, text: 'hidden' }, { text: 'Read' }] } }],
+    usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 1 },
+  },
+  {
+    candidates: [
+      { content: { parts: [{ functionCall: { name: 'read', args: { n: 2 } } }] }, finishReason: 'STOP' },
+    ],
+    usageMetadata: {
+      promptTokenCount: 8,
+      candidatesTokenCount: 3,
+      thoughtsTokenCount: 1,
+      cachedContentTokenCount: 2,
+    },
+  },
+];
+test('Gemini uses a stable URL across turns, omits thoughts and returns one final usage and function result', async () => {
+  const fetch = vi.fn(async (_url: URL, _init: RequestInit) => response(gemini));
+  vi.stubGlobal('fetch', fetch);
+  const g = gate('google');
+  const out = await g.decide(request, signal);
+  expect(out).toMatchObject({
+    message: { content: 'Read', calls: [{ name: 'read', arguments: '{"n":2}' }] },
+    usage: { input: 8, output: 4, cached: 2, reasoning: 1 },
+  });
+  const callId = out.message.calls?.[0]?.id;
+  if (!callId) throw Error('missing call ID');
+  await g.decide(
+    { ...request, messages: [...request.messages, out.message, { role: 'tool', callId, content: 'ok' }] },
+    signal,
+  );
+  for (const [url, init] of fetch.mock.calls) {
+    expect(url.href).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/fixture:streamGenerateContent?alt=sse',
+    );
+    expect(init.headers).toMatchObject({ 'x-goog-api-key': secret });
+    expect(String(init.body)).not.toContain(secret);
+  }
+  const body = JSON.parse(String(fetch.mock.calls[1]?.[1].body));
+  expect(body.contents.at(-1).parts).toEqual([
+    { functionResponse: { name: 'read', response: { result: 'ok' } } },
+  ]);
+});
+test('native non-streaming responses finish once and missing usage stays unknown', async () => {
+  const fetch = vi.fn(async (url: URL) =>
+    url.pathname.endsWith('/messages')
+      ? Response.json({
+          type: 'message',
+          content: [{ type: 'text', text: 'hello' }],
+          stop_reason: 'end_turn',
+        })
+      : Response.json({ candidates: [{ content: { parts: [{ text: 'hello' }] }, finishReason: 'STOP' }] }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  for (const id of ['anthropic', 'google'] as const)
+    expect(await gate(id, false).decide(request, signal)).toEqual({
+      message: { role: 'assistant', content: 'hello' },
+    });
+  expect(fetch.mock.calls[1]?.[0].href).toBe(
+    'https://generativelanguage.googleapis.com/v1beta/models/fixture:generateContent',
+  );
+});
+test('truncated tool streams cannot return a dispatchable decision', async () => {
+  for (const [id, events] of [
+    ['anthropic', anthropic.slice(0, -1)],
+    ['google', gemini.slice(0, -1)],
+    ['openai', [{ choices: [{ index: 0, delta: { content: 'unfinished' }, finish_reason: 'stop' }] }]],
+  ] as const) {
+    vi.stubGlobal('fetch', async () => response([...events]));
+    await expect(gate(id).decide(request, signal)).rejects.toThrow('INTERRUPTED');
+  }
+});
+
+test('provider failures expose categories only, distinguishing rejection from uncertain usage', async () => {
+  for (const [status, code, reason, rejected] of [
+    [401, '', 'MODEL_AUTH', false],
+    [403, '', 'MODEL_AUTH', false],
+    [402, '', 'MODEL_QUOTA', false],
+    [404, '', 'MODEL_NOT_FOUND', false],
+    [504, '', 'MODEL_TIMEOUT', false],
+    [503, '', 'MODEL_UNAVAILABLE', false],
+    [400, '', 'MODEL_REJECTED', false],
+    [400, 'insufficient_balance', 'MODEL_QUOTA', false],
+    [429, 'insufficient_quota', 'MODEL_QUOTA', true],
+    [429, 'rate_limit_exceeded', 'MODEL_RATE_LIMIT', true],
+    [429, 'x'.repeat(8193), 'MODEL_RATE_LIMIT', true],
+  ] as const) {
+    const fetch = vi.fn(async () => Response.json({ error: { code, message: secret } }, { status }));
+    vi.stubGlobal('fetch', fetch);
+    const error = await gate('openai')
+      .decide(request, signal)
+      .catch((e: unknown) => e);
+    expect(providerFailure(error)).toEqual({ reason, rejected });
+    expect(JSON.stringify(error)).not.toContain(secret);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+  vi.stubGlobal('fetch', async () =>
+    response([
+      { choices: [{ index: 0, delta: { content: 'partial text' }, finish_reason: null }] },
+      { error: { type: 'insufficient_quota', message: secret } },
+    ]),
+  );
+  const partial = await gate('openai')
+    .decide(request, signal)
+    .catch((e: unknown) => e);
+  expect(providerFailure(partial)).toEqual({ reason: 'MODEL_QUOTA', rejected: false });
+});

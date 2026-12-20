@@ -1,5 +1,7 @@
-import type { BranchPage, ClearPreview, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { BranchPage, ClearPreview, Readiness, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type BuildPreflightIssue, buildPreflightIssue, buildPreflightText } from './build-preflight.js';
+import { ChangeSummary } from './changes.js';
 import {
   type Anchor,
   type Conversation,
@@ -13,6 +15,8 @@ import {
   type Timeline,
   type Tools,
 } from './channel.js';
+import { type Grant, type PermissionMode, rememberSubmission } from './chat-approval.js';
+import { ContextMeter } from './context-meter.js';
 import { type Bookmark, checkPage, useHistory } from './history.js';
 import {
   bindWrite,
@@ -22,9 +26,15 @@ import {
   verifiedIntent,
   type WriteBinding,
 } from './intent.js';
+import { type Models, providerName, type SessionModel } from './model-config.js';
 import { ToolObservation } from './observations.js';
+import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
 import type { useBranchCreation, useChatCommands } from './receipt.js';
+import { type Restore, ResumeTurn } from './resume-turn.js';
+import { SessionMenu, type SessionMenuState } from './session-menu.js';
+import { TurnApproval } from './turn-approval.js';
+import { interrupted, reasonText, referenceStart } from './turn-recovery.js';
 import { Confirm, Detail, format, Icon, Mark, Modal, Status, short, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -43,14 +53,34 @@ type Submission = {
   action: 'submit' | 'feedback';
   binding: WriteBinding;
   target: string;
+  text: string;
   source?: Anchor;
   draft: number | undefined | Promise<DraftOutcome>;
+  created?: boolean;
+  title?: string;
 };
 type Pending = { key: string; action: 'create'; binding: WriteBinding } | Submission | Save;
-export type ComposerDraft = { text: string; mode: Mode; base: number | undefined; pending?: Pending };
+export type ComposerDraft = {
+  dirty?: boolean;
+  text: string;
+  mode: Mode;
+  base: number | undefined;
+  pending?: Pending;
+};
 type Props = {
   tools: Tools;
   active: boolean;
+  direct: boolean;
+  inline: boolean;
+  preserveComposer: boolean;
+  recovery: boolean;
+  targetRun: string;
+  releaseTarget: () => void;
+  checkRun: (id: string) => void;
+  environment: () => void;
+  menu: SessionMenuState | undefined;
+  permissions: Map<string, Grant>;
+  modes: Map<string, Mode>;
   snapshot: Snapshot;
   session: string;
   epoch: number;
@@ -71,6 +101,11 @@ type Props = {
   inbox: () => void;
   files: () => void;
   projects: () => void;
+  connectModel: () => void;
+  models: Models;
+  modelSelection: SessionModel | undefined;
+  setModelSelection: (id: SessionModel | undefined) => void;
+  enterCreated: (target: string, title?: string) => void;
   events: Timeline['events'];
 };
 const saveLabels = {
@@ -84,24 +119,123 @@ const checkLabels = {
   cleanup: ['核查草稿清理', 'Check draft cleanup'],
 };
 const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };
+function ModelWait({ started, en }: { started: boolean; en: boolean }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 12000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (started && !slow) return null;
+  return (
+    <p className="muted" role="status">
+      {slow
+        ? en
+          ? 'Still waiting for the model. You can cancel this run and switch models. The request may already be billed.'
+          : '模型响应较慢，可继续等待，或取消运行后切换模型。已发出的请求可能产生费用。'
+        : en
+          ? 'Waiting for the model…'
+          : '正在等待模型回复…'}
+    </p>
+  );
+}
+
+function CopyAnswer({ text, en }: { text: string; en: boolean }) {
+  const [result, show] = useState<'copied' | 'failed'>();
+  useEffect(() => {
+    if (!result) return;
+    const id = setTimeout(() => show(undefined), 2500);
+    return () => clearTimeout(id);
+  }, [result]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      show('copied');
+    } catch {
+      show('failed');
+    }
+  }
+  const label = en ? 'Copy answer' : '复制回答';
+  return (
+    <>
+      <button type="button" aria-label={label} title={label} onClick={() => void copy()}>
+        <Icon name={result === 'copied' ? 'check' : 'copy'} size={15} />
+      </button>
+      <small role="status">
+        {result === 'copied'
+          ? en
+            ? 'Copied'
+            : '已复制'
+          : result === 'failed'
+            ? en
+              ? 'Select the text to copy it manually.'
+              : '复制受限，请选中文字手动复制。'
+            : ''}
+      </small>
+    </>
+  );
+}
 function Turn({
   run,
   commands,
   tools,
   events,
   inspect,
+  restore,
+  checkRun,
+  environment,
   inbox,
-}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands'> & { run: Run }) {
+  inline,
+  modern,
+  summary,
+  cursor,
+  epoch,
+  grant,
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands' | 'inline' | 'epoch'> & {
+  run: Run;
+  restore: Restore;
+  checkRun: Props['checkRun'];
+  environment: Props['environment'];
+  modern: boolean;
+  summary: boolean;
+  cursor: number;
+  grant: Grant | undefined;
+}) {
   const { lang: en } = tools;
   const blocked =
     !tools.allow('chat') || commands.clearing(run.session) || commands.busy('control', run.id, run.revision);
   const [observing, observe] = useState(false);
+  const [history, showHistory] = useState(false);
   const relevant = events.filter((e) => e.run === run.id);
   const diff = run.input.lastIndexOf('\n\n[Diff reference ');
-  const split = Math.max(diff, run.input.lastIndexOf('\n\n[Source reference '));
-  const text = run.answer || (run.state === 'running' ? relevant.map((e) => e.text ?? '').join('') : '');
+  const split = referenceStart(run.input);
+  const streamed = relevant.map((e) => e.text ?? '').join('');
+  const recoverable = interrupted(run) || (run.mode !== 'build' && run.state === 'cancelled');
+  const text = run.answer || (run.state === 'running' ? streamed : '');
   const timeline = relevant.filter((e) => !e.text);
+  const answered = modern && run.state === 'completed' && !!run.answer;
+  const records = timeline.map((e) => (
+    <p key={e.sequence}>
+      <code>#{e.sequence}</code> {e.kind} · {when(e.at)}
+    </p>
+  ));
+  const traceLabel = run.terminal ? (en ? 'Observe terminal' : '终端观察') : en ? 'Tool trace' : '工具轨迹';
+  const historyLabel = en ? 'Timeline' : '执行时间线';
   const cancellable = ['queued', 'running', 'approval', 'paused'].includes(run.state);
+  // Keep the control's space while the first events catch up with the thread.
+  const historyButton = modern && (timeline.length > 0 || cancellable) && (
+    <button
+      type="button"
+      className="history-trigger"
+      aria-label={historyLabel}
+      title={historyLabel + (timeline.length ? ' · ' + timeline.length : '')}
+      disabled={!timeline.length}
+      aria-expanded={history && !!timeline.length}
+      onClick={() => showHistory(!history)}
+    >
+      <Icon name="history" size={16} />
+    </button>
+  );
+  const historyDetails = modern && history && records.length > 0 && <div className="timeline">{records}</div>;
   async function control(command: 'pause' | 'resume' | 'cancel') {
     await commands.control(run, command);
   }
@@ -122,34 +256,59 @@ function Turn({
           </>
         )}
       </div>
-      <header>
-        <Mark size={24} />
-        <b>Main</b>
-        <small>{when(run.created)}</small>
-        <Status state={run.state} en={en} />
-      </header>
+      {!answered && (
+        <header>
+          {!modern && (
+            <>
+              <Mark size={24} />
+              <b>Main</b>
+            </>
+          )}
+          <small>{when(run.created)}</small>
+          {interrupted(run) ? (
+            <span className="status" data-state={run.state}>
+              {en ? 'Interrupted' : '已中断'}
+            </span>
+          ) : (
+            <Status state={run.state} en={en} />
+          )}
+          {historyButton}
+        </header>
+      )}
       {text && <Text value={text} />}
-      {run.reason && (
+      {recoverable && (
+        <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
+      )}
+      {run.mode === 'build' && run.reason && (
         <p className="warning">
           {run.reason === 'TEST_FAILED'
             ? en
               ? 'The pinned test failed. Review the original candidate for the test result.'
               : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
-            : run.reason +
-              (en
-                ? ' · Inspect the original request before continuing.'
-                : ' · 继续前请在核查中心查看原操作。')}
+            : run.state === 'review' || run.reason === 'REVIEW'
+              ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                (en
+                  ? 'Check the original build, tool trace and receipts before submitting more work.'
+                  : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
+              : run.reason === 'UNAVAILABLE'
+                ? en
+                  ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
+                  : '构建在 Worker 启动前被宿主拒绝。请核对项目隔离环境、模型绑定和本机桥接。'
+                : reasonText(run.reason, en)}
         </p>
       )}
-      {run.state === 'running' && !text && (
-        <p className="muted">{en ? 'Waiting for the next event…' : '正在等待下一条执行事件…'}</p>
-      )}
+      {run.state === 'running' &&
+        (run.mode === 'build' ? (
+          <p className="muted">{en ? 'Waiting for the next build event…' : '正在等待下一条工程执行事件…'}</p>
+        ) : (
+          <ModelWait key={text.length} started={!!text} en={en} />
+        ))}
       {/* The thread can arrive before its events. Keep the disclosure in place
           so the first event cannot move Cancel between pointerdown and up. */}
-      {(cancellable || timeline.length > 0) && (
+      {!modern && (cancellable || timeline.length > 0) && (
         <details className="timeline">
           <summary>
-            {en ? 'Timeline' : '执行时间线'} · {timeline.length || '—'}
+            {historyLabel} · {timeline.length || '—'}
           </summary>
           {!timeline.length && (
             <p>
@@ -158,31 +317,57 @@ function Turn({
                 : '当前视图暂无本次运行的时间线记录。'}
             </p>
           )}
-          {timeline.map((e) => (
-            <p key={e.sequence}>
-              <code>#{e.sequence}</code> {e.kind} · {when(e.at)}
-            </p>
-          ))}
+          {records}
         </details>
       )}
-      <div className="wrap">
-        {run.review && (
+      {!answered && historyDetails}
+      {inline && run.state === 'approval' && (
+        <TurnApproval
+          tools={tools}
+          run={run}
+          epoch={epoch}
+          cursor={cursor}
+          decisions={commands.decisions}
+          grant={grant}
+        />
+      )}
+      {summary && <ChangeSummary key={run.revision} tools={tools} run={run.id} inspect={inspect} />}
+      <div className={answered ? 'response-actions' : 'wrap'}>
+        {answered && (
+          <>
+            <CopyAnswer text={text} en={en} />
+            {historyButton}
+          </>
+        )}
+        {run.review && !summary && (
           <button type="button" className="outline" onClick={() => inspect(run.id)}>
             <Icon name="diff" />
             {en ? 'Inspect changes' : '审查差异与证据'}
           </button>
         )}
+        {run.mode === 'build' && (run.state === 'review' || run.reason === 'REVIEW') && (
+          <button type="button" className="outline" onClick={() => checkRun(run.id)}>
+            {en ? 'Check build records' : '核查工程记录'}
+          </button>
+        )}
+        {run.mode === 'build' && run.state === 'failed' && run.reason !== 'TEST_FAILED' && (
+          <button type="button" className="outline" onClick={environment}>
+            {en ? 'Check environment' : '检查执行环境'}
+          </button>
+        )}
         {run.mode === 'build' && (
           <button
             type="button"
-            className="outline"
+            className={answered ? undefined : 'outline'}
+            aria-label={traceLabel}
+            title={traceLabel}
             aria-expanded={observing}
             onClick={() => observe((v) => !v)}
           >
-            {run.terminal ? (en ? 'Observe terminal' : '终端观察') : en ? 'Tool trace' : '工具轨迹'}
+            {answered ? <Icon name="code" size={16} /> : traceLabel}
           </button>
         )}
-        {run.state === 'approval' && (
+        {!inline && run.state === 'approval' && (
           <button type="button" className="primary" onClick={inbox}>
             {en ? 'View approval' : '查看审批范围'}
           </button>
@@ -197,7 +382,7 @@ function Turn({
             {run.state === 'paused' ? (en ? 'Resume' : '继续') : en ? 'Pause' : '暂停'}
           </button>
         )}
-        {cancellable && (
+        {cancellable && !(inline && run.state === 'approval') && (
           <Confirm
             label={en ? 'Cancel run' : '取消运行'}
             title={en ? 'Cancel this run?' : '取消本次运行？'}
@@ -212,7 +397,9 @@ function Turn({
             </p>
           </Confirm>
         )}
+        {answered && <time dateTime={new Date(run.created).toISOString()}>{when(run.created)}</time>}
       </div>
+      {answered && historyDetails}
       {observing && <ToolObservation key={run.revision} tools={tools} run={run.id} />}
     </article>
   );
@@ -287,14 +474,23 @@ function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) 
   );
 }
 
-function ClearSession({
+function SessionActions({
+  menu,
+  branch,
+  choose,
+  canBranch,
+  canArchive,
+  change,
   thread,
   tools,
   draftRevision,
   disabled,
   commands,
   followChat,
-}: Pick<Props, 'tools' | 'commands' | 'followChat'> & {
+}: Pick<Props, 'tools' | 'commands' | 'followChat' | 'menu' | 'branch' | 'choose'> & {
+  canBranch: boolean;
+  canArchive: boolean;
+  change: (state: 'archive' | 'resume') => Promise<void>;
   thread: ThreadPage;
   draftRevision: number | undefined;
   disabled: boolean;
@@ -343,11 +539,76 @@ function ClearSession({
   const changed =
     preview === null || (!!preview && current.state === 'open' && preview.draftRevision !== draftRevision);
   const ready = preview && !disabled && !changed;
-  return (
+  const archived = current.state === 'archived';
+  const role = menu ? 'menuitem' : undefined;
+  function dismiss() {
+    menu?.toggle(false);
+    menu?.trigger.current?.focus({ preventScroll: true });
+  }
+  const actions = (
     <>
-      <button type="button" className="outline" disabled={disabled} onClick={() => void open()}>
+      {current.parent && (
+        <button
+          type="button"
+          role={role}
+          onClick={() => {
+            dismiss();
+            if (current.parent) choose(current.parent);
+          }}
+        >
+          <Icon name="history" size={16} />
+          {en ? 'Parent conversation' : '返回父会话'}
+        </button>
+      )}
+      {!menu && <span className="spacer" />}
+      <button
+        type="button"
+        role={role}
+        disabled={!canBranch}
+        onClick={() => {
+          dismiss();
+          void followChat(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')));
+        }}
+      >
+        <Icon name="branch" size={16} />
+        {en ? 'Branch' : '分支'}
+      </button>
+      <button
+        type="button"
+        role={role}
+        disabled={!canArchive}
+        onClick={() => {
+          dismiss();
+          void change(archived ? 'resume' : 'archive');
+        }}
+      >
+        {menu && <Icon name={archived ? 'restore' : 'archive'} size={16} />}
+        {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
+      </button>
+      <button
+        type="button"
+        role={role}
+        className={menu ? 'clear-action' : 'outline'}
+        disabled={disabled}
+        onClick={() => {
+          dismiss();
+          void open();
+        }}
+      >
+        {menu && <Icon name="trash" size={16} />}
         {label}
       </button>
+    </>
+  );
+  return (
+    <>
+      {menu
+        ? menu.open && (
+            <SessionMenu trigger={menu.trigger} toggle={menu.toggle} en={en}>
+              {actions}
+            </SessionMenu>
+          )
+        : actions}
       {review && (
         <Modal title={en ? 'Clear session content?' : '清除会话内容？'} close={close}>
           <b>{current.title}</b>
@@ -415,7 +676,7 @@ function ClearSession({
 export function Chat(props: Props) {
   const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
   const { request, error, lang: en, refresh } = tools;
-  const { drafts, title, bookmarks, unavailable: missing } = props;
+  const { drafts, modes, title, bookmarks, unavailable: missing } = props;
   const [cached] = useState(() => drafts.get(session));
   const [pending, track] = useState<Pending | undefined>(cached?.pending);
   const [conflict, compare] = useState<Saved>();
@@ -427,7 +688,16 @@ export function Chat(props: Props) {
       mounted.current = false;
     };
   }, []);
-  const { scroller, scroll, thread, more, page, paging, latest } = useHistory({
+  const {
+    scroller,
+    scroll,
+    thread,
+    headPage,
+    more,
+    page,
+    paging,
+    latest: followLatest,
+  } = useHistory({
     session,
     epoch,
     tools,
@@ -435,21 +705,75 @@ export function Chat(props: Props) {
     title,
     bookmarks,
     unavailable: missing,
+    targetRun: props.targetRun,
   });
+  function latest() {
+    if (props.targetRun) props.releaseTarget();
+    followLatest();
+  }
   const { reviews } = props;
   useLayoutEffect(() => {
     reviews({ session, ids: thread?.items.filter((r) => r.review).map((r) => r.id) ?? [] });
   }, [session, thread, reviews]);
   const [value, edit] = useState(cached?.text ?? ''),
-    [mode, select] = useState<Mode>(cached?.mode ?? 'ask');
+    [selectedMode, select] = useState<Mode | undefined>(modes.get(session) ?? cached?.mode),
+    [sent, setSent] = useState<{ session: string; text: string }>();
+  const mode = selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? 'ask';
+  const [buildCheck, setBuildCheck] = useState<
+    { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
+  >({ status: 'idle' });
+  const checkBuild = useCallback(async () => {
+    setBuildCheck({ status: 'checking' });
+    try {
+      const readiness = await request<Readiness>({ action: 'readiness' });
+      setBuildCheck({ status: 'ready', readiness });
+      return readiness;
+    } catch {
+      setBuildCheck({ status: 'error' });
+      return undefined;
+    }
+  }, [request]);
+  useEffect(() => {
+    if (mode !== 'build' || !props.active) {
+      setBuildCheck({ status: 'idle' });
+      return;
+    }
+    void checkBuild();
+  }, [mode, props.active, checkBuild]);
+  const modelOptions =
+    (props.models.data ?? props.models.display)?.items.flatMap((row) =>
+      [...new Set([row.model, ...(row.models ?? [])])].map((model) => ({ ...row, model })),
+    ) ?? [];
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const modelFilter = modelQuery.trim().toLowerCase();
+  const matchingModels =
+    modelOpen && modelFilter
+      ? modelOptions.filter((row) =>
+          [row.model, row.name, row.provider, providerName(row.provider, en, props.models.catalogue)].some(
+            (value) => value.toLowerCase().includes(modelFilter),
+          ),
+        )
+      : modelOptions;
+  const [contextOpen, setContextOpen] = useState(false);
+  const [permissionOpen, setPermissionOpen] = useState(false);
+  const permissionButton = useRef<HTMLButtonElement>(null);
+  const permissionMenu = useRef<HTMLDivElement>(null);
+  const [, permissionChanged] = useState(0);
+  const [composing, setComposing] = useState(false);
   const [phase, setPhase] = useState<'checking' | 'sending'>(),
     [rev, revision] = useState<number | undefined>(cached?.base);
   const busy = !!phase;
   const saving = useRef<Promise<DraftOutcome> | undefined>(undefined);
   const [savingDraft, setSavingDraft] = useState(false);
   const draftRead = useRef(0);
+  const [failedRead, setFailedRead] = useState<string>();
   const input = useRef<HTMLTextAreaElement>(null);
   const quote = useRef<HTMLButtonElement>(null);
+  const modelButton = useRef<HTMLButtonElement>(null);
+  const contextButton = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const contextMenu = useRef<HTMLDivElement>(null);
   const checkButton = useRef<HTMLButtonElement>(null);
   const comparison = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(false);
@@ -468,6 +792,89 @@ export function Chat(props: Props) {
   useEffect(() => {
     if (anchor) quote.current?.focus();
   }, [anchor]);
+  useLayoutEffect(() => {
+    if (!modelOpen && !contextOpen && !permissionOpen) return;
+    const trigger = modelOpen
+      ? modelButton.current
+      : permissionOpen
+        ? permissionButton.current
+        : contextButton.current;
+    const menu = modelOpen ? picker.current : permissionOpen ? permissionMenu.current : contextMenu.current;
+    if (!trigger || !menu) return;
+    function dismiss() {
+      setModelOpen(false);
+      setContextOpen(false);
+      setPermissionOpen(false);
+    }
+    const place = () => {
+      const rect = trigger.getBoundingClientRect();
+      const w = document.documentElement.clientWidth;
+      menu.style.left =
+        Math.max(
+          8,
+          Math.min(w - menu.offsetWidth - 8, modelOpen ? rect.right - menu.offsetWidth : rect.left),
+        ) + 'px';
+      if (rect.top > innerHeight - rect.bottom) {
+        menu.style.bottom = innerHeight - rect.top + 6 + 'px';
+        menu.style.top = 'auto';
+        menu.style.maxHeight = Math.max(56, rect.top - 14) + 'px';
+      } else {
+        menu.style.top = rect.bottom + 6 + 'px';
+        menu.style.bottom = 'auto';
+        menu.style.maxHeight = Math.max(56, innerHeight - rect.bottom - 14) + 'px';
+      }
+    };
+    place();
+    const buttons = () => Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled'));
+    const initial = menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? buttons()[0];
+    initial?.focus({ preventScroll: true });
+    initial?.scrollIntoView({ block: 'nearest' });
+    const close = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.target instanceof HTMLInputElement && menu.contains(e.target)) {
+        if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const matches = menu.querySelectorAll<HTMLButtonElement>('[data-model]');
+          if (e.key === 'Enter') matches[0]?.click();
+          else matches[e.key === 'ArrowUp' ? matches.length - 1 : 0]?.focus();
+          return;
+        }
+        if (e.key !== 'Escape') return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dismiss();
+        trigger.focus({ preventScroll: true });
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const items = buttons();
+        const n = items.indexOf(document.activeElement as HTMLButtonElement);
+        const target =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? items.length - 1
+              : (n + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+        items[target]?.focus();
+      }
+    };
+    const outside = (e: Event) => {
+      if (e.target instanceof Node && !menu.contains(e.target) && !trigger.contains(e.target)) dismiss();
+    };
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('keydown', close, true);
+    window.addEventListener('pointerdown', outside);
+    window.addEventListener('focusin', outside);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('keydown', close, true);
+      window.removeEventListener('pointerdown', outside);
+      window.removeEventListener('focusin', outside);
+    };
+  }, [modelOpen, contextOpen, permissionOpen]);
   const current = thread?.current,
     ime = useRef(false);
   const enIndex = en ? 1 : 0;
@@ -483,7 +890,7 @@ export function Chat(props: Props) {
     return row;
   }, [request, session, tools.project.trust]);
   useEffect(() => {
-    if (!session || current?.state !== 'open') return;
+    if (!session || current?.state !== 'open' || failedRead === session) return;
     const read = ++draftRead.current;
     void loadDraft()
       .then((d) => {
@@ -498,18 +905,47 @@ export function Chat(props: Props) {
         else local.base = d.revision;
         revision(d.revision);
       })
-      .catch((e) => {
-        if (read === draftRead.current) error(e);
+      .catch(() => {
+        if (read === draftRead.current) setFailedRead(session);
       });
     return () => {
       draftRead.current++;
     };
-  }, [loadDraft, session, current?.state, error, drafts]);
+  }, [loadDraft, session, current?.state, failedRead, drafts]);
+  useLayoutEffect(() => {
+    if (!session || pending || drafts.has(session) || selectedMode !== undefined) return;
+    const remembered = modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode;
+    if (remembered) {
+      modes.set(session, remembered);
+      select(remembered);
+    }
+  }, [session, pending, drafts, modes, selectedMode, cached, headPage]);
+  useEffect(() => {
+    if (sent?.session === session && thread) setSent(undefined);
+  }, [sent, session, thread]);
   function write(text: string, choice: Mode, base = rev) {
     // Editing while the original save is in flight must not discard its key.
-    drafts.set(session, { text, mode: choice, base, ...(pending && { pending }) });
+    const dirty = text !== value || drafts.get(session)?.dirty || !!conflict;
+    drafts.set(session, { text, mode: choice, base, ...(pending && { pending }), dirty });
+    modes.set(session, choice);
     edit(text);
     select(choice);
+  }
+  function recoverRun(run: Run, text: string) {
+    if (
+      run.session !== session ||
+      run.mode === 'build' ||
+      (!interrupted(run) && run.state !== 'cancelled') ||
+      !canRestore ||
+      sending.current ||
+      document.hidden ||
+      value ||
+      anchor ||
+      !text.trim()
+    )
+      return;
+    write(text, run.mode);
+    input.current?.focus({ preventScroll: true });
   }
   function resolve(row: Saved, keep: boolean) {
     compare(undefined);
@@ -590,7 +1026,19 @@ export function Chat(props: Props) {
     }
   }
   function saveDraft() {
-    if (rev === undefined || !current || conflict || saving.current || sending.current || pending) return;
+    if (
+      rev === undefined ||
+      failedRead === session ||
+      current?.state !== 'open' ||
+      conflict ||
+      saving.current ||
+      sending.current ||
+      pending ||
+      !tools.allow('chat') ||
+      value.length > 4096 ||
+      ime.current
+    )
+      return;
     const command: Save = { action: 'save', purpose: 'manual', key: key(), text: value, base: rev };
     pin(command);
     setSavingDraft(true);
@@ -641,10 +1089,22 @@ export function Chat(props: Props) {
       track(original);
       return;
     }
-    if (session !== command.target || !base) {
+    if (!session && command.target) {
+      // Keep the submitted turn and the mounted editor in place while the
+      // first authoritative thread page is read. This avoids a blank frame
+      // and lets the new session inherit its selected choices atomically.
+      setSent({ session: command.target, text: command.text });
+      props.permissions.delete('');
+      props.enterCreated(command.target, command.created ? command.title : undefined);
       drafts.delete(session);
       track(undefined);
-      choose(command.target);
+      return;
+    }
+    // Revision zero means there was no persisted draft to clear. Keep the
+    // same no-op path for an unknown outcome instead of creating a save.
+    if (base === undefined || base === 0) {
+      drafts.delete(session);
+      track(undefined);
       return;
     }
     await cleanupDraft(base);
@@ -686,6 +1146,7 @@ export function Chat(props: Props) {
   function keepDraft(target?: string, source?: Anchor) {
     pin();
     if (!target || target === session) return;
+    if (!session) props.permissions.delete('');
     if (drafts.has(target)) {
       // The user may already have selected the newly listed conversation
       // and edited its draft while the original receipt was pending.
@@ -698,7 +1159,7 @@ export function Chat(props: Props) {
     // the original selection visible, but never transfer it as ready to send.
     if (source) props.expire(source, target);
     else clear();
-    choose(target);
+    props.enterCreated(target);
     refresh();
   }
   async function inspectSave(command: Save) {
@@ -773,13 +1234,130 @@ export function Chat(props: Props) {
   // and model prompt independently before it queues the run.
   const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
   const tooLong = value.length > 8000 || bytes > 16384;
-  const waitingForDraft = !!session && (!current || rev === undefined);
+  const waitingForDraft = !!session && (!current || rev === undefined || failedRead === session);
   const source = anchor && !('run' in anchor) ? anchor : undefined;
   const expired = source && (props.expired || source.index !== snapshot.index);
+  const selectedModel = props.modelSelection
+    ? modelOptions.find(
+        (option) =>
+          option.id === props.modelSelection?.connection && option.model === props.modelSelection.model,
+      )
+    : undefined;
+  const activeModel = props.modelSelection ? selectedModel : snapshot.model;
+  const { models } = props;
+  const modelOverride =
+    !!props.modelSelection &&
+    !!snapshot.model &&
+    (activeModel?.provider !== snapshot.model.provider || activeModel?.model !== snapshot.model.model);
+  const buildIssue: BuildPreflightIssue | undefined =
+    mode === 'build'
+      ? buildPreflightIssue(
+          buildCheck.status === 'ready' ? buildCheck.readiness : undefined,
+          modelOverride,
+          buildCheck.status === 'error',
+        )
+      : undefined;
+  const buildBlocked = !!buildIssue;
+  const ready =
+    !!activeModel &&
+    (!models.enabled ||
+      (!!models.data && (selectedModel?.ready ?? models.data.ready) && !models.pending && !models.busy));
+  const needsSetup = models.enabled && !!models.data && !ready && !models.pending && !models.busy;
+  const chosen = props.permissions.get(session);
+  const connection = props.modelSelection?.connection ?? models.data?.current ?? null;
+  const grant =
+    ready &&
+    models.enabled &&
+    chosen &&
+    chosen.connection === connection &&
+    chosen.revision === models.data?.revision &&
+    chosen.model === activeModel?.model &&
+    chosen.provider === activeModel.provider
+      ? chosen
+      : undefined;
+  const displayGrant =
+    chosen &&
+    chosen.connection === connection &&
+    chosen.model === activeModel?.model &&
+    chosen.revision === snapshot.model?.revision
+      ? chosen
+      : undefined;
+  function changePermission(next: PermissionMode) {
+    if (!props.direct || !models.enabled || !tools.allow('work') || !activeModel || !models.data || !ready)
+      return;
+    if (next === 'ask') props.permissions.delete(session);
+    else
+      props.permissions.set(session, {
+        mode: next,
+        provider: activeModel.provider,
+        model: activeModel.model,
+        connection,
+        revision: models.data.revision,
+        runs: new Map(),
+      });
+    permissionChanged((n) => n + 1);
+  }
+  const reviewRun = thread?.items.find((item) => item.review)?.id;
   // Navigation or a different selection ends a read-only check. A late
   // reply cannot start a write, even on a return to the same conversation.
   const checking = useRef(0);
   const canRead = props.active && tools.allow('chat');
+  const archived = current?.state === 'archived';
+  const canArchive = !changing && !busy && !branch.pending && (archived || !pending) && canRead;
+  const canRestore =
+    canRead &&
+    !unavailable &&
+    !waitingForDraft &&
+    current?.state === 'open' &&
+    !pending &&
+    !conflict &&
+    !composing &&
+    !savingDraft &&
+    !commands.clearing(session);
+  const restore: Restore = {
+    supported: props.recovery,
+    active: props.active,
+    enabled: canRestore,
+    archived,
+    ...(archived && canArchive && { reopen: () => void change('resume') }),
+    text: value,
+    hasReference: !!anchor,
+    insert: recoverRun,
+    ...(models.enabled &&
+      !unavailable &&
+      !models.busy && {
+        chooseModel: () => {
+          modelButton.current?.focus({ preventScroll: true });
+          setModelQuery('');
+          if (modelOptions.length) setModelOpen(true);
+          else props.connectModel();
+        },
+      }),
+  };
+  // Only a deliberate text edit schedules a save. A lost save stays pinned
+  // to its original key. A declined write never schedules another attempt.
+  const autosave =
+    props.direct &&
+    !!session &&
+    canRead &&
+    current?.state === 'open' &&
+    rev !== undefined &&
+    !unavailable &&
+    !conflict &&
+    !waitingForDraft &&
+    !savingDraft &&
+    !composing &&
+    !pending &&
+    value.length <= 4096 &&
+    !!drafts.get(session)?.dirty;
+  const persistEdit = useEffectEvent((text: string) => {
+    if (autosave && text === value && !document.hidden) saveDraft();
+  });
+  useEffect(() => {
+    if (!autosave) return;
+    const timer = window.setTimeout(() => persistEdit(value), 900);
+    return () => window.clearTimeout(timer);
+  }, [autosave, value]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: bind the read to this view and selection.
   useLayoutEffect(() => {
     return () => {
@@ -796,16 +1374,26 @@ export function Chat(props: Props) {
       !value.trim() ||
       tooLong ||
       ime.current ||
-      !snapshot.model ||
+      !ready ||
+      buildBlocked ||
       waitingForDraft
     )
       return;
+    // A pointer click moves focus to the submit button before the form event.
+    // Keep the editor focused while the request is in flight so the composer
+    // never loses its caret when the session is promoted.
+    input.current?.focus({ preventScroll: true });
     sending.current = true;
     setPhase('sending');
     const draft = saving.current ?? rev;
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
     try {
+      if (mode === 'build') {
+        const readiness = buildCheck.status === 'ready' ? buildCheck.readiness : await checkBuild();
+        const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
+        if (issue) throw new NotSent(issue === 'model' ? 'BUILD_MODEL' : 'BUILD_ENVIRONMENT');
+      }
       if (source) {
         const visit = checking.current;
         const { file, digest, index, line, end } = source;
@@ -828,6 +1416,7 @@ export function Chat(props: Props) {
           return;
         }
       }
+      let created = false;
       if (!target) {
         const create = {
           action: 'create',
@@ -836,9 +1425,22 @@ export function Chat(props: Props) {
         } satisfies WebCommand;
         pin({ key: create.key, action: 'create', binding: bindWrite(tools.project, create) });
         target = await request<Conversation>(create);
+        created = true;
       }
       if (!mounted.current) return;
-      const body = { key: key(), text: value, mode, revision: target.revision, session: target.id };
+      const body = {
+        key: key(),
+        text: value,
+        mode,
+        revision: target.revision,
+        session: target.id,
+        ...(models.data && {
+          binding: {
+            revision: models.data.revision,
+            ...props.modelSelection,
+          },
+        }),
+      };
       let message: Extract<WebCommand, { action: 'submit' | 'feedback' }>;
       if (anchor && 'run' in anchor) {
         const { run, ...change } = anchor;
@@ -849,6 +1451,8 @@ export function Chat(props: Props) {
         action: message.action,
         binding: bindWrite(tools.project, message),
         target: target.id,
+        text: value,
+        ...(created && { created: true, title: target.title }),
         ...(source && { source }),
         draft,
       };
@@ -856,6 +1460,20 @@ export function Chat(props: Props) {
       pin(command);
       const result = await request<Record<string, unknown>>(message);
       if (!matchesRun(command.target, result)) throw Error('REVIEW');
+      if (active(command) && grant && props.permissions.get(session) === grant) {
+        if (!session) {
+          props.permissions.delete('');
+          if (!props.permissions.has(command.target)) props.permissions.set(command.target, grant);
+        }
+        if (
+          props.permissions.get(command.target) === grant &&
+          typeof result['id'] === 'string' &&
+          (grant.provider !== 'local' || mode === 'build')
+        ) {
+          rememberSubmission(grant, message, result['id'], command.binding);
+          permissionChanged((n) => n + 1);
+        }
+      }
       await accepted(command);
     } catch (e) {
       if (mounted.current) {
@@ -877,7 +1495,8 @@ export function Chat(props: Props) {
       commands.change(current, state).then((accepted) => (accepted && state !== 'resume' ? '' : undefined)),
     );
   }
-  const archived = current?.state === 'archived';
+  const [startedBlank] = useState(() => !session);
+  const keepComposer = props.preserveComposer && startedBlank && !!session && !current;
   const tips: Record<Mode, string[]> = {
     ask: ['解释当前问题，先列出需要补充的信息', 'Explain this problem and identify missing information'],
     plan: [
@@ -893,25 +1512,30 @@ export function Chat(props: Props) {
     <section className="chat">
       <div ref={scroller} onScroll={scroll} className="scroll">
         <div className="feed">
-          {current && (
-            <div className="bar tools">
-              <code>{short(session)}</code>
-              {current.parent && (
-                <button type="button" onClick={() => choose(current.parent ?? '')}>
-                  ↖ {short(current.parent)}
-                </button>
-              )}
-              <span className="spacer" />
-              <button
-                type="button"
-                disabled={unavailable || !tools.allow('chat')}
-                onClick={() =>
-                  void followChat(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')))
+          {current && thread && props.active && (
+            <div className={props.menu ? 'session-notices' : 'bar tools'}>
+              <SessionActions
+                key={current.revision}
+                menu={props.menu}
+                thread={thread}
+                tools={tools}
+                commands={commands}
+                followChat={followChat}
+                branch={branch}
+                choose={choose}
+                change={change}
+                canBranch={!unavailable && tools.allow('chat')}
+                canArchive={canArchive}
+                draftRevision={rev}
+                disabled={
+                  unavailable ||
+                  savingDraft ||
+                  !!conflict ||
+                  (!archived && waitingForDraft) ||
+                  commands.hasControl(session) ||
+                  !tools.allow('chat')
                 }
-              >
-                <Icon name="branch" />
-                {en ? 'Branch' : '分支'}
-              </button>
+              />
               {branch.pending && (
                 <div className="wrap" role="status">
                   <span>
@@ -936,39 +1560,12 @@ export function Chat(props: Props) {
                   )}
                 </div>
               )}
-              <button
-                type="button"
-                disabled={
-                  changing || busy || !!branch.pending || (!archived && !!pending) || !tools.allow('chat')
-                }
-                onClick={() => void change(archived ? 'resume' : 'archive')}
-              >
-                {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
-              </button>
               {archived && pending && (
                 <span role="status">
                   {en
                     ? 'Restore to check the original request. Nothing will be resent.'
                     : '恢复会话后可核查原请求，不会重发。'}
                 </span>
-              )}
-              {props.active && thread && (
-                <ClearSession
-                  key={current.revision}
-                  thread={thread}
-                  tools={tools}
-                  commands={commands}
-                  followChat={followChat}
-                  draftRevision={rev}
-                  disabled={
-                    unavailable ||
-                    savingDraft ||
-                    !!conflict ||
-                    (!archived && waitingForDraft) ||
-                    commands.hasControl(session) ||
-                    !tools.allow('chat')
-                  }
-                />
               )}
             </div>
           )}
@@ -978,6 +1575,11 @@ export function Chat(props: Props) {
             </button>
           )}
           {thread && <BranchContext key={session + '-' + thread.cursor} thread={thread} tools={tools} />}
+          {sent?.session === session && !thread && (
+            <article className="turn" data-turn={'pending-' + sent.session}>
+              <div className="question">{sent.text}</div>
+            </article>
+          )}
           {thread?.items.toReversed().map((r) => (
             <Turn
               key={r.id}
@@ -985,7 +1587,16 @@ export function Chat(props: Props) {
               commands={commands}
               tools={tools}
               inbox={props.inbox}
+              inline={props.inline && props.active && tools.allow('approval')}
+              modern={!!props.menu}
+              summary={props.direct && props.active && tools.allow('work') && r.id === reviewRun}
+              cursor={snapshot.cursor}
+              epoch={epoch}
+              grant={props.active ? grant : undefined}
               inspect={props.inspect}
+              restore={restore}
+              checkRun={props.checkRun}
+              environment={props.environment}
               events={events}
             />
           ))}
@@ -1028,6 +1639,24 @@ export function Chat(props: Props) {
               </div>
             </div>
           )}
+          {props.inline &&
+            [...commands.decisions.entries.values()].map(
+              (item) =>
+                item.state !== 'sending' &&
+                thread?.items.some((r) => r.id === item.run) && (
+                  <div key={item.key} className="wrap warning" role="status">
+                    {en ? 'Decision unconfirmed' : '决定待核查'} · {short(item.key)}
+                    <button
+                      type="button"
+                      className="outline"
+                      disabled={item.state === 'checking'}
+                      onClick={() => void commands.decisions.inspect(item.approval)}
+                    >
+                      {en ? 'Check original decision' : '核查原决定'}
+                    </button>
+                  </div>
+                ),
+            )}
           {!!thread?.offset && (
             <button className="older" type="button" disabled={paging} onClick={() => void page(false)}>
               {en ? 'Load newer' : '加载较新记录'} ↓
@@ -1040,18 +1669,50 @@ export function Chat(props: Props) {
           ↓ {en ? 'Latest' : '回到最新'}
         </button>
       )}
-      {session && !current && (
+      {session && !current && !keepComposer && (
         <p role="status" className="muted">
           {en ? 'Checking conversation…' : '正在读取会话…'}
         </p>
       )}
-      {!archived && (!session || !!current) && (
+      {!archived && (!session || !!current || keepComposer) && (
         <div className="composeWrap">
-          {!snapshot.model && (
-            <div className="warning">
+          {!models.enabled && !snapshot.model && tools.allow('chat') && (
+            <p className="muted">
               {en
-                ? 'No model bound. Configure a model in the local CLI first.'
-                : '尚未绑定模型。请在本机通过 omnicode model 配置后刷新。'}
+                ? 'No model bound. Connect one in the full local workbench.'
+                : '尚未绑定模型。请在本机完整工作台中连接模型。'}
+            </p>
+          )}
+          {models.enabled && (models.error === 'READ' || models.pending) && (
+            <button
+              type="button"
+              className="model-help"
+              onClick={models.pending ? props.connectModel : models.reload}
+            >
+              {models.pending
+                ? en
+                  ? 'Check model change'
+                  : '核查模型更改'
+                : en
+                  ? 'Refresh model connections'
+                  : '刷新模型连接'}
+            </button>
+          )}
+          {mode === 'build' && buildIssue && (
+            <div className="build-preflight warning" role="status">
+              <span>{buildPreflightText(buildIssue, en)}</span>
+              <span className="spacer" />
+              <button
+                type="button"
+                className="outline"
+                disabled={buildCheck.status === 'checking'}
+                onClick={() => void checkBuild()}
+              >
+                {en ? 'Check again' : '重新核对'}
+              </button>
+              <button type="button" className="outline" onClick={props.environment}>
+                {en ? 'Open environment' : '打开环境与用量'}
+              </button>
             </div>
           )}
           {!tools.allow('chat') ? (
@@ -1060,11 +1721,26 @@ export function Chat(props: Props) {
             <form
               autoComplete="off"
               className="composer"
+              data-draft-ready={!!session && !waitingForDraft && !pending && !conflict}
+              data-saving={savingDraft}
+              data-direct={props.direct}
               onSubmit={(e) => {
                 e.preventDefault();
                 void send();
               }}
             >
+              {failedRead === session && !pending && (
+                <div className="draft-conflict" role="status">
+                  <p>
+                    {en
+                      ? 'Saved draft unavailable. You can keep typing. Reload the draft before sending.'
+                      : '未能读取已保存的草稿。可继续输入，发送前请重新读取。'}
+                  </p>
+                  <button type="button" onClick={() => setFailedRead(undefined)}>
+                    {en ? 'Reload draft' : '重新读取草稿'}
+                  </button>
+                </div>
+              )}
               {pending && !inFlight && (!busy || (pending.action === 'save' && phase === 'checking')) && (
                 <div className="draft-conflict">
                   <p role="status">
@@ -1152,7 +1828,14 @@ export function Chat(props: Props) {
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
-                rows={3}
+                title={en ? 'Shift + Enter for a new line' : 'Shift + Enter 换行'}
+                rows={2}
+                onPointerDown={(e) => {
+                  e.currentTarget.dataset['pointer'] = '';
+                }}
+                onBlur={(e) => {
+                  delete e.currentTarget.dataset['pointer'];
+                }}
                 value={value}
                 aria-invalid={tooLong}
                 onChange={(e) => {
@@ -1162,15 +1845,24 @@ export function Chat(props: Props) {
                   // A blur can interrupt composition without compositionend.
                   // A new focus starts a new editing interval.
                   ime.current = false;
+                  setComposing(false);
                 }}
                 onCompositionStart={() => {
                   ime.current = true;
+                  setComposing(true);
                 }}
                 onCompositionEnd={() => {
                   ime.current = false;
+                  setComposing(false);
                 }}
-                disabled={unavailable}
+                readOnly={phase === 'sending'}
+                disabled={unavailable && phase !== 'sending'}
                 onKeyDown={(e) => {
+                  if (props.direct && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                    e.preventDefault();
+                    if (autosave && !e.repeat && !e.nativeEvent.isComposing) saveDraft();
+                    return;
+                  }
                   if (
                     e.key === 'Enter' &&
                     !e.shiftKey &&
@@ -1184,10 +1876,87 @@ export function Chat(props: Props) {
                   }
                 }}
               />
-              <div className="bar">
-                <button type="button" aria-label={en ? 'Reference source' : '引用源码'} onClick={props.files}>
+              <div className="bar composer-actions">
+                <button
+                  type="button"
+                  ref={contextButton}
+                  aria-label={
+                    models.enabled
+                      ? en
+                        ? 'Add workflow context'
+                        : '添加工作流上下文'
+                      : en
+                        ? 'Reference source'
+                        : '引用源码'
+                  }
+                  aria-haspopup={models.enabled ? 'menu' : undefined}
+                  title={en ? 'Add workflow context' : '添加工作流上下文'}
+                  aria-expanded={contextOpen}
+                  aria-controls={contextOpen ? 'composer-context-menu' : undefined}
+                  className={contextOpen ? 'context-trigger active' : 'context-trigger'}
+                  onClick={() => (models.enabled ? setContextOpen((open) => !open) : props.files())}
+                >
                   <Icon name="add" size={20} />
                 </button>
+                {contextOpen && (
+                  <div
+                    ref={contextMenu}
+                    id="composer-context-menu"
+                    className="composer-context-menu"
+                    role="menu"
+                    aria-label={en ? 'Workflow context' : '工作流上下文'}
+                  >
+                    <strong>{en ? 'Workflow context' : '工作流上下文'}</strong>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setContextOpen(false);
+                        props.files();
+                      }}
+                    >
+                      <Icon name="folder" />
+                      <span>
+                        <b>{en ? 'Reference source' : '引用源码'}</b>
+                        <small>
+                          {en
+                            ? 'Select authorized lines from the current project'
+                            : '从当前项目选择已授权的源码行'}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!reviewRun}
+                      onClick={() => {
+                        if (!reviewRun) return;
+                        setContextOpen(false);
+                        props.inspect(reviewRun);
+                      }}
+                    >
+                      <Icon name="diff" />
+                      <span>
+                        <b>{en ? 'Open current changes' : '查看当前差异'}</b>
+                        <small>
+                          {reviewRun
+                            ? en
+                              ? 'Open the latest candidate and evidence'
+                              : '打开最近候选与复验证据'
+                            : en
+                              ? 'Available after a candidate is created'
+                              : '生成候选后可用'}
+                        </small>
+                      </span>
+                    </button>
+                    <div className="composer-context-note" role="note">
+                      <Icon name="info" size={15} />
+                      {en
+                        ? 'Conversation history, mode and draft stay attached to this session. No files are sent until you submit.'
+                        : '会话历史、模式和草稿会继续保留在当前会话中。提交前不会发送文件。'}
+                    </div>
+                  </div>
+                )}
                 <div className="seg">
                   {(['ask', 'plan', 'build'] as const).map((m) => (
                     <button
@@ -1201,18 +1970,190 @@ export function Chat(props: Props) {
                     </button>
                   ))}
                 </div>
+                {props.direct && (
+                  <PermissionPicker
+                    key={JSON.stringify([connection, activeModel?.model, models.data?.revision])}
+                    en={en}
+                    selected={displayGrant?.mode ?? 'ask'}
+                    choose={changePermission}
+                    trigger={permissionButton}
+                    menu={permissionMenu}
+                    open={permissionOpen}
+                    toggle={setPermissionOpen}
+                    disabled={!ready || unavailable || !models.enabled}
+                    local={activeModel?.provider === 'local'}
+                    destination={
+                      activeModel
+                        ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
+                          ' · ' +
+                          activeModel.model
+                        : ''
+                    }
+                  />
+                )}
                 <span className="spacer" />
-                {session && (
+                {props.direct && (
+                  <ContextMeter
+                    en={en}
+                    head={props.active ? headPage : undefined}
+                    text={value}
+                    mode={mode}
+                    reference={!!anchor}
+                    provider={activeModel?.provider}
+                    request={request}
+                  />
+                )}
+                {!props.direct && session && (
                   <button
                     type="button"
+                    className="save-draft"
                     disabled={
-                      unavailable || savingDraft || !!conflict || rev === undefined || value.length > 4096
+                      unavailable || savingDraft || !!conflict || waitingForDraft || value.length > 4096
                     }
                     onClick={saveDraft}
                   >
                     {en ? 'Save draft' : '保存草稿'}
                   </button>
                 )}
+                <div className="model-picker">
+                  <button
+                    type="button"
+                    ref={modelButton}
+                    className="model-picker-trigger"
+                    aria-label={en ? 'Choose model for this conversation' : '选择本会话模型'}
+                    aria-haspopup={modelOptions.length ? 'menu' : 'dialog'}
+                    aria-expanded={modelOpen}
+                    aria-controls={modelOpen ? 'conversation-model-menu' : undefined}
+                    disabled={unavailable || !models.enabled || models.busy}
+                    title={
+                      activeModel
+                        ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
+                          ' · ' +
+                          activeModel.model
+                        : en
+                          ? 'Connect model'
+                          : '连接模型'
+                    }
+                    onClick={() => {
+                      setModelQuery('');
+                      if (modelOptions.length) setModelOpen((open) => !open);
+                      else props.connectModel();
+                    }}
+                  >
+                    <span>
+                      {needsSetup
+                        ? activeModel
+                          ? en
+                            ? 'Reconnect'
+                            : '重新连接'
+                          : en
+                            ? 'Connect model'
+                            : '连接模型'
+                        : (activeModel?.model ?? (en ? 'Choose model' : '选择模型'))}
+                    </span>
+                    {models.enabled && <Icon name="down" size={14} />}
+                  </button>
+                  {modelOpen && (
+                    <div
+                      ref={picker}
+                      id="conversation-model-menu"
+                      className="model-picker-menu"
+                      role="menu"
+                      aria-label={en ? 'Conversation model' : '会话模型'}
+                    >
+                      <div className="model-picker-heading">
+                        <b>{en ? 'Conversation model' : '会话模型'}</b>
+                        <small>
+                          {en
+                            ? 'Applies to the next message in this chat. History stays here.'
+                            : '从下一条消息开始使用，保留本会话历史。'}
+                        </small>
+                        {modelOptions.length > 1 && (
+                          <input
+                            type="search"
+                            autoComplete="off"
+                            aria-label={en ? 'Search models or connections' : '搜索模型或连接'}
+                            placeholder={en ? 'Search models or connections' : '搜索模型或连接'}
+                            value={modelQuery}
+                            onChange={(event) => setModelQuery(event.target.value)}
+                          />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={!props.modelSelection}
+                        className={!props.modelSelection ? 'selected' : undefined}
+                        onClick={() => {
+                          props.setModelSelection(undefined);
+                          setModelOpen(false);
+                          modelButton.current?.focus({ preventScroll: true });
+                        }}
+                      >
+                        <span>
+                          <b>{en ? 'Follow project' : '跟随项目'}</b>
+                          <small>
+                            {snapshot.model?.model ?? '—'}
+                            {!models.data?.ready && (en ? ' · Unavailable' : ' · 不可用')}
+                          </small>
+                        </span>
+                        {!props.modelSelection && <Icon name="check" size={15} />}
+                      </button>
+                      {!matchingModels.length && (
+                        <small className="model-picker-empty" role="status">
+                          {en ? 'No matching models.' : '没有匹配的模型。'}
+                        </small>
+                      )}
+                      {matchingModels.map((option) => (
+                        <button
+                          data-model={option.model}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={
+                            props.modelSelection?.connection === option.id &&
+                            props.modelSelection.model === option.model
+                          }
+                          className={
+                            props.modelSelection?.connection === option.id &&
+                            props.modelSelection.model === option.model
+                              ? 'selected'
+                              : undefined
+                          }
+                          key={option.id + option.model}
+                          onClick={() => {
+                            if (option.ready)
+                              props.setModelSelection({ connection: option.id, model: option.model });
+                            else props.connectModel();
+                            setModelOpen(false);
+                            modelButton.current?.focus({ preventScroll: true });
+                          }}
+                        >
+                          <span>
+                            <b>{option.model}</b>
+                            <small>
+                              {option.name}
+                              {!option.ready && (en ? ' · Reconnect' : ' · 重新连接')}
+                            </small>
+                          </span>
+                          {props.modelSelection?.connection === option.id &&
+                            props.modelSelection.model === option.model && <Icon name="check" size={15} />}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="model-picker-settings"
+                        onClick={() => {
+                          setModelOpen(false);
+                          props.connectModel();
+                        }}
+                      >
+                        <Icon name="settings" size={15} />
+                        {en ? 'Manage connections' : '管理模型连接'}
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="submit"
                   className="primary send"
@@ -1223,7 +2164,8 @@ export function Chat(props: Props) {
                     !!conflict ||
                     !value.trim() ||
                     tooLong ||
-                    !snapshot.model ||
+                    !ready ||
+                    buildBlocked ||
                     waitingForDraft
                   }
                 >
@@ -1232,51 +2174,52 @@ export function Chat(props: Props) {
               </div>
             </form>
           )}
-          {snapshot.model && (
-            <details className="outbound">
-              <summary>
-                {snapshot.model.provider === 'go'
-                  ? en
-                    ? 'External model · review disclosure'
-                    : '外部模型 · 查看披露范围'
-                  : en
-                    ? 'Local model · review inputs'
-                    : '本机模型 · 查看输入范围'}
-              </summary>
-              <p>
-                {en
-                  ? 'The prompt may include your text, selected lines and up to 12 previous exchanges, including branch context.'
-                  : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
-              </p>
-              {mode === 'build' && (
-                <p>
-                  {en
-                    ? 'Building requires separate approval for the file scope and isolated tests.'
-                    : '构建还需核准文件清单、可写范围及隔离测试。'}
-                </p>
+          {!props.direct && (
+            <div className="bar caption">
+              {activeModel && (
+                <details className="outbound">
+                  <summary>
+                    {activeModel.provider !== 'local'
+                      ? en
+                        ? 'External model · review disclosure'
+                        : '外部模型 · 查看披露范围'
+                      : en
+                        ? 'Local model · review inputs'
+                        : '本机模型 · 查看输入范围'}
+                  </summary>
+                  <p>
+                    {en
+                      ? 'The prompt may include your text, selected lines and up to 12 previous exchanges, including branch context.'
+                      : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
+                  </p>
+                  {mode === 'build' && (
+                    <p>
+                      {en
+                        ? 'Building requires separate approval for the file scope and isolated tests.'
+                        : '构建还需核准文件清单、可写范围及隔离测试。'}
+                    </p>
+                  )}
+                  <p>
+                    {activeModel.provider !== 'local'
+                      ? en
+                        ? 'Check the exact scope in the approval inbox before anything is sent.'
+                        : '发送前请在审批中心核对实际披露内容。'
+                      : en
+                        ? 'The local service receives the request on submit. Check its forwarding policy.'
+                        : '提交后由回环服务接收，请确认该服务的转发策略。'}
+                  </p>
+                </details>
               )}
-              <p>
-                {snapshot.model.provider === 'go'
+              <span className="spacer" />
+              <span>
+                {mode === 'build'
                   ? en
-                    ? 'Check the exact scope in the approval inbox before anything is sent.'
-                    : '发送前请在审批中心核对实际披露内容。'
-                  : en
-                    ? 'The local service receives the request on submit. Check its forwarding policy.'
-                    : '提交后由回环服务接收，请确认该服务的转发策略。'}
-              </p>
-            </details>
+                    ? 'Requires approval · Candidate only'
+                    : '需审批 · 仅生成候选'
+                  : 'Shift + Enter ' + (en ? 'for a new line' : '换行')}
+              </span>
+            </div>
           )}
-          <div className="bar caption">
-            <span>{snapshot.model?.model ?? '—'}</span>
-            <span className="spacer" />
-            <span>
-              {mode === 'build'
-                ? en
-                  ? 'Requires approval · Candidate only'
-                  : '需审批 · 仅生成候选'
-                : 'Shift + Enter ' + (en ? 'for a new line' : '换行')}
-            </span>
-          </div>
         </div>
       )}
     </section>

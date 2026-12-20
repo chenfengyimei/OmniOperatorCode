@@ -18,9 +18,17 @@ const trustPrompt = (path: string) =>
   JSON.stringify(path) +
   '。信任并允许本机索引时，90 秒内输入 trust 即可进入工作台。';
 async function present(target: ReturnType<typeof localTarget>, file: string, output: Options['output']) {
+  let offered = false;
   const fallback = () => {
-    output('请在同机浏览器打开以下一次性文件，直接进入完整工作台。自启动起 90 秒内有效，过期后输入 open。');
-    output(pathToFileURL(file).href);
+    // The file is the same one-use grant that the automatic opener received.
+    // Never mint a second document or print an already redeemed entry.
+    if (offered || !existsSync(file)) return;
+    offered = true;
+    const href = pathToFileURL(file).href;
+    output(
+      '自动打开未完成。请点击下面的一次性工作台入口，或在此终端输入 open 重试。入口自启动起 90 秒内有效。',
+    );
+    output(href);
   };
   if (!(await openWindow(target, file))) return fallback();
   output((target?.app ? '正在打开独立窗口' : '正在打开浏览器') + ' · 当前项目的完整工作台');

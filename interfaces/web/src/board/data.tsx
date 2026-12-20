@@ -8,6 +8,7 @@ import type {
 import { useEffect, useState } from 'react';
 import type { Request, Snapshot } from '../channel.js';
 import type { Page } from '../navigation.js';
+import { interrupted } from '../turn-recovery.js';
 import { Icon, type IconName, short, when } from '../ui.js';
 
 type Pages = { overview: OverviewPage; activity: ActivityPage; execution: ExecutionPage; tasks: TasksPage };
@@ -20,6 +21,7 @@ export type Link = { run: string; session: string };
 export type Focus = Link & { task?: string; tab?: number };
 export type Board = {
   request: Request;
+  recovery: boolean;
   epoch: number;
   cursor: number;
   snapshot: Snapshot;
@@ -156,8 +158,9 @@ const labels: Record<string, [string, string]> = {
   failed: ['失败', 'Failed'],
   approval: ['等待审批', 'Awaiting approval'],
   pending: ['待确认', 'Pending'],
+  interrupted: ['回复中断', 'Reply interrupted'],
   review: ['结果未知', 'Unknown outcome'],
-  unknown: ['正在核查', 'Checking'],
+  unknown: ['待核查', 'Needs checking'],
   paused: ['已暂停', 'Paused'],
   blocked: ['被阻塞', 'Blocked'],
   dependency: ['等待前置任务', 'Waiting for dependencies'],
@@ -222,7 +225,7 @@ const labels: Record<string, [string, string]> = {
   disclose: ['外发审批', 'Disclosure approval'],
   execute: ['执行审批', 'Execution approval'],
   verify: ['待复验', 'Verify candidate'],
-  inspect: ['正在核查', 'Checking outcome'],
+  inspect: ['核查原操作', 'Check original request'],
   resume: ['继续或取消', 'Resume or cancel'],
   apply: ['写回决定', 'Write back'],
   undo: ['撤销决定', 'Undo'],
@@ -234,6 +237,14 @@ const labels: Record<string, [string, string]> = {
 };
 export const label = (key: string | null | undefined, en: boolean) =>
   labels[key ?? 'unsynced']?.[en ? 1 : 0] ?? key;
+// Event states are shared with tasks, delivery and verification. Only a
+// model run itself can be recovered by preparing a new chat message.
+export function activityState(event: Activity) {
+  if ((event.kind === 'run' || event.kind === 'recovery') && interrupted(event)) return 'interrupted';
+  return event.proof === 'unknown' || event.state === 'writing' || event.state === 'review'
+    ? 'unknown'
+    : event.state;
+}
 export const time = (at: number | null, en: boolean) => (at === null ? label(null, en) : when(at));
 export function Badge({ state, en }: { state: string | null; en: boolean }) {
   const good = ['completed', 'passed', 'approved', 'applied', 'committed', 'settled', 'resolved'].includes(
@@ -243,6 +254,7 @@ export function Badge({ state, en }: { state: string | null; en: boolean }) {
   const busy = ['running', 'assigned', 'verifying', 'queued', 'text'].includes(state ?? '');
   const alert = [
     'review',
+    'interrupted',
     'unknown',
     'approval',
     'pending',
@@ -268,7 +280,14 @@ export function title(c: Board, session: string) {
 export function attention(w: Work, en: boolean) {
   if (w.attention === 'failed') return en ? 'Recheck failed' : '复验失败';
   if (w.attention === 'delivery') return en ? 'Undo or commit locally' : '撤销或本地提交';
-  if (w.attention === 'inspect') return en ? 'Outcome unknown · checking' : '结果未知 · 正在核查';
+  if (w.attention === 'inspect')
+    return w.mode === 'build'
+      ? en
+        ? 'Check build outcome'
+        : '核查工程结果'
+      : en
+        ? 'Check original receipt'
+        : '核查原回执';
   return label(w.attention, en);
 }
 export function nextPage(w: Work): Page {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ExecutionPage, TasksPage } from '@omnioperator/wb-contracts';
 import { Icon, short } from '../ui.js';
 import { ancestors } from '../trace.js';
+import { runState } from '../turn-recovery.js';
 import { Badge, type Board, label, Pager, type Task, time, title, usePage, Wait } from './data.js';
 type Node = ExecutionPage['items'][number]['target'];
 function Blank({ c }: { c: Board }) {
@@ -95,7 +96,10 @@ export function Flows({ c }: { c: Board }) {
             name={n.kind === 'task' ? 'task' : n.kind === 'worker' ? 'person' : info ? 'folder' : 'pulse'}
           />
           <strong>{n.kind === 'approval' ? (en ? 'Approval' : '审批') : label(n.kind, en)}</strong>
-          <Badge state={n.state} en={en} />
+          <Badge
+            state={n.kind === 'run' && data ? runState({ mode: data.mode, state: n.state }) : n.state}
+            en={en}
+          />
         </span>
         <span>
           {label(n.owner, en)}
@@ -139,9 +143,11 @@ export function Flows({ c }: { c: Board }) {
             <h3>{title(c, data.session)}</h3>
             {!!data.missing && <Badge state={null} en={en} />}
             <span className="spacer" />
-            <button type="button" onClick={() => c.open('tree', data)}>
-              {en ? 'Tasks' : '查看任务'}
-            </button>
+            {data.mode === 'build' && (
+              <button type="button" onClick={() => c.open('tree', data)}>
+                {en ? 'Tasks' : '查看任务'}
+              </button>
+            )}
             <button type="button" onClick={() => c.open('chat', data)}>
               {en ? 'Source chat' : '来源会话'}
             </button>
@@ -454,7 +460,7 @@ export function Tasks({ c, agents = false }: { c: Board; agents?: boolean }) {
               {en ? 'Planning & coordination · no development tools' : '规划与协调 · 无开发工具权限'}
             </small>
           </span>
-          <Badge state={c.overview.items[0].state} en={en} />
+          <Badge state={runState(c.overview.items[0])} en={en} />
         </button>
       )}
       {!rows && agent && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(agent) ? (

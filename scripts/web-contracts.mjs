@@ -3,17 +3,32 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync as read, writeFileSync as write } from 'node:fs';
 import { compile } from 'json-schema-to-typescript';
-import {
+import { providers } from '../runtime/providers/src/catalogue.ts';
+
+// Derive the public identifiers and allowed origins from the reviewed host
+// catalogue. The web schema and UI have no runtime dependency on providers.
+const idsFile = 'product/web/src/provider-ids.json';
+const origins = Object.fromEntries(providers.map((p) => [p.id, new URL(p.base).origin]));
+assert.equal(Object.keys(origins).length, providers.length);
+const idsSource = execFileSync(
+  process.execPath,
+  ['node_modules/@biomejs/biome/bin/biome', 'format', '--stdin-file-path=' + idsFile],
+  {
+    input: JSON.stringify(origins),
+    encoding: 'utf8',
+  },
+);
+if (process.argv.includes('--generate')) write(idsFile, idsSource);
+assert.equal(read(idsFile, 'utf8').replaceAll('\r\n', '\n'), idsSource, 'Run pnpm run generate');
+const {
+  activitySchema,
   branchPageSchema,
   catalogue,
+  clearPreviewSchema,
   eighth,
   eighthIPC,
   eighthRequest,
-  overviewSchema,
-  activitySchema,
   executionSchema,
-  tasksSchema,
-  clearPreviewSchema,
   fifth,
   fifthIPC,
   fifthRequest,
@@ -22,10 +37,19 @@ import {
   fourthRequest,
   ipcSchema,
   local,
+  modelBindingSchema,
+  modelConnectionsSchema,
+  modelCatalogueSchema,
+  modelDiscoverySchema,
+  legacyModelScopeSchema,
   modelScopeSchema,
+  ninth,
+  ninthIPC,
+  ninthRequest,
   original,
   originalIPC,
   originalRequest,
+  overviewSchema,
   readinessSchema,
   replySchema,
   requestSchema,
@@ -39,15 +63,20 @@ import {
   sixth,
   sixthIPC,
   sixthRequest,
+  tasksSchema,
+  tenth,
+  tenthIPC,
+  tenthRequest,
+  turnPointSchema,
   third,
   thirdIPC,
   thirdRequest,
   threadPageSchema,
   toolTraceSchema,
   wire,
-} from '../product/web/src/schema.ts';
+} = await import('../product/web/src/schema.ts');
 
-const latest = '1.8.0';
+const latest = '1.10.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -56,6 +85,8 @@ await check('1.4.0', fifth, fifthRequest, fifthIPC);
 await check('1.5.0', sixth, sixthRequest, sixthIPC);
 await check('1.6.0', seventh, seventhRequest, seventhIPC);
 await check('1.7.0', eighth, eighthRequest, eighthIPC);
+await check('1.8.0', ninth, ninthRequest, ninthIPC);
+await check('1.9.0', tenth, tenthRequest, tenthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -83,16 +114,29 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     format: false,
     ignoreMinAndMaxItems: true,
   });
+  const expandedModels = version === '1.9.0' || version === latest;
   const extra =
     version !== '1.0.0' && version !== '1.1.0'
-      ? await compile(JSON.parse(JSON.stringify(modelScopeSchema)), 'ModelScope', {
-          bannerComment: '',
-          unreachableDefinitions: false,
-          format: false,
-        })
+      ? await compile(
+          JSON.parse(JSON.stringify(expandedModels ? modelScopeSchema : legacyModelScopeSchema)),
+          'ModelScope',
+          {
+            bannerComment: '',
+            unreachableDefinitions: false,
+            format: false,
+          },
+        )
       : '';
   const projections = {
-    ...(version === latest
+    ...(expandedModels
+      ? {
+          ModelBinding: modelBindingSchema,
+          ModelConnections: modelConnectionsSchema,
+          ModelCatalogue: modelCatalogueSchema,
+          ModelDiscovery: modelDiscoverySchema,
+        }
+      : {}),
+    ...(['1.8.0', '1.9.0', latest].includes(version)
       ? {
           OverviewPage: overviewSchema,
           ActivityPage: activitySchema,
@@ -100,13 +144,16 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
           TasksPage: tasksSchema,
         }
       : {}),
-    ...(['1.4.0', '1.5.0', '1.6.0', '1.7.0', latest].includes(version)
+    ...(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', latest].includes(version)
       ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
       : {}),
-    ...(['1.5.0', '1.6.0', '1.7.0', latest].includes(version)
+    ...(['1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', latest].includes(version)
       ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema }
       : {}),
-    ...(['1.6.0', '1.7.0', latest].includes(version) ? { ClearPreview: clearPreviewSchema } : {}),
+    ...(['1.6.0', '1.7.0', '1.8.0', '1.9.0', latest].includes(version)
+      ? { ClearPreview: clearPreviewSchema }
+      : {}),
+    ...(version === latest ? { TurnPoint: turnPointSchema } : {}),
   };
   const outputs = [generated, ...(extra ? [extra] : [])];
   for (const [name, def] of Object.entries(projections)) {
@@ -143,7 +190,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         requestSchema,
         replySchema,
         ipcSchema,
-        ...(extra ? [modelScopeSchema] : []),
+        ...(extra ? [expandedModels ? modelScopeSchema : legacyModelScopeSchema] : []),
         ...Object.values(projections),
       ]),
     ),

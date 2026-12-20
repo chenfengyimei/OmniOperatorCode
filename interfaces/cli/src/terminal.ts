@@ -1,11 +1,15 @@
-import { createInterface } from 'node:readline/promises';
 import { randomUUID } from 'node:crypto';
-import { fault, safeText, requireThat } from '@omnioperator/product-core';
+import { createInterface } from 'node:readline/promises';
+import { fault, requireThat, safeText } from '@omnioperator/product-core';
 import type { Client, Project, Run } from '@omnioperator/product-sdk';
+
 const write = (text: string) => process.stdout.write(text);
 const show = (x: unknown) => write(safeText(typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
-import { owner } from './owner.js';
+
+import { projectModel } from '@omnioperator/product-sdk/model-v1';
 import { operate } from '@omnioperator/product-sdk/operator-v1';
+import { owner } from './owner.js';
+
 const commands = [
   '/terminal',
   '/delivery',
@@ -116,7 +120,7 @@ async function configure(rl: Reader, c: Client, p: Project) {
     }
     await p.trust(true);
   }
-  const model = await c.call('model.get', { project: p.id });
+  const model = await projectModel(c, p);
   if (model) show(model.provider + ' · ' + model.model);
   else show('暂未配置模型。请先用 omnicode model local 或 omnicode model go 设置模型及额度。');
 }
@@ -238,7 +242,7 @@ async function converse(rl: Reader, c: Client, p: Project, en: boolean, id?: str
       );
     else show(en ? '  No model configured · omnicode help' : '  模型未配置 · omnicode help');
   }
-  const modelSettings = () => c.call('model.get', { project });
+  const modelSettings = () => projectModel(c, p);
   showModel(await modelSettings());
   show(
     en

@@ -1,17 +1,18 @@
-import { observeTask, observeWorker } from './observed-work.js';
 import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
-import { type ModelSettings, validate } from '@omnioperator/pd-contracts';
+import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type CaseView, readCases } from './cases.js';
 import { checkReference, type Instrument, type Plan } from './engineering.js';
 import { channel, checksum, executionRenewals, pins } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
+import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
@@ -394,7 +395,9 @@ export async function remoteBuild(
   const cfg = pins(directory);
   const { spec, content } = plan;
   requireThat(
-    spec.bridge?.proof === cfg.environment.proof && (s.provider === 'local' || spec.disclose === 'go'),
+    spec.bridge?.proof === cfg.environment.proof &&
+      (s.provider === 'local' ||
+        ('disclose' in spec && spec.disclose === (s.provider === 'go' ? 'go' : 'remote'))),
     'DENIED',
   );
   const run = validate('pd10', db.need('run', id));
@@ -406,7 +409,7 @@ export async function remoteBuild(
     Date.now() < Math.min(spec.expires, ticket.expires) &&
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
-  const source = engineeringSource(s, db.project, id, spec.extras, spec);
+  const source = engineeringSource(s, db.project, id, spec.extras, spec, meter.credential, meter.failure);
   const binding = await exchange(cfg, signal, async (wire, info) => {
     requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
     const binding = digest([ticket.digest, info, db.generation]);

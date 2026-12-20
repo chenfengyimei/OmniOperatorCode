@@ -8,10 +8,14 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import {
   boardPages,
   branchPage,
+  modelCatalogue,
+  modelConnections,
+  modelDiscovery,
   modelScope,
   readiness,
   reply,
   threadPage,
+  turnPoint,
   toolTrace,
 } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
@@ -96,8 +100,22 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         ensure('flow' in result && result.flow === body.flow && result.run === body.run, 'CONFLICT');
       return result;
     }
+    case 'modelConnections':
+      return modelConnections(value);
+    case 'modelCatalogue':
+      return modelCatalogue(value);
+    case 'modelDiscover': {
+      const result = modelDiscovery(value);
+      ensure(result.connection === body.connection, 'CONFLICT');
+      return result;
+    }
     case 'modelScope':
       return modelScope(value);
+    case 'turnPoint': {
+      const result = turnPoint(value);
+      ensure(result.run === body.run && result.session === body.session, 'CONFLICT');
+      return result;
+    }
     case 'thread':
       return threadPage(value);
     case 'branchHistory':
@@ -232,7 +250,19 @@ export async function startWeb(options: {
           return json({
             instance: sessions.instance,
             version: '1.0.0',
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'],
+            versions: [
+              '1.0.0',
+              '1.1.0',
+              '1.2.0',
+              '1.3.0',
+              '1.4.0',
+              '1.5.0',
+              '1.6.0',
+              '1.7.0',
+              '1.8.0',
+              '1.9.0',
+              '1.10.0',
+            ],
             build,
           });
         const asset = table.get(req.url ?? '');
@@ -452,7 +482,11 @@ export async function startWeb(options: {
       await checkDaemon();
       await checkProject();
       const checked = projection(e.body, value);
-      if (['overview', 'activity', 'tasks', 'execution'].includes(command.action)) {
+      if (e.version !== '1.10.0' && e.version !== '1.9.0' && command.action === 'modelScope') {
+        const model = modelScope(checked).model;
+        ensure(!model || model.provider === 'local' || model.provider === 'go', 'VERSION');
+      }
+      if (['overview', 'activity', 'tasks', 'execution', 'turnPoint'].includes(command.action)) {
         const page = checked as { project: string; trust: number; generation: number };
         ensure(
           page.project === e.project && page.trust === e.trust && page.generation === e.generation,

@@ -85,6 +85,15 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     );
     return last && String(last['id']);
   }
+  // The thread window and a recovery locator must use identical trust
+  // and ordering rules even if several submissions have the same timestamp.
+  const visibleTurns = `WITH visible AS MATERIALIZED (
+        SELECT r.rowid AS seq, r.id
+        FROM records AS r
+        JOIN records AS b ON b.kind='binding' AND b.id=r.id
+        WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
+          AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
+      )`;
   // WB08 revisits the first four ids when switching conversations. Keep only
   // that small selection in this open journal, never bodies or authorization
   // decisions. The host still revalidates every visible row on each request.
@@ -116,13 +125,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     }
     // Count and select at the same SQLite snapshot.
     const result = row(
-      `WITH visible AS MATERIALIZED (
-        SELECT r.rowid AS seq, r.id
-        FROM records AS r
-        JOIN records AS b ON b.kind='binding' AND b.id=r.id
-        WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
-          AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
-      )
+      `${visibleTurns}
       SELECT (SELECT count(*) FROM visible) AS total, json_group_array(id) AS ids
       FROM (SELECT id FROM visible ORDER BY seq DESC LIMIT ? OFFSET ?)`,
       session,
@@ -141,6 +144,40 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       heads.set(session, { trust, total, ids: ids.slice() });
     }
     return { ids, total, next: end < total ? end : null };
+  }
+  // Keep turn links independent of titles, timestamps and the live event
+  // window. Only reuse screened text emitted for this turn's running revision.
+  function turnPoint(session: string, trust: number, run: string, streamingRevision?: number) {
+    const result = row(
+      `${visibleTurns}
+      SELECT (SELECT count(*) FROM visible WHERE seq < target.seq) AS ordinal
+      FROM visible AS target WHERE target.id=?`,
+      session,
+      trust,
+      run,
+    );
+    requireThat(result, 'DENIED');
+    let partial = '';
+    if (streamingRevision) {
+      const rows = prepare(
+        `SELECT body FROM events WHERE session=? AND json_extract(body,'$.run')=?
+          AND json_extract(body,'$.kind')='run.text' ORDER BY seq`,
+      ).iterate(session, run);
+      for (const record of rows) {
+        const e = validate('pd11', JSON.parse(String(record['body'])));
+        requireThat(
+          e.project === project &&
+            e.session === session &&
+            e.subject === run &&
+            e.run === run &&
+            e.revision === streamingRevision,
+          'REVIEW',
+        );
+        partial += e.text ?? '';
+        requireThat(partial.length <= 32768, 'REVIEW');
+      }
+    }
+    return { ordinal: Number(result['ordinal']), partial };
   }
   function atomic<T>(fn: () => T): T {
     heads.clear();
@@ -294,6 +331,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     list,
     latestRecheck,
     sessionRuns,
+    turnPoint,
     put,
     remove,
     redact,

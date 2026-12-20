@@ -59,6 +59,7 @@ function reason(state: string): Task['block'] {
       return null;
   }
 }
+
 function page<T>(all: T[], after: number, limit: number) {
   requireThat(after <= all.length, 'CONFLICT');
   const items = all.slice(after, after + limit);
@@ -344,8 +345,19 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       : undefined;
     const approval = positions.get(id) ?? null;
     const a = alerts.get(id);
+    // A missing meter or incomplete answer does not request a decision.
+    // Keep real effects, including builds without tasks, and unresolved writes.
+    const modelOnly =
+      r.mode !== 'build' &&
+      !list.length &&
+      !a?.workers.length &&
+      !a?.terminal &&
+      !a?.https &&
+      !a?.bridge &&
+      !a?.proofs &&
+      !a?.decisions.length;
     let attention: Summary['attention'] =
-      a?.unresolved || unresolved.has(id)
+      (a?.unresolved && !modelOnly) || unresolved.has(id)
         ? 'inspect'
         : approval !== null
           ? approvals[approval]?.action === 'execute'
@@ -433,7 +445,11 @@ export function board(db: Journal, p: ProductProject, q: Query) {
           }
         : null,
       block:
-        attention === 'inspect' ? 'unknown' : (reason(r.state) ?? (current ? reason(current.state) : null)),
+        attention === 'inspect'
+          ? 'unknown'
+          : modelOnly && r.state === 'review'
+            ? null
+            : (reason(r.state) ?? (current ? reason(current.state) : null)),
       proofs: count,
       result,
       attention,
@@ -461,9 +477,17 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     const list =
       q.scope === 'attention'
         ? queue
-        : q.scope === 'results'
-          ? all.filter((r) => r.result)
-          : [...all].sort((a, b) => Number(pending(byRun(b.run))) - Number(pending(byRun(a.run))));
+        : q.scope === 'interruptions'
+          ? all.filter(
+              (r) =>
+                r.mode !== 'build' &&
+                (r.state === 'review' ||
+                  r.state === 'failed' ||
+                  alerts.get(r.run)?.charge?.state === 'unknown'),
+            )
+          : q.scope === 'results'
+            ? all.filter((r) => r.result)
+            : [...all].sort((a, b) => Number(pending(byRun(b.run))) - Number(pending(byRun(a.run))));
     const batch = q.scope === 'interventions' ? page(orders, q.after, 32) : null;
     return boardPages.overview({
       ...meta,

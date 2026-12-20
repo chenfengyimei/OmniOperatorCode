@@ -81,6 +81,10 @@ test('the source start command opens the trusted project without input and can o
       expect(again.read()).toContain('完整工作台');
       expect(again.read()).not.toMatch(/输入 trust|配对|allow |http:\/\//);
       expect(documents(root)).toHaveLength(3);
+      const forwarded = start(root, path, ['--', '--project', path], { entry: source });
+      expect(await forwarded.done, forwarded.errors()).toBe(0);
+      expect(forwarded.read()).toContain('已复用本机工作台');
+      expect(documents(root)).toHaveLength(4);
       web.write('stop');
       expect(await web.done).toBe(0);
       expect(documents(root)).toHaveLength(0);

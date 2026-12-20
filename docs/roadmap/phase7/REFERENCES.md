@@ -35,8 +35,10 @@
 | `apps/cli/tests/web-auth.e2e.ts` | 借鉴真实 CLI 启动及 Host 校验。放弃 URL 携带令牌和跨重启保留 Cookie，改成一次配对并随代次失效 | N169–170，WF01–08 |
 | `packages/host/directory-picker-auto/src/resolve.ts`、`packages/host/directory-picker-auto/tests/client-selection.client.spec.tsx` | 依据图形会话、平台和选择器能力切换。无选择器时回本机确认，不开放远程目录浏览 | N171、N211–215，E01–02 |
 | `packages/api/workspace-controller/src/directory-picker.ts`、`packages/api/workspace-controller/tests/directory-picker.host.spec.ts` | 区分用户取消、无法选择和内部失败。项目登记、信任与目录选择继续分开 | N171，拒绝越界、取消不留信任 |
-| `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 同一视觉组件按请求键重置，具体决策走不同权威。禁止一个通用按钮跨审批类型复用 | N184、N199，E05 |
+| `packages/client/ui-approval/src/client/{ApprovalCard.tsx,ApprovalPanel.module.css}` | 采用会话卡片、折叠请求和底部操作区。按审批编号和摘要重置，审批中心与会话复用同一套校验和决定回执。交付继续独立确认 | N184、N199，E05，[会话内审批](../../acceptance/WEB.md#会话内审批与输入框) |
+| `packages/client/ui-permission-presets/src/client/PermissionSelect.tsx`、`packages/client/ui-conversation/src/client/skeleton/ContextMeter.tsx` | 借鉴三档权限菜单和悬停圆环。授权限当前窗口的特定会话、模型和后续消息。舍弃持久化权限和依赖供应商窗口的计算，按本机请求上限估算 | N180、N183、N184，[模式、回执和上下文](../../acceptance/WEB.md#会话内审批与输入框) |
 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts`、`packages/client/ui-deliverables/src/client/changes-diff.ts`、`packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 区分事件呈现、按需读差异、缺失与失败。只读失败可重取，变更命令必须查证 | N182、N196，E10 |
+| `packages/llm/llm-pi-ai/src/provider-data.generated.ts` | 只读核对 Qwen Token Plan 地区和套餐、Together AI 接口地址。各入口独立保存凭证，宿主固定目标 | N177、N183，[四入口查找与凭证隔离](../../acceptance/WEB.md#供应商目录与会话右栏) |
 
 ### Codex · [640a5d9e2442628656617620ff45059c2c2aacc2](https://github.com/openai/codex/tree/640a5d9e2442628656617620ff45059c2c2aacc2)
 
@@ -55,10 +57,11 @@
 | `packages/app/src/runtime/platform/platform.tsx`、`packages/app/src/new-session/project/controller.ts` | 按平台声明选择能力，保持视图与宿主分开。当前不实现桌面桥或多远端服务选择 | N166、N171，E01 |
 | `packages/app/src/new-session/location/machine.ts`、`packages/app/src/new-session/location/machine.test.ts` | 区分返回上一步和取消，恢复原搜索和焦点。不允许把草稿随意搬到另一项目 | N176–180，E02 |
 | `packages/app/src/home/sessions/load-machine.ts`、`packages/app/src/session/session-layout.ts` | 过期、加载和可见内容分别管理。信任失效不得为提升速度显示旧内容 | N178–179，WF09–12 |
-| `packages/app/src/session/timeline/follow.ts`、`packages/app/src/session/timeline/history-machine.ts`、`packages/app/src/session/timeline/history-machine.test.ts` | 跟随与离开底部分离，补页失败有冷却，空页且游标不动停止请求 | N179、N182，E03–04 |
+| `packages/app/src/session/timeline/follow.ts`、`packages/app/src/session/timeline/history-machine.ts`、`packages/app/src/session/timeline/history-machine.test.ts` | 跟随与离开底部分离，补页失败有冷却，空页且游标不动停止请求。恢复时借鉴切换会话后忽略迟到结果，采用宿主返回的轮次和当前水位核对原消息，避免循环翻页或重发请求 | N179、N182、N185，E03–04，[断点、丢信及跨会话验证](../../acceptance/WEB.md#模型中断与原消息恢复) |
 | `packages/app/src/session/requests/permission-machine.ts`、`packages/app/src/session/requests/permission-machine.test.ts` | 序号隔离迟到回信，已决定请求不再次启用。放弃永久允许和失联后直接再点 | N184，WF17–20 |
 | `packages/client/src/shared-events.ts`、`packages/client/test/shared-events.test.ts` | 同范围订阅按需复用，重连信号穿过过滤层。按信任与权限分区，不能跨身份共享正文 | N174、N208，WF13–16 |
 | `packages/session-ui/src/components/session-review.tsx` | 多文件审查、按行选择与展示组件分离。反馈在本项目额外绑定内容摘要、侧别与批准范围 | N195–196，E09–10 |
+| `packages/core/src/models-dev/snapshot.txt`、`packages/app/src/providers/connect` | 参考供应商分组及模型对应的聊天协议、工具标记。只推荐匹配当前协议的模型，不加载第三方插件，不引入账号配置 | N177、N183，[按模型查找与目录测试](../../acceptance/WEB.md#供应商目录与会话右栏) |
 
 ## 3. 实施前复核规则
 

@@ -49,6 +49,8 @@ try {
     '1.6.0',
     '1.7.0',
     '1.8.0',
+    '1.9.0',
+    '1.10.0',
   ]);
   assert((await (await fetch(origin)).text()).includes(build));
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -142,6 +144,12 @@ try {
     );
     assert(!JSON.stringify(data).includes('local verification'));
   }
+  const recovery = { ...context, version: '1.10.0' };
+  assert.equal(
+    (await send({ action: 'overview', after: 0, watermark: 0, scope: 'interruptions' }, recovery)).total,
+    0,
+  );
+  await send({ action: 'turnPoint', session: c.id, run: randomUUID() }, recovery, 403);
   const native = { ...context, version: '1.7.0' };
   await send({ action: 'addLocalProject' }, native, 403);
   await send({ action: 'showDirectory' }, native, 403);
@@ -156,7 +164,7 @@ try {
       build,
       versions,
       checks: [
-        'WB 1.0-1.8 + board + native scope + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear',
+        'WB 1.0-1.10 + interruption history + board + native scope + modelScope + directory hint + branchHistory + readiness + hidden run + guarded clear',
         'assets',
         'pair',
         'SDK to web events',

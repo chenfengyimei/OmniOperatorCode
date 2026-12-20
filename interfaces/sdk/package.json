@@ -16,6 +16,10 @@
       "types": "./src/collaboration-v1.ts",
       "import": "./dist/collaboration-v1.js"
     },
+    "./model-v1": {
+      "types": "./src/model-v1.ts",
+      "import": "./dist/model-v1.js"
+    },
     "./workbench-v1": {
       "types": "./src/workbench-v1.ts",
       "import": "./dist/workbench-v1.js"

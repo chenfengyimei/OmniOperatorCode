@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { requireThat } from '@omnioperator/product-core';
 
 // Only the owner-side manager provisions or removes a binding. Profile names
@@ -35,7 +35,7 @@ function run(program: string, args: string[], input = '') {
   return stdout.trim();
 }
 function check(secret: string) {
-  requireThat(/^[A-Za-z0-9_.-]{8,512}$/.test(secret), 'DENIED');
+  requireThat(/^[A-Za-z0-9_./+=:-]{8,512}$/.test(secret), 'DENIED');
   return secret;
 }
 function windows(protect: boolean, value: string, label: string) {

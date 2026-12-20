@@ -261,6 +261,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     checkEdge(layer, to, location);
     if (layer === to) return;
     const isolatedPort =
+      (spec === '@omnioperator/product-sdk/model-v1' &&
+        local(target) === 'interfaces/sdk/src/model-v1.ts' &&
+        ['omnicode', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/product-sdk/workbench-v1' &&
         local(target) === 'interfaces/sdk/src/workbench-v1.ts' &&
         ['web-gateway', 'tests'].includes(layer.name)) ||
@@ -316,6 +319,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-providers/catalogue-v1' &&
+        local(target) === 'runtime/providers/src/catalogue-v1.ts' &&
+        ['product-host', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||

@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { version } from '@omnioperator/pd-contracts';
 import { cleanText, exitFor, exits, fault, requireThat, safeText } from '@omnioperator/product-core';
 import { connect, type ProductRun, type Project, type Run } from '@omnioperator/product-sdk';
+import { projectModel } from '@omnioperator/product-sdk/model-v1';
 import { operate } from '@omnioperator/product-sdk/operator-v1';
 
 import { owner } from './owner.js';
@@ -267,7 +268,7 @@ async function runCli() {
     if (cmd === 'logs') return print(await call('events.list', { project, after: number(sub ?? '0') }));
     if (cmd === 'worker' && sub === 'list') return print(await call('workers.list', { project }));
     if (cmd === 'model') {
-      const current = await call('model.get', { project });
+      const current = await projectModel(client, p);
       if (!sub || sub === 'show') return print(current);
       requireThat((sub === 'local' && arg && a[3]) || sub === 'go');
       return print(

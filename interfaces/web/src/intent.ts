@@ -247,7 +247,13 @@ async function sha256(value: unknown) {
 export function bindWrite(project: { id: string; trust: number }, command: Write) {
   return {
     trust: project.trust,
-    digest: sha256([project.id, project.trust, command]).catch(() => undefined),
+    digest: sha256([
+      project.id,
+      project.trust,
+      command.action === 'modelConfigure'
+        ? { action: command.action, key: command.key, revision: command.revision }
+        : command,
+    ]).catch(() => undefined),
   };
 }
 export type WriteBinding = ReturnType<typeof bindWrite>;

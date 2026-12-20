@@ -1,3 +1,5 @@
+import origins from './provider-ids.json' with { type: 'json' };
+
 type Shape = Record<string, unknown>;
 const text = (maxLength: number, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const list = (items: unknown, maxItems = 64, minItems = 0) => ({
@@ -362,6 +364,112 @@ add(
 add(7, 'activity', { ...paging, ...activityFilters }, false, Object.keys(activityFilters));
 add(12, 'tasks', { ...paging, ...taskFilters }, false, Object.keys(taskFilters));
 add(12, 'execution', { ...paging, run, flow: choice('information', 'execution') });
+// Keep every previous arm immutable. Only 1.9 accepts a model choice on a turn.
+export const ninth = catalogue.slice();
+const modelName = { type: 'string', pattern: '^[A-Za-z0-9_./:-]{1,128}$' };
+for (const [i, cmd] of ninth.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
+  catalogue[i] = {
+    ...cmd,
+    schema: {
+      ...cmd.schema,
+      properties: {
+        ...cmd.schema.properties,
+        binding: record({ revision, connection: uuid, model: modelName }, ['connection', 'model']),
+      },
+    },
+  };
+}
+const providerId = choice(...Object.keys(origins));
+const catalogModel = { type: 'string', pattern: '^[A-Za-z0-9_./:-]{0,128}$' };
+const port = num(1024, 65535);
+const connectionName = text(48);
+const providerProtocol = choice('openai-completions', 'anthropic-messages', 'gemini');
+const providerCategory = choice('official', 'aggregator', 'china', 'cloud', 'local');
+add(11, 'modelConnections', { session }, false, ['session']);
+add(11, 'modelCatalogue');
+add(11, 'modelDiscover', { connection: uuid });
+add(
+  11,
+  'modelConfigure',
+  {
+    revision: nat,
+    name: connectionName,
+    provider: providerId,
+    storage: choice('system', 'temporary'),
+    credential: { type: 'string', pattern: '^[!-~]{8,512}$' },
+    model: modelName,
+    models: list(modelName, 64),
+    port,
+    replace: uuid,
+  },
+  true,
+  ['credential', 'storage', 'model', 'models', 'port', 'replace'],
+);
+add(11, 'modelDefault', { revision, connection: uuid }, true);
+// WB 1.10 adds only reads. Keep the 1.9 overview arm (including its scope) intact.
+export const tenth = catalogue.slice();
+for (const [i, cmd] of tenth.entries()) {
+  if (cmd.action !== 'overview') continue;
+  catalogue[i] = {
+    ...cmd,
+    schema: {
+      ...cmd.schema,
+      properties: {
+        ...cmd.schema.properties,
+        scope: choice('all', 'attention', 'results', 'interventions', 'interruptions'),
+      },
+    },
+  };
+}
+add(8, 'turnPoint', { session, run });
+export const modelConnectionsSchema = record({
+  revision: nat,
+  current: nullable(uuid),
+  ready: yes,
+  selected: nullable(uuid),
+  selectedModel: nullable(modelName),
+  items: list(
+    record(
+      {
+        id: uuid,
+        name: connectionName,
+        model: modelName,
+        models: list(modelName, 64),
+        provider: providerId,
+        storage: choice('system', 'temporary', 'local'),
+        ready: yes,
+        port,
+      },
+      ['port', 'models'],
+    ),
+    16,
+  ),
+});
+export const modelCatalogueSchema = record({
+  providers: list(
+    record({
+      id: providerId,
+      name: text(64),
+      nameZh: text(64),
+      defaultModel: catalogModel,
+      models: list(modelName, 16),
+      discoverable: yes,
+      requiresCredential: yes,
+      local: yes,
+      protocol: providerProtocol,
+      category: providerCategory,
+    }),
+    256,
+  ),
+});
+export const modelDiscoverySchema = record({
+  connection: uuid,
+  provider: providerId,
+  revision: nat,
+  models: list(modelName, 512),
+  truncated: yes,
+});
 const windowFields = { project: id, trust: pos, generation: pos, cursor: nat, next: nullable(pos) };
 const base = { run, session, mode: choice('ask', 'plan', 'build') };
 const status = choice(
@@ -374,6 +482,20 @@ const status = choice(
   'failed',
   'review',
 );
+// The ordinal counts eligible turns from the oldest, like WB08 bookmarks.
+export const turnPointSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  ...base,
+  state: status,
+  revision,
+  ordinal: nat,
+  model: nullable(modelName),
+  usage: choice('none', 'reserved', 'settled', 'unknown'),
+  partial: text(32768, 0),
+});
 const evidence = choice('missing', 'observed', 'pending', 'passed', 'failed', 'stale', 'unknown');
 const attention = choice(
   'disclose',
@@ -575,7 +697,7 @@ export const branchPageSchema = record({
   next: nullable(num(1, 11)),
   items: { type: 'array', items: exchange, maxItems: 4 },
 });
-export const modelScopeSchema = record({
+export const legacyModelScopeSchema = record({
   model: nullable(
     record({
       revision,
@@ -600,6 +722,22 @@ export const modelScopeSchema = record({
     }),
   ),
 });
+const modelTerms = { revision, provider: providerId, model: modelName, tokens: pos, rate: pos, cost: pos };
+// The extended binding is only used by the host and its execution guest.
+// No web command accepts this record or its endpoint.
+export const modelBindingSchema = record({ ...modelTerms, project: id, endpoint: text(4096) });
+export const modelScopeSchema = {
+  ...legacyModelScopeSchema,
+  properties: {
+    ...legacyModelScopeSchema.properties,
+    model: nullable(
+      record({
+        ...modelTerms,
+        origin: { type: 'string', pattern: '^(https://[a-z0-9.-]+|http://127[.]0[.]0[.]1:[0-9]{1,5})$' },
+      }),
+    ),
+  },
+};
 export function wire(version: string, commands: typeof catalogue) {
   return record(
     {
@@ -660,7 +798,11 @@ export const seventhRequest = wire('1.6.0', seventh);
 export const seventhIPC = local(seventh);
 export const eighthRequest = wire('1.7.0', eighth);
 export const eighthIPC = local(eighth);
-export const requestSchema = wire('1.8.0', catalogue);
+export const ninthRequest = wire('1.8.0', ninth);
+export const ninthIPC = local(ninth);
+export const tenthRequest = wire('1.9.0', tenth);
+export const tenthIPC = local(tenth);
+export const requestSchema = wire('1.10.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

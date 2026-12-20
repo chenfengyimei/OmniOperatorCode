@@ -1,7 +1,24 @@
-import { useMemo, useState } from 'react';
-import type { ChangeAnchor } from './channel.js';
+import { useEffect, useMemo, useState } from 'react';
+import type { ChangeAnchor, Tools } from './channel.js';
+import type { DeliveryHint, Ticket } from './intent.js';
+import { Icon } from './ui.js';
 
 export type Change = { file: string; patch: string; from: string; to: string };
+export type Review = {
+  decision: { id: string; base: string; candidate: string; evidence: string[] };
+  proof: null | {
+    job: string;
+    state: string;
+    candidate: string;
+    digest: string | null;
+    test?: { status: string; exit: number | null };
+  };
+  eligible: boolean;
+  delivery?: DeliveryHint;
+  tests: unknown;
+  changes: Change[];
+  tickets: Ticket[];
+};
 type Link = { run: string; base: string; candidate: string };
 type Feedback = ((anchor: ChangeAnchor) => void) | undefined;
 type Row = { side: 'base' | 'candidate'; line: number; text: string; ending: 'LF' | 'CRLF' | 'EOF' };
@@ -49,6 +66,131 @@ function visible(text: string, spaces: boolean) {
     c === '\t' ? c : '⟦U+' + c.codePointAt(0)?.toString(16).padStart(4, '0').toUpperCase() + '⟧',
   );
   return spaces ? safe.replaceAll(' ', '·').replaceAll('\t', '⇥').replaceAll('\u00a0', '⍽') : safe;
+}
+
+function summarize(changes: Change[]) {
+  let added = 0,
+    removed = 0,
+    complete = true;
+  const files = changes.map(({ file, patch }) => {
+    const hunk = range(patch);
+    if (!hunk) complete = false;
+    else {
+      added += hunk.after.length;
+      removed += hunk.before.length;
+    }
+    return {
+      path: visible(file, false),
+      counts: hunk && { added: hunk.after.length, removed: hunk.before.length },
+    };
+  });
+  return { files, total: complete ? { added, removed } : undefined };
+}
+
+function Counts({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="change-counts" dir="ltr">
+      <span>+{added}</span>
+      <span>−{removed}</span>
+    </span>
+  );
+}
+
+// Only the latest visible candidate is read. Keep counts here, never the
+// patch, delivery state or authority to act on the review.
+export function ChangeSummary({
+  tools: { request, lang: en },
+  run,
+  inspect,
+}: {
+  tools: Tools;
+  run: string;
+  inspect: (id: string) => void;
+}) {
+  const [summary, set] = useState<ReturnType<typeof summarize>>();
+  const [all, expand] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void request<Review>({ action: 'review', run })
+      .then(({ decision, changes }) => {
+        if (active && decision.id === run && decision.candidate && changes.length) set(summarize(changes));
+      })
+      // The review button still opens the full pane with its own error handling.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [request, run]);
+  const label = en ? 'Inspect changes' : '审查差异与证据';
+  const files = summary?.files ?? [];
+  const more = files.length - 3;
+  return (
+    <div className={summary ? 'change-summary' : 'change-link'}>
+      <header>
+        {summary && (
+          <>
+            <span className="change-icon">
+              <Icon name="diff" size={18} />
+            </span>
+            <div>
+              <b>
+                {en ? 'Candidate changes' : '候选变更'} · {files.length}{' '}
+                {en ? (files.length === 1 ? 'file' : 'files') : '个文件'}
+              </b>
+              {summary.total && <Counts {...summary.total} />}
+            </div>
+            <span className="spacer" />
+          </>
+        )}
+        <button
+          type="button"
+          className="outline"
+          aria-label={label}
+          title={label}
+          onClick={() => inspect(run)}
+        >
+          {summary ? (
+            en ? (
+              'Review'
+            ) : (
+              '审阅'
+            )
+          ) : (
+            <>
+              <Icon name="diff" />
+              {label}
+            </>
+          )}
+        </button>
+      </header>
+      {summary && (
+        <>
+          <ul>
+            {(all ? files : files.slice(0, 3)).map(({ path, counts }) => (
+              <li key={path}>
+                <bdi dir="ltr" title={path}>
+                  {path}
+                </bdi>
+                {counts && <Counts {...counts} />}
+              </li>
+            ))}
+          </ul>
+          {more > 0 && (
+            <button type="button" aria-expanded={all} onClick={() => expand(!all)}>
+              {all
+                ? en
+                  ? 'Show less'
+                  : '收起'
+                : en
+                  ? 'Show ' + more + ' more'
+                  : '再显示 ' + more + ' 个文件'}
+              <Icon name={all ? 'up' : 'down'} size={14} />
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 function Hunk({

@@ -33,6 +33,8 @@ type Page = {
   };
 };
 type Entry = { launch?: string; reload?: string; sequence?: string };
+const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0';
+const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
   const direct = p.direct;
   if (value === undefined) {
@@ -40,7 +42,7 @@ function reserve(p: Page, e: Envelope, value: string | undefined) {
   } else {
     // A manual grant (including manual work) or a legacy refresh cannot
     // opt in. The initial claim must be signed by the private launch page.
-    ensure(direct?.sequenced && e.version === '1.8.0');
+    ensure(direct?.sequenced && sequenced(e));
     const sequence = Number(value);
     ensure(Number.isSafeInteger(sequence) && sequence > 0 && String(sequence) === value);
     if (!p.claimed) ensure(e.body.action === 'claim' && sequence === 1);
@@ -184,7 +186,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.body.action !== 'pair' &&
           /^[1-9]\d{0,15}$/.test(sequence),
       );
-    const guardedClear = e.version === '1.6.0' || e.version === '1.7.0' || e.version === '1.8.0';
+    const guardedClear = e.version === '1.6.0' || e.version === '1.7.0' || sequenced(e);
     if (proof !== undefined)
       ensure(!reload && e.body.action === 'pair' && guardedClear && /^[a-f0-9]{64}$/.test(proof));
     if (reload !== undefined)
@@ -231,12 +233,12 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         const scope = directScope(proof, true);
         page.mode = 'work';
         page.scopes = [scope];
-        page.direct = { started: 0, sequenced: e.version === '1.8.0' };
+        page.direct = { started: 0, sequenced: sequenced(e) };
         launches.delete(proof);
       } else if (previous) {
         const old = current(previous.id);
         ensure(old?.direct?.transfer && old.claimed && old.mode, 'LOCKED');
-        ensure(!old.direct.sequence || e.version === '1.8.0', 'VERSION');
+        ensure(!old.direct.sequence || sequenced(e), 'VERSION');
         // Rotate the page key, never the project, host generation or deadlines.
         page.mode = old.mode;
         page.scopes = old.scopes;
@@ -319,6 +321,15 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     ensure(e.body.action !== 'hello' && e.project && e.trust);
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
     ensure(scope);
+    if (
+      e.body.action === 'modelConfigure' ||
+      e.body.action === 'modelDefault' ||
+      e.body.action === 'modelConnections' ||
+      e.body.action === 'modelCatalogue' ||
+      e.body.action === 'modelDiscover' ||
+      'binding' in e.body
+    )
+      ensure(p.direct?.sequence && p.mode === 'work' && supportsModels(e));
     if ('key' in e.body) {
       const action = e.body.action;
       if (p.guardedClear && action === 'change') ensure(e.body.state !== 'clear', 'VERSION');
@@ -344,7 +355,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     if (e.body.action === 'chooseProject') return { scope, selection: true as const };
     if (e.body.action === 'addLocalProject' || e.body.action === 'showDirectory') {
       const action = e.body.action;
-      ensure((e.version === '1.7.0' || e.version === '1.8.0') && p.direct && p.mode === 'work');
+      ensure((e.version === '1.7.0' || sequenced(e)) && p.direct && p.mode === 'work');
       ensure(action !== 'addLocalProject' || p.scopes.length < 16, 'BUDGET');
       const check = () => {
         ensure(current(id) === p && !p.direct?.transfer && p.opened.get(scope.id) === gen, 'LOCKED');

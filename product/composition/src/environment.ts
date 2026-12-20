@@ -1,9 +1,10 @@
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import { pathOf } from '@omnioperator/cp-core';
-import { validate as checkRecord, type ModelSettings } from '@omnioperator/pd-contracts';
+import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
-import { readiness, type Readiness } from '@omnioperator/wb-contracts';
+import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { type Readiness, readiness } from '@omnioperator/wb-contracts';
 import { restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
 import { terminalSuite } from './terminal.js';
@@ -108,10 +109,13 @@ export function declaration(directory: string, projectId: string) {
 }
 type Declaration = ReturnType<typeof declaration>;
 export function validForModel({ cfg, extensions }: Declaration, model: ModelSettings) {
+  const remote =
+    model.provider === 'go'
+      ? cfg['disclose'] === 'go'
+      : model.provider !== 'local' && cfg['disclose'] === 'remote' && cfg['provider'] === model.provider;
   return (
     model.provider === 'local' ||
-    (model.provider === 'go' &&
-      cfg['disclose'] === 'go' &&
+    (remote &&
       cfg['model'] === model.model &&
       !cfg['inventoryDigest'] &&
       extensions.length === 0 &&

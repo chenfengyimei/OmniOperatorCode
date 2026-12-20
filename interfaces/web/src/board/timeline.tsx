@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import { Icon, short } from '../ui.js';
-import { type Activity, Badge, type Board, label, Pager, time, title, usePage, Wait } from './data.js';
+import {
+  type Activity,
+  activityState,
+  Badge,
+  type Board,
+  label,
+  Pager,
+  time,
+  title,
+  usePage,
+  Wait,
+} from './data.js';
 
 const valid = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(value);
 const actors = ['user', 'main', 'worker', 'tool', 'approval', 'delivery', 'host'];
@@ -65,7 +76,9 @@ export function ActivityFeed({
     ));
   const row = (e: Activity) => {
     const link = e.run && e.session ? { run: e.run, session: e.session } : undefined;
-    const unknown = e.proof === 'unknown' || e.state === 'writing' || e.state === 'review';
+    const status = activityState(e);
+    const resume = status === 'interrupted';
+    const unknown = status === 'unknown';
     const result = ['delivery', 'candidate', 'verification'].includes(e.kind);
     const destination = unknown
       ? 'recovery'
@@ -78,8 +91,9 @@ export function ActivityFeed({
             : e.kind === 'collaboration'
               ? 'collaboration'
               : 'chat';
-    const kind =
-      e.kind === 'approval'
+    const kind = resume
+      ? label(e.mode, en)
+      : e.kind === 'approval'
         ? en
           ? 'Approval'
           : '审批'
@@ -124,9 +138,7 @@ export function ActivityFeed({
               {!preview && e.reference && ' · ' + (en ? 'Ref ' : '关联 ') + short(e.reference)}
             </small>
           </span>
-          {!(e.kind === 'conversation' && e.state === 'created') && (
-            <Badge state={unknown ? 'unknown' : e.state} en={en} />
-          )}
+          {!(e.kind === 'conversation' && e.state === 'created') && <Badge state={status} en={en} />}
         </button>
         {!preview && (
           <div className="wb-jumps">
@@ -136,8 +148,11 @@ export function ActivityFeed({
               </button>
             )}
             {e.session && (
-              <button type="button" onClick={() => c.open('chat', { session: e.session ?? '', run: '' })}>
-                {en ? 'Source chat' : '来源会话'}
+              <button
+                type="button"
+                onClick={() => c.open('chat', resume && link ? link : { session: e.session ?? '', run: '' })}
+              >
+                {resume ? (en ? 'Continue in chat' : '回到会话继续') : en ? 'Source chat' : '来源会话'}
               </button>
             )}
             {destination !== 'chat' && (

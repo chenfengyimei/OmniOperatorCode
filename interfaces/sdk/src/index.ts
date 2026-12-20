@@ -46,7 +46,17 @@ type Outputs = {
 };
 function launch(root: string) {
   const env: NodeJS.ProcessEnv = { OMNICODE_HOME: root };
-  for (const name of ['HOME', 'LOCALAPPDATA', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'OPENCODE_GO_API_KEY']) {
+  const desktop = process.platform === 'linux' ? ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'] : [];
+  for (const name of [
+    'HOME',
+    'LOCALAPPDATA',
+    'SystemRoot',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'OPENCODE_GO_API_KEY',
+    ...desktop,
+  ]) {
     const value = process.env[name];
     if (value) env[name] = value;
   }

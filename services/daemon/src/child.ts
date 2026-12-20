@@ -1,12 +1,26 @@
-import { projectHost } from '@omnioperator/product-host';
-import { fault, parseLocal } from '@omnioperator/product-core';
-import { validate } from '@omnioperator/pd-contracts';
 import { join } from 'node:path';
+import { validate } from '@omnioperator/pd-contracts';
+import { fault, parseLocal } from '@omnioperator/product-core';
+import { projectHost } from '@omnioperator/product-host';
 import { privateDirectory } from '@omnioperator/product-transport';
+import { credential, provision } from './vault.js';
 
 const root = privateDirectory(process.argv[2] ?? '');
 const project = validate('pd07', JSON.parse(process.argv[3] ?? ''));
-const host = projectHost(root, privateDirectory(join(root, 'projects', project.id)), project);
+const directory = privateDirectory(join(root, 'projects', project.id));
+function slotDirectory(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('DENIED');
+  return privateDirectory(join(directory, 'model-' + id));
+}
+const host = projectHost(root, directory, project, {
+  read: (slot) => credential(slotDirectory(slot)),
+  store: (slot, value) => {
+    provision(slotDirectory(slot), 'set', value);
+  },
+  remove: (slot) => {
+    provision(slotDirectory(slot), 'remove');
+  },
+});
 let closing = false;
 function close() {
   if (closing) return;

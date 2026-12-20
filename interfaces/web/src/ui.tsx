@@ -7,10 +7,21 @@ const reasons: Record<string, string[]> = {
   BUDGET: ['超过请求或执行预算，请缩小范围', 'Request or execution budget exceeded.'],
   APPROVAL: ['尚缺必要的同意或审批，请先核对审批状态', 'Check the required consent and approvals first.'],
   REVIEW: ['结果需要核查，请勿重复操作', 'Review the original operation before continuing.'],
-  OPEN_LOCAL: ['请切回启动时自动打开的工作台窗口。', 'Switch to the window opened by the launcher.'],
+  OPEN_LOCAL: [
+    '当前标签是普通本机地址，不包含工作台授权。请从启动器重新打开当前项目。',
+    'This tab is a normal local address without workbench access. Reopen this project from the launcher.',
+  ],
   LOCKED: ['此页面的访问权限已失效。', 'This page no longer has access.'],
   VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],
   UNAVAILABLE: ['连接暂不可用，请检查本机服务', 'Check the local service.'],
+  BUILD_ENVIRONMENT: [
+    '项目隔离环境未就绪，构建消息已保留在输入框。',
+    'The project isolation environment is not ready. The build message stays in the composer.',
+  ],
+  BUILD_MODEL: [
+    '当前模型与项目构建声明不匹配，构建消息已保留在输入框。',
+    'The current model does not match the project build declaration. The build message stays in the composer.',
+  ],
 };
 export function describe(reason: unknown, en: boolean) {
   const code = reason instanceof Error ? reason.message : String(reason);
@@ -42,13 +53,18 @@ const paths = {
   history: 'M3 11a9 9 0 1 1 1 6M3 5v6h6m3-4v5l4 2',
   close: 'm6 6 12 12m-12 0L18 6',
   shield: 'M12 2 3 6v5q1 8 9 11 8-3 9-11V6zM8 12l3 3 5-6',
-  more: 'M5 12h.1M12 12h.1M19 12h.1',
+  more: 'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  copy: 'M8 8h13v13H8zM15 4V3H3v12h1',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
+  trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  restore: 'M5 10a8 8 0 1 1 1 7M5 4v6h6',
   moon: 'M20 15A9 9 0 019 3a9 9 0 1 0 11 12Z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
   diff: 'M4 4h16v16H4zM8 9h8m-8 6h8m-4-3v6',
   refresh: 'M20 9a8 8 0 1 0 0 6m0-12v6h-6',
   branch:
     'M6 8v8m0-1q12 1 12-7M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0m0 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12-14a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  unlock: 'M5 10h14v11H5zm3 0V7a4 4 0 0 1 8 0m-4 7v3',
   lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 5v2',
   external: 'M14 4h6v6M20 4l-9 9m-1-8H4v15h15v-6',
   folder: 'M3 5h7l2 3h9v12H3z',

@@ -10,6 +10,8 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
+      '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
       '@omnioperator/ex-core': ['./extensions/core/src/index.ts'],
       '@omnioperator/sb-providers/lease-v1': ['./sandbox/providers/src/lease-v1.ts'],
@@ -535,4 +537,25 @@ test('only the designated product adapters can open native workers and processes
   expect(bad.status).not.toBe(0);
   for (const file of ['workbench.ts', 'ntfs.ts', 'bridge.ts'])
     expect(bad.stderr).toContain('[product-native] product/composition/src/' + file);
+});
+
+test('only the product host can bind providers from the fixed directory', async () => {
+  const entry = "import '@omnioperator/rt-providers/catalogue-v1';";
+  const files = {
+    'runtime/providers/src/catalogue-v1.ts': 'export {};',
+    'product/composition/src/main.ts': entry,
+  };
+  expect((await check(files)).status).toBe(0);
+  const blocked = await check({ ...files, 'models/providers/src/index.ts': entry });
+  expect(blocked.status).not.toBe(0);
+  expect(blocked.stderr + blocked.stdout).toContain('catalogue-v1');
+});
+
+test('terminal can read the current model via a dedicated SDK entry, HTTP cannot', async () => {
+  const entry = "import '@omnioperator/product-sdk/model-v1';";
+  const files = { 'interfaces/sdk/src/model-v1.ts': 'export {};', 'interfaces/cli/src/index.ts': entry };
+  expect((await check(files)).status).toBe(0);
+  const denied = await check({ ...files, 'interfaces/api/src/index.ts': entry });
+  expect(denied.status).not.toBe(0);
+  expect(denied.stderr + denied.stdout).toContain('model-v1');
 });

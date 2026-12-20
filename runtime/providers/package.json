@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "import": "./dist/index.js"
     },
+    "./catalogue-v1": {
+      "types": "./src/catalogue-v1.ts",
+      "import": "./dist/catalogue-v1.js"
+    },
     "./go-v1": {
       "types": "./src/go-v1.ts",
       "import": "./dist/go-v1.js"

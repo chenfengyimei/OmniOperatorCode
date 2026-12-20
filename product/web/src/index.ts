@@ -1,58 +1,87 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
   ActivityPage,
-  ExecutionPage,
-  OverviewPage,
-  TasksPage,
   BranchPage,
   ClearPreview,
+  ExecutionPage,
+  ModelBinding,
+  ModelCatalogue,
+  ModelConnections,
+  ModelDiscovery,
   ModelScope,
+  OverviewPage,
   Readiness,
+  TasksPage,
   ThreadPage,
   ToolTrace,
+  TurnPoint,
   WebCommand,
 } from './generated.js';
+import origins from './provider-ids.json' with { type: 'json' };
 import {
-  eighth,
-  overviewSchema,
   activitySchema,
-  tasksSchema,
-  executionSchema,
   branchPageSchema,
   catalogue,
   clearPreviewSchema,
+  eighth,
+  executionSchema,
   fifth,
   fourth,
   local,
+  modelBindingSchema,
+  modelCatalogueSchema,
+  modelConnectionsSchema,
+  modelDiscoverySchema,
   modelScopeSchema,
+  ninth,
   original,
+  overviewSchema,
   readinessSchema,
   replySchema,
   routed,
   second,
   seventh,
   sixth,
+  tasksSchema,
   third,
   threadPageSchema,
   toolTraceSchema,
+  tenth,
+  turnPointSchema,
   wire,
 } from './schema.js';
 
 export type {
   ActivityPage,
-  ExecutionPage,
-  OverviewPage,
-  TasksPage,
   BranchPage,
   ClearPreview,
+  ExecutionPage,
+  ModelBinding,
+  ModelCatalogue,
+  ModelConnections,
+  ModelDiscovery,
   ModelScope,
+  OverviewPage,
   Readiness,
+  TasksPage,
   ThreadPage,
   ToolTrace,
+  TurnPoint,
   WebCommand,
 };
 export type Envelope = {
-  version: '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0' | '1.4.0' | '1.5.0' | '1.6.0' | '1.7.0' | '1.8.0';
+  version:
+    | '1.0.0'
+    | '1.1.0'
+    | '1.2.0'
+    | '1.3.0'
+    | '1.4.0'
+    | '1.5.0'
+    | '1.6.0'
+    | '1.7.0'
+    | '1.8.0'
+    | '1.9.0'
+    | '1.10.0';
   request: string;
   build: string;
   instance: string;
@@ -131,7 +160,20 @@ const v14 = byAction<Envelope>(fifth, '1.4.0');
 const v15 = byAction<Envelope>(sixth, '1.5.0');
 const v16 = byAction<Envelope>(seventh, '1.6.0');
 const v17 = byAction<Envelope>(eighth, '1.7.0');
-const current = byAction<Envelope>(catalogue, '1.8.0');
+const v18 = byAction<Envelope>(ninth, '1.8.0');
+const v19 = byAction<Envelope>(tenth, '1.9.0');
+const current = byAction<Envelope>(catalogue, '1.10.0');
+const point = checker<TurnPoint>(turnPointSchema);
+export function turnPoint(raw: unknown) {
+  const view = point(raw);
+  if (view.partial && (view.mode === 'build' || !['review', 'failed', 'cancelled'].includes(view.state)))
+    throw Error('INVALID');
+  return view;
+}
+export const modelBinding = checker<ModelBinding>(modelBindingSchema);
+export const modelCatalogue = checker<ModelCatalogue>(modelCatalogueSchema);
+export const modelDiscovery = checker<ModelDiscovery>(modelDiscoverySchema);
+export const modelConnections = checker<ModelConnections>(modelConnectionsSchema);
 export const boardPages = {
   overview: checker<OverviewPage>(overviewSchema),
   activity: checker<ActivityPage>(activitySchema),
@@ -163,7 +205,17 @@ export function toolTrace(value: unknown) {
 }
 export const threadPage = checker<ThreadPage>(threadPageSchema);
 export const branchPage = checker<BranchPage>(branchPageSchema);
-export const modelScope = checker<ModelScope>(modelScopeSchema);
+const scope = checker<ModelScope>(modelScopeSchema);
+export function modelScope(value: unknown) {
+  const result = scope(value);
+  const m = result.model;
+  if (
+    m &&
+    (m.provider === 'local' ? !m.origin.startsWith('http://127.0.0.1:') : origins[m.provider] !== m.origin)
+  )
+    throw Error('INVALID');
+  return result;
+}
 export function envelope(raw: unknown) {
   if (raw && typeof raw === 'object' && 'version' in raw) {
     if (raw.version === '1.0.0') return first(raw);
@@ -173,6 +225,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.9.0') return v19(raw);
+    if (raw.version === '1.8.0') return v18(raw);
     if (raw.version === '1.7.0') return v17(raw);
   }
   return current(raw);

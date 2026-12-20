@@ -1,16 +1,13 @@
-.modern{--rail-width:228px;--panel-pad:clamp(16px,2vw,25px)}
-.modern .rail{flex-basis:var(--rail-width);width:var(--rail-width);background:var(--sub)}
-.modern .brand strong{font-size:15px}
-.modern .brand{gap:7px}
-.modern .links{display:grid;gap:3px}
-.modern .links .nav{min-height:39px}
-.modern .rail .new{border-color:var(--line);background:var(--bg);color:var(--text)}
-.modern .rail .new:hover{border-color:var(--brand)}
-.modern .top{height:60px;gap:8px}
+.modern{--rail-width:212px;--panel-pad:clamp(16px,2vw,25px)}
+.modern .rail{flex-basis:var(--rail-width);width:var(--rail-width);background:color-mix(in srgb,var(--bg) 96%,var(--text));padding-inline:9px;border-right:0}
+.modern .links{display:grid;gap:1px}
+.modern .top{height:60px;gap:8px;container-type:inline-size}
 .modern .top .alert{margin-left:0}
 .modern .top .wb-project{min-width:0;flex:0 1 auto}
-.wb-project span,.wb-strip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-project span{max-width:19vw}
+.wb-project span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:19vw}
+.top>.wb-state{flex:none;white-space:nowrap}
+@container (max-width:900px){.top .wb-chat-action{display:none}}
+@container (max-width:380px){.top>.wb-state{display:none}}
 .wb-key{border-color:var(--line)}
 .wb-phase{flex:none}
 .wb-phase .dot{margin-right:4px}
@@ -20,10 +17,8 @@
 .wb-home{display:grid;gap:20px}
 .wb-content *, .wb-detail *, .wb-decisions *{min-width:0}
 .wb-content button,.wb-detail button,.wb-decisions button{overflow-wrap:anywhere}
-.wb-tabs,.wb-sub,.wb-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.wb-sub,.wb-strip{padding:6px 18px}
-.wb-strip b{max-width:35%;font-size:13px}
-.wb-strip{background:var(--sub)}
+.wb-tabs,.wb-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.wb-sub{padding:6px 18px}
 .wb-tabs{gap:clamp(8px,1.8vw,30px);padding-top:8px}
 .wb-tabs button{min-height:47px;padding:10px 2px;border:0;border-radius:0;border-bottom:2px solid transparent}
 .wb-tabs button[aria-current=page]{color:var(--brand);border-color:currentColor;font-weight:600}
@@ -150,9 +145,8 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-hero>div{width:100%}
  .wb-art{display:none}
  .wb-content,.wb-home{gap:14px}
- .wb-strip b,.wb-scope svg,.wb-tabs svg{display:none}
- .wb-strip,.wb-sub{gap:3px;padding:4px 9px}
- .wb-strip button,.wb-strip .wb-state{font-size:12px;padding:3px 5px}
+ .wb-scope svg,.wb-tabs svg{display:none}
+ .wb-sub{gap:3px;padding:4px 9px}
  .wb-flow li{grid-template-columns:minmax(0,1fr);gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
  .graph .wb-edge:has(svg):after{display:none}
  .wb-edge{padding:0}
@@ -208,10 +202,50 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .modern .top .wb-none{display:none}
  .modern .top b{font-size:13px}
 }
+
+/* The navigation is intentionally dense so the workbench has room for the
+   conversation and its evidence pane. */
+.modern .brand{min-height:46px;padding-left:6px;gap:6px}
+.modern .brand>svg{width:22px;height:22px}
+.modern .brand strong{font-size:13px;letter-spacing:-.25px}
+.modern .brand button{padding:4px;min-width:28px}
+.modern .project{min-height:32px;padding:5px 8px;margin:1px 0 5px;background:transparent;box-shadow:none;border-color:transparent;border-radius:7px;font-size:12px}
+.modern .project>.cube{width:auto;height:auto;color:var(--green);background:none}
+.modern .project svg{width:16px;height:16px}
+.modern .project small{display:none}
+.modern .actions{gap:4px}
+.modern .rail .new{min-height:32px;padding:5px 8px;font-size:13px;background:var(--bg);border-color:var(--line);color:var(--text)}
+.modern .rail .new:hover{background:var(--hover)}
+.modern .links{padding:6px 0 9px}
+.modern .links .nav,.modern .rail>button.nav{min-height:30px;padding:4px 8px;gap:9px;font-size:12px;border-radius:7px}
+.modern .links svg,.modern .rail>button.nav svg{width:15px;height:15px}
+.modern .label{padding:5px 0 2px 8px}
+.modern .sessions .nav{min-height:30px;padding:4px 9px;color:var(--muted);border-radius:6px}
+.modern .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
+.modern .sessions .session-signal svg{color:var(--brand)}
+.modern .sessions .session-signal[data-state=interrupted] svg{color:var(--warn)}
+.modern .rail .nav:is(.active,.selected){background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}
+.modern .rail .nav.selected svg{color:var(--green)}
+.modern.conversation-view .links .selected{background:transparent}
+.modern .rail>footer{padding:6px 0;gap:2px}
+.modern .rail>footer>.nav{font-size:12px;min-height:30px;color:var(--muted)}
+.modern .profile-trigger{padding:5px 7px}
+.modern .top{height:54px;padding-inline:15px;gap:6px}
+.modern .top>button{min-height:30px}
+.modern .wb-key{padding-inline:7px}
+/* An open inspector narrows the chat independently of the viewport. */
+.modern .top .wb-phase{overflow:hidden}
+@container (max-width:820px){
+ .modern .top .wb-phase,.modern .top .wb-key kbd,.modern .top .desktop{display:none}
+}
+.modern .wb-tabs{gap:clamp(8px,1.5vw,24px);padding-top:5px}
+.modern .wb-tabs button{min-height:42px;padding-block:8px}
+.modern .wb-content{gap:16px}
+.modern .wb-card{box-shadow:0 4px 14px #17223d0a}
+@media(max-width:959px){
+ .modern .rail{padding-inline:10px}
+}
 @media(min-width:960px) and (max-height:800px){
- .modern .brand{min-height:54px}
- .modern .links .nav{min-height:34px}
- .modern .links{gap:1px}
  .wb-content,.wb-home{gap:14px}
  .wb-tabs{padding-top:1px}
  .wb-hero{padding:25px 31px}
@@ -220,4 +254,16 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-metrics{padding:5px 10px}
  .modern .wb-card{padding:17px 20px}
  .wb-card>h3{margin-top:12px;padding-top:12px}
+}
+
+.wb-decisions{gap:6px}
+.wb-decisions .wb-clear{display:flex;align-items:center;gap:8px;color:var(--green);margin:8px 0 0;font-size:13px}
+.wb-decisions .muted{font-size:13px;line-height:1.65;margin:2px 0 6px}
+.wb-interruptions .wb-row{padding:10px 6px}
+.wb-interruptions .wb-jump{color:var(--brand);flex:none}
+.contents>.wb-interruptions{width:100%;margin:0}
+@media(max-width:520px){
+ .wb-interruptions .wb-row{gap:6px}
+ .wb-interruptions .wb-jump{max-width:5em;font-size:12px}
+ .wb-interruptions .wb-row>svg:first-child{display:none}
 }
