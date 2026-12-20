@@ -34,12 +34,12 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
       'The isolation environment could not be checked. The build message stays in the composer.',
     ],
     absent: [
-      '尚未配置项目隔离环境。构建消息已保留在输入框，配置完成后再发送。',
+      '构建需要隔离环境。首次选择引擎并确认可修改的文件，配置期间会保留输入。',
       'No project isolation environment is configured. The build message stays in the composer until it is ready.',
     ],
     invalid: [
-      '项目隔离环境声明无效或不可读。请先核对环境与用量。',
-      'The project isolation declaration is invalid or unreadable. Check Environment & usage first.',
+      '项目隔离环境声明无效或不可读。请核对引擎和项目范围。',
+      'The project isolation declaration is invalid or unreadable. Check the engine and file scope.',
     ],
     expired: [
       '项目隔离环境已失效。请重新确认工程范围和有效期。',
@@ -50,8 +50,8 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
       'The project isolation environment is expiring. Renew it before building.',
     ],
     model: [
-      '当前模型与项目构建声明不匹配。请切换到项目默认模型并核对环境。',
-      'The current model does not match the project build declaration. Switch to the project model and check the environment.',
+      '当前模型与项目构建声明不匹配。请切换到全局默认模型并核对环境。',
+      'The current model does not match the project build declaration. Switch to the global default and check the environment.',
     ],
   };
   return rows[issue][en ? 1 : 0];

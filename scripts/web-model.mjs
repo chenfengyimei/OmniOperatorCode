@@ -158,7 +158,7 @@ try {
     await page.locator('.model-picker-settings').click();
     await dialog.waitFor();
   };
-  const save = () => button('保存并设为默认').click();
+  const save = () => button('保存并设为全局默认').click();
   const local = async (name) => {
     await open();
     await button('添加连接').click();
@@ -261,7 +261,7 @@ try {
   await provider('go').click();
   assert.equal(await dialog.getByLabel('模型 ID', { exact: true }).inputValue(), 'deepseek-v4.1-flash');
   assert.equal(await dialog.locator('input[type=password]').inputValue(), '');
-  assert(await visibleInSettings(button('保存并设为默认')));
+  assert(await visibleInSettings(button('保存并设为全局默认')));
   await capture('go-form');
   await dialog.locator('select[aria-label="密钥保存方式"]').selectOption('temporary');
   await dialog.locator('input[type=password]').fill(secret);

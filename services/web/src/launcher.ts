@@ -8,7 +8,7 @@ import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
 import { localTarget, openWindow, prepareWindow } from './desktop.js';
-import { chooseDirectory, confirmStart, directories, pendingDirectory } from './directory.js';
+import { chooseDirectory, chooseEngine, confirmStart, directories, pendingDirectory } from './directory.js';
 import { startWeb } from './gateway.js';
 import { documentPath, inbox, requestWindow, windowRequests } from './reopen.js';
 import { ensure, type Mode } from './security.js';
@@ -16,7 +16,7 @@ import { ensure, type Mode } from './security.js';
 const trustPrompt = (path: string) =>
   '首次使用，请核对目录 ' +
   JSON.stringify(path) +
-  '。信任并允许本机索引时，90 秒内输入 trust 即可进入工作台。';
+  '。信任后允许本机索引、使用全局模型并在完整工作台启动时恢复。90 秒内输入 trust 确认。';
 async function present(target: ReturnType<typeof localTarget>, file: string, output: Options['output']) {
   let offered = false;
   const fallback = () => {
@@ -181,6 +181,23 @@ export async function launchWeb(options: Options) {
       invalidated: (id) =>
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。'),
       directories,
+      async selectEngine(signal) {
+        const selected = await chooseEngine(signal);
+        if (!selected) return;
+        return {
+          path: selected.path,
+          commit() {
+            const file = join(root, 'build-engine.json');
+            const temp = file + '.' + randomUUID();
+            try {
+              writeFileSync(temp, selected.read(), { flag: 'wx', mode: 0o600, flush: true });
+              renameSync(temp, file);
+            } finally {
+              rmSync(temp, { force: true });
+            }
+          },
+        };
+      },
       requestDirectory: () => output('网页申请添加项目。请在此输入 pick 选取目录，或用 use 加入已信任目录。'),
       ...(manual
         ? {
@@ -224,6 +241,7 @@ export async function launchWeb(options: Options) {
       renameSync(temp, entry);
       let pending: ReturnType<typeof pendingDirectory> | undefined;
       let auto = !manual;
+      let preferred: string | undefined;
       let initial: ReturnType<typeof pendingDirectory> | undefined;
       async function open(id: string) {
         let cancel: (() => void) | undefined;
@@ -231,6 +249,7 @@ export async function launchWeb(options: Options) {
           const file = documentPath(root, randomUUID());
           cancel = prepare(id, file);
           await present(target, file, output);
+          preferred = id;
         } catch {
           cancel?.();
           output('未能打开本机窗口。请核对项目与本机档案权限后输入 open。');
@@ -282,7 +301,7 @@ export async function launchWeb(options: Options) {
           if (decision) await add(first.path, true, first.confirm(first.code, Date.now()));
           else {
             output('已取消打开，项目未授信。');
-            if (!web.localProjects().size) return;
+            return;
           }
         }
       }
@@ -347,7 +366,7 @@ export async function launchWeb(options: Options) {
           }
           const selected = web.localProjects();
           if (cmd === 'open') {
-            if (!arg && selected.size !== 1) {
+            if (!arg && (!selected.size || (manual && selected.size !== 1))) {
               output(
                 selected.size
                   ? '请用 projects 查看项目，再输入 open 项目编号。'
@@ -355,7 +374,8 @@ export async function launchWeb(options: Options) {
               );
               continue;
             }
-            const id = arg ?? selected.keys().next().value;
+            const id =
+              arg ?? (preferred && selected.has(preferred) ? preferred : selected.keys().next().value);
             ensure(words.length <= 2 && id && selected.has(id));
             await open(id);
             continue;
@@ -363,7 +383,9 @@ export async function launchWeb(options: Options) {
           if (cmd === 'remove') {
             ensure(arg && selected.has(arg) && words.length === 2);
             web.forget(arg);
-            output('已移除入口，包含该项目的页面已撤权。本机项目信任与数据保留。');
+            output(
+              '已移除入口，包含该项目的页面已撤权。本机项目信任与数据保留，下次启动会恢复。永久停止恢复请在对应目录运行 omnicode project revoke。',
+            );
             continue;
           }
           if (cmd === 'projects') {

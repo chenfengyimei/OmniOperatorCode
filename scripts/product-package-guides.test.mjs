@@ -23,7 +23,8 @@ for (const [, path] of web.matchAll(/\]\(\.\.\/([^)]+)\)/g)) {
         .split(/\r?\n/)
         .some(
           (line) =>
-            line.startsWith('#') && line.replace(/^#+ /, '').toLowerCase().replaceAll(' ', '-') === anchor,
+            line.startsWith('#') &&
+            line.replace(/^#+ /, '').toLowerCase().replace(/[.·]/g, '').replaceAll(' ', '-') === anchor,
         ),
       'Missing repository heading ' + path,
     );
@@ -35,7 +36,14 @@ for (const guide of Object.values(guides)) {
   }
 }
 assert.deepEqual(packageGuides(product, web), guides);
-for (const target of ['../../escape', '/outside', 'missing.md', '../acceptance/missing.md', '#missing']) {
+for (const target of [
+  '../../escape',
+  '../roadmap/../specifications/WEB.md',
+  '/outside',
+  'missing.md',
+  '../acceptance/missing.md',
+  '#missing',
+]) {
   assert.throws(() => packageGuides(product, web + '\n[bad](' + target + ')'), /Invalid guide link/);
 }
 assert.throws(() => packageGuides('', web), /Missing guide title/);

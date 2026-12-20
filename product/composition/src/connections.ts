@@ -8,19 +8,23 @@ import {
   validModel,
 } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelConnections, ModelBinding as ModelSettings, WebCommand } from '@omnioperator/wb-contracts';
+import {
+  type Connection,
+  destination,
+  type GlobalModels,
+  importLegacyModels,
+  limits,
+  publicConnection,
+} from './global-models.js';
+import { checkedSettings, saveSettings } from './settings.js';
 
 export type Vault = {
-  read(slot: string): string | undefined;
+  read(slot: string, legacyProject?: string): string | undefined;
   store(slot: string, secret: string): void;
   remove(slot: string): void;
 };
 type Change = Extract<WebCommand, { action: 'modelConfigure' | 'modelDefault' }>;
 export type Selection = Extract<WebCommand, { action: 'submit' }>['binding'];
-type Connection = Omit<ModelConnections['items'][number], 'ready'> & {
-  trust: number;
-  slot: string;
-  endpoint: string;
-};
 // Only provisioning a fresh slot can raise this. No project binding has
 // changed at this point, even if the platform left an orphaned item.
 export class VaultUnavailable extends Error {}
@@ -31,23 +35,82 @@ export function runModel(db: Journal, run: string) {
   return db.get<ModelSettings>('turn-model', run) ?? db.get<ModelSettings>('settings', 'model');
 }
 
-export function connections(db: Journal, vault?: Vault) {
+export function connections(db: Journal, vault: Vault | undefined, shared: GlobalModels) {
   const secrets = new Map<string, string>();
   const discovering = new Set<string>();
   const current = () => db.get<string>('settings', 'connection');
   const settings = () => db.get<ModelSettings>('settings', 'model');
-  const rows = (trust: number) =>
-    db.list<Connection>('model-connection').filter((row) => row.trust === trust);
-  function read(id: string, trust: number) {
-    const row = db.get<Connection>('model-connection', id);
-    requireThat(row && row.id === id && row.trust === trust, 'DENIED');
+  // Read before opening a journal transaction. The profile is authoritative.
+  // A failed projection can be recovered on the next read without undoing a
+  // newer profile write or repeating a credential change.
+  function sync(trust: number) {
+    let state = shared.read();
+    const local = settings(),
+      selected = current();
+    const projected = db.get<boolean>('settings', 'profile');
+    if (local && !projected) {
+      state = importLegacyModels(shared, db.project, trust, db) ?? state;
+      // A stale, revoked project connection cannot become the user's first
+      // global model or continue to supply a local model after re-trust.
+      if (!state.model && selected) {
+        db.atomic(() => {
+          db.remove('settings', 'model');
+          db.remove('settings', 'connection');
+        });
+      }
+    }
+    requireThat(!projected || !!state.model, 'REVIEW');
+    if (
+      state.model &&
+      (local?.revision !== state.revision ||
+        selected !== (state.current ?? undefined) ||
+        local.provider !== state.model.provider ||
+        local.model !== state.model.model ||
+        local.endpoint !== state.model.endpoint ||
+        !db.get('settings', 'profile'))
+    ) {
+      const next = checkedSettings({
+        project: db.project,
+        revision: state.revision,
+        ...state.model,
+        ...limits(local),
+      });
+      projectModel(next, state.current ?? undefined);
+    }
+    return state;
+  }
+  function projectModel(model: ModelSettings, connection?: string) {
+    try {
+      db.atomic(() => {
+        db.put('settings', 'profile', true);
+        saveSettings(db, model, connection);
+      });
+    } catch {
+      throw Error('REVIEW');
+    }
+  }
+  function publish(model: ModelSettings, row?: Connection) {
+    shared.update((old) => {
+      requireThat(old.revision + 1 === model.revision, 'CONFLICT');
+      const connections = old.connections.slice();
+      if (row) {
+        const at = connections.findIndex((item) => item.id === row.id);
+        if (at < 0) connections.push(row);
+        else connections[at] = row;
+      }
+      return { revision: model.revision, current: row?.id ?? null, model: destination(model), connections };
+    });
+  }
+  function read(id: string, state = shared.read()) {
+    const row = state.connections.find((item) => item.id === id);
+    requireThat(row, 'DENIED');
     return row;
   }
   function secret(row: Connection) {
     let value = secrets.get(row.slot);
     if (!value && row.storage === 'system') {
       try {
-        value = vault?.read(row.slot);
+        value = vault?.read(row.slot, row.legacyProject);
         if (value) secrets.set(row.slot, value);
       } catch {
         return undefined;
@@ -57,17 +120,15 @@ export function connections(db: Journal, vault?: Vault) {
   }
   const ready = (row: Connection) => providerDefinition(row.provider)?.local === true || !!secret(row);
   function list(trust: number, session?: string): ModelConnections {
+    const state = sync(trust);
     const model = settings(),
-      id = current();
-    const items = rows(trust).map((row) => {
-      const { slot: _, trust: __, endpoint: ___, ...fields } = row;
-      return { ...fields, ready: ready(row) };
-    });
+      id = state.current;
+    const items = state.connections.map((row) => publicConnection(row, ready(row)));
     const selected = session ? db.get<string>('session-model', session) : undefined;
     const selectedModel = session && selected ? db.get<string>('session-model-id', session) : undefined;
     const active = items.find((row) => row.id === id);
     return {
-      revision: model?.revision ?? 0,
+      revision: state.revision,
       current: active?.id ?? null,
       ready: id
         ? !!active?.ready
@@ -79,22 +140,21 @@ export function connections(db: Journal, vault?: Vault) {
       items,
     };
   }
-  function change(b: Change, trust: number, verify: () => unknown, config: typeof import('./settings.js')) {
+  function change(b: Change, trust: number, verify: () => unknown) {
+    const state = sync(trust);
     const base = settings();
-    requireThat(
-      (base?.revision ?? 0) === b.revision && !db.list<ProductRun>('run').some(pending),
-      'CONFLICT',
-    );
+    const revision = state.revision;
+    requireThat(revision === b.revision && !db.list<ProductRun>('run').some(pending), 'CONFLICT');
     let row: Connection, previous: Connection | undefined;
     if (b.action === 'modelDefault') {
-      row = read(b.connection, trust);
+      row = read(b.connection, state);
       requireThat(ready(row), 'CONFLICT');
     } else {
       const credential = b.credential?.trim();
       const name = cleanText(b.name.trim());
       requireThat(!/[\n\t/\\]/.test(name) && (!credential || !name.includes(credential)), 'DENIED');
-      const all = rows(trust);
-      previous = b.replace ? read(b.replace, trust) : undefined;
+      const all = state.connections;
+      previous = b.replace ? read(b.replace, state) : undefined;
       requireThat(!previous || previous.provider === b.provider, 'CONFLICT');
       requireThat(!!previous || all.length < 16, 'BUDGET');
       requireThat(!all.some((item) => item.id !== previous?.id && item.name === name), 'CONFLICT');
@@ -111,7 +171,13 @@ export function connections(db: Journal, vault?: Vault) {
         requireThat(!key || ![name, ...models].some((value) => value.includes(key)), 'DENIED');
       }
       for (const item of models) requireThat(validModel(cleanText(item), definition.protocol), 'INVALID');
-      const identity = { id: previous?.id ?? db.id(), name, trust, slot, models };
+      const identity = {
+        id: previous?.id ?? db.id(),
+        ...(!credential && previous?.legacyProject ? { legacyProject: previous.legacyProject } : {}),
+        name,
+        slot,
+        models,
+      };
       if (!definition.local) {
         // Editing a ready connection can change its model without asking the
         // browser to see or re-enter the existing secret. A new credential
@@ -138,12 +204,10 @@ export function connections(db: Journal, vault?: Vault) {
           endpoint: 'http://127.0.0.1:' + b.port + '/v1',
         };
       }
-      const nextModel = config.checkedSettings({
+      const nextModel = checkedSettings({
         project: db.project,
         revision: b.revision + 1,
-        tokens: base?.tokens ?? 1000000,
-        cost: base?.cost ?? 1000000,
-        rate: base?.rate ?? 1000000,
+        ...limits(base),
         model: row.model,
         provider: row.provider,
         endpoint: row.endpoint,
@@ -157,10 +221,8 @@ export function connections(db: Journal, vault?: Vault) {
         }
       }
       verify();
-      db.atomic(() => {
-        db.put('model-connection', row.id, row);
-        config.saveSettings(db, nextModel, row.id);
-      });
+      publish(nextModel, row);
+      projectModel(nextModel, row.id);
       if (credential) secrets.set(row.slot, credential);
       if (previous && previous.slot !== row.slot) {
         secrets.delete(previous.slot);
@@ -176,19 +238,36 @@ export function connections(db: Journal, vault?: Vault) {
       }
       return { id: row.id, revision: nextModel.revision };
     }
-    const model = config.checkedSettings({
+    const model = checkedSettings({
       project: db.project,
       revision: b.revision + 1,
-      tokens: base?.tokens ?? 1000000,
-      cost: base?.cost ?? 1000000,
-      rate: base?.rate ?? 1000000,
+      ...limits(base),
       model: row.model,
       provider: row.provider,
       endpoint: row.endpoint,
     });
     verify();
-    db.atomic(() => config.saveSettings(db, model, row.id));
+    publish(model, row);
+    projectModel(model, row.id);
     return { id: row.id, revision: model.revision };
+  }
+  function budget(b: Extract<WebCommand, { action: 'setBudget' }>, trust: number) {
+    const state = sync(trust),
+      model = settings();
+    requireThat(
+      model &&
+        b.revision === state.revision &&
+        !db.list<ProductRun>('run').some(pending) &&
+        model.tokens === b.previous.tokens &&
+        model.rate === b.previous.rate &&
+        model.cost === b.previous.cost,
+      'CONFLICT',
+    );
+    const next = checkedSettings({ ...model, tokens: b.tokens, cost: b.cost, rate: b.rate });
+    return db.atomic(() => {
+      saveSettings(db, next, current());
+      return { id: db.project, revision: model.revision };
+    });
   }
   function catalogue() {
     return {
@@ -209,12 +288,13 @@ export function connections(db: Journal, vault?: Vault) {
     };
   }
   async function discover(id: string, trust: number) {
-    const row = read(id, trust);
+    const state = sync(trust);
+    const row = read(id, state);
     const definition = providerDefinition(row.provider);
     requireThat(definition?.discoverable, 'INVALID');
     const key = secret(row);
     requireThat(definition.local || key, 'CONFLICT');
-    const expectedRevision = settings()?.revision ?? 0;
+    const expectedRevision = state.revision;
     const endpoint = definition.local ? 'http://127.0.0.1:' + row.port + '/v1' : definition.base;
     requireThat(
       row.endpoint === endpoint &&
@@ -225,8 +305,8 @@ export function connections(db: Journal, vault?: Vault) {
     discovering.add(id);
     try {
       const result = await discoverModels(row.provider, key, row.port);
-      const latest = read(id, trust);
-      requireThat(latest.slot === row.slot && (settings()?.revision ?? 0) === expectedRevision, 'CONFLICT');
+      const latest = read(id);
+      requireThat(latest.slot === row.slot && shared.read().revision === expectedRevision, 'CONFLICT');
       const models = result.models.filter((item) => !privateText(item));
       requireThat(models.length);
       return { connection: id, provider: row.provider, revision: expectedRevision, ...result, models };
@@ -234,8 +314,10 @@ export function connections(db: Journal, vault?: Vault) {
       discovering.delete(id);
     }
   }
-  function bind(run: string, session: string, trust: number, choice: Selection) {
+  function bind(run: string, session: string, choice: Selection) {
+    const state = shared.read();
     const base = settings();
+    requireThat((base?.revision ?? 0) === state.revision, 'CONFLICT');
     if (choice) {
       requireThat(base && base.revision === choice.revision, 'CONFLICT');
       requireThat(!choice.model || choice.connection, 'INVALID');
@@ -244,9 +326,9 @@ export function connections(db: Journal, vault?: Vault) {
       if (choice.model) db.put('session-model-id', session, choice.model);
       else db.remove('session-model-id', session);
     }
-    const id = choice?.connection ?? current();
+    const id = choice?.connection ?? state.current;
     if (id) {
-      const row = read(id, trust);
+      const row = read(id, state);
       requireThat(base && ready(row), 'CONFLICT');
       const model = choice?.model ?? row.model;
       requireThat(model === row.model || row.models?.includes(model), 'CONFLICT');
@@ -259,16 +341,34 @@ export function connections(db: Journal, vault?: Vault) {
       db.put('turn-connection', run, { id, slot: row.slot });
     } else if (choice && base?.provider === 'go') requireThat(process.env['OPENCODE_GO_API_KEY'], 'CONFLICT');
   }
-  function key(run: string, trust: number) {
+  function key(run: string) {
     const source = db.get<{ id: string; slot: string }>('turn-connection', run);
     if (!source) {
       requireThat(!db.get('turn-model', run) && settings()?.provider === 'go', 'DENIED');
       return process.env['OPENCODE_GO_API_KEY'];
     }
-    const row = read(source.id, trust);
+    const row = read(source.id);
     requireThat(row.slot === source.slot && !providerDefinition(row.provider)?.local, 'DENIED');
     return secret(row);
   }
-  return { list, change, bind, key, catalogue, discover, clear: () => secrets.clear() };
+  // The caller owns the journal transaction. Keeping this method transaction-
+  // local avoids nesting SQLite BEGIN statements inside a command receipt.
+  function setInTransaction(model: ModelSettings) {
+    publish(model);
+    db.put('settings', 'profile', true);
+    return saveSettings(db, model);
+  }
+  return {
+    list,
+    budget,
+    change,
+    bind,
+    key,
+    catalogue,
+    discover,
+    sync,
+    setInTransaction,
+    clear: () => secrets.clear(),
+  };
 }
 export type Connections = ReturnType<typeof connections>;

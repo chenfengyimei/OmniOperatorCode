@@ -121,13 +121,15 @@ export async function start(onLock: (reason: string) => void) {
   async function packet(body: WebCommand, project?: Project, generation?: number, reload?: string) {
     const req: Envelope = {
       request: key(),
-      version: meta.versions.includes('1.10.0')
-        ? '1.10.0'
-        : meta.versions.includes('1.9.0')
-          ? '1.9.0'
-          : meta.versions.includes('1.8.0')
-            ? '1.8.0'
-            : '1.7.0',
+      version: meta.versions.includes('1.11.0')
+        ? '1.11.0'
+        : meta.versions.includes('1.10.0')
+          ? '1.10.0'
+          : meta.versions.includes('1.9.0')
+            ? '1.9.0'
+            : meta.versions.includes('1.8.0')
+              ? '1.8.0'
+              : '1.7.0',
       build: meta.build,
       instance,
       connection,
@@ -186,7 +188,8 @@ export async function start(onLock: (reason: string) => void) {
     if (closed) throw Error('LOCKED');
     // Each native dialog can stay open for 90 seconds. Allow these launcher
     // interactions to outlive the ordinary request deadline.
-    const native = body.action === 'addLocalProject' || body.action === 'showDirectory';
+    const native =
+      body.action === 'chooseEngine' || body.action === 'addLocalProject' || body.action === 'showDirectory';
     const timeout = AbortSignal.timeout(native ? 195000 : 18000);
     const poll = body.action === 'events' && !body.session && wait;
     const r = await fetch(route, {
@@ -249,6 +252,7 @@ export async function start(onLock: (reason: string) => void) {
   document.addEventListener('pointerdown', activity);
   return {
     direct,
+    setup: direct && Boolean(meta.versions.includes('1.11.0')),
     models: direct && Boolean(meta.versions.includes('1.9.0')),
     recovery: Boolean(meta.versions.includes('1.10.0')),
     board: Boolean(meta.versions.includes('1.8.0')),
@@ -266,13 +270,7 @@ export async function start(onLock: (reason: string) => void) {
       try {
         const info = checkedClaim(await send<Claim>({ action: 'claim' }));
         if (direct) {
-          if (
-            info.waiting ||
-            info.mode !== 'work' ||
-            info.projects.length > 16 ||
-            (launch && info.projects.length !== 1)
-          )
-            throw Error('REVIEW');
+          if (info.waiting || info.mode !== 'work' || info.projects.length > 16) throw Error('REVIEW');
           window.navigation?.addEventListener('currententrychange', prepareReload);
           prepareReload();
         }

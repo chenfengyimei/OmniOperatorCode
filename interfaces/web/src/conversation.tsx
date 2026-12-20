@@ -26,6 +26,7 @@ import {
   verifiedIntent,
   type WriteBinding,
 } from './intent.js';
+import { modeInfo, textModes } from './mode-info.js';
 import { type Models, providerName, type SessionModel } from './model-config.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
@@ -68,6 +69,9 @@ export type ComposerDraft = {
   pending?: Pending;
 };
 type Props = {
+  defaultMode: Mode;
+  sendKey: 'enter' | 'modifier';
+  settingsOpen: boolean;
   tools: Tools;
   active: boolean;
   direct: boolean;
@@ -118,7 +122,7 @@ const checkLabels = {
   submitted: ['核查原保存并清理已发送的草稿', 'Check save and clear sent draft'],
   cleanup: ['核查草稿清理', 'Check draft cleanup'],
 };
-const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };
+
 function ModelWait({ started, en }: { started: boolean; en: boolean }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -718,28 +722,41 @@ export function Chat(props: Props) {
   const [value, edit] = useState(cached?.text ?? ''),
     [selectedMode, select] = useState<Mode | undefined>(modes.get(session) ?? cached?.mode),
     [sent, setSent] = useState<{ session: string; text: string }>();
-  const mode = selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? 'ask';
+  const mode =
+    selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? props.defaultMode;
   const [buildCheck, setBuildCheck] = useState<
     { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
   >({ status: 'idle' });
+  const checkSequence = useRef(0);
   const checkBuild = useCallback(async () => {
+    const id = ++checkSequence.current;
     setBuildCheck({ status: 'checking' });
     try {
       const readiness = await request<Readiness>({ action: 'readiness' });
-      setBuildCheck({ status: 'ready', readiness });
+      if (id === checkSequence.current) setBuildCheck({ status: 'ready', readiness });
       return readiness;
     } catch {
-      setBuildCheck({ status: 'error' });
+      if (id === checkSequence.current) setBuildCheck({ status: 'error' });
       return undefined;
     }
   }, [request]);
   useEffect(() => {
-    if (mode !== 'build' || !props.active) {
+    if (mode !== 'build' || !props.active || props.settingsOpen) {
+      checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
     }
     void checkBuild();
-  }, [mode, props.active, checkBuild]);
+  }, [mode, props.active, props.settingsOpen, checkBuild]);
+  useEffect(() => {
+    if (buildCheck.status !== 'ready' || buildCheck.readiness.state !== 'declared') return;
+    const until = buildCheck.readiness.expires - Date.now() - 15000;
+    const timer = window.setTimeout(
+      () => void checkBuild(),
+      Math.max(1000, Math.min(2147483647, until + 10)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [buildCheck, checkBuild]);
   const modelOptions =
     (props.models.data ?? props.models.display)?.items.flatMap((row) =>
       [...new Set([row.model, ...(row.models ?? [])])].map((model) => ({ ...row, model })),
@@ -1390,7 +1407,7 @@ export function Chat(props: Props) {
     let submission: Submission | undefined;
     try {
       if (mode === 'build') {
-        const readiness = buildCheck.status === 'ready' ? buildCheck.readiness : await checkBuild();
+        const readiness = await checkBuild();
         const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
         if (issue) throw new NotSent(issue === 'model' ? 'BUILD_MODEL' : 'BUILD_ENVIRONMENT');
       }
@@ -1711,7 +1728,7 @@ export function Chat(props: Props) {
                 {en ? 'Check again' : '重新核对'}
               </button>
               <button type="button" className="outline" onClick={props.environment}>
-                {en ? 'Open environment' : '打开环境与用量'}
+                {en ? 'Configure builds' : '配置构建环境'}
               </button>
             </div>
           )}
@@ -1828,7 +1845,15 @@ export function Chat(props: Props) {
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
-                title={en ? 'Shift + Enter for a new line' : 'Shift + Enter 换行'}
+                title={
+                  props.sendKey === 'modifier'
+                    ? en
+                      ? '⌘ / Ctrl + Enter to send'
+                      : '⌘ / Ctrl + Enter 发送'
+                    : en
+                      ? 'Shift + Enter for a new line'
+                      : 'Shift + Enter 换行'
+                }
                 rows={2}
                 onPointerDown={(e) => {
                   e.currentTarget.dataset['pointer'] = '';
@@ -1866,6 +1891,7 @@ export function Chat(props: Props) {
                   if (
                     e.key === 'Enter' &&
                     !e.shiftKey &&
+                    (props.sendKey === 'enter' || e.metaKey || e.ctrlKey) &&
                     !ime.current &&
                     !e.nativeEvent.isComposing &&
                     e.keyCode !== 229
@@ -1964,6 +1990,7 @@ export function Chat(props: Props) {
                       disabled={unavailable}
                       onClick={() => write(value, m)}
                       aria-pressed={mode === m}
+                      title={modeInfo[m][enIndex]}
                       key={m}
                     >
                       {textModes[m][enIndex]}
@@ -2091,7 +2118,7 @@ export function Chat(props: Props) {
                         }}
                       >
                         <span>
-                          <b>{en ? 'Follow project' : '跟随项目'}</b>
+                          <b>{en ? 'Follow global default' : '跟随全局默认'}</b>
                           <small>
                             {snapshot.model?.model ?? '—'}
                             {!models.data?.ready && (en ? ' · Unavailable' : ' · 不可用')}

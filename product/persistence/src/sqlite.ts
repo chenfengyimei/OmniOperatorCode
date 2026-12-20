@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { type EventPage, type ProductEvent, validate } from '@omnioperator/pd-contracts';
+import { type EventPage, type ProductEvent, type ProductProject, validate } from '@omnioperator/pd-contracts';
 import { pageLimit, requireThat } from '@omnioperator/product-core';
 
 function canonical(value: unknown): unknown {
@@ -19,7 +19,7 @@ export function digest(value: unknown) {
     .update(JSON.stringify(canonical(value)))
     .digest('hex');
 }
-function database(file: string) {
+function database(file: string, readOnly = false) {
   if (file !== ':memory:')
     for (const suffix of ['', '-wal', '-shm', '-journal']) {
       const s = lstatSync(file + suffix, { throwIfNoEntry: false });
@@ -28,7 +28,38 @@ function database(file: string) {
         'DENIED',
       );
     }
-  return new DatabaseSync(file, { allowExtension: false });
+  return new DatabaseSync(file, { allowExtension: false, readOnly });
+}
+// Listing dormant projects must not start their schedulers or advance their
+// generations. A real open still goes through the full journal checks.
+export function storedProject(
+  file: string,
+  project: string,
+  inspect?: (p: ProductProject, reader: Pick<Journal, 'get' | 'list'>) => void,
+) {
+  const db = database(file, true);
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN');
+    const reader = {
+      get<T>(kind: string, id: string): T | undefined {
+        const row = db.prepare('SELECT body FROM records WHERE kind=? AND id=?').get(kind, id);
+        return row ? (JSON.parse(String(row['body'])) as T) : undefined;
+      },
+      list<T>(kind: string): T[] {
+        return db
+          .prepare('SELECT body FROM records WHERE kind=? ORDER BY rowid')
+          .all(kind)
+          .map((row) => JSON.parse(String(row['body'])) as T);
+      },
+    };
+    requireThat(reader.get<{ project: string }>('system', 'identity')?.project === project, 'DENIED');
+    const value = validate('pd07', reader.get('project', project));
+    requireThat(value.id === project, 'DENIED');
+    inspect?.(value, reader);
+    return value;
+  } finally {
+    db.close();
+  }
 }
 // The OS releases the reserved SQLite writer lock even after a hard process exit.
 export function exclusive(path: string) {

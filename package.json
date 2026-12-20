@@ -119,6 +119,7 @@
     "desktop": "node scripts/start-local.mjs desktop",
     "web:direct": "node scripts/web-direct.mjs",
     "web:model": "node scripts/web-model.mjs",
+    "web:setup": "node scripts/web-setup.mjs",
     "web:folders": "node scripts/web-folders.mjs",
     "test:web": "pnpm run web:build && vitest run tests/web",
     "test:web-contracts": "vitest run tests/web/contracts.test.ts",

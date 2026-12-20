@@ -423,6 +423,58 @@ for (const [i, cmd] of tenth.entries()) {
   };
 }
 add(8, 'turnPoint', { session, run });
+export const eleventh = catalogue.slice();
+// WB 1.11 accepts only indices in an observed project and closed presets.
+// Engine selection has no fields and never enters the product IPC.
+add(4, 'chooseEngine');
+add(19, 'buildOptions');
+add(
+  19,
+  'configureBuild',
+  {
+    stamp: digest,
+    files: list(nat, 128, 1),
+    writable: list(nat, 128, 1),
+    check: nat,
+    duration: choice('hour', 'day', 'week'),
+  },
+  true,
+);
+export const buildOptionsSchema = record({
+  stamp: digest,
+  index: nat,
+  engine: choice('missing', 'invalid', 'registered', 'unsupported'),
+  platform: choice('linux', 'vz', 'wsl2', 'other'),
+  source: choice('none', 'managed', 'external', 'invalid'),
+  files: list(nat, 128),
+  writable: list(nat, 128),
+  check: nullable(nat),
+  changed: yes,
+  busy: yes,
+});
+const preferences = {
+  mode: choice('ask', 'plan', 'build'),
+  send: choice('enter', 'modifier'),
+  theme: choice('system', 'light', 'dark'),
+  language: choice('zh', 'en'),
+  compact: yes,
+};
+export const preferencesSchema = record({ revision: nat, ...preferences });
+add(4, 'preferences');
+add(4, 'setPreferences', { revision: nat, ...preferences }, true);
+add(
+  11,
+  'setBudget',
+  {
+    revision,
+    tokens: num(1, 1000000000),
+    cost: num(1, 1000000000),
+    rate: num(1, 1000000000),
+    previous: record({ tokens: pos, cost: pos, rate: pos }),
+  },
+  true,
+);
+
 export const modelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
@@ -765,6 +817,7 @@ export function routed(command: (typeof catalogue)[number]) {
     'chooseProject',
     'addLocalProject',
     'showDirectory',
+    'chooseEngine',
   ].includes(command.action);
 }
 export function local(commands: typeof catalogue) {
@@ -802,7 +855,9 @@ export const ninthRequest = wire('1.8.0', ninth);
 export const ninthIPC = local(ninth);
 export const tenthRequest = wire('1.9.0', tenth);
 export const tenthIPC = local(tenth);
-export const requestSchema = wire('1.10.0', catalogue);
+export const eleventhRequest = wire('1.10.0', eleventh);
+export const eleventhIPC = local(eleventh);
+export const requestSchema = wire('1.11.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

@@ -1,54 +1,22 @@
+import type { ModelScope, Preferences } from '@omnioperator/wb-contracts';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { key, type Project, type Snapshot } from './channel.js';
+import { key, type Project, type Request, type Snapshot } from './channel.js';
+import { modeInfo, textModes } from './mode-info.js';
 import { type ModelOption, type Models, type ProviderId, providerName } from './model-config.js';
+import { permissionDescriptions, permissionLabels } from './permission-picker.js';
+import type { ProfileControls } from './preferences.js';
+import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon, type IconName } from './ui.js';
 
 type Avatar = 'initials' | 'blue' | 'violet' | 'green' | 'orange';
-type Role = 'main' | 'developer' | 'reviewer';
-
 type Profile = {
   nickname: string;
   avatar: Avatar;
 };
 
-type RoleOverride = {
-  connectionId: string;
-  model: string;
-};
-
-type Policy = {
-  globalConnectionId: string;
-  globalModel: string;
-  projectConnectionId: string;
-  projectModel: string;
-  budget: number;
-  strategy: 'balanced' | 'quality' | 'economy';
-  roles: Record<Role, RoleOverride>;
-};
-
 const profileStorageKey = 'omnioperator.profile.v1';
 const profileChangedEvent = 'omnioperator-profile-changed';
-const globalPolicyStorageKey = 'omnioperator.settings.global.v1';
-const projectPolicyStorageKey = (project: Project) => `omnioperator.settings.project.v1.${project.id}`;
-// Kept as a read-only migration source for the first settings preview. New
-// writes are split into global connections/defaults and project overrides.
-const legacySettingsStorageKey = (project: Project) => `omnioperator.settings.v1.${project.id}`;
-
 const defaultProfile: Profile = { nickname: '本机用户', avatar: 'initials' };
-
-const defaultPolicy: Policy = {
-  globalConnectionId: '',
-  globalModel: '',
-  projectConnectionId: '',
-  projectModel: '',
-  budget: 0,
-  strategy: 'balanced',
-  roles: {
-    main: { connectionId: '', model: '' },
-    developer: { connectionId: '', model: '' },
-    reviewer: { connectionId: '', model: '' },
-  },
-};
 
 function readProfile(): Profile {
   try {
@@ -67,36 +35,6 @@ function readProfile(): Profile {
   } catch {
     return defaultProfile;
   }
-}
-
-function readPolicy(project: Project): Policy {
-  try {
-    const legacy = JSON.parse(localStorage.getItem(legacySettingsStorageKey(project)) ?? '{}')?.policy;
-    const global = JSON.parse(localStorage.getItem(globalPolicyStorageKey) ?? '{}');
-    const local = JSON.parse(localStorage.getItem(projectPolicyStorageKey(project)) ?? 'null') ?? legacy;
-    return { ...defaultPolicy, ...local, ...global, roles: { ...defaultPolicy.roles, ...local?.roles } };
-  } catch {
-    return defaultPolicy;
-  }
-}
-function writePolicy(project: Project, policy: Policy) {
-  localStorage.setItem(
-    globalPolicyStorageKey,
-    JSON.stringify({
-      globalConnectionId: policy.globalConnectionId,
-      globalModel: policy.globalModel,
-    }),
-  );
-  localStorage.setItem(
-    projectPolicyStorageKey(project),
-    JSON.stringify({
-      projectConnectionId: policy.projectConnectionId,
-      projectModel: policy.projectModel,
-      budget: policy.budget,
-      strategy: policy.strategy,
-      roles: policy.roles,
-    }),
-  );
 }
 
 function initials(name: string) {
@@ -122,7 +60,9 @@ function AvatarMark({ profile, size = 34 }: { profile: Profile; size?: number })
 export type SettingsSection =
   | 'profile'
   | 'providers'
+  | 'chat'
   | 'project'
+  | 'environment'
   | 'usage'
   | 'appearance'
   | 'shortcuts'
@@ -197,7 +137,7 @@ export function ProfileMenu({
             role="menuitem"
             onClick={() => {
               close();
-              openSettings('appearance');
+              openSettings('chat');
             }}
           >
             <Icon name="settings" />
@@ -251,18 +191,24 @@ type SettingsProps = {
   project: Project;
   en: boolean;
   dark: boolean;
+  request: Request;
   models: Models;
   usage: Snapshot['usage'] | undefined;
   snapshotModel: Snapshot['model'];
   language: () => void;
   theme: () => void;
+  preferences: ProfileControls;
+  refresh: () => void;
+  folders: () => void;
   initialSection?: SettingsSection;
 };
 
 const sections: [SettingsSection, IconName, string, string][] = [
   ['profile', 'person', '个人信息', 'Personal information'],
   ['providers', 'key', '模型与供应商', 'Models & providers'],
+  ['chat', 'chat', '会话与权限', 'Chat & permissions'],
   ['project', 'sliders', '当前项目', 'Current project'],
+  ['environment', 'shield', '构建环境', 'Build environment'],
   ['usage', 'wallet', '用量与费用', 'Usage & costs'],
   ['appearance', 'palette', '外观与无障碍', 'Appearance & accessibility'],
   ['shortcuts', 'keyboard', '快捷键', 'Shortcuts'],
@@ -688,16 +634,16 @@ function ProviderSettings({
       'Check for changes to the project or pending runs and approvals.',
     ],
     CHANGED: [
-      '项目默认模型已改变，请核对当前连接。',
-      'The project default changed. Review the current connection.',
+      '全局默认模型已改变，请核对当前连接。',
+      'The global default changed. Review the current connection.',
     ],
     UNAVAILABLE: [
       '系统安全存储不可用。解锁后重新填写密钥，或选择临时连接。',
       'Unlock system storage and re-enter the key, or choose a temporary connection.',
     ],
     BUDGET: [
-      '每个项目最多保存 16 条连接，请编辑已有连接。',
-      'Edit an existing connection. Each project supports up to 16.',
+      '本机档案最多保存 16 条连接，请编辑已有连接。',
+      'Edit an existing connection. This local profile supports up to 16.',
     ],
     DENIED: [
       '请检查连接名称和密钥格式，名称中不能包含密钥或路径。',
@@ -713,8 +659,8 @@ function ProviderSettings({
           <h2>{en ? 'Models & providers' : '模型与供应商'}</h2>
           <p>
             {en
-              ? 'Save a project default, then switch models in any conversation.'
-              : '先设置项目默认模型，也可以在对话框右下角为单个会话切换。'}
+              ? 'Connections and the default model are shared by this local profile. System-secured keys remain available when you switch projects. Temporary keys work only in the current project until its service stops.'
+              : '连接和默认模型属于本机用户档案。使用系统安全存储时，切换项目无需再次填写 API Key。临时密钥仅在当前项目服务运行期间有效。'}
           </p>
         </div>
         {data && !form && (
@@ -762,8 +708,8 @@ function ProviderSettings({
         <p className="model-confirmation" role="status">
           <Icon name="check" />
           {en
-            ? 'Project default saved. Chats with a selected model keep their choice.'
-            : '已设为项目默认模型。单独选过模型的会话保留原选择。'}
+            ? 'Global default saved. Chats with a selected model keep their choice.'
+            : '已保存为全局默认模型。单独选过模型的会话保留原选择。'}
         </p>
       )}
       {form && (
@@ -957,7 +903,7 @@ function ProviderSettings({
                   >
                     <option value="system">{en ? 'System secure storage' : '系统安全存储'}</option>
                     <option value="temporary">
-                      {en ? 'Temporary · expires on host restart' : '临时连接 · 本机服务重启后失效'}
+                      {en ? 'Temporary · this project until restart' : '临时连接 · 仅当前项目，重启失效'}
                     </option>
                   </select>
                 </Field>
@@ -1069,8 +1015,8 @@ function ProviderSettings({
               <small className="connection-note">
                 {selectedProvider?.discoverable
                   ? en
-                    ? 'Both options set this connection as the project default.'
-                    : '两种保存方式都会将此连接设为项目默认。'
+                    ? 'The connection and default model are shared by this local profile. System storage keeps the key across projects, while temporary storage is limited to this project until restart.'
+                    : '连接和默认模型会保存到本机用户档案。系统安全存储会跨项目保留密钥，临时存储仅在当前项目服务运行期间有效。'
                   : en
                     ? 'Enter a model ID manually for this provider.'
                     : '此入口暂不支持获取模型，请手动填写模型 ID。'}
@@ -1083,7 +1029,7 @@ function ProviderSettings({
             )}
             <div className="bar">
               <button type="submit" className="primary" disabled={busy || !!pending}>
-                {en ? 'Save as project default' : '保存并设为默认'}
+                {en ? 'Save as global default' : '保存并设为全局默认'}
               </button>
               {!editingRow && selectedProvider?.discoverable && (
                 <button
@@ -1146,7 +1092,7 @@ function ProviderSettings({
           </section>
           {!data.current && snapshotModel && (
             <div className="settings-effective-model">
-              {en ? 'Project default' : '项目默认'} · {snapshotModel.model}{' '}
+              {en ? 'Global default' : '全局默认'} · {snapshotModel.model}{' '}
               <small>{en ? 'Local launcher' : '本机启动器'}</small>
             </div>
           )}
@@ -1170,8 +1116,8 @@ function ProviderSettings({
                   <small>
                     {!row.ready
                       ? en
-                        ? 'Key required'
-                        : '需要重新填写密钥'
+                        ? 'Unavailable · check secure storage or re-enter the key'
+                        : '暂不可用 · 请检查安全存储或重新填写密钥'
                       : row.storage === 'system'
                         ? en
                           ? 'System secure storage'
@@ -1216,7 +1162,7 @@ function ProviderSettings({
                   )}
                   {data.current === row.id ? (
                     <span className="status" data-state={row.ready ? 'accepted' : 'pending'}>
-                      {en ? 'Project default' : '项目默认'}
+                      {en ? 'Global default' : '全局默认'}
                     </span>
                   ) : (
                     row.ready && (
@@ -1233,7 +1179,7 @@ function ProviderSettings({
                           })
                         }
                       >
-                        {en ? 'Set as default' : '设为默认'}
+                        {en ? 'Set as global default' : '设为全局默认'}
                       </button>
                     )
                   )}
@@ -1251,178 +1197,274 @@ function ProviderSettings({
 }
 
 function ProjectSettings({
-  en,
   project,
-  models,
+  request,
+  en,
+  refresh,
+  folders,
+  preferences,
   snapshotModel,
-}: Pick<SettingsProps, 'en' | 'project' | 'models' | 'snapshotModel'>) {
-  const [policy, setPolicy] = useState(() => readPolicy(project));
-  const effectiveModel = snapshotModel?.model;
-  const effective = models.data?.items.find((row) => row.id === models.data?.current);
-  const hostReady = models.data?.ready ?? (!models.enabled && !!snapshotModel);
-  const connections = models.data?.items ?? [];
-  const options = connections.filter((row) => row.ready);
-  const change = (next: Partial<Policy>) => {
-    const value = { ...policy, ...next };
-    setPolicy(value);
-    writePolicy(project, value);
-  };
-  const setRole = (role: Role, value: Partial<RoleOverride>) =>
-    change({
-      roles: { ...policy.roles, [role]: { ...policy.roles[role], ...value } },
-    });
-  const roleLabel: Record<Role, [string, string]> = {
-    main: ['Main', 'Main'],
-    developer: ['开发 Worker', 'Developer Worker'],
-    reviewer: ['审查 Worker', 'Review Worker'],
-  };
+  open,
+}: Pick<
+  SettingsProps,
+  'project' | 'request' | 'en' | 'refresh' | 'folders' | 'preferences' | 'snapshotModel'
+> & { open: (section: Section) => void }) {
+  const [model, setModel] = useState<ModelScope['model']>();
+  const [busy, work] = useState(false);
+  const [problem, warn] = useState('');
+  const [saved, success] = useState(false);
+
+  useEffect(() => {
+    if (!preferences.enabled || model !== undefined || problem) return;
+    let live = true;
+    void request<ModelScope>({ action: 'modelScope' }).then(
+      (scope) => {
+        if (live) setModel(scope.model);
+      },
+      () => {
+        if (live) warn('UNAVAILABLE');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [request, preferences.enabled, model, problem]);
+  async function save(form: HTMLFormElement) {
+    if (!model || busy) return;
+    const values = new FormData(form);
+    const micro = (field: string) => Math.round(Number(values.get(field)) * 1000000);
+    const { tokens, cost, rate, revision } = model;
+    work(true);
+    warn('');
+    success(false);
+    try {
+      await preferences.write({
+        action: 'setBudget',
+        key: key(),
+        revision,
+        previous: { tokens, cost, rate },
+        tokens: Number(values.get('tokens')),
+        cost: micro('cost'),
+        rate: micro('rate'),
+      });
+      const latest = await request<ModelScope>({ action: 'modelScope' });
+      setModel(latest.model);
+      if (
+        latest.model?.revision !== revision ||
+        latest.model.tokens !== Number(values.get('tokens')) ||
+        latest.model.cost !== micro('cost') ||
+        latest.model.rate !== micro('rate')
+      )
+        throw Error('CONFLICT');
+      success(true);
+      refresh();
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'REVIEW');
+    } finally {
+      work(false);
+    }
+  }
   return (
     <div className="settings-section">
-      <div className="settings-section-head">
+      <div className="settings-card settings-links">
         <div>
-          <h2>{en ? 'Current project' : '当前项目'}</h2>
-          <p>
-            {project.name} ·{' '}
-            {en
-              ? 'Manage the project default in Models & providers.'
-              : '在「模型与供应商」中管理项目默认模型。'}
-          </p>
+          <Icon name="folder" />
+          <span>
+            <b>{project.name}</b>
+            <small>
+              {en
+                ? 'Trusted folders are restored when you reopen the workbench.'
+                : '重启自动恢复仍受信任的工作目录。'}
+            </small>
+          </span>
+          <button type="button" className="outline" onClick={folders}>
+            {en ? 'Manage folders' : '管理工作目录'}
+          </button>
         </div>
-        <span className="settings-project-chip">
-          <Icon name="folder" size={15} />
-          {project.name}
-        </span>
-      </div>
-      <div className="settings-card effective-card">
         <div>
-          <small>{en ? 'Effective model' : '当前生效模型'}</small>
-          <h3>{effectiveModel || '—'}</h3>
-          <p>
-            {effective?.name ??
-              (snapshotModel ? providerName(snapshotModel.provider, en, models.catalogue) : '—')}
-          </p>
+          <Icon name="key" />
+          <span>
+            <b>{en ? 'Global default' : '全局默认模型'}</b>
+            <small>{snapshotModel?.model ?? (en ? 'No default model' : '尚未连接模型')}</small>
+          </span>
+          <button type="button" className="outline" onClick={() => open('providers')}>
+            {en ? 'Manage models' : '管理模型'}
+          </button>
         </div>
-        <span className="status" data-state={hostReady ? 'active' : 'pending'}>
-          {hostReady ? (en ? 'Host confirmed' : '宿主已确认') : en ? 'Setup needed' : '需要配置'}
-        </span>
+        <div>
+          <Icon name="box" />
+          <span>
+            <b>{en ? 'Build environment' : '构建环境'}</b>
+            <small>
+              {en
+                ? 'Share the engine and choose files per project.'
+                : '引擎可跨项目复用，文件范围按项目单独确认。'}
+            </small>
+          </span>
+          <button type="button" className="outline" onClick={() => open('environment')}>
+            {en ? 'Configure' : '配置构建环境'}
+          </button>
+        </div>
       </div>
-      <details>
-        <summary>
-          {en ? 'Local preference drafts · not applied to runs' : '本地偏好草稿 · 暂不影响实际运行'}
-        </summary>
-        <div className="settings-card settings-fields">
-          <h3>{en ? 'Global default' : '全局默认'}</h3>
-          <Field label={en ? 'Connection' : '连接'}>
-            <select
-              autoComplete="off"
-              value={policy.globalConnectionId}
-              onChange={(event) => {
-                const connection = connections.find((row) => row.id === event.target.value);
-                change({
-                  globalConnectionId: event.target.value,
-                  globalModel: connection?.model ?? policy.globalModel,
-                });
-              }}
-            >
-              {options.map((row) => (
-                <option value={row.id} key={row.id}>
-                  {row.name} · {row.model}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={en ? 'Model' : '模型'}>
-            <input
-              autoComplete="off"
-              value={policy.globalModel}
-              onChange={(event) => change({ globalModel: event.target.value })}
-            />
-          </Field>
-          <h3>{en ? 'Project override' : '项目覆盖'}</h3>
-          <Field
-            label={en ? 'Project connection' : '项目连接'}
-            hint={en ? 'Clear this field to follow the global default.' : '清空后跟随全局默认。'}
-          >
-            <select
-              autoComplete="off"
-              value={policy.projectConnectionId}
-              onChange={(event) => change({ projectConnectionId: event.target.value })}
-            >
-              <option value="">{en ? 'Follow global' : '跟随全局'}</option>
-              {options.map((row) => (
-                <option value={row.id} key={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={en ? 'Project model' : '项目模型'}>
-            <input
-              autoComplete="off"
-              value={policy.projectModel}
-              placeholder={policy.globalModel}
-              onChange={(event) => change({ projectModel: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={en ? 'Budget per project' : '项目预算'}
-            hint={en ? '0 keeps the host budget.' : '0 表示沿用宿主预算。'}
-          >
-            <input
-              autoComplete="off"
-              type="number"
-              min={0}
-              value={policy.budget}
-              onChange={(event) => change({ budget: Math.max(0, Number(event.target.value) || 0) })}
-            />
-          </Field>
-          <Field label={en ? 'Execution strategy' : '执行策略'}>
-            <select
-              autoComplete="off"
-              value={policy.strategy}
-              onChange={(event) => change({ strategy: event.target.value as Policy['strategy'] })}
-            >
-              <option value="balanced">{en ? 'Balanced' : '均衡'}</option>
-              <option value="quality">{en ? 'Quality first' : '质量优先'}</option>
-              <option value="economy">{en ? 'Economy' : '节省用量'}</option>
-            </select>
-          </Field>
-        </div>
-        <div className="settings-card settings-fields">
-          <h3>{en ? 'Role overrides' : '角色覆盖'}</h3>
+      {model && (
+        <form
+          autoComplete="off"
+          className="settings-card settings-fields"
+          key={JSON.stringify(model)}
+          onChange={() => success(false)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(e.currentTarget);
+          }}
+        >
+          <h3>{en ? 'Project budget' : '项目预算'}</h3>
           <p className="muted">
-            {en ? 'Leave a role empty to follow the project model.' : '角色留空时跟随项目模型。'}
+            {en
+              ? 'Cumulative limits for this project. A model change keeps past usage. Estimates use your rate, actual charges depend on the provider.'
+              : '仅当前项目生效，切换模型不会重置用量。按设置的费率估算，实际费用以供应商账单为准。'}
           </p>
-          {(Object.keys(roleLabel) as Role[]).map((role) => (
-            <div className="role-row" key={role}>
-              <b>{roleLabel[role][en ? 1 : 0]}</b>
-              <select
-                autoComplete="off"
-                value={policy.roles[role].connectionId}
-                onChange={(event) => setRole(role, { connectionId: event.target.value })}
-              >
-                <option value="">{en ? 'Follow project' : '跟随项目'}</option>
-                {options.map((row) => (
-                  <option value={row.id} key={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
+          <div className="budget-fields">
+            <Field label={en ? 'Token limit' : 'Token 上限'}>
               <input
                 autoComplete="off"
-                value={policy.roles[role].model}
-                placeholder={effectiveModel}
-                onChange={(event) => setRole(role, { model: event.target.value })}
+                type="number"
+                required
+                name="tokens"
+                min={1}
+                max={1000000000}
+                defaultValue={model.tokens}
               />
-            </div>
-          ))}
+            </Field>
+            <Field label={en ? 'Cost limit (USD)' : '费用上限（美元）'}>
+              <input
+                autoComplete="off"
+                type="number"
+                required
+                name="cost"
+                min="0.000001"
+                step="0.000001"
+                max={1000}
+                defaultValue={model.cost / 1000000}
+              />
+            </Field>
+            <Field label={en ? 'USD per million tokens' : '每百万 Token 费率（美元）'}>
+              <input
+                autoComplete="off"
+                type="number"
+                name="rate"
+                required
+                min="0.000001"
+                step="0.000001"
+                max={1000}
+                defaultValue={model.rate / 1000000}
+              />
+            </Field>
+          </div>
+          <div className="wrap">
+            <button type="submit" className="primary" disabled={busy || preferences.busy}>
+              {en ? 'Save budget' : '保存预算'}
+            </button>
+            {saved && <span role="status">{en ? 'Budget saved' : '已保存项目预算'}</span>}
+          </div>
+        </form>
+      )}
+      {model === null && (
+        <p>{en ? 'Connect a model to set a project budget.' : '连接模型后可调整项目预算。'}</p>
+      )}
+      {problem && (
+        <div role="alert" className="settings-form-error">
+          {describe(problem, en)}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              warn('');
+              setModel(undefined);
+              success(false);
+            }}
+          >
+            {en ? 'Reload' : '重新读取'}
+          </button>
         </div>
-      </details>
+      )}
     </div>
   );
 }
 
-function UsageSettings({ en, usage }: Pick<SettingsProps, 'en' | 'usage'>) {
+function ConversationSettings({
+  en,
+  preferences: p,
+  build,
+}: Pick<SettingsProps, 'en' | 'preferences'> & { build: () => void }) {
+  const i = en ? 1 : 0;
+  return (
+    <div className="settings-section">
+      <div className="settings-card settings-fields">
+        <h3>{en ? 'Default mode for new chats' : '新会话默认模式'}</h3>
+        <div className="mode-help-grid">
+          {(['ask', 'plan', 'build'] as const).map((mode) => (
+            <button
+              type="button"
+              key={mode}
+              aria-pressed={p.value?.mode === mode}
+              disabled={!p.value || p.busy}
+              onClick={() => void p.change({ mode })}
+            >
+              <b>
+                {textModes[mode][i]}
+                {p.value?.mode === mode && <Icon name="check" size={14} />}
+              </b>
+              <span>{modeInfo[mode][i]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="wrap">
+          <button className="outline" type="button" onClick={build}>
+            <Icon name="box" size={15} />
+            {en ? 'Configure builds' : '配置构建环境'}
+          </button>
+          <small>{en ? 'Existing conversations keep their mode.' : '已有会话保留各自的模式。'}</small>
+        </div>
+        {p.enabled && (
+          <Field
+            label={en ? 'Send message' : '发送消息'}
+            hint={en ? 'Shift + Enter always inserts a new line.' : 'Shift + Enter 始终换行。'}
+          >
+            <select
+              autoComplete="off"
+              value={p.value?.send ?? 'enter'}
+              disabled={!p.value || p.busy}
+              onChange={(e) => void p.change({ send: e.target.value === 'modifier' ? 'modifier' : 'enter' })}
+            >
+              <option value="enter">Enter</option>
+              <option value="modifier">⌘ / Ctrl + Enter</option>
+            </select>
+          </Field>
+        )}
+      </div>
+      <div className="settings-card settings-fields">
+        <h3>{en ? 'Conversation permissions' : '会话权限'}</h3>
+        <p className="muted">
+          {en
+            ? 'Choose beside the mode selector in each chat. New conversations ask first.'
+            : '在会话输入框的模式旁选择权限。新会话默认请求批准，切换项目不会沿用授权。'}
+        </p>
+        {(['ask', 'assist', 'full'] as const).map((m) => (
+          <div key={m}>
+            <b>{permissionLabels[m][i]}</b>
+            <p className="muted">{permissionDescriptions[m][i]}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UsageSettings({
+  en,
+  usage,
+  model,
+  project,
+}: Pick<SettingsProps, 'en' | 'usage'> & { model: Snapshot['model']; project: () => void }) {
   return (
     <div className="settings-section">
       <h2>{en ? 'Usage & costs' : '用量与费用'}</h2>
@@ -1444,14 +1486,46 @@ function UsageSettings({ en, usage }: Pick<SettingsProps, 'en' | 'usage'>) {
           </div>
         ))}
       </div>
-      <div className="settings-card">
-        <h3>{en ? 'Ledger status' : '账本状态'}</h3>
-        <p className="muted">
-          {en
-            ? 'Open the workbench health page for the host ledger and reservation details.'
-            : '请在工作台的核查与环境页面查看宿主账本和预留明细。'}
-        </p>
-      </div>
+      {model && usage && (
+        <div className="settings-card settings-fields">
+          <div className="bar wrap">
+            <h3>{en ? 'Project budget' : '项目预算'}</h3>
+            <span className="spacer" />
+            <button type="button" className="outline" onClick={project}>
+              {en ? 'Edit budget' : '调整预算'}
+            </button>
+          </div>
+          {[
+            {
+              label: en ? 'Tokens including holds' : 'Token（含预留）',
+              used: usage.tokens + usage.reserved + usage.unknown,
+              limit: model.tokens,
+            },
+            {
+              label: en ? 'Estimated cost (USD)' : '估算费用（美元）',
+              used: usage.cost / 1000000,
+              limit: model.cost / 1000000,
+            },
+          ].map((row) => (
+            <div key={row.label}>
+              <div className="bar wrap">
+                <span>{row.label}</span>
+                <span className="spacer" />
+                <b>
+                  {row.used.toLocaleString(undefined, { maximumFractionDigits: 6 })} /{' '}
+                  {row.limit.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                </b>
+              </div>
+              <progress aria-label={row.label} value={Math.min(row.used, row.limit)} max={row.limit} />
+            </div>
+          ))}
+          <p className="muted">
+            {en
+              ? 'Unknown usage still counts against this budget. The provider controls actual billing.'
+              : '未核实的用量仍占用预算。实际费用以供应商账单为准。'}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -1460,15 +1534,35 @@ export function SettingsPage({
   project,
   en,
   dark,
+  request,
   models,
   usage,
   snapshotModel,
   language,
   theme,
+  preferences,
+  refresh,
+  folders,
   initialSection = 'profile',
 }: SettingsProps) {
   const [section, setSection] = useState<Section>(initialSection);
   const [profile, setProfileState] = useState<Profile>(() => readProfile());
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const menu = nav.current;
+    if (!menu) return;
+    const button = menu.querySelector<HTMLButtonElement>('button[data-section="' + section + '"]');
+    if (!button) return;
+    const center = () => {
+      if (menu.scrollWidth > menu.clientWidth)
+        menu.scrollLeft = button.offsetLeft - (menu.clientWidth - button.offsetWidth) / 2;
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(menu);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [section]);
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
@@ -1481,7 +1575,7 @@ export function SettingsPage({
   const active = useMemo(() => sections.find((row) => row[0] === section), [section]);
   return (
     <div className="settings-layout">
-      <aside className="settings-nav" aria-label={en ? 'Settings sections' : '设置分组'}>
+      <aside ref={nav} className="settings-nav" aria-label={en ? 'Settings sections' : '设置分组'}>
         <div className="settings-nav-head">
           <AvatarMark profile={profile} size={42} />
           <div>
@@ -1493,6 +1587,7 @@ export function SettingsPage({
           <button
             type="button"
             key={id}
+            data-section={id}
             className={section === id ? 'selected' : ''}
             aria-current={section === id ? 'page' : undefined}
             onClick={() => setSection(id)}
@@ -1523,15 +1618,63 @@ export function SettingsPage({
             {en ? 'Local only' : '仅限本机'}
           </span>
         </header>
-        <div className="settings-scroll">
+        {preferences.pending && (
+          <div className="settings-notice" role="alert">
+            {en ? 'A settings change has no confirmed receipt yet.' : '上次设置变更的结果尚未确认。'}
+            <button type="button" className="outline" onClick={() => void preferences.check().then(refresh)}>
+              {en ? 'Check original save' : '核查上次保存'}
+            </button>
+          </div>
+        )}
+        <div className="settings-scroll" key={section + preferences.epoch}>
+          {!preferences.pending && preferences.problem && (
+            <div role="alert" className="settings-form-error">
+              {describe(preferences.problem, en)}
+              <button type="button" onClick={() => void preferences.check()}>
+                {en ? 'Reload' : '重新读取'}
+              </button>
+            </div>
+          )}
+          {section === 'chat' && (
+            <ConversationSettings en={en} preferences={preferences} build={() => setSection('environment')} />
+          )}
           {section === 'profile' && <ProfileSettings en={en} profile={profile} setProfile={setProfile} />}
           {section === 'providers' && (
             <ProviderSettings en={en} models={models} snapshotModel={snapshotModel} />
           )}
           {section === 'project' && (
-            <ProjectSettings en={en} models={models} snapshotModel={snapshotModel} project={project} />
+            <ProjectSettings
+              en={en}
+              request={request}
+              preferences={preferences}
+              folders={folders}
+              open={setSection}
+              refresh={refresh}
+              snapshotModel={snapshotModel}
+              project={project}
+            />
           )}
-          {section === 'usage' && <UsageSettings en={en} usage={usage} />}
+          {section === 'environment' && (
+            <EnvironmentSettings
+              en={en}
+              project={project}
+              request={request}
+              setup={preferences.enabled}
+              controls={preferences}
+              model={snapshotModel}
+              ready={!!models.data?.ready}
+              providers={() => setSection('providers')}
+              refresh={refresh}
+            />
+          )}
+          {section === 'usage' && (
+            <UsageSettings
+              en={en}
+              usage={usage}
+              model={snapshotModel}
+              project={() => setSection('project')}
+            />
+          )}
           {section === 'appearance' && (
             <div className="settings-section">
               <h2>{en ? 'Appearance & accessibility' : '外观与无障碍'}</h2>
@@ -1541,16 +1684,55 @@ export function SettingsPage({
                   : '选择主题，状态同时使用文字和颜色表达。'}
               </p>
               <div className="settings-card settings-fields">
-                <button type="button" className="outline" onClick={theme}>
-                  <Icon name={dark ? 'sun' : 'moon'} />
-                  {en
-                    ? dark
-                      ? 'Use light theme'
-                      : 'Use dark theme'
-                    : dark
-                      ? '切换浅色主题'
-                      : '切换深色主题'}
-                </button>
+                {preferences.enabled ? (
+                  <>
+                    <Field label={en ? 'Appearance' : '主题'}>
+                      <select
+                        autoComplete="off"
+                        disabled={!preferences.value || preferences.busy}
+                        value={preferences.value?.theme ?? 'system'}
+                        onChange={(e) =>
+                          void preferences.change({ theme: e.target.value as Preferences['theme'] })
+                        }
+                      >
+                        <option value="system">{en ? 'Use system setting' : '跟随系统'}</option>
+                        <option value="light">{en ? 'Light' : '浅色'}</option>
+                        <option value="dark">{en ? 'Dark' : '深色'}</option>
+                      </select>
+                    </Field>
+                    <Field label={en ? 'Language' : '语言'}>
+                      <select
+                        autoComplete="off"
+                        disabled={!preferences.value || preferences.busy}
+                        value={en ? 'en' : 'zh'}
+                        onChange={language}
+                      >
+                        <option value="zh">简体中文</option>
+                        <option value="en">English</option>
+                      </select>
+                    </Field>
+                    <Field label={en ? 'Density' : '界面密度'}>
+                      <select
+                        autoComplete="off"
+                        disabled={!preferences.value || preferences.busy}
+                        value={preferences.value?.compact ? 'compact' : 'regular'}
+                        onChange={(e) => void preferences.change({ compact: e.target.value === 'compact' })}
+                      >
+                        <option value="regular">{en ? 'Regular' : '舒适'}</option>
+                        <option value="compact">{en ? 'Compact' : '紧凑'}</option>
+                      </select>
+                    </Field>
+                  </>
+                ) : (
+                  <div className="wrap">
+                    <button type="button" className="outline" onClick={theme}>
+                      {en ? 'Change theme' : '切换主题'}
+                    </button>
+                    <button type="button" className="outline" onClick={language}>
+                      {en ? '中文' : 'English'}
+                    </button>
+                  </div>
+                )}
                 <p className="muted">
                   {en ? 'Reduced motion follows your system preference.' : '动态效果遵循系统的减少动态设置。'}
                 </p>
@@ -1632,7 +1814,6 @@ export function SettingsOverlay({ close, ...props }: SettingsProps & { close: ()
       <div className="settings-dialog-frame">
         <header className="settings-dialog-bar">
           <div>
-            <small>{props.en ? 'Workspace preferences' : '工作台偏好设置'}</small>
             <h2>{props.en ? 'Settings' : '设置'}</h2>
           </div>
           <button type="button" aria-label={props.en ? 'Close settings' : '关闭设置'} onClick={close}>

@@ -43,6 +43,8 @@ omnicode project files
 
 ## 模型与对话
 
+配套 WB 1.11 的宿主在同一本机用户档案中共享供应商连接、模型列表和默认目标。命令行 `omnicode model` 经 `model.set` 切换的目的地也会影响其他跟随默认的项目。预算参数、用量、审批和明确指定模型的会话保持独立。系统凭证留在系统安全存储，临时凭证只在本次项目进程内有效。不同用户或不同 `OMNICODE_HOME` 各有独立设置。
+
 先在**自己的回环服务**上确认模型标识，提供流式 Chat Completions 和用量。以下端口、模型标识和费率仅作演示，须按实际服务调整。不要将本机代理指向未核准的外发服务。
 
 ```sh
@@ -222,7 +224,9 @@ Windows 使用 bin 下的 node.exe。set 只接受来自受信凭证提供方的
 
 Linux 入口使用专用容器引擎。在已准备的独占 Linux 环境内按开发联验章节构建镜像。引导脚本没有启用宿主虚拟化、修改系统登录项或授予项目执行权的功能。
 
-首次登记按工作区镜像与受信桥章节，将生成的 bridge.key 和 bridge.json 放入匹配的私有项目目录。fixture.json 内的 image 和 executableDigest 用于核对 environment.json，写入范围、测试程序和期限由操作者审批。不要将 fixture.json 直接用作项目授权。
+配套 WB 1.11 的直连工作台在「设置 → 构建环境」点「选择环境目录」。选择含 fixture.json 的私有安装目录，桥接平台还需 bridge.json 与 bridge.key。系统窗口核对后在用户档案登记该目录。禁止包含项目或作为项目子目录。各项目单独扫描、确认文件范围、检查入口和期限。保存后可继续使用至范围或绑定变化、到期。客户机重新配对后需选择新目录，再核对项目范围。
+
+使用原版或手工维护高级声明时，首次登记按工作区镜像与受信桥章节，将生成的 bridge.key 和 bridge.json 放入匹配的私有项目目录。fixture.json 内的 image 和 executableDigest 用于核对 environment.json，写入范围、测试程序和期限由操作者审批。不要将 fixture.json 直接用作项目授权。
 
 客户机重启会使旧绑定失效。VZ 先用原实例对应的 LIMA_HOME 和 limactl 启动。WSL2 按原登记名唤起。执行以下命令重新核对引导器、机器、密钥、发行清单、Node、启动代次和镜像。Windows 使用 bin 下的 node.exe。第二个路径须不存在。
 

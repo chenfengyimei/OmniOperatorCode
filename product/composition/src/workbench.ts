@@ -20,6 +20,7 @@ import {
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
+import { configureBuild, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
@@ -29,8 +30,9 @@ import { branchHistory, webConversation } from './history.js';
 import { interventions } from './interventions.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
+import { profile } from './profile.js';
 import { recentReviews } from './review.js';
-import * as modelSettings from './settings.js';
+import { modelCheck } from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
 
@@ -99,8 +101,22 @@ export async function dispatch(
     requireThat((b.action === 'open' && generation === 0) || generation === db.generation, 'CONFLICT');
     return p;
   };
-  const p = verify(),
-    cursor = db.cursor(),
+  const p = verify();
+  if (
+    [
+      'snapshot',
+      'events',
+      'usage',
+      'modelScope',
+      'readiness',
+      'submit',
+      'verify',
+      'buildOptions',
+      'configureBuild',
+    ].includes(b.action)
+  )
+    models.sync(trust);
+  const cursor = db.cursor(),
     index = db.get<number>('workspace', 'revision') ?? 0;
   function pd(
     method: string,
@@ -221,8 +237,24 @@ export async function dispatch(
       }
       case 'usage':
         return usage();
+      case 'preferences':
+      case 'setPreferences':
+        return profile(directory, b);
+      case 'setBudget':
+        return models.budget(b, trust);
+      case 'buildOptions':
+        return setupView(db, p, directory);
+      case 'configureBuild':
+        return configureBuild(db, p, directory, b, verify);
       case 'readiness':
-        return environmentView(directory, p.id, db.get<ModelSettings>('settings', 'model'), db.now());
+        return environmentView(
+          directory,
+          p.id,
+          db.get<ModelSettings>('settings', 'model'),
+          db.now(),
+          trust,
+          index,
+        );
       case 'toolTrace': {
         const run = visible(b.run);
         requireThat(run.id === b.run && run.mode === 'build' && run.project === p.id, 'DENIED');
@@ -238,11 +270,11 @@ export async function dispatch(
         return models.discover(b.connection, trust);
       case 'modelConfigure':
       case 'modelDefault': {
-        return models.change(b, trust, verify, modelSettings);
+        return models.change(b, trust, verify);
       }
       case 'modelScope': {
         const setting = b.approval ? runModel(db, b.approval.id) : db.get<ModelSettings>('settings', 'model');
-        if (setting) modelSettings.modelCheck(setting);
+        if (setting) modelCheck(setting);
         const { tokens, requests, unknown, reserved, cost } = pd('usage.get') as ProductUsage;
         let approval = null;
         if (b.approval) {

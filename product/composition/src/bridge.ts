@@ -9,7 +9,8 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type CaseView, readCases } from './cases.js';
 import { checkReference, type Instrument, type Plan } from './engineering.js';
-import { channel, checksum, executionRenewals, pins } from './link.js';
+import { declaration, projectPins } from './environment.js';
+import { channel, checksum, executionRenewals, type pins } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
@@ -392,7 +393,9 @@ export async function remoteBuild(
   meter: Instrument,
   signal: AbortSignal,
 ) {
-  const cfg = pins(directory);
+  const trust = db.need<{ trust: number }>('binding', id).trust;
+  const currentPins = () => projectPins(directory, declaration(directory, db.project), trust);
+  const cfg = currentPins();
   const { spec, content } = plan;
   requireThat(
     spec.bridge?.proof === cfg.environment.proof &&
@@ -402,7 +405,6 @@ export async function remoteBuild(
   );
   const run = validate('pd10', db.need('run', id));
   const ticket = validate('pd12', db.need('approval', id));
-  const trust = db.need<{ trust: number }>('binding', id).trust;
   const live = () =>
     !signal.aborted &&
     meter.valid() &&
@@ -521,7 +523,7 @@ export async function remoteBuild(
     db.atomic(() => db.put('bridge-lost', id, { binding: intent.binding, at: db.now() }));
     return intent.binding;
   });
-  requireThat(live() && pins(directory).environment.proof === cfg.environment.proof, 'DENIED');
+  requireThat(live() && currentPins().environment.proof === cfg.environment.proof, 'DENIED');
   // Reconnect with a fresh nonce. This second endpoint can only inspect the
   // durable result, never send another execution or call the model.
   const result = await exchange(cfg, signal, async (wire) => {

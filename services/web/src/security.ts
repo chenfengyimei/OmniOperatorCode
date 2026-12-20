@@ -33,7 +33,8 @@ type Page = {
   };
 };
 type Entry = { launch?: string; reload?: string; sequence?: string };
-const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0';
+const supportsModels = (e: Envelope) =>
+  e.version === '1.9.0' || e.version === '1.10.0' || e.version === '1.11.0';
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
   const direct = p.direct;
@@ -55,7 +56,8 @@ function reserve(p: Page, e: Envelope, value: string | undefined) {
     const prior = stream.slots.get(slot);
     if (sequence <= stream.high - span || prior?.sequence === sequence) {
       // A duplicate write may have been accepted even after eviction.
-      if ('key' in e.body || e.body.action === 'addLocalProject') throw new RepeatedWrite('DENIED');
+      if ('key' in e.body || e.body.action === 'addLocalProject' || e.body.action === 'chooseEngine')
+        throw new RepeatedWrite('DENIED');
       throw Error('DENIED');
     }
     if (prior) p.requests.delete(prior.id);
@@ -82,7 +84,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     pages = new Map<string, Page>();
   // Independent launches can overlap while a browser starts. The launcher
   // alone can reserve a grant. A GET or an ordinary pair cannot redeem it.
-  type Launch = { token: string; redeemed: boolean; scope: Scope; until: number; cleanup?: () => void };
+  type Launch = { token: string; redeemed: boolean; scopes: Scope[]; until: number; cleanup?: () => void };
   const launches = new Map<string, Launch>();
   function discard(pending: Launch) {
     if (launches.delete(pending.token)) pending.cleanup?.();
@@ -106,10 +108,18 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     highWater = wall;
     for (const pending of launches.values()) if (wall >= pending.until) discard(pending);
   }
-  function prepareLaunch(scope: Scope, cleanup: () => void) {
+  function prepareLaunch(scopes: Scope[] | Scope, cleanup: () => void) {
     checkClock();
     ensure(launches.size < 16, 'BUDGET');
-    const pending = { token: ticket(), redeemed: false, scope: { ...scope }, until: now() + 90000, cleanup };
+    const list = Array.isArray(scopes) ? scopes : [scopes];
+    ensure(list.length > 0 && list.length <= 16);
+    const pending = {
+      token: ticket(),
+      redeemed: false,
+      scopes: structuredClone(list),
+      until: now() + 90000,
+      cleanup,
+    };
     launches.set(pending.token, pending);
     return { token: pending.token, cancel: () => discard(pending) };
   }
@@ -166,7 +176,15 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     checkClock();
     const launch = launches.get(token);
     ensure(launch && launch.redeemed === redeemed, 'LOCKED');
-    return { ...launch.scope };
+    return launch.scopes.map((scope) => ({ ...scope }));
+  }
+  // A secondary folder may go offline between restore and the first claim.
+  // Narrow this launch only. A transient read failure does not revoke trust.
+  function omitRestored(token: string, project: string) {
+    checkClock();
+    const launch = launches.get(token);
+    ensure(launch && launch.scopes[0]?.id !== project, 'LOCKED');
+    launch.scopes = launch.scopes.filter((scope) => scope.id !== project);
   }
   function accept(
     e: Envelope,
@@ -230,9 +248,9 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         opened: new Map(),
       };
       if (proof) {
-        const scope = directScope(proof, true);
+        const scopes = directScope(proof, true);
         page.mode = 'work';
-        page.scopes = [scope];
+        page.scopes = scopes;
         page.direct = { started: 0, sequenced: sequenced(e) };
         launches.delete(proof);
       } else if (previous) {
@@ -322,6 +340,17 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
     ensure(scope);
     if (
+      [
+        'buildOptions',
+        'configureBuild',
+        'chooseEngine',
+        'preferences',
+        'setPreferences',
+        'setBudget',
+      ].includes(e.body.action)
+    )
+      ensure(p.direct?.sequence && p.mode === 'work' && e.version === '1.11.0');
+    if (
       e.body.action === 'modelConfigure' ||
       e.body.action === 'modelDefault' ||
       e.body.action === 'modelConnections' ||
@@ -353,7 +382,11 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     const gen = p.opened.get(scope.id);
     ensure(e.body.action === 'open' ? e.generation === undefined : !!gen && e.generation === gen, 'CONFLICT');
     if (e.body.action === 'chooseProject') return { scope, selection: true as const };
-    if (e.body.action === 'addLocalProject' || e.body.action === 'showDirectory') {
+    if (
+      e.body.action === 'chooseEngine' ||
+      e.body.action === 'addLocalProject' ||
+      e.body.action === 'showDirectory'
+    ) {
       const action = e.body.action;
       ensure((e.version === '1.7.0' || sequenced(e)) && p.direct && p.mode === 'work');
       ensure(action !== 'addLocalProject' || p.scopes.length < 16, 'BUDGET');
@@ -362,7 +395,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       };
       // A duplicate cannot establish whether the original local trust
       // confirmation reached the project host.
-      if (action === 'addLocalProject') p.requests.set(e.request, 'write');
+      if (action !== 'showDirectory') p.requests.set(e.request, 'write');
       let consumed = false;
       // Only the trusted launcher can supply this scope after native confirmation.
       // A reload rotates the page object and invalidates any outstanding selection.
@@ -408,13 +441,19 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     };
   }
   function forget(project: string) {
-    for (const pending of launches.values()) if (pending.scope.id === project) discard(pending);
+    for (const pending of launches.values()) {
+      // Losing a secondary restored folder should not strand the user's
+      // explicitly requested project before the first page even opens.
+      if (pending.scopes[0]?.id === project) discard(pending);
+      else pending.scopes = pending.scopes.filter((scope) => scope.id !== project);
+    }
     for (const [id, page] of pages) if (page.scopes.some((s) => s.id === project)) pages.delete(id);
   }
   return {
     allow,
     prepareLaunch,
     directScope,
+    omitRestored,
     redeem,
     list,
     accept,

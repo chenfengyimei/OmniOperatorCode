@@ -7,18 +7,38 @@ import { credential, provision } from './vault.js';
 
 const root = privateDirectory(process.argv[2] ?? '');
 const project = validate('pd07', JSON.parse(process.argv[3] ?? ''));
-const directory = privateDirectory(join(root, 'projects', project.id));
-function slotDirectory(id: string) {
+const projects = privateDirectory(join(root, 'projects'));
+const directory = privateDirectory(join(projects, project.id));
+function globalSlotDirectory(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('DENIED');
-  return privateDirectory(join(directory, 'model-' + id));
+  return privateDirectory(join(privateDirectory(join(root, 'models')), `model-${id}`));
+}
+function legacySlotDirectory(owner: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f-]{36}$/.test(owner)) throw Error('DENIED');
+  return privateDirectory(join(privateDirectory(join(projects, owner)), `model-${id}`));
 }
 const host = projectHost(root, directory, project, {
-  read: (slot) => credential(slotDirectory(slot)),
+  // Read the new user-level slot first, then fall back to the old project
+  // slot so an existing installation is migrated without asking for the key.
+  read: (slot, owner) => {
+    const global = credential(globalSlotDirectory(slot));
+    if (global || !owner) return global;
+    const legacy = credential(legacySlotDirectory(owner, slot));
+    if (legacy) {
+      try {
+        provision(globalSlotDirectory(slot), 'set', legacy);
+      } catch {
+        // The legacy secret remains usable for this project. A later access
+        // can retry the user-level migration after the vault is unlocked.
+      }
+    }
+    return legacy;
+  },
   store: (slot, value) => {
-    provision(slotDirectory(slot), 'set', value);
+    provision(globalSlotDirectory(slot), 'set', value);
   },
   remove: (slot) => {
-    provision(slotDirectory(slot), 'remove');
+    provision(globalSlotDirectory(slot), 'remove');
   },
 });
 let closing = false;

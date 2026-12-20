@@ -2,6 +2,8 @@ import { type RefObject, useState } from 'react';
 import type { PermissionMode } from './chat-approval.js';
 import { Icon, Modal } from './ui.js';
 
+export { descriptions as permissionDescriptions, labels as permissionLabels };
+
 const modes = ['ask', 'assist', 'full'] as const;
 const labels = {
   ask: ['请求批准权限', 'Ask for approval'],

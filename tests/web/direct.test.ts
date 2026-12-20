@@ -452,3 +452,84 @@ test('WB 1.9 model actions and turn bindings require a direct work grant, curren
     });
   }
 });
+
+test('a missing secondary folder narrows only a pending grant and the target is mandatory', () => {
+  const { host } = fixture(true);
+  const second = { ...project, id: randomUUID(), name: 'another' };
+  const grant = host.prepareLaunch([project, second], () => {});
+  const peer = host.prepareLaunch([second, project], () => {});
+  host.omitRestored(grant.token, second.id);
+  expect(host.directScope(grant.token, false)).toEqual([project]);
+  expect(host.directScope(peer.token, false)).toEqual([second, project]);
+  expect(() => host.omitRestored(grant.token, project.id)).toThrow('LOCKED');
+  const third = host.prepareLaunch([project, second], () => {});
+  host.forget(second.id);
+  expect(host.directScope(host.redeem(third.token), true)).toEqual([project]);
+  expect(() => host.redeem(peer.token)).toThrow('LOCKED');
+});
+
+test('WB 1.11 restores the target first and reserves setup for current signed direct windows', () => {
+  const f = fixture(true);
+  const second = { ...project, id: randomUUID(), name: 'another' };
+  const version = '1.11.0';
+  const grant = f.host.prepareLaunch([second, project], () => {});
+  const tab = f.page();
+  tab.pair({ launch: f.host.redeem(grant.token) }, { version });
+  expect(tab.ordered(1, { action: 'claim' }, { version })).toMatchObject({
+    response: { projects: [second, project] },
+  });
+  const manual = f.page();
+  manual.pair({}, { version });
+  f.host.allow(f.notices[0] ?? '', 'work', [project]);
+  manual.send({ action: 'claim' }, { version });
+  for (const page of [tab, manual]) {
+    const reply =
+      page === tab
+        ? page.ordered(2, { action: 'open' }, { ...scope, version })
+        : page.send({ action: 'open' }, { ...scope, version });
+    reply.finish?.({ generation: 1 });
+  }
+  let n = 2;
+  const target = { ...scope, version, generation: 1 } as const;
+  const commands: WebCommand[] = [
+    { action: 'chooseEngine' },
+    { action: 'preferences' },
+    { action: 'buildOptions' },
+    {
+      action: 'setPreferences',
+      mode: 'ask',
+      send: 'modifier',
+      language: 'zh',
+      compact: true,
+      theme: 'dark',
+      key: randomUUID(),
+      revision: 0,
+    },
+    {
+      action: 'setBudget',
+      key: randomUUID(),
+      revision: 1,
+      previous: { tokens: 2, cost: 2, rate: 2 },
+      tokens: 5,
+      cost: 3,
+      rate: 2,
+    },
+    {
+      action: 'configureBuild',
+      key: randomUUID(),
+      files: [0],
+      writable: [0],
+      check: 0,
+      duration: 'day',
+      stamp: 'a'.repeat(64),
+    },
+  ];
+  for (const body of commands) {
+    expect(() => manual.send(body, target)).toThrow('DENIED');
+    expect(() => tab.ordered(++n, body, { ...target, version: '1.10.0' })).toThrow();
+    const result = tab.ordered(++n, body, target);
+    expect(result).toMatchObject(
+      body.action === 'chooseEngine' ? { directory: 'chooseEngine' } : { params: { body } },
+    );
+  }
+});

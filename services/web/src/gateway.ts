@@ -1,22 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import {
   boardPages,
   branchPage,
+  buildOptions,
   modelCatalogue,
   modelConnections,
   modelDiscovery,
   modelScope,
+  preferences,
   readiness,
   reply,
   threadPage,
-  turnPoint,
   toolTrace,
+  turnPoint,
 } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
@@ -100,6 +102,10 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         ensure('flow' in result && result.flow === body.flow && result.run === body.run, 'CONFLICT');
       return result;
     }
+    case 'buildOptions':
+      return buildOptions(value);
+    case 'preferences':
+      return preferences(value);
     case 'modelConnections':
       return modelConnections(value);
     case 'modelCatalogue':
@@ -146,6 +152,7 @@ export async function startWeb(options: {
     ) => Promise<{ path: string; check: (path: string) => void } | undefined>;
     show: (current: string, signal: AbortSignal) => Promise<void>;
   };
+  selectEngine?: (signal: AbortSignal) => Promise<undefined | { path: string; commit: () => void }>;
   invalidated?: (project: string) => void;
 }) {
   const { table, build } = assets(options.assets);
@@ -206,6 +213,9 @@ export async function startWeb(options: {
     check?.(info.path, info.trusted);
     const current = projects.get(info.id);
     if (current) return { ...current.scope };
+    return remember(info);
+  }
+  function remember(info: { id: string; path: string; revision: number }) {
     const scope = {
       id: info.id,
       name: basename(info.path)
@@ -216,6 +226,24 @@ export async function startWeb(options: {
     projects.set(info.id, { path: info.path, scope });
     return { ...scope };
   }
+  // Trust is persisted by the daemon registry. Rehydrate every trusted
+  // project whenever a new gateway starts so the project switcher survives a
+  // new workbench window and a gateway restart.
+  const restoreTrusted = async () => {
+    const known = (await client.call('projects.list', {})) as { id: string; path: string }[];
+    for (const item of known.reverse()) {
+      if (projects.size === 16) break;
+      try {
+        const info = await client.call('projects.status', { project: item.id });
+        if (info.id === item.id && info.trusted && info.path === item.path) remember(info);
+      } catch {
+        // One stale or unavailable directory must not hide the other trusted
+        // projects from a new workbench. The launcher can add it again after
+        // the local path is repaired.
+      }
+    }
+  };
+  if (!options.notice) await restoreTrusted();
   const checkDaemon = async () => {
     ensure(!closing, 'LOCKED');
     if ((await client.call('daemon.status', {})).id !== daemon) {
@@ -224,12 +252,26 @@ export async function startWeb(options: {
     }
   };
   async function checkDirect(token: string, redeemed: boolean) {
-    const scope = sessions.directScope(token, redeemed);
-    const entry = projects.get(scope.id);
-    ensure(entry && entry.scope.trust === scope.trust, 'LOCKED');
+    const scopes = sessions.directScope(token, redeemed);
+    ensure(
+      scopes.length > 0 &&
+        scopes.every((scope) => {
+          const entry = projects.get(scope.id);
+          return !!entry && entry.scope.trust === scope.trust;
+        }),
+      'LOCKED',
+    );
     await checkDaemon();
-    await status(scope.id, entry);
-    ensure(!closing && projects.get(scope.id) === entry, 'LOCKED');
+    for (const scope of scopes) {
+      const entry = projects.get(scope.id);
+      try {
+        await status(scope.id, entry);
+      } catch (error) {
+        if (scope === scopes[0]) throw error;
+        sessions.omitRestored(token, scope.id);
+      }
+      if (scope === scopes[0]) ensure(!closing && projects.get(scope.id) === entry, 'LOCKED');
+    }
   }
   async function request(req: IncomingMessage, res: ServerResponse) {
     let id: string = randomUUID(),
@@ -262,6 +304,7 @@ export async function startWeb(options: {
               '1.8.0',
               '1.9.0',
               '1.10.0',
+              '1.11.0',
             ],
             build,
           });
@@ -370,7 +413,7 @@ export async function startWeb(options: {
       }
       if (message.directory) {
         const native = options.directories;
-        ensure(native, 'UNAVAILABLE');
+        ensure(message.directory === 'chooseEngine' || native, 'UNAVAILABLE');
         ensure(!dialog, 'BUDGET');
         const controller = new AbortController();
         dialog = controller;
@@ -404,6 +447,28 @@ export async function startWeb(options: {
         }, 300);
         try {
           await verifySource();
+          if (message.directory === 'chooseEngine') {
+            ensure(options.selectEngine, 'UNAVAILABLE');
+            const selection = await options.selectEngine(controller.signal);
+            if (!selection) return json(reply({ ok: true, request: id, result: { cancelled: true } }));
+            await verifySource();
+            const known = (await client.call('projects.list', {})) as { path: string }[];
+            for (const item of known) {
+              for (const distance of [
+                relative(item.path, selection.path),
+                relative(selection.path, item.path),
+              ])
+                ensure(
+                  distance === '..' || distance.startsWith('..' + sep) || isAbsolute(distance),
+                  'DENIED',
+                );
+            }
+            check();
+            sent = true;
+            selection.commit();
+            return json(reply({ ok: true, request: id, result: { registered: true } }));
+          }
+          ensure(native, 'UNAVAILABLE');
           if (message.directory === 'showDirectory') {
             await native.show(entry.path, controller.signal);
             check();
@@ -482,7 +547,12 @@ export async function startWeb(options: {
       await checkDaemon();
       await checkProject();
       const checked = projection(e.body, value);
-      if (e.version !== '1.10.0' && e.version !== '1.9.0' && command.action === 'modelScope') {
+      if (
+        e.version !== '1.11.0' &&
+        e.version !== '1.10.0' &&
+        e.version !== '1.9.0' &&
+        command.action === 'modelScope'
+      ) {
         const model = modelScope(checked).model;
         ensure(!model || model.provider === 'local' || model.provider === 'go', 'VERSION');
       }
@@ -558,7 +628,16 @@ export async function startWeb(options: {
     prepareLaunch(id: string, cleanup: () => void) {
       const entry = projects.get(id);
       ensure(!closing && entry, 'LOCKED');
-      return sessions.prepareLaunch(entry.scope, cleanup);
+      return sessions.prepareLaunch(
+        [
+          entry.scope,
+          ...[...projects.values()]
+            .filter((item) => !options.notice && item !== entry)
+            .slice(0, 15)
+            .map((item) => item.scope),
+        ],
+        cleanup,
+      );
     },
     localProjects: () => new Map([...projects].map(([id, entry]) => [id, entry.path])),
     forget(id: string) {

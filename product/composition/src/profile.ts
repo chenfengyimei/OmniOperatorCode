@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+import { lstatSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+import { requireThat } from '@omnioperator/product-core';
+import { exclusive } from '@omnioperator/product-store';
+import { type Preferences, preferences, type WebCommand } from '@omnioperator/wb-contracts';
+import { checksum, restricted } from './link.js';
+
+export function privateWrite(file: string, raw: string) {
+  const tmp = file + '.' + randomUUID();
+  try {
+    writeFileSync(tmp, raw, { flag: 'wx', mode: 0o600, flush: true });
+    renameSync(tmp, file);
+  } catch (error) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* no private temporary file left */
+    }
+    throw error;
+  }
+}
+
+const root = (directory: string) => dirname(dirname(directory));
+export function profile(
+  directory: string,
+  command: Extract<WebCommand, { action: 'preferences' | 'setPreferences' }>,
+) {
+  const file = join(root(directory), 'preferences.json');
+  function read(): Preferences {
+    if (!lstatSync(file, { throwIfNoEntry: false }))
+      return { revision: 0, mode: 'ask', send: 'enter', theme: 'system', language: 'zh', compact: false };
+    return preferences(JSON.parse(restricted(file, 2048).toString('utf8')));
+  }
+  if (command.action === 'preferences') return read();
+  const unlock = exclusive(file + '.lock');
+  try {
+    const { key: _, action: __, revision, ...rest } = command;
+    requireThat(revision === read().revision, 'CONFLICT');
+    const next = preferences({ ...rest, revision: revision + 1 });
+    privateWrite(file, JSON.stringify(next));
+    return next;
+  } finally {
+    unlock();
+  }
+}
+
+// Only the owner-side launcher creates this registration. Reading these
+// non-secret metadata does not contact the guest or certify a working engine.
+export function registeredEngine(directory: string) {
+  const file = join(root(directory), 'build-engine.json');
+  if (!lstatSync(file, { throwIfNoEntry: false })) return;
+  const raw = restricted(file, 8192);
+  const { path, manifest, bridge } = registration(raw);
+  requireThat(realpathSync(path) === path, 'DENIED');
+  const stat = lstatSync(path);
+  requireThat(
+    stat.isDirectory() &&
+      (process.platform === 'win32' || (stat.uid === process.getuid?.() && !(stat.mode & 0o077))),
+    'DENIED',
+  );
+  const data = restricted(join(path, 'fixture.json'), 4096);
+  requireThat(checksum(data) === manifest, 'CONFLICT');
+  if (process.platform !== 'linux')
+    requireThat(checksum(restricted(join(path, 'bridge.json'), 4096)) === bridge, 'CONFLICT');
+  const { image, executableDigest } = JSON.parse(data.toString('utf8'));
+  requireThat(
+    typeof image === 'string' &&
+      /^sha256:[a-f0-9]{64}$/.test(image) &&
+      typeof executableDigest === 'string' &&
+      /^[a-f0-9]{64}$/.test(executableDigest),
+    'INVALID',
+  );
+  return { path, image, executableDigest, stamp: checksum(raw) };
+}
+
+function registration(raw: Buffer) {
+  const { path, manifest, bridge } = JSON.parse(raw.toString('utf8'));
+  requireThat(typeof path === 'string' && isAbsolute(path), 'DENIED');
+  return { path, manifest, bridge };
+}
+// Reserve the private installation even if it is offline. Opening it as a
+// project would expose its private boot and credential files to indexing.
+export function installationPath(root: string) {
+  const file = join(root, 'build-engine.json');
+  if (!lstatSync(file, { throwIfNoEntry: false })) return;
+  return registration(restricted(file, 8192)).path;
+}

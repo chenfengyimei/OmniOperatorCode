@@ -903,6 +903,55 @@ export type WebCommand =
       action: 'turnPoint';
       session: string;
       run: string;
+    }
+  | {
+      action: 'chooseEngine';
+    }
+  | {
+      action: 'buildOptions';
+    }
+  | {
+      action: 'configureBuild';
+      key: string;
+      stamp: string;
+      /**
+       * @minItems 1
+       * @maxItems 128
+       */
+      files: number[];
+      /**
+       * @minItems 1
+       * @maxItems 128
+       */
+      writable: number[];
+      check: number;
+      duration: 'hour' | 'day' | 'week';
+    }
+  | {
+      action: 'preferences';
+    }
+  | {
+      action: 'setPreferences';
+      key: string;
+      revision: number;
+      mode: 'ask' | 'plan' | 'build';
+      send: 'enter' | 'modifier';
+      theme: 'system' | 'light' | 'dark';
+      language: 'zh' | 'en';
+      compact: boolean;
+    }
+  | {
+      action: 'setBudget';
+      key: string;
+      revision: number;
+      tokens: number;
+      cost: number;
+      rate: number;
+      previous: {
+        tokens: number;
+        cost: number;
+        rate: number;
+      };
     };
 
 export interface ModelScope {
@@ -2113,4 +2162,34 @@ export interface TurnPoint {
   model: string | null;
   usage: 'none' | 'reserved' | 'settled' | 'unknown';
   partial: string;
+}
+
+export interface BuildOptions {
+  stamp: string;
+  index: number;
+  engine: 'missing' | 'invalid' | 'registered' | 'unsupported';
+  platform: 'linux' | 'vz' | 'wsl2' | 'other';
+  source: 'none' | 'managed' | 'external' | 'invalid';
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  files: number[];
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  writable: number[];
+  check: number | null;
+  changed: boolean;
+  busy: boolean;
+}
+
+export interface Preferences {
+  revision: number;
+  mode: 'ask' | 'plan' | 'build';
+  send: 'enter' | 'modifier';
+  theme: 'system' | 'light' | 'dark';
+  language: 'zh' | 'en';
+  compact: boolean;
 }

@@ -58,18 +58,31 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.10.0' };
-    const v19 = { ...e, version: '1.9.0' };
-    if (action === 'turnPoint') expect(() => envelope(v19)).toThrow('INVALID');
-    else expect(envelope(v19)).toEqual(v19);
-    const modern = [
-      'turnPoint',
-      'modelConnections',
-      'modelCatalogue',
-      'modelDiscover',
-      'modelConfigure',
-      'modelDefault',
+    const e = { ...command(body), version: '1.11.0' };
+    const setup = [
+      'buildOptions',
+      'configureBuild',
+      'chooseEngine',
+      'preferences',
+      'setPreferences',
+      'setBudget',
     ].includes(action);
+    const v110 = { ...e, version: '1.10.0' };
+    if (setup) expect(() => envelope(v110)).toThrow('INVALID');
+    else expect(envelope(v110)).toEqual(v110);
+    const v19 = { ...e, version: '1.9.0' };
+    if (setup || action === 'turnPoint') expect(() => envelope(v19)).toThrow('INVALID');
+    else expect(envelope(v19)).toEqual(v19);
+    const modern =
+      setup ||
+      [
+        'turnPoint',
+        'modelConnections',
+        'modelCatalogue',
+        'modelDiscover',
+        'modelConfigure',
+        'modelDefault',
+      ].includes(action);
     const legacyBody = { ...body };
     if ('binding' in legacyBody) delete legacyBody.binding;
     const v18 = { ...e, version: '1.8.0' };
@@ -80,7 +93,7 @@ test.each(descriptions())(
     const v17 = { ...previous, version: '1.7.0' };
     if (board) expect(() => envelope(v17)).toThrow('INVALID');
     else expect(envelope(v17)).toEqual(v17);
-    const native = action === 'addLocalProject' || action === 'showDirectory';
+    const native = action === 'chooseEngine' || action === 'addLocalProject' || action === 'showDirectory';
     const v16 = { ...previous, version: '1.6.0' };
     if (native || board) expect(() => envelope(v16)).toThrow('INVALID');
     else expect(envelope(v16)).toEqual(v16);

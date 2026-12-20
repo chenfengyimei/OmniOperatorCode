@@ -6,8 +6,15 @@ import { type ProductConfig, type ProductProject, validate, version } from '@omn
 import { startApi } from '@omnioperator/product-api';
 import type { LocalRequest } from '@omnioperator/product-core';
 import { fault, params, requireThat } from '@omnioperator/product-core';
-import { disjointRoots, identify, verifyRoot } from '@omnioperator/product-host';
-import { openJournal } from '@omnioperator/product-store';
+import {
+  disjointRoots,
+  globalModels,
+  identify,
+  importLegacyModels,
+  installationPath,
+  verifyRoot,
+} from '@omnioperator/product-host';
+import { openJournal, storedProject } from '@omnioperator/product-store';
 import { address, home, key, listen, privateDirectory, request } from '@omnioperator/product-transport';
 import { credential } from './vault.js';
 
@@ -114,7 +121,7 @@ export async function startDaemon(root = home()) {
     id = randomUUID();
   const config = () =>
     db.get<ProductConfig>('config', 'settings') ?? { revision: 0, locale: 'zh', schema: version };
-  function route(project: string) {
+  function registered(project: string) {
     const p = db.need<ProductProject>('project', project);
     verifyRoot(p, root);
     // Refuse overlapping roots even when opening an older registry.
@@ -124,6 +131,23 @@ export async function startDaemon(root = home()) {
         .every((other) => other.id === project || disjointRoots(other.path, p.path)),
       'CONFLICT',
     );
+    return p;
+  }
+  const shared = globalModels(root);
+  function dormant(project: string, migrate = false) {
+    const p = registered(project);
+    const directory = join(root, 'projects', p.id);
+    requireThat(
+      lstatSync(join(root, 'projects')).isDirectory() && lstatSync(directory).isDirectory(),
+      'DENIED',
+    );
+    return storedProject(join(directory, 'product.sqlite'), p.id, (saved, reader) => {
+      requireThat(saved.id === p.id && saved.path === p.path && saved.identity === p.identity, 'DENIED');
+      if (migrate && saved.trusted) importLegacyModels(shared, p.id, saved.revision, reader);
+    });
+  }
+  function route(project: string) {
+    const p = registered(project);
     let h = hosts.get(project);
     if (!h) {
       requireThat(hosts.size < 12, 'BUDGET');
@@ -202,6 +226,8 @@ export async function startDaemon(root = home()) {
     if (m === 'api.status') return api?.valid() ? api.info : { active: false };
     if (m === 'projects.open') {
       const location = identify(params(r, m).path, root);
+      const engine = installationPath(root);
+      requireThat(!engine || disjointRoots(location.path, engine), 'DENIED');
       const project = db.atomic(() => {
         const known = db.list<ProductProject>('project');
         const prior = known.find((p) => p.identity === location.identity);
@@ -223,6 +249,7 @@ export async function startDaemon(root = home()) {
       return db.list<ProductProject>('project').map(({ id, path }) => ({ id, path }));
     const project = r.params['project'];
     requireThat(typeof project === 'string', 'DENIED');
+    if (m === 'projects.status' && !hosts.has(project)) return dormant(project);
     if (m === 'projects.trust') {
       epoch++;
       if (api?.info.project === project) api.close();
@@ -252,6 +279,14 @@ export async function startDaemon(root = home()) {
       if (old) {
         requireThat(old.isSocket() && old.uid === process.getuid?.(), 'DENIED');
         unlinkSync(name);
+      }
+    }
+    for (const { id } of db.list<ProductProject>('project').reverse()) {
+      try {
+        dormant(id, true);
+      } catch {
+        // A missing or changed project must not prevent startup. Its own
+        // host checks the original records again on an explicit open.
       }
     }
     stop = await listen(root, key(root, true), dispatch);

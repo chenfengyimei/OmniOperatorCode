@@ -5,8 +5,9 @@ import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type Readiness, readiness } from '@omnioperator/wb-contracts';
-import { restricted } from './link.js';
+import { pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
+import { registeredEngine } from './profile.js';
 import { terminalSuite } from './terminal.js';
 
 // Shared declaration checks. Never open the bridge credentials or resolve,
@@ -37,6 +38,9 @@ export function extensionFiles(e: { kind: string; id: string }) {
 }
 export function declaration(directory: string, projectId: string) {
   const raw = restricted(join(directory, 'environment.json'), 8192);
+  return parseDeclaration(raw, projectId);
+}
+export function parseDeclaration(raw: Buffer, projectId: string) {
   const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
   requireThat(cfg && typeof cfg === 'object' && !Array.isArray(cfg));
   const { image, executableDigest, files, writable, project, expires } = cfg;
@@ -108,6 +112,24 @@ export function declaration(directory: string, projectId: string) {
   };
 }
 type Declaration = ReturnType<typeof declaration>;
+export function boundEngine(directory: string, d: Declaration, trust: number) {
+  if (d.cfg['managed'] !== 'wb-1') return directory;
+  const engine = registeredEngine(directory);
+  requireThat(
+    engine &&
+      d.cfg['trust'] === trust &&
+      engine.stamp === d.cfg['engine'] &&
+      engine.image === d.image &&
+      engine.executableDigest === d.executableDigest,
+    'DENIED',
+  );
+  return engine.path;
+}
+export function projectPins(directory: string, d: Declaration, trust: number) {
+  const cfg = pins(boundEngine(directory, d, trust));
+  requireThat(d.cfg['managed'] !== 'wb-1' || d.cfg['bridge'] === cfg.environment.proof, 'DENIED');
+  return cfg;
+}
 export function validForModel({ cfg, extensions }: Declaration, model: ModelSettings) {
   const remote =
     model.provider === 'go'
@@ -131,10 +153,16 @@ export function environmentView(
   project: string,
   model: ModelSettings | undefined,
   now: number,
+  trust?: number,
+  index?: number,
 ): Readiness {
   let d: Declaration;
   try {
     d = declaration(directory, project);
+    if (d.cfg['managed'] === 'wb-1') {
+      requireThat(trust && index && index === d.cfg['index'], 'DENIED');
+      boundEngine(directory, d, trust);
+    }
   } catch (e) {
     return readiness({ state: e instanceof Error && e.message === 'UNAVAILABLE' ? 'absent' : 'invalid' });
   }

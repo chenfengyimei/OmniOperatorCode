@@ -42,6 +42,7 @@ import {
   useAddress,
   type View,
 } from './navigation.js';
+import { usePreferences } from './preferences.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
@@ -153,9 +154,9 @@ function ProjectView({
   navigate,
   request,
   lang: en,
-  language,
+  language: setLanguage,
   dark,
-  theme,
+  theme: setTheme,
 }: {
   channel: Channel;
   access: Access;
@@ -166,9 +167,9 @@ function ProjectView({
   navigate: (view: Location, replace?: boolean) => void;
   request: Request;
   lang: boolean;
-  language: () => void;
+  language: (value: boolean) => void;
   dark: boolean;
-  theme: () => void;
+  theme: (value: boolean) => void;
 }) {
   const { session, page, panel, run } = view;
   const [enabled, toggleBoard] = useState(
@@ -225,10 +226,31 @@ function ProjectView({
     [problem, warn] = useState(''),
     [navOpen, drawer] = useState(false);
   const [collapsed, hide] = useState(false),
-    [compact, density] = useState(false),
+    [localCompact, density] = useState(false),
     [covered, cover] = useState(document.hidden);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const preferences = usePreferences(project, request, channel.setup && access.mode === 'work');
+  const compact = preferences.value?.compact ?? localCompact;
+  const language = () =>
+    preferences.enabled ? void preferences.change({ language: en ? 'zh' : 'en' }) : setLanguage(!en);
+  const theme = () =>
+    preferences.enabled ? void preferences.change({ theme: dark ? 'light' : 'dark' }) : setTheme(!dark);
+  const appearance = preferences.value?.theme;
+  const locale = preferences.value?.language;
+  useEffect(() => {
+    if (!appearance || !locale) return;
+    setLanguage(locale === 'en');
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => setTheme(appearance === 'system' ? system.matches : appearance === 'dark');
+    apply();
+    system.addEventListener('change', apply);
+    return () => system.removeEventListener('change', apply);
+  }, [appearance, locale, setLanguage, setTheme]);
+  const folders = () => {
+    setSettingsOpen(false);
+    show('projects');
+  };
   const shortcuts = useInspectorTabs();
   const [inspectorHome, setInspectorHome] = useState(false);
   useEffect(() => {
@@ -1120,13 +1142,16 @@ function ProjectView({
               <Chat
                 key={editorKey}
                 active={page === 'chat'}
+                settingsOpen={settingsOpen}
+                defaultMode={preferences.value?.mode ?? 'ask'}
+                sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}
                 targetRun={channel.recovery && page === 'chat' && !panel ? run : ''}
                 releaseTarget={() => {
                   if (window.location.hash.endsWith('/c/' + session + '/closed/' + run))
                     navigate({ ...home, session }, true);
                 }}
-                environment={() => route('health')}
+                environment={() => openSettings('environment')}
                 checkRun={(id) => navigate({ ...home, page: 'recovery', session, run: id })}
                 inline={modern || channel.direct}
                 preserveComposer={created?.id === session && editorKey === created.key}
@@ -1282,7 +1307,13 @@ function ProjectView({
                   <button type="button" className="outline" onClick={language}>
                     {en ? '简体中文' : 'English'}
                   </button>
-                  <button type="button" className="outline" onClick={() => density(!compact)}>
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={() =>
+                      preferences.enabled ? void preferences.change({ compact: !compact }) : density(!compact)
+                    }
+                  >
                     {compact ? '舒适 / Regular' : '紧凑 / Compact'}
                   </button>
                 </footer>
@@ -1313,11 +1344,15 @@ function ProjectView({
                 project={project}
                 en={en}
                 dark={dark}
+                request={controls.request}
                 usage={snapshot?.usage}
                 models={models}
                 snapshotModel={snapshot?.model ?? null}
                 language={language}
                 theme={theme}
+                preferences={preferences}
+                folders={folders}
+                refresh={refresh}
                 initialSection={settingsSection}
               />
             )}
@@ -1461,11 +1496,15 @@ function ProjectView({
           project={project}
           en={en}
           dark={dark}
+          request={controls.request}
           usage={snapshot?.usage}
           models={models}
           snapshotModel={snapshot?.model ?? null}
           language={language}
           theme={theme}
+          preferences={preferences}
+          folders={folders}
+          refresh={refresh}
           initialSection={settingsSection}
           close={closeSettings}
         />
@@ -1672,9 +1711,9 @@ function App() {
           if (p.id !== project.id) write(projectPath(p));
         }}
         lang={en}
-        language={() => language(!en)}
+        language={language}
         dark={dark}
-        theme={() => theme(!dark)}
+        theme={theme}
       />
     );
   }

@@ -10,6 +10,7 @@ import { cleanText, params, pending, requireThat } from '@omnioperator/product-c
 import { openJournal } from '@omnioperator/product-store';
 import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
+import { globalModels } from './global-models.js';
 import { recordTitle, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
 import { closeNtfs } from './ntfs.js';
@@ -18,6 +19,8 @@ import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
+export { globalModels, importLegacyModels } from './global-models.js';
+export { installationPath } from './profile.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);
@@ -31,7 +34,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     verifyRoot(p, root);
     return p;
   };
-  const models = connections(db, vault);
+  const models = connections(db, vault, globalModels(root));
   const runs = coordinator(db, project, directory, models);
   const sessions = () => db.list<Conversation>('conversation');
   const session = (s: string) => db.need<Conversation>('conversation', s);
@@ -176,6 +179,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'runs.get') return runs.get(params(r, m).run);
     if (m === 'runs.submit') {
       requireThat(p.trusted, 'DENIED');
+      models.sync(p.revision);
       const a = validate('pd09', r.params);
       return runs.get(command(a.key, () => runs.submit(a)));
     }
@@ -198,6 +202,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       return db.page(a.after, a.limit, a.session);
     }
     if (m === 'model.get') {
+      if (!p.trusted) return null;
+      models.sync(p.revision);
       const model = runs.settings();
       // A PD 1.0 client cannot represent an extended WB binding.
       requireThat(!model || model.provider === 'go' || model.provider === 'local', 'VERSION');
@@ -206,16 +212,18 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'model.set') {
       const { key, ...a } = params(r, m);
       requireThat(p.trusted, 'DENIED');
-      return import('./settings.js').then(({ checkedSettings, saveSettings, checkLegacyModel }) => {
+      return import('./settings.js').then(({ checkedSettings, checkLegacyModel }) => {
         checkLegacyModel(a);
         const fresh = project();
         requireThat(fresh.trusted && fresh.revision === p.revision, 'DENIED');
+        models.sync(p.revision);
         return command(key, () => {
           requireThat(
             !runs.all().some(pending) && (runs.settings()?.revision ?? 0) === a.revision,
             'CONFLICT',
           );
-          return saveSettings(db, checkedSettings({ ...a, revision: a.revision + 1 }));
+          const next = checkedSettings({ ...a, revision: a.revision + 1 });
+          return models.setInTransaction(next);
         });
       });
     }

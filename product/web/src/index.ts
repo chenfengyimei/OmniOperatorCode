@@ -2,6 +2,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
   ActivityPage,
   BranchPage,
+  BuildOptions,
   ClearPreview,
   ExecutionPage,
   ModelBinding,
@@ -10,6 +11,7 @@ import type {
   ModelDiscovery,
   ModelScope,
   OverviewPage,
+  Preferences,
   Readiness,
   TasksPage,
   ThreadPage,
@@ -21,9 +23,11 @@ import origins from './provider-ids.json' with { type: 'json' };
 import {
   activitySchema,
   branchPageSchema,
+  buildOptionsSchema,
   catalogue,
   clearPreviewSchema,
   eighth,
+  eleventh,
   executionSchema,
   fifth,
   fourth,
@@ -36,6 +40,7 @@ import {
   ninth,
   original,
   overviewSchema,
+  preferencesSchema,
   readinessSchema,
   replySchema,
   routed,
@@ -43,10 +48,10 @@ import {
   seventh,
   sixth,
   tasksSchema,
+  tenth,
   third,
   threadPageSchema,
   toolTraceSchema,
-  tenth,
   turnPointSchema,
   wire,
 } from './schema.js';
@@ -54,6 +59,7 @@ import {
 export type {
   ActivityPage,
   BranchPage,
+  BuildOptions,
   ClearPreview,
   ExecutionPage,
   ModelBinding,
@@ -62,6 +68,7 @@ export type {
   ModelDiscovery,
   ModelScope,
   OverviewPage,
+  Preferences,
   Readiness,
   TasksPage,
   ThreadPage,
@@ -81,7 +88,8 @@ export type Envelope = {
     | '1.7.0'
     | '1.8.0'
     | '1.9.0'
-    | '1.10.0';
+    | '1.10.0'
+    | '1.11.0';
   request: string;
   build: string;
   instance: string;
@@ -111,7 +119,8 @@ export type WorkbenchRequest = {
           | 'lock'
           | 'chooseProject'
           | 'addLocalProject'
-          | 'showDirectory';
+          | 'showDirectory'
+          | 'chooseEngine';
       }
     >;
   };
@@ -162,7 +171,10 @@ const v16 = byAction<Envelope>(seventh, '1.6.0');
 const v17 = byAction<Envelope>(eighth, '1.7.0');
 const v18 = byAction<Envelope>(ninth, '1.8.0');
 const v19 = byAction<Envelope>(tenth, '1.9.0');
-const current = byAction<Envelope>(catalogue, '1.10.0');
+const v110 = byAction<Envelope>(eleventh, '1.10.0');
+const current = byAction<Envelope>(catalogue, '1.11.0');
+export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
+export const preferences = checker<Preferences>(preferencesSchema);
 const point = checker<TurnPoint>(turnPointSchema);
 export function turnPoint(raw: unknown) {
   const view = point(raw);
@@ -225,6 +237,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.10.0') return v110(raw);
     if (raw.version === '1.9.0') return v19(raw);
     if (raw.version === '1.8.0') return v18(raw);
     if (raw.version === '1.7.0') return v17(raw);

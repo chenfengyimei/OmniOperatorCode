@@ -31,8 +31,16 @@ import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-prov
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { summarizeCases } from './cases.js';
-import { declaration, extensionFiles, fixedSuite, validForModel, validity } from './environment.js';
-import { checksum, pins } from './link.js';
+import {
+  boundEngine,
+  declaration,
+  extensionFiles,
+  fixedSuite,
+  projectPins,
+  validForModel,
+  validity,
+} from './environment.js';
+import { checksum } from './link.js';
 import { engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
@@ -81,7 +89,10 @@ export function prepareBuild(
     explicit,
   } = config;
   requireThat(validForModel(config, model) && validity(expires, Date.now()) === 'declared', 'DENIED');
-  const bridge = process.platform === 'linux' ? undefined : pins(directory).environment;
+  requireThat(cfg['managed'] !== 'wb-1' || cfg['index'] === workspaceRevision, 'CONFLICT');
+  if (process.platform === 'linux') boundEngine(directory, config, p.revision);
+  const bridge =
+    process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
   const entries: FileEntry[] = files.map((f) => {
     const old = index.find((v) => v.file === f);
     requireThat(old && old.size < 3600, 'CONFLICT');

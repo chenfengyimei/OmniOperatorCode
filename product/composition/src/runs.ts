@@ -102,7 +102,7 @@ export function coordinator(
         db.remove('next-intervention', input.session);
       }
     }
-    if (!check) models.bind(id, input.session, project().revision, choice);
+    if (!check) models.bind(id, input.session, choice);
     db.put('input', id, input);
     db.put('binding', id, { model: settings()?.revision ?? 0, trust: project().revision });
     save({
@@ -251,7 +251,7 @@ export function coordinator(
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
       if (!work && !disclosure(run, text, s)) return;
-      credential = models.key(run.id, p.revision);
+      credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
     const reserved = check ? 0 : work ? 262144 : 16384;
@@ -354,7 +354,9 @@ export function coordinator(
         // Main has no tools by design. Give it a host-authored capability
         // inventory so questions about the Worker lane are answered from the
         // same readiness projection that gates a real build.
-        const workerContext = main.workerCapabilityContext(environmentView(directory, p.id, s, db.now()));
+        const workerContext = main.workerCapabilityContext(
+          environmentView(directory, p.id, s, db.now(), p.revision, db.get<number>('workspace', 'revision')),
+        );
         answer = await main.consult(db.project, run.id, text, {
           settings: s,
           session: run.session,

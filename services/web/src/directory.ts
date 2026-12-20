@@ -1,9 +1,9 @@
 // Only the interactive launcher can request a native folder dialog. It takes no
 // path, script, executable or command-line data from a web request or project.
 import { execFile } from 'node:child_process';
-import { randomInt } from 'node:crypto';
-import { lstatSync, realpathSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { createHash, randomInt } from 'node:crypto';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 
 // Standard Additions can reject interaction (-1713) when the launcher is
@@ -18,7 +18,7 @@ function run() {
   panel.canChooseFiles = false
   panel.allowsMultipleSelection = false
   panel.canCreateDirectories = false
-  panel.message = 'OmniOperatorCode · 选择项目文件夹'
+  panel.message = $.NSProcessInfo.processInfo.environment.objectForKey('OMNI_PICK_TITLE')
   panel.prompt = '选择文件夹'
   return panel.runModal === $.NSModalResponseOK ? ObjC.unwrap(panel.URL.path) : ''
 }`;
@@ -31,10 +31,10 @@ function run() {
   const folder = env.objectForKey('OMNI_SHOW_FOLDER')
   const confirm = !ObjC.unwrap(folder)
   const panel = $.NSAlert.alloc.init
-  panel.messageText = confirm ? '信任这个项目并打开工作台？' : '当前工作目录'
+  panel.messageText = env.objectForKey('OMNI_DIALOG_TITLE')
   panel.informativeText = env.objectForKey('OMNI_FOLDER_INFO')
   panel.addButtonWithTitle(confirm ? '取消' : '完成')
-  panel.addButtonWithTitle(confirm ? '信任并打开' : '在访达中显示')
+  panel.addButtonWithTitle(confirm ? ObjC.unwrap(env.objectForKey('OMNI_ACTION')) : '在访达中显示')
   if (panel.runModal !== $.NSAlertSecondButtonReturn) return ''
   if (!confirm) $.NSWorkspace.sharedWorkspace.activateFileViewerSelectingURLs([$.NSURL.fileURLWithPath(folder)])
   return 'ok'
@@ -92,7 +92,11 @@ export function decodeSelection(text: string, crlf = false) {
   return path && safe(path);
 }
 
-async function dialog(signal: AbortSignal, info?: { message: string; show?: string }) {
+async function dialog(
+  signal: AbortSignal,
+  info?: { message: string; show?: string; engine?: boolean },
+  engine = false,
+) {
   const target = backend(
     process.platform,
     !!process.stdin.isTTY && !!process.stdout.isTTY,
@@ -120,8 +124,15 @@ async function dialog(signal: AbortSignal, info?: { message: string; show?: stri
     'DBUS_SESSION_BUS_ADDRESS',
   ])
     if (process.env[key]) env[key] = process.env[key];
+  env['OMNI_PICK_TITLE'] = engine
+    ? 'OmniOperatorCode · 选择专用隔离环境目录'
+    : 'OmniOperatorCode · 选择项目文件夹';
   if (info) {
-    const title = 'OmniOperatorCode · ' + (info.show ? '当前工作目录' : '信任并打开项目？');
+    const title =
+      'OmniOperatorCode · ' +
+      (info.engine ? '注册本机隔离环境？' : info.show ? '当前工作目录' : '信任并打开项目？');
+    env['OMNI_DIALOG_TITLE'] = title;
+    env['OMNI_ACTION'] = info.engine ? '注册环境' : '信任并打开';
     if (process.platform === 'darwin' || process.platform === 'win32') {
       env['OMNI_FOLDER_INFO'] = info.message;
       if (info.show) env['OMNI_SHOW_FOLDER'] = info.show;
@@ -135,12 +146,12 @@ async function dialog(signal: AbortSignal, info?: { message: string; show?: stri
                 '$dialog=[System.Windows.Forms.MessageBox]',
                 info.show
                   ? "[void]$dialog::Show($env:OMNI_FOLDER_INFO,'OmniOperatorCode · 当前工作目录','OK','Information')"
-                  : "if ($dialog::Show($env:OMNI_FOLDER_INFO,'OmniOperatorCode · 信任并打开项目？','YesNo','Warning','Button2') -eq 'Yes'){[Console]::Write('ok')}",
+                  : "if ($dialog::Show($env:OMNI_FOLDER_INFO,$env:OMNI_DIALOG_TITLE,'YesNo','Warning','Button2') -eq 'Yes'){[Console]::Write('ok')}",
               ].join(';'),
             ];
     } else if (target.file === '/usr/bin/zenity') {
       target.args = [
-        ...(info.show ? ['--info'] : ['--question', '--default-cancel', '--ok-label=信任并打开']),
+        ...(info.show ? ['--info'] : ['--question', '--default-cancel', '--ok-label=' + env['OMNI_ACTION']]),
         '--no-markup',
         '--title=' + title,
         '--text=' + info.message,
@@ -227,7 +238,7 @@ export async function confirmStart(path: string, signal: AbortSignal) {
         'OmniOperatorCode · 首次打开',
         safe(path),
         '',
-        '信任后允许本机索引，并在新窗口打开这个项目的完整工作台。请只打开可信项目。',
+        '信任后允许本机索引、使用全局模型，并在以后启动的本机完整工作台自动恢复。请只打开可信项目。',
       ].join('\n'),
     });
     return answer === 'ok' && !signal.aborted;
@@ -253,10 +264,77 @@ export const directories = {
         '当前窗口',
         safe(current),
         '',
-        '信任后允许本机索引，并将所选项目的完整工作台权限授予当前页面。请只打开可信项目。',
+        '信任后允许本机索引、使用全局模型，并在以后启动的本机完整工作台自动恢复此项目。请只打开可信项目。',
       ].join('\n'),
     });
     if (!confirmed || signal.aborted) return;
     return { path: choice.path, check: choice.confirm(choice.code, Date.now()) };
   },
 };
+
+// A native confirmation binds the exact installation manifest and launcher
+// metadata. Bridge secrets stay in the original private installation.
+export function engineRegistration(path: string) {
+  const privateItem = (file: string) => {
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (!stat || (process.platform !== 'win32' && (stat.uid !== process.getuid?.() || stat.mode & 0o077)))
+      throw Error('DENIED');
+    return stat;
+  };
+  if (!privateItem(path).isDirectory() || realpathSync(path) !== path) throw Error('DENIED');
+  const read = (name: string) => {
+    const file = join(path, name);
+    const stat = privateItem(file);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 4096) throw Error('DENIED');
+    return readFileSync(file);
+  };
+  const sha = (value: Buffer) => createHash('sha256').update(value).digest('hex');
+  const manifest = read('fixture.json');
+  const { image, executableDigest } = JSON.parse(manifest.toString('utf8'));
+  if (!/^sha256:[a-f0-9]{64}$/.test(image) || !/^[a-f0-9]{64}$/.test(executableDigest))
+    throw Error('INVALID');
+  if (process.platform === 'linux') return { path, manifest: sha(manifest) };
+  const key = privateItem(join(path, 'bridge.key'));
+  if (!key.isFile() || key.size !== 32 || key.nlink !== 1) throw Error('DENIED');
+  const bridge = read('bridge.json');
+  const { launcher, instance, program } = JSON.parse(bridge.toString('utf8'));
+  if (
+    !/^[a-f0-9]{64}$/.test(launcher) ||
+    !/^[a-z][a-z0-9-]{0,40}$/.test(instance) ||
+    typeof program !== 'string' ||
+    !isAbsolute(program)
+  )
+    throw Error('INVALID');
+  return { path, manifest: sha(manifest), bridge: sha(bridge) };
+}
+export async function chooseEngine(signal: AbortSignal) {
+  const input = await dialog(signal, undefined, true);
+  if (!input || signal.aborted) return;
+  const selection = pendingDirectory(input, Date.now());
+  let original: string;
+  try {
+    original = JSON.stringify(engineRegistration(selection.path));
+  } catch {
+    throw Error('INVALID');
+  }
+  const confirmed = await dialog(signal, {
+    engine: true,
+    message: [
+      '仅选择由你安装并核验的专用隔离环境。不要选择项目或下载目录。',
+      selection.path,
+      '',
+      '此目录指定本机启动程序和工具链。所有项目可使用此配置，切换会使已绑定的项目需要重新确认。不会立即运行工具。',
+    ].join('\n'),
+  });
+  if (!confirmed || signal.aborted) return;
+  const check = selection.confirm(selection.code, Date.now());
+  return {
+    path: selection.path,
+    read() {
+      check(selection.path);
+      if (signal.aborted || JSON.stringify(engineRegistration(selection.path)) !== original)
+        throw Error('CONFLICT');
+      return original;
+    },
+  };
+}

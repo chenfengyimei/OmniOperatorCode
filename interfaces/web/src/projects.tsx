@@ -201,9 +201,11 @@ export function Projects({
             <Icon name="shield" size={15} />
             {mode}
           </span>
-          <small>
-            {en ? 'Project' : '项目编号'} · <bdi>{short(project.id)}</bdi>
-          </small>
+          {peers.some((item) => item.name === project.name) && (
+            <small>
+              {en ? 'Project' : '项目编号'} · <bdi>{short(project.id)}</bdi>
+            </small>
+          )}
         </div>
         <div className="folder-tools">
           <button type="button" disabled={!!busy} onClick={() => route('files')}>
@@ -260,8 +262,8 @@ export function Projects({
                 : '当前窗口已达到 16 个项目的上限。'
               : direct
                 ? en
-                  ? 'Choose a folder and confirm access to open it here.'
-                  : '在系统窗口选择文件夹，确认信任后在此打开。'
+                  ? 'Trusted folders reopen automatically. Confirm new folders in the system dialog.'
+                  : '启动时自动恢复受信任的工作目录。新增目录请在系统窗口中确认。'
                 : en
                   ? 'This page uses manual access. Adding a folder requires the launch terminal.'
                   : '当前页面使用手动授权，添加目录需在启动终端完成。')}
@@ -286,7 +288,11 @@ export function Projects({
           <button type="button" className="folder-row" key={p.id} disabled={!!busy} onClick={() => open(p)}>
             <Icon name="folder" />
             <bdi>{p.name}</bdi>
-            <small>{short(p.id)}</small>
+            <small>
+              {access.projects.some((other) => other.id !== p.id && other.name === p.name)
+                ? short(p.id)
+                : null}
+            </small>
             <Icon name="arrow" size={14} />
           </button>
         ))}

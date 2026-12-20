@@ -91,8 +91,12 @@ test('WB11 isolates keys and sessions, pins the approval destination and rejects
     mkdirSync(next);
     const other = await client.projects.open({ path: next });
     const second = await open(other.id, (await other.trust(true)).revision);
-    expect(await second({ action: 'modelConnections' })).toMatchObject({ items: [], ready: false });
-    await expect(second({ ...go, key: randomUUID(), replace: saved.id })).rejects.toThrow('DENIED');
+    expect(await second({ action: 'modelConnections' })).toMatchObject({
+      current: saved.id,
+      ready: false,
+      items: [{ id: saved.id, provider: 'go', model: 'deepseek-v4.1-flash', ready: false }],
+    });
+    await expect(second({ ...go, key: randomUUID(), replace: saved.id })).rejects.toThrow('CONFLICT');
     const local = await call<Saved>({
       action: 'modelConfigure',
       name: 'local',
@@ -149,7 +153,14 @@ test('WB11 isolates keys and sessions, pins the approval destination and rejects
     await expect(call({ action: 'modelConnections' })).rejects.toThrow('DENIED');
     const reopened = await client.projects.open({ path });
     const restored = await open(p.id, (await reopened.trust(true)).revision);
-    expect(await restored({ action: 'modelConnections' })).toMatchObject({ items: [], ready: false });
+    expect(await restored({ action: 'modelConnections' })).toMatchObject({
+      current: saved.id,
+      ready: false,
+      items: [
+        { id: saved.id, provider: 'go', ready: false },
+        { id: local.id, provider: 'local', ready: true },
+      ],
+    });
   }));
 
 test('WB11 uses isolated vault slots, never writes a stale key and expires temporary keys on host restart', () =>
@@ -208,8 +219,65 @@ test('WB11 uses isolated vault slots, never writes a stale key and expires tempo
       await host.close();
     }
     const db = readFileSync(join(dir, 'product.sqlite'));
-    for (const value of [temp.credential, system.credential, ...keys.values()])
+    const shared = readFileSync(join(root, 'model-connections.json'));
+    for (const value of [temp.credential, system.credential, ...keys.values()]) {
       expect(db.includes(value)).toBe(false);
+      expect(shared.includes(value)).toBe(false);
+    }
+  }));
+
+test('WB11 shares system connections across projects and host restarts', () =>
+  lab(async ({ root, p, path, client, stop }) => {
+    const nextPath = path + '-shared';
+    mkdirSync(nextPath);
+    const other = await client.projects.open({ path: nextPath });
+    const otherInfo = await other.trust(true);
+    await stop();
+    const keys = new Map<string, string>();
+    const vault = {
+      read: (slot: string) => keys.get(slot),
+      store(slot: string, secret: string) {
+        keys.set(slot, secret);
+      },
+      remove(slot: string) {
+        keys.delete(slot);
+      },
+    };
+    const firstDirectory = join(root, 'projects', p.id);
+    const secondDirectory = join(root, 'projects', other.id);
+    mkdirSync(secondDirectory, { recursive: true });
+    let first: ReturnType<typeof projectHost> | undefined = projectHost(root, firstDirectory, p.info, vault);
+    let second: ReturnType<typeof projectHost> | undefined = projectHost(
+      root,
+      secondDirectory,
+      otherInfo,
+      vault,
+    );
+    try {
+      const callFirst = await openHost(first, p.id, p.info.revision);
+      const callSecond = await openHost(second, other.id, otherInfo.revision);
+      const configured = { ...configure(), storage: 'system' as const };
+      const saved = await callFirst<Saved>(configured);
+      expect(keys.size).toBe(1);
+      expect(await callSecond({ action: 'modelConnections' })).toMatchObject({
+        current: saved.id,
+        ready: true,
+        items: [{ id: saved.id, ready: true, provider: 'go' }],
+      });
+      await first.close();
+      first = undefined;
+      await second.close();
+      second = projectHost(root, secondDirectory, otherInfo, vault);
+      const reopened = await openHost(second, other.id, otherInfo.revision);
+      expect(await reopened({ action: 'modelConnections' })).toMatchObject({
+        current: saved.id,
+        ready: true,
+        items: [{ id: saved.id, ready: true, provider: 'go' }],
+      });
+    } finally {
+      await first?.close();
+      await second?.close();
+    }
   }));
 
 test('WB11 exposes the closed provider catalogue and reads a bounded upstream model list through the host', () =>

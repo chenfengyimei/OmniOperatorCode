@@ -1,1 +1,1 @@
-export { openJournal, exclusive, digest, type Journal } from './sqlite.js';
+export { digest, exclusive, type Journal, openJournal, storedProject } from './sqlite.js';

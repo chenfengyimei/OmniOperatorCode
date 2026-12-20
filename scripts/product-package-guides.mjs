@@ -13,7 +13,7 @@ function offline(text, intro) {
   );
   const body = text.replace(/\[([^\]\n]*)\]\(([^)\n]*)\)/g, (link, label, target) => {
     if (anchors.has(target)) return link;
-    const ref = /^\.\.\/([\w-]+\/[\w-]+\.(?:md|json))(#[\p{L}\d-]+)?$/u.exec(target);
+    const ref = /^\.\.\/((?:[\w-]+\/)+[\w-]+\.(?:md|json))(#[\p{L}\d-]+)?$/u.exec(target);
     assert(
       ref && lstatSync(new URL('../docs/' + ref[1], import.meta.url), { throwIfNoEntry: false })?.isFile(),
       'Invalid guide link ' + target,
