@@ -74,26 +74,33 @@ pnpm run verify
 - `https://github.com/chenfengyimei/OmniOperatorCode.git`
 - `https://gitee.com/chenfengloveyuri/OmniOperatorCode.git`
 
-以下命令以 `main` 为例。提交前对照姓名和邮箱，推送前核实地址和预检输出。
+日常开发在 `dev` 上提交。每次推送都将同一提交同步到 `main`。提交前对照姓名和邮箱，提交后核实两个地址、分支历史和预检输出。以下命令在 `dev` 上执行。
 
 ```sh
 git var GIT_AUTHOR_IDENT
 git var GIT_COMMITTER_IDENT
 git remote get-url --push --all origin
-git push --dry-run origin main
+git merge-base --is-ancestor refs/heads/main refs/heads/dev
+git ls-remote --exit-code origin refs/heads/dev refs/heads/main
+git ls-remote --exit-code gitee refs/heads/dev refs/heads/main
+git push --dry-run --atomic origin refs/heads/dev:refs/heads/dev refs/heads/dev:refs/heads/main
 ```
 
-预检通过后执行一次 `git push origin main`。两个托管端各自接收更新，无法跨站原子提交。分别核对以下三个提交号。若有一端失败，保留已成功的远端和原提交，排查权限、网络或分支分歧后再用同一提交同步。不得强制覆盖远端或创建空提交来触发同步。
+确认本地和两端均可快进后执行一次推送。`--atomic` 使每个托管端的两个分支一起更新，两个托管端各自处理。成功后从本地 `dev` 快进未检出的 `main`，保持当前工作区在 `dev`。如果另一工作区已检出 `main`，在该工作区核实本地改动后用 `git merge --ff-only dev` 快进。核对本地和两个远端各有两个分支，六个提交号全部一致。
 
 ```sh
-git rev-parse refs/heads/main
-git ls-remote --exit-code origin refs/heads/main
-git ls-remote --exit-code gitee refs/heads/main
+git push --atomic origin refs/heads/dev:refs/heads/dev refs/heads/dev:refs/heads/main
+git fetch --no-tags --no-write-fetch-head . refs/heads/dev:refs/heads/main
+git rev-parse refs/heads/dev refs/heads/main
+git ls-remote --exit-code origin refs/heads/dev refs/heads/main
+git ls-remote --exit-code gitee refs/heads/dev refs/heads/main
 ```
+
+本机可通过 `includeIf "onbranch:dev"` 为 `origin` 设置上面两条默认推送映射。显式指定单个分支的 `git push origin dev` 会覆盖默认映射，新克隆也不会继承本地配置，日常按上述双分支命令执行。单端失败时保留成功端，排查权限或网络后补推原提交。若分支存在独有提交，先核对并保留独有历史。禁止强推或创建空提交来触发同步。
 
 ## 阶段技术快照
 
-`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。`coding-pack` 固定[第五阶段模型与编程能力系统](../acceptance/N112.md)。`omnicode` 固定[第六阶段本地开发预览](../acceptance/PRODUCT.md#n162)。六个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `main` 进行，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
+`microkernel` 固定[第一阶段微内核](../acceptance/N04.md)，`sandbox` 固定[第二阶段独立基础系统](../acceptance/N17.md)。`agent-runtime` 固定[第三阶段通用运行时](../acceptance/N32.md)。`owa` 固定[第四阶段 OWA 与 ARCS](../acceptance/N64.md)。`coding-pack` 固定[第五阶段模型与编程能力系统](../acceptance/N112.md)。`omnicode` 固定[第六阶段本地开发预览](../acceptance/PRODUCT.md#n162)。六个分支均不加前缀或版本号。每个快照在 GitHub 与 Gitee 必须指向相同的提交。后续维护在 `dev` 进行并同步到 `main`，禁止向快照合并、移动或删除快照。各阶段验收记录给出联验提交和非文档路径比对命令。
 
 所有者当前工作区使用本地 `reference-transaction` 与 `pre-push` 钩子防止误移动、误删或更新快照。作用域仅为 `refs/heads/microkernel`、`refs/heads/sandbox`、`refs/heads/agent-runtime`、`refs/heads/owa`、`refs/heads/coding-pack` 和 `refs/heads/omnicode`，不限制 `main`。`sandbox` 和 `owa` 也用作目录名，核对分支请使用完整引用。钩子不会随克隆传播，也不能阻止在托管平台或其他工作区直接改动分支。核查时逐一读取本地和两个远端的提交号。
 
