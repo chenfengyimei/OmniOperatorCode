@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import {
   groupOf,
+  actionGroup,
+  choiceIntro,
+  resultStatus,
+  workStatus,
   nextStep,
   planChoices,
   planDraft,
@@ -397,6 +401,14 @@ test('only completed plans with explicit alternatives offer choices, never a num
     answer: '**方案 A：** 使用缓存\n- 方案 B：重新索引\n你更希望哪一个？\n',
   };
   assert.equal(questionFor(plan), '你更希望哪一个？');
+  assert.equal(choiceIntro(plan.answer, planChoices(plan)), '你更希望哪一个？');
+  const detailed = '方案 A： 使用缓存\n注意过期时间。\n方案 B：重新索引\n选择哪个？';
+  assert.equal(choiceIntro(detailed, planChoices(plan)), detailed);
+  const accepted = { ...plan, input: '我选择方案 A： 使用缓存', answer: '先实现缓存策略。' };
+  const next = planDraft(accepted, true, false, plan);
+  assert(next?.includes('优化搜索') && next.includes('我选择方案 A') && !next.includes('private'));
+  assert(!planDraft(accepted, true, false, { ...plan, session: 'other' })?.includes('优化搜索'));
+  assert(!planDraft({ ...accepted, input: '我选择其他实现' }, true, false, plan)?.includes('优化搜索'));
   assert.deepEqual(planChoices(plan), ['方案 A： 使用缓存', '方案 B：重新索引']);
   for (const answer of [
     '1. implement\n2. test\nReady?',
@@ -440,6 +452,7 @@ test('task status follows the task and named prerequisites only within the same 
     '正在等待独立评审',
   );
   assert.match(nextStep(t, false, [{ ...other, session: 'second' }]), /尚未同步/);
+  assert.equal(nextStep(t, false, [other, { ...other, id: 'two' }]), '正在等待 2 项前置任务');
   assert.equal(taskName('worker-10', false, 'private-workstream'), '项目任务');
   assert.equal(taskName('__proto__', true, 'constructor'), 'Project task');
   assert.equal(taskName('reviewer', false, 'search'), '搜索功能 · 独立评审');
@@ -456,6 +469,68 @@ test('task status follows the task and named prerequisites only within the same 
   ]) {
     assert.equal(requestHeading({ ...base, mode: 'build', input }), undefined);
   }
+});
+
+test('worker completion, pending checks, review and file delivery are distinct outcomes', () => {
+  type Work = Parameters<typeof workStatus>[0];
+  const work = {
+    session: 'a',
+    run: 'change',
+    state: 'completed',
+    mode: 'build',
+    attention: null,
+    tasks: { total: 1, completed: 1, running: 0, waiting: 0, blocked: 0 },
+  } as Work;
+  const passed = { job: 'recheck', proof: 'passed', delivery: null } as NonNullable<Work['result']>;
+  assert.equal(workStatus(work), 'completed');
+  assert.equal(workStatus({ ...work, tasks: { ...work.tasks, completed: 0 } }), 'incomplete');
+  assert.equal(workStatus({ ...work, mode: 'ask' }), 'answered');
+  assert.equal(workStatus({ ...work, mode: 'plan', state: 'failed' }), 'interrupted');
+  assert.equal(workStatus(work, { ...work.tasks, running: 1 }), 'working');
+  assert.equal(workStatus(work, { ...work.tasks, waiting: 1 }), 'waiting');
+  for (const [attention, kind, status] of [
+    ['inspect', 'confirm', 'unknown'],
+    ['intervention', 'clarify', 'intervention'],
+    ['failed', 'checks', 'checkFailed'],
+    ['verify', 'checks', 'needsCheck'],
+    ['apply', 'acceptance', 'acceptance'],
+    ['undo', 'confirm', 'pending'],
+    ['commit', 'confirm', 'pending'],
+    ['delivery', 'confirm', 'pending'],
+    ['disclose', 'permission', undefined],
+    ['execute', 'permission', undefined],
+    ['resume', 'continue', undefined],
+    [null, undefined, undefined],
+  ] as const) {
+    assert.equal(actionGroup(attention), kind);
+    assert.equal(resultStatus({ ...work, attention }), status);
+  }
+  for (const [proof, status] of [
+    ['unknown', 'unknown'],
+    ['failed', 'checkFailed'],
+    ['pending', 'verifying'],
+    ['stale', 'stale'],
+    ['passed', undefined],
+    ['missing', undefined],
+  ] as const)
+    assert.equal(resultStatus({ ...work, result: { ...passed, proof } }), status);
+  for (const delivery of ['applied', 'restored', 'committed', 'writing', 'review'])
+    assert.equal(
+      resultStatus({ ...work, result: { ...passed, delivery } }),
+      delivery === 'review' ? 'unknown' : delivery,
+    );
+  const job = { ...work, run: passed.job as string, recheck: work.run };
+  const original: Work = { ...work, attention: 'apply', result: passed };
+  const withJob = (row: Work) => workStatus(job, work.tasks, { items: [job], lastResult: row });
+  assert.equal(withJob(original), 'acceptance');
+  assert.equal(withJob({ ...original, attention: 'failed' }), 'checkFailed');
+  assert.equal(withJob({ ...original, session: 'b' }), 'rechecked');
+  assert.equal(withJob({ ...original, run: 'foreign' }), 'rechecked');
+  assert.equal(withJob({ ...original, result: { ...passed, job: 'other' } }), 'rechecked');
+  assert.equal(
+    workStatus({ ...job, attention: 'inspect' }, work.tasks, { items: [original], lastResult: null }),
+    'unknown',
+  );
 });
 
 test('long project task windows reject mixed projects, grants, generations, cursors, duplicates and gaps', async () => {

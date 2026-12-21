@@ -76,12 +76,17 @@ const fields: Record<string, string> = {
   members: '成员',
   total: '共计',
   items: '登记内容',
+  paths: '路径',
+  complete: '已完整读取',
+  more: '还有后续记录',
   obligations: '义务',
   accepted: '已接受',
   cleared: '已取消安排',
 };
 export function readableName(text: string, en: boolean) {
-  return /^[\da-f]{8}-[\da-f-]{27}$|^(?:[\w.-]+[.-])?[\da-f]{24,}$/i.test(text)
+  return /^(?:(?:[\w.-]+[.-])?(?:[\da-f]{8}-[\da-f-]{27}|[\da-f]{24,})|(?:task|edge|worker|run|goal|assignment|session|msg|sync|plan)[-._]\d+)$/i.test(
+    text,
+  )
     ? en
       ? 'Registered item'
       : '已登记项目'
@@ -278,6 +283,7 @@ export function ReferencePicker({
   const [chosen, choose] = useState(initial);
   const selected = choices.find((item) => item.value === chosen);
   const [older, manual] = useState(false);
+  const [imported, setImported] = useState<string>();
   if (message)
     return (
       <fieldset>
@@ -310,24 +316,55 @@ export function ReferencePicker({
             autoComplete="off"
             type="checkbox"
             checked={older}
-            onChange={(e) => manual(e.target.checked)}
+            onChange={(e) => {
+              manual(e.target.checked);
+              setImported(undefined);
+            }}
           />
           {en ? 'Use an earlier receipt' : '使用之前的回执'}
         </label>
         {older && (
           <label htmlFor={id}>
             {en
-              ? 'Paste the message reference from the original receipt after checking its content.'
-              : '核对原回执内容后，粘贴其中的消息标识。'}
+              ? 'Check the original receipt, then paste its message reference here.'
+              : '核对原回执后，粘贴其中的消息引用。'}
             <input
               autoComplete="off"
               type="text"
               id={id}
-              name={name}
-              required
-              pattern="[a-z0-9][a-z0-9._\-]{0,63}"
-              maxLength={64}
+              placeholder={
+                imported
+                  ? en
+                    ? 'Reference received. Paste again to replace.'
+                    : '已导入引用。再次粘贴可替换。'
+                  : en
+                    ? 'Paste from receipt'
+                    : '从回执粘贴'
+              }
+              value=""
+              onChange={() => setImported('')}
+              onPaste={(e) => {
+                // The old registry supplies no topic. Accept a complete pasted
+                // reference only, without displaying it or guessing a name.
+                e.preventDefault();
+                const value = e.clipboardData.getData('text/plain').trim();
+                setImported(/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value) ? value : '');
+              }}
             />
+            <input autoComplete="off" type="hidden" name={name} value={imported ?? ''} />
+            {imported === '' && (
+              <small role="alert">
+                {en ? 'Check the reference in your receipt.' : '请核对回执中的消息引用。'}
+              </small>
+            )}
+            {imported && (
+              <small role="status">
+                {choices.find((option) => option.value === imported)?.name ??
+                  (en
+                    ? 'Topic unavailable. Check the original before confirming.'
+                    : '无法从旧登记读取主题，确认前请核对原件。')}
+              </small>
+            )}
           </label>
         )}
         {!older && !choices.length && <input autoComplete="off" type="hidden" name={name} value="" />}

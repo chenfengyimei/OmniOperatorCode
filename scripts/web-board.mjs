@@ -233,7 +233,8 @@ try {
     if (body.action === 'tasks' && body.task) selectedTask = body;
     const send = (result) => route.fulfill({ json: { ok: true, request, result } });
     // Language and theme are real, revision-checked profile writes since WB 1.11.
-    if (body.action === 'setPreferences') return route.continue();
+    if (body.action === 'setPreferences' || (body.action === 'save' && body.session === session))
+      return route.continue();
     if ('key' in body) {
       if (!synthetic || !['decide', 'prepare', 'confirm', 'verify'].includes(body.action)) {
         errors.push(body.action);
@@ -373,7 +374,7 @@ try {
           candidate,
           files: visible.changes.length,
           tests: 1,
-          proof: stale ? 'stale' : visible.proof ? 'passed' : 'missing',
+          proof: stale ? 'stale' : (visible.proof?.state ?? 'missing'),
           job: visible.proof ? job : null,
           ticket: ticket?.id ?? null,
           kind: ticket?.kind ?? null,
@@ -389,17 +390,23 @@ try {
                 ? 'inspect'
                 : !visible.proof
                   ? 'verify'
-                  : ticket?.state === 'applied'
-                    ? 'delivery'
-                    : 'apply',
+                  : visible.proof.state === 'failed'
+                    ? 'failed'
+                    : ticket?.state === 'applied'
+                      ? 'delivery'
+                      : 'apply',
         };
+        // In the mixed-project view keep the real pending decision in the other chat.
+        const entries = body.scope === 'attention' && !entry.attention ? [] : [entry];
+        if (sample && body.scope === 'attention' && !body.session && !body.run)
+          entries.push(...data.items.filter((w) => w.run === otherRun));
         return send(
           boardPages.overview({
             ...data,
-            total: 1,
-            pending: entry.attention ? 1 : 0,
+            total: entries.length,
+            pending: entries.filter((w) => w.attention).length,
             lastResult: entry,
-            items: body.scope === 'attention' && !entry.attention ? [] : [entry],
+            items: entries,
           }),
         );
       }
@@ -446,6 +453,18 @@ try {
   assert.equal(selectedTask.session, payment);
   assert.equal(selectedTask.run, otherRun);
   await page.keyboard.press('Escape');
+  const chip = (name) => progress.locator('.progress-actions button').filter({ hasText: name });
+  await chip('待补充信息').press('Enter');
+  assert.equal(await chip('待补充信息').getAttribute('aria-pressed'), 'true');
+  assert.equal(await progress.locator('.progress-task').count(), 0);
+  await decisionTask.waitFor();
+  await chip('待补充信息').press('Enter');
+  await chip('等待协作').click();
+  assert.equal(await progress.locator('.progress-task').count(), 1);
+  assert.equal(await progress.locator('.progress-choice').count(), 0);
+  await progress.locator('[data-group=waiting]').waitFor();
+  await chip('进行中').click();
+  assert.equal(await progress.locator('.progress-task').count(), 2);
   await progress.getByLabel('任务状态').selectOption('decision');
   assert.equal(await progress.locator('progress').getAttribute('max'), '503');
   await progress.locator('[data-group=decision]').getByText('结算 · 实现与自测').waitFor();
@@ -457,10 +476,13 @@ try {
   assert.equal(await progress.locator('progress').getAttribute('value'), '497');
   await progress.getByText(/正在等待.*搜索功能/).waitFor();
   await clean(progress);
+  await progress.scrollIntoViewIfNeeded();
+  await progress.getByRole('heading', { name: '任务进度' }).scrollIntoViewIfNeeded();
   await capture('task-progress');
   const search = progress.getByRole('searchbox');
   await search.fill('task-501');
   await progress.getByText('没有符合条件的任务').waitFor();
+  assert.equal(await progress.locator('.progress-choice').count(), 0);
   await search.fill('评审');
   await progress.getByLabel('任务状态').selectOption('stuck');
   await blocked.locator('button').click();
@@ -816,27 +838,50 @@ try {
   };
   await revisit();
   const delivery = turn.locator('.automatic-delivery');
+  const editor = page.locator('main .composer textarea');
+  const revise = button('提出修改', delivery);
   await delivery.getByText('修改已提交到本地仓库。').waitFor();
+  assert.equal(await revise.count(), 0);
   // A pending operation outside the last eight visible receipts must prevent
   // a duplicate prepare. A foreign proof cannot enable delivery either.
   sample.tickets = review.tickets.slice(0, 2);
   sample.delivery = { kinds: ['apply'], pendingUntil: Date.now() + 120000 };
   await revisit();
   await delivery.getByRole('alert').waitFor();
-  assert.equal(await button('准备写回', delivery).count(), 0);
+  assert.equal(await button('验收并核对文件', delivery).count(), 0);
   sample.delivery.pendingUntil = 0;
   sample.proof = { ...proof, candidate: 'f'.repeat(64) };
   await revisit();
   await delivery.getByRole('alert').waitFor();
-  assert.equal(await button('准备写回', delivery).count(), 0);
+  assert.equal(await button('验收并核对文件', delivery).count(), 0);
   sample.proof = proof;
   await revisit();
   await delivery.getByText(/已撤销上次写回/).waitFor();
   assert(!(await delivery.textContent()).includes('文件已写回项目'));
-  assert(await button('准备写回', delivery).isEnabled());
+  assert(await button('验收并核对文件', delivery).isEnabled());
   sample.tickets = [];
+  sample.proof = { ...proof, state: 'failed', digest: null, test: { status: 'failed', exit: 1 } };
+  await revisit();
+  await delivery.getByText(/测试未通过/).waitFor();
+  await chatHeader.getByText('检查未通过', { exact: true }).waitFor();
+  assert.equal(await button('验收并核对文件', delivery).count(), 0);
+  await button('任务 502', chatHeader).click();
+  await chip('待检查').click();
+  await progress.locator('.progress-choice').filter({ hasText: '检查未通过' }).waitFor();
+  assert.equal(await progress.locator('.progress-task').count(), 0);
+  await button('关闭标签页 任务进度', inspector).click();
+  if (await inspector.isVisible()) await button('Inspector', chatHeader).click();
+  sample.proof = proof;
   await revisit();
   await delivery.getByText(/检查通过，待你验收/).waitFor();
+  await chatHeader.getByText('待验收', { exact: true }).waitFor();
+  await editor.fill('手头未完成的要求');
+  assert(await revise.isDisabled());
+  await editor.fill('');
+  await revise.click();
+  assert.match(await editor.inputValue(), /优化一下项目搜索[\s\S]+我的补充要求是/);
+  assert(await editor.evaluate((el) => el === document.activeElement));
+  await editor.fill('');
   await card.waitFor();
   const activity = page.locator('main .feed').getByTestId('tool-activity');
   const toggle = activity.locator('summary');
@@ -905,19 +950,36 @@ try {
   await progress.getByRole('searchbox').fill('只更新改动');
   await progress.locator('[data-group=active]').waitFor();
   const acceptance = progress.locator('.progress-choice').filter({ hasText: '待验收' });
+  await chip('待验收').click();
+  assert.equal(await progress.locator('.progress-task').count(), 0);
   await acceptance.getByText('查看改动').click();
   await inspector.locator('.review-files:visible').waitFor();
   assert.equal(await tabs.count(), 2);
   assert.equal(await turn.count(), 1);
   await button('任务进度', strip).click();
   assert.equal(await progress.getByRole('searchbox').inputValue(), '只更新改动');
+  assert.equal(await chip('待验收').getAttribute('aria-pressed'), 'true');
   await progress.getByRole('searchbox').clear();
   await progress.getByLabel('任务范围').selectOption('project');
   await progress.locator('progress[max="503"]').waitFor();
   await progress.locator('[data-group=waiting]').waitFor();
   assert(!(await progress.textContent()).includes(topic));
   await checkLayout(1440);
+  await chip('待补充信息').waitFor();
+  assert.equal(await chip('待验收').getAttribute('aria-pressed'), 'false');
   await capture('project-tasks');
+  await chip('待补充信息').click();
+  await otherChoice.waitFor();
+  assert.equal(await acceptance.count(), 0);
+  await chip('待验收').click();
+  await acceptance.waitFor();
+  assert.equal(await otherChoice.count(), 0);
+  await capture('ready-for-review');
+  await chip('待验收').click();
+  await progress.getByRole('searchbox').fill('会员折扣');
+  await otherChoice.waitFor();
+  assert.equal(await acceptance.count(), 0);
+  await progress.getByRole('searchbox').clear();
   await checkLayout(1120);
   await newPane('证据', 'evidence');
   await pane
@@ -975,9 +1037,13 @@ try {
     review: false,
   };
   await revisit();
-  const editor = page.locator('main .composer textarea');
   const buildPlan = button('按计划构建', turn);
   await buildPlan.waitFor();
+  await page.locator('main .composer[data-draft-ready=true]').waitFor();
+  assert(
+    !actions.includes('save'),
+    'discarding a revision request before auto-save must leave the original draft alone',
+  );
   await editor.fill('保留我的草稿');
   assert(await buildPlan.isDisabled());
   await editor.fill('');
@@ -991,9 +1057,11 @@ try {
   await revisit();
   await button('补充信息', turn).waitFor();
   await button('任务 502', chatHeader).click();
+  await chip('待补充信息').click();
   await progress.locator('.progress-choice').filter({ hasText: followUp.answer }).click();
   assert(await editor.evaluate((el) => el === document.activeElement));
   assert.equal(await editor.inputValue(), '');
+  await chip('待补充信息').click();
   await progress.locator('.progress-task').first().waitFor();
   await clean(progress);
   await capture('question');

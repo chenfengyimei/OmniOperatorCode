@@ -3314,3 +3314,13 @@ Node 24.16.0、pnpm 11.25.0。固定 R35 四包经 `pnpm run web:check-candidate
 - **协作与交付**　`pnpm run test:web-arcs` 选中 1 项通过、4 项被过滤，追加 `--restart` 选中 1 项通过、5 项被过滤。`node scripts/web-arcs-keys.mjs` 核对双语键盘操作。协作关系及契约按名称选择，核对隐藏修订和摘要，故意过期的修订仍被拒绝。`pnpm run web:scale` 和 `node scripts/web-scale.mjs --delivery` 通过。覆盖 512 项依赖链、循环与缺边、证据失效、未决单据、已复验不重复展示测试操作以及延迟读取时禁止交付。
 - **本机检查**　`pnpm run check:web`、`test:web`（18 个文件 304 项）、`lint`、`format:check`、`typecheck` 通过。首轮表单隐私检查指出两处隐藏字段缺少自动填充限制，补齐后复跑通过。`web:smoke` 使用一次回环模型请求。`web:model`、`web:setup`、`web:direct`、`web:folders`、`web:focus`、`web:history`、`web:scan` 和 `web:boundaries` 通过。重启原受信项目的本机网页网关后，启动器报告专用构建环境已就绪，浏览器已取得 work 权限，入口返回 HTTP 200，服务构建指纹与网页清单一致。
 - **范围**　保留现有宿主调度、审批和交付边界。界面不从模型文字推断真实任务。未调用实网模型，未在用户项目执行任务或写回文件。未复验真实隔离、多平台桌面、跨版安装包、系统读屏或正式发布。阶段确认状态不变。
+
+### 任务筛选、计划选择和验收反馈
+
+2026-12-21，沿用 [ADR-227](../decisions/README.md#adr-227-主会话中的任务与验收)，在 `0c4b2b0` 上继续复验。macOS 27.2.1 ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。最终网页构建 SHA-256 为 `91ec5af71333b81268de2d938ca1a7b975bf772ee8507d2c5763f7cede5f6f2d`。
+
+- **规划到构建**　`pnpm run web:model` 的本机回环服务返回会员折扣的两个方案。选定一项后没有新增模型请求，发送后收到下一步计划。「按计划构建」的草稿包含原目标、所选方案和计划。编辑期间未提交构建。仅复用同一会话相邻、已加载、文字吻合的选择，排除文件引用。无可用模型或未授权的操作继续受原门禁约束。
+- **调度和回报**　`node scripts/web-assignments.mjs` 使用 OWA 内存调度器及运行时适配器，Main 规划，开发完成后才分配独立评审，两个工作区、两份验收记录，Main 在验证后汇总。将观察到的任务、分工、依赖和汇总回放到临时产品日志，通过实际网关和浏览器检查从评审追到开发、状态和标识隐藏。模型和验证器为测试替身，未通过网页触发真实工程执行。`pnpm exec vitest run tests/owa/scheduler.test.ts tests/owa/autonomy.test.ts tests/owa/communication.test.ts tests/owa/coordination.test.ts` 4 个文件 14 项通过。
+- **长项目和决策**　`pnpm run web:board` 使用 2 个会话、503 项合成任务、1,000 条前置关系、1,004 条分工记录。按待验收、待补充信息、检查失败、进行中、等待协作筛选，关键词同时约束待办和任务。核实选中改动返回后保留筛选，切换范围时清除筛选。模拟检查失败、已有草稿、提出修改和撤销后重新验收，禁止未知交付重复发起。发现撤回编辑后空草稿仍会自动产生新修订，已用同一会话、同一版本的已知内容消除重复保存。检查通过、文件写回和本地提交分别展示。
+- **兼容与连续性**　`web:smoke`、`web:focus`、`web:history`、`web:continuity`、`node scripts/web-scale.mjs --delivery` 通过。万条历史切换 20 次，阅读位置和右栏偏移均为 0，三条读取链各追赶 1,024 条事件。协作关系图及详情不展示内部标识，按显示名筛选。旧消息引用只经手动粘贴导入，在确认前退出，没有发送确认。`pnpm run test:web-arcs` 和 `node scripts/web-arcs.mjs --restart` 分别选中 1 项通过，另外 4 项、5 项被过滤。`node scripts/web-draft-receipts.mjs` 分别追加 `--manual`、`--overlap`、`--submission` 通过。
+- **检查与范围**　`pnpm run check:web`（含 15 项会话检查）、`test:web`、`typecheck`、`lint`、`format:check` 通过。补齐各页复验显示后重建网页并复跑网页包类型检查、`pnpm exec vitest run tests/web`（18 个文件 304 项）、代码检查与上述浏览器用例。重启原受信项目本机网页网关，启动器报告专用构建环境就绪，浏览器已领取 work 权限，入口 HTTP 200，服务指纹及 3 个静态资源摘要与清单一致。未调用外部模型、在用户项目运行测试或写回文件，未复验真实隔离、安装包、其他浏览器和其他平台。阶段确认状态不变。

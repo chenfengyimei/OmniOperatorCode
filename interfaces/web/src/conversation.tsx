@@ -11,7 +11,7 @@ import {
 } from 'react';
 import type { ChatLinks } from './board/data.js';
 import { label } from './board/data.js';
-import { planChoices, planDraft, questionFor, requestHeading } from './board/progress.js';
+import { choiceIntro, planChoices, planDraft, questionFor, requestHeading } from './board/progress.js';
 import { requestText, conversationName } from './request-text.js';
 import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import {
@@ -307,6 +307,7 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
 function Turn({
   children,
   run,
+  previous,
   followUp,
   commands,
   tools,
@@ -325,6 +326,7 @@ function Turn({
 }: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands' | 'inline' | 'epoch'> & {
   children: ReactNode;
   run: Run;
+  previous: Run | undefined;
   followUp: ((choice?: 'build' | 'plan', option?: string) => void) | undefined;
   restore: Restore;
   checkRun: Props['checkRun'];
@@ -351,11 +353,11 @@ function Turn({
   const text = checked
     ? run.review
       ? en
-        ? 'Isolated checks passed. Review the candidate changes and current delivery status.'
-        : '隔离检查通过。请查看文件改动，确认是否写回项目。'
+        ? 'The work session passed its isolated checks. See the changes and review status below.'
+        : '工作会话已完成修改，隔离检查通过。下方可查看改动和验收状态。'
       : en
-        ? 'Recheck passed. You can return to the original changes to confirm delivery.'
-        : '复验通过。可回到原变更确认写回。'
+        ? 'Tests passed again. The original changes show the current review status.'
+        : '复验通过。可在原修改下查看验收状态。'
     : run.answer || (run.state === 'running' ? streamed : '');
   const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
   const answered = modern && run.state === 'completed' && !!run.answer;
@@ -363,6 +365,14 @@ function Turn({
   const plan = followUp && run.mode === 'plan' && !!run.answer.trim();
   const choices = question ? planChoices(run) : [];
   const canInsert = restore.enabled && !restore.text && !restore.hasReference;
+  const disabledHint =
+    restore.text || restore.hasReference
+      ? en
+        ? 'Finish your current draft or reference first.'
+        : '请先处理当前草稿或引用。'
+      : en
+        ? 'Waiting for the composer…'
+        : '正在准备输入框…';
   function eventName(kind: string) {
     const tool = toolActivityKind(kind);
     if (tool) return toolActivityLabel(tool, en);
@@ -443,7 +453,7 @@ function Turn({
         </header>
       )}
       {modern && <ToolActivity run={run} events={relevant} en={en} />}
-      {text && <Text value={text} />}
+      {text && <Text value={choiceIntro(text, choices)} />}
       {followUp && (question || plan) && (
         <div className="turn-options">
           {choices.length > 0 && (
@@ -464,9 +474,7 @@ function Turn({
                   ? en
                     ? 'Choose an option to draft a reply. Review before sending.'
                     : '选择后填入草稿，核对后再发送。'
-                  : en
-                    ? 'Finish your current draft or reference first.'
-                    : '请先处理当前草稿或引用。'}
+                  : disabledHint}
               </small>
             </fieldset>
           )}
@@ -478,7 +486,7 @@ function Turn({
           )}
           {plan && !question && (
             <>
-              {planDraft(run, true, en) ? (
+              {planDraft(run, true, en, previous) ? (
                 <>
                   <button
                     type="button"
@@ -497,9 +505,7 @@ function Turn({
                       ? en
                         ? 'Edit the draft before sending.'
                         : '先填入草稿，确认发送后才开始。'
-                      : en
-                        ? 'Finish your current draft or reference first.'
-                        : '请先处理当前草稿或引用。'}
+                      : disabledHint}
                   </small>
                 </>
               ) : (
@@ -1058,6 +1064,9 @@ export function Chat(props: Props) {
   const saving = useRef<Promise<DraftOutcome> | undefined>(undefined);
   const [savingDraft, setSavingDraft] = useState(false);
   const draftRead = useRef(0);
+  // Reverting an unsaved edit to the current draft must not create a new
+  // revision. Only a matching read or confirmed save establishes that baseline.
+  const savedDraft = useRef<(Saved & { session: string }) | undefined>(undefined);
   const [failedRead, setFailedRead] = useState<string>();
   const input = useRef<HTMLTextAreaElement>(null);
   const quote = useRef<HTMLButtonElement>(null);
@@ -1192,6 +1201,7 @@ export function Chat(props: Props) {
           compare(d);
           return;
         }
+        savedDraft.current = { session, text: d.text, revision: d.revision };
         if (!local) edit(d.text);
         else local.base = d.revision;
         revision(d.revision);
@@ -1217,7 +1227,16 @@ export function Chat(props: Props) {
   function write(text: string, choice: Mode, base = rev) {
     // Editing while the original save is in flight must not discard its key.
     const dirty = text !== value || drafts.get(session)?.dirty || !!conflict;
-    drafts.set(session, { text, mode: choice, base, ...(pending && { pending }), dirty });
+    const stored = savedDraft.current;
+    if (
+      !pending &&
+      !conflict &&
+      stored?.session === session &&
+      stored.revision === base &&
+      stored.text === text
+    )
+      drafts.delete(session);
+    else drafts.set(session, { text, mode: choice, base, ...(pending && { pending }), dirty });
     modes.set(session, choice);
     edit(text);
     select(choice);
@@ -1274,6 +1293,7 @@ export function Chat(props: Props) {
       delete local.pending;
       local.base = base;
     }
+    if (base === command.base + 1) savedDraft.current = { session, revision: base, text: command.text };
     // Never promote a concurrent revision to the base of a local edit.
     compare(next && next.revision > base ? next : undefined);
     revision(base);
@@ -1357,6 +1377,7 @@ export function Chat(props: Props) {
     } else {
       drafts.delete(session);
       edit(next.text);
+      savedDraft.current = { session, revision: next.revision, text: next.text };
     }
     compare(undefined);
     revision(next.revision);
@@ -1599,6 +1620,11 @@ export function Chat(props: Props) {
     permissionChanged((n) => n + 1);
   }
   const reviewRun = thread?.items.find((item) => item.review)?.id;
+  const latestBuild = headPage?.items[0];
+  const previousPlan =
+    thread && headPage?.cursor === thread.cursor && thread.items[0]?.id === latestBuild?.id
+      ? thread.items[1]
+      : undefined;
   // Navigation or a different selection ends a read-only check. A late
   // reply cannot start a write, even on a return to the same conversation.
   const checking = useRef(0);
@@ -1888,6 +1914,7 @@ export function Chat(props: Props) {
             <Turn
               key={r.id}
               run={r}
+              previous={previousPlan}
               followUp={
                 props.direct &&
                 props.active &&
@@ -1900,7 +1927,7 @@ export function Chat(props: Props) {
                       if (choice) {
                         const text = option
                           ? (en ? 'I choose ' : '我选择') + option
-                          : planDraft(r, choice === 'build', en);
+                          : planDraft(r, choice === 'build', en, previousPlan);
                         if (!text || !canRestore || sending.current || document.hidden || value || anchor)
                           return;
                         write(text, choice);
@@ -1932,6 +1959,31 @@ export function Chat(props: Props) {
                   grant={grant}
                   run={reviewRun}
                   session={session}
+                  revise={
+                    r.session === session &&
+                    r.mode === 'build' &&
+                    r.state === 'completed' &&
+                    latestBuild?.session === session &&
+                    latestBuild.mode === 'build' &&
+                    (latestBuild.state === 'completed' || latestBuild.state === 'failed') &&
+                    thread.cursor === headPage?.cursor &&
+                    !archived &&
+                    tools.allow('chat')
+                      ? {
+                          latest: latestBuild.id,
+                          ready: canRestore && !value && !anchor,
+                          draft: () => {
+                            if (!canRestore || value || anchor || sending.current || document.hidden) return;
+                            const heading = requestHeading(r);
+                            const start = en
+                              ? 'Please revise the changes. My requirements are '
+                              : '请调整上次的修改。我的补充要求是';
+                            write(heading ? heading + '\n\n' + start : start, mode);
+                            input.current?.focus();
+                          },
+                        }
+                      : undefined
+                  }
                   epoch={epoch}
                   enabled={props.direct}
                   active={props.active}

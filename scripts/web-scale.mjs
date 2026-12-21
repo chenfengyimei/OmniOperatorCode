@@ -106,7 +106,8 @@ const edges = [];
 for (let i = 1; i <= 800; i++) edges.push([i <= 100 ? 0 : 1 + (i % 100), i]);
 for (let i = 1; i <= 200; i++) edges.push([i, i + 200]);
 assert.equal(edges.length, 1000);
-const ref = (i) => 'module-' + i;
+const internalSubject = randomUUID();
+const ref = (i) => (!kit && i === 1 ? internalSubject : 'module-' + i);
 const index = edges.map((_, i) => ({ action: 'propose', id: 'edge-' + i }));
 function paths({ subject, offset, depth }) {
   const queue = new Map([[subject, [subject]]]);
@@ -343,6 +344,17 @@ try {
     await measured('graph', () => click('查询'), tab.locator('.arcs .chain').first());
     assert.equal(await tab.locator('.arcs .chain').count(), 12);
     if (i === 0) {
+      if (!kit) {
+        const graph = tab.locator('.arcs .lineage');
+        await graph.locator('summary').click();
+        assert(!(await graph.textContent()).includes(internalSubject));
+        const search = graph.getByRole('searchbox');
+        await search.fill(internalSubject);
+        assert.equal(await graph.locator('.chain').count(), 0);
+        await search.clear();
+        await graph.locator('summary').click();
+        checks.push('graph-redacts-internal-subjects');
+      }
       await click('下一批路径');
       await tab
         .locator('.lineage')

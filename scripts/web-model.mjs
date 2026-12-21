@@ -78,7 +78,14 @@ const model = createServer(async (req, res) => {
       choices: [
         {
           index: 0,
-          delta: { content: 'Local reply ' + message.model + ' ' + received.length },
+          delta: {
+            content:
+              behavior === 'options'
+                ? '方案 A：先交付会员折扣，再做优惠券。\n方案 B：同时支持会员折扣和优惠券。\n你希望先做哪一种？'
+                : behavior === 'chosen'
+                  ? '先在结算时计算会员折扣，验证原价和折后价，暂时保留优惠券入口。'
+                  : 'Local reply ' + message.model + ' ' + received.length,
+          },
           finish_reason: null,
         },
       ],
@@ -1021,6 +1028,48 @@ try {
     assert.equal(await original.evaluate((el) => el.isConnected && el.value), text);
     assert.equal(received.length, 16);
   }
+  stage = 'choose and revise a plan before an explicit build';
+  await page.locator('.rail .new').click();
+  await page.locator('.welcome').waitFor();
+  await mode('规划').click();
+  const primary = page.locator('main .composer');
+  const planInput = primary.locator('textarea');
+  responseMode = 'options';
+  const goal = '设计会员折扣，保证结算金额可核对';
+  await planInput.fill(goal);
+  await primary.locator('.send:enabled').click();
+  const choose = page.locator('main .plan-choices button').filter({ hasText: '先交付会员折扣' });
+  await choose.and(page.locator(':enabled')).waitFor();
+  assert.equal(
+    await page
+      .locator('main .turn')
+      .getByText(/先交付会员折扣/)
+      .count(),
+    1,
+  );
+  await capture('choices-from-model');
+  const here = page.url();
+  await choose.click();
+  const selectionText = await planInput.inputValue();
+  assert.match(selectionText, /我选择方案 A.*会员折扣/);
+  assert.equal(received.length, 17);
+  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  responseMode = 'chosen';
+  await primary.locator('.send:enabled').click();
+  await button('按计划构建').waitFor();
+  assert.equal(await choose.count(), 0);
+  assert.equal(received.length, 18);
+  assert(JSON.stringify(received.at(-1).messages).includes(selectionText));
+  await button('调整计划').click();
+  assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+我的补充要求是/);
+  await planInput.fill('');
+  await button('按计划构建').click();
+  assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+请按这份计划/);
+  assert((await planInput.inputValue()).startsWith(goal));
+  await capture('build-draft');
+  assert.equal(await mode('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.url(), here);
+  assert.equal(received.length, 18);
   assert.deepEqual(errors, []);
   await browser.close();
   await web.close();
@@ -1029,7 +1078,7 @@ try {
   browser = web = client = daemon = undefined;
   assert(!readFileSync(join(root, 'projects', project.id, 'product.sqlite')).includes(secret));
   console.log(
-    'WB 1.11 · independent side chat, interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
+    'WB 1.11 · independent side chat, interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, choose and revise a plan, build draft with original goal, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
     { count, withDiscovery },
   );
 } catch (e) {

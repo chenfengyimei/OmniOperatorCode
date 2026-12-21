@@ -186,6 +186,10 @@ const labels: Record<string, [string, string]> = {
   working: ['开发中', 'In progress'],
   waiting: ['仍有任务在等待', 'Tasks waiting'],
   acceptance: ['待验收', 'Ready for review'],
+  needsCheck: ['待复验', 'Recheck needed'],
+  checkFailed: ['检查未通过', 'Check failed'],
+  incomplete: ['任务未全部完成', 'Unfinished tasks'],
+  rechecked: ['复验通过', 'Recheck passed'],
   failed: ['失败', 'Failed'],
   approval: ['等待审批', 'Awaiting approval'],
   pending: ['待确认', 'Pending'],
@@ -287,6 +291,7 @@ export const time = (at: number | null, en: boolean) => (at === null ? label(nul
 export function Badge({ state, en }: { state: string | null; en: boolean }) {
   const good = [
     'completed',
+    'rechecked',
     'answered',
     'passed',
     'approved',
@@ -295,10 +300,13 @@ export function Badge({ state, en }: { state: string | null; en: boolean }) {
     'settled',
     'resolved',
   ].includes(state ?? '');
-  const bad = ['failed', 'blocked', 'rejected', 'stale'].includes(state ?? '');
+  const bad = ['checkFailed', 'failed', 'blocked', 'rejected', 'stale'].includes(state ?? '');
   const busy = ['running', 'working', 'assigned', 'verifying', 'queued', 'text'].includes(state ?? '');
   const alert = [
     'acceptance',
+    'needsCheck',
+    'incomplete',
+    'intervention',
     'waiting',
     'review',
     'interrupted',

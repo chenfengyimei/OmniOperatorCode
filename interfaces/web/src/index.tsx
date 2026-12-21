@@ -754,8 +754,7 @@ function ProjectView({
   // Only hint at a session's current state when that row is already available.
   const signals = new Map<string, string>();
   for (const item of overview.data?.items ?? []) {
-    if (!signals.has(item.session))
-      signals.set(item.session, item.attention === 'intervention' ? 'intervention' : workStatus(item));
+    if (!signals.has(item.session)) signals.set(item.session, workStatus(item, item.tasks, overview.data));
   }
   const button = ([target, icon, zh, eng]: (typeof nav)[number]) => (
     <button
@@ -898,6 +897,10 @@ function ProjectView({
                 'working',
                 'intervention',
                 'acceptance',
+                'checkFailed',
+                'incomplete',
+                'needsCheck',
+                'verifying',
                 'waiting',
                 'unknown',
                 'approval',
@@ -921,7 +924,7 @@ function ProjectView({
                   <span className="session-signal" data-state={state} title={indicator} aria-hidden="true">
                     <Icon
                       name={
-                        state === 'working' || state === 'running'
+                        state === 'working' || state === 'running' || state === 'verifying'
                           ? 'pulse'
                           : state === 'acceptance' || state === 'intervention' || state === 'approval'
                             ? 'bell'
@@ -1050,7 +1053,7 @@ function ProjectView({
                 </small>
                 {page === 'board' && overview.data?.items[0] && (
                   <>
-                    <Badge state={workStatus(overview.data.items[0])} en={en} />
+                    <Badge state={workStatus(overview.data.items[0], undefined, overview.data)} en={en} />
                     <small className="wb-goal">{activeGoal && conversationName(activeGoal, en)}</small>
                   </>
                 )}

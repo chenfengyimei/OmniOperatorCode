@@ -232,7 +232,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
         <>
           <h3>{title(c, session)}</h3>
           <div className="wrap">
-            <Badge state={task ? (row?.state ?? null) : workStatus(w)} en={en} />
+            <Badge state={task ? (row?.state ?? null) : workStatus(w, undefined, c.overview)} en={en} />
             <small>
               {label(w.mode, en)} · {time(w.updated, en)}
             </small>

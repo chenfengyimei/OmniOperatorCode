@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -258,6 +259,34 @@ try {
   await click('查询');
   await page.locator('.chain').getByText('foundation', { exact: true }).waitFor();
   checks.push('OWA+ARCS');
+  if (!kit) {
+    await click('依赖同步');
+    await click('确认消息');
+    await page.getByLabel('使用之前的回执').check();
+    const imported = page.getByPlaceholder('从回执粘贴');
+    const paste = (ref) =>
+      imported.evaluate((input, value) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', value);
+        input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      }, ref);
+    await paste('not a receipt');
+    await page.getByText('请核对回执中的消息引用。').waitFor();
+    const old = randomUUID();
+    await paste(old);
+    await page.getByText(/无法从旧登记读取主题/).waitFor();
+    assert.equal(await page.locator('.arcs input[type=hidden][name=id]').inputValue(), old);
+    assert.equal(await page.locator('.arcs input[type=text]').inputValue(), '');
+    await click('核对变更');
+    await click('确认变更');
+    await page
+      .getByRole('dialog')
+      .getByText(/确认收到消息不会验收任务/)
+      .waitFor();
+    assert(!(await page.locator('body').textContent()).includes(old));
+    await page.keyboard.press('Escape');
+    checks.push('previous-receipt-hidden+no-ack');
+  }
   await click('Chat');
   await click('Theme');
   for (const width of [1280, 960, 768, 390, 320]) {

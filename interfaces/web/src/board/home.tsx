@@ -18,7 +18,7 @@ import {
   Wait,
   type Work,
 } from './data.js';
-import { taskName, workStatus } from './progress.js';
+import { resultStatus, taskName, workStatus } from './progress.js';
 import { Decision } from './tasks.js';
 import { ActivityFeed } from './timeline.js';
 
@@ -74,7 +74,7 @@ export function ChatStatus({ c }: { c: Board }) {
   const result = data?.lastResult;
   const tasks = data?.tasks;
   // The latest reply can be complete even though earlier work in the same chat is still open.
-  const status = work && workStatus(work, tasks);
+  const status = work && workStatus(work, tasks, data);
   return (
     <>
       {status && <Badge state={status} en={en} />}
@@ -112,7 +112,7 @@ function RunLine({ c, w }: { c: Board; w: Work }) {
           {time(w.updated, en)}
         </small>
       </span>
-      <Badge state={workStatus(w)} en={en} />
+      <Badge state={workStatus(w, undefined, c.overview)} en={en} />
       <Icon name="arrow" size={15} />
     </button>
   );
@@ -130,7 +130,7 @@ export function ResultLine({ c, w }: { c: Board; w: Work }) {
           {time(w.created, en)} · {r.files} {en ? 'files' : '个文件'} · {r.tests} {en ? 'tests' : '项测试'}
         </small>
       </span>
-      <Badge state={r.delivery ?? r.proof} en={en} />
+      <Badge state={resultStatus(w) ?? r.delivery ?? r.proof} en={en} />
       <Icon name="arrow" size={15} />
     </button>
   );
@@ -168,7 +168,11 @@ export function Overview({ c }: { c: Board }) {
   const session = w?.session ?? s.items.find((x) => x.state === 'open')?.id;
   const start = () => open('chat', { session: session ?? '', run: w && interrupted(w) ? w.run : '' });
   const active = !!d.pending;
-  const last = d.items.find((x) => x.state === 'completed');
+  const last = d.items.find(
+    (x) =>
+      x.state === 'completed' &&
+      ['completed', 'answered', 'applied', 'committed'].includes(workStatus(x, undefined, d)),
+  );
   const runs = d.total > 16 ? more.data : d;
   return (
     <div className="wb-home" data-testid="workbench-overview">
@@ -176,7 +180,8 @@ export function Overview({ c }: { c: Board }) {
         <div>
           <div className="wrap wb-kicker">
             <Icon name="target" size={17} />
-            {en ? 'Current goal' : '当前目标'} {w && <Badge state={workStatus(w)} en={en} />}
+            {en ? 'Current goal' : '当前目标'}{' '}
+            {w && <Badge state={workStatus(w, undefined, c.overview)} en={en} />}
           </div>
           <h1>{session ? title(c, session) : en ? 'What would you like to build?' : '今天想完成什么？'}</h1>
           {w ? (
@@ -513,7 +518,7 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                           {taskName(w.current?.profile ?? 'main', en)} · {label(w.mode, en)}
                           {w.block && ' · ' + label(w.block, en)}
                         </span>
-                        <Badge state={workStatus(w)} en={en} />
+                        <Badge state={workStatus(w, undefined, d)} en={en} />
                       </div>
                     ))}
                   </>

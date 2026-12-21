@@ -13,7 +13,7 @@ import {
   useReferences,
 } from './collaboration-summary.js';
 import { Revisions } from './revisions.js';
-import { Confirm, Detail, describe, Icon } from './ui.js';
+import { Confirm, describe, Icon } from './ui.js';
 
 type Field = {
   type: string;
@@ -306,7 +306,7 @@ function GraphPaths({
   const full = 'complete' in value && value.complete === true && paths.length === value.paths.length;
   const more = 'more' in value && value.more === true;
   const filtered = paths.filter((row: string[]) =>
-    row.some((id) => id.toLowerCase().includes(text.trim().toLowerCase())),
+    row.some((id) => readableName(id, en).toLowerCase().includes(text.trim().toLowerCase())),
   );
   const visible = filtered.slice(at, at + 12);
   return (
@@ -323,8 +323,8 @@ function GraphPaths({
       {query && (
         <div className="bar range-nav">
           <small className="break">
-            {query.subject} · {en ? 'Depth' : '深度'} {query.depth} · {paths.length ? query.offset + 1 : 0}–
-            {query.offset + paths.length}
+            {readableName(query.subject, en)} · {en ? 'Depth' : '深度'} {query.depth} ·{' '}
+            {paths.length ? query.offset + 1 : 0}–{query.offset + paths.length}
           </small>
           {query.offset > 0 && (
             <button type="button" onClick={() => load({ ...query, offset: Math.max(0, query.offset - 64) })}>
@@ -376,7 +376,7 @@ function GraphPaths({
       {visible.map((row: string[]) => (
         <div className={query ? 'chain' : 'chain downstream'} key={JSON.stringify(row)}>
           {row.map((id) => (
-            <span key={id}>{id}</span>
+            <span key={id}>{readableName(id, en)}</span>
           ))}
         </div>
       ))}
@@ -385,7 +385,7 @@ function GraphPaths({
       )}
       <details onToggle={(e) => expand(e.currentTarget.open)}>
         <summary>{en ? 'Visible path details' : '当前路径详情'}</summary>
-        {details && <Detail data={{ complete: full, more, paths: visible }} />}
+        {details && <CollaborationSummary data={{ complete: full, more, paths: visible }} en={en} />}
       </details>
     </section>
   );
@@ -596,6 +596,10 @@ export function Collaboration({
               onClickCapture={(e) => {
                 if (e.target instanceof Element && e.target.closest('button[type=button]')) set(undefined);
               }}
+              onPaste={() => {
+                warn(false);
+                set(undefined);
+              }}
               onChange={() => {
                 warn(false);
                 set(undefined);
@@ -716,7 +720,16 @@ export function Collaboration({
               primary
               run={() => perform(candidate)}
             >
-              <CollaborationSummary data={candidate} en={en} options={references.options} />
+              {candidate.action === 'ar.ack' &&
+              !references.options['id']?.some((row) => row.value === candidate.id) ? (
+                <p>
+                  {en
+                    ? 'Acknowledge the message from the imported receipt? Verify its topic and recipient in the original. This does not accept any work.'
+                    : '确认已收到导入回执对应的消息吗？请先核对原件中的主题和接收方。确认收到消息不会验收任务。'}
+                </p>
+              ) : (
+                <CollaborationSummary data={candidate} en={en} options={references.options} />
+              )}
             </Confirm>
           )}
           {loading && <p role="status">{en ? 'Checking…' : '正在核对…'}</p>}

@@ -202,6 +202,7 @@ export function AutomaticBuildDelivery({
   grant,
   run,
   session,
+  revise,
   epoch,
   enabled,
   active,
@@ -212,6 +213,7 @@ export function AutomaticBuildDelivery({
   grant: Grant | undefined;
   run: string;
   session: string;
+  revise: { latest: string; ready: boolean; draft: () => void } | undefined;
   epoch: number;
   enabled: boolean;
   active: boolean;
@@ -487,6 +489,29 @@ export function AutomaticBuildDelivery({
       <p role="status">{statusText(stageState, en)}</p>
     ) : null;
   const disabled = delivery.busy || !canApprove;
+  // Only draft a new message. Never submit feedback against an invented file
+  // reference or let a historic review draft changes for a later request.
+  const askForChanges = canReview &&
+    revise &&
+    (revise.latest === run || revise.latest === proofJob) &&
+    !(authorized && autoStarter) && (
+      <button
+        type="button"
+        disabled={!revise.ready || delivery.busy}
+        title={
+          revise.ready
+            ? en
+              ? 'Draft a request for changes'
+              : '把修改要求填入草稿，编辑后再发送'
+            : en
+              ? 'Finish your draft or reference first'
+              : '请先处理当前草稿或引用'
+        }
+        onClick={revise.draft}
+      >
+        {en ? 'Request changes' : '提出修改'}
+      </button>
+    );
 
   async function verify() {
     if (disabled || !candidate || !canReview) return;
@@ -591,9 +616,12 @@ export function AutomaticBuildDelivery({
         </p>
       ) : proof?.state === 'failed' && proof.test?.status === 'failed' ? (
         <p role="alert" className="warning">
-          {en
-            ? `The pinned test failed with exit code ${proof.test.exit}. Request a correction to create a new candidate.`
-            : `原测试未通过，退出码 ${proof.test.exit}。请请求修正并生成新的候选。`}
+          <span>
+            {en
+              ? 'Tests failed. Describe what needs fixing in chat before trying again.'
+              : '测试未通过。可以在会话里说明要改哪里，修改后再测试。'}
+          </span>
+          {askForChanges}
         </p>
       ) : retryable ? (
         <button type="button" className="outline" disabled={disabled} onClick={() => void verify()}>
@@ -638,8 +666,8 @@ export function AutomaticBuildDelivery({
                 ? 'Write undone. Review the files before applying again.'
                 : '已撤销上次写回。如需重新应用，请先核对文件。'
               : en
-                ? 'Checks passed. Review the files before applying changes.'
-                : '检查通过，待你验收。请先核对将要写入的文件。'}
+                ? 'Checks passed. Review the file list before confirming any changes.'
+                : '检查通过，待你验收。确认写回后才会修改项目。'}
           </span>
           <button
             type="button"
@@ -647,8 +675,9 @@ export function AutomaticBuildDelivery({
             disabled={delivery.busy || !canWrite}
             onClick={() => void prepare()}
           >
-            {en ? 'Prepare write' : '准备写回'}
+            {en ? 'Review files to apply' : '验收并核对文件'}
           </button>
+          {askForChanges}
         </p>
       ) : (
         <p role="status" className="muted">

@@ -15,7 +15,17 @@ import {
   type Work,
   workName,
 } from './data.js';
-import { type Group, groupOf, groups, nextStep, taskName, readTasks } from './progress.js';
+import {
+  actionGroup,
+  type ActionGroup,
+  actions,
+  type Group,
+  groupOf,
+  groups,
+  nextStep,
+  taskName,
+  readTasks,
+} from './progress.js';
 
 type Batch = { items: Task[]; total: number; next: number | null };
 // Group across host pages so a long completed backlog cannot hide a blocker.
@@ -56,13 +66,14 @@ export function Decision({ c, w }: { c: Board; w: Work }) {
   const r = w.result;
   const destination = nextPage(w);
   const check = destination === 'recovery';
+  const changes = destination === 'results';
   const go = () => {
     if ((destination === 'chat' || destination === 'approval') && c.reply) c.reply(w);
     else c.open(destination, w);
   };
   return (
     <button type="button" className="wb-row progress-choice" onClick={go}>
-      <Icon name={check ? 'history' : r ? 'diff' : 'bell'} />
+      <Icon name={check ? 'history' : changes ? 'diff' : 'bell'} />
       <span>
         <b>{attention(w, en)}</b>
         <small>
@@ -82,7 +93,7 @@ export function Decision({ c, w }: { c: Board; w: Work }) {
           ? en
             ? 'Check'
             : '核查'
-          : r
+          : changes
             ? en
               ? 'Review changes'
               : '查看改动'
@@ -227,7 +238,8 @@ export function Tasks({
 }) {
   const { en } = c;
   const [scope, pick] = useState(c.run ? 'request' : scoped && c.session ? 'current' : 'project');
-  const [filter, select] = useState<Group | ''>('');
+  const [filter, select] = useState<Group | ActionGroup | ''>('');
+  const [allSteps, expandSteps] = useState(false);
   const [query, search] = useState('');
   const [limit, more] = useState(32);
   const [showDone, toggleDone] = useState(false);
@@ -247,7 +259,7 @@ export function Tasks({
   const queue = decisions.data;
   const selected = c.overview?.items.find((w) => w.run === run && w.session === session);
   const prompt =
-    c.prompt && (!session || c.prompt.session === session) && (!run || c.prompt.run === run)
+    !agents && c.prompt && (!session || c.prompt.session === session) && (!run || c.prompt.run === run)
       ? c.prompt
       : undefined;
   const totals = queue?.tasks;
@@ -258,44 +270,82 @@ export function Tasks({
       ? c.topics.names.get(first.run)
       : undefined;
   const needle = query.trim().toLowerCase();
+  const matches = (...values: (string | undefined)[]) =>
+    !needle || values.some((v) => v?.toLowerCase().includes(needle));
+  const topicFor = (chat: string, id: string) =>
+    session && c.topics?.session === chat ? c.topics.names.get(id) : undefined;
   const grouped = new Map<Group, Task[]>();
   for (const t of items) {
     const group = groupOf(t);
-    const topic = session && c.topics?.session === session ? c.topics.names.get(t.run) : undefined;
+    const topic = topicFor(t.session, t.run);
     if (
       needle &&
-      ![
+      !matches(
         taskName(t.profile, en, t.stream),
         topic,
         title(c, t.session),
         groups[group][+en],
         label(t.state, en),
-      ].some((v) => v?.toLowerCase().includes(needle))
+        group === 'waiting' || group === 'decision' || group === 'stuck' ? nextStep(t, en, items) : undefined,
+      )
     )
       continue;
     const bucket = grouped.get(group) ?? [];
     bucket.push(t);
     grouped.set(group, bucket);
   }
-  // A request for input and the task it belongs to need one next step.
-  // Keep the task independently findable when searching or filtering.
+  // Next-step filters also include chat prompts. Never count these as host
+  // decisions or additional Work tasks.
   const linked = new Map<string, Task>();
-  if (!needle && !filter && queue) {
-    for (const w of queue.items) {
-      if (!['execute', 'disclose', 'intervention'].includes(w.attention ?? '')) continue;
-      const matches = grouped
-        .get('decision')
-        ?.filter(
-          (t) =>
-            t.session === w.session &&
-            t.run === w.run &&
-            (w.attention === 'intervention'
-              ? t.intervention === 'escalated'
-              : t.state === 'waiting-approval'),
-        );
-      if (matches?.length === 1 && matches[0]) linked.set(w.run, matches[0]);
-    }
-  }
+  const counts = new Map<ActionGroup, number>();
+  const include = (kind: ActionGroup, ...values: (string | undefined)[]) => {
+    if (!matches(actions[kind][+en], ...values)) return false;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    return !filter || filter === 'decision' || filter === kind;
+  };
+  const steps = (queue?.items ?? []).filter((w) => {
+    const kind = actionGroup(w.attention);
+    if (!kind || (session && session !== w.session) || (run && run !== w.run)) return false;
+    const related =
+      kind === 'permission' || kind === 'clarify'
+        ? grouped
+            .get('decision')
+            ?.filter(
+              (t) =>
+                t.session === w.session &&
+                t.run === w.run &&
+                (kind === 'clarify' ? t.intervention === 'escalated' : t.state === 'waiting-approval'),
+            )
+        : undefined;
+    if (
+      !include(
+        kind,
+        attention(w, en),
+        title(c, w.session),
+        topicFor(w.session, w.run),
+        ...(related ?? []).map((t) => taskName(t.profile, en, t.stream)),
+      )
+    )
+      return false;
+    if (filter !== 'decision' && related?.length === 1 && related[0]) linked.set(w.run, related[0]);
+    return true;
+  });
+  const promptText = prompt?.question ?? (en ? 'Review the proposed plan' : '查看规划，选择下一步');
+  const showPrompt =
+    prompt && include(prompt.question ? 'clarify' : 'plan', promptText, title(c, prompt.session));
+  const checkText = en ? 'Check unconfirmed operations' : '核对尚未确认的操作';
+  const helpText = en ? 'Review help scheduled for the next build' : '查看下次构建的协助安排';
+  const showCheck = !!queue?.checking && include('confirm', checkText);
+  const showHelp = !!queue?.interventionCount && include('confirm', helpText);
+  const showSteps = !!(steps.length || showPrompt || showCheck || showHelp);
+  const multiple = !!(decisions.prev || decisions.next);
+  const choice = filter && Object.hasOwn(actions, filter) ? (filter as ActionGroup) : undefined;
+  const reset = () => {
+    select('');
+    search('');
+    more(32);
+    expandSteps(false);
+  };
   const bucketFor = (group: Group) =>
     group === 'decision' && linked.size
       ? grouped.get(group)?.filter((t) => linked.get(t.run) !== t)
@@ -305,6 +355,11 @@ export function Tasks({
   const count = order.reduce((n, g) => n + (g === 'done' && foldDone ? 0 : (bucketFor(g)?.length ?? 0)), 0);
   let left = limit;
   const partial = !!data && (start > 0 || data.next !== null);
+  const quick = (['stuck', 'active', 'waiting'] as const).filter((kind) => grouped.has(kind));
+  const showQuick = !agents && !partial && quick.length > 1 && !multiple;
+  const available = (Object.keys(actions) as ActionGroup[]).filter(
+    (kind) => counts.has(kind) || choice === kind,
+  );
   return (
     <section className="progress-panel">
       <div className="progress-heading">
@@ -319,10 +374,8 @@ export function Tasks({
             value={scope}
             onChange={(event) => {
               pick(event.target.value);
-              select('');
-              search('');
+              reset();
               toggleDone(false);
-              more(32);
             }}
           >
             {c.run && <option value="request">{en ? 'This request' : '本次请求'}</option>}
@@ -332,6 +385,53 @@ export function Tasks({
         )}
       </div>
       {commonTopic && <p className="progress-goal">{commonTopic}</p>}
+      {(!!data?.total || showSteps || multiple || !!query || !!filter) && (
+        <div className="progress-filter">
+          <label>
+            <Icon name="search" size={15} />
+            <input
+              type="search"
+              autoComplete="off"
+              aria-label={en ? 'Search tasks' : '搜索任务'}
+              placeholder={en ? 'Task or conversation' : '搜索任务或会话'}
+              value={query}
+              maxLength={96}
+              onChange={(e) => {
+                search(e.target.value);
+                expandSteps(false);
+                more(32);
+              }}
+            />
+          </label>
+          <select
+            autoComplete="off"
+            aria-label={en ? 'Task status' : '任务状态'}
+            value={filter}
+            onChange={(e) => {
+              select(e.target.value as Group | ActionGroup | '');
+              expandSteps(false);
+              more(32);
+            }}
+          >
+            <option value="">{en ? 'All statuses' : '所有状态'}</option>
+            {available.length > 0 && (
+              <optgroup label={en ? 'Next steps' : '下一步'}>
+                {available.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {actions[kind][+en]} · {counts.get(kind) ?? 0}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {(Object.keys(groups) as Group[]).map((g) => (
+              <option key={g} value={g}>
+                {groups[g][+en]}
+                {g === 'decision' && counts.size ? '' : ' · ' + (grouped.get(g)?.length ?? 0)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {agents ? (
         <>
           <div className="progress-lead">
@@ -366,7 +466,7 @@ export function Tasks({
                   {en ? 'tasks' : '项任务'}
                 </span>
                 <span className="spacer" />
-                {!!totals.running && (
+                {!showQuick && !!totals.running && (
                   <span>
                     {totals.running} {en ? 'active' : '项进行中'}
                   </span>
@@ -380,13 +480,34 @@ export function Tasks({
             </div>
           )}
           {decisions.error && <Wait en={en} error={decisions.error} />}
-          {(queue?.items.some((w) => w.attention) ||
-            !!queue?.checking ||
-            !!queue?.interventionCount ||
-            !!prompt) && (
+          {(available.length > 0 || showQuick) && (
+            <fieldset className="progress-actions" aria-label={en ? 'Quick filters' : '快捷筛选'}>
+              {[...available, ...(showQuick ? quick : [])].map((kind) => {
+                const task = kind === 'stuck' || kind === 'active' || kind === 'waiting';
+                const n = task ? grouped.get(kind)?.length : counts.get(kind);
+                return (
+                  <button
+                    type="button"
+                    key={kind}
+                    data-kind={task ? kind : 'action'}
+                    aria-pressed={filter === kind}
+                    onClick={() => {
+                      select(filter === kind ? '' : kind);
+                      expandSteps(false);
+                      more(32);
+                    }}
+                  >
+                    {(task ? groups[kind] : actions[kind])[+en]} <b>{n ?? 0}</b>
+                  </button>
+                );
+              })}
+              {multiple && <small>{en ? 'On this page' : '本页待办'}</small>}
+            </fieldset>
+          )}
+          {showSteps && (
             <div className="progress-decisions">
               <h3>
-                {queue?.pending
+                {steps.length || showHelp || showCheck
                   ? en
                     ? 'Your next step'
                     : '需要你决定'
@@ -394,7 +515,7 @@ export function Tasks({
                     ? 'Continue the conversation'
                     : '继续讨论'}
               </h3>
-              {prompt && (
+              {showPrompt && prompt && (
                 <button
                   type="button"
                   className="wb-row progress-choice"
@@ -402,7 +523,7 @@ export function Tasks({
                 >
                   <Icon name={prompt.question ? 'chat' : 'task'} />
                   <span>
-                    <b>{prompt.question ?? (en ? 'Review the proposed plan' : '查看规划，选择下一步')}</b>
+                    <b>{promptText}</b>
                     <small>{title(c, prompt.session)}</small>
                   </span>
                   <span className="progress-link">
@@ -411,46 +532,66 @@ export function Tasks({
                   <Icon name="arrow" size={14} />
                 </button>
               )}
-              {queue?.items
-                .filter((w) => w.attention)
-                .map((w) => {
-                  const t = linked.get(w.run);
-                  return (
-                    <div className="progress-decision" key={w.run}>
-                      <Decision c={c} w={w} />
-                      {t && (
-                        <button
-                          type="button"
-                          className="decision-task"
-                          onClick={() => c.inspect({ session: t.session, run: t.run, task: t.id })}
-                        >
-                          <Icon name="task" size={14} />
-                          {taskName(t.profile, en, t.stream)} · {en ? 'Task details' : '任务详情'}
-                          <Icon name="arrow" size={14} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              {!!queue?.checking && (
+              {(allSteps ? steps : steps.slice(0, 3)).map((w) => {
+                const t = linked.get(w.run);
+                return (
+                  <div className="progress-decision" key={w.run}>
+                    <Decision c={c} w={w} />
+                    {t && (
+                      <button
+                        type="button"
+                        className="decision-task"
+                        onClick={() => c.inspect({ session: t.session, run: t.run, task: t.id })}
+                      >
+                        <Icon name="task" size={14} />
+                        {taskName(t.profile, en, t.stream)} · {en ? 'Task details' : '任务详情'}
+                        <Icon name="arrow" size={14} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {steps.length > 3 && (
+                <button
+                  type="button"
+                  className="progress-expand"
+                  aria-expanded={allSteps}
+                  onClick={() => expandSteps(!allSteps)}
+                >
+                  {allSteps
+                    ? en
+                      ? 'Show fewer'
+                      : '收起待办'
+                    : (en ? 'More on this page' : '更多待办') + ' · ' + (steps.length - 3)}
+                  <Icon name={allSteps ? 'up' : 'down'} size={14} />
+                </button>
+              )}
+              {showCheck && (
                 <button type="button" className="wb-row progress-choice" onClick={() => c.open('recovery')}>
                   <Icon name="history" />
                   <span>
-                    {en ? 'Check unconfirmed operations' : '核对尚未确认的操作'} · {queue.checking}
+                    {checkText} · {queue.checking}
                   </span>
                   <Icon name="arrow" />
                 </button>
               )}
-              {!!queue?.interventionCount && (
+              {showHelp && (
                 <button type="button" className="wb-row progress-choice" onClick={() => c.open('approval')}>
                   <Icon name="person" />
                   <span>
-                    {en ? 'Review help scheduled for the next build' : '查看下次构建的协助安排'} ·{' '}
-                    {queue.interventionCount}
+                    {helpText} · {queue.interventionCount}
                   </span>
                   <Icon name="arrow" />
                 </button>
               )}
+            </div>
+          )}
+          {multiple && (
+            <div className="bar range-nav">
+              <small>
+                {en ? 'Requests on this page' : '本页待办请求'} · {decisions.after + 1}–
+                {decisions.after + (queue?.items.length ?? 0)} / {queue?.total}
+              </small>
               <Pager en={en} page={decisions} />
             </div>
           )}
@@ -458,7 +599,7 @@ export function Tasks({
       )}
       {!data ? (
         <Wait en={en} error={batch?.error} />
-      ) : !data.total ? (
+      ) : !data.total && !showSteps && !needle && !filter && !multiple ? (
         <div className="wb-empty">
           <Icon name="task" size={25} />
           <b>{en ? 'No development tasks yet' : '还没有开发任务'}</b>
@@ -477,40 +618,7 @@ export function Tasks({
         </div>
       ) : (
         <>
-          <div className="progress-filter">
-            <label>
-              <Icon name="search" size={15} />
-              <input
-                type="search"
-                autoComplete="off"
-                aria-label={en ? 'Search tasks' : '搜索任务'}
-                placeholder={en ? 'Task or conversation' : '搜索任务或会话'}
-                value={query}
-                maxLength={96}
-                onChange={(e) => {
-                  search(e.target.value);
-                  more(32);
-                }}
-              />
-            </label>
-            <select
-              autoComplete="off"
-              aria-label={en ? 'Task status' : '任务状态'}
-              value={filter}
-              onChange={(e) => {
-                select(e.target.value as Group | '');
-                more(32);
-              }}
-            >
-              <option value="">{en ? 'All statuses' : '所有状态'}</option>
-              {(Object.keys(groups) as Group[]).map((g) => (
-                <option key={g} value={g}>
-                  {groups[g][+en]} · {grouped.get(g)?.length ?? 0}
-                </option>
-              ))}
-            </select>
-          </div>
-          {partial && (
+          {partial && !choice && (
             <div className="bar range-nav">
               <small>
                 {en ? 'Searching this range' : '当前筛选范围'} · {start + 1}–{start + items.length} /{' '}
@@ -590,16 +698,16 @@ export function Tasks({
               );
             })}
           </div>
-          {!count && !foldDone && !linked.size && (
+          {!count && !foldDone && !showSteps && (
             <p className="wb-empty">
-              {en ? 'No matching tasks' : '没有符合条件的任务'}
-              <button
-                type="button"
-                onClick={() => {
-                  select('');
-                  search('');
-                }}
-              >
+              {choice
+                ? en
+                  ? 'No matching next steps here'
+                  : '当前范围没有符合条件的待办'
+                : en
+                  ? 'No matching tasks'
+                  : '没有符合条件的任务'}
+              <button type="button" onClick={reset}>
                 {en ? 'Reset' : '清除筛选'}
               </button>
             </p>

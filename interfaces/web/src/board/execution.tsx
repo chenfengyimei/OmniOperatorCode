@@ -118,7 +118,7 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
     <>
       <div className="flow-title">
         <h3>{topic || title(c, w.session)}</h3>
-        <Badge state={workStatus(w)} en={en} />
+        <Badge state={workStatus(w, undefined, c.overview)} en={en} />
       </div>
       {w.attention && (
         <div className="progress-decisions">
@@ -279,7 +279,10 @@ function Links({ c, w }: { c: Board; w: Work }) {
                 ? taskName(n.owner, en)
                 : label(n.kind, en)}
           </strong>
-          <Badge state={n.kind === 'run' && n.id === run ? workStatus(w) : n.state} en={en} />
+          <Badge
+            state={n.kind === 'run' && n.id === run ? workStatus(w, undefined, c.overview) : n.state}
+            en={en}
+          />
         </span>
         {n.kind !== 'task' && <span>{label(n.owner, en)}</span>}
         {(n.updated || n.block || n.proof !== 'missing') && (

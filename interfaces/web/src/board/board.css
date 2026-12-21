@@ -221,7 +221,8 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .modern .sessions p,.modern .sessions>button:not(.nav){padding-left:32px}
 .modern .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
 .modern .sessions .session-signal svg{color:var(--brand)}
-.modern .sessions .session-signal[data-state=interrupted] svg{color:var(--warn)}
+.modern .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck]) svg{color:var(--warn)}
+.modern .sessions .session-signal[data-state=checkFailed] svg{color:var(--red)}
 .modern .rail .nav:is(.active,.selected){background:var(--rail-active);color:var(--text);font-weight:500}
 .modern.conversation-view .rail:has(.sessions .active) .links .selected{background:transparent}
 .modern .rail>footer{padding:6px 0 9px;gap:2px;margin-top:3px;border-top:0;flex-shrink:0}
@@ -300,6 +301,16 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .progress-summary progress::-webkit-progress-bar{background:var(--hover)}
 .progress-summary progress::-webkit-progress-value{border-radius:6px;background:var(--btn)}
 .progress-summary progress::-moz-progress-bar{border-radius:6px;background:var(--btn)}
+.progress-actions{border:0;padding:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
+.progress-actions button,.progress-expand{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.progress-actions button{padding:5px 7px;min-height:29px;border-radius:8px;background:var(--sub);color:var(--text);border:1px solid var(--line)}
+.progress-actions button:hover{background:var(--hover)}
+.progress-actions button[aria-pressed=true]{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--bg))}
+.progress-actions button:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.progress-actions [data-kind=action]:before{background:var(--warn)}
+.progress-actions [data-kind=stuck]:before{background:var(--red)}
+.progress-actions [data-kind=active]:before{background:var(--brand)}
+.progress-actions b{font-weight:600;font-variant-numeric:tabular-nums}
 .progress-decisions{border:1px solid color-mix(in srgb,var(--warn) 16%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--warnbg) 54%,var(--bg));margin:6px 0 16px;padding:12px 14px 5px}
 .progress-decisions h3{font-size:13px;color:var(--warn);margin:0 0 2px}
 .progress-decisions .progress-choice>svg:first-child{color:var(--warn)}
