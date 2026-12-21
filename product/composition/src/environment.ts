@@ -6,7 +6,7 @@ import { requireThat } from '@omnioperator/product-core';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type Readiness, readiness } from '@omnioperator/wb-contracts';
 import { checkSuite, fixedSuite, starterContent } from './build-files.js';
-import { pins, restricted } from './link.js';
+import { checksum, pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
 import { registeredEngine } from './profile.js';
 import { terminalSuite } from './terminal.js';
@@ -132,6 +132,9 @@ export function parseDeclaration(raw: Buffer, projectId: string, target = 'index
   };
 }
 type Declaration = ReturnType<typeof declaration>;
+export function matchesIndex(d: Declaration, index: number, delivered?: string) {
+  return d.cfg['index'] === index || (!d.starter && delivered === checksum(d.raw));
+}
 export function boundEngine(directory: string, d: Declaration, trust: number) {
   if (d.cfg['managed'] !== 'wb-1') return directory;
   const engine = registeredEngine(directory);
@@ -175,12 +178,13 @@ export function environmentView(
   now: number,
   trust?: number,
   index?: number,
+  delivered?: string,
 ): Readiness {
   let d: Declaration;
   try {
     d = declaration(directory, project);
     if (d.cfg['managed'] === 'wb-1') {
-      requireThat(trust && index && index === d.cfg['index'], 'DENIED');
+      requireThat(trust && index && matchesIndex(d, index, delivered), 'DENIED');
       boundEngine(directory, d, trust);
     }
   } catch (e) {

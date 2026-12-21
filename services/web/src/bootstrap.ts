@@ -43,13 +43,22 @@ function publish(file: string, value: unknown) {
   }
 }
 
-async function outsideProjects(root: string, dest: string) {
+async function outsideProjects(root: string, dest: string, activating = false) {
   const client = await connect({ root, start: false });
   try {
-    const known = (await client.call('projects.list', {})) as { path: string }[];
-    for (const item of known)
+    const known = (await client.call('projects.list', {})) as { id: string; path: string }[];
+    for (const item of known) {
       for (const d of [relative(item.path, dest), relative(dest, item.path)])
         ensure(d === '..' || d.startsWith('..' + sep) || isAbsolute(d));
+      if (activating) {
+        const runs = await client.call('runs.list', { project: item.id });
+        ensure(
+          !runs.some(
+            (r) => r.mode === 'build' && ['queued', 'paused', 'running', 'approval'].includes(r.state),
+          ),
+        );
+      }
+    }
   } finally {
     client.close();
   }
@@ -129,8 +138,18 @@ function launcher() {
       await execute('product-environment.mjs', ['install', dest, archive, sha]);
     },
     async resume(dest: string, current: string, next: string) {
-      const result = JSON.parse(await execute('product-pair.mjs', [dest, next, '--resume', current]));
-      return result.changedBoot ? next : current;
+      // Only automatic VZ installations in a source checkout synchronize
+      // the compiled execution code. Manual registrations never enter here.
+      const sync = !packaged && process.platform === 'darwin' && process.arch === 'arm64';
+      const node = process.env['OMNI_GUEST_NODE'];
+      const result = JSON.parse(
+        await execute(
+          'product-pair.mjs',
+          [dest, next, '--resume', current, ...(sync ? ['--sync-runtime'] : [])],
+          sync && node ? { OMNI_GUEST_NODE: node } : {},
+        ),
+      );
+      return result.changedBoot || result.updated ? next : current;
     },
   };
 }
@@ -183,7 +202,7 @@ export async function ensureDefault(
       output('首次启动正在后台安装专用构建环境，可继续使用工作台。');
       await launcher().install(dest);
     }
-    await outsideProjects(root, dest);
+    await outsideProjects(root, dest, !!previous && path !== existing.path);
     const registration = { ...register(path), automatic: hash(JSON.stringify(register(dest))) };
     // A custom registration may have won while the installer was running.
     if (privateText(engine) !== previous) return;

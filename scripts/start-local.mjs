@@ -17,6 +17,11 @@ const stale = [
   'services/daemon/src',
   'product/web/src',
   'runtime/providers/src',
+  'runtime/core/src',
+  'runtime/loop/src',
+  'runtime/contracts/src',
+  'runtime/tools/src',
+  'owa/core/src',
   'product/composition/src',
   'product/persistence/src',
 ].some((dir) =>

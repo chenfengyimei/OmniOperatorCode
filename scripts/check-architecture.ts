@@ -332,6 +332,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-providers/go-v1' &&
         local(target) === 'runtime/providers/src/go-v1.ts' &&
         ['md-providers', 'product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-contracts/tool-policy-v1' &&
+        local(target) === 'runtime/contracts/src/tool-policy-v1.ts' &&
+        ['rt-core', 'rt-loop', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-tools/projection-v2' &&
         local(target) === 'runtime/tools/src/projection-v2.ts' &&
         ['rt-adapters', 'rt-loop', 'tests'].includes(layer.name)) ||

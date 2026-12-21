@@ -25,7 +25,7 @@ export function connect(catalog: object, bindings: readonly { spec: { name: stri
   }
   if (store.size) scopes.set(catalog, store);
 }
-/** Rehydrate just the last completed batch before context accounting. Never overwrite the journal. */
+/** Rehydrate the current turn's completed results before context accounting. Never overwrite the journal. */
 export function project(
   catalog: object,
   history: HistoryEntry[],
@@ -35,18 +35,19 @@ export function project(
   const map = scopes.get(catalog);
   if (!map || !intents.length) return history;
   const out = history.slice();
-  let i = history.length - 1;
-  while (i >= 0 && history[i]?.runId === runId && history[i]?.message.role === 'user') i--;
-  for (let j = intents.length - 1; j >= 0; j--, i--) {
-    const item = history[i],
-      t = intents[j];
-    if (!item || item.runId !== runId || item.message.role !== 'tool' || !t) break;
+  // Providers may reuse a call id in a later batch. The journal preserves
+  // intent order, including tools without a projection and denied requests.
+  let next = 0;
+  for (let i = 0; i < history.length; i++) {
+    const item = history[i];
+    if (item?.runId !== runId || item.message.role !== 'tool') continue;
+    const t = intents[next++];
+    ensure(t && item.message.callId === t.call.id, 'CORRUPT');
     const read = map.get(t.call.name);
     if (!read || !t.result?.digest || !t.operationId || t.result.status !== 'ok') continue;
     ensure(
       t.state === 'settled' &&
         t.result.effect !== 'unknown' &&
-        item.message.callId === t.call.id &&
         JSON.parse(item.message.content).digest === t.result.digest,
       'CORRUPT',
     );

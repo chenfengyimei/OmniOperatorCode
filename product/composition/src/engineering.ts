@@ -36,6 +36,7 @@ import {
   boundEngine,
   declaration,
   extensionFiles,
+  matchesIndex,
   projectPins,
   validForModel,
   validity,
@@ -72,6 +73,7 @@ export function prepareBuild(
   mandate?: import('./collaboration.js').Mandate,
   recheck?: { check: Recheck; files: FileEntry[] },
   message = '',
+  delivered?: string,
 ) {
   const target = recheck?.files[0]?.[0] ?? starterFile(message);
   const config = declaration(directory, p.id, target);
@@ -91,7 +93,7 @@ export function prepareBuild(
     explicit,
   } = config;
   requireThat(validForModel(config, model) && validity(expires, Date.now()) === 'declared', 'DENIED');
-  requireThat(cfg['managed'] !== 'wb-1' || cfg['index'] === workspaceRevision, 'CONFLICT');
+  requireThat(cfg['managed'] !== 'wb-1' || matchesIndex(config, workspaceRevision, delivered), 'CONFLICT');
   if (process.platform === 'linux') boundEngine(directory, config, p.revision);
   const bridge =
     process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
@@ -186,6 +188,15 @@ export type Instrument = {
   usage: (n: number) => void;
   valid: () => boolean;
 };
+// Only issued after the developer has settled, including all tool receipts.
+// Interruptions, unknown effects and lost replies never use this path.
+export class BuildStopped extends Error {
+  readonly reason: 'NO_CHANGE' | 'NO_PROGRESS';
+  constructor(reason: BuildStopped['reason']) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 export async function build(
   directory: string,
   db: Journal,
@@ -483,7 +494,12 @@ export async function build(
           definition: { id: 'coding', revision: 1, model: s.model, system, tools: [] },
           limits: { ...defaults, ...perRun, parallel: 1, batch: 1, retries: 0 },
           price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
-          ...(main || reviewer ? {} : { requireToolUse: true, requiredTool: 'edit' }),
+          ...(main || reviewer
+            ? {}
+            : {
+                requireToolUse: true,
+                requiredTools: spec.verification ? ['test'] : ['edit', 'test'],
+              }),
         },
         gateway: gateway(hold ? heldSource : source, {
           binding: assignment,
@@ -572,7 +588,7 @@ export async function build(
     });
     let verified: string | undefined;
     let failed: FailedTest | undefined;
-    let noChange = false;
+    let incomplete: 'NO_CHANGE' | 'NO_PROGRESS' | undefined;
     // A deterministic proof failure requires review. Waiting on a completed
     // worker until the entire host deadline cannot change its receipts.
     let validationFailed = false;
@@ -678,17 +694,23 @@ export async function build(
             const evidence = take(journal.load()).map((e) => e.evidence);
             // A single stopped, nonzero unit test is a conclusive *negative*
             // observation only on the fixed, read-only verification path.
-            const rejected =
-              spec.verification &&
-              !spec.writable.length &&
-              !requests.length &&
-              proofsAll.length === 1 &&
+            const testFailed =
               last?.kind === 'test' &&
               last.test?.status === 'failed' &&
               last.test.exit !== null &&
               Number.isSafeInteger(last.test.exit) &&
               last.test.exit > 0 &&
               last.test.exit <= 255;
+            const rejected =
+              testFailed &&
+              spec.verification &&
+              !spec.writable.length &&
+              !requests.length &&
+              proofsAll.length === 1;
+            if (testFailed && !spec.verification) {
+              incomplete = edit ? 'NO_PROGRESS' : 'NO_CHANGE';
+              return { content: hash([incomplete, last.digest]), valid: false, ttl: 60000, visibility: [] };
+            }
             requireThat(
               scope &&
                 allocation.id === assigned &&
@@ -760,10 +782,6 @@ export async function build(
             let unchanged = false;
             db.atomic(() => {
               const files = restored?.files ?? entries;
-              unchanged =
-                (!!spec.writable.length || !!spec.create) &&
-                !spec.verification &&
-                entries.every(([file, original]) => files.find(([name]) => name === file)?.[1] === original);
               db.put('candidate', id, { report, files, base: spec.base });
               const proofs = proofsAll.map((op) => {
                 const stop = evidence.find(
@@ -774,20 +792,22 @@ export async function build(
                 return { operation: op.operationId, result: op.digest, stop: hash(stop) };
               });
               db.put('execution-evidence', id, { binding, proofs });
-              if (rejected || unchanged) return;
-              recordReview(
-                db,
-                id,
-                entries,
-                files,
-                spec.writable,
-                report.candidate,
-                proofsAll.map((o) => o.operationId),
-                report.operations.flatMap((o) =>
-                  o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
-                ),
-                spec.create,
-              );
+              if (!rejected) {
+                const changes = recordReview(
+                  db,
+                  id,
+                  entries,
+                  files,
+                  spec.writable,
+                  report.candidate,
+                  proofsAll.map((o) => o.operationId),
+                  report.operations.flatMap((o) =>
+                    o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
+                  ),
+                  spec.create,
+                );
+                unchanged = !spec.verification && changes === 0;
+              }
             });
             if (rejected) {
               requireThat(last.test.exit !== null, 'REVIEW');
@@ -795,7 +815,7 @@ export async function build(
               return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
             }
             if (unchanged) {
-              noChange = true;
+              incomplete = 'NO_CHANGE';
               return {
                 content: hash(['no-change', report.candidate]),
                 valid: false,
@@ -806,8 +826,7 @@ export async function build(
             verified = report.candidate;
             return { content: verified, valid: true, ttl: 60000, visibility: [] };
           } catch (error) {
-            if (error instanceof Error && error.message === 'NO_CHANGE') noChange = true;
-            else validationFailed = true;
+            validationFailed = true;
             throw error;
           }
         },
@@ -922,7 +941,6 @@ export async function build(
           await host.tick();
         }
         observe();
-        if (noChange) throw Error('NO_CHANGE');
         requireThat(!validationFailed, 'REVIEW');
         if (failed) {
           const [task] = c.listTasks();
@@ -942,10 +960,59 @@ export async function build(
           );
           return failed;
         }
+        const tasks = c.listTasks();
+        const developer = tasks.find((task) => task.id === dev.id && task.assignment === assigned);
+        if (incomplete || (developer?.state === 'failed' && developer.reason === 'no-progress')) {
+          const allocations = host.allocations();
+          requireThat(
+            live() &&
+              !spec.verification &&
+              !spec.https &&
+              !spec.extras.length &&
+              !spec.independentReview &&
+              developer &&
+              (developer.state === 'failed' || developer.state === 'replanning') &&
+              allocations.length === 1 &&
+              allocations[0]?.id === assigned &&
+              allocations[0].state === 'settled' &&
+              primary &&
+              !primary.inspect().pending.length &&
+              !candidate.ledger.pending('candidate').length,
+            'REVIEW',
+          );
+          const facts = primary.facts();
+          const operations = db
+            .list<{ id: string; assignment: string; key: string; operation: string }>('operation')
+            .filter((op) => op.id === id);
+          const evidence = take(journal.load()).map((e) => e.evidence);
+          requireThat(
+            operations.length === facts.length && new Set(facts.map((f) => f.key)).size === facts.length,
+            'REVIEW',
+          );
+          const proofs = facts.map((f) => {
+            const stop = evidence.find(
+              (e) => e?.stopped && e.attempt.operationId === f.operationId && e.resultDigest === f.digest,
+            );
+            requireThat(
+              stop &&
+                operations.some(
+                  (op) => op.assignment === assigned && op.key === f.key && op.operation === f.operationId,
+                ),
+              'REVIEW',
+            );
+            return { operation: f.operationId, result: f.digest, stop: hash(stop) };
+          });
+          const reason = incomplete ?? (facts.some((f) => f.kind === 'edit') ? 'NO_PROGRESS' : 'NO_CHANGE');
+          db.atomic(() => {
+            db.put('execution-evidence', id, { binding, proofs });
+            db.remove('review', id);
+            db.remove('candidate', id);
+          });
+          throw new BuildStopped(reason);
+        }
         const state = c.getGoal(goal.id).state;
         if (state === 'completed') break;
         requireThat(!['cancelled', 'failed', 'blocked'].includes(state), 'REVIEW');
-        const tasks = c.listTasks();
         requireThat(
           !tasks.some((t) => ['failed', 'waiting-review', 'replanning', 'blocked'].includes(t.state)),
           'REVIEW',
@@ -976,13 +1043,6 @@ export async function build(
         }
         await delay(40);
       }
-      // A build with an approved writable scope is only successful when the
-      // candidate contains a recorded edit. A worker that merely reads or
-      // tests the baseline has a deterministic, actionable outcome and must
-      // not be presented as an isolated candidate.
-      const edited = primary?.facts().some((operation) => operation.kind === 'edit') ?? false;
-      if (!verified && primary && (spec.writable.length || spec.create) && !spec.verification && !edited)
-        throw Error('NO_CHANGE');
       requireThat(
         live() &&
           verified &&

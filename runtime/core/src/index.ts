@@ -4,22 +4,27 @@ import {
   ensure,
   assertSafe,
   hash,
-  type AgentConfig,
   type AgentInstance,
   type Identity,
 } from '@omnioperator/rt-contracts';
+import { requiredSteps, type ExecutionConfig } from '@omnioperator/rt-contracts/tool-policy-v1';
 
-export function configure(config: AgentConfig) {
+export function configure(config: ExecutionConfig) {
   const definition = validate('rt02', config.definition);
   assertSafe(definition.system);
   const limits = validate('rt10', config.limits);
   check('Price', config.price);
   ensure(config.price.cached <= config.price.input);
-  return { definition, limits, price: structuredClone(config.price) };
+  const base = { definition, limits, price: structuredClone(config.price) };
+  if (!config.requireToolUse) return base;
+  // The managed worker is configured again after its assignment narrows
+  // capabilities. Keep the policy in the binding and check both scopes.
+  const requiredTools = requiredSteps(config, definition.tools);
+  return { ...base, requireToolUse: true, requiredTools };
 }
 export interface Instance {
   readonly binding: string;
-  readonly config: AgentConfig;
+  readonly config: ExecutionConfig;
   readonly owner: Identity;
   view(): AgentInstance;
   active(): void;
@@ -37,7 +42,7 @@ export class Instances {
   create(
     id: string,
     identity: Identity,
-    input: AgentConfig,
+    input: ExecutionConfig,
     resources: string,
     hooks: Hooks = {},
   ): Promise<Instance> {

@@ -22,6 +22,7 @@ import {
   type FailedTest,
   pendingRecheck,
   sealBuild,
+  sealStopped,
   sealVerification,
   verification,
 } from './verification.js';
@@ -246,6 +247,7 @@ export function coordinator(
               }
             : undefined,
           input.text,
+          db.get('workspace', 'delivered-config'),
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;
@@ -295,11 +297,22 @@ export function coordinator(
           if (check) sealVerification(db, run.id, check);
           const completed = change(r, 'completed', { answer });
           if (work && !check) sealBuild(db, completed);
-        } else if (error instanceof Error && error.message === 'NO_CHANGE') {
-          // No file change is a deterministic result of this run. It is
-          // retryable after the user updates the request and must not enter
-          // the review state reserved for unknown external effects.
-          change(r, 'failed', { reason: 'NO_CHANGE' });
+        } else if (
+          work &&
+          !check &&
+          engineering &&
+          error instanceof engineering.BuildStopped &&
+          started > 0 &&
+          known === started &&
+          !modelFailure &&
+          db.get('execution-evidence', run.id) &&
+          (!work.spec.bridge || db.get('bridge-stop', run.id))
+        ) {
+          // Deterministic worker outcomes are retryable from the conversation.
+          // Keep them out of the review state reserved for unknown external
+          // effects, while preserving whether the worker made no progress or
+          // stopped before its required check.
+          sealStopped(db, change(r, 'failed', { reason: error.reason }), p.revision);
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||
@@ -363,7 +376,15 @@ export function coordinator(
         // inventory so questions about the Worker lane are answered from the
         // same readiness projection that gates a real build.
         const workerContext = main.workerCapabilityContext(
-          environmentView(directory, p.id, s, db.now(), p.revision, db.get<number>('workspace', 'revision')),
+          environmentView(
+            directory,
+            p.id,
+            s,
+            db.now(),
+            p.revision,
+            db.get<number>('workspace', 'revision'),
+            db.get('workspace', 'delivered-config'),
+          ),
         );
         answer = await main.consult(db.project, run.id, text, {
           settings: s,

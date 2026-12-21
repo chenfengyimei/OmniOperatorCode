@@ -431,6 +431,9 @@ try {
   assert.equal(await control('stop'), 'Web · stale');
   assert.equal(hits, 0);
   const next = run('start', '--project', source);
+  // A wrapper may close the pipe before registration finishes. A gateway
+  // launched with no controlling terminal still responds to status and stop.
+  if (!kit) next.child.stdin.end();
   await until(() => next.log.includes('Web · http'), 'start after stale entry');
   const updated = JSON.parse(readFileSync(entry));
   assert.notEqual(updated.origin, origin);

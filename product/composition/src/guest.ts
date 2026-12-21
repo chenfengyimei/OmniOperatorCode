@@ -3,18 +3,18 @@
 import { createHmac } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { build, type Plan } from './engineering.js';
+import { build, BuildStopped, type Plan } from './engineering.js';
 import { channel, checksum, executionReady, restricted } from './link.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
 import type { FailedTest } from './verification.js';
 
-const base = join(homedir(), 'omnicode-v2');
+const base = resolve(import.meta.dirname, '../../../../..');
 const state = join(homedir(), '.omnicode-v2');
 function identify() {
   requireThat(
@@ -32,6 +32,8 @@ function identify() {
       'DENIED',
     );
   const manifest = readFileSync(join(base, 'manifest.json'));
+  const original = join(homedir(), 'omnicode-v2');
+  requireThat(base === original || (!wsl && base === original + '-' + checksum(manifest)), 'DENIED');
   const { files, platform, node } = JSON.parse(manifest.toString('utf8')) as {
     files: Record<string, string>;
     platform: string;
@@ -217,9 +219,11 @@ async function run() {
       db.put('run', id, record);
       db.put('workspace', 'revision', spec.workspaceRevision);
     });
-    let answer: string | FailedTest;
+    let outcome:
+      | { failure: BuildStopped['reason'] }
+      | { answer: string | FailedTest; candidate: unknown; review?: unknown };
     try {
-      answer = await build(
+      const answer = await build(
         dir,
         db,
         id,
@@ -230,26 +234,20 @@ async function run() {
         abort.signal,
         source,
       );
+      outcome = {
+        answer,
+        candidate: db.need('candidate', id),
+        ...(typeof answer === 'string' ? { review: db.need('review', id) } : {}),
+      };
     } catch (error) {
-      // Preserve the one actionable build outcome that can otherwise be lost
-      // when the guest exits before writing a receipt. The host authenticates
-      // the frame and keeps all other failures fail-closed as review-needed.
-      if (error instanceof Error && error.message === 'NO_CHANGE') {
-        try {
-          wire.send({ type: 'failure', id, binding, reason: 'NO_CHANGE' });
-        } catch {
-          // The host may already have closed the pipe while handling the fault.
-        }
-      }
-      throw error;
+      if (!(error instanceof BuildStopped) || spec.verification) throw error;
+      outcome = { failure: error.reason };
     }
     requireThat(live(), 'REVIEW');
     const result = {
-      answer,
+      ...outcome,
       ref: db.need('execution-ref', id),
       evidence: db.need('execution-evidence', id),
-      candidate: db.need('candidate', id),
-      ...(typeof answer === 'string' ? { review: db.need('review', id) } : {}),
       summaries: db.list('case-view'),
       workers: db.list('worker-view'),
       tasks: db.list('task-view'),

@@ -240,6 +240,9 @@ export async function launchWeb(options: Options) {
       terminal: !!process.stdin.isTTY,
       historySize: 0,
     });
+    // Subscribe before any await. A wrapper may close stdin during project
+    // registration, and a late iterator would miss the close event.
+    const commands = rl[Symbol.asyncIterator]();
     const prepare = (id: string, file: string) =>
       prepareWindow(file, web.origin, (cleanup) => web.prepareLaunch(id, cleanup), output);
     let requests: ReturnType<typeof windowRequests> | undefined;
@@ -248,7 +251,11 @@ export async function launchWeb(options: Options) {
       lifetime.abort();
       rl.close();
     };
-    rl.once('close', () => lifetime.abort());
+    // A source checkout is also launched by desktop wrappers and automation
+    // with stdin already closed. In that mode the gateway must stay alive and
+    // be controlled by its stop marker or SIGTERM instead of treating EOF as
+    // a failed startup.
+    if (process.stdin.isTTY) rl.once('close', () => lifetime.abort());
     const check = setInterval(() => {
       if (lstatSync(stop, { throwIfNoEntry: false })) end();
       else if (!lifetime.signal.aborted)
@@ -335,11 +342,11 @@ export async function launchWeb(options: Options) {
       }
       if (manual) output('Web · ' + web.origin);
       output('本机控制 · 保持此终端开启。输入 open 新开窗口，help 查看命令，stop 关闭网关。');
-      for await (const line of rl) {
+      for await (const line of commands) {
         const words = line.trim().split(/\s+/);
         const [cmd, arg, mode = 'read', project, ...trailing] = words;
         try {
-          if (cmd === 'stop' || lifetime.signal.aborted) break;
+          if (cmd === 'stop' || lifetime.signal.aborted) return;
           if (!cmd) continue;
           if (cmd === 'help') {
             output('open [项目编号] | projects | pick | remove 项目编号 | use 路径 | trust 路径');
@@ -457,6 +464,10 @@ export async function launchWeb(options: Options) {
           output('操作无效、已超时或需指定项目编号。');
         }
       }
+      if (!process.stdin.isTTY && !lifetime.signal.aborted)
+        await new Promise<void>((resolve) =>
+          lifetime.signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
     } finally {
       lifetime.abort();
       clearInterval(check);

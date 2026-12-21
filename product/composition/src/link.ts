@@ -80,6 +80,8 @@ export function pins(directory: string) {
   requireThat(typeof instance === 'string' && typeof boot === 'string' && /^[0-9a-f-]{36}$/.test(boot));
   for (const hash of [machine, packageDigest, launcher])
     requireThat(typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash));
+  const versioned = config['versioned'];
+  requireThat(versioned === undefined || (versioned === true && process.platform === 'darwin'), 'DENIED');
   const platform = process.platform === 'darwin' ? 'vz' : 'wsl2';
   requireThat(
     platform === 'vz'
@@ -89,7 +91,19 @@ export function pins(directory: string) {
   );
   const proof = checksum(Buffer.concat([data, Buffer.from(checksum(secret))]));
   const environment = validate('pd16', { id: instance, platform, state: 'unverified', proof });
-  return { environment, secret, instance, boot, machine, launcher, program, home, profile, packageDigest };
+  return {
+    environment,
+    secret,
+    instance,
+    boot,
+    machine,
+    launcher,
+    program,
+    home,
+    profile,
+    packageDigest,
+    versioned,
+  };
 }
 
 // The transport is private stdio. Nonces are fresh on both sides, counters

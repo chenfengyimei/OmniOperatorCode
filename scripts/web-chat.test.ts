@@ -28,7 +28,13 @@ import {
 } from '../interfaces/web/src/chat-approval.ts';
 import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
 import { promptSize } from '../interfaces/web/src/prompt-size.ts';
-import { continuation, interrupted, readPoint, referenceStart } from '../interfaces/web/src/turn-recovery.ts';
+import {
+  continuation,
+  interrupted,
+  readPoint,
+  recoverableTurn,
+  referenceStart,
+} from '../interfaces/web/src/turn-recovery.ts';
 
 const project = { id: 'project', trust: 8, name: 'Test' };
 const base: Run = {
@@ -43,6 +49,15 @@ const base: Run = {
   review: false,
   terminal: false,
 };
+
+test('a retry only restores a settled, incomplete build to the composer', () => {
+  for (const reason of ['NO_CHANGE', 'NO_PROGRESS']) {
+    assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
+    assert(!recoverableTurn({ ...base, mode: 'build', state: 'review', reason }));
+  }
+  for (const reason of ['REVIEW', 'MODEL_INTERRUPTED', 'TEST_FAILED'])
+    assert(!recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
+});
 
 async function example(mode: Run['mode'] = 'ask', permission: Grant['mode'] = 'assist', prefix = '') {
   const run = { ...base, mode };

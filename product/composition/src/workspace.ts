@@ -146,8 +146,16 @@ export function inventory(path: string) {
     summary: { files: entries.length, bytes, skipped, digest: digest(entries) },
   };
 }
-// Called inside the same transaction as a scan or a settled creation/undo.
-export function publishIndex(db: Journal, p: ProductProject, observed: ReturnType<typeof inventory>) {
+// Only a checked write to existing files can carry its exact declaration
+// forward. A scan or change of file set always requires a fresh binding.
+export function publishIndex(
+  db: Journal,
+  p: ProductProject,
+  observed: ReturnType<typeof inventory>,
+  delivered?: string,
+) {
+  if (delivered) db.put('workspace', 'delivered-config', delivered);
+  else db.remove('workspace', 'delivered-config');
   db.put('workspace', 'revision', (db.get<number>('workspace', 'revision') ?? 0) + 1);
   db.put('workspace', 'index', observed.entries);
   db.put('workspace', 'identities', observed.identities);

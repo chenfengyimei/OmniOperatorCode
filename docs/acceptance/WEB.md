@@ -3324,3 +3324,14 @@ Node 24.16.0、pnpm 11.25.0。固定 R35 四包经 `pnpm run web:check-candidate
 - **长项目和决策**　`pnpm run web:board` 使用 2 个会话、503 项合成任务、1,000 条前置关系、1,004 条分工记录。按待验收、待补充信息、检查失败、进行中、等待协作筛选，关键词同时约束待办和任务。核实选中改动返回后保留筛选，切换范围时清除筛选。模拟检查失败、已有草稿、提出修改和撤销后重新验收，禁止未知交付重复发起。发现撤回编辑后空草稿仍会自动产生新修订，已用同一会话、同一版本的已知内容消除重复保存。检查通过、文件写回和本地提交分别展示。
 - **兼容与连续性**　`web:smoke`、`web:focus`、`web:history`、`web:continuity`、`node scripts/web-scale.mjs --delivery` 通过。万条历史切换 20 次，阅读位置和右栏偏移均为 0，三条读取链各追赶 1,024 条事件。协作关系图及详情不展示内部标识，按显示名筛选。旧消息引用只经手动粘贴导入，在确认前退出，没有发送确认。`pnpm run test:web-arcs` 和 `node scripts/web-arcs.mjs --restart` 分别选中 1 项通过，另外 4 项、5 项被过滤。`node scripts/web-draft-receipts.mjs` 分别追加 `--manual`、`--overlap`、`--submission` 通过。
 - **检查与范围**　`pnpm run check:web`（含 15 项会话检查）、`test:web`、`typecheck`、`lint`、`format:check` 通过。补齐各页复验显示后重建网页并复跑网页包类型检查、`pnpm exec vitest run tests/web`（18 个文件 304 项）、代码检查与上述浏览器用例。重启原受信项目本机网页网关，启动器报告专用构建环境就绪，浏览器已领取 work 权限，入口 HTTP 200，服务指纹及 3 个静态资源摘要与清单一致。未调用外部模型、在用户项目运行测试或写回文件，未复验真实隔离、安装包、其他浏览器和其他平台。阶段确认状态不变。
+
+### 构建完成条件与连续开发
+
+2026-12-22，基于 `5b747cf` 的工作树，见 [ADR-228](../decisions/README.md#adr-228-构建完成条件与连续开发)。macOS 27.2.1 ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。网页构建 `c24391388e8674bda8ff338464b839b9e0091542fab9accbf031d63938af0929`，专用测试 VZ 内 Linux ARM64 清单 `a786aa280e70766005c47a8793eff8445b6d9f4f20e4735572bf0126ee55efbf`。临时用户档案、回环模型、实际隔离工具和临时项目写回分层核验。
+
+- **连续开发**　使用独立测试环境的 `OMNI_CONTAINER_FIXTURE`，运行 `node scripts/web-new-project.mjs website --early --twice`。首次读取和编辑后各提前报告一次，两次提示后完成。第二轮读到首次写回的内容，在原会话复验、批准、验收、写回，核对字节后撤销第二轮，回到第一轮版本。共 12 次回环请求。早期脚本曾读到隐藏的上轮差异标签，改用当前会话按钮和可见差异后复跑。
+- **检查与新建**　同一脚本 `website --repair` 实际写入语法错误，检查先失败，再读、修改、检查通过并复验写回。`html` 在空目录新建网页，同名写入冲突被拦截，核对写回、后续审批及撤销。JS 使用固定语法检查，HTML 使用结构和脚本语法检查。
+- **失败**　`website --no-change` 只读和测试原文件，`website --no-test` 编辑后漏测，`website --failed-test` 测试未通过就汇报。三者均核对停止与操作回执、原文恢复、无候选、无自动重发。`website --disconnect` 在编辑后中断响应，保留待核查状态，未重发或写回。早期断线结果不计作确定失败。另用 `node scripts/web-worker-provider.test.mjs` 在进程内模拟 DeepSeek 分段工具参数、文件摘要绑定和报告，无网络请求。
+- **任务与分工**　`pnpm run web:board` 首轮仍查找旧按钮「分工记录」。改为从被阻塞的任务打开「工作会话详情」，核对选中任务、当前工作会话和关闭详情后通过。覆盖 2 个合成会话、503 项任务和 1,000 条依赖。`node scripts/web-assignments.mjs` 的 OWA 调度与日志回放通过，核实 2 次分派、2 次验证和主会话汇总，模型与验证器均为测试替身。
+- **回归**　`pnpm run check:runtime` 最初查出原分支端口偏移。还原原始端口、增加受限入口后通过，兼容锁未改。`check:owa`、`check:product`、`check:web`、`typecheck`、`lint`、`format:check`、`web:smoke`、`test:web-arcs` 的离线表单和 `node scripts/web-startup.mjs --revoke --browser` 通过。`pnpm exec vitest run tests/runtime tests/owa tests/product tests/web` 通过 549 项，跳过平台 9 项及 OWA、运行时崩溃集成各 1 项。
+- **边界**　自动配对按摘要更新后重启同版检查未生成新配对。另在本机 Edge 核对原会话显示无修改、恢复入口和构建模式。未向用户项目发送开发请求、运行其项目程序或写回。未实测外部模型、跨平台桌面、断电恢复、生产发布或长测。保留既有阶段状态。

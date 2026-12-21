@@ -29,7 +29,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | sb-recovery | sandbox/recovery/ | protocols, sb-contracts | 执行环境证据与恢复 |
 | sb-providers | sandbox/providers/ | protocols, sb-contracts | 平台隔离、受信 I/O 和观测端口实现 |
 | sb-sdk | sandbox/sdk/ | protocols, sb-contracts, sb-core, sb-policy, sb-workspace, sb-process, sb-resources, sb-network, sb-credentials, sb-recovery | 独立可信装配和受限调用面 |
-| rt-contracts | runtime/contracts/ | protocols | RT01–RT15、端口与校验 |
+| rt-contracts | runtime/contracts/ | protocols | RT01–RT15、端口与校验，tool-policy-v1 仅供 rt-core、rt-loop 和测试使用 |
 | rt-core | runtime/core/ | rt-contracts | 实例生命周期 |
 | rt-session | runtime/session/ | rt-contracts | 会话和输入队列 |
 | rt-events | runtime/events/ | rt-contracts | 游标、订阅和背压 |

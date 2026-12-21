@@ -424,7 +424,6 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
             physicalIdentity(lstatSync(join(p.path, proof.created), { bigint: true })),
         'REVIEW',
       );
-    publishIndex(db, p, actual);
   }
   for (const [file, mode] of proof.modes) {
     const st = lstatSync(join(p.path, file));
@@ -445,6 +444,26 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
     repo.writer();
     commit = intent.oid;
   } else requireThat(proof.repository === digest(repo?.initial ?? null), 'REVIEW');
+  if (t.kind !== 'commit') {
+    const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', t.run);
+    const previous = db.need<WorkspaceItem[]>('workspace', 'index');
+    const sameFiles =
+      previous.length === actual.entries.length &&
+      previous.every((item, i) => item.file === actual.entries[i]?.file);
+    const bound =
+      db.get('workspace', 'revision') === spec.workspaceRevision ||
+      db.get('workspace', 'delivered-config') === spec.configDigest;
+    let carry: string | undefined;
+    if (!proof.created && sameFiles && bound) {
+      try {
+        if (checksum(restricted(join(directory, 'environment.json'), 8192)) === spec.configDigest)
+          carry = spec.configDigest;
+      } catch {
+        // A safe undo remains possible even if the old environment was removed.
+      }
+    }
+    publishIndex(db, p, actual, carry);
+  }
   const state = t.kind === 'apply' ? 'applied' : t.kind === 'commit' ? 'committed' : 'restored';
   const result: Ticket = { ...t, state, ...(commit ? { commit } : {}) };
   if (t.kind === 'apply')

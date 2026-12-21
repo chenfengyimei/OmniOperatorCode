@@ -137,6 +137,7 @@ export interface Gate {
 export interface Report {
   runId: string;
   state: string;
+  reason?: string;
   answer?: string;
   usage: { tokens: number; costMicros: number; unknown: boolean };
   step: number;
@@ -340,8 +341,11 @@ export function scheduler(
         if (t.state === 'cancelling' || r.state === 'cancelled' || reg.reasons(t).includes('stale')) {
           if (next.state !== 'waiting-review') change('cancelling');
           change('cancelled');
-        } else if (r.state !== 'completed') change('failed', 'runtime');
-        else {
+        } else if (r.state !== 'completed') {
+          // Copy only this known terminal outcome before releasing the worker.
+          // Ambiguous operations took the waiting-review branch above.
+          change('failed', r.reason === 'NO_PROGRESS' && !r.usage.unknown ? 'no-progress' : 'runtime');
+        } else {
           try {
             const output = workerOutput(r.answer ?? '');
             db.put('output', key, output);

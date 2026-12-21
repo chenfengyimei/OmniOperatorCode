@@ -105,14 +105,12 @@ export function engineeringSource(
         yield* local ? frames : reportFrames(frames);
         return;
       }
-      const observed = lastObservation(view);
-      if (!local) {
-        const system = view.messages.find((m) => m.role === 'system');
-        requireThat(system, 'DENIED');
-        system.content +=
-          '\nUse a single tool per step. For test, pass {"suite":"unit"}. After all changes and a passing test, stop calling tools and reply with exactly one JSON object: {"summary":"brief changes and test result","remaining":[],"requests":[],"artifacts":[],"risks":[]}. No Markdown, no other keys or prose. Never report a pass without seeing the final result.';
-      }
-      if (!local && scope) {
+      const { observed, edited, checked } = progress(view);
+      const system = view.messages.find((m) => m.role === 'system');
+      requireThat(system, 'DENIED');
+      system.content +=
+        '\nUse a single tool per step. For test, pass {"suite":"unit"}. After all changes and a passing test, stop calling tools and reply with exactly one JSON object: {"summary":"brief changes and test result","remaining":[],"requests":[],"artifacts":[],"risks":[]}. No Markdown, no other keys or prose. Never report a pass without seeing the final result.';
+      if (scope) {
         // Make the approved scope visible on each step, even when a planner
         // paraphrases a path. The underlying binding still checks every call.
         const read = view.tools.find((t) => t.name === 'read');
@@ -130,14 +128,31 @@ export function engineeringSource(
           p.properties.suite.enum = ['unit'];
           test.parameters = JSON.stringify(p);
         }
-        if (!observed || !scope.writable.includes(observed.file))
-          view.tools = view.tools.filter((t) => t.name !== 'edit');
-      }
-      if (scope?.writable.length) {
-        const system = view.messages.find((m) => m.role === 'system');
-        requireThat(system, 'DENIED');
-        system.content +=
-          "\nThis is a Build request. Make at least one meaningful edit in an approved writable file before finishing. Do not finish after only reading or testing. If the existing code already appears to satisfy the request, still implement a concrete improvement that follows the user's stated goal. Finish only after the edit and a passing unit test.";
+        const editable = observed && scope.writable.includes(observed.file);
+        // A recheck has no writable paths. Larger scopes may need a baseline
+        // test, multiple reads or several edits before the final check.
+        const simple = scope.files.length === 1 && scope.writable.length === 1 && !extras.length;
+        view.tools = view.tools.filter((tool) => {
+          if (tool.name === 'edit') return editable;
+          if (!simple) return true;
+          if (tool.name === 'test') return edited && !editable && checked === undefined;
+          if (tool.name === 'read') return !editable && (!edited || checked === 'failed');
+          return true;
+        });
+        if (scope.writable.length)
+          system.content +=
+            '\nBuild a concrete change for the user within the approved scope. Reading or testing the original is insufficient. Keep each edited file under 3600 UTF-8 bytes. ' +
+            (editable
+              ? 'Use edit now on ' +
+                observed.file +
+                '. Replace a unique exact substring, preserving unrelated work.'
+              : !edited
+                ? 'Read an approved writable file now: ' + JSON.stringify(scope.writable)
+                : checked === 'passed'
+                  ? 'The changed candidate passed. Return the JSON report now.'
+                  : checked === 'failed'
+                    ? 'The check failed. Read the changed file, fix it, and run the check again.'
+                    : 'Run test on the changed candidate now.');
       }
       const tool = view.tools.find((t) => t.name === 'edit');
       if (tool && observed && !local) {
@@ -182,37 +197,47 @@ export function engineeringSource(
     },
   };
 }
-// A receipt digest identifies a tool operation. Only the nested file digest
-// can authorize an edit. Resolve this one-step reference before K06 validation.
+// Only matched successful receipts advance the build. A test preserves an
+// observation, while each edit invalidates both the read and any prior test.
 type Request = Parameters<ModelSource['stream']>[0];
-function lastObservation(req: Request) {
-  // A test after a read does not invalidate the read receipt. Keep the most
-  // recent read that is not followed by another edit, so a model that checks
-  // first can still make its approved edit on the next step.
-  for (let i = req.messages.length - 1; i >= 1; i--) {
+function progress(req: Request) {
+  let observed: { file: string; digest: string; index: number } | undefined;
+  let edited = false;
+  let checked: 'passed' | 'failed' | undefined;
+  for (let i = 1; i < req.messages.length; i++) {
     const result = req.messages[i],
       previous = req.messages[i - 1];
     if (result?.role !== 'tool' || previous?.role !== 'assistant' || previous.calls?.length !== 1) continue;
-    if (previous.calls[0]?.name === 'edit') return undefined;
-    const read = previous.calls[0];
-    if (read?.name !== 'read' || !read.id || read.id !== result.callId) continue;
+    const call = previous.calls[0];
+    if (!call?.id || call.id !== result.callId) continue;
+    if (call.name === 'read' || call.name === 'edit') observed = undefined;
     try {
-      const data = JSON.parse(JSON.parse(result.content).untrustedData);
+      const receipt = JSON.parse(result.content);
+      if (receipt.status !== 'ok' || receipt.effect === 'unknown' || receipt.callId !== call.id) continue;
+      if (call.name === 'edit') {
+        edited = true;
+        checked = undefined;
+        continue;
+      }
+      if (!receipt.untrustedData) continue;
+      const data = JSON.parse(receipt.untrustedData);
+      if (call.name === 'test' && edited)
+        checked = data.status === 'passed' && data.exit === 0 ? 'passed' : 'failed';
       if (
+        call.name === 'read' &&
         typeof data.file === 'string' &&
         typeof data.text === 'string' &&
         typeof data.digest === 'string' &&
         /^[a-f0-9]{64}$/.test(data.digest) &&
-        JSON.parse(read.arguments).file === data.file
+        JSON.parse(call.arguments).file === data.file
       ) {
-        return { file: data.file as string, digest: data.digest as string, index: i };
+        observed = { file: data.file, digest: data.digest, index: i };
       }
     } catch {
-      // Continue searching older messages. A malformed or unrelated tool
-      // result must never authorize a new edit.
+      // Missing or truncated data cannot grant an edit.
     }
   }
-  return undefined;
+  return { observed, edited, checked };
 }
 function expandObservation(raw: string, observed: { file: string; digest: string }) {
   try {

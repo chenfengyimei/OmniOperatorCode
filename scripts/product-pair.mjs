@@ -8,7 +8,8 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 
 import { dirname, isAbsolute, join } from 'node:path';
 
 const [source, dest, ...extra] = process.argv.slice(2);
-const resume = extra.length === 2 && extra[0] === '--resume' && isAbsolute(extra[1]);
+const sync = extra.length === 3 && extra[2] === '--sync-runtime' && process.platform === 'darwin';
+const resume = (extra.length === 2 || sync) && extra[0] === '--resume' && isAbsolute(extra[1]);
 assert((!extra.length || resume) && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
 const windows = process.platform === 'win32';
 assert(windows ? process.arch === 'x64' : process.platform === 'darwin' && process.arch === 'arm64');
@@ -29,6 +30,7 @@ const old = JSON.parse(read('bridge.json'));
 const { image, executableDigest } = JSON.parse(read('fixture.json'));
 const secret = read('bridge.key');
 const { instance, home, program } = old;
+assert(!Object.hasOwn(old, 'versioned'));
 assert(secret.length === 32 && /^omnicode-[a-f0-9]{12}$/.test(instance));
 assert(/^sha256:[0-9a-f]{64}$/.test(image) && /^[a-f0-9]{64}$/.test(executableDigest));
 const expected = windows
@@ -114,11 +116,125 @@ const sample=setInterval(()=>{
     'UNAVAILABLE: unstable guest clock',
   );
 }
+// Source builds can advance the trusted Worker independently of the
+// desktop UI. Keep the VM, immutable installation and old receipts intact.
+const guest = (script, input) =>
+  execFileSync(
+    program,
+    [...prefix, '/bin/bash', '--noprofile', '--norc', '-ec', 'set -o pipefail\ncd "$HOME"\n' + script],
+    { env, input, timeout: 120000, maxBuffer: 2 * 1024 * 1024 },
+  );
+function manifest(pair) {
+  assert(typeof pair.packageDigest === 'string' && /^[a-f0-9]{64}$/.test(pair.packageDigest));
+  const kit = pair.versioned ? 'omnicode-v2-' + pair.packageDigest : 'omnicode-v2';
+  const raw = guest('test "$(realpath ' + kit + ')" = "$HOME/' + kit + '" && cat ' + kit + '/manifest.json');
+  assert.equal(hash(raw), pair.packageDigest);
+  const m = JSON.parse(raw);
+  assert.equal(m.files['bin/node'], executableDigest);
+  assert.equal(m.platform, 'linux-arm64');
+  return m;
+}
+function stale(m) {
+  const source = dirname(import.meta.dirname);
+  return [
+    ['runtime/contracts', 'rt-contracts', 'tool-policy-v1'],
+    ['runtime/core', 'rt-core', 'index'],
+    ['runtime/loop', 'rt-loop', 'index'],
+    ['runtime/tools', 'rt-tools', 'projection-v2'],
+    ['owa/core', 'owa-core', 'scheduler'],
+    ['product/composition', 'product-host', 'guest'],
+    ['product/composition', 'product-host', 'link'],
+    ['product/composition', 'product-host', 'verification'],
+    ['product/composition', 'product-host', 'engineering'],
+    ['product/composition', 'product-host', 'review'],
+  ].some(
+    ([src, name, file]) =>
+      hash(readFileSync(join(source, src, 'dist', file + '.js'))) !==
+      m.files['lib/node_modules/@omnioperator/' + name + '/dist/' + file + '.js'],
+  );
+}
+function upgrade() {
+  const source = dirname(import.meta.dirname);
+  assert.equal(import.meta.dirname, join(source, 'scripts'));
+  const built = JSON.parse(
+    execFileSync(process.execPath, [join(import.meta.dirname, 'product-package.mjs')], {
+      encoding: 'utf8',
+      cwd: source,
+      timeout: 165000,
+      env: {
+        ...env,
+        OMNI_PRODUCT_PLATFORM: 'linux-arm64',
+        OMNI_PRODUCT_NODE: process.env.OMNI_GUEST_NODE ?? '',
+      },
+    }),
+  );
+  const { sha, manifestSha256: digest } = built;
+  const archive = readFileSync(built.archive);
+  assert.equal(hash(archive), sha);
+  assert(/^[a-f0-9]{64}$/.test(digest));
+  assert.equal(hash(readFileSync(join(built.path, 'manifest.json'))), digest);
+  const pair = { ...old, boot, versioned: true, packageDigest: digest };
+  guest(
+    `
+umask 077
+kit="omnicode-v2-${digest}"
+if [[ ! -e "$kit" && ! -L "$kit" ]]; then
+  stage="$(mktemp -d "$HOME/.kit-XXXXXXXX")"
+  cat > "$stage/kit.tgz"
+  cd "$stage"
+  echo '${sha}  kit.tgz' | sha256sum --check --status
+  mkdir kit
+  tar -xzf kit.tgz -C kit --no-same-owner
+  cd kit
+  echo '${digest}  manifest.json' | sha256sum --check --status
+  mv -Tn "$stage/kit" "$HOME/$kit"
+  unlink "$stage/kit.tgz"
+  rmdir "$stage"
+else
+  cat >/dev/null
+fi
+cd "$HOME/$kit"
+echo '${digest}  manifest.json' | sha256sum --check --status
+"$HOME/omnicode-v2/bin/node" --input-type=module <<'CHECK'
+import { readFileSync,realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+const m=JSON.parse(readFileSync('manifest.json'));
+assert.equal(m.platform,'linux-'+process.arch);
+assert.equal(m.node,process.versions.node);
+for(const [name,sha] of Object.entries(m.files)){
+ const file=resolve(name);
+ assert(file.startsWith(process.cwd()+'/') && realpathSync(file)===file);
+ assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),sha);
+}
+CHECK
+`,
+    archive,
+  );
+  assert(!stale(manifest(pair)));
+  return pair;
+}
+let pairing = { ...old, boot };
+let updated = false,
+  previousBoot = old.boot;
 if (resume) {
   const current = JSON.parse(readFileSync(join(extra[1], 'bridge.json'), 'utf8'));
   assert.equal(hash(readFileSync(join(extra[1], 'bridge.key'))), keyDigest);
-  assert.equal(JSON.stringify({ ...old, boot: current.boot }), JSON.stringify(current));
-  if (current.boot === boot) {
+  previousBoot = current.boot;
+  if (current.versioned === true) {
+    assert(!windows);
+    pairing = { ...pairing, versioned: true, packageDigest: current.packageDigest };
+  }
+  assert.deepEqual({ ...pairing, boot: current.boot }, current);
+  if (current.versioned || sync) {
+    const existing = manifest(current);
+    if (sync && stale(existing)) {
+      pairing = upgrade();
+      updated = true;
+    }
+  }
+  if (current.boot === boot && !updated) {
     console.log(JSON.stringify({ instance, changedBoot: false }));
     process.exit(0);
   }
@@ -129,8 +245,13 @@ function write(name, bytes) {
   writeFileSync(join(next, name), bytes, { flag: 'wx', flush: true, mode: 0o600 });
 }
 write('bridge.key', secret);
-write('bridge.json', JSON.stringify({ ...old, boot }));
+write('bridge.json', JSON.stringify(pairing));
 write('fixture.json', JSON.stringify({ directory: next, image, executableDigest }));
 console.log(
-  JSON.stringify({ instance, changedBoot: resume || boot !== old.boot, fixture: join(next, 'fixture.json') }),
+  JSON.stringify({
+    instance,
+    changedBoot: previousBoot !== boot,
+    updated,
+    fixture: join(next, 'fixture.json'),
+  }),
 );

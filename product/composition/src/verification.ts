@@ -41,6 +41,7 @@ export type Recheck = {
 export function clearProofs(db: Journal, id: string) {
   db.remove('verification-seal', id);
   db.remove('build-seal', id);
+  db.remove('stopped-seal', id);
   const ref = db.get<Recheck>('recheck', id);
   if (ref?.sourceSeal !== undefined) {
     const { sourceSeal: _, ...link } = ref;
@@ -59,9 +60,10 @@ export function policy(spec: VerificationSpec) {
     spec.workspaceRevision,
   ]);
 }
+const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 // Keep the historical reference and authorization. Never rebind an old
 // operation to credentials, a boot generation or a guest from this process.
-export function proofSnapshot(db: Journal, id: string, negative = false) {
+function linkedReceipts(db: Journal, id: string) {
   const ticket = validate('pd12', db.need('approval', id));
   const { ref, binding } = db.need<{ ref: ExecutionRef; binding: string }>('execution-ref', id);
   const { spec } = db.need<{ spec: VerificationSpec }>('disclosure', id);
@@ -70,13 +72,7 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
     id,
   );
   const bridge = spec.bridge ? db.need<{ binding: string; digest: string }>('bridge-stop', id) : null;
-  const candidate = db.need<{
-    files: FileEntry[];
-    base: string;
-    report: { candidate: string; operations: Operations };
-  }>('candidate', id);
   const expected = bindingOf(ref);
-  const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
   requireThat(
     expected.ok &&
       expected.value === binding &&
@@ -93,9 +89,6 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
       ticket.action === 'execute' &&
       ticket.state === 'approved' &&
       (!spec.bridge || (bridge?.binding === binding && sha(bridge.digest))) &&
-      candidate.base === spec.base &&
-      treeDigest(candidate.files) === candidate.report.candidate &&
-      facts.proofs.length > 0 &&
       facts.proofs.every((item) => sha(item.stop) && sha(item.result)),
     'REVIEW',
   );
@@ -110,7 +103,59 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
       ops.every(
         (o) =>
           typeof o.operation === 'string' && o.operation.length > 0 && results.has(o.operation) && sha(o.key),
-      ) &&
+      ),
+    'REVIEW',
+  );
+  return { ticket, binding, spec, facts, bridge, ops, results, keys };
+}
+
+// A stopped attempt can prove its individual tool results without proving
+// a deliverable. This seal is never accepted by buildEvidence or verification.
+function stoppedDigest(db: Journal, run: ProductRun, trust: number) {
+  const { ticket, binding, spec, facts, bridge, ops } = linkedReceipts(db, run.id);
+  const scope = db.need<BuildBinding>('binding', run.id);
+  requireThat(
+    run.project === db.project &&
+      run.mode === 'build' &&
+      !spec.verification &&
+      scope.trust === trust &&
+      !db.get('recheck', run.id) &&
+      !db.get('build-seal', run.id),
+    'REVIEW',
+  );
+  return digest([
+    run.project,
+    run.id,
+    run.session,
+    run.key,
+    run.reason,
+    scope,
+    ticket,
+    binding,
+    spec,
+    facts,
+    bridge,
+    ops.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+  ]);
+}
+export function sealStopped(db: Journal, run: ProductRun, trust: number) {
+  requireThat(
+    run.state === 'failed' && (run.reason === 'NO_CHANGE' || run.reason === 'NO_PROGRESS'),
+    'REVIEW',
+  );
+  db.put('stopped-seal', run.id, stoppedDigest(db, run, trust));
+}
+export function proofSnapshot(db: Journal, id: string, negative = false) {
+  const { ticket, binding, spec, facts, bridge, ops, results, keys } = linkedReceipts(db, id);
+  const candidate = db.need<{
+    files: FileEntry[];
+    base: string;
+    report: { candidate: string; operations: Operations };
+  }>('candidate', id);
+  requireThat(
+    candidate.base === spec.base &&
+      treeDigest(candidate.files) === candidate.report.candidate &&
+      facts.proofs.length > 0 &&
       candidate.report.operations.every(
         (o) =>
           results.has(o.operationId) &&
@@ -176,6 +221,7 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
     failure,
     ops,
     candidate: candidate.report.candidate,
+    operations: candidate.report.operations,
     seal: digest([
       db.project,
       id,
@@ -202,12 +248,21 @@ function buildDigest(run: ProductRun, binding: BuildBinding, proof: ReturnType<t
 export function sealBuild(db: Journal, run: ProductRun) {
   const binding = db.need<BuildBinding>('binding', run.id);
   const proof = proofSnapshot(db, run.id);
+  const { payload } = db.need<{ payload: { changes: unknown[] } }>('review', run.id);
+  const last = proof.operations.at(-1);
   requireThat(
     run.project === db.project &&
       run.state === 'completed' &&
       run.mode === 'build' &&
       run.answer === 'Verified isolated candidate ' + proof.candidate &&
       !proof.spec.verification &&
+      proof.candidate !== proof.spec.base &&
+      payload.changes.length > 0 &&
+      proof.operations.some((op) => op.kind === 'edit') &&
+      last?.kind === 'test' &&
+      last.test?.candidate === proof.candidate &&
+      last.test.status === 'passed' &&
+      last.test.exit === 0 &&
       binding.proofVersion === undefined &&
       !db.get('build-seal', run.id),
     'REVIEW',
@@ -316,6 +371,14 @@ export function operationEvidence(db: Journal, id: string, trust: number) {
   const count = db.list<{ id: string }>('operation').filter((o) => o.id === id).length;
   let paired = false;
   try {
+    const stopped = db.get<string>('stopped-seal', id);
+    if (stopped) {
+      const run = db.need<ProductRun>('run', id);
+      return {
+        count,
+        paired: run.id === id && run.state === 'failed' && stopped === stoppedDigest(db, run, trust),
+      };
+    }
     const check = db.get<Recheck>('recheck', id);
     const prior = verification(db, check?.run ?? id, trust);
     paired = check

@@ -95,3 +95,34 @@ it('a malformed late planning response cannot block an updated goal', async () =
     db.close();
   }
 });
+it.each([
+  [false, false, 'failed', 'no-progress'],
+  [true, false, 'failed', 'runtime'],
+  [false, true, 'waiting-review', 'unsettled'],
+] as const)(
+  'preserves a stopped worker reason only after settlement (usage unknown %s, effect unknown %s)',
+  (unknown, ambiguous, state, reason) => {
+    const db = openStore(project);
+    try {
+      const s = scheduler(db, profiles, budget, gate);
+      const goal = s.reg.createGoal('goal', spec);
+      s.reg.commitPlan('plan', goal.id, 1, 0, [proposal('a')]);
+      const a = s.reserve();
+      if (!a) throw Error('allocation');
+      s.start(a.id, 'worker');
+      s.report(a.id, {
+        runId: 'worker',
+        state: 'failed',
+        reason: 'NO_PROGRESS',
+        step: 1,
+        usage: { tokens: 5, costMicros: 1, unknown },
+        operations: [
+          { key: 'tool', state: 'settled', result: { status: 'ok', effect: ambiguous ? 'unknown' : 'none' } },
+        ],
+      });
+      expect(s.reg.getTask(a.taskId)).toMatchObject({ state, reason, assignment: a.id });
+    } finally {
+      db.close();
+    }
+  },
+);

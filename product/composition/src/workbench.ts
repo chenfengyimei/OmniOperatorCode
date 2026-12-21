@@ -31,7 +31,7 @@ import { interventions } from './interventions.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
-import { recentBuilds, recentReviews } from './review.js';
+import { buildResult, recentBuilds, recentReviews } from './review.js';
 import { modelCheck } from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
@@ -278,6 +278,7 @@ export async function dispatch(
           db.now(),
           trust,
           index,
+          db.get('workspace', 'delivered-config'),
         );
       case 'toolTrace': {
         const run = visible(b.run);
@@ -424,19 +425,14 @@ export async function dispatch(
           requireThat(r.id === id && r.project === p.id && r.session === b.session, 'DENIED');
           const input = db.need<ProductInput>('input', r.id);
           requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
-          const storedReview = db.get<{ payload?: { changes?: unknown[] } }>('review', r.id);
-          const noChange =
-            r.mode === 'build' &&
-            r.state === 'completed' &&
-            !db.get('recheck', r.id) &&
-            Array.isArray(storedReview?.payload?.changes) &&
-            storedReview.payload.changes.length === 0;
+          const result = buildResult(db, r);
+          const noChange = result === 'empty';
           const shown = noChange ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' } : r;
           return {
             ...publicRun(shown),
             input: input.text,
             answer: noChange ? '' : (r.answer ?? ''),
-            review: !noChange && !!storedReview && !db.get('recheck', r.id),
+            review: result === 'candidate',
             terminal: !!db.get('terminal', r.id),
           };
         });

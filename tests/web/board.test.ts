@@ -204,3 +204,52 @@ test('WB projections separate worker generations, missing dependencies, unknown 
       await host.close();
     }
   }));
+
+test('a historical empty build has the same failed status in the chat, board and activity log', () =>
+  lab(async ({ p, client, root, stop }) => {
+    const session = (await p.conversations.create({ title: 'Empty build' })).id;
+    const project = p.id,
+      trust = p.info.revision,
+      run = randomUUID(),
+      key = randomUUID();
+    client.close();
+    await stop();
+    const db = openJournal(join(root, 'projects', project, 'product.sqlite'), project);
+    try {
+      db.atomic(() => {
+        db.put('run', run, {
+          project,
+          id: run,
+          session,
+          mode: 'build',
+          state: 'completed',
+          created: db.now(),
+          revision: 3,
+          key,
+          answer: 'Verified isolated candidate ' + 'a'.repeat(64),
+        });
+        db.put('binding', run, { trust });
+        db.put('input', run, { project, session, key, text: 'Build a website', mode: 'build' });
+        db.put('review', run, { payload: { changes: [] } });
+        db.event({ kind: 'run.completed', subject: run, session, run, revision: 3 });
+      });
+    } finally {
+      db.close();
+    }
+    const host = await startDaemon(root);
+    try {
+      const call = await bind(root, project, trust);
+      expect(await call({ action: 'thread', session, ...window })).toMatchObject({
+        items: [{ id: run, state: 'failed', reason: 'NO_CHANGE', answer: '', review: false }],
+      });
+      const overview = boardPages.overview(await call({ action: 'overview', ...window }));
+      expect(overview.items[0]).toMatchObject({ run, state: 'failed', attention: 'failed', result: null });
+      const activity = boardPages.activity(await call({ action: 'activity', ...window, run }));
+      expect(activity.items).toContainEqual(
+        expect.objectContaining({ run, kind: 'run', state: 'failed', proof: 'failed' }),
+      );
+      expect(activity.items.some((item) => item.kind === 'candidate')).toBe(false);
+    } finally {
+      await host.close();
+    }
+  }));

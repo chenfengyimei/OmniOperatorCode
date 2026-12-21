@@ -1,5 +1,4 @@
 import {
-  type AgentConfig,
   type Journal,
   type RunRecord,
   type ToolIntent,
@@ -11,6 +10,7 @@ import {
   hash,
   RuntimeFault,
 } from '@omnioperator/rt-contracts';
+import { requiredSteps, type ExecutionConfig } from '@omnioperator/rt-contracts/tool-policy-v1';
 import { get, head, move, enqueue, claim, discard, cleanInput, type Emit } from '@omnioperator/rt-session';
 import type { Feed } from '@omnioperator/rt-events';
 import { project } from '@omnioperator/rt-tools/projection-v2';
@@ -20,7 +20,7 @@ import { context, estimate } from '@omnioperator/rt-context';
 import { attempt, type Dependencies } from './attempt.js';
 
 export interface Options extends Dependencies {
-  config: AgentConfig;
+  config: ExecutionConfig;
   catalog: Catalog;
   feed: Feed;
   checkpoint: (d: Journal, r: RunRecord, emit: Emit) => Checkpoint;
@@ -188,6 +188,10 @@ export class Runner {
       { definition } = config,
       { limits } = r;
     const tools = catalog.describe(definition.tools, d.assignment?.workspaceBinding);
+    const requiredTools = requiredSteps(
+      config,
+      tools.map((tool) => tool.name),
+    );
     const base = { model: definition.model, maxTokens: limits.output };
     const view = await context(
       {
@@ -242,24 +246,32 @@ export class Runner {
       signal,
       (data, run, { message }, emit) => {
         if (!message.calls) {
-          // A build worker must produce an observable tool operation before
-          // it can be considered complete. Models sometimes answer with a
-          // plan or a status paragraph after reading the request. Preserve
-          // the bounded turn and give it one explicit execution reminder.
-          // The reminder lives in the private runtime history and is never
-          // presented as the user's final answer.
-          const required = config.requiredTool;
-          const settledRequired =
-            !required ||
-            run.intents.some((intent) => intent.call.name === required && intent.state === 'settled');
-          if (config.requireToolUse && tools.length && run.repeats < 1 && !settledRequired) {
+          // Check receipts, never the assistant's description of the work.
+          // A later mutation invalidates an earlier check.
+          let previous = -1;
+          const missing = requiredTools.find((name) => {
+            const index = run.intents.findLastIndex(
+              (t) =>
+                t.call.name === name &&
+                t.state === 'settled' &&
+                t.result?.status === 'ok' &&
+                t.result.effect !== 'unknown',
+            );
+            if (index <= previous) return true;
+            previous = index;
+            return false;
+          });
+          if (config.requireToolUse && missing) {
+            ensure(run.repeats < requiredTools.length, 'NO_PROGRESS');
             run.repeats++;
             data.history.push({
               runId: id,
               message: {
                 role: 'user',
                 content:
-                  'Execution is required for this worker turn. Use the available project tool now. Read the approved file, make the requested edit, then run the unit check before replying.',
+                  'Execution is required. Complete the missing tool step "' +
+                  missing +
+                  '" using the approved tools and inspect its result before replying.',
               },
             });
             emit(id, 'message');

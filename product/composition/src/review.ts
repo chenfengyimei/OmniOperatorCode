@@ -56,7 +56,6 @@ export function recordReview(
   evidence: string[],
   tests: Suite[],
   create?: string,
-  changeRequired = false,
 ) {
   const run = db.need<ProductRun>('run', id);
   requireThat(
@@ -94,11 +93,19 @@ export function recordReview(
     evidence,
     state: 'requested',
   });
-  if (changeRequired && changes.length === 0) throw Error('NO_CHANGE');
   const payload: Review = { decision, tests, changes, ...(create && { create }) };
   requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
+  return changes.length;
+}
+
+// Old guests could pass the unmodified baseline. Keep the original receipt
+// untouched and use one interpretation across all workbench read models.
+export function buildResult(db: Journal, run: ProductRun) {
+  if (run.mode !== 'build' || run.state !== 'completed' || db.get('recheck', run.id)) return;
+  const changes = db.get<{ payload?: { changes?: unknown[] } }>('review', run.id)?.payload?.changes;
+  return Array.isArray(changes) ? (changes.length ? 'candidate' : 'empty') : undefined;
 }
 
 // Rechecks have their own receipts and stay visible to native inspection.

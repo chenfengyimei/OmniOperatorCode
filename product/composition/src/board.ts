@@ -18,7 +18,7 @@ import {
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
-import { recentBuilds, recentReviews } from './review.js';
+import { buildResult, recentBuilds, recentReviews } from './review.js';
 import { buildEvidence, verification, type Recheck } from './verification.js';
 
 type Query = Extract<WebCommand, { action: keyof typeof boardPages }>;
@@ -168,8 +168,12 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       if (state === 'approval')
         return { ...item, kind: 'approval', agent: 'approval', state: 'pending', reference: run.id };
       if (state === 'review') return { ...item, kind: 'recovery', state, proof: 'unknown' };
-      if (state === 'completed' && run.mode === 'build' && db.get('review', run.id))
-        return { ...item, kind: 'candidate', agent: 'worker', state, proof: 'observed', reference: run.id };
+      if (state === 'completed' && run.mode === 'build') {
+        const outcome = buildResult(db, run);
+        if (outcome === 'empty') return { ...item, agent: 'worker', state: 'failed', proof: 'failed' };
+        if (outcome === 'candidate')
+          return { ...item, kind: 'candidate', agent: 'worker', state, proof: 'observed', reference: run.id };
+      }
       return {
         ...item,
         agent: e.revision === 1 && state === 'queued' ? 'user' : 'main',
@@ -368,15 +372,17 @@ export function board(db: Journal, p: ProductProject, q: Query) {
             : null;
     let result: Summary['result'] = null;
     const origin = recheck(id);
-    const storedReview = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
-    const noChange =
-      r.mode === 'build' &&
-      r.state === 'completed' &&
-      !origin &&
-      Array.isArray(storedReview?.payload?.changes) &&
-      storedReview.payload.changes.length === 0;
-    if (noChange) attention = 'failed';
-    if (!noChange && r.mode === 'build' && r.state === 'completed' && !origin && storedReview) {
+    const outcome = buildResult(db, r);
+    const noChange = outcome === 'empty';
+    if (
+      !attention &&
+      (noChange ||
+        (r.mode === 'build' &&
+          r.state === 'failed' &&
+          (r.reason === 'NO_CHANGE' || r.reason === 'NO_PROGRESS')))
+    )
+      attention = 'failed';
+    if (outcome === 'candidate') {
       try {
         const review = recentReviews(db, trust, id)[0];
         requireThat(review, 'REVIEW');
@@ -541,7 +547,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   });
   const edge = (source: Node | null, target: Node, edge: Edge['edge']) =>
     edges.push({ source, target, edge });
-  const root = node('run', run.id, run.state, 'main', {
+  const root = node('run', run.id, summary.state, 'main', {
     updated: summary.updated,
     block: summary.block,
     proof: summary.proofs ? 'observed' : 'missing',

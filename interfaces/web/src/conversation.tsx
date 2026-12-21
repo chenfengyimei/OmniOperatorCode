@@ -56,7 +56,7 @@ import type { useBranchCreation, useChatCommands, useDelivery } from './receipt.
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
 import { TurnApproval } from './turn-approval.js';
-import { interrupted, reasonText, referenceStart } from './turn-recovery.js';
+import { interrupted, reasonText, recoverableTurn, referenceStart } from './turn-recovery.js';
 import { Confirm, Detail, format, Icon, Mark, Modal, Status, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
@@ -345,7 +345,7 @@ function Turn({
   const diff = run.input.indexOf('\n\n[Diff reference ');
   const split = referenceStart(run.input);
   const streamed = relevant.map((e) => e.text ?? '').join('');
-  const recoverable = interrupted(run) || (run.mode !== 'build' && run.state === 'cancelled');
+  const recoverable = recoverableTurn(run);
   const checked =
     run.mode === 'build' &&
     run.state === 'completed' &&
@@ -522,7 +522,7 @@ function Turn({
       {recoverable && (
         <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
       )}
-      {run.mode === 'build' && run.reason && (
+      {run.mode === 'build' && run.reason && !recoverable && (
         <p className="warning">
           {run.reason === 'CONFLICT' && run.state === 'failed'
             ? en
@@ -532,18 +532,16 @@ function Turn({
               ? en
                 ? 'The pinned test failed. Review the original candidate for the test result.'
                 : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
-              : run.reason === 'NO_CHANGE'
-                ? reasonText(run.reason, en)
-                : run.state === 'review' || run.reason === 'REVIEW'
-                  ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
-                    (en
-                      ? 'Check the original build, tool trace and receipts before submitting more work.'
-                      : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-                  : run.reason === 'UNAVAILABLE'
-                    ? en
-                      ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                      : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
-                    : reasonText(run.reason, en)}
+              : run.state === 'review' || run.reason === 'REVIEW'
+                ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                  (en
+                    ? 'Check the original build, tool trace and receipts before submitting more work.'
+                    : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
+                : run.reason === 'UNAVAILABLE'
+                  ? en
+                    ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
+                    : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
+                  : reasonText(run.reason, en)}
         </p>
       )}
       {run.state === 'running' &&
@@ -602,13 +600,11 @@ function Turn({
             {en ? 'Check build records' : '核查工程记录'}
           </button>
         )}
-        {run.mode === 'build' &&
-          run.state === 'failed' &&
-          !['TEST_FAILED', 'NO_CHANGE'].includes(run.reason ?? '') && (
-            <button type="button" className="outline" onClick={environment}>
-              {en ? 'Check environment' : '检查执行环境'}
-            </button>
-          )}
+        {run.mode === 'build' && run.state === 'failed' && !recoverable && run.reason !== 'TEST_FAILED' && (
+          <button type="button" className="outline" onClick={environment}>
+            {en ? 'Check environment' : '检查执行环境'}
+          </button>
+        )}
         {run.mode === 'build' && (
           <button
             type="button"
@@ -1248,8 +1244,7 @@ export function Chat(props: Props) {
   function recoverRun(run: Run, text: string) {
     if (
       run.session !== session ||
-      run.mode === 'build' ||
-      (!interrupted(run) && run.state !== 'cancelled') ||
+      !recoverableTurn(run) ||
       !canRestore ||
       sending.current ||
       document.hidden ||

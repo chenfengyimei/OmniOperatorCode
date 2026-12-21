@@ -1,0 +1,25 @@
+import type { AgentConfig } from './ports.js';
+import { ensure } from './validation.js';
+
+// A host policy. It is never inferred from the tool names or model text.
+// The original RT ports and public SDK remain independent of this extension.
+export interface ExecutionConfig extends AgentConfig {
+  requireToolUse?: boolean;
+  requiredTools?: string[];
+  /** Single-tool form used by older managed hosts. */
+  requiredTool?: string;
+}
+
+export function requiredSteps(config: ExecutionConfig, available: readonly string[]) {
+  if (!config.requireToolUse) return [];
+  const steps = config.requiredTools ?? (config.requiredTool ? [config.requiredTool] : []);
+  ensure(
+    Array.isArray(steps) &&
+      steps.length > 0 &&
+      new Set(steps).size === steps.length &&
+      steps.every((name) => available.includes(name)) &&
+      (!config.requiredTool || steps.includes(config.requiredTool)),
+    'DENIED',
+  );
+  return [...steps];
+}

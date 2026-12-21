@@ -37,8 +37,12 @@ const reasons: Record<string, [string, string]> = {
   ],
   DENIED: ['请求未获许可，请检查授权和消息内容。', 'Request denied. Check permissions and message content.'],
   NO_CHANGE: [
-    '本次构建没有产生文件修改。请补充具体改动目标后重试。',
-    'The build completed without changing a file. Add a concrete change and try again.',
+    '工作会话没有产生文件修改，项目文件保持原样。',
+    'The worker made no changes. Your project files are unchanged.',
+  ],
+  NO_PROGRESS: [
+    '工作会话没有完成必要的编辑与测试，修改未写回项目。',
+    'The worker stopped without a verified edit. No changes were written to your project.',
   ],
 };
 
@@ -53,6 +57,12 @@ type TurnStatus = { mode: Run['mode'] | null; state: string };
 
 export function interrupted(run: TurnStatus) {
   return (run.mode === 'ask' || run.mode === 'plan') && (run.state === 'review' || run.state === 'failed');
+}
+
+export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
+  if (run.mode === 'build')
+    return run.state === 'failed' && ['NO_CHANGE', 'NO_PROGRESS'].includes(run.reason ?? '');
+  return interrupted(run) || run.state === 'cancelled';
 }
 
 export function runState(run: TurnStatus) {

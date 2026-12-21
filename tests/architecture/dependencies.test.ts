@@ -29,6 +29,7 @@ const config = {
       '@omnioperator/test-governance/catalog-v1': ['./domains/test-agent/src/catalog-v1.ts'],
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
       '@omnioperator/pd-contracts/collaboration-v1': ['./product/contracts/src/collaboration.ts'],
@@ -346,6 +347,19 @@ test('P15 V3 sealing, execution and K16 entries stay restricted', async () => {
   });
   expect(bad.stderr).toContain('[private] kernel/core');
 });
+test('only runtime configuration and execution consume the host tool policy', async () => {
+  const use = "import '@omnioperator/rt-contracts/tool-policy-v1';";
+  const tree = {
+    'runtime/contracts/src/tool-policy-v1.ts': 'export {};',
+    'runtime/core/src/index.ts': use,
+    'runtime/loop/src/index.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
 test('coding V2 materialization is limited to trusted consumers', async () => {
   const tree = {
     'runtime/tools/src/projection-v2.ts': 'export {};',

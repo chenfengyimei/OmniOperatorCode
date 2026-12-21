@@ -203,3 +203,82 @@ test('build policy gives one bounded tool reminder after a prose-only response',
     await f.close();
   }
 });
+
+test('build policy reminds once for each missing phase and settles only after edit and test', async () => {
+  const requests: ModelRequest[] = [];
+  const f = fixture(
+    mock((req) => {
+      requests.push(req);
+      return requests.length === 1
+        ? calls('read')
+        : requests.length === 2
+          ? calls('edit')
+          : requests.length === 3
+            ? answer('edit is done')
+            : requests.length === 4
+              ? calls('test')
+              : answer('done');
+    }),
+    port,
+    {},
+    true,
+    ['read', 'edit', 'test'],
+    ['edit', 'test'],
+  );
+  try {
+    const id = f.runner.submit('implement and verify');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(f.run(id).intents.map((intent) => intent.call.name)).toEqual(['read', 'edit', 'test']);
+    expect(requests[3]?.messages.at(-1)?.content).toContain('missing tool step "test"');
+    expect(requests).toHaveLength(5);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a baseline test and prose cannot replace a check after the final edit', async () => {
+  const steps = [calls('test'), calls('edit')];
+  const f = fixture(
+    mock(() => steps.shift() ?? answer('done')),
+    port,
+    {},
+    true,
+    ['edit', 'test'],
+    ['edit', 'test'],
+  );
+  try {
+    const id = f.runner.submit('implement and check');
+    await f.runner.idle();
+    const run = f.run(id);
+    expect(run.view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+    expect(run.view.answer).toBeUndefined();
+    expect(run.attempts).toHaveLength(5);
+    expect(run.intents.map((t) => t.call.name)).toEqual(['test', 'edit']);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a denied receipt cannot satisfy the worker policy', async () => {
+  let step = 0;
+  const f = fixture(
+    mock(() => (++step === 1 ? calls('read') : answer())),
+    {
+      ...port,
+      async submit(_, callId) {
+        return { state: 'settled', result: { callId, status: 'denied', effect: 'none', code: 'DENIED' } };
+      },
+    },
+    {},
+    true,
+  );
+  try {
+    const id = f.runner.submit('inspect');
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+    expect(step).toBe(3);
+  } finally {
+    await f.close();
+  }
+});

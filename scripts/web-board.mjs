@@ -532,8 +532,14 @@ try {
   await progress.getByText('主会话', { exact: true }).waitFor();
   await blocked.getByText('被阻塞', { exact: true }).waitFor();
   await blocked.locator('button').click();
-  await button('分工记录').waitFor();
+  await button('工作会话详情', blocked).waitFor();
   await capture('agents');
+  await button('工作会话详情', blocked).click();
+  await dialog.getByText('当前工作会话').waitFor();
+  assert.equal(selectedTask.task, 'task-501');
+  await clean(dialog);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
   await nav('活动流');
   await button('下一页').waitFor();
   await capture('activity');

@@ -18,6 +18,8 @@ export function fixture(
   client: ToolPort = port,
   overrides: Partial<Limits> = {},
   requireToolUse = false,
+  toolNames: string[] = ['read'],
+  requiredTools?: string[],
 ) {
   const store = memory();
   store.create(fresh(session, 'bind'));
@@ -31,12 +33,22 @@ export function fixture(
     gateway: gateway(source, { binding: 'fixture', allow: () => true }),
     id: () => String(++count),
     config: {
-      definition: { ...definition, tools: ['read'] },
+      definition: { ...definition, tools: toolNames },
       limits: { ...limits, ...overrides },
       price,
-      ...(requireToolUse ? { requireToolUse: true, requiredTool: 'read' } : {}),
+      ...(requireToolUse
+        ? { requireToolUse: true, ...(requiredTools ? { requiredTools } : { requiredTool: 'read' }) }
+        : {}),
     },
-    catalog: new Catalog([{ spec: tool, workspace: 'w', identity: 'test', mode: 'read', port: client }]),
+    catalog: new Catalog(
+      toolNames.map((name) => ({
+        spec: { ...tool, name },
+        workspace: 'w',
+        identity: 'test',
+        mode: 'read' as const,
+        port: client,
+      })),
+    ),
     checkpoint: () => ({
       id: 'c',
       runId: 'r',

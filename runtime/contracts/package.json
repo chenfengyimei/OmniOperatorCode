@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./tool-policy-v1": {
+      "types": "./src/tool-policy-v1.ts",
+      "import": "./dist/tool-policy-v1.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"

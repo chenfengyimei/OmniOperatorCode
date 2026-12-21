@@ -11,7 +11,14 @@ import {
   type WebCommand,
 } from '@omnioperator/wb-contracts';
 import { checkable, checkSuite, starterProject, testEntry } from './build-files.js';
-import { declaration, managedDeclaration, parseDeclaration, validForModel, validity } from './environment.js';
+import {
+  declaration,
+  managedDeclaration,
+  matchesIndex,
+  parseDeclaration,
+  validForModel,
+  validity,
+} from './environment.js';
 import { checksum, pins } from './link.js';
 import { defaultInstallation, privateWrite, registeredEngine } from './profile.js';
 import { readItem } from './workspace.js';
@@ -78,7 +85,7 @@ export function setupView(db: Journal, p: ProductProject, directory: string) {
       (managed.cfg['engine'] !== registration?.stamp ||
         managed.cfg['trust'] !== p.revision ||
         (!managed.starter && (files.length !== managed.files.length || check < 0)) ||
-        managed.cfg['index'] !== index),
+        !matchesIndex(managed, index, db.get('workspace', 'delivered-config'))),
   });
 }
 

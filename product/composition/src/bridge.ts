@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import { type FileEntry, treeDigest } from '@omnioperator/cp-core';
+import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type CaseView, readCases } from './cases.js';
-import { checkReference, type Instrument, type Plan } from './engineering.js';
+import { BuildStopped, checkReference, type Instrument, type Plan } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
 import { channel, checksum, executionRenewals, type pins } from './link.js';
 import { engineeringSource } from './main.js';
@@ -30,9 +30,14 @@ function launch(cfg: Config) {
       checksum(readFileSync(program)) === cfg.launcher,
     'DENIED',
   );
-  // This constant has no interpolation. All project data travels on the sealed pipe.
+  // Only a pinned lower-case SHA-256 can select a side-by-side kit.
+  // No project paths or model data are used to construct the command.
+  requireThat(typeof cfg.packageDigest === 'string' && /^[a-f0-9]{64}$/.test(cfg.packageDigest), 'DENIED');
+  const kit = cfg.versioned ? 'omnicode-v2-' + cfg.packageDigest : 'omnicode-v2';
   const enter =
-    'exec "$HOME/omnicode-v2/bin/node" "$HOME/omnicode-v2/lib/node_modules/@omnioperator/product-host/dist/guest.js"';
+    'exec "$HOME/omnicode-v2/bin/node" "$HOME/' +
+    kit +
+    '/lib/node_modules/@omnioperator/product-host/dist/guest.js"';
   const args = ['/usr/bin/sg', 'docker', '-c', enter];
   const env: NodeJS.ProcessEnv = {};
   if (cfg.environment.platform === 'vz') {
@@ -188,10 +193,8 @@ async function exchange<T>(
     if (child.exitCode === null) stop();
   }
 }
-type Outcome = {
+type Receipt = {
   summaries?: CaseView[];
-  answer: string | FailedTest;
-  candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
   ref: { binding: string; ref: Parameters<typeof checkReference>[0] };
   evidence: { binding: string; proofs: { operation: string; result: string; stop: string }[] };
   review?: { payload: { tests: { operation: string; status: string; exit: number | null }[] } };
@@ -205,12 +208,121 @@ type Outcome = {
   }[];
   tasks: { id: string; run: string; profile: string; state: string }[];
   workers: { id: string; run: string; taskId: string; state: string; generation: number }[];
-  operations: { key: string; id: string; operation: string }[];
+  operations: { key: string; id: string; operation: string; assignment: string }[];
 };
+type Outcome = Receipt &
+  (
+    | { failure: BuildStopped['reason'] }
+    | {
+        answer: string | FailedTest;
+        candidate: { files: FileEntry[]; report: { candidate: string }; base: string };
+      }
+  );
+function saveReceipt(db: Journal, id: string, result: Receipt) {
+  const { ref, evidence, operations, tasks, workers } = result;
+  db.put('execution-ref', id, ref);
+  db.put('execution-evidence', id, evidence);
+  for (const op of operations) db.put('operation', op.key, op);
+  if (result.summaries) {
+    requireThat(
+      result.summaries.length === tasks.length &&
+        new Set(result.summaries.map((s) => s.task)).size === tasks.length,
+      'REVIEW',
+    );
+    for (const item of result.summaries) {
+      requireThat(
+        tasks.some((t) => t.id === item.task),
+        'REVIEW',
+      );
+      db.put('case-view', item.task, { task: item.task, ...readCases(item) });
+    }
+  }
+  for (const task of tasks) {
+    requireThat(task.run === id, 'REVIEW');
+    observeTask(db, task);
+  }
+  if (result.dependencies !== undefined) {
+    const ids = new Set(tasks.map((t) => t.id));
+    requireThat(
+      result.dependencies.length === ids.size &&
+        new Set(result.dependencies.map((d) => d.task)).size === ids.size,
+      'REVIEW',
+    );
+    for (const { task, run, goalRevision, planId, workstream, requires } of result.dependencies) {
+      requireThat(
+        ids.has(task) &&
+          run === id &&
+          Number.isSafeInteger(goalRevision) &&
+          goalRevision > 0 &&
+          typeof planId === 'string' &&
+          typeof workstream === 'string' &&
+          Array.isArray(requires) &&
+          requires.length <= tasks.length &&
+          requires.every((req) => ids.has(req) && req !== task),
+        'REVIEW',
+      );
+      db.put('web-dependencies', task, { task, run, goalRevision, planId, workstream, requires });
+    }
+  }
+  for (const worker of workers) {
+    requireThat(worker.run === id, 'REVIEW');
+    observeWorker(db, worker);
+  }
+  db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
+}
 function accept(db: Journal, id: string, plan: Plan, approval: string, result: Outcome) {
-  const { candidate, ref, evidence, review, answer, workers, tasks, operations } = result;
+  const { ref, evidence, review, workers, tasks, operations } = result;
   const version = ref.ref;
   const { spec } = plan;
+  requireThat(
+    checkReference(version) === ref.binding &&
+      evidence.binding === ref.binding &&
+      version.project === db.project &&
+      version.job === id &&
+      version.snapshot === spec.base &&
+      version.manifest === spec.manifest &&
+      version.workspaceRevision === spec.workspaceRevision &&
+      version.approval === approval &&
+      version.toolchain === hash([spec.image, spec.executableDigest, spec.suite]) &&
+      version.inputs === hash([spec.files, spec.mirror ?? null]) &&
+      version.outputs === hash(spec.writable) &&
+      version.delivery === hash(['candidate-only', id]) &&
+      evidence.proofs.length === operations.length &&
+      new Set(operations.map((o) => o.key)).size === operations.length &&
+      operations.every((o) => /^[a-f0-9]{64}$/.test(o.key) && !db.get('operation', o.key)) &&
+      new Set(evidence.proofs.map((p) => p.operation)).size === operations.length &&
+      evidence.proofs.every(
+        (p) =>
+          operations.some((op) => op.operation === p.operation && op.id === id) &&
+          [p.stop, p.result].every((s) => /^[a-f0-9]{64}$/.test(s)),
+      ),
+    'REVIEW',
+  );
+  if ('failure' in result) {
+    const [task] = tasks;
+    const [worker] = workers;
+    requireThat(
+      (result.failure === 'NO_CHANGE' || result.failure === 'NO_PROGRESS') &&
+        !spec.verification &&
+        !spec.independentReview &&
+        !spec.extras.length &&
+        !spec.https &&
+        !review &&
+        !('answer' in result) &&
+        !('candidate' in result) &&
+        tasks.length === 1 &&
+        task?.profile === 'developer' &&
+        (task.state === 'failed' || task.state === 'replanning') &&
+        workers.length === 1 &&
+        worker?.taskId === task.id &&
+        worker.state === 'settled' &&
+        operations.every((op) => op.assignment === worker.id),
+      'REVIEW',
+    );
+    db.atomic(() => saveReceipt(db, id, result));
+    throw new BuildStopped(result.failure);
+  }
+  const { candidate, answer } = result;
   // A negative observation carries no PD19 review. The host also re-derives
   // the sole result from the original receipt before sealing it in runs.ts.
   const failed = typeof answer !== 'string';
@@ -280,24 +392,9 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       ) &&
       tasks.some((t) => t.profile === 'developer') &&
       (!spec.independentReview || tasks.some((t) => t.profile === 'reviewer')) &&
-      checkReference(version) === ref.binding &&
-      evidence.binding === ref.binding &&
-      version.project === db.project &&
-      version.job === id &&
-      version.snapshot === spec.base &&
-      version.manifest === spec.manifest &&
-      version.workspaceRevision === spec.workspaceRevision &&
-      version.approval === approval &&
       candidate.base === spec.base &&
       treeDigest(candidate.files) === candidate.report.candidate &&
-      evidence.proofs.length === operations.length &&
-      operations.length > 0 &&
-      new Set(evidence.proofs.map((p) => p.operation)).size === operations.length &&
-      evidence.proofs.every(
-        (p) =>
-          operations.some((op) => op.operation === p.operation && op.id === id) &&
-          [p.stop, p.result].every((s) => /^[a-f0-9]{64}$/.test(s)),
-      ),
+      operations.length > 0,
     'REVIEW',
   );
   const source: FileEntry[] = plan.content.map((entry, i) => {
@@ -313,58 +410,12 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
     tests.every((t) => evidence.proofs.some((p) => p.operation === t.operation)),
     'REVIEW',
   );
+  let unchanged = false;
   db.atomic(() => {
-    db.put('execution-ref', id, ref);
-    db.put('execution-evidence', id, evidence);
+    saveReceipt(db, id, result);
     db.put('candidate', id, candidate);
-    for (const op of operations) db.put('operation', op.key, op);
-    if (result.summaries) {
-      requireThat(
-        result.summaries.length === tasks.length &&
-          new Set(result.summaries.map((s) => s.task)).size === tasks.length,
-        'REVIEW',
-      );
-      for (const item of result.summaries) {
-        requireThat(
-          tasks.some((t) => t.id === item.task),
-          'REVIEW',
-        );
-        db.put('case-view', item.task, { task: item.task, ...readCases(item) });
-      }
-    }
-    for (const task of tasks) {
-      requireThat(task.run === id, 'REVIEW');
-      observeTask(db, task);
-    }
-    if (result.dependencies !== undefined) {
-      const ids = new Set(tasks.map((t) => t.id));
-      requireThat(
-        result.dependencies.length === ids.size &&
-          new Set(result.dependencies.map((d) => d.task)).size === ids.size,
-        'REVIEW',
-      );
-      for (const { task, run, goalRevision, planId, workstream, requires } of result.dependencies) {
-        requireThat(
-          ids.has(task) &&
-            run === id &&
-            Number.isSafeInteger(goalRevision) &&
-            goalRevision > 0 &&
-            typeof planId === 'string' &&
-            typeof workstream === 'string' &&
-            Array.isArray(requires) &&
-            requires.length <= tasks.length &&
-            requires.every((req) => ids.has(req) && req !== task),
-          'REVIEW',
-        );
-        db.put('web-dependencies', task, { task, run, goalRevision, planId, workstream, requires });
-      }
-    }
-    for (const worker of workers) {
-      requireThat(worker.run === id, 'REVIEW');
-      observeWorker(db, worker);
-    }
-    if (!failed)
-      recordReview(
+    if (!failed) {
+      const changes = recordReview(
         db,
         id,
         source,
@@ -374,14 +425,17 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         evidence.proofs.map((p) => p.operation),
         tests,
         spec.create,
-        (!!spec.writable.length || !!spec.create) && !spec.verification,
       );
-    db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
+      unchanged = !spec.verification && changes === 0;
+    }
     if (failed) {
       const observed = proofSnapshot(db, id, true).failure;
       requireThat(observed && digest(answer) === digest(observed), 'REVIEW');
     }
   });
+  // Older guests can report success for the unmodified baseline. Keep the
+  // authenticated receipt but do not allow the host to seal that build.
+  if (unchanged) throw new BuildStopped('NO_CHANGE');
   return answer;
 }
 
@@ -414,10 +468,6 @@ export async function remoteBuild(
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
   const source = engineeringSource(s, db.project, id, spec.extras, spec, meter.credential, meter.failure);
-  // A guest can finish its isolated run without producing a candidate. Keep
-  // that reason on the authenticated pipe so the host does not turn a lost
-  // bridge into a generic successful-looking review.
-  let failure: 'NO_CHANGE' | undefined;
   const binding = await exchange(cfg, signal, async (wire, info) => {
     requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
     const binding = digest([ticket.digest, info, db.generation]);
@@ -452,11 +502,6 @@ export async function remoteBuild(
       for (let count = 0; count <= content.length + 12; count++) {
         const m = await wire.read();
         requireThat(live(), 'DENIED');
-        if (m['type'] === 'failure') {
-          requireThat(m['id'] === id && m['binding'] === binding && m['reason'] === 'NO_CHANGE', 'REVIEW');
-          failure = 'NO_CHANGE';
-          throw Error(failure);
-        }
         if (m['type'] === 'committed') {
           requireThat(m['id'] === id && m['binding'] === binding, 'REVIEW');
           return binding;
@@ -529,19 +574,11 @@ export async function remoteBuild(
   }).catch((reason: unknown) => {
     // Never resubmit, even when the transport failed before a reply. Only
     // reconcile the previously journaled key if the environment is still bound.
-    if (failure) throw reason;
     const intent = db.get<{ binding: string; proof: string }>('bridge-intent', id);
     if (!intent || intent.proof !== cfg.environment.proof || !live()) throw reason;
     db.atomic(() => db.put('bridge-lost', id, { binding: intent.binding, at: db.now() }));
     return intent.binding;
   });
-  if (failure) {
-    db.atomic(() => {
-      db.remove('bridge-intent', id);
-      db.remove('bridge-lost', id);
-    });
-    throw Error(failure);
-  }
   requireThat(live() && currentPins().environment.proof === cfg.environment.proof, 'DENIED');
   // Reconnect with a fresh nonce. This second endpoint can only inspect the
   // durable result, never send another execution or call the model.

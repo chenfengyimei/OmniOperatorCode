@@ -6,7 +6,49 @@ import { createManagedRuntime } from '@omnioperator/rt-composition/managed-v1';
 import { goSession } from '@omnioperator/rt-providers/go-v1';
 import { chat, go } from '@omnioperator/rt-providers';
 import { gateway } from '@omnioperator/rt-gateway';
-import { request, owner, assignment, definition, price, limits, mock, answer } from './fixtures.js';
+import {
+  request,
+  owner,
+  assignment,
+  definition,
+  price,
+  limits,
+  mock,
+  answer,
+  port,
+  tool,
+} from './fixtures.js';
+it('managed workers retain required steps across assignment scoping and fail closed on prose', async () => {
+  const host = createManagedRuntime({ memory: true });
+  const respond = vi.fn(() => answer('all done'));
+  const input = {
+    id: 'a',
+    identity: owner,
+    config: {
+      definition: { ...definition, tools: ['read'] },
+      price,
+      limits,
+      requireToolUse: true,
+      requiredTools: ['read'],
+    },
+    bindings: [
+      { spec: tool, workspace: assignment.workspaceBinding, identity: 'test', mode: 'read' as const, port },
+    ],
+    gateway: gateway(mock(respond), { binding: 'v1', allow: () => true }),
+  };
+  try {
+    const job = { ...assignment, deadline: Date.now() + 60000 };
+    expect(() => host.openDormant(input, job)).toThrow('DENIED');
+    const worker = host.openDormant(input, { ...job, allowedCapabilities: ['read'] });
+    worker.activate();
+    expect(await worker.idle()).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+    expect(respond).toHaveBeenCalledTimes(2);
+    expect(worker.inspectOperations()).toEqual([]);
+    await worker.release();
+  } finally {
+    await host.close();
+  }
+});
 it('dormant adoption keeps the original key and does not start inference', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'managed-'));
   const respond = vi.fn(() => answer());

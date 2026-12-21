@@ -31,7 +31,10 @@ export function ResumeTurn({
   const { session, id, revision, mode, state } = run;
   const [record, set] = useState<TurnPoint | null>();
 
-  const read = restore.supported && restore.active;
+  // Build failures have no partial prose to continue. Restore the original
+  // request directly so a deterministic worker failure never leaves the
+  // composer without an actionable next step.
+  const read = restore.supported && restore.active && mode !== 'build';
   useEffect(() => {
     if (!read || record !== undefined) return;
     const controller = new AbortController();
@@ -88,7 +91,17 @@ export function ResumeTurn({
       <div className="wrap">
         <Icon name="history" size={16} />
         <strong>
-          {cancelled ? (en ? 'Request stopped' : '请求已停止') : en ? 'Reply interrupted' : '回复中断'}
+          {cancelled
+            ? en
+              ? 'Request stopped'
+              : '请求已停止'
+            : mode === 'build'
+              ? en
+                ? 'Build needs a retry'
+                : '构建未完成，可重试'
+              : en
+                ? 'Reply interrupted'
+                : '回复中断'}
         </strong>
         {point?.model && <small>{point.model}</small>}
       </div>
