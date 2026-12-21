@@ -213,7 +213,7 @@ function TaskLine({
               </button>
             )}
             <button type="button" onClick={() => details(3)}>
-              {en ? 'Assignment history' : '分工记录'}
+              {en ? 'Work session details' : '工作会话详情'}
             </button>
             {t.proofs > 0 && (
               <button type="button" onClick={() => details(4)}>

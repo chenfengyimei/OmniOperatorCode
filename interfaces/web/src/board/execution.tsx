@@ -5,7 +5,9 @@ import { Decision, useTasks } from './tasks.js';
 import { ancestors } from '../trace.js';
 import { Icon } from '../ui.js';
 import {
+  activityState,
   Badge,
+  type Activity,
   type Board,
   label,
   Pager,
@@ -355,10 +357,50 @@ function Links({ c, w }: { c: Board; w: Work }) {
 }
 function Assignment({ t, c }: { t: Task; c: Board }) {
   const { en } = c;
+  const activity = usePage(c, { action: 'activity', run: t.run, task: t.id });
+  const events = activity.data?.items ?? [];
+  const role =
+    t.profile === 'developer'
+      ? en
+        ? 'Implements the change and runs the allowed checks.'
+        : '负责实现修改并运行允许的检查。'
+      : t.profile === 'reviewer'
+        ? en
+          ? 'Independently reviews the result and its evidence.'
+          : '负责独立评审结果和证据。'
+        : en
+          ? 'Handles the assigned project task and reports back to Main.'
+          : '负责这项项目任务并向主会话回报。';
+  const eventRow = (e: Activity) => (
+    <li className="wb-event" key={e.sequence}>
+      <div className="wb-row">
+        <Icon name={e.agent === 'worker' ? 'person' : e.agent === 'tool' ? 'pulse' : 'task'} />
+        <span>
+          <b>{label(e.kind, en)}</b>
+          <small>
+            {time(e.at, en)} · {label(e.agent, en)}
+            {e.count > 1 && ` · ${e.count} ${en ? 'events' : '条活动'}`}
+          </small>
+        </span>
+        <Badge state={activityState(e)} en={en} />
+      </div>
+    </li>
+  );
   return (
     <>
-      <h3>{taskName(t.profile, en, t.stream)}</h3>
-      <p>{en ? 'Main coordinates this work and collects the results.' : '主会话负责任务分配与结果汇总。'}</p>
+      <div className="wb-facts">
+        <h3>{en ? 'Work session details' : '工作会话详情'}</h3>
+        <p>
+          <b>{taskName(t.profile, en, t.stream)}</b>
+          <br />
+          {role}
+        </p>
+        <p>
+          {en
+            ? 'Main assigned this task and collects the Work result here.'
+            : '主会话已分配这项任务，Work 的结果会在这里回报。'}
+        </p>
+      </div>
       {!!t.transfers && (
         <p>
           {en ? 'Handoffs' : '已交接'} · {t.transfers}
@@ -393,6 +435,23 @@ function Assignment({ t, c }: { t: Task; c: Board }) {
           <Badge state={w.state} en={en} />
         </div>
       ))}
+      <div className="wb-work-activity">
+        <h4>{en ? 'Execution activity' : '执行活动'}</h4>
+        <p className="muted">
+          {en
+            ? 'Only safe stages and statuses are shown. Prompts, credentials and raw tool arguments stay hidden.'
+            : '这里只显示经过安全投影的阶段和状态，原始提示词、凭证和工具参数不会展示。'}
+        </p>
+        {!activity.data ? (
+          <Wait en={en} error={activity.error} />
+        ) : events.length ? (
+          <ol className="wb-timeline">{events.map(eventRow)}</ol>
+        ) : (
+          <p className="wb-empty">
+            {en ? 'No execution activity has been recorded yet.' : '暂未记录执行活动。'}
+          </p>
+        )}
+      </div>
     </>
   );
 }

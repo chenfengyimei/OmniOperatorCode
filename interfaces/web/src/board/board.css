@@ -111,6 +111,10 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .wb-detail p,.wb-detail footer{margin:0}
 .wb-detail details p{padding:0 14px 14px}
 .wb-detail footer{justify-content:flex-start}
+.wb-work-activity{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:14px}
+.wb-work-activity h4{font-size:14px;margin:0}
+.wb-work-activity .muted{font-size:12px;line-height:1.6;margin:0}
+.wb-work-activity .wb-event .wb-row{padding-inline:0}
 .modern.compact .wb-card{padding:12px}
 .modern.compact .wb-row{padding-block:6px}
 @media(max-width:1100px){
