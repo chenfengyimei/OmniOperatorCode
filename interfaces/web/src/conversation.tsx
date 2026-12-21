@@ -10,11 +10,11 @@ import {
 } from 'react';
 import {
   type AutoBuild,
-  defaultBuildText,
-  preparing,
   type BuildPreflightIssue,
   buildPreflightIssue,
   buildPreflightText,
+  defaultBuildText,
+  preparing,
 } from './build-preflight.js';
 import { ChangeSummary } from './changes.js';
 import {
@@ -471,7 +471,9 @@ function Turn({
           grant={grant}
         />
       )}
-      {summary && <ChangeSummary key={run.revision} tools={tools} run={run.id} inspect={inspect} />}
+      {summary && (
+        <ChangeSummary key={'changes:' + run.revision} tools={tools} run={run.id} inspect={inspect} />
+      )}
       <div className={answered ? 'response-actions' : 'wrap'}>
         {answered && (
           <>
@@ -540,7 +542,7 @@ function Turn({
         {answered && <time dateTime={new Date(run.created).toISOString()}>{when(run.created)}</time>}
       </div>
       {answered && historyDetails}
-      {observing && <ToolObservation key={run.revision} tools={tools} run={run.id} />}
+      {observing && <ToolObservation key={'trace:' + run.revision} tools={tools} run={run.id} />}
     </article>
   );
 }

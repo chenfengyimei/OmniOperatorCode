@@ -632,6 +632,22 @@ try {
     changes: diffs.map(([file, patch]) => ({ ...review.changes[0], file, patch })),
   };
   const card = page.locator('main .change-summary');
+  const turn = page.locator('main .feed [data-turn="' + run + '"]');
+  const checkTraceToggle = async () => {
+    const trace = turn.getByRole('button', { name: '工具轨迹', exact: true });
+    const inspect = turn.getByRole('button', { name: '审查差异与证据', exact: true });
+    const panel = turn.locator('.tool-observation');
+    const start = actions.length;
+    for (let i = 0; i < 4; i++) {
+      await trace.click();
+      await panel.locator('strong').first().waitFor();
+      assert.equal(await inspect.count(), 1);
+      await trace.click();
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(await inspect.count(), 1);
+    }
+    assert(!actions.slice(start).includes('review'));
+  };
   const revisit = async () => {
     await page.locator('.rail .new').click();
     await page.locator('.welcome').waitFor();
@@ -665,6 +681,7 @@ try {
   await page.mouse.move(350, 340);
   await capture('conversation-example');
   await button('再显示 1 个文件', card).click();
+  await checkTraceToggle();
   assert.equal(await card.locator('li').count(), 4);
   await button('收起', card).click();
   await button('Theme').click();
@@ -694,6 +711,17 @@ try {
   await card.waitFor();
   assert.equal(await card.locator('header .change-counts').count(), 0);
   assert.equal(await card.locator('li .change-counts').count(), 2);
+  sample.changes = [];
+  await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'review',
+    ),
+    revisit(),
+  ]);
+  await turn.locator('.change-link').waitFor();
+  await checkTraceToggle();
+  await capture('conversation-trace-closed');
+  sample.changes = review.changes;
   sample.decision = { ...sample.decision, id: randomUUID() };
   await revisit();
   await page.locator('main .change-link').waitFor();
