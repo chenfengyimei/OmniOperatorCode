@@ -141,6 +141,8 @@ try {
         db.event({ kind: 'task.' + state, subject: id, run, revision: 4 });
       }
       db.event({ kind: 'assignment.settled', subject: 'task-501', run, revision: 3 });
+      db.event({ kind: 'model.read', subject: run, run, session, revision: 3 });
+      db.event({ kind: 'model.test', subject: run, run, session, revision: 3 });
       db.event({ kind: 'tool.observed', subject: run, run, revision: 3 });
       db.event({ kind: 'run.completed', subject: run, run, session, revision: 3 });
     });
@@ -637,6 +639,25 @@ try {
   };
   await revisit();
   await card.waitFor();
+  const activity = page.locator('main .feed').getByTestId('tool-activity');
+  const toggle = activity.locator('summary');
+  const chevron = toggle.locator('.tool-activity-chevron');
+  const outline = (locator) => locator.evaluate((el) => getComputedStyle(el).outlineStyle);
+  assert.equal(await activity.getAttribute('open'), null);
+  await toggle.click();
+  await activity.getByText('读取工具', { exact: true }).waitFor();
+  await capture('tool-activity-open');
+  assert.equal(await outline(toggle), 'none');
+  assert.equal(await activity.evaluate((el) => getComputedStyle(el).borderWidth), '0px');
+  assert.equal(await outline(chevron), 'none');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert(await toggle.evaluate((el) => el === document.activeElement));
+  assert.equal(await outline(toggle), 'none');
+  assert.equal(await outline(chevron), 'solid');
+  await capture('tool-activity-keyboard');
+  await page.keyboard.press('Enter');
+  assert.equal(await activity.getAttribute('open'), null);
   assert(!(await page.locator('main .feed').textContent()).includes(session.slice(0, 10)));
   assert.equal(await card.locator('li').count(), 3);
   assert.equal(await card.locator('header .change-counts').textContent(), '+6−4');

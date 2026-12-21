@@ -60,7 +60,7 @@
 .conversation-view .turn>:is(.timeline,.wrap,.turn-approval,.approval-sync){margin-left:0}
 .conversation-view .turn>header{margin:0 0 7px}
 .conversation-view .timeline{font-size:12px;margin-top:4px}
-.tool-activity{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.tool-activity{margin:0 0 10px;border:0;background:none;color:var(--muted);font-size:12.5px}
 .tool-activity summary{display:flex;align-items:center;gap:7px;min-height:30px;padding:3px 0;cursor:pointer;list-style:none;user-select:none}
 .tool-activity summary::-webkit-details-marker{display:none}
 .tool-activity summary:hover{color:var(--text)}
@@ -72,7 +72,8 @@
 .tool-activity-row>svg{color:var(--muted)}
 .tool-activity-row time{margin-left:auto;color:var(--muted);font-size:11px}
 .tool-activity-row small{min-width:38px;text-align:right;color:var(--muted);font-size:11px}
-.tool-activity:focus-within summary{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+.tool-activity summary:focus-visible{outline:none}
+.tool-activity summary:focus-visible .tool-activity-chevron{outline:2px solid var(--brand);outline-offset:1px;border-radius:50%}
 .response-actions{display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin:10px -6px 0}
 .response-actions button:not(.outline),.history-trigger{min-height:28px;min-width:28px;padding:4px;border-radius:6px}
 .response-actions button[aria-expanded=true],.history-trigger[aria-expanded=true]{color:var(--text);background:var(--chat-surface)}
