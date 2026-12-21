@@ -705,7 +705,46 @@ try {
   await button('审查差异与证据', card).click();
   await inspector.locator('.review-files:visible').waitFor();
   await capture('conversation-review');
+  await checkLayout(1120);
+  const strip = inspector.locator('.inspector-tab-list');
+  const tabs = strip.locator('button[aria-pressed]');
+  const newPane = async (label, kind) => {
+    await button('新标签页', inspector).click();
+    await button(label, inspector.locator('.inspector-start')).click();
+    await pane.and(page.locator('[data-pane="' + kind + '"]')).waitFor();
+  };
+  await button('关闭标签页 快捷入口', strip).click();
+  assert.deepEqual(await tabs.allTextContents(), ['差异']);
+  await newPane('任务', 'tasks');
+  await pane.getByRole('heading', { name: '项目任务' }).waitFor();
+  await newPane('证据', 'evidence');
+  await pane
+    .getByText(/候选版本 · /)
+    .first()
+    .waitFor();
+  assert.deepEqual(await tabs.allTextContents(), ['差异', '任务', '证据']);
+  await button('差异', strip).dragTo(button('任务', strip));
+  assert.deepEqual(await tabs.allTextContents(), ['任务', '差异', '证据']);
+  await button('审查差异与证据', card).click();
+  await inspector.locator('.review-files:visible').waitFor();
+  assert.equal(await tabs.count(), 3, 'reopening a review should reuse its tab');
+  await capture('conversation-tabs-1120');
+  await button('差异', strip).press('ArrowRight');
+  assert.equal(await strip.locator('.active').textContent(), '证据');
+  await button('证据', strip).press('ArrowLeft');
+  await button('任务', strip).click({ button: 'middle' });
+  assert.equal(await strip.locator('.active').textContent(), '差异');
+  await button('差异', strip).press('Delete');
+  assert.equal(await strip.locator('.active').textContent(), '证据');
+  await button('关闭标签页 证据', strip).click();
+  await inspector.waitFor({ state: 'hidden' });
   await button('Inspector', chatHeader).click();
+  await inspector.locator('.inspector-start').waitFor();
+  assert.equal(await tabs.count(), 1);
+  await button('差异', inspector.locator('.inspector-start')).click();
+  await inspector.locator('.review-files:visible').waitFor();
+  await button('Inspector', chatHeader).click();
+  await checkLayout(1280);
   sample.changes[0].patch = 'unrecognised range';
   await revisit();
   await card.waitFor();

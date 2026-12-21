@@ -423,7 +423,7 @@ async function browse(first = false) {
   await button('加载更早记录 ↑').click();
   const old = tab.locator('[data-turn="' + reviews[0].id + '"]');
   await old.getByRole('button', { name: '审查差异与证据' }).click();
-  await tab.getByText('只读记录', { exact: true }).waitFor();
+  await tab.getByText('只读记录', { exact: true }).filter({ visible: true }).waitFor();
   assert.equal(await button('复验原候选').count(), 0);
   await tab.goBack();
   await tab.getByText('revision-5', { exact: true }).waitFor();
@@ -433,7 +433,7 @@ async function browse(first = false) {
     .click();
   if (observe) await button('复验原候选').waitFor();
   else {
-    await tab.getByText('只读记录', { exact: true }).waitFor();
+    await tab.getByText('只读记录', { exact: true }).filter({ visible: true }).waitFor();
     await tab.getByRole('status').filter({ hasText: '构建证据不完整' }).waitFor();
     assert.equal(await button('复验原候选').count(), 0);
     assert.equal(await button('准备写回').count(), 0);

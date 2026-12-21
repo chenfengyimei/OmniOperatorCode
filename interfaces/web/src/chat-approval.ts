@@ -137,7 +137,10 @@ export async function canAutomaticallyDeliver(request: Request, grant: Grant, ru
   if (grant.mode !== 'full') return false;
   const original = grant.automatic?.get(run);
   if (original?.mode !== 'build') return false;
-  if (!['submit', 'feedback'].includes(original.action) || (session !== undefined && original.session !== session))
+  if (
+    !['submit', 'feedback'].includes(original.action) ||
+    (session !== undefined && original.session !== session)
+  )
     return false;
   const { intent } = await request<{ intent: RecentIntent | null }>({
     action: 'lookup',

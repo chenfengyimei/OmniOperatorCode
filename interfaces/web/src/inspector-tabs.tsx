@@ -2,14 +2,18 @@ import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from '
 import type { Focus } from './board/data.js';
 import type { Project, Reference, Snapshot } from './channel.js';
 import type { ComposerDraft } from './conversation.js';
+import type { Item } from './inspect.js';
 import type { Page, View } from './navigation.js';
 import { Icon, type IconName, Modal } from './ui.js';
 
-export type Destination = Page | 'details' | 'environment' | 'projects';
+export type Destination = Page | View | 'details' | 'environment' | 'projects' | 'web';
+type Selection = { index: number; item: Item };
 export type Place = {
   id: number;
   page: Destination;
   source?: Focus;
+  file?: Selection | undefined;
+  editor?: number;
   title?: string;
   drafts?: Map<string, ComposerDraft>;
   quote?: Reference | undefined;
@@ -20,16 +24,27 @@ export type InspectorTab = {
   id: number;
   name: string;
   query: string;
-  shortcuts: string[];
+  shortcuts: Destination[];
   path: Place[];
   at: number;
 };
 function newTab(id: number): InspectorTab {
-  return { id, name: '', query: '', shortcuts: ['diff', 'folder', 'pulse', 'chat'], path: [], at: -1 };
+  return {
+    id,
+    name: '',
+    query: '',
+    shortcuts: ['files', 'web', 'changes', 'tasks', 'evidence', 'chat', 'activity', 'results'],
+    path: [],
+    at: -1,
+  };
 }
 
 const labels: Record<Destination, [IconName, string, string]> = {
   files: ['folder', '文件', 'Files'],
+  web: ['globe', '网页预览', 'Web preview'],
+  changes: ['diff', '差异', 'Diff'],
+  tasks: ['task', '任务', 'Tasks'],
+  evidence: ['shield', '证据', 'Evidence'],
   activity: ['pulse', '活动流', 'Activity'],
   board: ['board', '工作台总览', 'Overview'],
   settings: ['key', '模型与供应商', 'Models & providers'],
@@ -37,7 +52,7 @@ const labels: Record<Destination, [IconName, string, string]> = {
   health: ['shield', '本地连接', 'Local connection'],
   organization: ['task', '项目任务', 'Project tasks'],
   tree: ['graph', '任务树', 'Tasks'],
-  results: ['diff', '变更', 'Changes'],
+  results: ['box', '项目变更', 'Project changes'],
   details: ['box', '运行详情', 'Run details'],
   approval: ['bell', '待我处理', 'Inbox'],
   recovery: ['history', '核查与恢复', 'Recovery'],
@@ -51,6 +66,10 @@ const labels: Record<Destination, [IconName, string, string]> = {
 };
 export function placeLabel(place: Place, en: boolean) {
   if (place.cleared) return en ? 'Unavailable' : '会话不可用';
+  if (place.file) {
+    const name = place.file.item.file.split('/').at(-1) || place.file.item.file;
+    return place.page === 'web' ? (en ? 'Preview · ' : '预览 · ') + name : name;
+  }
   if (place.title) return place.title;
   if (place.page === 'details' && place.source?.task) return en ? 'Task details' : '任务详情';
   if (place.page === 'chat' && place.source?.session) return en ? 'Conversation' : '会话';
@@ -90,10 +109,10 @@ export function useInspectorTabs() {
       ...(page === 'chat' && { drafts: new Map() }),
     };
   }
-  function append(page?: Destination, source?: Focus) {
+  function append(page?: Destination, source?: Focus, file?: Selection, editor?: number) {
     const tab = newTab(++serial.current);
     if (page) {
-      tab.path.push(place(page, source));
+      tab.path.push({ ...place(page, source), ...(file && { file }), ...(editor && { editor }) });
       tab.at = 0;
     }
     setTabs((tabs) => [...tabs, tab]);
@@ -105,12 +124,12 @@ export function useInspectorTabs() {
     setTabs(rest);
     if (id === selected) select(rest[index]?.id ?? rest.at(-1)?.id ?? 0);
   }
-  function update(patch: Partial<Omit<InspectorTab, 'id'>>) {
-    setTabs((tabs) => tabs.map((tab) => (tab.id === selected ? { ...tab, ...patch } : tab)));
+  function update(patch: Partial<Omit<InspectorTab, 'id'>>, id = selected) {
+    setTabs((tabs) => tabs.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab)));
   }
   // A late title or first-message receipt belongs only to the original pane.
   const patch = useCallback(
-    (id: number, value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh'>>) => {
+    (id: number, value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file'>>) => {
       setTabs((tabs) =>
         tabs.map((tab) =>
           tab.path.some((p) => p.id === id)
@@ -159,6 +178,41 @@ export function useInspectorTabs() {
     }
     update({ path: [...path, next], at: path.length });
   }
+  function openView(page: View, source: Focus) {
+    const found = tabs.find((tab) => {
+      const p = tab.path[tab.at];
+      return (
+        p?.page === page &&
+        (page === 'tasks' || (p.source?.session === source.session && p.source.run === source.run))
+      );
+    });
+    if (found) return select(found.id);
+    visit(page, source, !!current && (!!current.path.length || !!current.name || !!current.query));
+  }
+  function openFile(page: 'files' | 'web', index: number, item: Item, editor?: number) {
+    const found = tabs.find((tab) => {
+      const p = tab.path[tab.at];
+      return (
+        p?.page === page &&
+        p.editor === editor &&
+        p.file?.index === index &&
+        p.file.item.file === item.file &&
+        p.file.item.digest === item.digest
+      );
+    });
+    if (found) return select(found.id);
+    append(page, undefined, { index, item }, editor);
+  }
+  function move(id: number, target: number) {
+    setTabs((all) => {
+      const item = all.find((t) => t.id === id);
+      const at = all.findIndex((t) => t.id === target);
+      if (!item || at < 0 || id === target) return all;
+      const rest = all.filter((t) => t !== item);
+      rest.splice(at, 0, item);
+      return rest;
+    });
+  }
   return {
     tabs,
     current,
@@ -168,6 +222,9 @@ export function useInspectorTabs() {
     update,
     patch,
     visit,
+    openFile,
+    openView,
+    move,
     forget,
     edited: () => tabs.some((tab) => tab.path.some(unsaved)),
   };
@@ -176,35 +233,31 @@ export function useInspectorTabs() {
 export type Tabs = ReturnType<typeof useInspectorTabs>;
 export function InspectorHeader({
   en,
-  panel,
   group,
-  showTab,
-  showPanel,
+  hide,
   closeInspector,
 }: {
   en: boolean;
-  panel: View | undefined;
   group: Tabs;
-  showTab: () => void;
-  showPanel: (view: View | undefined) => void;
+  hide: () => void;
   closeInspector: RefObject<HTMLButtonElement | null>;
 }) {
   const active = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
-  const selected = panel ?? group.current?.id;
+  const dragged = useRef<number | undefined>(undefined);
+  const [drop, mark] = useState<number>();
+  const selected = group.current?.id;
+  const selectedIndex = group.tabs.findIndex((t) => t.id === selected);
   const [closing, confirmClose] = useState<number>();
   function close(id: number) {
     confirmClose(undefined);
     group.close(id);
-    if (group.tabs.length === 1) showPanel('changes');
+    if (group.tabs.length === 1) hide();
+    else if (selected !== id) active.current?.focus({ preventScroll: true });
   }
-  const fixedLabels = en
-    ? { changes: 'Changes', tasks: 'Tasks', evidence: 'Evidence' }
-    : { changes: '差异', tasks: '任务', evidence: '证据' };
-  const fixed = ['changes', 'tasks', 'evidence'] as const;
-  function activate(id: number) {
-    group.select(id);
-    showTab();
+  function requestClose(tab: InspectorTab) {
+    if (tab.path.some(unsaved)) confirmClose(tab.id);
+    else close(tab.id);
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: keep the active tab visible when adding or closing tabs.
   useLayoutEffect(() => {
@@ -222,7 +275,7 @@ export function InspectorHeader({
     resize.observe(list);
     for (const child of list.children) resize.observe(child);
     return () => resize.disconnect();
-  }, [selected]);
+  }, [selected, selectedIndex, group.tabs.length]);
   return (
     <header className="tabs">
       <div
@@ -256,48 +309,72 @@ export function InspectorHeader({
           buttons[next]?.click();
         }}
       >
-        {fixed.map((k) => (
-          <button
-            type="button"
-            key={k}
-            aria-pressed={panel === k}
-            ref={panel === k ? active : undefined}
-            className={panel === k ? 'active' : ''}
-            onClick={() => showPanel(k)}
-          >
-            {fixedLabels[k]}
-          </button>
-        ))}
         {group.tabs.map((tab) => {
           const current = selected === tab.id;
           const label = tabLabel(tab, en);
           const target = tab.path[tab.at];
           return (
-            <div key={tab.id} className="inspector-tab">
+            <div key={tab.id} className="inspector-tab" data-drop={drop === tab.id || undefined}>
               <button
                 type="button"
                 ref={current ? active : undefined}
                 aria-pressed={current}
-                title={label}
+                title={target?.file?.item.file ?? label}
                 className={current ? 'active' : ''}
-                onClick={() => activate(tab.id)}
+                draggable
+                onDragStart={(event) => {
+                  dragged.current = tab.id;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', '');
+                }}
+                onDragOver={(event) => {
+                  if (dragged.current === undefined) return;
+                  event.preventDefault();
+                  mark(dragged.current === tab.id ? undefined : tab.id);
+                }}
+                onDragLeave={() => mark(undefined)}
+                onDragEnd={() => {
+                  dragged.current = undefined;
+                  mark(undefined);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragged.current !== undefined) group.move(dragged.current, tab.id);
+                  dragged.current = undefined;
+                  mark(undefined);
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) requestClose(tab);
+                }}
+                onClick={() => group.select(tab.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Delete') {
+                    event.preventDefault();
+                    requestClose(tab);
+                  }
+                }}
               >
-                {target && <Icon name={labels[target.page][0]} size={13} />}
+                <Icon
+                  name={
+                    target
+                      ? target.page === 'files' && target.file
+                        ? 'page'
+                        : labels[target.page][0]
+                      : 'board'
+                  }
+                  size={14}
+                />
                 <span>{label}</span>
               </button>
-              {current && (
-                <button
-                  type="button"
-                  className="inspector-close-tab"
-                  aria-label={(en ? 'Close tab ' : '关闭标签页 ') + label}
-                  onClick={() => {
-                    if (tab.path.some(unsaved)) confirmClose(tab.id);
-                    else close(tab.id);
-                  }}
-                >
-                  <Icon name="close" size={13} />
-                </button>
-              )}
+              <button
+                type="button"
+                className="inspector-close-tab"
+                aria-label={(en ? 'Close tab ' : '关闭标签页 ') + label}
+                title={en ? 'Close tab' : '关闭标签页'}
+                onClick={() => requestClose(tab)}
+              >
+                <Icon name="close" size={13} />
+              </button>
             </div>
           );
         })}
@@ -309,18 +386,8 @@ export function InspectorHeader({
             autoComplete="off"
             aria-label={en ? 'All tabs' : '所有标签页'}
             value={selected}
-            onChange={(event) => {
-              const value = event.target.value;
-              const view = fixed.find((k) => k === value);
-              if (view) showPanel(view);
-              else activate(Number(value));
-            }}
+            onChange={(event) => group.select(Number(event.target.value))}
           >
-            {fixed.map((k) => (
-              <option key={k} value={k}>
-                {fixedLabels[k]}
-              </option>
-            ))}
             {group.tabs.map((tab) => (
               <option key={tab.id} value={tab.id}>
                 {tabLabel(tab, en)}
@@ -334,15 +401,18 @@ export function InspectorHeader({
         className="inspector-new-tab"
         title={en ? 'New tab' : '新标签页'}
         aria-label={en ? 'New tab' : '新标签页'}
-        onClick={() => {
-          group.append();
-          showTab();
-        }}
+        onClick={() => group.append()}
       >
         <Icon name="add" size={16} />
       </button>
-      <button type="button" ref={closeInspector} aria-label="Close" onClick={() => showPanel(undefined)}>
-        <Icon name="close" />
+      <button
+        type="button"
+        ref={closeInspector}
+        aria-label="Close"
+        title={en ? 'Hide side panel' : '收起侧栏'}
+        onClick={hide}
+      >
+        <Icon name="arrow" size={15} />
       </button>
       {closing !== undefined && (
         <Modal title={en ? 'Close this tab?' : '关闭此标签页？'} close={() => confirmClose(undefined)}>
@@ -388,49 +458,29 @@ export function InspectorStart({
     .filter((item) => item.state !== 'cleared' && (!needle || item.title.toLowerCase().includes(needle)))
     .slice(0, 6);
   const quick = [
-    {
-      label: en ? 'Changes' : '变更',
-      hint: en ? 'Review the latest candidate' : '查看最近候选版本',
-      icon: 'diff' as const,
-      run: () => visit('results'),
-    },
-    {
-      label: en ? 'Files' : '文件',
-      hint: en ? 'Browse the project source' : '浏览项目源码',
-      icon: 'folder' as const,
-      run: () => visit('files'),
-    },
-    {
-      label: en ? 'Activity' : '活动流',
-      hint: en ? 'Follow work as it happens' : '跟进执行与回执',
-      icon: 'pulse' as const,
-      run: () => visit('activity'),
-    },
-    {
-      label: en ? 'Chat' : '会话',
-      hint: en ? 'Start a chat on the right' : '在右侧新建对话',
-      icon: 'chat' as const,
-      run: () => visit('chat'),
-    },
-    {
-      label: en ? 'Models' : '模型与供应商',
-      hint: en ? 'Manage connections' : '管理全局连接',
-      icon: 'key' as const,
-      run: () => visit('settings'),
-    },
-    {
-      label: en ? 'Tasks' : '任务',
-      hint: en ? 'Inspect the task tree' : '查看任务与分工',
-      icon: 'task' as const,
-      run: () => visit('organization'),
-    },
-  ];
-  const visible = quick
-    .filter((item) => board || item.icon !== 'pulse')
+    { page: 'files', hint: en ? 'Browse source' : '浏览项目源码' },
+    { page: 'web', hint: en ? 'Preview HTML' : '预览本地 HTML' },
+    { page: 'changes', hint: en ? 'Review edits' : '查看代码修改' },
+    { page: 'tasks', hint: en ? 'Track progress' : '跟踪分工与进度' },
+    { page: 'evidence', hint: en ? 'Check results' : '核对验证结果' },
+    { page: 'chat', hint: en ? 'Start a chat' : '在右侧新建对话' },
+    { page: 'activity', hint: en ? 'Follow updates' : '跟进执行与回执' },
+    { page: 'results', hint: en ? 'Project changes' : '浏览项目成果' },
+    { page: 'settings', hint: en ? 'Manage connections' : '管理全局连接' },
+  ] as const;
+  const entries = quick.map(({ page, hint }) => ({
+    label: page === 'chat' ? (en ? 'Chat' : '会话') : labels[page][en ? 2 : 1],
+    page,
+    icon: labels[page][0],
+    hint,
+    run: () => visit(page),
+  }));
+  const visible = entries
+    .filter((item) => board || item.page !== 'activity')
     .filter((item) =>
       needle
         ? (item.label + ' ' + item.hint).toLowerCase().includes(needle)
-        : tab.shortcuts.includes(item.icon),
+        : tab.shortcuts.includes(item.page),
     );
   return (
     <div className="inspector-start">
@@ -465,18 +515,18 @@ export function InspectorStart({
             />
           </label>
           <div className="inspector-shortcuts">
-            {quick.map(({ icon, label }) => {
-              const active = tab.shortcuts.includes(icon);
+            {entries.map(({ page, label }) => {
+              const active = tab.shortcuts.includes(page);
               return (
                 <button
                   type="button"
                   aria-pressed={active}
-                  key={icon}
+                  key={page}
                   onClick={() =>
                     update({
                       shortcuts: active
-                        ? tab.shortcuts.filter((key) => key !== icon)
-                        : [...tab.shortcuts, icon],
+                        ? tab.shortcuts.filter((key) => key !== page)
+                        : [...tab.shortcuts, page],
                     })
                   }
                 >
@@ -525,6 +575,7 @@ export function InspectorStart({
               <button
                 type="button"
                 className="inspector-quick-card"
+                aria-label={item.label}
                 key={item.label}
                 onClick={() => item.run()}
               >

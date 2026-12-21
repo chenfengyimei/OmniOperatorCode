@@ -20,12 +20,15 @@ const paths = {
   settings: 'settings',
 } as const;
 export type Page = keyof typeof paths;
+export function isPage(page: string): page is Page {
+  return Object.hasOwn(paths, page);
+}
 export type View = 'changes' | 'tasks' | 'evidence';
 export type Location = {
   session: string;
   page: Page;
   point?: string | undefined;
-  panel: View | undefined;
+  panel: View | 'tabs' | undefined;
   run: string;
 };
 export const home: Location = { page: 'chat', session: '', panel: undefined, run: '' };
@@ -58,6 +61,7 @@ export function locate(hash: string, projects: Project[]) {
   if (conversation !== 'new' && !uuid.test(conversation)) return;
   if (
     inspector !== undefined &&
+    inspector !== 'tabs' &&
     inspector !== 'changes' &&
     inspector !== 'tasks' &&
     inspector !== 'evidence' &&

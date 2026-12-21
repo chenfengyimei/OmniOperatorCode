@@ -18,10 +18,10 @@ import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
-import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
+import { Files, Inbox, Organization, Recovery, ReviewPane } from './inspect.js';
 import { InspectorStart, type InspectorTab, type Place, placeLabel, type Tabs } from './inspector-tabs.js';
 import { type Models, type SessionModel, useModels } from './model-config.js';
-import type { Page } from './navigation.js';
+import { isPage, type Page } from './navigation.js';
 import type { ProfileControls } from './preferences.js';
 import { Health } from './privacy.js';
 import {
@@ -54,10 +54,17 @@ type Context = {
   main: string;
   events: Timeline['events'];
   candidate: string;
+  reviewIds: string[];
   attach: (quote: Reference) => void;
   close: RefObject<HTMLButtonElement | null>;
 };
-type PaneProps = Context & { place: Place; tab: InspectorTab; active: boolean; menu: SessionMenuState };
+type PaneProps = Context & {
+  actions: ReactNode;
+  place: Place;
+  tab: InspectorTab;
+  active: boolean;
+  menu: SessionMenuState;
+};
 
 export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean }) {
   const {
@@ -80,9 +87,38 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
     if (position !== undefined && old !== position && document.activeElement === document.body)
       back.current?.focus({ preventScroll: true });
   }, [position]);
+  const reading = page?.file?.index === snapshot.index;
+  const actions = tab && (
+    <>
+      {page && (
+        <button
+          type="button"
+          title={en ? 'Refresh' : '刷新'}
+          aria-label={en ? 'Refresh tab' : '刷新标签页'}
+          onClick={() => {
+            if (page.page === 'settings') return ctx.models.reload();
+            if (page.page === 'files' || page.page === 'web')
+              group.patch(page.id, { refresh: (page.refresh ?? 0) + 1 });
+            ctx.tools.refresh();
+          }}
+        >
+          <Icon name="refresh" size={14} />
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={!page}
+        aria-label={en ? 'Tab home' : '返回快捷入口'}
+        title={en ? 'Tab home' : '返回快捷入口'}
+        onClick={() => group.update({ at: -1 })}
+      >
+        <Icon name="board" size={15} />
+      </button>
+    </>
+  );
   return (
     <>
-      {tab && (page || tab.path.length > 0) && (
+      {tab && !reading && (page || tab.path.length > 0) && (
         <div className="pane-toolbar">
           <button
             type="button"
@@ -116,29 +152,7 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
               <Icon name="more" />
             </button>
           )}
-          {page && (
-            <button
-              type="button"
-              title={en ? 'Refresh' : '刷新'}
-              aria-label={en ? 'Refresh tab' : '刷新标签页'}
-              onClick={() => {
-                if (page.page === 'settings') return ctx.models.reload();
-                if (page.page === 'files') group.patch(page.id, { refresh: (page.refresh ?? 0) + 1 });
-                ctx.tools.refresh();
-              }}
-            >
-              <Icon name="refresh" size={14} />
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={!page}
-            aria-label={en ? 'Tab home' : '返回快捷入口'}
-            title={en ? 'Tab home' : '返回快捷入口'}
-            onClick={() => group.update({ at: -1 })}
-          >
-            <Icon name="board" size={15} />
-          </button>
+          {actions}
         </div>
       )}
       {tab && !page && (
@@ -153,7 +167,11 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
           visit={(destination, source) =>
             group.visit(
               destination,
-              destination === 'results' && ctx.candidate ? { session: ctx.main, run: ctx.candidate } : source,
+              destination === 'changes' ||
+                destination === 'evidence' ||
+                (destination === 'results' && ctx.candidate)
+                ? { session: ctx.main, run: ctx.candidate }
+                : source,
             )
           }
         />
@@ -168,6 +186,7 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
               place={item}
               tab={t}
               active={active}
+              actions={active && reading ? actions : null}
               menu={{ trigger, open: active && menu, toggle }}
             />
           );
@@ -220,7 +239,7 @@ function Pane(props: LivePane) {
   const en = props.tools.lang;
   const error = useCallback((reason: unknown) => report(describe(reason, en)), [en]);
   const tools = { ...props.tools, error };
-  const [file, pick] = useState<{ index: number; item: Item }>();
+  const file = place.file;
   const [graph, locate] = useState<GraphRequest>();
   const session = source?.session ?? '',
     run = source?.run ?? '';
@@ -230,21 +249,32 @@ function Pane(props: LivePane) {
     ...board,
     session,
     run,
-    page: page === 'details' || page === 'environment' || page === 'projects' ? 'board' : page,
+    page: isPage(page) ? page : 'board',
     folders,
     open: (destination, link) => visit(destination, link && { session: link.session, run: link.run }),
     inspect: ({ run, session, task, tab }) =>
       visit('details', { run, session, ...(task && { task }), ...(tab !== undefined && { tab }) }),
   };
+  // File and preview tabs opened by another editor must keep their caller,
+  // even after reordering tabs. Never redirect a closed editor's quote.
+  const editorId = place.editor ?? tab.path.slice(0, tab.at).findLast((p) => p.page === 'chat')?.id;
   const attach = (ref: Reference) => {
-    // Quotes from a chat's file picker go back to that editor, never to a sibling.
-    const parent = tab.path.slice(0, tab.at).findLastIndex((p) => p.page === 'chat');
-    const editor = tab.path[parent];
-    if (editor?.cleared) return;
-    if (editor && (!editor.source?.session || editor.source.session !== main)) {
-      group.update({ at: parent });
-      patch(editor.id, { quote: ref });
-    } else props.attach(ref);
+    if (!editorId) return props.attach(ref);
+    const owner = group.tabs.find((t) => t.path.some((p) => p.id === editorId));
+    const at = owner?.path.findIndex((p) => p.id === editorId) ?? -1;
+    const editor = owner?.path[at];
+    if (!owner || !editor || editor.cleared) {
+      report(
+        en
+          ? 'The original chat is closed. Open a file from the destination chat.'
+          : '原对话已关闭，请从需要引用的对话重新打开文件。',
+      );
+      return;
+    }
+    if (editor.source?.session && editor.source.session === main) return props.attach(ref);
+    group.select(owner.id);
+    group.update({ at }, owner.id);
+    patch(editor.id, { quote: ref });
   };
   const name = useCallback((title: string) => patch(place.id, { title }), [patch, place.id]);
   const selected = usePage(
@@ -256,9 +286,34 @@ function Pane(props: LivePane) {
     switch (page) {
       case 'projects':
         return props.projects(visit, true);
+      case 'changes':
+      case 'evidence': {
+        // A retained review is usable only in its original conversation and
+        // while the authoritative thread still contains the selected run.
+        const selected = session === main && props.reviewIds.includes(run) ? run : '';
+        const latest = !run && (!session || session === main) ? candidate : '';
+        return (
+          <ReviewPane
+            key={selected || latest}
+            tools={tools}
+            delivery={delivery}
+            run={selected || latest}
+            closeInspector={close}
+            epoch={epoch}
+            attach={attach}
+            evidence={page === 'evidence'}
+          />
+        );
+      }
+      case 'web':
       case 'files':
         return (
           <Files
+            actions={props.actions}
+            webOnly={page === 'web'}
+            openTab={(item, preview) =>
+              group.openFile(preview ? 'web' : 'files', snapshot.index, item, editorId)
+            }
             key={snapshot.index}
             prefix={'inspector-' + place.id + '-'}
             refresh={place.refresh ?? 0}
@@ -268,10 +323,7 @@ function Pane(props: LivePane) {
             index={snapshot.index}
             file={file?.index === snapshot.index ? file.item : undefined}
             expired={!!file && file.index !== snapshot.index}
-            open={(item) => {
-              pick(item ? { index: snapshot.index, item } : undefined);
-              name(item?.file.split('/').at(-1) ?? '');
-            }}
+            open={(item) => patch(place.id, { file: item ? { index: snapshot.index, item } : undefined })}
             attach={attach}
           />
         );
@@ -359,6 +411,7 @@ function Pane(props: LivePane) {
       case 'agents':
       case 'tree':
         return c && <Tasks c={c} agents={page === 'agents'} />;
+      case 'tasks':
       case 'organization':
         return <Organization tools={tools} epoch={epoch} choose={choose} compact />;
       case 'recovery':

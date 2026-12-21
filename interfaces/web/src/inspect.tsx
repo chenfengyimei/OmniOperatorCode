@@ -1,9 +1,9 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Board, Link } from './board/data.js';
 import { InterruptedTurns } from './board/home.js';
 import { Changes, type Review } from './changes.js';
-import type { Anchor, ChangeAnchor, Page, SourcePage, Tools } from './channel.js';
+import type { Anchor, ChangeAnchor, SourceItem as Item, Page, SourcePage, Tools } from './channel.js';
 import { key, matchesSource, NotSent } from './channel.js';
 import { type Approval, checkedScope } from './chat-approval.js';
 import { useReceiptHeading } from './focus.js';
@@ -15,19 +15,29 @@ import { RecentIntents } from './recent.js';
 import { InspectTicket, unresolved, useDeadline } from './ticket.js';
 import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
+import { templateFile, templateStart, WebPreview, webDocument } from './web-preview.js';
 
-export type Item = { file: string; digest: string; size?: number; line?: number };
+export type { Item };
+
 type Source = SourcePage & { symbols: { name: string; line: number }[]; truncated: boolean; start: number };
+type OpenTab = (item: Item, preview: boolean) => void;
+
 function FileTree({
   items,
   selected,
   choose,
+  openTab,
+  en,
+  webOnly,
   prefix = '',
   flat,
 }: {
   items: Item[];
   selected: Item | undefined;
   choose: (item: Item) => void;
+  openTab: OpenTab | undefined;
+  en: boolean;
+  webOnly: boolean;
   prefix?: string;
   flat: boolean;
 }) {
@@ -53,23 +63,48 @@ function FileTree({
           <summary title={path}>
             <Icon name="folder" /> {path.slice(prefix.length, -1)}
           </summary>
-          <FileTree items={children} selected={selected} choose={choose} flat={false} prefix={path} />
+          <FileTree
+            items={children}
+            selected={selected}
+            choose={choose}
+            openTab={openTab}
+            en={en}
+            webOnly={webOnly}
+            flat={false}
+            prefix={path}
+          />
         </details>
       ))}
-      {leaves.map((i) => (
-        <button
-          type="button"
-          className={'nav ' + (selected?.file === i.file ? 'active' : '')}
-          aria-current={selected?.file === i.file ? 'true' : undefined}
-          key={i.file}
-          onClick={() => choose({ ...i })}
-          title={i.file}
-        >
-          <Icon name="code" />
-          <span>{i.file.slice(prefix.length)}</span>
-          {!!i.line && <small>L{i.line}</small>}
-        </button>
-      ))}
+      {leaves.map((i) => {
+        const label = (en ? 'Open in new tab ' : '在新标签页打开 ') + i.file;
+        const row = (
+          <button
+            type="button"
+            className={'nav ' + (selected?.file === i.file ? 'active' : '')}
+            aria-current={selected?.file === i.file ? 'true' : undefined}
+            key={i.file}
+            onClick={(event) => {
+              if (openTab && (event.metaKey || event.ctrlKey)) openTab(i, webOnly);
+              else choose({ ...i });
+            }}
+            title={i.file}
+          >
+            <Icon name={webOnly ? 'globe' : 'code'} />
+            <span>{i.file.slice(prefix.length)}</span>
+            {!!i.line && <small>L{i.line}</small>}
+          </button>
+        );
+        return openTab ? (
+          <div key={i.file} className="file-tab-row">
+            {row}
+            <button type="button" title={label} aria-label={label} onClick={() => openTab(i, webOnly)}>
+              <Icon name="external" size={14} />
+            </button>
+          </div>
+        ) : (
+          row
+        );
+      })}
     </>
   );
 }
@@ -229,6 +264,9 @@ function QuoteRange({
 }
 
 export function Files({
+  actions,
+  webOnly = false,
+  openTab,
   prefix = '',
   refresh = 0,
   projects,
@@ -245,6 +283,9 @@ export function Files({
   refresh?: number;
   projects: () => void;
   scan: ReturnType<typeof useOperationReceipt>;
+  actions?: ReactNode;
+  webOnly?: boolean;
+  openTab?: OpenTab;
   file: Item | undefined;
   open: (item?: Item) => void;
   expired: boolean;
@@ -267,6 +308,19 @@ export function Files({
     [pages, track] = useState<number[]>([]);
   // A suspended tab retains its exact list and scroll position while revalidating.
   const list = listing?.offset === offset && listing.query === submitted ? listing : undefined;
+  const [templates, setTemplates] = useState(false);
+  const previewing = webOnly && !!file;
+  const rows = !webOnly
+    ? list?.items
+    : templates
+      ? list?.items.filter((item) => item.line && templateFile(item))
+      : list?.items.filter(webDocument);
+  function search(value: string, templates = false) {
+    setTemplates(templates);
+    commit(value);
+    track([]);
+    move(0);
+  }
   const scanFailure = notSent || scan.reason;
   const tree = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -319,7 +373,7 @@ export function Files({
   const source = result?.selection === file ? result?.preview : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a manual refresh revalidates the current query.
   useEffect(() => {
-    if (!index) return;
+    if (!index || previewing) return;
     let active = true;
     const load = async () => {
       const result = submitted
@@ -340,11 +394,11 @@ export function Files({
     return () => {
       active = false;
     };
-  }, [request, index, offset, submitted, error, refresh]);
+  }, [request, index, offset, submitted, error, refresh, previewing]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a manual refresh revalidates the same selection.
   useEffect(() => {
     reject('');
-    if (!file) {
+    if (!file || webOnly) {
       show(undefined);
       return;
     }
@@ -368,7 +422,7 @@ export function Files({
     return () => {
       active = false;
     };
-  }, [index, file, request, refresh]);
+  }, [index, file, request, refresh, webOnly]);
   const positioned = useRef<Item | undefined>(undefined);
   useLayoutEffect(() => {
     if (jumpTarget.current?.item !== file) jumpTarget.current = undefined;
@@ -385,17 +439,50 @@ export function Files({
     }
     row?.scrollIntoView({ block: 'center' });
   }, [source, file, prefix]);
+  if (webOnly && file && openTab)
+    return (
+      <WebPreview
+        actions={actions}
+        key={file.file + ':' + refresh}
+        file={file}
+        index={index}
+        tools={tools}
+        back={() => open(undefined)}
+        code={() => openTab(file, false)}
+      />
+    );
   return (
     <section className={'files ' + (file ? 'reading' : '')}>
       <aside ref={tree}>
         <header>
-          <h2>{en ? 'Source' : '项目源码'}</h2>
+          <h2>{webOnly ? (en ? 'Web preview' : '网页预览') : en ? 'Source' : '项目源码'}</h2>
           <button type="button" disabled={!tools.allow('chat') || scan.busy} onClick={() => void rescan()}>
             <Icon name="refresh" />
             {index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan' : '扫描'}
           </button>
         </header>
         <WorkingFolder name={tools.project.name} en={en} show={projects} />
+        {webOnly && (
+          <>
+            <div className="preview-kind">
+              <button type="button" aria-pressed={!templates} onClick={() => search(query.trim())}>
+                {en ? 'HTML files' : 'HTML 文件'}
+              </button>
+              <button type="button" aria-pressed={templates} onClick={() => search('<html', true)}>
+                {en ? 'JS / TS templates' : 'JS / TS 模板'}
+              </button>
+            </div>
+            <p className="preview-guide">
+              {templates
+                ? en
+                  ? 'Find HTML in scripts up to 64 KiB. Only static templates can be previewed.'
+                  : '查找 64 KiB 以内源码中的 HTML。仅预览静态模板，不执行代码。'
+                : en
+                  ? 'Select an HTML page from this project. Scripts and external resources are disabled.'
+                  : '选择项目里的 HTML 页面。静态预览已禁用脚本和外部资源。'}
+            </p>
+          </>
+        )}
         {scan.unconfirmed && (
           <div className="warning break" role="status">
             <p>
@@ -448,11 +535,10 @@ export function Files({
         <form
           autoComplete="off"
           className="search"
+          hidden={templates}
           onSubmit={(e) => {
             e.preventDefault();
-            commit(query.trim());
-            track([]);
-            move(0);
+            search(query.trim());
           }}
         >
           <Icon name="search" />
@@ -483,7 +569,8 @@ export function Files({
           list && (
             <>
               <p className="muted">
-                {en ? 'Index' : '索引'} v{index} · {submitted || (en ? 'Files' : '文件')}
+                {en ? 'Index' : '索引'} v{index} ·{' '}
+                {templates ? (en ? 'Templates' : '页面模板') : submitted || (en ? 'Files' : '文件')}
               </p>
               {(offset > 0 || list.next !== null) && (
                 <small>
@@ -491,16 +578,36 @@ export function Files({
                   {offset + 1}
                 </small>
               )}
-              {submitted && (
+              {submitted && !templates && (
                 <small>
                   {en
                     ? 'Names and first text match per readable file up to 64 KiB.'
                     : '匹配文件名及每个可读文件的首处文本，正文范围限 64 KiB 以内文件。'}
                 </small>
               )}
-              <FileTree items={list.items} selected={file} choose={open} flat={!!submitted} />
-              {!list.items.length && (
-                <Empty icon="search">{en ? 'No matches in this page' : '本页未匹配'}</Empty>
+              <FileTree
+                items={rows ?? []}
+                selected={file}
+                choose={open}
+                openTab={openTab}
+                en={en}
+                webOnly={webOnly}
+                flat={!!submitted}
+              />
+              {!rows?.length && (
+                <Empty icon="search">
+                  {templates
+                    ? en
+                      ? 'No templates on this page.'
+                      : '本页没有匹配的模板。'
+                    : webOnly
+                      ? en
+                        ? 'No HTML here. Add an HTML file and rescan, or check the next page.'
+                        : '本页没有 HTML。可添加 .html 文件后重新扫描，或翻页查找。'
+                      : en
+                        ? 'No matches in this page'
+                        : '本页未匹配'}
+                </Empty>
               )}
               <footer>
                 {offset > 0 && (
@@ -560,6 +667,15 @@ export function Files({
                 <p dir="auto">{file.file}</p>
                 <code>{file.digest}</code>
               </details>
+              {openTab &&
+                (webDocument(file) ||
+                  (templateFile(file) && source && templateStart.test(source.items.join('\n')))) && (
+                  <button type="button" onClick={() => openTab(file, true)}>
+                    <Icon name="globe" size={14} />
+                    {en ? 'Preview' : '预览网页'}
+                  </button>
+                )}
+              {actions}
             </header>
             {unreadable && (
               <p className="warning" role="alert">

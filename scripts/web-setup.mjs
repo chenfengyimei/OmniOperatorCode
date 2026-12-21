@@ -46,6 +46,32 @@ try {
   save(join(first, 'main.js'), 'export const a = 2;');
   if (!empty) save(join(second, 'index.js'), 'export const b = 3;');
   save(join(first, 'check.mjs'), 'import "./main.js";');
+  save(
+    join(first, 'preview.html'),
+    [
+      '<html><head><style>body{background:#f4f4ff} h1{color:#224488;background-image:url(/forbidden-css)}</style>',
+      '<meta http-equiv="refresh" content="0;url=/forbidden-navigation"></head>',
+      '<body><h1 onclick="parent.location.hash=123">星河工作室</h1>',
+      '<script>parent.location.hash=123</script><img src="/forbidden-img"><iframe src="/forbidden-frame"></iframe>',
+      '<form action="/forbidden-form"><input></form><a href="/forbidden-link">链接</a>',
+      ...Array(200).fill(''),
+      '<p style="font-weight:700">第二页正文</p></body></html>',
+    ].join('\n'),
+  );
+  save(join(first, 'toolong.htm'), 'row\n'.repeat(2001));
+  save(join(first, 'oversized.html'), '文'.repeat(90_000));
+  save(
+    join(first, 'site.js'),
+    [
+      "const theme = 'main{color:#234567}';",
+      'fetch("/forbidden-runtime");',
+      'function render() {',
+      `  return \`<!doctype html><html><head><style>\${theme}</style></head>`,
+      '    <body><main>静态模板</main><script>parent.location.hash=123</script></body></html>`;',
+      '}',
+    ].join('\n'),
+  );
+  save(join(first, 'view.ts'), `export const view = \`<html><body>\${getData()}</body></html>\`;`);
   const hash = 'a'.repeat(64);
   save(join(guest, 'fixture.json'), JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash }));
   save(
@@ -94,13 +120,18 @@ try {
     cost: 1000000,
     rate: 1000000,
   });
-  browser = await chromium.launch();
+  const executablePath = process.env.OMNI_WEB_EXECUTABLE;
+  browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   page = await browser.newPage({
     viewport: { width: 1280, height: 860 },
     colorScheme: 'light',
     locale: 'zh-CN',
   });
   page.setDefaultTimeout(6000);
+  await page.route('**/forbidden-*', (route) => {
+    errors.push('preview requested a resource');
+    return route.abort();
+  });
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('request', (r) => {
     if (!r.url().endsWith('/workbench/v1')) return;
@@ -229,6 +260,41 @@ try {
   const current = right.locator('.inspector-page:visible');
   const shortcut = (name) => right.locator('.inspector-quick-card').filter({ hasText: name }).click();
   const tabAction = (name) => right.getByRole('button', { name, exact: true }).click();
+  const strip = right.locator('.inspector-tab-list');
+  const tabs = strip.locator('button[aria-pressed]');
+  const divider = page.getByRole('separator', { name: '调整侧栏大小' });
+  const main = page.locator('main');
+  for (const width of [1120, 960, 820, 720, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    const chat = await main.boundingBox();
+    const side = await right.boundingBox();
+    assert(!(await main.evaluate((el) => el.inert)));
+    assert.equal(await page.locator('.shade,.scrim,[aria-modal=true]').count(), 0);
+    if (width >= 720) {
+      assert(chat.width >= 390 && side.width >= 310);
+      assert(Math.abs(chat.x + chat.width - side.x) < 1);
+    } else assert(Math.abs(chat.y + chat.height - side.y) < 1);
+    assert(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await field.click();
+    assert(await field.evaluate((el) => el === document.activeElement));
+    assert.equal(await field.inputValue(), '请检查这个项目');
+    await capture('split-' + width);
+  }
+  await page.setViewportSize({ width: 1120, height: 820 });
+  await page.waitForSelector('.inspector-divider[aria-orientation=vertical]');
+  const initial = (await right.boundingBox()).width;
+  await divider.press('ArrowLeft');
+  assert.equal((await right.boundingBox()).width, initial + 24);
+  const edge = await divider.boundingBox();
+  await page.mouse.move(edge.x + 4, 350);
+  await page.mouse.down();
+  await page.mouse.move(edge.x - 44, 350, { steps: 5 });
+  await page.mouse.up();
+  assert.equal((await right.boundingBox()).width, initial + 72);
+  await divider.dblclick();
+  assert.equal((await right.boundingBox()).width, initial);
+  assert.deepEqual(await tabs.allTextContents(), ['快捷入口']);
   await shortcut('文件');
   await current.getByLabel('搜索文件或内容').fill('main');
   await current.getByTitle('main.js', { exact: true }).click();
@@ -249,6 +315,12 @@ try {
   assert.equal(page.url(), original);
   await tabAction('标签页后退');
   await tabAction('浏览文件');
+  await tabAction('在新标签页打开 check.mjs');
+  await current.getByRole('button', { name: 'L1', exact: true }).click();
+  await current.locator('.composer .chip').filter({ hasText: 'check.mjs' }).waitFor();
+  assert.equal(await page.locator('main .composer .chip').count(), 0);
+  await tabAction('关闭标签页 check.mjs');
+  await tabAction('标签页前进');
   await current.getByTitle('main.js', { exact: true }).click();
   await current.getByRole('button', { name: 'L1', exact: true }).click();
   await current.locator('.composer .chip').waitFor();
@@ -289,6 +361,71 @@ try {
   assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
   assert.equal(await page.locator('main .seg [aria-pressed=true]').textContent(), '构建');
   await capture('inspector-quote');
+  stage = 'independent source and HTML tabs';
+  await tabAction('新标签页');
+  await shortcut('文件');
+  await tabAction('在新标签页打开 main.js');
+  await current.locator('.code').getByText('export const a = 2;').waitFor();
+  const before = await tabs.count();
+  await tabAction('文件');
+  await tabAction('在新标签页打开 main.js');
+  assert.equal(await tabs.count(), before);
+  await tabAction('关闭标签页 main.js');
+  await tabAction('新标签页');
+  await shortcut('网页预览');
+  assert.equal(await current.getByTitle('main.js', { exact: true }).count(), 0);
+  await current.getByTitle('preview.html', { exact: true }).click();
+  const preview = current.frameLocator('iframe');
+  const headline = preview.locator('h1');
+  await headline.waitFor();
+  assert.equal(await headline.evaluate((el) => getComputedStyle(el).color), 'rgb(34, 68, 136)');
+  assert.equal(
+    await preview.getByText('第二页正文').evaluate((el) => getComputedStyle(el).fontWeight),
+    '700',
+  );
+  assert.equal(await preview.locator('script, iframe, img, form, input, [href], [onclick]').count(), 0);
+  await headline.click();
+  await capture('inspector-web');
+  await tabAction('查看源码');
+  await current.locator('.code').waitFor();
+  const withSource = await tabs.count();
+  await tabAction('预览网页');
+  await headline.waitFor();
+  assert.equal(await tabs.count(), withSource);
+  await tabAction('返回文件列表');
+  await current.getByTitle('toolong.htm', { exact: true }).click();
+  await current.getByRole('alert').filter({ hasText: '2000 行' }).waitFor();
+  assert.equal(await current.locator('iframe').count(), 0);
+  await tabAction('返回文件列表');
+  await current.getByTitle('oversized.html', { exact: true }).click();
+  await current.getByRole('alert').filter({ hasText: '256 KiB' }).waitFor();
+  assert.equal(await current.locator('iframe').count(), 0);
+  await tabAction('返回文件列表');
+  await tabAction('JS / TS 模板');
+  await current.getByTitle('site.js', { exact: true }).click();
+  const content = preview.getByText('静态模板', { exact: true });
+  await content.waitFor();
+  assert.equal(await content.evaluate((el) => getComputedStyle(el).color), 'rgb(35, 69, 103)');
+  assert.equal(await preview.locator('script').count(), 0);
+  await capture('inspector-template');
+  await tabAction('查看源码');
+  await tabAction('预览网页');
+  await content.waitFor();
+  await tabAction('返回文件列表');
+  await current.getByTitle('view.ts', { exact: true }).click();
+  await current.getByRole('alert').filter({ hasText: '动态表达式' }).waitFor();
+  assert.equal(await current.locator('iframe').count(), 0);
+  await tabAction('新对话');
+  await tabAction('标签页前进');
+  await tabAction('返回文件列表');
+  await tabAction('在新标签页打开 main.js');
+  await strip.getByRole('button', { name: '关闭标签页 文件', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '仍然关闭' }).click();
+  await current.getByRole('button', { name: 'L1', exact: true }).click();
+  await current.getByRole('alert').filter({ hasText: '原对话已关闭' }).waitFor();
+  await main.locator('.composer .chip').filter({ hasText: 'check.mjs' }).waitFor();
+  assert.equal(page.url(), original);
+  assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
   stage = 'restart';
   await page.goto('about:blank');
   client.close();

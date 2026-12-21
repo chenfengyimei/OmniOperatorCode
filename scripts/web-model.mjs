@@ -846,6 +846,16 @@ try {
   await oldPlan.click();
   await continueBtn.waitFor();
   assert(page.url().includes('/c/' + originalSession + '/closed/'));
+  const checkpoint = page.url();
+  const toggleInspector = top.getByRole('button', { name: 'Inspector' });
+  await toggleInspector.click();
+  await page.locator('#inspector .inspector-start').waitFor();
+  assert.equal(page.url(), checkpoint.replace('/closed/', '/tabs/'));
+  await page.reload();
+  await page.locator('#inspector .inspector-start').waitFor();
+  await continueBtn.waitFor();
+  await toggleInspector.click();
+  assert.equal(page.url(), checkpoint);
   await page.reload();
   await continueBtn.waitFor();
   await draftReady.waitFor();

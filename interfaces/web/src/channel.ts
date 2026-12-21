@@ -413,6 +413,7 @@ export type Timeline = {
 };
 export type Anchor = NonNullable<Extract<WebCommand, { action: 'submit' }>['anchor']>;
 type SourceIdentity = Pick<Anchor, 'index' | 'file' | 'digest'>;
+export type SourceItem = Pick<SourceIdentity, 'file' | 'digest'> & { size?: number; line?: number };
 export type SourcePage = SourceIdentity & Pick<Page<string>, 'items' | 'total' | 'next'>;
 
 // WB15 binds the returned page to both the selected bytes and the scan.

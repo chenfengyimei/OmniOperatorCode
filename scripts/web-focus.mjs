@@ -163,9 +163,14 @@ try {
     await focus('.toggle');
     await activate('button[aria-label="Inspector"]');
     await focus('.inspector .active');
-    assert.equal(await page.getByRole('dialog', { name: en ? 'Inspector' : '任务详情' }).count(), 1);
+    assert.equal(await page.getByRole('complementary', { name: en ? 'Inspector' : '会话侧栏' }).count(), 1);
+    assert.equal(await page.getByRole('dialog').count(), 0);
     await fits('.inspector header');
-    await cycle('.inspector');
+    assert(!(await page.locator('main').evaluate((el) => el.inert)));
+    await key('Shift+Tab');
+    await focus('.inspector-divider');
+    await key('Shift+Tab');
+    await focus('main *');
     await key('Escape');
     await focus('button[aria-label="Inspector"]');
     await key('Control+k');
@@ -181,8 +186,9 @@ try {
     assert(!(await page.locator('main').evaluate((el) => el.inert)));
     await page.locator('.rail .project').focus();
     await page.setViewportSize({ width: 1024, height: 680 });
-    await focus('.inspector .active');
-    await cycle('.inspector');
+    await focus('.rail .project');
+    assert(!(await page.locator('main').evaluate((el) => el.inert)));
+    assert.equal(await page.locator('.inspector-divider').getAttribute('aria-orientation'), 'vertical');
     await key('Escape');
     await focus('button[aria-label="Inspector"]');
     await activate('button[aria-label="Collapse"]');

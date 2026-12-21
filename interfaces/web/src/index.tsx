@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Badge,
@@ -13,6 +13,7 @@ import {
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
 import { BrowserPending } from './browser-access.ts';
+import { useBuildDefaults } from './build-defaults.js';
 import {
   type Access,
   type Channel,
@@ -31,23 +32,14 @@ import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
-import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
+import { Files, Inbox, type Item, Organization, Recovery } from './inspect.js';
+import { InspectorDivider } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
 import { type SessionModel, useModels } from './model-config.js';
-import {
-  home,
-  type Location,
-  locate,
-  type Page,
-  pathFor,
-  projectPath,
-  useAddress,
-  type View,
-} from './navigation.js';
-import { useBuildDefaults } from './build-defaults.js';
-import { usePreferences } from './preferences.js';
+import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
+import { usePreferences } from './preferences.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
@@ -205,7 +197,7 @@ function ProjectView({
   const [threadTitle, setTitle] = useState('');
   const [reviews, available] = useState<{ session: string; ids: string[] }>();
   // A pasted locator cannot pair a review from another conversation with this composer.
-  const candidate = reviews?.session === session && reviews.ids.includes(run) ? run : '';
+  const reviewIds = reviews?.session === session ? reviews.ids : [];
   const [modal, show] = useState<'projects' | 'search' | ''>(''),
     [query, search] = useState(''),
     [older, archive] = useState(false);
@@ -254,10 +246,15 @@ function ProjectView({
   const shortcuts = useInspectorTabs();
   const { forget } = shortcuts;
   const inspectorOpen = page === 'chat' && !!panel;
-  const [inspectorHome, setInspectorHome] = useState(false);
-  useEffect(() => {
-    if (page !== 'chat' || panel !== 'changes') setInspectorHome(false);
-  }, [page, panel]);
+  // Only a navigation opens a deep link. Ordinary tab changes are page-local,
+  // so switching tabs cannot select a review again on a later refresh.
+  const openPanel = useEffectEvent(() => {
+    if (!inspectorOpen) return;
+    if (panel && panel !== 'tabs') shortcuts.openView(panel, { session, run });
+    else if (!shortcuts.current) shortcuts.append();
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: process the initial locator and subsequent history visits once.
+  useLayoutEffect(() => openPanel(), [inspectorOpen, panel, session, run]);
   const modern = enabled && channel.board;
   const overview = usePage(
     { request, epoch, cursor: snapshot?.cursor ?? 0 },
@@ -310,11 +307,9 @@ function ProjectView({
   const lastPanel = useRef(panel);
   const menuButton = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
-  const details = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow(959),
-    floating = useNarrow(1279);
+  const details = useRef<HTMLElement>(null);
+  const narrow = useNarrow(959);
   const menuOpen = narrow && navOpen;
-  const inDetails = floating && !!panel && page === 'chat' && !menuOpen;
   const railHidden = narrow ? !menuOpen : collapsed;
   const hiddenBefore = useRef(railHidden);
   const railFocus = useRef(false);
@@ -328,7 +323,6 @@ function ProjectView({
   const openChat = useCallback(
     (s: string) => {
       if (!s) archive(false);
-      setInspectorHome(false);
       navigate({ ...home, session: s });
       drawer(false);
       show('');
@@ -366,19 +360,14 @@ function ProjectView({
     navigate(home, true);
     warn(en ? 'This conversation is no longer available.' : '此会话已清除或不可访问。');
   }, [drafts, modes, sessionModels, permissions, bookmarks, navigate, session, en]);
-  const tab = useCallback(
-    (panel: View | undefined) => {
-      setInspectorHome(false);
-      navigate({ page: 'chat', session, run, panel });
-    },
-    [navigate, session, run],
-  );
-  const openInspectorHome = useCallback(() => {
-    setInspectorHome(true);
-    navigate({ page: 'chat', session, run, panel: 'changes' });
-  }, [navigate, session, run]);
+  // A recovery link targets the main thread even while tabs are open.
+  // A review deep link targets its own pane and must not scroll the thread on close.
+  const threadRun = !panel || panel === 'tabs' ? run : '';
+  const hideInspector = useCallback(() => {
+    navigate({ ...home, session, run: threadRun });
+  }, [navigate, session, threadRun]);
+  const showInspector = () => navigate({ ...home, session, run: threadRun, panel: 'tabs' });
   const route = (v: Page) => {
-    setInspectorHome(false);
     if (channel.board && sections.some(([p]) => p === v)) toggleBoard(true);
     focus([]);
     navigate({
@@ -529,10 +518,7 @@ function ProjectView({
     if (!narrow && navOpen) drawer(false);
     if (covered || modal) return;
     const active = document.activeElement;
-    if (inDetails) {
-      if (!details.current?.contains(active))
-        details.current?.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
-    } else if (
+    if (
       (menuOpen && !navigation.current?.contains(active)) ||
       (hiddenBefore.current &&
         !railHidden &&
@@ -547,7 +533,7 @@ function ProjectView({
     )
       menuButton.current?.focus();
     hiddenBefore.current = railHidden;
-  }, [menuOpen, inDetails, narrow, railHidden, covered, navOpen, modal]);
+  }, [menuOpen, narrow, railHidden, covered, navOpen, modal]);
   // Native modal dialogs live above the page's stacking contexts. A
   // disconnected page must discard them before painting the privacy cover.
   useLayoutEffect(() => {
@@ -567,14 +553,14 @@ function ProjectView({
         covered
       )
         return;
-      if (menuOpen || inDetails) wrapTab(e, menuOpen ? navigation.current : details.current);
+      if (menuOpen) wrapTab(e, navigation.current);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         show('search');
       }
       if (e.key === 'Escape') {
         if (menuOpen) drawer(false);
-        else if (page === 'chat' && panel) tab(undefined);
+        else if (page === 'chat' && panel) hideInspector();
       }
     }
     function visible() {
@@ -599,7 +585,7 @@ function ProjectView({
       window.removeEventListener('offline', visible);
       window.removeEventListener('online', visible);
     };
-  }, [refresh, menuOpen, inDetails, page, panel, tab, covered, composing]);
+  }, [refresh, menuOpen, page, panel, hideInspector, covered, composing]);
   useEffect(() => {
     let live = true,
       timer: number,
@@ -798,13 +784,13 @@ function ProjectView({
           </button>
         </div>
       )}
-      {(menuOpen || inDetails) && (
+      {menuOpen && (
         <button
           type="button"
           tabIndex={-1}
           aria-hidden="true"
-          className={menuOpen ? 'scrim' : 'shade'}
-          onClick={() => (menuOpen ? drawer(false) : tab(undefined))}
+          className="scrim"
+          onClick={() => drawer(false)}
         />
       )}
       <div
@@ -812,7 +798,7 @@ function ProjectView({
         {...panelSemantics(en ? 'Project navigation' : '项目导航', 'navigation', menuOpen)}
         ref={navigation}
         className="rail"
-        inert={covered || inDetails || railHidden}
+        inert={covered || railHidden}
       >
         <header className="brand">
           {!modern && <Mark />}
@@ -916,7 +902,7 @@ function ProjectView({
           )}
         </footer>
       </div>
-      <main inert={covered || menuOpen || inDetails} data-events-through={synced}>
+      <main inert={covered || menuOpen} data-events-through={synced}>
         <header className="top">
           <button
             type="button"
@@ -1071,11 +1057,7 @@ function ProjectView({
               aria-expanded={!!panel}
               aria-controls={panel ? 'inspector' : undefined}
               aria-pressed={!!panel}
-              onClick={() => {
-                if (panel) return tab(undefined);
-                if (!shortcuts.current) shortcuts.append();
-                openInspectorHome();
-              }}
+              onClick={panel ? hideInspector : showInspector}
             >
               <Icon name="panel" />
               <span className="desktop">{en ? 'Inspector' : '详情'}</span>
@@ -1213,10 +1195,14 @@ function ProjectView({
                 defaultMode={preferences.value?.mode ?? 'ask'}
                 sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}
-                targetRun={channel.recovery && page === 'chat' && !panel ? run : ''}
+                targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
                 releaseTarget={() => {
-                  if (window.location.hash.endsWith('/c/' + session + '/closed/' + run))
-                    navigate({ ...home, session }, true);
+                  if (
+                    window.location.hash.endsWith(
+                      '/c/' + session + '/' + (panel ?? 'closed') + '/' + threadRun,
+                    )
+                  )
+                    navigate({ ...view, run: '' }, true);
                 }}
                 environment={() => openSettings('environment')}
                 checkRun={(id) => navigate({ ...home, page: 'recovery', session, run: id })}
@@ -1258,7 +1244,7 @@ function ProjectView({
                 projects={() => show('projects')}
                 files={() => {
                   shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
-                  openInspectorHome();
+                  showInspector();
                 }}
                 connectModel={() => openSettings('providers')}
                 models={models}
@@ -1269,8 +1255,12 @@ function ProjectView({
                 enterCreated={enterCreated}
                 inbox={() => route('approval')}
                 inspect={(id) => {
-                  setInspectorHome(false);
-                  navigate({ ...view, run: id, panel: 'changes' });
+                  if (threadRun) {
+                    shortcuts.openView('changes', { session, run: id });
+                    if (!panel) showInspector();
+                  } else if (panel === 'changes' && id === run)
+                    shortcuts.openView('changes', { session, run: id });
+                  else navigate({ ...view, run: id, panel: 'changes' });
                 }}
               />
             </div>
@@ -1449,27 +1439,21 @@ function ProjectView({
           close={() => focus((stack) => stack.slice(0, -1))}
         />
       )}
-      <div
+      <InspectorDivider panel={details} visible={inspectorOpen} disabled={covered || menuOpen} en={en} />
+      <aside
         id={inspectorOpen ? 'inspector' : undefined}
         className={inspectorOpen ? 'inspector' : undefined}
         hidden={!inspectorOpen}
         ref={details}
-        {...panelSemantics(en ? 'Inspector' : '任务详情', 'complementary', inDetails)}
+        aria-label={en ? 'Inspector' : '会话侧栏'}
         inert={covered || menuOpen || !inspectorOpen}
       >
         {inspectorOpen && (
-          <InspectorHeader
-            en={en}
-            panel={inspectorHome && shortcuts.current ? undefined : panel}
-            group={shortcuts}
-            showTab={openInspectorHome}
-            showPanel={tab}
-            closeInspector={closeInspector}
-          />
+          <InspectorHeader en={en} group={shortcuts} hide={hideInspector} closeInspector={closeInspector} />
         )}
         {snapshot && (
           <InspectorPages
-            visible={inspectorOpen && inspectorHome && !covered}
+            visible={inspectorOpen && !covered}
             group={shortcuts}
             access={access}
             projects={projectPicker}
@@ -1487,36 +1471,13 @@ function ProjectView({
             scan={scan}
             edits={edits}
             events={events}
-            candidate={candidate}
+            reviewIds={reviewIds}
+            candidate={reviewIds.includes(run) ? run : (reviewIds[0] ?? '')}
             attach={attach}
             close={closeInspector}
           />
         )}
-        {inspectorOpen &&
-          !(inspectorHome && shortcuts.current) &&
-          (panel === 'tasks' ? (
-            <Organization
-              choose={(id) => {
-                shortcuts.visit('chat', { session: id, run: '' }, true);
-                openInspectorHome();
-              }}
-              tools={controls}
-              epoch={epoch}
-              compact
-            />
-          ) : (
-            <ReviewPane
-              closeInspector={closeInspector}
-              attach={attach}
-              key={candidate}
-              run={candidate}
-              delivery={delivery}
-              tools={controls}
-              epoch={epoch}
-              evidence={panel === 'evidence'}
-            />
-          ))}
-      </div>
+      </aside>
       {modal && !covered && (
         <Modal
           title={
