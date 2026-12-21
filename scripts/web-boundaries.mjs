@@ -294,7 +294,7 @@ try {
   assert.equal(info.operations.length, 0);
   inspect(await tab.content());
   delayScope = motion;
-  await button('本地已连接').click();
+  await button('环境与用量').click();
   const summary = tab.locator('.support summary');
   let diagnostic;
   if (motion) {

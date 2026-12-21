@@ -4,58 +4,12 @@ import { key, type Project, type Request, type Snapshot } from './channel.js';
 import { modeInfo, textModes } from './mode-info.js';
 import { type ModelOption, type Models, type ProviderId, providerName } from './model-config.js';
 import { permissionDescriptions, permissionLabels } from './permission-picker.js';
+import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from './personal-profile.js';
 import type { ProfileControls } from './preferences.js';
 import { EnvironmentSettings } from './settings-build.js';
-import { describe, Icon, type IconName } from './ui.js';
+import { describe, Icon, type IconName, useDismissBackdrop } from './ui.js';
 
-type Avatar = 'initials' | 'blue' | 'violet' | 'green' | 'orange';
-type Profile = {
-  nickname: string;
-  avatar: Avatar;
-};
-
-const profileStorageKey = 'omnioperator.profile.v1';
-const profileChangedEvent = 'omnioperator-profile-changed';
-const defaultProfile: Profile = { nickname: '本机用户', avatar: 'initials' };
-
-function readProfile(): Profile {
-  try {
-    const raw = localStorage.getItem(profileStorageKey);
-    if (!raw) return defaultProfile;
-    const value = JSON.parse(raw) as Partial<Profile>;
-    return {
-      nickname:
-        typeof value.nickname === 'string' && value.nickname.trim()
-          ? value.nickname.trim().slice(0, 32)
-          : defaultProfile.nickname,
-      avatar: ['initials', 'blue', 'violet', 'green', 'orange'].includes(value.avatar ?? '')
-        ? (value.avatar as Avatar)
-        : defaultProfile.avatar,
-    };
-  } catch {
-    return defaultProfile;
-  }
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '本';
-  return (
-    parts.length > 1 ? first.charAt(0) + (parts.at(-1) ?? '').charAt(0) : first.slice(0, 2)
-  ).toUpperCase();
-}
-
-function AvatarMark({ profile, size = 34 }: { profile: Profile; size?: number }) {
-  return (
-    <span
-      className={`profile-avatar avatar-${profile.avatar}`}
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      {initials(profile.nickname)}
-    </span>
-  );
-}
+type Personal = ReturnType<typeof usePersonalProfile>;
 
 export type SettingsSection =
   | 'profile'
@@ -69,28 +23,20 @@ export type SettingsSection =
   | 'about';
 
 export function ProfileMenu({
+  profile,
   en,
   openSettings,
 }: {
   en: boolean;
+  profile: Personal['value'];
   openSettings: (section?: SettingsSection) => void;
 }) {
-  const [profile, setProfile] = useState<Profile>(() => readProfile());
   const [open, setOpen] = useState(false);
   const dock = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useCallback((restore = false) => {
     setOpen(false);
     if (restore) trigger.current?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    const sync = () => setProfile(readProfile());
-    window.addEventListener('storage', sync);
-    window.addEventListener(profileChangedEvent, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(profileChangedEvent, sync);
-    };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -125,7 +71,7 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={() => {
-              close();
+              close(true);
               openSettings('profile');
             }}
           >
@@ -136,7 +82,7 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={() => {
-              close();
+              close(true);
               openSettings('chat');
             }}
           >
@@ -147,7 +93,7 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={() => {
-              close();
+              close(true);
               openSettings('providers');
             }}
           >
@@ -158,7 +104,7 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={() => {
-              close();
+              close(true);
               openSettings('usage');
             }}
           >
@@ -188,6 +134,7 @@ export function ProfileMenu({
 }
 
 type SettingsProps = {
+  personal: Personal;
   project: Project;
   en: boolean;
   dark: boolean;
@@ -224,57 +171,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       {children}
       {hint && <small>{hint}</small>}
     </fieldset>
-  );
-}
-
-function ProfileSettings({
-  en,
-  profile,
-  setProfile,
-}: {
-  en: boolean;
-  profile: Profile;
-  setProfile: (profile: Profile) => void;
-}) {
-  return (
-    <div className="settings-section">
-      <div className="settings-hero">
-        <AvatarMark profile={profile} size={72} />
-        <div>
-          <h2>{en ? 'Personal information' : '个人信息'}</h2>
-          <p>{en ? 'A small local profile shown in this workbench.' : '显示在本机工作台中的简单资料。'}</p>
-        </div>
-      </div>
-      <div className="settings-card settings-fields">
-        <Field
-          label={en ? 'Nickname' : '昵称'}
-          hint={en ? 'Stored only on this computer.' : '只保存在本机。'}
-        >
-          <input
-            autoComplete="off"
-            value={profile.nickname}
-            maxLength={32}
-            onChange={(event) => setProfile({ ...profile, nickname: event.target.value.slice(0, 32) })}
-          />
-        </Field>
-        <div className="settings-field">
-          <span>{en ? 'Avatar' : '头像'}</span>
-          <div className="avatar-choices">
-            {(['initials', 'blue', 'violet', 'green', 'orange'] as Avatar[]).map((avatar) => (
-              <button
-                type="button"
-                key={avatar}
-                className={profile.avatar === avatar ? 'selected' : ''}
-                aria-pressed={profile.avatar === avatar}
-                onClick={() => setProfile({ ...profile, avatar })}
-              >
-                <AvatarMark profile={{ ...profile, avatar }} size={38} />
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -1537,6 +1433,7 @@ function UsageSettings({
 }
 
 export function SettingsPage({
+  personal,
   project,
   en,
   dark,
@@ -1552,7 +1449,7 @@ export function SettingsPage({
   initialSection = 'profile',
 }: SettingsProps) {
   const [section, setSection] = useState<Section>(initialSection);
-  const [profile, setProfileState] = useState<Profile>(() => readProfile());
+  const profile = personal.value;
   const nav = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const menu = nav.current;
@@ -1572,12 +1469,6 @@ export function SettingsPage({
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
-  const setProfile = (next: Profile) => {
-    const normalized = { ...next, nickname: next.nickname.trimStart().slice(0, 32) };
-    setProfileState(normalized);
-    localStorage.setItem(profileStorageKey, JSON.stringify(normalized));
-    window.dispatchEvent(new Event(profileChangedEvent));
-  };
   const active = useMemo(() => sections.find((row) => row[0] === section), [section]);
   return (
     <div className="settings-layout">
@@ -1644,7 +1535,7 @@ export function SettingsPage({
           {section === 'chat' && (
             <ConversationSettings en={en} preferences={preferences} build={() => setSection('environment')} />
           )}
-          {section === 'profile' && <ProfileSettings en={en} profile={profile} setProfile={setProfile} />}
+          {section === 'profile' && <ProfileSettings en={en} personal={personal} />}
           {section === 'providers' && (
             <ProviderSettings en={en} models={models} snapshotModel={snapshotModel} />
           )}
@@ -1797,6 +1688,7 @@ export function SettingsPage({
  */
 export function SettingsOverlay({ close, ...props }: SettingsProps & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useDismissBackdrop(close);
   useLayoutEffect(() => {
     const previous = document.activeElement;
     const element = dialog.current;
@@ -1810,6 +1702,7 @@ export function SettingsOverlay({ close, ...props }: SettingsProps & { close: ()
   return (
     <dialog
       ref={dialog}
+      {...backdrop}
       className="settings-dialog"
       aria-label={props.en ? 'Settings' : '设置'}
       onCancel={(event) => {

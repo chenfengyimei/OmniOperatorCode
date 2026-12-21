@@ -120,6 +120,7 @@
     "web:direct": "node scripts/web-direct.mjs",
     "web:model": "node scripts/web-model.mjs",
     "web:setup": "node scripts/web-setup.mjs",
+    "web:profile": "node scripts/web-profile.mjs",
     "web:folders": "node scripts/web-folders.mjs",
     "test:web": "pnpm run web:build && vitest run tests/web",
     "test:web-contracts": "vitest run tests/web/contracts.test.ts",

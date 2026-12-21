@@ -499,6 +499,19 @@ export const buildDefaultsSchema = record({
   ),
 });
 
+export const thirteenth = catalogue.slice();
+// WB 1.13 carries only a thumbnail (96 x 96 RGBA bytes in base64) or the
+// empty string. Never send a file name, URL, original image or EXIF data.
+const personal = {
+  revision: nat,
+  nickname: { ...text(32), pattern: '^[^\\u0000-\\u001f\\u007f-\\u009f]+$' },
+  avatar: choice('initials', 'blue', 'violet', 'green', 'orange'),
+  photo: { ...text(49152, 0), pattern: '^(?:[A-Za-z0-9+/]{49152})?$' },
+};
+export const personalProfileSchema = record(personal);
+add(4, 'personalProfile');
+add(4, 'setPersonalProfile', personal, true);
+
 export const modelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
@@ -883,7 +896,9 @@ export const eleventhRequest = wire('1.10.0', eleventh);
 export const eleventhIPC = local(eleventh);
 export const twelfthRequest = wire('1.11.0', twelfth);
 export const twelfthIPC = local(twelfth);
-export const requestSchema = wire('1.12.0', catalogue);
+export const thirteenthRequest = wire('1.12.0', thirteenth);
+export const thirteenthIPC = local(thirteenth);
+export const requestSchema = wire('1.13.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

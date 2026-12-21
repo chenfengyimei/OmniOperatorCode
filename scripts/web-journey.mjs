@@ -286,7 +286,7 @@ export async function journey({
           originalIntents: exercise ? await lookupIntents(run.id) : [],
         };
       }
-      await click('本地已连接');
+      await click('环境与用量');
       await page.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
       return { browser: browser.version(), run };
     }

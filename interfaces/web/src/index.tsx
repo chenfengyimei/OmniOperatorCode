@@ -47,6 +47,7 @@ import {
 } from './navigation.js';
 import { useBuildDefaults } from './build-defaults.js';
 import { usePreferences } from './preferences.js';
+import { usePersonalProfile } from './personal-profile.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
@@ -228,6 +229,7 @@ function ProjectView({
     profile,
     refresh,
   );
+  const personal = usePersonalProfile(request, channel.personal && profile.enabled, profile);
   const preferences = { ...profile, build };
   const compact = preferences.value?.compact ?? localCompact;
   const language = () =>
@@ -836,7 +838,7 @@ function ProjectView({
           </button>
           {!modern && searchButton}
         </div>
-        <div className="links">{modern ? destinations.map(button) : nav.slice(1, 7).map(button)}</div>
+        <div className="links">{modern ? destinations.map(button) : nav.slice(1).map(button)}</div>
         {!modern && channel.board && (
           <button className="nav" type="button" onClick={() => route('board')}>
             <Icon name="board" />
@@ -895,13 +897,13 @@ function ProjectView({
           )}
         </div>
         <footer>
-          <button type="button" className="nav" onClick={() => route('health')}>
-            <span className={'dot ' + (online ? '' : 'offline')} />
-            {online ? (en ? 'Local connection' : '本地已连接') : en ? 'Reconnecting' : '正在重连'}
-            <span className="spacer" />
-            <Icon name="arrow" size={15} />
-          </button>
-          <ProfileMenu en={en} openSettings={openSettings} />
+          {!online && (
+            <div className="nav muted" role="status">
+              <span className="dot offline" />
+              {en ? 'Reconnecting' : '正在重连'}
+            </div>
+          )}
+          <ProfileMenu en={en} profile={personal.value} openSettings={openSettings} />
           {modern && (
             <button
               type="button"
@@ -1412,6 +1414,7 @@ function ProjectView({
             )}
             {page === 'settings' && (
               <SettingsPage
+                personal={personal}
                 key={project.id + ':' + project.trust}
                 project={project}
                 en={en}
@@ -1558,6 +1561,7 @@ function ProjectView({
       )}
       {settingsOpen && !covered && (
         <SettingsOverlay
+          personal={personal}
           project={project}
           en={en}
           dark={dark}

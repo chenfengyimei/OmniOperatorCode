@@ -24,6 +24,10 @@ const {
   activitySchema,
   branchPageSchema,
   buildDefaultsSchema,
+  thirteenth,
+  thirteenthIPC,
+  thirteenthRequest,
+  personalProfileSchema,
   twelfth,
   twelfthIPC,
   twelfthRequest,
@@ -85,7 +89,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.12.0';
+const latest = '1.13.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -98,6 +102,7 @@ await check('1.8.0', ninth, ninthRequest, ninthIPC);
 await check('1.9.0', tenth, tenthRequest, tenthIPC);
 await check('1.10.0', eleventh, eleventhRequest, eleventhIPC);
 await check('1.11.0', twelfth, twelfthRequest, twelfthIPC);
+await check('1.12.0', thirteenth, thirteenthRequest, thirteenthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -125,7 +130,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     format: false,
     ignoreMinAndMaxItems: true,
   });
-  const expandedModels = ['1.9.0', '1.10.0', '1.11.0', latest].includes(version);
+  const expandedModels = ['1.9.0', '1.10.0', '1.11.0', '1.12.0', latest].includes(version);
   const extra =
     version !== '1.0.0' && version !== '1.1.0'
       ? await compile(
@@ -147,7 +152,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
           ModelDiscovery: modelDiscoverySchema,
         }
       : {}),
-    ...(['1.8.0', '1.9.0', '1.10.0', '1.11.0', latest].includes(version)
+    ...(['1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', latest].includes(version)
       ? {
           OverviewPage: overviewSchema,
           ActivityPage: activitySchema,
@@ -155,18 +160,21 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
           TasksPage: tasksSchema,
         }
       : {}),
-    ...(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', latest].includes(version)
+    ...(['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', latest].includes(
+      version,
+    )
       ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
       : {}),
-    ...(['1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', latest].includes(version)
+    ...(['1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', latest].includes(version)
       ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema }
       : {}),
-    ...(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', latest].includes(version)
+    ...(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', latest].includes(version)
       ? { ClearPreview: clearPreviewSchema }
       : {}),
-    ...(['1.10.0', '1.11.0', latest].includes(version) ? { TurnPoint: turnPointSchema } : {}),
-    ...(version === latest ? { BuildDefaults: buildDefaultsSchema } : {}),
-    ...(['1.11.0', latest].includes(version)
+    ...(['1.10.0', '1.11.0', '1.12.0', latest].includes(version) ? { TurnPoint: turnPointSchema } : {}),
+    ...(version === latest ? { PersonalProfile: personalProfileSchema } : {}),
+    ...(['1.12.0', latest].includes(version) ? { BuildDefaults: buildDefaultsSchema } : {}),
+    ...(['1.11.0', '1.12.0', latest].includes(version)
       ? { BuildOptions: buildOptionsSchema, Preferences: preferencesSchema }
       : {}),
   };

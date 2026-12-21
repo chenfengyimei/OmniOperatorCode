@@ -960,6 +960,17 @@ export type WebCommand =
       action: 'prepareBuild';
       key: string;
       stamp: string;
+    }
+  | {
+      action: 'personalProfile';
+    }
+  | {
+      action: 'setPersonalProfile';
+      key: string;
+      revision: number;
+      nickname: string;
+      avatar: 'initials' | 'blue' | 'violet' | 'green' | 'orange';
+      photo: string;
     };
 
 export interface ModelScope {
@@ -2170,6 +2181,13 @@ export interface TurnPoint {
   model: string | null;
   usage: 'none' | 'reserved' | 'settled' | 'unknown';
   partial: string;
+}
+
+export interface PersonalProfile {
+  revision: number;
+  nickname: string;
+  avatar: 'initials' | 'blue' | 'violet' | 'green' | 'orange';
+  photo: string;
 }
 
 export interface BuildDefaults {

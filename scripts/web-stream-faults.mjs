@@ -229,7 +229,7 @@ try {
     await stop();
     await start();
     assert.deepEqual(await check(5), locked);
-    await button('本地已连接').click();
+    await button('环境与用量').click();
     await tab.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
     assert(!/late-result-/.test((await tab.locator('body').textContent()) ?? ''));
   }

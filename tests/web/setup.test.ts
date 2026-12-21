@@ -88,6 +88,37 @@ test('direct launch restores only trusted, unchanged directories without waking 
     }
   }));
 
+test('personal profile is private, revisioned and shared across trusted projects after restart', () =>
+  lab(async ({ root, path, p, client, stop }) => {
+    const first = await open(root, p.id, p.info.revision);
+    const read = { action: 'personalProfile' } as const;
+    expect(await first(read)).toEqual({ revision: 0, nickname: 'OmniCode', avatar: 'initials', photo: '' });
+    const profile = { nickname: 'Local painter', avatar: 'green', photo: 'Ab3+'.repeat(12288) } as const;
+    const save = { ...profile, action: 'setPersonalProfile', key: randomUUID(), revision: 0 } as const;
+    expect(await first(save)).toEqual({ revision: 1 });
+    const receipt = await first({ action: 'lookup', intent: save.key });
+    expect(receipt).toMatchObject({ intent: { state: 'accepted', revision: 1 } });
+    expect(JSON.stringify(receipt)).not.toContain(profile.nickname);
+    expect(JSON.stringify(receipt)).not.toContain(profile.photo.slice(0, 24));
+    const file = join(root, 'personal-profile.json');
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...profile, revision: 1 });
+    mkdirSync(path + '-other');
+    const other = await client.projects.open({ path: path + '-other' });
+    const trust = (await other.trust(true)).revision;
+    await stop();
+    const daemon = await startDaemon(root);
+    try {
+      const second = await open(root, other.id, trust);
+      await expect(second({ ...save, key: randomUUID(), photo: '' })).rejects.toThrow('CONFLICT');
+      expect(await second(read)).toEqual({ ...profile, revision: 1 });
+      await second({ ...save, key: randomUUID(), revision: 1, photo: '' });
+      expect(await second(read)).toEqual({ ...profile, revision: 2, photo: '' });
+    } finally {
+      await daemon.close();
+    }
+  }));
+
 test('profile preferences and connections survive a restart, stale writes fail and budgets stay local', () =>
   lab(async ({ root, path, p, client, stop }) => {
     const first = await open(root, p.id, p.info.revision);

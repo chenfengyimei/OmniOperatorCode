@@ -59,6 +59,7 @@ const paths = {
   more: 'M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0m7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
   copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM16 5q0-2-2-2H5q-2 0-2 2v9q0 2 2 2',
   archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
+  upload: 'M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
   trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   restore: 'M5 10a8 8 0 1 1 1 7M5 4v6h6',
   moon: 'M20 15A9 9 0 019 3a9 9 0 1 0 11 12Z',
@@ -156,8 +157,34 @@ export function Empty({ children, icon = 'box' }: { children: ReactNode; icon?: 
     </div>
   );
 }
+// Native dialog backdrops retarget pointer events to the dialog. A dialog's
+// own padding and drags that started inside it are not backdrop clicks.
+export function useDismissBackdrop(close: () => void) {
+  const down = useRef(false);
+  function outside(e: React.MouseEvent<HTMLDialogElement>) {
+    if (e.target !== e.currentTarget || e.button !== 0) return false;
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom;
+  }
+  return {
+    onPointerDownCapture(e: React.PointerEvent<HTMLDialogElement>) {
+      down.current = e.isPrimary && outside(e);
+    },
+    onPointerCancel() {
+      down.current = false;
+    },
+    onClick(e: React.MouseEvent<HTMLDialogElement>) {
+      const dismiss = down.current && outside(e);
+      down.current = false;
+      if (!dismiss) return;
+      e.stopPropagation();
+      close();
+    },
+  };
+}
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdrop = useDismissBackdrop(close);
   useLayoutEffect(() => {
     const trigger = document.activeElement;
     const field =
@@ -178,7 +205,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     };
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
+    <dialog ref={ref} aria-label={title} onCancel={close} {...backdrop}>
       <header>
         <h2>{title}</h2>
         <button type="button" onClick={close} aria-label="Close">

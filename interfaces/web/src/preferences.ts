@@ -6,7 +6,15 @@ import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from 
 
 type Change = Extract<
   WebCommand,
-  { action: 'configureBuild' | 'prepareBuild' | 'scan' | 'setPreferences' | 'setBudget' }
+  {
+    action:
+      | 'configureBuild'
+      | 'prepareBuild'
+      | 'scan'
+      | 'setPreferences'
+      | 'setPersonalProfile'
+      | 'setBudget';
+  }
 >;
 type Original = { action: Change['action']; key: string; binding: WriteBinding };
 

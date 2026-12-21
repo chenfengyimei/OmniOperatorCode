@@ -236,7 +236,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .modern .rail .nav:is(.active,.selected){background:var(--rail-active);color:var(--text);font-weight:500}
 .modern.conversation-view .rail:has(.sessions .active) .links .selected{background:transparent}
 .modern .rail>footer{padding:6px 0 9px;gap:2px;margin-top:3px;border-top:0;flex-shrink:0}
-.modern .rail>footer>.nav{font-size:12px;color:var(--muted);padding-inline:10px 8px}
+.modern .rail>footer>[role=status]{font-size:12px;color:var(--muted);padding-inline:10px 8px}
 .modern .profile-dock{flex:1}
 .modern .profile-trigger{padding:5px 7px;font-size:13px;color:var(--rail-ink)}
 .modern .profile-trigger .profile-avatar{max-width:25px;max-height:25px;font-size:10px;border-radius:50%}

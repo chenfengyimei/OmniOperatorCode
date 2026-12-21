@@ -30,7 +30,7 @@ import { branchHistory, webConversation } from './history.js';
 import { interventions } from './interventions.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
-import { profile } from './profile.js';
+import { personal, profile } from './profile.js';
 import { recentReviews } from './review.js';
 import { modelCheck } from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
@@ -254,6 +254,9 @@ export async function dispatch(
       }
       case 'usage':
         return usage();
+      case 'personalProfile':
+      case 'setPersonalProfile':
+        return personal(directory, b);
       case 'preferences':
       case 'setPreferences':
         return profile(directory, b);

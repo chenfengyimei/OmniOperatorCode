@@ -189,7 +189,7 @@ try {
   await tab.getByText('暂无待审批操作', { exact: true }).waitFor();
   assert.equal((await p.approvals()).length, 0);
   checks.push('prompt+origin+disclosure-rejected');
-  await btn('本地已连接').click();
+  await btn('环境与用量').click();
   const envPanel = tab.locator('.environment');
   await envPanel.getByText(/尚未配置构建环境/).waitFor();
   const envFile = join(root, 'projects', p.id, 'environment.json');

@@ -468,7 +468,7 @@ test('a missing secondary folder narrows only a pending grant and the target is 
   expect(() => host.redeem(peer.token)).toThrow('LOCKED');
 });
 
-test.each(['1.11.0', '1.12.0'] as const)(
+test.each(['1.11.0', '1.12.0', '1.13.0'] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
     const f = fixture(true);
@@ -526,7 +526,19 @@ test.each(['1.11.0', '1.12.0'] as const)(
         stamp: 'a'.repeat(64),
       },
     ];
-    if (version === '1.12.0')
+    if (version === '1.13.0')
+      commands.push(
+        { action: 'personalProfile' },
+        {
+          action: 'setPersonalProfile',
+          key: randomUUID(),
+          revision: 0,
+          nickname: 'OmniCode',
+          avatar: 'blue',
+          photo: '',
+        },
+      );
+    if (version !== '1.11.0')
       commands.push(
         { action: 'buildDefaults' },
         { action: 'prepareBuild', key: randomUUID(), stamp: 'a'.repeat(64) },

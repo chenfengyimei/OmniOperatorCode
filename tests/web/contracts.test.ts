@@ -6,6 +6,7 @@ import {
   type Envelope,
   envelope,
   modelScope,
+  personalProfile,
   readiness,
   reply,
   threadPage,
@@ -58,9 +59,11 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.12.0' };
+    const e = { ...command(body), version: '1.13.0' };
     const setup = [
       'buildOptions',
+      'personalProfile',
+      'setPersonalProfile',
       'prepareBuild',
       'buildDefaults',
       'configureBuild',
@@ -69,8 +72,12 @@ test.each(descriptions())(
       'setPreferences',
       'setBudget',
     ].includes(action);
+    const personal = action === 'personalProfile' || action === 'setPersonalProfile';
+    const v112 = { ...e, version: '1.12.0' };
+    if (personal) expect(() => envelope(v112)).toThrow('INVALID');
+    else expect(envelope(v112)).toEqual(v112);
     const v111 = { ...e, version: '1.11.0' };
-    if (action === 'prepareBuild' || action === 'buildDefaults')
+    if (personal || action === 'prepareBuild' || action === 'buildDefaults')
       expect(() => envelope(v111)).toThrow('INVALID');
     else expect(envelope(v111)).toEqual(v111);
     const v110 = { ...e, version: '1.10.0' };
@@ -152,6 +159,31 @@ test.each(descriptions())(
     else expect(workbenchRequest(local)).toEqual(local);
   },
 );
+test('WB04 profile accepts only a fixed raster thumbnail or an empty photo', () => {
+  const profile = { revision: 0, nickname: 'OmniCode', avatar: 'violet', photo: 'x'.repeat(49152) };
+  const save = (value: object) =>
+    envelope({
+      ...command({ action: 'setPersonalProfile', key: randomUUID(), ...value }),
+      version: '1.13.0',
+    });
+  expect(personalProfile(profile)).toEqual(profile);
+  expect(save(profile).body).toMatchObject(profile);
+  for (const fields of [
+    { photo: 'https://example.test/avatar.png' },
+    { photo: 'data:image/png;base64,aaaa' },
+    { photo: profile.photo.slice(1) },
+    { photo: profile.photo + 'x' },
+    { photo: profile.photo.slice(1) + '=' },
+    { file: 'original.jpg' },
+    { nickname: 'x'.repeat(33) },
+    { nickname: 'a\nb' },
+  ]) {
+    const invalid = { ...profile, ...fields };
+    expect(() => personalProfile(invalid)).toThrow('INVALID');
+    expect(() => save(invalid)).toThrow('INVALID');
+  }
+});
+
 test('WB08 guarded clear is a new write with closed fields and no legacy fallback', () => {
   const version = '1.6.0';
   const base = { session: 'sample', revision: 1, watermark: 2 };

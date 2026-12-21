@@ -153,6 +153,10 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     }
     handoff = undefined;
   }
+  const version =
+    (['1.13.0', '1.12.0', '1.11.0', '1.10.0', '1.9.0', '1.8.0'] as const).find((v) =>
+      meta.versions.includes(v),
+    ) ?? '1.7.0';
   async function packet(
     body: WebCommand,
     project?: Project,
@@ -162,17 +166,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
   ) {
     const req: Envelope = {
       request: key(),
-      version: meta.versions.includes('1.12.0')
-        ? '1.12.0'
-        : meta.versions.includes('1.11.0')
-          ? '1.11.0'
-          : meta.versions.includes('1.10.0')
-            ? '1.10.0'
-            : meta.versions.includes('1.9.0')
-              ? '1.9.0'
-              : meta.versions.includes('1.8.0')
-                ? '1.8.0'
-                : '1.7.0',
+      version,
       build: meta.build,
       instance,
       connection,
@@ -336,6 +330,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
   document.addEventListener('pointerdown', activity);
   return {
     direct,
+    personal: direct && version === '1.13.0',
     defaults: direct && Boolean(meta.versions.includes('1.12.0')),
     setup: direct && Boolean(meta.versions.includes('1.11.0')),
     models: direct && Boolean(meta.versions.includes('1.9.0')),

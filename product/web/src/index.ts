@@ -12,6 +12,7 @@ import type {
   ModelDiscovery,
   ModelScope,
   OverviewPage,
+  PersonalProfile,
   Preferences,
   Readiness,
   TasksPage,
@@ -29,6 +30,8 @@ import {
   catalogue,
   clearPreviewSchema,
   eighth,
+  thirteenth,
+  personalProfileSchema,
   twelfth,
   eleventh,
   executionSchema,
@@ -72,6 +75,7 @@ export type {
   ModelDiscovery,
   ModelScope,
   OverviewPage,
+  PersonalProfile,
   Preferences,
   Readiness,
   TasksPage,
@@ -94,7 +98,8 @@ export type Envelope = {
     | '1.9.0'
     | '1.10.0'
     | '1.11.0'
-    | '1.12.0';
+    | '1.12.0'
+    | '1.13.0';
   request: string;
   build: string;
   instance: string;
@@ -178,7 +183,9 @@ const v18 = byAction<Envelope>(ninth, '1.8.0');
 const v19 = byAction<Envelope>(tenth, '1.9.0');
 const v110 = byAction<Envelope>(eleventh, '1.10.0');
 const v111 = byAction<Envelope>(twelfth, '1.11.0');
-const current = byAction<Envelope>(catalogue, '1.12.0');
+const v112 = byAction<Envelope>(thirteenth, '1.12.0');
+const current = byAction<Envelope>(catalogue, '1.13.0');
+export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
 export const preferences = checker<Preferences>(preferencesSchema);
@@ -244,6 +251,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.12.0') return v112(raw);
     if (raw.version === '1.11.0') return v111(raw);
     if (raw.version === '1.10.0') return v110(raw);
     if (raw.version === '1.9.0') return v19(raw);

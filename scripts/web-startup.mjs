@@ -268,7 +268,7 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
     await terminal.command('allow ' + code + ' read ' + project, /授权完成/);
     const button = (name) => page.getByRole('button', { name, exact: true });
     if (width === 320) await button('Menu').press('Enter');
-    await button('本地已连接').press('Enter');
+    await button('环境与用量').press('Enter');
     const detail = page.locator('dl.details dt').filter({ hasText: /^connection$/ });
     await detail.waitFor();
     const connection = await detail.locator('+ dd').textContent();

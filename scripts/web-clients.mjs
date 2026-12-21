@@ -144,7 +144,7 @@ export async function compete({ kit, root, path, p, c, client, tab, btn }) {
       [['approval.rejected', approval.revision + 1]],
     );
     await tab.getByText('暂无待审批操作', { exact: true }).waitFor();
-    await btn('本地已连接').click();
+    await btn('环境与用量').click();
     return (tty ? 'TUI+' : '') + 'CLI+SDK+web-one-decision';
   } finally {
     await tab.unroute(pattern, gate);

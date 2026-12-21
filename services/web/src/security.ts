@@ -86,7 +86,8 @@ function authenticate(
       ),
   );
 }
-const supportsSetup = (e: Envelope) => e.version === '1.11.0' || e.version === '1.12.0';
+const supportsSetup = (e: Envelope) =>
+  e.version === '1.11.0' || e.version === '1.12.0' || e.version === '1.13.0';
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
@@ -469,7 +470,10 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     ensure(e.body.action !== 'hello' && e.project && e.trust);
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
     ensure(scope);
-    if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild') ensure(e.version === '1.12.0');
+    if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild')
+      ensure(e.version === '1.12.0' || e.version === '1.13.0');
+    if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
+      ensure(e.version === '1.13.0');
     if (
       [
         'buildOptions',
@@ -479,6 +483,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         'chooseEngine',
         'preferences',
         'setPreferences',
+        'personalProfile',
+        'setPersonalProfile',
         'setBudget',
       ].includes(e.body.action)
     )

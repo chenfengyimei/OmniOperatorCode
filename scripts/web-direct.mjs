@@ -272,7 +272,7 @@ try {
     await page.unroute(origin + '/workbench/v1', dropOpen);
     const connected = web.list().find((row) => row.claimed);
     assert(connected?.mode === 'work');
-    await page.getByRole('button', { name: '本地已连接', exact: true }).click();
+    await page.getByRole('button', { name: '核查与环境', exact: true }).click();
     await page
       .locator('dl.details dt')
       .filter({ hasText: /^scope$/ })

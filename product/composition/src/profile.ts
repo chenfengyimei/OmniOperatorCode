@@ -3,7 +3,13 @@ import { lstatSync, realpathSync, renameSync, unlinkSync, writeFileSync } from '
 import { dirname, isAbsolute, join } from 'node:path';
 import { requireThat } from '@omnioperator/product-core';
 import { exclusive } from '@omnioperator/product-store';
-import { type Preferences, preferences, type WebCommand } from '@omnioperator/wb-contracts';
+import {
+  type PersonalProfile,
+  personalProfile,
+  type Preferences,
+  preferences,
+  type WebCommand,
+} from '@omnioperator/wb-contracts';
 import { checksum, restricted } from './link.js';
 
 export function privateWrite(file: string, raw: string) {
@@ -40,6 +46,31 @@ export function profile(
     const next = preferences({ ...rest, revision: revision + 1 });
     privateWrite(file, JSON.stringify(next));
     return next;
+  } finally {
+    unlock();
+  }
+}
+
+// Only signed direct work pages can read or update this profile. Photo
+// bytes are bounded raw pixels, never an image decoder input on the host.
+export function personal(
+  directory: string,
+  command: Extract<WebCommand, { action: 'personalProfile' | 'setPersonalProfile' }>,
+) {
+  const file = join(root(directory), 'personal-profile.json');
+  function read(): PersonalProfile {
+    if (!lstatSync(file, { throwIfNoEntry: false }))
+      return { revision: 0, nickname: 'OmniCode', avatar: 'initials', photo: '' };
+    return personalProfile(JSON.parse(restricted(file, 51200).toString('utf8')));
+  }
+  if (command.action === 'personalProfile') return read();
+  const unlock = exclusive(file + '.lock');
+  try {
+    const { revision, nickname, avatar, photo } = command;
+    requireThat(revision === read().revision, 'CONFLICT');
+    const next = personalProfile({ revision: revision + 1, nickname: nickname.trim(), avatar, photo });
+    privateWrite(file, JSON.stringify(next));
+    return { revision: next.revision };
   } finally {
     unlock();
   }
