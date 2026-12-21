@@ -30,7 +30,7 @@ import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { publicationOpen, publish } from './publication.js';
 import { repository } from './repository.js';
-import { recentReviews } from './review.js';
+import { recentBuilds } from './review.js';
 import { terminalStatus } from './terminal.js';
 import { buildEvidence, verification } from './verification.js';
 import { inventory, physicalIdentity, publishIndex, readItem, stamp } from './workspace.js';
@@ -173,7 +173,7 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
   }
 }
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
-  const review = recentReviews(db, p.revision).find((r) => r.decision.id === run);
+  const review = recentBuilds(db, p.revision).find((r) => r.decision.id === run);
   requireThat(
     review?.changes.length && review.decision.evidence.length && review.tests.at(-1)?.status === 'passed',
     'DENIED',

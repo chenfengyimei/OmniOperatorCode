@@ -60,7 +60,7 @@ export function conversationHistory(db: Journal, session: string, trust: number,
     for (const id of batch.ids) {
       const run = db.need<ProductRun>('run', id);
       requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
-      if (run.state !== 'completed' || run.answer === undefined) continue;
+      if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) continue;
       const input = db.need<ProductInput>('input', id);
       requireThat(
         input.project === db.project && input.session === session && input.key === run.key,

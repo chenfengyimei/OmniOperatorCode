@@ -31,7 +31,7 @@ import { interventions } from './interventions.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
-import { recentReviews } from './review.js';
+import { recentBuilds, recentReviews } from './review.js';
 import { modelCheck } from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
@@ -681,7 +681,7 @@ export async function dispatch(
         requireThat(review, 'REVIEW');
         const proof = verification(db, b.run, trust);
         const eligible =
-          recentReviews(db, trust).some((r) => r.decision.id === b.run) &&
+          recentBuilds(db, trust).some((r) => r.decision.id === b.run) &&
           !!buildEvidence(db, b.run, trust, proof);
         return {
           ...review,

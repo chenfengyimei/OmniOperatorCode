@@ -1234,6 +1234,7 @@ function ProjectView({
                 branch={branch}
                 followChat={followChat}
                 commands={commands}
+                delivery={delivery}
                 bookmarks={bookmarks}
                 unavailable={missing}
                 title={setTitle}

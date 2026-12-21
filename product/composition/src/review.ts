@@ -99,7 +99,15 @@ export function recordReview(
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
 }
 
+// Rechecks have their own receipts and stay visible to native inspection.
+// Only original builds occupy the four candidate slots used by delivery.
+export function recentBuilds(db: Journal, revision: number) {
+  return readReviews(db, revision, undefined, true);
+}
 export function recentReviews(db: Journal, revision: number, selected?: string) {
+  return readReviews(db, revision, selected, false);
+}
+function readReviews(db: Journal, revision: number, selected: string | undefined, originals: boolean) {
   const visible: Review[] = [];
   const rows =
     selected === undefined ? db.list<ProductRun>('run').reverse() : [db.get<ProductRun>('run', selected)];
@@ -109,6 +117,7 @@ export function recentReviews(db: Journal, revision: number, selected?: string) 
       (selected !== undefined && run.id !== selected) ||
       run.mode !== 'build' ||
       run.state !== 'completed' ||
+      (originals && db.get('recheck', run.id)) ||
       db.get<{ trust: number }>('binding', run.id)?.trust !== revision
     )
       continue;

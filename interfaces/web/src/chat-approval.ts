@@ -96,6 +96,11 @@ export type Grant = {
   connection: string | null;
   revision: number;
   runs: Map<string, OwnSubmission>;
+  // Full permission keeps a separate, one-window binding for build delivery.
+  // The one-shot approval map is consumed when the initial model request is
+  // approved. Delivery must continue to use the original accepted submission
+  // without making that approval reusable.
+  automatic?: Map<string, OwnSubmission>;
 };
 
 // A mode is scoped to this window's future messages. A matching model alone
@@ -112,7 +117,39 @@ export function rememberSubmission(grant: Grant, body: Message, run: string, bin
   if (grant.mode === 'assist' && (body.mode === 'build' || body.action === 'feedback' || body.anchor)) return;
   const { action, key, mode, session } = body;
   if (grant.runs.size >= 64) grant.runs.delete(grant.runs.keys().next().value ?? '');
-  grant.runs.set(run, { action, key, mode, session, binding });
+  const submission = { action, key, mode, session, binding } satisfies OwnSubmission;
+  grant.runs.set(run, submission);
+  if (grant.mode === 'full' && mode === 'build') {
+    const automatic = grant.automatic ?? new Map<string, OwnSubmission>();
+    if (automatic.size >= 64) automatic.delete(automatic.keys().next().value ?? '');
+    automatic.set(run, submission);
+    grant.automatic = automatic;
+  }
+}
+
+/**
+ * A delivery chain may only start from a build submitted by this permission
+ * grant. The original approval is intentionally consumed separately, so this
+ * check verifies its immutable web receipt before allowing the later recheck
+ * and write operations.
+ */
+export async function canAutomaticallyDeliver(request: Request, grant: Grant, run: string, session?: string) {
+  if (grant.mode !== 'full') return false;
+  const original = grant.automatic?.get(run);
+  if (original?.mode !== 'build') return false;
+  if (!['submit', 'feedback'].includes(original.action) || (session !== undefined && original.session !== session))
+    return false;
+  const { intent } = await request<{ intent: RecentIntent | null }>({
+    action: 'lookup',
+    intent: original.key,
+  });
+  const verified = await verifiedIntent(original, original.binding, intent);
+  return (
+    !!verified &&
+    verified.state === 'accepted' &&
+    verified.reference === run &&
+    grant.automatic?.get(run) === original
+  );
 }
 
 export async function canApproveSubmission(

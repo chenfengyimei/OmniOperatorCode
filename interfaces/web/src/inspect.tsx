@@ -1344,6 +1344,11 @@ export function ReviewPane({
     );
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
+  // A provider interruption or explicit cancellation can be retried with the
+  // same immutable candidate. A recorded test failure is a real result and
+  // must remain read-only until the user requests a new build.
+  const retryableProof =
+    !!proof && ['failed', 'cancelled'].includes(proof.state) && proof.test?.status !== 'failed';
   const blocked = readOnly || delivery.busy || stale || v.tickets.some(unresolved);
   const pending = !!deadline || v.tickets.some((t) => t.state === 'pending' && t.expires > Date.now());
   const committed = v.tickets.some((t) => t.state === 'committed');
@@ -1402,27 +1407,26 @@ export function ReviewPane({
             : `原测试未通过，退出码 ${proof.test.exit}。已阻止写回。可在对话中选择“构建”请求修正，再复验新候选。`}
         </p>
       )}
-      {!readOnly && v.eligible && changes.length > 0 ? (
+      {!readOnly && v.eligible && changes.length > 0 && (!proof || retryableProof) ? (
         <footer>
           <Confirm
             focusAfterSubmit={closeInspector}
             label={en ? 'Verify again' : '复验原候选'}
             title={en ? 'Run the pinned suite' : '使用原验证套件'}
-            disabled={
-              blocked ||
-              pending ||
-              committed ||
-              !kinds.includes('apply') ||
-              !tools.allow('approval') ||
-              !!(proof && !['passed', 'failed', 'cancelled'].includes(proof.state))
-            }
-            run={() => delivery.submit({ action: 'verify', run, key: key(), candidate })}
+            disabled={blocked || pending || committed || !kinds.includes('apply') || !tools.allow('approval')}
+            run={async () => {
+              await delivery.submit({ action: 'verify', run, key: key(), candidate });
+            }}
           >
             <p className="mono">{candidate}</p>
             <p>
-              {en
-                ? 'Only the original test suite will run. Approve it in the inbox.'
-                : '提交后请在审批中心核准固定测试。不会重新生成候选。'}
+              {retryableProof
+                ? en
+                  ? 'The previous check did not settle. Retry the same pinned suite. No candidate bytes will change.'
+                  : '上次复验没有完成。可以重试同一固定测试，不会改变候选文件。'
+                : en
+                  ? 'Only the original test suite will run. Approve it in the inbox.'
+                  : '提交后请在审批中心核准固定测试。不会重新生成候选。'}
             </p>
           </Confirm>
         </footer>

@@ -11,7 +11,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { checksum } from './link.js';
-import { recentReviews } from './review.js';
+import { recentBuilds, recentReviews } from './review.js';
 
 type VerificationSpec = {
   configDigest: string;
@@ -398,19 +398,19 @@ export function verifyCandidate(
   key: string,
   enqueue: (input: ProductInput, check: Recheck) => ProductRun,
 ) {
-  const original = recentReviews(db, p.revision).find((r) => r.decision.id === source);
+  const original = recentBuilds(db, p.revision).find((r) => r.decision.id === source);
   const r = db.need<ProductRun>('run', source);
   requireThat(
     original?.changes.length && original.decision.candidate === candidate && r.state === 'completed',
     'REVIEW',
   );
-  requireThat(
-    !db.get('recheck', source) && db.get<{ state: string }>('applied', source)?.state !== 'applied',
-    'CONFLICT',
-  );
+  requireThat(db.get<{ state: string }>('applied', source)?.state !== 'applied', 'CONFLICT');
   const prior = verification(db, source, p.revision);
-  requireThat(!prior || ['completed', 'failed', 'cancelled', 'passed'].includes(prior.state), 'REVIEW');
-  const sourceSeal = buildEvidence(db, source, p.revision, prior);
+  const latest = db.latestRecheck(source);
+  const latestRef = latest ? db.get<Recheck>('recheck', latest) : undefined;
+  // A legacy candidate may only be reused through the seal already attached
+  // to its in-flight recheck. New legacy rechecks remain refused.
+  const sourceSeal = buildEvidence(db, source, p.revision, prior) ?? latestRef?.sourceSeal;
   requireThat(sourceSeal, 'REVIEW');
   const spec = db.need<{ spec: VerificationSpec }>('disclosure', source).spec;
   requireThat(
@@ -419,6 +419,37 @@ export function verifyCandidate(
   );
   const files = db.need<{ files: FileEntry[] }>('candidate', source).files;
   requireThat(treeDigest(files) === candidate, 'REVIEW');
+
+  // A recheck is a read-only attestation of one immutable candidate. The
+  // browser can resend the same command after a refresh or a lost response,
+  // so return the latest matching job instead of starting another identical
+  // worker run. Unknown or mismatched history remains blocked.
+  if (latest) {
+    const ref = db.need<Recheck>('recheck', latest);
+    const existing = db.need<ProductRun>('run', latest);
+    requireThat(
+      ref.run === source &&
+        ref.trust === p.revision &&
+        ref.candidate === candidate &&
+        ref.policy === policy(spec) &&
+        ref.evidenceVersion === 1 &&
+        ref.sourceSeal === sourceSeal &&
+        existing.project === p.id &&
+        existing.mode === 'build' &&
+        existing.session === r.session,
+      'CONFLICT',
+    );
+    // Keep one in-flight or settled proof per candidate. A cancelled worker
+    // or a provider-side failure has no usable evidence, so a deliberate
+    // retry may replace that terminal pointer with a fresh recheck. Unknown
+    // review state remains blocked and is never duplicated automatically.
+    if (
+      ['queued', 'approval', 'running', 'completed'].includes(existing.state) ||
+      (existing.state === 'failed' && existing.reason === 'TEST_FAILED')
+    )
+      return existing;
+  }
+  requireThat(!prior || ['completed', 'failed', 'cancelled', 'passed'].includes(prior.state), 'REVIEW');
   return enqueue(
     { mode: 'build', project: p.id, key, session: r.session, text: 'Verify fixed candidate ' + candidate },
     { run: source, trust: p.revision, candidate, policy: policy(spec), evidenceVersion: 1, sourceSeal },

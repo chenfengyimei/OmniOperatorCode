@@ -18,7 +18,7 @@ import {
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
-import { recentReviews } from './review.js';
+import { recentBuilds, recentReviews } from './review.js';
 import { buildEvidence, verification, type Recheck } from './verification.js';
 
 type Query = Extract<WebCommand, { action: keyof typeof boardPages }>;
@@ -328,7 +328,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   const eligible = new Set<string>();
   if (relevant.some((r) => r.mode === 'build' && r.state === 'completed')) {
     try {
-      for (const item of recentReviews(db, trust)) eligible.add(item.decision.id);
+      for (const item of recentBuilds(db, trust)) eligible.add(item.decision.id);
     } catch {
       eligible.clear();
     }
@@ -374,10 +374,9 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         requireThat(review, 'REVIEW');
         const candidate = review.decision.candidate;
         const v = eligible.has(id) ? verification(db, id, trust) : null;
-        const valid =
-          eligible.has(id) &&
-          !!buildEvidence(db, id, trust, v) &&
-          (!q.run || reviewFilesCurrent(db, p, id, candidate));
+        const evidence = eligible.has(id) && !!buildEvidence(db, id, trust, v);
+        const current = evidence && reviewFilesCurrent(db, p, id, candidate);
+        const valid = eligible.has(id) && evidence && current;
         const { tickets, delivery } = reviewDelivery(db, trust, id, candidate, valid);
         const ticket =
           tickets.findLast((t) => t.state === 'pending' && t.expires > db.now()) ?? tickets.at(-1);
@@ -408,15 +407,17 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         else if (!attention && result.files && ticket?.state !== 'committed') {
           if (proof === 'failed') attention = 'failed';
           else if (proof === 'missing') attention = 'verify';
-          else if (proof === 'stale' && eligible.has(id)) attention = 'inspect';
+          // An older candidate becomes stale after another candidate is
+          // written. Keep it in history, but do not turn it into a dead-end
+          // inbox item. Missing evidence for the current tree still needs
+          // inspection.
+          else if (proof === 'stale' && eligible.has(id) && (current || !evidence)) attention = 'inspect';
           else if (proof === 'passed')
             attention = delivery.pendingUntil
               ? (ticket?.kind ?? 'delivery')
               : delivery.kinds.includes('apply')
                 ? 'apply'
-                : delivery.kinds.length
-                  ? 'delivery'
-                  : null;
+                : null;
         }
       } catch {
         attention = 'inspect';

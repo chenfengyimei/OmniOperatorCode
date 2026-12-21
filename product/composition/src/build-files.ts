@@ -122,7 +122,7 @@ export function starterFile(message: string): keyof typeof templates {
     return 'main.go';
   if (/\bnode(?:\.js|js)?\b|后端|服务端|\bexpress\b/i.test(message)) return 'index.js';
   if (
-    /网页|网站|页面|前端|主页|落地页|浏览器|小游戏|\b(?:html5?|web(?:site|page|app)?|landing page|browser)\b/i.test(
+    /官网|网页|网站|站点|页面|前端|主页|首页|落地页|浏览器|小游戏|\b(?:html5?|web(?:\s?(?:site|page|app))?|landing page|home ?page|portfolio|browser)\b/i.test(
       message,
     )
   )

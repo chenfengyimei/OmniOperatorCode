@@ -93,6 +93,22 @@ test('conversation windows paginate only matching, bound rows and never return r
   }
 });
 
+test('recheck worker runs stay out of conversation windows', () => {
+  const db = openJournal(':memory:', 'lab');
+  try {
+    db.atomic(() => {
+      for (const id of ['source', 'worker']) {
+        db.put('run', id, { session: 'target', answer: id });
+        db.put('binding', id, { trust: 1 });
+      }
+      db.put('recheck', 'worker', { run: 'source', trust: 1 });
+    });
+    expect(db.sessionRuns('target', 1, 0, 4)).toEqual({ ids: ['source'], total: 1, next: null });
+  } finally {
+    db.close();
+  }
+});
+
 test('WB08 revisits at most eight heads without rescanning or sharing mutable results', () => {
   const db = openJournal(':memory:', 'lab');
   db.atomic(() => {

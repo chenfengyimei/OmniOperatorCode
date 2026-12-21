@@ -436,6 +436,7 @@ function SideChat({
   place,
   main,
   commands,
+  delivery,
   preferences,
   epoch,
   snapshot,
@@ -530,6 +531,7 @@ function SideChat({
         targetRun={channel.recovery ? (source?.run ?? '') : ''}
         releaseTarget={() => patch(id, { source: origin('') })}
         commands={commands}
+        delivery={delivery}
         branch={branch}
         drafts={drafts}
         modes={modes}

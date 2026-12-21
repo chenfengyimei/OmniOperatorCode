@@ -5,6 +5,7 @@ import { buildPreflightIssue, buildPreflightText } from '../interfaces/web/src/b
 import type { Request, Run, Thread } from '../interfaces/web/src/channel.ts';
 import {
   type Approval,
+  canAutomaticallyDeliver,
   canApproveSubmission,
   type Grant,
   readTurnApproval,
@@ -110,6 +111,7 @@ async function example(mode: Run['mode'] = 'ask', permission: Grant['mode'] = 'a
   const read = () => readTurnApproval(request, project, run, 23);
   const eligible = async () => canApproveSubmission(request, grant, run, await read());
   return {
+    request,
     message,
     binding,
     grant,
@@ -193,6 +195,15 @@ test('even full mode requires this window’s submission, exact model binding an
   x.model.revision--;
   x.row.expires = x.approval.expires = Date.now() - 1;
   assert.equal(await eligible(), false);
+});
+
+test('automatic build delivery stays bound to the accepted build submission', async () => {
+  const x = await example('build', 'full');
+  rememberSubmission(x.grant, x.message, x.run.id, x.binding);
+  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), true);
+  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id, 'another-session'), false);
+  x.intent.reference = 'other';
+  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), false);
 });
 
 test('revocation while looking up a request prevents approval', async () => {

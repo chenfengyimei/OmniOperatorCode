@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import {
   type AutoBuild,
   type BuildPreflightIssue,
@@ -46,7 +47,7 @@ import { type Models, providerName, type SessionModel } from './model-config.js'
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
-import type { useBranchCreation, useChatCommands } from './receipt.js';
+import type { useBranchCreation, useChatCommands, useDelivery } from './receipt.js';
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
 import { TurnApproval } from './turn-approval.js';
@@ -113,6 +114,7 @@ type Props = {
   branch: ReturnType<typeof useBranchCreation>;
   followChat: (operation: Promise<string | undefined>) => Promise<void>;
   commands: ReturnType<typeof useChatCommands>;
+  delivery: ReturnType<typeof useDelivery>;
   bookmarks: Map<string, Bookmark>;
   unavailable: () => void;
   title: (name: string) => void;
@@ -340,8 +342,8 @@ function Turn({
   const text = checked
     ? run.review
       ? en
-        ? 'Isolated checks passed. Review the changes before applying them.'
-        : '隔离检查通过。请查看变更，复验后再确认写回。'
+        ? 'Isolated checks passed. Review the candidate changes and current delivery status.'
+        : '隔离检查通过。请查看候选变更和当前交付状态。'
       : en
         ? 'Recheck passed. You can return to the original changes to confirm delivery.'
         : '复验通过。可回到原变更确认写回。'
@@ -1775,6 +1777,19 @@ export function Chat(props: Props) {
               events={events}
             />
           ))}
+          {reviewRun && (
+            <AutomaticBuildDelivery
+              tools={tools}
+              delivery={props.delivery}
+              decisions={commands.decisions}
+              grant={grant}
+              run={reviewRun}
+              session={session}
+              epoch={epoch}
+              enabled={props.direct}
+              active={props.active}
+            />
+          )}
           {(!session || thread?.items.length === 0) && (
             <div className="welcome">
               <Mark size={46} />

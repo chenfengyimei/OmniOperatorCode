@@ -116,14 +116,16 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     );
     return last && String(last['id']);
   }
-  // The thread window and a recovery locator must use identical trust
-  // and ordering rules even if several submissions have the same timestamp.
+  // The thread window and a recovery locator must use identical trust,
+  // ordering and user-facing run rules. Recheck workers are internal runs
+  // linked to an original candidate and must not appear as duplicate turns.
   const visibleTurns = `WITH visible AS MATERIALIZED (
         SELECT r.rowid AS seq, r.id
         FROM records AS r
         JOIN records AS b ON b.kind='binding' AND b.id=r.id
         WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
           AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
+          AND NOT EXISTS (SELECT 1 FROM records AS c WHERE c.kind='recheck' AND c.id=r.id)
       )`;
   // WB08 revisits the first four ids when switching conversations. Keep only
   // that small selection in this open journal, never bodies or authorization

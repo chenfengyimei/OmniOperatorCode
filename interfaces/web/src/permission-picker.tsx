@@ -22,8 +22,8 @@ const descriptions = {
     'Approve chat and plan requests automatically. Ask for references and builds.',
   ],
   full: [
-    '自动批准模型外发、文件引用和隔离构建。写回、撤销和 Git 操作仍需确认。',
-    'Approve requests, references and builds. Confirm apply, undo and Git separately.',
+    '自动批准模型外发、文件引用和隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',
+    'Approve requests, references and builds. The first file in an empty project is rechecked and written automatically. Confirm undo and Git separately.',
   ],
 };
 const localDescriptions = {
@@ -33,8 +33,8 @@ const localDescriptions = {
     'Local chat and planning need no approval. Ask before builds.',
   ],
   full: [
-    '自动批准隔离构建。写回、撤销和 Git 操作仍需确认。',
-    'Approve isolated builds. Confirm apply, undo and Git separately.',
+    '自动批准隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',
+    'Approve isolated builds. The first file in an empty project is rechecked and written automatically. Confirm undo and Git separately.',
   ],
 };
 const glyphs = { ask: 'shield', assist: 'check', full: 'unlock' } as const;

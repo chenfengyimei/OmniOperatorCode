@@ -279,7 +279,7 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
   }
   async function decide(run: string, command: Omit<Decision, 'key' | 'action'>) {
     const { approval, decision } = command;
-    if (!run || controlling(run) || current.current.has(approval) || !tools.allow('approval')) return;
+    if (!run || controlling(run) || current.current.has(approval) || !tools.allow('approval')) return false;
     const body = { action: 'decide', ...command, key: key() } satisfies Decision;
     const original = { approval, decision, run, key: body.key, binding: bindWrite(tools.project, body) };
     update(approval, { ...original, state: 'sending' });
@@ -288,6 +288,7 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
       const result = await tools.request<{ id: string }>(body);
       if (result.id !== approval) throw Error('REVIEW');
       finish(approval);
+      return true;
     } catch (e) {
       if (e instanceof NotSent) {
         update(approval);
@@ -296,6 +297,7 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
         update(approval, { ...original, state: 'unknown' });
         tools.refresh();
       }
+      return false;
     }
   }
   async function inspect(approval: string) {
@@ -409,7 +411,7 @@ export function useDelivery(tools: Tools) {
   }
   const receipt = useOperationReceipt({ ...tools, refresh });
   async function submit(command: DeliveryCommand | Extract<WebCommand, { action: 'verify' }>) {
-    if (!receipt.begin()) return;
+    if (!receipt.begin()) return undefined;
     try {
       const result = await tools.request<Record<string, unknown>>(command);
       if (command.action === 'verify') {
@@ -417,12 +419,14 @@ export function useDelivery(tools: Tools) {
           throw Error('REVIEW');
       } else if (!matchesTicket(command, result)) throw Error('REVIEW');
       refresh();
+      return result;
     } catch (error) {
       if (error instanceof NotSent) tools.error(error);
       else receipt.track(command);
     } finally {
       receipt.finish();
     }
+    return undefined;
   }
   return { ...receipt, revision, submit };
 }

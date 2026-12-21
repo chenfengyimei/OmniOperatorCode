@@ -137,6 +137,14 @@
 .conversation-view .build-preflight>svg{color:var(--warn)}
 .conversation-view .build-preflight button{flex:none;min-height:30px;padding:4px 6px;font-size:12px;white-space:nowrap}
 .conversation-view .build-preflight .outline{border-color:transparent;color:var(--brand)}
+.automatic-delivery{margin:8px 0;padding:7px 10px;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line));border-radius:9px;background:color-mix(in srgb,var(--brand) 6%,transparent);color:var(--muted);font-size:12px}
+.delivery-actions{display:grid;gap:8px;line-height:1.5}
+.delivery-actions>p{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.delivery-actions button{min-height:30px;padding:4px 10px;font-size:12px}
+.delivery-actions .warning{color:var(--warn)}
+.delivery-ticket-inline{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;border:0;padding:0;margin:0;min-width:0}
+.delivery-ticket-inline span{min-width:0;overflow-wrap:anywhere}
+.automatic-approval{margin:0}
 @media(min-width:640px){.conversation-view .composer[data-direct=true] textarea{font-size:14px}}
 @container (max-width:565px){
  .conversation-view .composer-actions .seg button{padding-inline:5px}

@@ -90,7 +90,7 @@ export function engineeringSource(
           'The developer must read it, replace the ENTIRE initial text using edit, then run test with suite unit. ' +
           'Do not leave the starter unchanged. Keep the complete implementation under 1900 characters and 3400 UTF-8 bytes. No third-party dependencies.' +
           (scope.create === 'index.html'
-            ? ' Use edit to write a standalone HTML document to index.html with explicit html and body tags and inline styles and scripts.'
+            ? ' Write a complete, responsive website directly to index.html with explicit html and body tags. Match the user language. Use a style block and meaningful visible content. The static preview disables scripts and external resources. Do not create a server or claim it has started.'
             : '');
       }
       if (!req.tools.length) {
