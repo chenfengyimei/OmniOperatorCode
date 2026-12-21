@@ -71,7 +71,19 @@ export function registeredEngine(directory: string) {
       /^[a-f0-9]{64}$/.test(executableDigest),
     'INVALID',
   );
-  return { path, image, executableDigest, stamp: checksum(raw) };
+  const { automatic } = JSON.parse(raw.toString('utf8'));
+  requireThat(
+    automatic === undefined || (typeof automatic === 'string' && /^[a-f0-9]{64}$/.test(automatic)),
+    'DENIED',
+  );
+  return {
+    path,
+    image,
+    executableDigest,
+    stamp: checksum(raw),
+    automatic: !!automatic,
+    installation: (automatic ?? checksum(raw)) as string,
+  };
 }
 
 function registration(raw: Buffer) {
@@ -85,4 +97,35 @@ export function installationPath(root: string) {
   const file = join(root, 'build-engine.json');
   if (!lstatSync(file, { throwIfNoEntry: false })) return;
   return registration(restricted(file, 8192)).path;
+}
+
+function bootstrap(root: string) {
+  const file = join(root, 'build-default.json');
+  if (!lstatSync(file, { throwIfNoEntry: false })) return;
+  const data = JSON.parse(restricted(file, 8192).toString('utf8')) as {
+    path: string;
+    at: number;
+    state: 'installing' | 'checking' | 'review' | 'failed' | 'ready' | 'disabled';
+  };
+  requireThat(
+    typeof data.path === 'string' &&
+      isAbsolute(data.path) &&
+      Number.isSafeInteger(data.at) &&
+      ['installing', 'checking', 'review', 'failed', 'ready', 'disabled'].includes(data.state),
+    'INVALID',
+  );
+  return data;
+}
+export function reservedInstallation(profile: string) {
+  return bootstrap(profile)?.path;
+}
+export function defaultInstallation(directory: string) {
+  const data = bootstrap(root(directory));
+  if (
+    data &&
+    (data.state === 'checking' || data.state === 'installing') &&
+    Date.now() - data.at > 30 * 60 * 1000
+  )
+    return 'review';
+  return data?.state;
 }

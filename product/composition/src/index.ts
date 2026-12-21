@@ -20,7 +20,7 @@ import { clearProofs } from './verification.js';
 import { inventory, readItem, verifyRoot } from './workspace.js';
 
 export { globalModels, importLegacyModels } from './global-models.js';
-export { installationPath } from './profile.js';
+export { installationPath, reservedInstallation } from './profile.js';
 export { disjointRoots, identify, verifyRoot } from './workspace.js';
 export function projectHost(root: string, directory: string, initial: ProductProject, vault?: Vault) {
   verifyRoot(initial, root);

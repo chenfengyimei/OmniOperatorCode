@@ -1,4 +1,5 @@
-// Explicit, non-mutating re-verification after a dedicated guest reboots.
+// Re-verify a dedicated guest after reboot. Only the local auto-installer
+// uses --resume to start a verified, stopped instance and reuse a live pair.
 // Never update a project's active approval, receipt or prior pairing in place.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,8 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 
 import { dirname, isAbsolute, join } from 'node:path';
 
 const [source, dest, ...extra] = process.argv.slice(2);
-assert(!extra.length && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
+const resume = extra.length === 2 && extra[0] === '--resume' && isAbsolute(extra[1]);
+assert((!extra.length || resume) && !process.env.CI && isAbsolute(source) && isAbsolute(dest));
 const windows = process.platform === 'win32';
 assert(windows ? process.arch === 'x64' : process.platform === 'darwin' && process.arch === 'arm64');
 const directory = realpathSync(source);
@@ -42,6 +44,16 @@ if (!windows) assert(hash(readFileSync(join(home, instance, 'lima.yaml'))) === o
 const env = windows
   ? { SystemRoot: process.env.SystemRoot }
   : { HOME: process.env.HOME, LIMA_HOME: home, PATH: dirname(program) + ':/usr/bin:/bin:/usr/sbin:/sbin' };
+if (resume && !windows) {
+  const status = execFileSync(program, ['list', '--format={{.Status}}', instance], {
+    encoding: 'utf8',
+    env,
+    timeout: 15000,
+  }).trim();
+  assert(['Running', 'Stopped'].includes(status));
+  if (status === 'Stopped')
+    execFileSync(program, ['start', '--tty=false', instance], { env, timeout: 180000 });
+}
 const prefix = windows
   ? ['--distribution', instance, '--user', 'omnicode', '--cd', '/tmp', '--exec']
   : ['shell', '--workdir', '/tmp', instance, '--'];
@@ -102,6 +114,15 @@ const sample=setInterval(()=>{
     'UNAVAILABLE: unstable guest clock',
   );
 }
+if (resume) {
+  const current = JSON.parse(readFileSync(join(extra[1], 'bridge.json'), 'utf8'));
+  assert.equal(hash(readFileSync(join(extra[1], 'bridge.key'))), keyDigest);
+  assert.equal(JSON.stringify({ ...old, boot: current.boot }), JSON.stringify(current));
+  if (current.boot === boot) {
+    console.log(JSON.stringify({ instance, changedBoot: false }));
+    process.exit(0);
+  }
+}
 mkdirSync(dest, { mode: 0o700 });
 const next = realpathSync(dest);
 function write(name, bytes) {
@@ -111,5 +132,5 @@ write('bridge.key', secret);
 write('bridge.json', JSON.stringify({ ...old, boot }));
 write('fixture.json', JSON.stringify({ directory: next, image, executableDigest }));
 console.log(
-  JSON.stringify({ instance, changedBoot: boot !== old.boot, fixture: join(next, 'fixture.json') }),
+  JSON.stringify({ instance, changedBoot: resume || boot !== old.boot, fixture: join(next, 'fixture.json') }),
 );

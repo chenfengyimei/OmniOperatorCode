@@ -8,7 +8,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type BuildPreflightIssue, buildPreflightIssue, buildPreflightText } from './build-preflight.js';
+import {
+  type AutoBuild,
+  defaultBuildText,
+  preparing,
+  type BuildPreflightIssue,
+  buildPreflightIssue,
+  buildPreflightText,
+} from './build-preflight.js';
 import { ChangeSummary } from './changes.js';
 import {
   type Anchor,
@@ -79,6 +86,7 @@ export type ComposerDraft = {
 type Props = {
   mirror?: boolean;
   retained?: RefObject<boolean>;
+  build: AutoBuild;
   defaultMode: Mode;
   sendKey: 'enter' | 'modifier';
   settingsOpen: boolean;
@@ -841,26 +849,30 @@ export function Chat(props: Props) {
     { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
   >({ status: 'idle' });
   const checkSequence = useRef(0);
+  const { state: buildState, check: recheckDefaults } = props.build;
   const checkBuild = useCallback(async () => {
     const id = ++checkSequence.current;
     setBuildCheck({ status: 'checking' });
     try {
       const readiness = await request<Readiness>({ action: 'readiness' });
-      if (id === checkSequence.current) setBuildCheck({ status: 'ready', readiness });
+      if (id === checkSequence.current) {
+        setBuildCheck({ status: 'ready', readiness });
+        if (readiness.state === 'expiring' || readiness.state === 'expired') recheckDefaults();
+      }
       return readiness;
     } catch {
       if (id === checkSequence.current) setBuildCheck({ status: 'error' });
       return undefined;
     }
-  }, [request]);
+  }, [request, recheckDefaults]);
   useEffect(() => {
-    if (mode !== 'build' || !props.active || props.settingsOpen) {
+    if (mode !== 'build' || !props.active || props.settingsOpen || preparing(buildState)) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
     }
     void checkBuild();
-  }, [mode, props.active, props.settingsOpen, checkBuild]);
+  }, [mode, props.active, props.settingsOpen, checkBuild, buildState]);
   useEffect(() => {
     if (buildCheck.status !== 'ready' || buildCheck.readiness.state !== 'declared') return;
     const until = buildCheck.readiness.expires - Date.now() - 15000;
@@ -1389,7 +1401,14 @@ export function Chat(props: Props) {
           buildCheck.status === 'error',
         )
       : undefined;
-  const buildBlocked = !!buildIssue;
+  const waitingForBuild = preparing(buildState);
+  const autoHint =
+    buildState !== 'ready' && buildState !== 'manual' && buildState !== 'busy'
+      ? defaultBuildText(buildState, en)
+      : '';
+  const buildBlocked =
+    mode === 'build' &&
+    (!!buildIssue || waitingForBuild || buildState === 'failed' || buildState === 'review');
   const ready =
     !!activeModel &&
     (!models.enabled ||
@@ -1830,23 +1849,47 @@ export function Chat(props: Props) {
                   : '刷新模型连接'}
             </button>
           )}
-          {mode === 'build' && buildIssue && (
-            <div className="build-preflight warning" role="status">
+          {buildBlocked && (
+            <div
+              className={waitingForBuild ? 'build-preflight muted' : 'build-preflight warning'}
+              role="status"
+            >
               <Icon name="shield" size={15} />
-              <span>{buildPreflightText(buildIssue, en)}</span>
-              <span className="spacer" />
-              <button
-                type="button"
-                aria-label={en ? 'Check again' : '重新核对'}
-                title={en ? 'Check again' : '重新核对'}
-                disabled={buildCheck.status === 'checking'}
-                onClick={() => void checkBuild()}
-              >
-                <Icon name="refresh" size={15} />
-              </button>
-              <button type="button" className="outline" onClick={props.environment}>
-                {en ? 'Configure builds' : '配置构建环境'}
-              </button>
+              <span>{autoHint || buildPreflightText(buildIssue ?? 'checking', en)}</span>
+              {buildState === 'empty' && (
+                <>
+                  <span className="spacer" />
+                  <button type="button" className="outline" onClick={() => void props.build.rescan()}>
+                    {en ? 'Rescan' : '重新扫描'}
+                  </button>
+                </>
+              )}
+              {!waitingForBuild && buildState !== 'empty' && buildIssue !== 'checking' && (
+                <>
+                  <span className="spacer" />
+                  <button
+                    type="button"
+                    aria-label={en ? 'Check again' : '重新核对'}
+                    title={en ? 'Check again' : '重新核对'}
+                    disabled={buildCheck.status === 'checking'}
+                    onClick={() => {
+                      recheckDefaults();
+                      void checkBuild();
+                    }}
+                  >
+                    <Icon name="refresh" size={15} />
+                  </button>
+                  {buildState === 'model' ? (
+                    <button type="button" className="outline" onClick={props.connectModel}>
+                      {en ? 'Connect model' : '连接模型'}
+                    </button>
+                  ) : (
+                    <button type="button" className="outline" onClick={props.environment}>
+                      {en ? 'Configure builds' : '配置构建环境'}
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           )}
           {!tools.allow('chat') ? (

@@ -1,5 +1,6 @@
 import type { BuildOptions, Readiness, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { defaultBuildText, preparing } from './build-preflight.js';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
 import type { ProfileControls } from './preferences.js';
 import { describe, Icon } from './ui.js';
@@ -78,6 +79,8 @@ export function EnvironmentSettings({
   const [busy, work] = useState('');
   const [message, report] = useState('');
   const [problem, warn] = useState('');
+  const auto = controls.build.state;
+  const preparingDefaults = preparing(auto);
   const sequence = useRef(0);
   const dialog = useRef<AbortController | undefined>(undefined);
   const read = useCallback(
@@ -116,6 +119,7 @@ export function EnvironmentSettings({
     [request, setup],
   );
   useEffect(() => {
+    if (auto === 'prepare') return;
     work('read');
     void read()
       .catch(() => warn('UNAVAILABLE'))
@@ -124,7 +128,7 @@ export function EnvironmentSettings({
       sequence.current++;
       dialog.current?.abort();
     };
-  }, [read]);
+  }, [read, auto]);
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     if (data?.status.state !== 'declared') return;
@@ -147,27 +151,29 @@ export function EnvironmentSettings({
   const checks = selected.filter((item) => checkable.test(item.file));
   const check = checks.find((item) => item.id === selection.check);
   const chosen = entries.filter((item) => item.file.toLowerCase().includes(query.toLowerCase()));
-  const missing = !registered
-    ? en
-      ? 'Select an isolation engine first.'
-      : '请先选择隔离引擎。'
-    : !model || !ready
+  const missing = preparingDefaults
+    ? defaultBuildText(auto, en)
+    : !registered
       ? en
-        ? 'Connect a model to continue.'
-        : '请先连接可用的构建模型。'
-      : !selection.writable.length
+        ? 'Select an isolation engine first.'
+        : '请先选择隔离引擎。'
+      : !model || !ready
         ? en
-          ? 'Choose at least one editable source file.'
-          : '请至少勾选一个可写的源文件。'
-        : !check
+          ? 'Connect a model to continue.'
+          : '请先连接可用的构建模型。'
+        : !selection.writable.length
           ? en
-            ? 'Choose a file to check.'
-            : '请指定验证入口。'
-          : !selected.every(usable) || selected.length > 128 || sizes(selected) >= 20000
+            ? 'Choose at least one editable source file.'
+            : '请至少勾选一个可写的源文件。'
+          : !check
             ? en
-              ? 'Reduce the file scope or size.'
-              : '请缩小范围，核对单文件和总大小。'
-            : '';
+              ? 'Choose a file to check.'
+              : '请指定验证入口。'
+            : !selected.every(usable) || selected.length > 128 || sizes(selected) >= 20000
+              ? en
+                ? 'Reduce the file scope or size.'
+                : '请缩小范围，核对单文件和总大小。'
+              : '';
   const usablePlan = !missing && !blocked && !options?.busy;
   const labels = {
     absent: ['未配置', 'Not configured'],
@@ -228,6 +234,7 @@ export function EnvironmentSettings({
         });
         refresh();
       }
+      if (action === 'read' || action === 'save') controls.build.check();
       await read(action === 'choose' && options ? { index: options.index, entries } : undefined);
       tick(Date.now());
       if (action === 'save')
@@ -263,7 +270,7 @@ export function EnvironmentSettings({
             : '本机已登记，所有项目可复用。每次构建仍会核验实际隔离能力。'
           : en
             ? 'Select a private, dedicated installation once to use it across projects.'
-            : '首次选择专用隔离环境目录，以后切换项目可复用。';
+            : '可选择已有的专用环境目录，所有项目可复用。';
   return (
     <div className="settings-section environment-settings">
       <div className="settings-section-head">
@@ -284,7 +291,8 @@ export function EnvironmentSettings({
       <div className="settings-card environment-summary">
         <div>
           <small>{en ? 'Project scope' : '当前项目'}</small>
-          <h3>{summary}</h3>
+          <h3>{preparingDefaults ? (en ? 'Preparing…' : '自动准备中') : summary}</h3>
+          {auto && auto !== 'manual' && <p role="status">{defaultBuildText(auto, en)}</p>}
           {status?.state === 'declared' && (
             <p>
               {status.files} {en ? 'files' : '个文件'} · {status.writable} {en ? 'writable' : '个可写'} ·{' '}
@@ -338,11 +346,11 @@ export function EnvironmentSettings({
             </header>
             {!external && (
               <>
-                <p>{stateHint}</p>
+                {!preparingDefaults && <p>{stateHint}</p>}
                 <div className="wrap">
                   <button
                     type="button"
-                    disabled={!!busy || options.engine === 'unsupported' || options.busy}
+                    disabled={!!busy || preparingDefaults || options.engine === 'unsupported' || options.busy}
                     className={registered ? 'outline' : 'primary'}
                     onClick={() => void run('choose')}
                   >
@@ -364,7 +372,7 @@ export function EnvironmentSettings({
                         : '安装与重新绑定'
                       : en
                         ? 'How do I prepare the first installation?'
-                        : '还没有隔离环境？查看安装方法'}
+                        : '高级选项 · 手动安装与绑定'}
                   </summary>
                   <p>
                     {options.platform === 'linux'
@@ -452,7 +460,7 @@ export function EnvironmentSettings({
                 <button
                   type="button"
                   className="outline"
-                  disabled={!!busy || controls.busy || options.busy}
+                  disabled={!!busy || preparingDefaults || controls.busy || options.busy}
                   onClick={() => void run('scan')}
                 >
                   {options.index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan and suggest' : '扫描并推荐范围'}

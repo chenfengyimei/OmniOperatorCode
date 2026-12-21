@@ -952,6 +952,14 @@ export type WebCommand =
         cost: number;
         rate: number;
       };
+    }
+  | {
+      action: 'buildDefaults';
+    }
+  | {
+      action: 'prepareBuild';
+      key: string;
+      stamp: string;
     };
 
 export interface ModelScope {
@@ -2162,6 +2170,25 @@ export interface TurnPoint {
   model: string | null;
   usage: 'none' | 'reserved' | 'settled' | 'unknown';
   partial: string;
+}
+
+export interface BuildDefaults {
+  stamp: string;
+  state:
+    | 'installing'
+    | 'checking'
+    | 'disabled'
+    | 'failed'
+    | 'review'
+    | 'model'
+    | 'manual'
+    | 'busy'
+    | 'empty'
+    | 'prepare'
+    | 'ready'
+    | 'invalid'
+    | 'unsupported'
+    | 'missing';
 }
 
 export interface BuildOptions {

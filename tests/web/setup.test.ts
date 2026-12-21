@@ -339,3 +339,83 @@ test('a new project can see legacy accounts before their old hosts open, without
       }
     }
   }));
+
+test('automatic build setup scans once, binds a source check and renews only its own scope', () =>
+  lab(async ({ root, path, p, client }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    const initial = await status();
+    if (initial.state === 'unsupported') return;
+    expect(initial.state).toBe('missing');
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    const write = (file: string, value: string) => writeFileSync(file, value, { mode: 0o600 });
+    const progress = (state: string) =>
+      write(join(root, 'build-default.json'), JSON.stringify({ state, path: guest, at: Date.now() }));
+    progress('installing');
+    expect((await status()).state).toBe('installing');
+    await expect(client.projects.open({ path: guest })).rejects.toThrow('DENIED');
+    await expect(call({ action: 'prepareBuild', stamp: initial.stamp, key: randomUUID() })).rejects.toThrow(
+      'CONFLICT',
+    );
+    expect(await call({ action: 'buildOptions' })).toMatchObject({ index: 0 });
+    // Private metadata only. The fixture cannot run a tool or contact a guest.
+    const hash = 'a'.repeat(64);
+    const manifest = JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash });
+    const bridge = JSON.stringify({
+      instance: 'omnicode-123456789012',
+      boot: randomUUID(),
+      machine: hash,
+      packageDigest: hash,
+      launcher: hash,
+      program: join(guest, 'unavailable'),
+    });
+    write(join(guest, 'fixture.json'), manifest);
+    write(join(guest, 'bridge.json'), bridge);
+    write(join(guest, 'bridge.key'), 'b'.repeat(32));
+    write(
+      join(root, 'build-engine.json'),
+      JSON.stringify({ path: guest, manifest: sha(manifest), bridge: sha(bridge), automatic: hash }),
+    );
+    progress('failed');
+    expect((await status()).state).toBe('failed');
+    progress('ready');
+    expect((await status()).state).toBe('model');
+    await call(local());
+    const selected = await status();
+    expect(selected.state).toBe('prepare');
+    expect(JSON.stringify(selected)).not.toContain(guest);
+    mkdirSync(join(path, 'src'));
+    write(join(path, 'check.mjs'), 'throw Error("unrelated")');
+    write(join(path, 'a.js'), 'export const a=1;');
+    write(join(path, 'src', 'index.js'), 'export const index=1;');
+    write(join(path, 'src', 'index.test.js'), 'throw Error("test")');
+    const change = { action: 'prepareBuild', stamp: selected.stamp, key: randomUUID() } as const;
+    await call(change);
+    expect(await call(change)).toMatchObject({ duplicate: true, revision: 1 });
+    await expect(call({ ...change, key: randomUUID() })).rejects.toThrow('CONFLICT');
+    expect(await call({ action: 'lookup', intent: change.key })).toMatchObject({
+      intent: { state: 'accepted', revision: 1 },
+    });
+    expect((await status()).state).toBe('ready');
+    const file = join(root, 'projects', p.id, 'environment.json');
+    const read = () => JSON.parse(readFileSync(file, 'utf8'));
+    expect(read()).toMatchObject({
+      index: 1,
+      files: ['src/index.js'],
+      writable: ['src/index.js'],
+      suite: { program: 'node', args: ['--check', './src/index.js'], shell: false },
+    });
+    expect(await call({ action: 'readiness' })).toMatchObject({ state: 'declared', model: 'matched' });
+    expect(await p.approvals()).toEqual([]);
+    await call({ action: 'scan', key: randomUUID() });
+    const refreshed = await status();
+    expect(refreshed.state).toBe('prepare');
+    await call({ ...change, stamp: refreshed.stamp, key: randomUUID() });
+    expect(read()).toMatchObject({ index: 2, files: ['src/index.js'], writable: ['src/index.js'] });
+    write(file, JSON.stringify({ ...read(), expires: 123 }));
+    const manual = await status();
+    expect(manual.state).toBe('manual');
+    await expect(call({ ...change, stamp: manual.stamp, key: randomUUID() })).rejects.toThrow('CONFLICT');
+    expect(read().expires).toBe(123);
+  }));

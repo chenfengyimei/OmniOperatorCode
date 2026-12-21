@@ -20,7 +20,7 @@ import {
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
-import { configureBuild, setupView } from './build-setup.js';
+import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
@@ -112,6 +112,8 @@ export async function dispatch(
       'submit',
       'verify',
       'buildOptions',
+      'buildDefaults',
+      'prepareBuild',
       'configureBuild',
     ].includes(b.action)
   )
@@ -179,6 +181,21 @@ export async function dispatch(
     };
     return clearPreview({ ...scope, digest: digest([scope, generation, next ?? null]) });
   }
+  const defaults = () =>
+    defaultsView(
+      db,
+      p,
+      directory,
+      () => models.list(trust).ready,
+      db
+        .list<Intent>('web-intent')
+        .some(
+          (row) =>
+            row.state === 'checking' &&
+            ['scan', 'configureBuild', 'prepareBuild'].includes(row.action) &&
+            !(b.action === 'prepareBuild' && row.key === b.key),
+        ),
+    );
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'overview':
@@ -244,6 +261,10 @@ export async function dispatch(
         return models.budget(b, trust);
       case 'buildOptions':
         return setupView(db, p, directory);
+      case 'buildDefaults':
+        return defaults();
+      case 'prepareBuild':
+        return prepareDefaults(db, p, directory, b, verify, defaults, () => pd('workspace.scan'));
       case 'configureBuild':
         return configureBuild(db, p, directory, b, verify);
       case 'readiness':

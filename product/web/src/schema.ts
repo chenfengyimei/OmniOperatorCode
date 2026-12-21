@@ -475,6 +475,30 @@ add(
   true,
 );
 
+export const twelfth = catalogue.slice();
+// Only the host can choose the default scope. Installation is never a Web command.
+add(19, 'buildDefaults');
+add(19, 'prepareBuild', { stamp: digest }, true);
+export const buildDefaultsSchema = record({
+  stamp: digest,
+  state: choice(
+    'installing',
+    'checking',
+    'disabled',
+    'failed',
+    'review',
+    'model',
+    'manual',
+    'busy',
+    'empty',
+    'prepare',
+    'ready',
+    'invalid',
+    'unsupported',
+    'missing',
+  ),
+});
+
 export const modelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
@@ -857,7 +881,9 @@ export const tenthRequest = wire('1.9.0', tenth);
 export const tenthIPC = local(tenth);
 export const eleventhRequest = wire('1.10.0', eleventh);
 export const eleventhIPC = local(eleventh);
-export const requestSchema = wire('1.11.0', catalogue);
+export const twelfthRequest = wire('1.11.0', twelfth);
+export const twelfthIPC = local(twelfth);
+export const requestSchema = wire('1.12.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

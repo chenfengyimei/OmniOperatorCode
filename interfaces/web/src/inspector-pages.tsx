@@ -524,6 +524,7 @@ function SideChat({
         inline
         preserveComposer
         recovery={channel.recovery}
+        build={preferences.build}
         defaultMode={preferences.value?.mode ?? 'ask'}
         sendKey={preferences.value?.send ?? 'enter'}
         targetRun={channel.recovery ? (source?.run ?? '') : ''}

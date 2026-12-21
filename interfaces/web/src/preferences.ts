@@ -1,9 +1,13 @@
 import type { Preferences, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AutoBuild } from './build-preflight.js';
 import { key, NotSent, type Project, type Request } from './channel.js';
 import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from './intent.js';
 
-type Change = Extract<WebCommand, { action: 'configureBuild' | 'scan' | 'setPreferences' | 'setBudget' }>;
+type Change = Extract<
+  WebCommand,
+  { action: 'configureBuild' | 'prepareBuild' | 'scan' | 'setPreferences' | 'setBudget' }
+>;
 type Original = { action: Change['action']; key: string; binding: WriteBinding };
 
 // Keep the receipt owner mounted across settings sections and dialog closes.
@@ -110,4 +114,4 @@ export function usePreferences(project: Project, request: Request, enabled: bool
   }
   return { enabled, value, problem, busy: busy || pending, change, write, check, pending, epoch };
 }
-export type ProfileControls = ReturnType<typeof usePreferences>;
+export type ProfileControls = ReturnType<typeof usePreferences> & { build: AutoBuild };

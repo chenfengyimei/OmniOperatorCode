@@ -3,14 +3,16 @@ import type { ProductProject, ProductRun, WorkspaceItem } from '@omnioperator/pd
 import { pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
+  type BuildDefaults,
+  buildDefaults,
   type BuildOptions,
   buildOptions,
   type ModelBinding,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
-import { declaration, fixedSuite, parseDeclaration } from './environment.js';
+import { declaration, fixedSuite, parseDeclaration, validForModel, validity } from './environment.js';
 import { checksum, pins } from './link.js';
-import { privateWrite, registeredEngine } from './profile.js';
+import { defaultInstallation, privateWrite, registeredEngine } from './profile.js';
 import { readItem } from './workspace.js';
 
 const platform =
@@ -25,6 +27,7 @@ const platform =
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
+const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs)$/i;
 function checkSuite(file: string, writable: boolean) {
   const target = './' + file;
   function suite(program: string, ...args: string[]) {
@@ -132,6 +135,7 @@ export function configureBuild(
   directory: string,
   b: Extract<WebCommand, { action: 'configureBuild' }>,
   verify: () => void,
+  automatic = false,
 ) {
   const view = setupView(db, p, directory);
   requireThat(view.stamp === b.stamp && !view.busy && view.index > 0, 'CONFLICT');
@@ -192,5 +196,139 @@ export function configureBuild(
   verify();
   requireThat(setupView(db, p, directory).stamp === b.stamp, 'CONFLICT');
   privateWrite(join(directory, 'environment.json'), raw);
+  // A manual edit, including a change made outside the workbench, permanently
+  // takes precedence over automatic renewal. Missing evidence fails closed.
+  db.atomic(() =>
+    db.put(
+      'settings',
+      'default-build',
+      automatic ? { hash: checksum(raw), engine: engine.installation } : null,
+    ),
+  );
   return { id: p.id, revision: view.index };
+}
+
+// Choose one bounded source file, never a test runner, dependency, or project
+// command. Prefer an entry point and use only its fixed per-language check.
+function entry(items: WorkspaceItem[]) {
+  let best = -1,
+    score = -1;
+  for (const [i, item] of items.entries()) {
+    const name = item.file;
+    if (
+      !item.size ||
+      item.size >= 3600 ||
+      !checkable.test(name) ||
+      testEntry.test(name) ||
+      /(?:^|\/)(?:tests?|fixtures?|vendor|build|generated|out)\/|(?:\.d|\.config|_test)\.[^/]+$/i.test(name)
+    )
+      continue;
+    const rank =
+      Number(/(?:^|\/)src\//.test(name)) * 4 +
+      Number(/(?:^|\/)(?:index|main|app|server|lib)\.[^/]+$/i.test(name)) * 2 +
+      Number(!name.includes('/'));
+    if (rank > score) {
+      score = rank;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export function defaultsView(
+  db: Journal,
+  p: ProductProject,
+  directory: string,
+  ready: () => boolean,
+  pendingWrite: boolean,
+) {
+  const view = setupView(db, p, directory);
+  const result = (state: BuildDefaults['state']) => buildDefaults({ stamp: view.stamp, state });
+  if (pendingWrite) return result('review');
+  if (view.source === 'invalid') return result('invalid');
+  if (view.source === 'external') return result('manual');
+  if (view.busy) return result('busy');
+  if (view.engine === 'invalid' || view.engine === 'unsupported') return result(view.engine);
+  const engine = registeredEngine(directory);
+  if (!engine || engine.automatic) {
+    const setup = defaultInstallation(directory);
+    if (setup && setup !== 'ready') return result(setup);
+  }
+  if (!engine) return result('missing');
+  const model = db.get<ModelBinding>('settings', 'model');
+  if (view.source === 'managed') {
+    const prior = db.get<{ hash: string; engine: string }>('settings', 'default-build');
+    const old = declaration(directory, p.id);
+    if (
+      !prior ||
+      prior.hash !== checksum(old.raw) ||
+      prior.engine !== engine.installation ||
+      old.cfg['trust'] !== p.revision ||
+      view.files.length !== old.files.length ||
+      view.writable.length !== old.writable.length ||
+      view.check === null
+    )
+      return result('manual');
+    if (!model || !ready()) return result('model');
+    return result(
+      view.changed || validity(old.expires, db.now()) !== 'declared' || !validForModel(old, model)
+        ? 'prepare'
+        : 'ready',
+    );
+  }
+  if (!model || !ready()) return result('model');
+  if (view.index && entry(db.need<WorkspaceItem[]>('workspace', 'index')) < 0) return result('empty');
+  return result('prepare');
+}
+
+export function prepareDefaults(
+  db: Journal,
+  p: ProductProject,
+  directory: string,
+  b: Extract<WebCommand, { action: 'prepareBuild' }>,
+  verify: () => void,
+  observe: () => BuildDefaults,
+  scan: () => void,
+) {
+  const before = observe();
+  requireThat(before.stamp === b.stamp && before.state === 'prepare', 'CONFLICT');
+  let view = setupView(db, p, directory);
+  requireThat(view.stamp === b.stamp, 'CONFLICT');
+  if (!view.index) {
+    const engine = registeredEngine(directory)?.stamp;
+    const model = digest(db.need<ModelBinding>('settings', 'model'));
+    verify();
+    scan();
+    verify();
+    view = setupView(db, p, directory);
+    // The first scan must never turn into a renewal of another writer's scope.
+    requireThat(view.source === 'none' && view.index > 0, 'CONFLICT');
+    const fresh = observe();
+    requireThat(
+      registeredEngine(directory)?.stamp === engine &&
+        digest(db.need<ModelBinding>('settings', 'model')) === model,
+      'CONFLICT',
+    );
+    if (fresh.state === 'empty') return { id: p.id, revision: view.index };
+    requireThat(fresh.state === 'prepare' && fresh.stamp === view.stamp, 'CONFLICT');
+  }
+  const initial = view.source === 'none';
+  const check = initial ? entry(db.need<WorkspaceItem[]>('workspace', 'index')) : view.check;
+  requireThat(check !== null && check >= 0, 'DENIED');
+  return configureBuild(
+    db,
+    p,
+    directory,
+    {
+      action: 'configureBuild',
+      key: b.key,
+      stamp: view.stamp,
+      files: initial ? [check] : view.files,
+      writable: initial ? [check] : view.writable,
+      check,
+      duration: 'day',
+    },
+    verify,
+    true,
+  );
 }

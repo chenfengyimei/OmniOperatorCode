@@ -156,6 +156,19 @@ copyFileSync('scripts/product-archive.mjs', join(path, 'archive.mjs'));
 if (windows || platform === 'darwin-arm64') {
   const bootstrap = join(path, 'environment');
   mkdirSync(bootstrap);
+  const guest = JSON.parse(
+    execFileSync(process.execPath, [resolve('scripts/product-package.mjs')], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        OMNI_PRODUCT_PLATFORM: windows ? 'linux-x64' : 'linux-arm64',
+        OMNI_PRODUCT_NODE: process.env.OMNI_GUEST_NODE ?? '',
+      },
+    }),
+  );
+  const included = join(bootstrap, 'linux.tar.gz');
+  copyFileSync(guest.archive, included);
+  assert.equal(hash(readFileSync(included)), guest.sha);
   for (const file of [
     'product-environment.mjs',
     'product-pair.mjs',

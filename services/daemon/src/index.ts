@@ -12,6 +12,7 @@ import {
   identify,
   importLegacyModels,
   installationPath,
+  reservedInstallation,
   verifyRoot,
 } from '@omnioperator/product-host';
 import { openJournal, storedProject } from '@omnioperator/product-store';
@@ -226,8 +227,8 @@ export async function startDaemon(root = home()) {
     if (m === 'api.status') return api?.valid() ? api.info : { active: false };
     if (m === 'projects.open') {
       const location = identify(params(r, m).path, root);
-      const engine = installationPath(root);
-      requireThat(!engine || disjointRoots(location.path, engine), 'DENIED');
+      for (const engine of [installationPath(root), reservedInstallation(root)])
+        requireThat(!engine || disjointRoots(location.path, engine), 'DENIED');
       const project = db.atomic(() => {
         const known = db.list<ProductProject>('project');
         const prior = known.find((p) => p.identity === location.identity);

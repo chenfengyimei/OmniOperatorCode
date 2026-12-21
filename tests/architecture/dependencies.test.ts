@@ -496,27 +496,29 @@ test('the browser accepts UI imports and rejects platform and privileged SDK ent
   expect(denied.stderr).toContain('workbench-v1');
 });
 
-test('only the local launcher can use the native directory picker or open a desktop window', async () => {
+test('only the local launcher can use the native directory picker, guest bootstrap or desktop opener', async () => {
   const directory = {
     'services/web/src/directory.ts': "import 'node:child_process'; export function choose(){}",
+    'services/web/src/bootstrap.ts': "import 'node:child_process'; export function ensureDefault(){}",
     'services/web/src/desktop.ts': "import 'node:child_process'; export function openWindow(){}",
     'services/web/src/reopen.ts': 'export function requestWindow(){}',
   };
   const allowed = await check({
     ...directory,
     'services/web/src/launcher.ts':
-      "import {choose} from './directory.js';import {openWindow} from './desktop.js';import {requestWindow} from './reopen.js';choose();openWindow();requestWindow()",
+      "import {ensureDefault} from './bootstrap.js';import {choose} from './directory.js';import {openWindow} from './desktop.js';import {requestWindow} from './reopen.js';choose();openWindow();requestWindow()",
   });
   expect(allowed.status, allowed.stderr).toBe(0);
   const refused = await check({
     ...directory,
     'services/web/src/gateway.ts':
-      "import './directory.js'; import './desktop.js'; import './reopen.js'; import 'child_process'",
+      "import './bootstrap.js'; import './directory.js'; import './desktop.js'; import './reopen.js'; import 'child_process'",
   });
   expect(refused.status).not.toBe(0);
   expect(refused.stderr).toContain('[picker]');
   expect(refused.stderr).toContain('directory.js');
   expect(refused.stderr).toContain('desktop.js');
+  expect(refused.stderr).toContain('bootstrap.js');
   expect(refused.stderr).toContain('reopen.js');
   expect(refused.stderr).toContain('child_process');
 });

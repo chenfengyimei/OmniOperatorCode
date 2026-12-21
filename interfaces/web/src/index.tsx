@@ -45,6 +45,7 @@ import {
   useAddress,
   type View,
 } from './navigation.js';
+import { useBuildDefaults } from './build-defaults.js';
 import { usePreferences } from './preferences.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
@@ -216,7 +217,18 @@ function ProjectView({
     [covered, cover] = useState(document.hidden);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const preferences = usePreferences(project, request, channel.setup && access.mode === 'work');
+  const refresh = useCallback(() => {
+    advance((i) => i + 1);
+  }, []);
+  const profile = usePreferences(project, request, channel.setup && access.mode === 'work');
+  const build = useBuildDefaults(
+    request,
+    channel.defaults && profile.enabled && online && !covered,
+    snapshot,
+    profile,
+    refresh,
+  );
+  const preferences = { ...profile, build };
   const compact = preferences.value?.compact ?? localCompact;
   const language = () =>
     preferences.enabled ? void preferences.change({ language: en ? 'zh' : 'en' }) : setLanguage(!en);
@@ -258,9 +270,7 @@ function ProjectView({
   );
   const [loading, load] = useState(false);
   const error = useCallback((e: unknown) => warn(describe(e, en)), [en]);
-  const refresh = useCallback(() => {
-    advance((i) => i + 1);
-  }, []);
+
   const allow = (right: string) => online && !covered && (access.mode === 'work' || access.mode === right);
   const models = useModels(
     project,
@@ -921,7 +931,13 @@ function ProjectView({
             <Icon name="panel" />
           </button>
           {page !== 'chat' && (!modern || page === 'approval' || page === 'settings') && (
-            <button type="button" ref={returnToChat} title={en ? 'Chat' : '会话'} aria-label="Chat" onClick={() => route('chat')}>
+            <button
+              type="button"
+              ref={returnToChat}
+              title={en ? 'Chat' : '会话'}
+              aria-label="Chat"
+              onClick={() => route('chat')}
+            >
               <Icon name="chat" />
             </button>
           )}
@@ -1191,6 +1207,7 @@ function ProjectView({
                 key={editorKey}
                 active={page === 'chat'}
                 settingsOpen={settingsOpen}
+                build={build}
                 defaultMode={preferences.value?.mode ?? 'ask'}
                 sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}

@@ -208,7 +208,11 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
     if (
       layer.name === 'web-gateway' &&
       /^(?:node:)?child_process$/.test(spec) &&
-      !['services/web/src/directory.ts', 'services/web/src/desktop.ts'].includes(local(file))
+      ![
+        'services/web/src/bootstrap.ts',
+        'services/web/src/directory.ts',
+        'services/web/src/desktop.ts',
+      ].includes(local(file))
     )
       failures.add('[picker] ' + location + ' ' + spec);
     if (layer.name === 'product-host') {
@@ -251,9 +255,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       return;
     }
     if (
-      ['services/web/src/directory.ts', 'services/web/src/desktop.ts', 'services/web/src/reopen.ts'].includes(
-        local(target),
-      ) &&
+      [
+        'services/web/src/bootstrap.ts',
+        'services/web/src/directory.ts',
+        'services/web/src/desktop.ts',
+        'services/web/src/reopen.ts',
+      ].includes(local(target)) &&
       local(file) !== 'services/web/src/launcher.ts'
     )
       failures.add('[picker] ' + location + ' ' + spec);

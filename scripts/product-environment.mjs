@@ -1,4 +1,4 @@
-// Explicit owner tool. Only creates a new, dedicated guest; never selects the
+// Local launcher and owner tool. Only creates a new, dedicated guest; never selects the
 // default WSL distribution or an existing Docker context.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -91,7 +91,8 @@ function guest(command, options, user = 'omnicode') {
     : ['shell', '--workdir', '/tmp', instance, '--'];
   return ctl([...prefix, '/bin/bash', '--noprofile', '--norc', '-euc', command], options);
 }
-let imported = false;
+let imported = false,
+  attempted = false;
 try {
   const kit = join(staged, 'kit');
   mkdirSync(kit);
@@ -115,7 +116,10 @@ try {
   const payload = join(staged, '..', 'payload.tar');
   tar('-cf', payload, '-C', staged, 'linux.tar.gz', 'bridge.key', 'compiler', 'fixture.sh', 'provision.sh');
   let profile;
-  publish('instance.json', JSON.stringify({ instance, program, home }));
+  const begin = () => {
+    publish('instance.json', JSON.stringify({ instance, program, home }));
+    attempted = true;
+  };
   if (windows) {
     const root = bundle(
       'OMNI_WSL_ARCHIVE',
@@ -124,6 +128,7 @@ try {
       'ubuntu.tgz',
     );
     mkdirSync(home);
+    begin();
     ctl(['--import', instance, home, root, '--version', '2']);
     imported = true;
     guest(
@@ -150,6 +155,7 @@ printf '[boot]\\nsystemd=true\\n[automount]\\nenabled=false\\n[interop]\\nenable
     mkdirSync(home, { mode: 0o700 });
     mkdirSync(join(directory, 'lima'));
     tar('-xzf', lima, '-C', join(directory, 'lima'));
+    begin();
     ctl(['start', '--tty=false', '--name=' + instance, join(script, 'omnicode-vz.yaml')]);
     profile = sha(join(home, instance, 'lima.yaml'));
   }
@@ -162,6 +168,7 @@ trap 'cd "$HOME"; rm -rf -- .om-install' EXIT
 tar xf -
 echo '${expected}  linux.tar.gz' | sha256sum --check -
 mkdir kit; tar xzf linux.tar.gz -C kit
+chmod 755 kit/bin/node
 bash provision.sh --dedicated-ubuntu-24.04`,
       { stdio: [input, 'inherit', 'inherit'] },
     );
@@ -208,4 +215,7 @@ cat .omnicode-v2/image.json`,
   rmSync(staged, { recursive: true, force: true });
   rmSync(join(directory, 'payload.tar'), { force: true });
   if (imported) guest('rm -f /etc/sudoers.d/oc-install', {}, 'root');
+  // The installer created this new directory. Only preflight failures (e.g.
+  // a refused download) can be discarded. Keep all evidence after launch.
+  if (!attempted) rmSync(directory, { recursive: true, force: true });
 }

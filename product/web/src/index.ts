@@ -2,6 +2,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
   ActivityPage,
   BranchPage,
+  BuildDefaults,
   BuildOptions,
   ClearPreview,
   ExecutionPage,
@@ -23,10 +24,12 @@ import origins from './provider-ids.json' with { type: 'json' };
 import {
   activitySchema,
   branchPageSchema,
+  buildDefaultsSchema,
   buildOptionsSchema,
   catalogue,
   clearPreviewSchema,
   eighth,
+  twelfth,
   eleventh,
   executionSchema,
   fifth,
@@ -59,6 +62,7 @@ import {
 export type {
   ActivityPage,
   BranchPage,
+  BuildDefaults,
   BuildOptions,
   ClearPreview,
   ExecutionPage,
@@ -89,7 +93,8 @@ export type Envelope = {
     | '1.8.0'
     | '1.9.0'
     | '1.10.0'
-    | '1.11.0';
+    | '1.11.0'
+    | '1.12.0';
   request: string;
   build: string;
   instance: string;
@@ -172,7 +177,9 @@ const v17 = byAction<Envelope>(eighth, '1.7.0');
 const v18 = byAction<Envelope>(ninth, '1.8.0');
 const v19 = byAction<Envelope>(tenth, '1.9.0');
 const v110 = byAction<Envelope>(eleventh, '1.10.0');
-const current = byAction<Envelope>(catalogue, '1.11.0');
+const v111 = byAction<Envelope>(twelfth, '1.11.0');
+const current = byAction<Envelope>(catalogue, '1.12.0');
+export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
 export const preferences = checker<Preferences>(preferencesSchema);
 const point = checker<TurnPoint>(turnPointSchema);
@@ -237,6 +244,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.11.0') return v111(raw);
     if (raw.version === '1.10.0') return v110(raw);
     if (raw.version === '1.9.0') return v19(raw);
     if (raw.version === '1.8.0') return v18(raw);

@@ -86,8 +86,8 @@ function authenticate(
       ),
   );
 }
-const supportsModels = (e: Envelope) =>
-  e.version === '1.9.0' || e.version === '1.10.0' || e.version === '1.11.0';
+const supportsSetup = (e: Envelope) => e.version === '1.11.0' || e.version === '1.12.0';
+const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
   const direct = p.direct;
@@ -272,11 +272,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     const { launch: proof, reload, sequence, browser, challenge: nonce, leave } = entry;
     if (browser !== undefined || nonce !== undefined) {
       ensure(
-        !notice &&
-          e.version === '1.11.0' &&
-          proof === undefined &&
-          reload === undefined &&
-          leave === undefined,
+        !notice && supportsSetup(e) && proof === undefined && reload === undefined && leave === undefined,
       );
       ensure(browser && /^04[0-9a-f]{128}$/.test(browser));
       ensure(
@@ -288,7 +284,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       ensure(
         leave === '1' &&
           e.body.action === 'lock' &&
-          e.version === '1.11.0' &&
+          supportsSetup(e) &&
           reload === undefined &&
           proof === undefined &&
           sequence === undefined,
@@ -473,9 +469,12 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     ensure(e.body.action !== 'hello' && e.project && e.trust);
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
     ensure(scope);
+    if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild') ensure(e.version === '1.12.0');
     if (
       [
         'buildOptions',
+        'buildDefaults',
+        'prepareBuild',
         'configureBuild',
         'chooseEngine',
         'preferences',
@@ -483,7 +482,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         'setBudget',
       ].includes(e.body.action)
     )
-      ensure(p.direct?.sequence && p.mode === 'work' && e.version === '1.11.0');
+      ensure(p.direct?.sequence && p.mode === 'work' && supportsSetup(e));
     if (
       e.body.action === 'modelConfigure' ||
       e.body.action === 'modelDefault' ||

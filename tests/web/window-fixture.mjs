@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 
 for (const key of ['CI', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) delete process.env[key];
 process.env.DISPLAY = ':99';
+process.env.OMNICODE_AUTO_BUILD = '0';
 const native = process.env.OMNI_TEST_DIALOG;
 const picker = /(?:^\/usr\/bin\/(?:osascript|zenity|kdialog)$|\\WindowsPowerShell\\v1\.0\\powershell\.exe$)/i;
 const stat = fs.lstatSync;

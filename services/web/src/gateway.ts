@@ -8,6 +8,7 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import {
   boardPages,
   branchPage,
+  buildDefaults,
   buildOptions,
   modelCatalogue,
   modelConnections,
@@ -102,6 +103,8 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         ensure('flow' in result && result.flow === body.flow && result.run === body.run, 'CONFLICT');
       return result;
     }
+    case 'buildDefaults':
+      return buildDefaults(value);
     case 'buildOptions':
       return buildOptions(value);
     case 'preferences':
@@ -322,6 +325,7 @@ export async function startWeb(options: {
               '1.9.0',
               '1.10.0',
               '1.11.0',
+              '1.12.0',
             ],
             build,
           });
@@ -391,7 +395,7 @@ export async function startWeb(options: {
           !options.notice &&
             options.confirmBrowser &&
             e.body.action === 'pair' &&
-            e.version === '1.11.0' &&
+            (e.version === '1.11.0' || e.version === '1.12.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -644,6 +648,7 @@ export async function startWeb(options: {
       await checkProject();
       const checked = projection(e.body, value);
       if (
+        e.version !== '1.12.0' &&
         e.version !== '1.11.0' &&
         e.version !== '1.10.0' &&
         e.version !== '1.9.0' &&

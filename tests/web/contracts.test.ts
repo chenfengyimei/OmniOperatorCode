@@ -58,15 +58,21 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.11.0' };
+    const e = { ...command(body), version: '1.12.0' };
     const setup = [
       'buildOptions',
+      'prepareBuild',
+      'buildDefaults',
       'configureBuild',
       'chooseEngine',
       'preferences',
       'setPreferences',
       'setBudget',
     ].includes(action);
+    const v111 = { ...e, version: '1.11.0' };
+    if (action === 'prepareBuild' || action === 'buildDefaults')
+      expect(() => envelope(v111)).toThrow('INVALID');
+    else expect(envelope(v111)).toEqual(v111);
     const v110 = { ...e, version: '1.10.0' };
     if (setup) expect(() => envelope(v110)).toThrow('INVALID');
     else expect(envelope(v110)).toEqual(v110);

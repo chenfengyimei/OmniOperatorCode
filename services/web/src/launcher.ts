@@ -7,10 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
+import { ensureDefault } from './bootstrap.js';
 import { localTarget, openWindow, prepareWindow } from './desktop.js';
 import {
   chooseDirectory,
   chooseEngine,
+  engineRegistration,
   confirmBrowser,
   confirmStart,
   directories,
@@ -182,6 +184,20 @@ export async function launchWeb(options: Options) {
     if (manual || !(error instanceof Error && error.message === 'CONFLICT')) throw error;
     return reopen(root, entry, options, target);
   }
+  async function prepareEnvironment() {
+    let unlock: () => void;
+    try {
+      unlock = exclusive(join(root, 'build-default.lock'));
+    } catch (error) {
+      if (error instanceof Error && error.message === 'CONFLICT') return;
+      throw error;
+    }
+    try {
+      await ensureDefault(root, engineRegistration, output);
+    } finally {
+      unlock();
+    }
+  }
   try {
     const web = await startWeb({
       root,
@@ -285,6 +301,8 @@ export async function launchWeb(options: Options) {
           if (auto && !lifetime.signal.aborted) {
             auto = false;
             initial = undefined;
+            if (target && !process.env['CI'])
+              void prepareEnvironment().catch(() => output('无法读取构建设置。请核对本机档案权限。'));
             await open(info.id);
           }
         } catch {

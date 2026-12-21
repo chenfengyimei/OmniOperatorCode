@@ -162,15 +162,17 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
   ) {
     const req: Envelope = {
       request: key(),
-      version: meta.versions.includes('1.11.0')
-        ? '1.11.0'
-        : meta.versions.includes('1.10.0')
-          ? '1.10.0'
-          : meta.versions.includes('1.9.0')
-            ? '1.9.0'
-            : meta.versions.includes('1.8.0')
-              ? '1.8.0'
-              : '1.7.0',
+      version: meta.versions.includes('1.12.0')
+        ? '1.12.0'
+        : meta.versions.includes('1.11.0')
+          ? '1.11.0'
+          : meta.versions.includes('1.10.0')
+            ? '1.10.0'
+            : meta.versions.includes('1.9.0')
+              ? '1.9.0'
+              : meta.versions.includes('1.8.0')
+                ? '1.8.0'
+                : '1.7.0',
       build: meta.build,
       instance,
       connection,
@@ -334,6 +336,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
   document.addEventListener('pointerdown', activity);
   return {
     direct,
+    defaults: direct && Boolean(meta.versions.includes('1.12.0')),
     setup: direct && Boolean(meta.versions.includes('1.11.0')),
     models: direct && Boolean(meta.versions.includes('1.9.0')),
     recovery: Boolean(meta.versions.includes('1.10.0')),

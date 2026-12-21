@@ -28,6 +28,7 @@ const root = join(base, 'profile'),
   guest = join(base, 'engine');
 const save = (path, value) => writeFileSync(path, value, { mode: 0o600 });
 const shot = process.env.OMNI_WEB_SETUP_SHOTS;
+const empty = process.argv.includes('--empty');
 const errors = [],
   writes = [];
 let daemon, web, client, browser, page;
@@ -35,6 +36,7 @@ let stage = 'start';
 try {
   for (const dir of [first, second, guest]) mkdirSync(dir, { mode: 0o700 });
   save(join(first, 'main.js'), 'export const a = 2;');
+  if (!empty) save(join(second, 'index.js'), 'export const b = 3;');
   save(join(first, 'check.mjs'), 'import "./main.js";');
   const hash = 'a'.repeat(64);
   save(join(guest, 'fixture.json'), JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash }));
@@ -282,9 +284,39 @@ try {
   await daemon.close();
   daemon = await startDaemon(root);
   web = await startWeb(opts);
+  stage = 'automatic installation and project defaults';
+  const engine = JSON.parse(readFileSync(join(root, 'build-engine.json'), 'utf8'));
+  save(join(root, 'build-engine.json'), JSON.stringify({ ...engine, automatic: hash }));
+  const progress = (state) =>
+    save(join(root, 'build-default.json'), JSON.stringify({ path: guest, state, at: Date.now() }));
+  progress('installing');
   await open(b);
   await page.locator('html[data-theme=dark]').waitFor();
   await page.locator('.seg [aria-pressed=true]').filter({ hasText: '规划' }).waitFor();
+  await button('构建').click();
+  await field.fill('保持输入并等待自动配置');
+  await page.locator('.build-preflight').filter({ hasText: '正在安装' }).waitFor();
+  assert(await page.locator('.composer .send').isDisabled());
+  assert.equal(await button('配置构建环境').count(), 0);
+  assert(!writes.includes('prepareBuild'));
+  progress('ready');
+  if (empty) {
+    stage = 'empty project rescan';
+    await button('重新扫描').waitFor();
+    assert(await page.locator('.composer .send').isDisabled());
+    save(join(second, 'index.js'), 'export const b = 3;');
+    await button('重新扫描').click();
+  }
+  await page.locator('.composer .send:enabled').waitFor();
+  assert.equal(await field.inputValue(), '保持输入并等待自动配置');
+  assert.equal(await button('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.build-preflight').count(), 0);
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(root, 'projects', b.id, 'environment.json'), 'utf8')).writable,
+    ['index.js'],
+  );
+  await capture('automatic');
+  await button('规划').click();
   await field.fill('仅换行');
   await field.press('Enter');
   assert.equal(await field.inputValue(), '仅换行\n');
@@ -302,6 +334,8 @@ try {
     'setBudget',
     'setPreferences',
     'setPreferences',
+    'prepareBuild',
+    ...(empty ? ['scan', 'prepareBuild'] : []),
   ]);
   console.log({
     browser: browser.version(),

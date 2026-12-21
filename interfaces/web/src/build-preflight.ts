@@ -1,4 +1,4 @@
-import type { Readiness } from '@omnioperator/wb-contracts';
+import type { BuildDefaults, Readiness } from '@omnioperator/wb-contracts';
 
 export type BuildPreflightIssue =
   | 'checking'
@@ -34,8 +34,8 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
       'The isolation environment could not be checked. The build message stays in the composer.',
     ],
     absent: [
-      '构建需要隔离环境。配置期间会保留输入。',
-      'Set up an isolated environment to build. Your draft will be kept.',
+      '隔离环境尚未就绪。输入会保留。',
+      'The isolated environment is unavailable. Your draft stays here.',
     ],
     invalid: [
       '项目隔离环境声明无效或不可读。请核对引擎和项目范围。',
@@ -56,3 +56,66 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
   };
   return rows[issue][en ? 1 : 0];
 }
+
+export function preparing(state?: string) {
+  return state === 'installing' || state === 'checking' || state === 'prepare';
+}
+export function defaultBuildText(state: BuildDefaults['state'] | 'error' | undefined, en: boolean) {
+  const labels = {
+    installing: [
+      '正在安装专用构建环境，完成后会自动启用。可继续输入。',
+      'Installing the build environment. You can keep typing.',
+    ],
+    checking: ['正在启动并核验专用构建环境…', 'Starting and checking the build environment…'],
+    prepare: ['正在扫描项目并配置构建范围…', 'Scanning the project and preparing build scope…'],
+    ready: [
+      '已自动配置，范围不变时会自动续期。',
+      'Automatic setup is complete. Unchanged scope renews automatically.',
+    ],
+    disabled: [
+      '已关闭自动安装，可选择已有的隔离环境。',
+      'Automatic installation is off. Select an existing environment.',
+    ],
+    missing: [
+      '未找到专用隔离环境。请核对本机平台支持和安装状态。',
+      'No dedicated environment found. Check platform requirements and installation.',
+    ],
+    unsupported: ['当前平台暂不支持隔离构建。', 'Isolated builds are unavailable on this platform.'],
+    model: [
+      '请先连接默认模型，连接后会自动准备构建。',
+      'Connect a default model to finish setup automatically.',
+    ],
+    empty: [
+      '未找到可验证的源文件。添加源文件后请重新扫描。',
+      'No eligible source file. Rescan after adding a supported file.',
+    ],
+    busy: [
+      '已有构建或待核查的任务，原有配置将保留。',
+      'An existing build or review is preserving the current configuration.',
+    ],
+    failed: [
+      '专用环境启动失败，请核对网络和系统虚拟化支持。',
+      'Startup failed. Check connectivity and virtualization support.',
+    ],
+    review: [
+      '上次配置结果待核查，已暂停自动设置。',
+      'The previous setup needs review. Automatic setup is paused.',
+    ],
+    invalid: [
+      '环境资料已变更或无法读取，请核对原配置。',
+      'Environment metadata changed or cannot be read. Check the original setup.',
+    ],
+    error: [
+      '自动配置未完成，请核对项目和构建范围。',
+      'Setup did not finish. Check the project and build scope.',
+    ],
+    manual: ['', ''],
+  };
+  return state ? labels[state][en ? 1 : 0] : '';
+}
+
+export type AutoBuild = {
+  state: BuildDefaults['state'] | 'error' | undefined;
+  check: () => void;
+  rescan: () => Promise<void>;
+};
