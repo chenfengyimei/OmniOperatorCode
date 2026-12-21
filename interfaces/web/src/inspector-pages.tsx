@@ -1,0 +1,572 @@
+import {
+  Activity,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { type Board, type Link, usePage } from './board/data.js';
+import { Flows, Tasks } from './board/execution.js';
+import { ApprovalSource, Decisions, Overview, Team } from './board/home.js';
+import { DetailContent, Results } from './board/index.js';
+import { ActivityFeed } from './board/timeline.js';
+import type { Access, Channel, Reference, Run, Snapshot, Timeline, Tools } from './channel.js';
+import type { Grant } from './chat-approval.js';
+import { Collaboration, type GraphRequest } from './collaboration.js';
+import { Chat } from './conversation.js';
+import { type Bookmark, mergeTimeline } from './history.js';
+import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
+import { InspectorStart, type InspectorTab, type Place, placeLabel, type Tabs } from './inspector-tabs.js';
+import { type Models, type SessionModel, useModels } from './model-config.js';
+import type { Page } from './navigation.js';
+import type { ProfileControls } from './preferences.js';
+import { Health } from './privacy.js';
+import {
+  useBranchCreation,
+  type useChatCommands,
+  type useDelivery,
+  type useOperationReceipt,
+} from './receipt.js';
+import type { SessionMenuState } from './session-menu.js';
+import { ProviderSettings } from './settings.js';
+import { EnvironmentSettings } from './settings-build.js';
+import { describe, Icon } from './ui.js';
+
+type Context = {
+  tools: Tools;
+  snapshot: Snapshot;
+  epoch: number;
+  synced: number;
+  channel: Channel;
+  access: Access;
+  projects: (go: (page: Page) => void, embedded: boolean) => ReactNode;
+  board: Board | undefined;
+  models: Models;
+  preferences: ProfileControls;
+  scan: ReturnType<typeof useOperationReceipt>;
+  edits: ReturnType<typeof useOperationReceipt>;
+  commands: ReturnType<typeof useChatCommands>;
+  delivery: ReturnType<typeof useDelivery>;
+  group: Tabs;
+  main: string;
+  events: Timeline['events'];
+  candidate: string;
+  attach: (quote: Reference) => void;
+  close: RefObject<HTMLButtonElement | null>;
+};
+type PaneProps = Context & { place: Place; tab: InspectorTab; active: boolean; menu: SessionMenuState };
+
+export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean }) {
+  const {
+    group,
+    tools: { lang: en, project },
+    snapshot,
+  } = ctx;
+  const tab = visible ? group.current : undefined;
+  const page = tab?.path[tab.at];
+  const back = useRef<HTMLButtonElement>(null);
+  const position = page?.id;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menu, toggle] = useState(false);
+  const editable = page?.page === 'chat' && page.source?.session && page.source.session !== ctx.main;
+  const previous = useRef(position);
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = position;
+    if (old !== position) toggle(false);
+    if (position !== undefined && old !== position && document.activeElement === document.body)
+      back.current?.focus({ preventScroll: true });
+  }, [position]);
+  return (
+    <>
+      {tab && (page || tab.path.length > 0) && (
+        <div className="pane-toolbar">
+          <button
+            type="button"
+            ref={back}
+            aria-label={en ? 'Back in tab' : '标签页后退'}
+            title={en ? 'Back' : '后退'}
+            disabled={!page}
+            onClick={() => group.update({ at: tab.at - 1 })}
+          >
+            <Icon name="arrow" size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label={en ? 'Forward in tab' : '标签页前进'}
+            title={en ? 'Forward' : '前进'}
+            disabled={tab.at + 1 >= tab.path.length}
+            onClick={() => group.update({ at: tab.at + 1 })}
+          >
+            <Icon name="arrow" size={15} />
+          </button>
+          <b dir="auto">{page ? placeLabel(page, en) : en ? 'Shortcuts' : '快捷入口'}</b>
+          {editable && (
+            <button
+              ref={trigger}
+              type="button"
+              aria-label={en ? 'Side chat actions' : '侧栏会话操作'}
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              onClick={() => toggle(!menu)}
+            >
+              <Icon name="more" />
+            </button>
+          )}
+          {page && (
+            <button
+              type="button"
+              title={en ? 'Refresh' : '刷新'}
+              aria-label={en ? 'Refresh tab' : '刷新标签页'}
+              onClick={() => {
+                if (page.page === 'settings') return ctx.models.reload();
+                if (page.page === 'files') group.patch(page.id, { refresh: (page.refresh ?? 0) + 1 });
+                ctx.tools.refresh();
+              }}
+            >
+              <Icon name="refresh" size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!page}
+            aria-label={en ? 'Tab home' : '返回快捷入口'}
+            title={en ? 'Tab home' : '返回快捷入口'}
+            onClick={() => group.update({ at: -1 })}
+          >
+            <Icon name="board" size={15} />
+          </button>
+        </div>
+      )}
+      {tab && !page && (
+        <InspectorStart
+          key={tab.id}
+          tab={tab}
+          update={group.update}
+          en={en}
+          project={project}
+          items={snapshot.items}
+          board={!!ctx.board}
+          visit={(destination, source) =>
+            group.visit(
+              destination,
+              destination === 'results' && ctx.candidate ? { session: ctx.main, run: ctx.candidate } : source,
+            )
+          }
+        />
+      )}
+      {group.tabs.flatMap((t) =>
+        t.path.map((item) => {
+          const active = page?.id === item.id;
+          return (
+            <RetainedPane
+              key={item.id}
+              {...ctx}
+              place={item}
+              tab={t}
+              active={active}
+              menu={{ trigger, open: active && menu, toggle }}
+            />
+          );
+        }),
+      )}
+    </>
+  );
+}
+
+// Hidden pages pause their subscriptions. A reply already in flight still
+// belongs to its original editor until that page is dropped from history.
+function RetainedPane(props: PaneProps) {
+  const retained = useRef(false);
+  useLayoutEffect(() => {
+    retained.current = !props.place.cleared;
+    return () => {
+      retained.current = false;
+    };
+  }, [props.place.cleared]);
+  return (
+    <Activity mode={props.active ? 'visible' : 'hidden'}>
+      <Pane {...props} retained={retained} />
+    </Activity>
+  );
+}
+
+type LivePane = PaneProps & { retained: RefObject<boolean> };
+
+function Pane(props: LivePane) {
+  const {
+    place,
+    tab,
+    group,
+    snapshot,
+    epoch,
+    board,
+    models,
+    preferences,
+    scan,
+    edits,
+    commands,
+    delivery,
+    main,
+    candidate,
+    close,
+  } = props;
+  const { source, page } = place;
+  const { visit, patch } = group;
+  const [failure, report] = useState('');
+  const en = props.tools.lang;
+  const error = useCallback((reason: unknown) => report(describe(reason, en)), [en]);
+  const tools = { ...props.tools, error };
+  const [file, pick] = useState<{ index: number; item: Item }>();
+  const [graph, locate] = useState<GraphRequest>();
+  const session = source?.session ?? '',
+    run = source?.run ?? '';
+  const choose = (id: string, run = '') => visit('chat', { session: id, run });
+  const folders = () => visit('projects');
+  const c: Board | undefined = board && {
+    ...board,
+    session,
+    run,
+    page: page === 'details' || page === 'environment' || page === 'projects' ? 'board' : page,
+    folders,
+    open: (destination, link) => visit(destination, link && { session: link.session, run: link.run }),
+    inspect: ({ run, session, task, tab }) =>
+      visit('details', { run, session, ...(task && { task }), ...(tab !== undefined && { tab }) }),
+  };
+  const attach = (ref: Reference) => {
+    // Quotes from a chat's file picker go back to that editor, never to a sibling.
+    const parent = tab.path.slice(0, tab.at).findLastIndex((p) => p.page === 'chat');
+    const editor = tab.path[parent];
+    if (editor?.cleared) return;
+    if (editor && (!editor.source?.session || editor.source.session !== main)) {
+      group.update({ at: parent });
+      patch(editor.id, { quote: ref });
+    } else props.attach(ref);
+  };
+  const name = useCallback((title: string) => patch(place.id, { title }), [patch, place.id]);
+  const selected = usePage(
+    { request: tools.request, epoch, cursor: snapshot.cursor },
+    { action: 'overview', run, session },
+    !!c && page === 'approval' && !!run && !!session,
+  );
+  function content() {
+    switch (page) {
+      case 'projects':
+        return props.projects(visit, true);
+      case 'files':
+        return (
+          <Files
+            key={snapshot.index}
+            prefix={'inspector-' + place.id + '-'}
+            refresh={place.refresh ?? 0}
+            tools={tools}
+            scan={scan}
+            projects={folders}
+            index={snapshot.index}
+            file={file?.index === snapshot.index ? file.item : undefined}
+            expired={!!file && file.index !== snapshot.index}
+            open={(item) => {
+              pick(item ? { index: snapshot.index, item } : undefined);
+              name(item?.file.split('/').at(-1) ?? '');
+            }}
+            attach={attach}
+          />
+        );
+      case 'chat':
+        if (place.cleared)
+          return (
+            <p className="contents" role="status">
+              {en ? 'Conversation unavailable.' : '会话已清除或不可访问。'}
+            </p>
+          );
+        return <SideChat {...props} tools={tools} title={name} />;
+      case 'settings':
+        return <ProviderSettings en={en} models={models} snapshotModel={snapshot.model} />;
+      case 'environment':
+        return (
+          <EnvironmentSettings
+            project={tools.project}
+            request={tools.request}
+            en={en}
+            setup={preferences.enabled}
+            controls={preferences}
+            model={snapshot.model}
+            ready={!!models.data?.ready}
+            providers={() => visit('settings')}
+            refresh={tools.refresh}
+          />
+        );
+      case 'health':
+        return (
+          <section className="contents">
+            <div className="wrap">
+              <b>{tools.project.name}</b>
+              <span className="spacer" />
+              <button type="button" onClick={() => visit('files')}>
+                <Icon name="folder" />
+                {en ? 'Browse files' : '浏览文件'}
+              </button>
+            </div>
+            <Health tools={tools} epoch={epoch} snapshot={snapshot} synced={props.synced} />
+            <div className="wrap">
+              <button type="button" className="outline" onClick={() => visit('settings')}>
+                {en ? 'Models & providers' : '模型与供应商'}
+              </button>
+              <button type="button" className="outline" onClick={() => visit('environment')}>
+                {en ? 'Build environment' : '构建环境'}
+              </button>
+            </div>
+          </section>
+        );
+      case 'results':
+        return c ? (
+          <Results c={c} tools={tools} delivery={delivery} attach={attach} />
+        ) : (
+          <ReviewPane
+            tools={tools}
+            delivery={delivery}
+            run={candidate}
+            closeInspector={close}
+            epoch={epoch}
+            attach={attach}
+          />
+        );
+      case 'activity':
+        return (
+          c && (
+            <div className="wb-card">
+              <ActivityFeed c={c} />
+            </div>
+          )
+        );
+      case 'details':
+        return c && source && <DetailContent c={c} tools={tools} target={source} />;
+      case 'board':
+        return c && <Overview c={c} />;
+      case 'team':
+        return c && <Team c={c} channel={props.channel} access={props.access} />;
+      case 'execution':
+        return (
+          c && (
+            <div className="wb-card">
+              <Flows c={c} />
+            </div>
+          )
+        );
+      case 'agents':
+      case 'tree':
+        return c && <Tasks c={c} agents={page === 'agents'} />;
+      case 'organization':
+        return <Organization tools={tools} epoch={epoch} choose={choose} compact />;
+      case 'recovery':
+        return (
+          <Recovery
+            board={c}
+            tools={tools}
+            delivery={delivery}
+            epoch={epoch}
+            selected={run ? { session, run } : undefined}
+            openChat={choose}
+          />
+        );
+      case 'approval':
+        return (
+          <>
+            {c && <Decisions c={c} />}
+            {(!c || !run || selected.data || selected.error) && (
+              <Inbox
+                key={selected.data?.items[0]?.approval ?? 0}
+                tools={tools}
+                epoch={epoch}
+                cursor={snapshot.cursor}
+                decisions={commands.decisions}
+                initial={selected.data?.items[0]?.approval ?? 0}
+                {...(c && { source: (id: string) => <ApprovalSource c={c} id={id} /> })}
+                returnToChat={close}
+              />
+            )}
+          </>
+        );
+      case 'intervention':
+      case 'collaboration':
+        return (
+          <Collaboration
+            key={JSON.stringify(graph)}
+            formId={'inspector-' + place.id + '-'}
+            edits={edits}
+            initial={page === 'intervention' ? 'pending' : graph ? 'graph' : 'list'}
+            start={graph}
+            expired={false}
+            locate={locate}
+            tools={tools}
+            session={session || main}
+          />
+        );
+    }
+  }
+  return (
+    <div className={'inspector-page pane-' + page} data-pane={page}>
+      {failure && (
+        <div className="warning wrap" role="alert">
+          {failure}
+          <button
+            type="button"
+            onClick={() => {
+              report('');
+              tools.refresh();
+            }}
+          >
+            {en ? 'Refresh' : '刷新'}
+          </button>
+        </div>
+      )}
+      {content()}
+    </div>
+  );
+}
+
+// A second chat shares host receipts and approvals with the main editor.
+// Each tab owns its own draft, permission choice, scroll bookmark and model.
+function SideChat({
+  tools,
+  group,
+  place,
+  main,
+  commands,
+  preferences,
+  epoch,
+  snapshot,
+  channel,
+  active,
+  events,
+  menu,
+  retained,
+  title,
+}: LivePane & { title: (name: string) => void }) {
+  const { lang: en, request, project, refresh } = tools;
+  const { id, source, drafts, quote } = place;
+  const session = source?.session ?? '';
+  const mirror = !!session && session === main;
+  const { visit, patch } = group;
+  const [modes] = useState(() => new Map<string, Run['mode']>());
+  const [bookmarks] = useState(() => new Map<string, Bookmark>());
+  const [permissions] = useState(() => new Map<string, Grant>());
+  const [model, select] = useState<SessionModel | null>();
+  const [expired, expire] = useState<Reference>();
+  const [timeline, setEvents] = useState<Timeline['events']>([]);
+  const branch = useBranchCreation(tools, session);
+  const models = useModels(
+    project,
+    request,
+    channel.models && tools.allow('work') && !mirror,
+    session,
+    snapshot.model?.revision ?? 0,
+    refresh,
+  );
+  const { forget } = group;
+  const unavailable = useCallback(() => forget(session), [forget, session]);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const through = snapshot.cursor;
+  const cursor = useRef(0);
+  useEffect(() => {
+    if (!session || mirror || through <= cursor.current) return;
+    let live = true;
+    const controller = new AbortController();
+    async function read() {
+      let after = cursor.current || Math.max(0, through - 128);
+      while (live && after < through) {
+        const batch = await request<Timeline>({ action: 'events', session, after }, controller.signal);
+        if (!live || batch.cursor <= after) return;
+        after = batch.cursor;
+        cursor.current = after;
+        setEvents((old) => mergeTimeline(old, batch.events, batch.cursor));
+        if (!batch.more) return;
+      }
+    }
+    void read().catch(() => {
+      /* The authoritative thread also refreshes at this cursor. */
+    });
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [session, request, through, mirror]);
+  const choose = (session: string) => visit('chat', { session, run: '' });
+  const origin = (run: string): Link => ({ session, run });
+  if (!drafts) return null;
+  return (
+    <>
+      {mirror && (
+        <p className="pane-note">
+          {en ? 'Open in the main editor · read-only here' : '正在主窗口编辑 · 此处只读'}
+        </p>
+      )}
+      <Chat
+        tools={mirror ? { ...tools, allow: () => false } : tools}
+        mirror={mirror}
+        retained={retained}
+        session={session}
+        epoch={epoch}
+        snapshot={snapshot}
+        events={mirror ? events : timeline}
+        active={active && !mirror}
+        settingsOpen={false}
+        direct={channel.models}
+        inline
+        preserveComposer
+        recovery={channel.recovery}
+        defaultMode={preferences.value?.mode ?? 'ask'}
+        sendKey={preferences.value?.send ?? 'enter'}
+        targetRun={channel.recovery ? (source?.run ?? '') : ''}
+        releaseTarget={() => patch(id, { source: origin('') })}
+        commands={commands}
+        branch={branch}
+        drafts={drafts}
+        modes={modes}
+        bookmarks={bookmarks}
+        permissions={permissions}
+        menu={menu}
+        title={title}
+        reviews={ignoreReviews}
+        unavailable={unavailable}
+        models={models}
+        modelSelection={model === undefined ? models.selected : (model ?? undefined)}
+        setModelSelection={(choice) => {
+          permissions.clear();
+          select(choice ?? null);
+        }}
+        choose={choose}
+        followChat={async (operation) => {
+          const next = await operation;
+          if (next !== undefined && mounted.current) choose(next);
+        }}
+        enterCreated={(session, label) => {
+          const mode = modes.get('');
+          if (mode) modes.set(session, mode);
+          patch(id, { source: { session, run: '' }, ...(label && { title: label }) });
+        }}
+        anchor={quote}
+        expired={!!quote && quote === expired}
+        expire={(ref) => expire(ref)}
+        clear={() => patch(id, { quote: undefined })}
+        inbox={() => visit('approval')}
+        projects={() => visit('projects')}
+        files={() => visit('files')}
+        connectModel={() => visit('settings')}
+        environment={() => visit('environment')}
+        inspect={(run) => visit('results', origin(run))}
+        checkRun={(run) => visit('recovery', origin(run))}
+      />
+    </>
+  );
+}
+function ignoreReviews() {}

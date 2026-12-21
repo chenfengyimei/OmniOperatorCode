@@ -1,5 +1,13 @@
 import type { BranchPage, ClearPreview, Readiness, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { type BuildPreflightIssue, buildPreflightIssue, buildPreflightText } from './build-preflight.js';
 import { ChangeSummary } from './changes.js';
 import {
@@ -69,6 +77,8 @@ export type ComposerDraft = {
   pending?: Pending;
 };
 type Props = {
+  mirror?: boolean;
+  retained?: RefObject<boolean>;
   defaultMode: Mode;
   sendKey: 'enter' | 'modifier';
   settingsOpen: boolean;
@@ -686,6 +696,7 @@ export function Chat(props: Props) {
   const [conflict, compare] = useState<Saved>();
   const sending = useRef(false),
     mounted = useRef(true);
+  const receiving = () => mounted.current || props.retained?.current;
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -907,7 +918,7 @@ export function Chat(props: Props) {
     return row;
   }, [request, session, tools.project.trust]);
   useEffect(() => {
-    if (!session || current?.state !== 'open' || failedRead === session) return;
+    if (props.mirror || !session || current?.state !== 'open' || failedRead === session) return;
     const read = ++draftRead.current;
     void loadDraft()
       .then((d) => {
@@ -928,7 +939,7 @@ export function Chat(props: Props) {
     return () => {
       draftRead.current++;
     };
-  }, [loadDraft, session, current?.state, failedRead, drafts]);
+  }, [loadDraft, session, current?.state, failedRead, drafts, props.mirror]);
   useLayoutEffect(() => {
     if (!session || pending || drafts.has(session) || selectedMode !== undefined) return;
     const remembered = modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode;
@@ -1009,7 +1020,7 @@ export function Chat(props: Props) {
     try {
       const result = await persist(command);
       if (active(command)) finishSave(command, result.revision);
-      else if (mounted.current) {
+      else if (receiving()) {
         // A submit may have overtaken this save. Its own key stays pinned.
         const local = drafts.get(session);
         if (local?.pending?.action === 'submit' || local?.pending?.action === 'feedback') {
@@ -1036,7 +1047,7 @@ export function Chat(props: Props) {
         try {
           await inspectSave(command);
         } finally {
-          if (mounted.current) setPhase(undefined);
+          if (receiving()) setPhase(undefined);
         }
       }
       return command;
@@ -1066,11 +1077,11 @@ export function Chat(props: Props) {
       })
       .finally(() => {
         saving.current = undefined;
-        if (mounted.current) setSavingDraft(false);
+        if (receiving()) setSavingDraft(false);
       });
   }
   function active(command: Pending) {
-    return mounted.current && drafts.get(session)?.pending === command;
+    return receiving() && drafts.get(session)?.pending === command;
   }
   function finishCleanup(command: Save, next: Saved) {
     if (!active(command)) return;
@@ -1156,7 +1167,7 @@ export function Chat(props: Props) {
       const local = drafts.get(session);
       if (local) delete local.pending;
     }
-    if (mounted.current) track(command);
+    if (receiving()) track(command);
   }
   // A session can exist even if its first message was not dispatched. Keep
   // the draft there for a deliberate send, without creating another session.
@@ -1237,13 +1248,15 @@ export function Chat(props: Props) {
       }
       await accepted(pending);
     } catch (e) {
-      if (mounted.current) error(e);
+      if (receiving()) error(e);
     } finally {
       setPhase(undefined);
     }
   }
   const { branch, followChat, commands } = props;
-  useLayoutEffect(() => commands.observe(thread));
+  useLayoutEffect(() => {
+    if (!props.mirror) commands.observe(thread);
+  });
   const changing = !!current && commands.busy('change', session, current.revision);
   const inFlight = savingDraft && pending?.action === 'save' && pending.purpose === 'manual';
   const unavailable = busy || (!!pending && !inFlight) || !!branch.pending || changing;
@@ -1493,7 +1506,7 @@ export function Chat(props: Props) {
       }
       await accepted(command);
     } catch (e) {
-      if (mounted.current) {
+      if (receiving()) {
         if (e instanceof NotSent) {
           if (submission) await keepAfterRefusal(submission);
           else keepDraft(target?.id, source);
@@ -1691,7 +1704,7 @@ export function Chat(props: Props) {
           {en ? 'Checking conversation…' : '正在读取会话…'}
         </p>
       )}
-      {!archived && (!session || !!current || keepComposer) && (
+      {!props.mirror && !archived && (!session || !!current || keepComposer) && (
         <div className="composeWrap">
           {!models.enabled && !snapshot.model && tools.allow('chat') && (
             <p className="muted">

@@ -269,6 +269,8 @@ try {
   // lookup of that same key may complete the operation.
   const intercepted = [];
   const plans = [];
+  const sideAccepted = Promise.withResolvers();
+  const releaseSide = Promise.withResolvers();
   const resumeRead = Promise.withResolvers();
   let firstSession;
   let original,
@@ -280,6 +282,13 @@ try {
   // Keep the interceptor alive across pagehide and the signed refresh handoff.
   await page.context().route('**/workbench/v1', async (route) => {
     const { body, request } = route.request().postDataJSON();
+    if (body.action === 'submit' && body.text === '只在侧栏提问') {
+      const response = await route.fetch();
+      assert(response.ok());
+      sideAccepted.resolve();
+      await releaseSide.promise;
+      return route.fulfill({ response });
+    }
     if (body.action === 'submit' && ['你好', '继续规划'].includes(body.text)) {
       firstSession ??= body.session;
       plans.push([body.session, body.mode, body.binding.model]);
@@ -326,12 +335,8 @@ try {
   await button('核查原请求').waitFor();
   assert(missed);
   assert.equal(writes.filter((action) => action === 'modelConfigure').length, 1);
-  assert.equal(
-    (await dialog.locator('input[type=password]').count())
-      ? await dialog.locator('input[type=password]').inputValue()
-      : '',
-    '',
-  );
+  // The host can replace the form with the saved connection on this same tick.
+  assert(await dialog.locator('input[type=password]').evaluateAll((fields) => fields.every((f) => !f.value)));
   await button('核查原请求').click();
   await saved();
   await close();
@@ -940,6 +945,65 @@ try {
   assert((await field.inputValue()).includes('已完成第一步。'));
   assert.equal(received.length, 15);
   assert.equal(await inbox.locator('.badge').count(), 0);
+  stage = 'independent side chat and return to the original draft';
+  {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    const original = await field.elementHandle();
+    const text = await field.inputValue();
+    const originalUrl = page.url();
+    await top.getByRole('button', { name: 'Inspector' }).click();
+    const side = page.locator('#inspector');
+    const pinned = page.url();
+    const pane = side.locator('.inspector-page:visible');
+    const cardChat = side.locator('.inspector-quick-card').filter({ hasText: '会话' });
+    await cardChat.click();
+    await pane.locator('.composer textarea').fill('只在侧栏提问');
+    await Promise.all([sideAccepted.promise, pane.locator('.composer .send:enabled').click()]);
+    await side.getByRole('button', { name: '新标签页', exact: true }).click();
+    releaseSide.resolve();
+    // The late receipt must promote only the hidden chat, without stealing this tab.
+    const promoted = side
+      .locator('.inspector-tab')
+      .filter({ hasText: '只在侧栏提问' })
+      .getByRole('button')
+      .first();
+    await promoted.waitFor();
+    await side.getByLabel('搜索工作台').waitFor();
+    await promoted.click();
+    await pane.getByText('Local reply model-b 16', { exact: true }).first().waitFor();
+    assert.equal(received.length, 16);
+    assert(!JSON.stringify(received.at(-1)).includes('长时间没有响应的请求'));
+    await capture('inspector-reply');
+    assert.equal(page.url(), pinned);
+    assert.equal(await original.evaluate((el) => el.isConnected && el.value), text);
+    await side.getByRole('button', { name: '侧栏会话操作', exact: true }).click();
+    await side.getByRole('menuitem', { name: '分支', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await side.getByRole('button', { name: '标签页 2', exact: true }).click();
+    await side.locator('.inspector-recommendation').filter({ hasText: '独立会话照常回复' }).first().click();
+    await pane.getByText('Local reply model-b 15', { exact: true }).first().waitFor();
+    await pane.locator('.composer textarea').fill('侧栏历史会话的草稿');
+    await side
+      .locator('.inspector-tab')
+      .filter({ hasText: '只在侧栏提问' })
+      .getByRole('button')
+      .first()
+      .click();
+    await pane.getByText('Local reply model-b 16', { exact: true }).first().waitFor();
+    assert.equal(await pane.locator('.composer textarea').inputValue(), '');
+    await side
+      .locator('.inspector-tab')
+      .filter({ hasText: '独立会话照常回复' })
+      .getByRole('button')
+      .first()
+      .click();
+    assert.equal(await pane.locator('.composer textarea').inputValue(), '侧栏历史会话的草稿');
+    assert.equal(page.url(), pinned);
+    await top.getByRole('button', { name: 'Inspector' }).click();
+    assert.equal(page.url(), originalUrl);
+    assert.equal(await original.evaluate((el) => el.isConnected && el.value), text);
+    assert.equal(received.length, 16);
+  }
   assert.deepEqual(errors, []);
   await browser.close();
   await web.close();
@@ -948,7 +1012,7 @@ try {
   browser = web = client = daemon = undefined;
   assert(!readFileSync(join(root, 'projects', project.id, 'product.sqlite')).includes(secret));
   console.log(
-    'WB 1.10 · interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
+    'WB 1.11 · independent side chat, interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
     { count, withDiscovery },
   );
 } catch (e) {

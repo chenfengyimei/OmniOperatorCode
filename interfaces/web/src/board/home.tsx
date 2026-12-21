@@ -1,11 +1,10 @@
 import type { OverviewPage } from '@omnioperator/wb-contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
 import type { Page } from '../navigation.js';
-import { interrupted, runState } from '../turn-recovery.js';
 import { WorkingFolder } from '../projects.js';
+import { interrupted, runState } from '../turn-recovery.js';
 import { Icon, type IconName, short } from '../ui.js';
-import { ActivityFeed } from './timeline.js';
 import {
   activityState,
   attention,
@@ -20,13 +19,15 @@ import {
   Wait,
   type Work,
 } from './data.js';
+import { ActivityFeed } from './timeline.js';
 
 // Decorative project mark. Its connectors carry no task or progress semantics.
 function ProjectArt() {
+  const unique = useId();
   return (
     <svg className="wb-art" aria-hidden="true" viewBox="0 0 310 176" fill="none">
       <defs>
-        <linearGradient id="stack" x2="1" y2="1">
+        <linearGradient id={unique} x2="1" y2="1">
           <stop stopColor="#96b4ff" />
           <stop offset="1" stopColor="#2255db" />
         </linearGradient>
@@ -52,7 +53,7 @@ function ProjectArt() {
         <path d="m97 113 58-33 58 33-58 33z" fill="currentColor" fillOpacity=".12" />
         <path d="m97 98 58-33 58 33-58 33z" fill="var(--bg)" />
         <path d="m97 77 58-33 58 33v9l-58 33-58-33Z" fill="#315acf" />
-        <path d="m97 77 58-33 58 33-58 33Z" fill="url(#stack)" />
+        <path d="m97 77 58-33 58 33-58 33Z" fill={'url(#' + unique + ')'} />
         <path
           d="m131 80 9-15h17l-13 22h-17zm46-5-9 15h-17l13-22h17z"
           transform="rotate(-3 155 77)"

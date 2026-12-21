@@ -30,7 +30,8 @@ import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Organization, Recovery, ReviewPane } from './inspect.js';
-import { InspectorHeader, InspectorStart, useInspectorTabs } from './inspector-tabs.js';
+import { InspectorPages } from './inspector-pages.js';
+import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
 import { type SessionModel, useModels } from './model-config.js';
 import {
   home,
@@ -252,6 +253,8 @@ function ProjectView({
     show('projects');
   };
   const shortcuts = useInspectorTabs();
+  const { forget } = shortcuts;
+  const inspectorOpen = page === 'chat' && !!panel;
   const [inspectorHome, setInspectorHome] = useState(false);
   useEffect(() => {
     if (page !== 'chat' || panel !== 'changes') setInspectorHome(false);
@@ -287,6 +290,7 @@ function ProjectView({
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
   const commands = useChatCommands(controls, (id) => {
+    forget(id);
     sessionModels.delete(id);
     modes.delete(id);
     permissions.delete(id);
@@ -389,6 +393,33 @@ function ProjectView({
     drawer(false);
     show('');
   };
+  const projectPicker = (go: (page: Page) => void, embedded = false) => (
+    <Projects
+      access={access}
+      channel={channel}
+      request={request}
+      project={project}
+      snapshot={snapshot}
+      en={en}
+      route={go}
+      update={updateProjects}
+      select={(next) => {
+        if (!embedded) show('');
+        if (next.id !== project.id) select(next);
+      }}
+      edited={() =>
+        !!quote ||
+        shortcuts.edited() ||
+        !!branch.pending ||
+        !!commands.entries.length ||
+        decisions.entries.size > 0 ||
+        edits.busy ||
+        scan.busy ||
+        delivery.busy ||
+        [...drafts.values()].some((draft) => draft.text.length > 0 || !!draft.pending)
+      }
+    />
+  );
   const openSettings = (section: SettingsSection = 'profile') => {
     setSettingsSection(section);
     setSettingsOpen(true);
@@ -628,6 +659,7 @@ function ProjectView({
         if (result.events.length) {
           for (const event of result.events)
             if (event.kind === 'conversation.cleared' && event.session) {
+              forget(event.session);
               permissions.delete(event.session);
               modes.delete(event.session);
               sessionModels.delete(event.session);
@@ -663,7 +695,7 @@ function ProjectView({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [request, tick, session, error, missing, drafts, bookmarks, modes, sessionModels, permissions]);
+  }, [request, tick, session, error, missing, drafts, bookmarks, modes, sessionModels, permissions, forget]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
     load(true);
@@ -1188,7 +1220,10 @@ function ProjectView({
                 clear={() => setQuote(undefined)}
                 choose={openChat}
                 projects={() => show('projects')}
-                files={() => route('files')}
+                files={() => {
+                  shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
+                  openInspectorHome();
+                }}
                 connectModel={() => openSettings('providers')}
                 models={models}
                 modelSelection={
@@ -1373,14 +1408,15 @@ function ProjectView({
           close={() => focus((stack) => stack.slice(0, -1))}
         />
       )}
-      {page === 'chat' && panel && (
-        <div
-          id="inspector"
-          className="inspector"
-          ref={details}
-          {...panelSemantics(en ? 'Inspector' : '任务详情', 'complementary', inDetails)}
-          inert={covered || menuOpen}
-        >
+      <div
+        id={inspectorOpen ? 'inspector' : undefined}
+        className={inspectorOpen ? 'inspector' : undefined}
+        hidden={!inspectorOpen}
+        ref={details}
+        {...panelSemantics(en ? 'Inspector' : '任务详情', 'complementary', inDetails)}
+        inert={covered || menuOpen || !inspectorOpen}
+      >
+        {inspectorOpen && (
           <InspectorHeader
             en={en}
             panel={inspectorHome && shortcuts.current ? undefined : panel}
@@ -1389,32 +1425,48 @@ function ProjectView({
             showPanel={tab}
             closeInspector={closeInspector}
           />
-          {inspectorHome && shortcuts.current ? (
-            <InspectorStart
-              key={shortcuts.current.id}
-              tab={shortcuts.current}
-              update={shortcuts.update}
-              en={en}
-              project={project}
-              items={snapshot?.items ?? []}
-              openChanges={() => tab('changes')}
-              openFiles={() => route('files')}
-              openActivity={() => route('activity')}
-              openChat={(id) => openChat(id ?? '')}
-              openBoard={() => route('board')}
-              openHealth={() => route('health')}
-              openSettings={() => openSettings('providers')}
-              openTasks={() => tab('tasks')}
+        )}
+        {snapshot && (
+          <InspectorPages
+            visible={inspectorOpen && inspectorHome && !covered}
+            group={shortcuts}
+            access={access}
+            projects={projectPicker}
+            main={session}
+            epoch={epoch}
+            synced={synced}
+            tools={controls}
+            snapshot={snapshot}
+            channel={channel}
+            board={board}
+            models={models}
+            preferences={preferences}
+            commands={commands}
+            delivery={delivery}
+            scan={scan}
+            edits={edits}
+            events={events}
+            candidate={candidate}
+            attach={attach}
+            close={closeInspector}
+          />
+        )}
+        {inspectorOpen &&
+          !(inspectorHome && shortcuts.current) &&
+          (panel === 'tasks' ? (
+            <Organization
+              choose={(id) => {
+                shortcuts.visit('chat', { session: id, run: '' }, true);
+                openInspectorHome();
+              }}
+              tools={controls}
+              epoch={epoch}
+              compact
             />
-          ) : panel === 'tasks' ? (
-            <Organization choose={openChat} tools={controls} epoch={epoch} compact />
           ) : (
             <ReviewPane
               closeInspector={closeInspector}
-              attach={(a) => {
-                attach(a);
-                tab(undefined);
-              }}
+              attach={attach}
               key={candidate}
               run={candidate}
               delivery={delivery}
@@ -1422,9 +1474,8 @@ function ProjectView({
               epoch={epoch}
               evidence={panel === 'evidence'}
             />
-          )}
-        </div>
-      )}
+          ))}
+      </div>
       {modal && !covered && (
         <Modal
           title={
@@ -1439,30 +1490,7 @@ function ProjectView({
           close={() => show('')}
         >
           {modal === 'projects' ? (
-            <Projects
-              access={access}
-              channel={channel}
-              request={request}
-              project={project}
-              snapshot={snapshot}
-              en={en}
-              route={route}
-              update={updateProjects}
-              select={(next) => {
-                show('');
-                select(next);
-              }}
-              edited={
-                !!quote ||
-                !!branch.pending ||
-                !!commands.entries.length ||
-                decisions.entries.size > 0 ||
-                edits.busy ||
-                scan.busy ||
-                delivery.busy ||
-                [...drafts.values()].some((draft) => draft.text.length > 0 || !!draft.pending)
-              }
-            />
+            projectPicker(route)
           ) : (
             <>
               <input

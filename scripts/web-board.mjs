@@ -174,6 +174,8 @@ try {
     const { request, body } = req.postDataJSON();
     actions.push(body.action);
     const send = (result) => route.fulfill({ json: { ok: true, request, result } });
+    // Language and theme are real, revision-checked profile writes since WB 1.11.
+    if (body.action === 'setPreferences') return route.continue();
     if ('key' in body) {
       if (!synthetic || !['decide', 'prepare', 'confirm', 'verify'].includes(body.action)) {
         errors.push(body.action);
@@ -424,6 +426,7 @@ try {
   await page.getByLabel('视图范围').selectOption('project');
   await page.getByTestId('workbench-overview').waitFor();
   await button('Theme').click();
+  await page.locator('html[data-theme=dark]').waitFor();
   accessibility.push({ width: 1280, theme: 'dark', ...(await checkBoardOverview(page)) });
   await capture('dark');
   await nav('核查与环境');
@@ -435,7 +438,9 @@ try {
   await checkLayout(1280);
   await nav('Checks & environment');
   await button('简体中文').click();
+  await button('English').waitFor();
   await button('Theme').click();
+  await page.locator('html[data-theme=light]').waitFor();
   // Delivery fixture starts only after the actual host, cursors and tree have been exercised.
   synthetic = true;
   pending = true;
@@ -500,6 +505,17 @@ try {
   await inspector.waitFor();
   await checkLayout(1280);
   await capture('inspector-home');
+  const pinned = page.url();
+  const pane = inspector.locator('.inspector-page:visible');
+  const checkPane = async (name) => {
+    assert.equal(page.url(), pinned);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await pane.getAttribute('data-pane'), name);
+    assert(
+      await pane.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+      'inspector overflow in ' + name,
+    );
+  };
   const workspaceSearch = inspector.getByLabel('搜索工作台');
   await workspaceSearch.fill('项目索引');
   await button('新标签页', inspector).click();
@@ -522,11 +538,78 @@ try {
   await capture('inspector-320');
   assert(await inspector.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
   await cards.filter({ hasText: '模型与供应商' }).click();
-  await page.locator('dialog.settings-dialog').getByRole('heading', { name: '模型与供应商' }).waitFor();
-  await button('关闭设置').click();
+  await pane.getByRole('heading', { name: '模型与供应商' }).waitFor();
+  await checkPane('settings');
+  await pane.getByLabel('API Key').fill('temporary-form-value');
+  await capture('inspector-models');
+  await button('标签页后退', inspector).click();
+  await button('标签页前进', inspector).click();
+  await checkPane('settings');
+  assert.equal(await pane.getByLabel('API Key').inputValue(), '');
   await button('关闭标签页 常用模型', inspector).click();
   assert.equal(await inspector.locator('.tabs .active').textContent(), '快捷入口');
   await checkLayout(1280);
+  await inspector.locator('.inspector-recommendation').filter({ hasText: '工作台总览' }).click();
+  await pane.locator('.wb-home').waitFor();
+  await checkPane('board');
+  await capture('inspector-overview');
+  await pane.locator('.wb-metrics > button').first().click();
+  await pane.locator('.wb-flow .wb-node').first().waitFor();
+  await checkPane('execution');
+  await capture('inspector-flows');
+  await button('标签页后退', inspector).click();
+  await pane.locator('.wb-metrics > button').nth(1).click();
+  await pane.locator('.wb-tree .wb-row').first().waitFor();
+  await checkPane('tree');
+  await capture('inspector-tree');
+  await button('标签页后退', inspector).click();
+  await pane.locator('.wb-metrics > button').last().click();
+  await pane.locator('.wb-decisions h2').waitFor();
+  await checkPane('approval');
+  await button('标签页后退', inspector).click();
+  await button('查看全部', pane).click();
+  await pane.locator('.wb-event').first().waitFor();
+  await pane.getByLabel('合并连续事件').selectOption('run');
+  await checkPane('activity');
+  await capture('inspector-activity');
+  // 连续事件组默认收起，先展开组再打开其中一条详情。
+  await pane.locator('.wb-timeline details').first().locator('summary').click();
+  await pane.locator('.wb-event>button').nth(9).scrollIntoViewIfNeeded();
+  const offset = await pane.evaluate((node) => node.scrollTop);
+  assert(offset > 0);
+  await pane.locator('.wb-event>button').nth(9).click();
+  await pane.locator('.wb-detail').waitFor();
+  await checkPane('details');
+  await capture('inspector-details');
+  await button('来源会话', pane).click();
+  await pane.locator('.turn').first().waitFor();
+  await checkPane('chat');
+  assert.equal(await pane.locator('textarea').count(), 0);
+  await capture('inspector-mirror');
+  await button('标签页后退', inspector).click();
+  await button('标签页后退', inspector).click();
+  assert.equal(await pane.getByLabel('合并连续事件').inputValue(), 'run');
+  assert.equal(await pane.evaluate((node) => node.scrollTop), offset);
+  await button('返回快捷入口', inspector).click();
+  await cards.filter({ hasText: '变更' }).click();
+  await pane.locator('.wb-row').first().waitFor();
+  await checkPane('results');
+  await pane.locator('.wb-row').first().click();
+  await pane.locator('.review-files').waitFor();
+  await capture('inspector-review');
+  await checkPane('results');
+  await button('返回快捷入口', inspector).click();
+  await inspector.locator('.inspector-recommendation').filter({ hasText: '本地连接' }).click();
+  await pane.locator('.support').waitFor();
+  await checkPane('health');
+  await capture('inspector-health');
+  await button('返回快捷入口', inspector).click();
+  await workspaceSearch.fill('项目索引');
+  await workspaceSearch.press('Enter');
+  await pane.locator('.turn').first().waitFor();
+  await checkPane('chat');
+  await button('标签页后退', inspector).click();
+  assert.equal(await workspaceSearch.inputValue(), '项目索引');
   await button('Inspector', chatHeader).click();
   await button('最近成果', chatHeader).click();
   await page.getByText('交付 · 已提交', { exact: true }).waitFor();
@@ -546,7 +629,7 @@ try {
     ...review,
     changes: diffs.map(([file, patch]) => ({ ...review.changes[0], file, patch })),
   };
-  const card = page.locator('.change-summary');
+  const card = page.locator('main .change-summary');
   const revisit = async () => {
     await page.locator('.rail .new').click();
     await page.locator('.welcome').waitFor();
@@ -554,7 +637,7 @@ try {
   };
   await revisit();
   await card.waitFor();
-  assert(!(await page.locator('.feed').textContent()).includes(session.slice(0, 10)));
+  assert(!(await page.locator('main .feed').textContent()).includes(session.slice(0, 10)));
   assert.equal(await card.locator('li').count(), 3);
   assert.equal(await card.locator('header .change-counts').textContent(), '+6−4');
   assert.deepEqual(await card.locator('li .change-counts').allTextContents(), ['+3−2', '+2−1', '+1−0']);
@@ -564,6 +647,7 @@ try {
   assert.equal(await card.locator('li').count(), 4);
   await button('收起', card).click();
   await button('Theme').click();
+  await page.locator('html[data-theme=dark]').waitFor();
   await page.mouse.move(350, 340);
   await capture('conversation-dark');
   const sessionMenu = page.getByRole('menu', { name: '会话操作' });
@@ -581,7 +665,7 @@ try {
   await capture('conversation-320');
   await checkLayout(1280);
   await button('审查差异与证据', card).click();
-  await inspector.locator('.review-files').waitFor();
+  await inspector.locator('.review-files:visible').waitFor();
   await capture('conversation-review');
   await button('Inspector', chatHeader).click();
   sample.changes[0].patch = 'unrecognised range';
@@ -591,7 +675,7 @@ try {
   assert.equal(await card.locator('li .change-counts').count(), 2);
   sample.decision = { ...sample.decision, id: randomUUID() };
   await revisit();
-  await page.locator('.change-link').waitFor();
+  await page.locator('main .change-link').waitFor();
   assert.equal(await card.count(), 0);
   assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
   assert.deepEqual(errors, []);

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
 import type { ExecutionPage, TasksPage } from '@omnioperator/wb-contracts';
-import { Icon, short } from '../ui.js';
+import { useEffect, useId, useState } from 'react';
 import { ancestors } from '../trace.js';
 import { runState } from '../turn-recovery.js';
+import { Icon, short } from '../ui.js';
 import { Badge, type Board, label, Pager, type Task, time, title, usePage, Wait } from './data.js';
+
 type Node = ExecutionPage['items'][number]['target'];
 function Blank({ c }: { c: Board }) {
   return (
@@ -327,6 +328,7 @@ function grouped(rows: Task[], key: (t: Task) => string) {
 }
 export function Tasks({ c, agents = false }: { c: Board; agents?: boolean }) {
   const { en } = c;
+  const unique = useId();
   const [state, status] = useState(''),
     [agent, who] = useState(''),
     [block, reason] = useState<
@@ -420,13 +422,13 @@ export function Tasks({ c, agents = false }: { c: Board; agents?: boolean }) {
         <input
           autoComplete="off"
           aria-label="Agent"
-          list="agents"
+          list={unique}
           value={agent}
           placeholder="Agent / Worker"
           maxLength={96}
           onChange={(e) => who(e.target.value)}
         />
-        <datalist id="agents">
+        <datalist id={unique}>
           {[
             ...new Set([
               ...(c.overview?.items.map((w) => w.current?.profile) ?? []),

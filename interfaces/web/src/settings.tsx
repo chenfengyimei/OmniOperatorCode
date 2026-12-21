@@ -475,7 +475,7 @@ function discoveryError(code: string, en: boolean) {
   };
   return messages[code]?.[en ? 1 : 0] ?? describe(code, en);
 }
-function ProviderSettings({
+export function ProviderSettings({
   en,
   models,
   snapshotModel,
@@ -491,6 +491,12 @@ function ProviderSettings({
   const [temporary, setTemporary] = useState(false);
   const [problem, warn] = useState('');
   const password = useRef<HTMLInputElement>(null);
+  // A suspended tab may keep form state, never a pasted credential.
+  useLayoutEffect(() => {
+    return () => {
+      if (password.current) password.current.value = '';
+    };
+  }, []);
   const fetchAfterSave = useRef('');
   const editRevision = useRef<number | undefined>(undefined);
   const { discover } = models;

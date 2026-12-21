@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Icon, short } from '../ui.js';
 import {
   type Activity,
@@ -43,6 +43,7 @@ export function ActivityFeed({
   task?: string;
 }) {
   const { en } = c;
+  const unique = useId();
   const [session, choose] = useState(''),
     [run, filterRun] = useState(''),
     [name, filterTask] = useState(''),
@@ -246,14 +247,14 @@ export function ActivityFeed({
             <div className="wrap">
               <input
                 autoComplete="off"
-                list="wb-runs"
+                list={unique}
                 value={run}
                 maxLength={96}
                 aria-label={en ? 'Run ID' : '运行编号'}
                 placeholder={en ? 'Run ID' : '运行编号'}
                 onChange={(e) => filterRun(e.target.value)}
               />
-              <datalist id="wb-runs">
+              <datalist id={unique}>
                 {c.overview?.items.map((w) => (
                   <option key={w.run} value={w.run}>
                     {title(c, w.session)}

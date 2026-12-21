@@ -332,6 +332,28 @@ async function historyProbe(page, p, q) {
   await turn(9944).waitFor();
   assert(Math.abs((await top(9944)) - start) <= 2, 'bookmark changed');
   const before = await top(9944);
+  const input = await locator.elementHandle();
+  const draftAtAnchor = await locator.inputValue();
+  assert.equal(draftAtAnchor, 'short sample 19');
+  await click(page, 'Inspector');
+  const pane = page.locator('#inspector');
+  const pinned = page.url();
+  await pane.locator('.inspector-quick-card').filter({ hasText: '会话' }).click();
+  await pane.locator('.composer textarea').waitFor();
+  await click(page, '新标签页');
+  await pane.getByLabel('所有标签页').selectOption({ label: '新对话' });
+  await pane.locator('.composer textarea').waitFor();
+  assert.equal(page.url(), pinned);
+  assert.equal(await input.evaluate((node) => node.isConnected && node.value), draftAtAnchor);
+  const sideDrift = Math.abs((await top(9944)) - before);
+  assert(sideDrift <= 2, 'tabs moved the reading position');
+  await click(page, '关闭标签页 新对话');
+  await click(page, 'Inspector');
+  await pane.waitFor({ state: 'hidden' });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  samples.inspectorDrift = Math.max(sideDrift, Math.abs((await top(9944)) - before));
+  assert(samples.inspectorDrift <= 2, 'closing inspector moved the reading position');
+  checks.push('side-tabs+main-draft+scroll-anchor');
   // Make the old partial window arrive between the jump and its fresh head.
   // Relying on normal local latency used to hide this ordering on macOS.
   const heldWindow = Promise.withResolvers(),
@@ -399,6 +421,9 @@ async function historyProbe(page, p, q) {
       .locator('dialog button')
       .filter({ hasText: q.id.slice(0, 10) })
       .click();
+    // The switching probe left drafts in both chats. Verify and accept the warning.
+    await page.locator('dialog .project-switch').waitFor();
+    await click(page, '仍然切换');
     await conversation(page, 'Delta').waitFor();
   } finally {
     release.resolve();

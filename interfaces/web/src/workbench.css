@@ -799,3 +799,91 @@ dialog:has(.project-manager){max-width:min(546px,94%);padding-bottom:14px}
 .setup-save{padding:8px 0 3px;border-top:1px solid var(--line)}
 .setup-status:not(:empty):not(:has(.settings-form-error)){color:var(--green)}
 .settings-notice{margin:8px 12px}
+
+/* Each inspector page owns its scrollport. Keep the main conversation in place. */
+.inspector:has(.pane-toolbar),.inspector:has(.inspector-start){overflow:hidden}
+.inspector-tab-list{scrollbar-width:none;overscroll-behavior-inline:contain}
+.inspector-tab-list::-webkit-scrollbar{display:none}
+.inspector .inspector-tab button{gap:5px}
+.inspector>header.tabs .inspector-tab .active{background:transparent;border-radius:8px 0 0 8px}
+.inspector-tab-picker{display:grid;place-items:center;flex:none;color:var(--muted);width:26px;height:30px;position:relative;border-radius:7px}
+.inspector-tab-picker:hover,.inspector-tab-picker:focus-within{background:var(--nav);color:var(--text)}
+.inspector-tab-picker:focus-within{outline:2px solid var(--brand)}
+.inspector-tab-picker select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;min-height:0;padding:0}
+.inspector-tab svg{flex:none}
+.pane-toolbar{display:flex;align-items:center;flex:none;gap:2px;min-height:40px;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.pane-toolbar button{color:var(--muted);padding:5px;min-width:28px;min-height:28px;flex:none;border-radius:7px}
+.pane-toolbar button:first-child svg{transform:rotate(180deg)}
+.pane-toolbar button:disabled{opacity:.34}
+.pane-toolbar b{flex:1;min-width:0;padding-inline:6px;font-size:12px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inspector-page{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;position:relative;--gap:13px;--panel-pad:14px;--pad:12px;scrollbar-width:thin}
+.inspector-page>.warning{margin:10px;font-size:12px}
+.inspector-page .contents{padding:14px;gap:12px}
+.inspector-page :is(.wrap,.bar,footer,header){flex-wrap:wrap}
+.inspector-page :is(input,select,textarea,button){max-width:100%;min-width:0}
+.inspector-page .files{display:block;background:var(--bg)}
+.inspector-page .files aside,.inspector-page .files article{height:100%;border:0;overscroll-behavior:contain}
+.inspector-page .files.reading aside,.inspector-page .files:not(.reading) article{display:none}
+.inspector-page .files header{min-height:44px;padding:6px 4px;gap:4px}
+.inspector-page .files .toolbar{flex-wrap:wrap;padding:8px 12px;gap:5px}
+.inspector-page .files .toolbar select{flex:1 1 140px;font-size:12px}
+.inspector-page .files aside{padding-inline:14px}
+.inspector-page .files .search{background:var(--bg);border-color:var(--line);margin-block:8px 14px}
+.inspector-page .files article .code button{min-width:44px;width:44px}
+.inspector-page .files article footer{justify-content:center;font-size:12px}
+.inspector-page .source-path summary small{display:none}
+.inspector-page.pane-chat{display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+.inspector-page .pane-note{flex:none;text-align:center;padding:6px 12px;font-size:12px;color:var(--muted);background:var(--sub)}
+.inspector-page .chat .welcome{padding:20px 0}
+.inspector-page .chat .welcome h1{font-size:20px}
+.inspector-page .chat .welcome p{font-size:13px;max-width:25em}
+.inspector-page .chat .workspace-links,.inspector-page .chat .prompts{gap:6px;flex-wrap:wrap;justify-content:center}
+.inspector-page .chat .prompts button{font-size:12px;padding:6px}
+.inspector-page .chat .composeWrap{padding:8px 10px 10px}
+.inspector-page .chat .feed{padding-inline:14px}
+.inspector-page .chat .turn-approval,.inspector-page .chat .approval-sync{margin-left:0}
+.inspector-page .chat .composer-actions{flex-wrap:nowrap}
+.inspector-page.pane-settings,.inspector-page.pane-environment{padding:15px;container-type:inline-size}
+.inspector-page .settings-section-head{display:grid;gap:12px;justify-items:start}
+.inspector-page .settings-section-head h2{font-size:16px}
+.inspector-page .settings-section-head p{font-size:12px}
+.inspector-page .provider-chooser-list{max-height:220px}
+.inspector-page .environment-summary{display:grid}
+.inspector-page .setup-selects{grid-template-columns:minmax(0,1fr)}
+.inspector-page.pane-projects,.inspector-page.pane-team{padding:14px}
+.inspector-page .folder-tools button{font-size:12px;gap:4px}
+.inspector-page .wb-flow li{grid-template-columns:minmax(0,1fr);gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
+.inspector-page .graph .wb-edge:has(svg):after{display:none}
+.inspector-page .wb-edge{padding:0}
+.inspector-page .graph .wb-edge svg{position:static;transform:rotate(90deg)}
+.inspector-page .wb-home,.inspector-page .wb-grid{gap:12px;grid-template-columns:minmax(0,1fr)}
+.inspector-page .wb-home,.inspector-page .wb-tree{padding:12px}
+.inspector-page .wb-hero{padding:16px;border-radius:13px}
+.inspector-page .wb-hero h1{font-size:20px;margin:8px 0}
+.inspector-page .wb-hero>div{width:100%}
+.inspector-page .wb-cta{margin-top:12px;gap:6px}
+.inspector-page .wb-hero p,.inspector-page .wb-row b,.inspector-page .wb-event strong{font-size:13px}
+.inspector-page .wb-art,.inspector-page .wb-metrics>button>svg{display:none}
+.inspector-page .wb-metrics{padding:5px}
+.inspector-page .wb-metrics>button{flex-direction:column;align-items:center;gap:4px;text-align:center;padding:8px 3px}
+.inspector-page .wb-metrics strong{font-size:13px}
+.inspector-page .wb-icon{width:30px;height:30px}
+.inspector-page .wb-card,.inspector-page .wb-detail{padding:14px;min-width:0}
+.inspector-page>.wb-card{border:none;box-shadow:none;min-height:100%;border-radius:0}
+.inspector-page .wb-card>.contents{padding-inline:0}
+.inspector-page .wb-tree>section+section{position:static}
+.inspector-page:is(.pane-tree,.pane-agents)>.wb-filters{margin:12px 12px 0}
+.inspector-page:is(.pane-tree,.pane-agents)>.wb-pages{margin-inline:12px}
+.inspector-page .wb-event>button{padding-inline:0;gap:8px}
+.inspector-page .wb-event:not(:last-child):before{left:14px}
+.inspector-page .wb-event .wb-state{max-width:34%}
+.inspector-page .wb-filters{gap:7px}
+.inspector-page .wb-filters>*{flex:1 1 125px}
+.inspector-page .wb-filters details[open]{flex-basis:100%}
+.inspector-page .wb-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:3px}
+.inspector-page .wb-sub button{padding:5px;font-size:12px}
+.inspector-page .wb-row small,.inspector-page .wb-event small{font-size:11px}
+.inspector-page .wb-jumps button{padding:4px 6px;font-size:12px}
+.inspector-page .patch-pair{grid-template-columns:minmax(0,1fr)}
+.inspector-page .wb-empty{min-height:155px;font-size:13px}
+.inspector-page .wb-empty span{line-height:1.6}

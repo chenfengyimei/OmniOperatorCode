@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Tools } from './channel.js';
 
 type Column = { name: string; type: string; required: boolean };
 
 export function SchemaField({
+  formId,
   name,
   kind,
   limit,
   en,
 }: {
+  formId: string;
   name: string;
   kind: string;
   limit: number;
@@ -121,7 +123,7 @@ export function SchemaField({
         autoComplete="off"
         aria-label={caption + ' JSON Schema'}
         className="mono"
-        id={'ar-' + name}
+        id={formId + 'ar-' + name}
         name={name}
         rows={3}
         placeholder="JSON Schema"

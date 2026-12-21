@@ -75,12 +75,14 @@ function FileTree({
 }
 
 function SourceLines({
+  prefix,
   source,
   index,
   selected,
   attach,
   en,
 }: {
+  prefix: string;
   source: Source;
   index: number;
   selected: number | undefined;
@@ -95,11 +97,11 @@ function SourceLines({
       {source.items.map((text, i) => {
         const line = first + i;
         return (
-          <div id={'line-' + line} key={line} className={selected === line ? 'highlight' : ''}>
+          <div id={prefix + 'line-' + line} key={line} className={selected === line ? 'highlight' : ''}>
             <button
               type="button"
               aria-label={'L' + line}
-              aria-describedby={'source-text-' + line}
+              aria-describedby={prefix + 'source-text-' + line}
               tabIndex={cursor === line ? 0 : -1}
               onFocus={() => move(line)}
               onKeyDown={(event) => {
@@ -130,7 +132,7 @@ function SourceLines({
                 }
                 event.preventDefault();
                 document
-                  .getElementById('line-' + next)
+                  .getElementById(prefix + 'line-' + next)
                   ?.querySelector('button')
                   ?.focus();
               }}
@@ -138,7 +140,7 @@ function SourceLines({
             >
               {line}
             </button>
-            <code id={'source-text-' + line}>{text}</code>
+            <code id={prefix + 'source-text-' + line}>{text}</code>
           </div>
         );
       })}
@@ -227,6 +229,8 @@ function QuoteRange({
 }
 
 export function Files({
+  prefix = '',
+  refresh = 0,
   projects,
   scan,
   tools,
@@ -237,6 +241,8 @@ export function Files({
   expired,
 }: {
   tools: Tools;
+  prefix?: string;
+  refresh?: number;
   projects: () => void;
   scan: ReturnType<typeof useOperationReceipt>;
   file: Item | undefined;
@@ -249,11 +255,18 @@ export function Files({
   const [query, setQuery] = useState(''),
     [submitted, commit] = useState(''),
     [offset, move] = useState(0);
-  const [list, setList] = useState<{ items: Item[]; next: number | null }>(),
+  const [listing, setList] = useState<{
+      items: Item[];
+      next: number | null;
+      offset: number;
+      query: string;
+    }>(),
     [result, show] = useState<{ selection: Item; preview: Source }>(),
     [unreadable, reject] = useState(''),
     [notSent, failScan] = useState(''),
     [pages, track] = useState<number[]>([]);
+  // A suspended tab retains its exact list and scroll position while revalidating.
+  const list = listing?.offset === offset && listing.query === submitted ? listing : undefined;
   const scanFailure = notSent || scan.reason;
   const tree = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -269,7 +282,7 @@ export function Files({
     const previous = previousFile.current;
     previousFile.current = selectedFile;
     if (selectedFile) {
-      back.current?.focus();
+      if (previous !== selectedFile) back.current?.focus();
     } else if (previous && tree.current) {
       const item = [...tree.current.querySelectorAll<HTMLButtonElement>('button.nav')].find(
         (button) => button.title === previous,
@@ -304,10 +317,10 @@ export function Files({
     : '暂时无法核实文件读取权限。请检查本机服务与系统组件后重试。';
   // Even a jump within the same 200 rows waits for the read bound to this selection.
   const source = result?.selection === file ? result?.preview : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a manual refresh revalidates the current query.
   useEffect(() => {
     if (!index) return;
     let active = true;
-    setList(undefined);
     const load = async () => {
       const result = submitted
         ? await request<{ matches: Item[]; next: number | null }>({
@@ -317,19 +330,24 @@ export function Files({
             after: offset,
           }).then(({ matches, next }) => ({ items: matches, next }))
         : await request<Page<Item>>({ action: 'files', index, after: offset });
-      if (active) setList(result);
+      if (active) setList({ ...result, offset, query: submitted });
     };
     void load().catch((e) => {
-      if (active) error(e);
+      if (!active) return;
+      setList(undefined);
+      error(e);
     });
     return () => {
       active = false;
     };
-  }, [request, index, offset, submitted, error]);
+  }, [request, index, offset, submitted, error, refresh]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a manual refresh revalidates the same selection.
   useEffect(() => {
-    show(undefined);
     reject('');
-    if (!file) return;
+    if (!file) {
+      show(undefined);
+      return;
+    }
     let active = true;
     // File name matches carry line zero. Open the first page without
     // pretending that a text match selected a particular line.
@@ -344,16 +362,20 @@ export function Files({
       .catch((e: unknown) => {
         if (!active) return;
         jumpTarget.current = undefined;
+        show(undefined);
         reject(e instanceof Error ? e.message : 'FAILED');
       });
     return () => {
       active = false;
     };
-  }, [index, file, request]);
+  }, [index, file, request, refresh]);
+  const positioned = useRef<Item | undefined>(undefined);
   useLayoutEffect(() => {
     if (jumpTarget.current?.item !== file) jumpTarget.current = undefined;
-    if (!source || !file?.line) return;
-    const row = document.getElementById('line-' + file.line);
+    if (!file) positioned.current = undefined;
+    if (!source || !file?.line || positioned.current === file) return;
+    positioned.current = file;
+    const row = document.getElementById(prefix + 'line-' + file.line);
     const target = jumpTarget.current;
     if (target) {
       jumpTarget.current = undefined;
@@ -362,7 +384,7 @@ export function Files({
       row?.querySelector('button')?.focus({ preventScroll: true });
     }
     row?.scrollIntoView({ block: 'center' });
-  }, [source, file]);
+  }, [source, file, prefix]);
   return (
     <section className={'files ' + (file ? 'reading' : '')}>
       <aside ref={tree}>
@@ -599,6 +621,7 @@ export function Files({
                   en={en}
                 />
                 <SourceLines
+                  prefix={prefix}
                   key={'lines:' + file.file + ':' + file.line}
                   source={source}
                   index={index}

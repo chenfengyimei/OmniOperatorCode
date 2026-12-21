@@ -10,7 +10,7 @@ type Props = {
   project: Project;
   snapshot: Snapshot | undefined;
   en: boolean;
-  edited: boolean;
+  edited: () => boolean;
   route: (page: Page) => void;
   update: (list: Project[]) => void;
   select: (next: Project) => void;
@@ -92,6 +92,7 @@ export function Projects({
   useLayoutEffect(() => {
     const op = new AbortController();
     controller.current = op;
+    setBusy(undefined);
     // Reconcile an earlier lost reply by reading only the signed page's list.
     if (direct)
       void channel
@@ -110,7 +111,7 @@ export function Projects({
   function open(next: Project) {
     if (next.id === project.id)
       report(en ? 'You already have this folder open.' : '当前工作目录已是所选文件夹。');
-    else if (edited) confirm(next);
+    else if (edited()) confirm(next);
     else select(next);
   }
   async function run(action: 'add' | 'show') {
@@ -172,7 +173,15 @@ export function Projects({
           <button type="button" className="outline" onClick={() => select(destination)}>
             {en ? 'Switch anyway' : '仍然切换'}
           </button>
-          <button ref={stay} type="button" className="primary" onClick={() => select(project)}>
+          <button
+            ref={stay}
+            type="button"
+            className="primary"
+            onClick={() => {
+              confirm(undefined);
+              select(project);
+            }}
+          >
             {en ? 'Stay here' : '留在当前项目'}
           </button>
         </footer>

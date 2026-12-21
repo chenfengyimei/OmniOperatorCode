@@ -206,7 +206,74 @@ try {
   await page.locator('.composer .send:enabled').waitFor();
   assert.equal(await field.inputValue(), '请检查这个项目');
   assert.equal(await button('构建').getAttribute('aria-pressed'), 'true');
-  await field.fill('');
+  stage = 'side tabs';
+  const editor = await field.elementHandle();
+  await button('Inspector').click();
+  const original = page.url();
+  const right = page.locator('#inspector');
+  const current = right.locator('.inspector-page:visible');
+  const shortcut = (name) => right.locator('.inspector-quick-card').filter({ hasText: name }).click();
+  const tabAction = (name) => right.getByRole('button', { name, exact: true }).click();
+  await shortcut('文件');
+  await current.getByLabel('搜索文件或内容').fill('main');
+  await current.getByTitle('main.js', { exact: true }).click();
+  await current.locator('.code').getByText('export const a = 2;').waitFor();
+  await capture('inspector-file');
+  await tabAction('新标签页');
+  await shortcut('会话');
+  await current.locator('.composer textarea').fill('右侧独立草稿');
+  await capture('inspector-new-chat');
+  await tabAction('关闭标签页 新对话');
+  await page
+    .getByRole('dialog', { name: '关闭此标签页？' })
+    .getByRole('button', { name: '保留标签页' })
+    .click();
+  assert.equal(await current.locator('.composer textarea').inputValue(), '右侧独立草稿');
+  await current.locator('.working-folder').click();
+  await current.locator('.folder-row.current').filter({ hasText: '星河工作室' }).waitFor();
+  assert.equal(page.url(), original);
+  await tabAction('标签页后退');
+  await tabAction('浏览文件');
+  await current.getByTitle('main.js', { exact: true }).click();
+  await current.getByRole('button', { name: 'L1', exact: true }).click();
+  await current.locator('.composer .chip').waitFor();
+  assert.equal(await page.locator('main .composer .chip').count(), 0);
+  assert.equal(await current.locator('.composer textarea').inputValue(), '右侧独立草稿');
+  await tabAction('main.js');
+  await current.locator('.code').getByText('export const a = 2;').waitFor();
+  await tabAction('返回文件列表');
+  assert.equal(await current.getByLabel('搜索文件或内容').inputValue(), 'main');
+  await current.getByTitle('check.mjs', { exact: true }).click();
+  await current.locator('.code').getByText('import "./main.js";').waitFor();
+  await tabAction('新对话');
+  assert.equal(await current.locator('.composer textarea').inputValue(), '右侧独立草稿');
+  for (const width of [1280, 960, 390, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    assert(await current.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    assert(
+      await right.locator('.inspector-tab:has(.active)').evaluate((el) => {
+        const row = el.parentElement.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return box.left >= row.left - 1 && box.right <= row.right + 1;
+      }),
+      'current tab at ' + width,
+    );
+    await capture('inspector-chat-' + width);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await button('Inspector').click();
+  await button('Inspector').click();
+  assert.equal(await current.locator('.composer textarea').inputValue(), '右侧独立草稿');
+  await right.getByLabel('所有标签页').selectOption({ label: 'check.mjs' });
+  await current.getByRole('button', { name: 'L1', exact: true }).click();
+  assert.equal(page.url(), original);
+  await current.locator('.code').waitFor();
+  assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
+  assert.equal(await page.locator('main .seg [aria-pressed=true]').textContent(), '构建');
+  await capture('inspector-quote');
   stage = 'restart';
   await page.goto('about:blank');
   client.close();

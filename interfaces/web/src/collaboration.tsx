@@ -154,6 +154,7 @@ function registryFor(action: string, k: string, prefix: string) {
   return;
 }
 function Fields({
+  formId,
   fields,
   required,
   prefix = '',
@@ -161,6 +162,7 @@ function Fields({
   en,
   session,
 }: {
+  formId: string;
   fields: [string, Field][];
   required: string[];
   prefix?: string;
@@ -171,6 +173,7 @@ function Fields({
   return (
     <>
       {fields.map(([k, f]) => {
+        const options = registryFor(action, k, prefix);
         const name = prefix + k,
           must = required.includes(k);
         const label = en ? k : k === 'members' ? '成员' : (labels[k] ?? k);
@@ -179,6 +182,7 @@ function Fields({
             <fieldset key={k}>
               <legend>{label}</legend>
               <Fields
+                formId={formId}
                 fields={Object.entries(f.properties)}
                 prefix={name + '.'}
                 action={action}
@@ -203,14 +207,14 @@ function Fields({
             </fieldset>
           );
         if (prefix === 'agreement.' && (k === 'input' || k === 'output') && f.maxLength)
-          return <SchemaField key={k} name={name} kind={k} limit={f.maxLength} en={en} />;
+          return <SchemaField key={k} formId={formId} name={name} kind={k} limit={f.maxLength} en={en} />;
         const date = k === 'deadline' || k === 'until';
         return (
-          <label key={k} htmlFor={'ar-' + name}>
+          <label key={k} htmlFor={formId + 'ar-' + name}>
             {label}
             {must && ' *'}
             {f.enum ? (
-              <select autoComplete="off" id={'ar-' + name} name={name}>
+              <select autoComplete="off" id={formId + 'ar-' + name} name={name}>
                 {f.enum.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
@@ -218,13 +222,13 @@ function Fields({
             ) : f.type === 'array' ? (
               <textarea
                 autoComplete="off"
-                id={'ar-' + name}
+                id={formId + 'ar-' + name}
                 name={name}
                 placeholder={en ? 'One entry per line' : '每行一项'}
                 required={!!f.minItems}
               />
             ) : f.type === 'boolean' ? (
-              <input autoComplete="off" id={'ar-' + name} name={name} type="checkbox" />
+              <input autoComplete="off" id={formId + 'ar-' + name} name={name} type="checkbox" />
             ) : (
               <input
                 autoComplete="off"
@@ -240,9 +244,9 @@ function Fields({
                           ? 1
                           : undefined
                 }
-                id={'ar-' + name}
+                id={formId + 'ar-' + name}
                 name={name}
-                list={registryFor(action, k, prefix)}
+                list={options && formId + options}
                 min={f.minimum}
                 max={f.maximum}
                 minLength={f.minLength}
@@ -366,6 +370,7 @@ function GraphPaths({
   );
 }
 export function Collaboration({
+  formId = '',
   edits,
   tools,
   session,
@@ -374,6 +379,7 @@ export function Collaboration({
   expired,
   locate,
 }: {
+  formId?: string;
   edits: ReturnType<typeof useOperationReceipt>;
   start: GraphRequest | undefined;
   expired: boolean;
@@ -610,6 +616,7 @@ export function Collaboration({
                 </p>
               )}
               <Fields
+                formId={formId}
                 fields={form.fields}
                 action={active}
                 required={form.required}
@@ -617,7 +624,7 @@ export function Collaboration({
                 session={session}
               />
               {['subject', 'propose', 'change', 'group', 'sync'].map((kind) => (
-                <datalist id={'registered-' + kind} key={kind}>
+                <datalist id={formId + 'registered-' + kind} key={kind}>
                   {records?.items
                     .filter((r) => r.action === kind)
                     .map((r) => (

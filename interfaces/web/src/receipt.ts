@@ -103,7 +103,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
   const [entries, show] = useState<ChatEntry[]>([]);
   const [receipt, report] = useState<{ key: string; state: 'declined' | 'accepted' }>();
   // Once accepted, the old projection cannot be used again during refresh.
-  const applied = useRef(new Map<string, number>());
+  const applied = useRef(new Map<string, { session: string; revision: number }>());
   function update(entry: ChatEntry, phase?: ChatEntry['phase']) {
     const id = slot(entry.command);
     if (phase) active.current.set(id, { ...entry, phase });
@@ -115,7 +115,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
     return (
       active.current.has(k) ||
       (action === 'control' && decisions.pendingRun(id)) ||
-      (applied.current.get(k) ?? -1) >= revision
+      (applied.current.get(k)?.revision ?? -1) >= revision
     );
   }
   // Only a still-rendered, stale row can submit its old revision. Reopening a
@@ -128,8 +128,10 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
       for (const run of thread.items) visible.set('control:' + run.id, run.revision);
     }
     for (const [id, base] of applied.current) {
+      // A sidebar thread cannot release another editor's revision guard.
+      if (thread?.current.id !== base.session) continue;
       const revision = visible.get(id);
-      if (revision === undefined || revision > base) applied.current.delete(id);
+      if (revision === undefined || revision > base.revision) applied.current.delete(id);
     }
   }
   function hasControl(session: string) {
@@ -143,7 +145,7 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
   }
   function finish(entry: ChatEntry) {
     const { command } = entry;
-    applied.current.set(slot(command), command.revision);
+    applied.current.set(slot(command), { session: entry.session, revision: command.revision });
     if (command.action === 'clearSession') cleared(command.session);
     update(entry);
     tools.refresh();

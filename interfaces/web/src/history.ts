@@ -100,6 +100,10 @@ export function useHistory({
     for (const [i, element] of rows.entries()) {
       const rect = element.getBoundingClientRect();
       if (rect.bottom <= top) continue;
+      // Prefer the next visible heading over the end of a clipped answer.
+      // Wrapping that answer on a split view must not push the heading down.
+      const next = rows[i + 1];
+      if (rect.top < top && next && next.getBoundingClientRect().top - top < node.clientHeight / 3) continue;
       const id = element.dataset['turn'];
       if (!id) break;
       const point = { id, top: rect.top - top, ordinal: win.total - win.offset - win.items.length + i };
@@ -227,20 +231,26 @@ export function useHistory({
     };
   }, [epoch, session, targetRun, project, request, title, unavailable, error, bookmarks]);
 
+  const restorePosition = useCallback(
+    (node: HTMLDivElement) => {
+      if (follow.current) return followTail(node);
+      const point = anchor.current;
+      if (!point) return;
+      const item = Array.from(node.querySelectorAll<HTMLElement>('[data-turn]')).find(
+        (e) => e.dataset['turn'] === point.id,
+      );
+      if (item)
+        node.scrollTop += item.getBoundingClientRect().top - node.getBoundingClientRect().top - point.top;
+    },
+    [followTail],
+  );
   useLayoutEffect(() => {
     const node = scroller.current;
     current.current = thread;
     if (!thread || !node) return;
     if (!thread.offset) returning.current = false;
-    if (follow.current) followTail(node);
-    else if (anchor.current) {
-      const a = anchor.current;
-      const item = Array.from(node.querySelectorAll<HTMLElement>('[data-turn]')).find(
-        (e) => e.dataset['turn'] === a.id,
-      );
-      if (item) node.scrollTop += item.getBoundingClientRect().top - node.getBoundingClientRect().top - a.top;
-    }
-  }, [thread, followTail]);
+    restorePosition(node);
+  }, [thread, restorePosition]);
 
   useLayoutEffect(() => {
     if (!events.length || !scroller.current) return;
@@ -312,11 +322,15 @@ export function useHistory({
     const node = scroller.current;
     const feed = node?.firstElementChild;
     if (!node || !feed) return;
+    let width = node.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (follow.current && node.clientHeight) followTail(node);
+      if (!node.clientHeight) return;
+      if (follow.current || width !== node.clientWidth) restorePosition(node);
+      width = node.clientWidth;
     });
     observer.observe(feed);
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [followTail]);
+  }, [restorePosition]);
   return { scroller, scroll, thread, headPage, more, page, paging, latest };
 }
