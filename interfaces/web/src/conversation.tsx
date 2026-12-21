@@ -188,6 +188,107 @@ function CopyAnswer({ text, en }: { text: string; en: boolean }) {
     </>
   );
 }
+
+type ToolActivityEvent = Timeline['events'][number];
+
+const toolKinds = new Set(['read', 'edit', 'test', 'skill', 'mcp_query', 'symbols', 'definition', 'other']);
+
+function toolActivityKind(kind: string) {
+  if (kind === 'terminal.attached') return 'terminal';
+  if (kind === 'tool.observed') return 'observed';
+  if (!kind.startsWith('model.')) return undefined;
+  const step = kind.slice('model.'.length);
+  return toolKinds.has(step) ? step : undefined;
+}
+
+function toolActivityLabel(kind: string, en: boolean) {
+  const labels: Record<string, [string, string]> = {
+    read: ['读取工具', 'Read tool'],
+    edit: ['编辑工具', 'Edit tool'],
+    test: ['执行工具', 'Run tool'],
+    skill: ['技能调用', 'Skill'],
+    mcp_query: ['MCP 调用', 'MCP call'],
+    symbols: ['符号查询', 'Symbol lookup'],
+    definition: ['定义查询', 'Definition lookup'],
+    other: ['其他工具', 'Other tool'],
+    terminal: ['终端已连接', 'Terminal attached'],
+    observed: ['工具回执已记录', 'Tool receipt recorded'],
+  };
+  return labels[kind]?.[Number(en)] ?? (en ? 'Tool activity' : '工具活动');
+}
+
+function formatDuration(milliseconds: number, en: boolean) {
+  const seconds = Math.max(0, Math.round(milliseconds / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const restMinutes = minutes % 60;
+  const restSeconds = seconds % 60;
+  if (en) {
+    if (hours) return `${hours}h ${restMinutes}m ${restSeconds}s`;
+    if (minutes) return `${minutes}m ${restSeconds}s`;
+    return `${restSeconds}s`;
+  }
+  if (hours) return `${hours} 小时 ${restMinutes} 分 ${restSeconds} 秒`;
+  if (minutes) return `${minutes} 分 ${restSeconds} 秒`;
+  return `${restSeconds} 秒`;
+}
+
+function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent[]; en: boolean }) {
+  const rows = events
+    .map((event) => ({ event, kind: toolActivityKind(event.kind) }))
+    .filter((row): row is { event: ToolActivityEvent; kind: string } => !!row.kind);
+  if (!rows.length) return null;
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
+  const summary = [
+    'read',
+    'edit',
+    'test',
+    'skill',
+    'mcp_query',
+    'symbols',
+    'definition',
+    'other',
+    'terminal',
+    'observed',
+  ]
+    .filter((kind) => counts.has(kind))
+    .map((kind) => `${toolActivityLabel(kind, en)} ${counts.get(kind)}${en ? '' : ' 次'}`)
+    .join(' · ');
+  const end = Math.max(run.created, ...rows.map(({ event }) => event.at));
+  return (
+    <details className="tool-activity" data-testid="tool-activity">
+      <summary>
+        <span className="tool-activity-chevron">
+          <Icon name="down" size={13} />
+        </span>
+        <Icon name="command" size={15} />
+        <span className="tool-activity-duration">
+          {en ? 'Tool activity' : '工具活动'} · {formatDuration(end - run.created, en)}
+        </span>
+        <span className="tool-activity-summary">{summary || (en ? 'Recorded' : '已记录')}</span>
+      </summary>
+      <div className="tool-activity-list">
+        {rows.map(({ event, kind }) => (
+          <div className="tool-activity-row" key={event.sequence}>
+            <Icon
+              name={
+                kind === 'read' ? 'page' : kind === 'edit' ? 'diff' : kind === 'test' ? 'check' : 'command'
+              }
+              size={14}
+            />
+            <span>{toolActivityLabel(kind, en)}</span>
+            <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
+            <small>
+              {run.state === 'running' ? (en ? 'Running' : '进行中') : en ? 'Recorded' : '已记录'}
+            </small>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function Turn({
   run,
   commands,
@@ -225,7 +326,7 @@ function Turn({
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = interrupted(run) || (run.mode !== 'build' && run.state === 'cancelled');
   const text = run.answer || (run.state === 'running' ? streamed : '');
-  const timeline = relevant.filter((e) => !e.text);
+  const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
   const answered = modern && run.state === 'completed' && !!run.answer;
   const records = timeline.map((e) => (
     <p key={e.sequence}>
@@ -289,6 +390,7 @@ function Turn({
           {historyButton}
         </header>
       )}
+      {modern && <ToolActivity run={run} events={relevant} en={en} />}
       {text && <Text value={text} />}
       {recoverable && (
         <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
