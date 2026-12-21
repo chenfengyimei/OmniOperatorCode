@@ -5,6 +5,7 @@ import { Icon } from './ui.js';
 
 export type Change = { file: string; patch: string; from: string; to: string };
 export type Review = {
+  create?: string;
   decision: { id: string; base: string; candidate: string; evidence: string[] };
   proof: null | {
     job: string;

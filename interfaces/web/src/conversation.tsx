@@ -333,7 +333,19 @@ function Turn({
   const split = referenceStart(run.input);
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = interrupted(run) || (run.mode !== 'build' && run.state === 'cancelled');
-  const text = run.answer || (run.state === 'running' ? streamed : '');
+  const checked =
+    run.mode === 'build' &&
+    run.state === 'completed' &&
+    /^Verified isolated candidate [a-f0-9]{64}$/.test(run.answer);
+  const text = checked
+    ? run.review
+      ? en
+        ? 'Isolated checks passed. Review the changes before applying them.'
+        : '隔离检查通过。请查看变更，复验后再确认写回。'
+      : en
+        ? 'Recheck passed. You can return to the original changes to confirm delivery.'
+        : '复验通过。可回到原变更确认写回。'
+    : run.answer || (run.state === 'running' ? streamed : '');
   const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
   const answered = modern && run.state === 'completed' && !!run.answer;
   const records = timeline.map((e) => (
@@ -405,20 +417,24 @@ function Turn({
       )}
       {run.mode === 'build' && run.reason && (
         <p className="warning">
-          {run.reason === 'TEST_FAILED'
+          {run.reason === 'CONFLICT' && run.state === 'failed'
             ? en
-              ? 'The pinned test failed. Review the original candidate for the test result.'
-              : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
-            : run.state === 'review' || run.reason === 'REVIEW'
-              ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
-                (en
-                  ? 'Check the original build, tool trace and receipts before submitting more work.'
-                  : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-              : run.reason === 'UNAVAILABLE'
-                ? en
-                  ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                  : '构建在 Worker 启动前被宿主拒绝。请核对项目隔离环境、模型绑定和本机桥接。'
-                : reasonText(run.reason, en)}
+              ? 'The project changed or the file name is taken. Rescan the files in Build settings.'
+              : '项目内容有变化或文件名已被占用。请在构建设置中重新扫描文件。'
+            : run.reason === 'TEST_FAILED'
+              ? en
+                ? 'The pinned test failed. Review the original candidate for the test result.'
+                : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
+              : run.state === 'review' || run.reason === 'REVIEW'
+                ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                  (en
+                    ? 'Check the original build, tool trace and receipts before submitting more work.'
+                    : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
+                : run.reason === 'UNAVAILABLE'
+                  ? en
+                    ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
+                    : '构建在 Worker 启动前被宿主拒绝。请核对项目隔离环境、模型绑定和本机桥接。'
+                  : reasonText(run.reason, en)}
         </p>
       )}
       {run.state === 'running' &&
@@ -1402,8 +1418,9 @@ export function Chat(props: Props) {
         )
       : undefined;
   const waitingForBuild = preparing(buildState);
+  const starter = buildState === 'starter';
   const autoHint =
-    buildState !== 'ready' && buildState !== 'manual' && buildState !== 'busy'
+    !starter && buildState !== 'ready' && buildState !== 'manual' && buildState !== 'busy'
       ? defaultBuildText(buildState, en)
       : '';
   const buildBlocked =
@@ -1654,10 +1671,15 @@ export function Chat(props: Props) {
       '把需求拆分为可验证的步骤，列出风险与依赖',
       'Break this goal into verifiable steps, risks and dependencies',
     ],
-    build: [
-      '修复授权范围内的问题，运行固定测试，提供候选差异',
-      'Fix the issue within scope and verify the candidate with the pinned tests',
-    ],
+    build: starter
+      ? [
+          '创建一个个人主页，包含自我介绍、作品展示和联系方式',
+          'Create a personal homepage with an introduction, projects and contact details',
+        ]
+      : [
+          '修复授权范围内的问题，运行固定测试，提供候选差异',
+          'Fix the issue within scope and verify the candidate with the pinned tests',
+        ],
   };
   return (
     <section className="chat">
@@ -1754,11 +1776,21 @@ export function Chat(props: Props) {
           {(!session || thread?.items.length === 0) && (
             <div className="welcome">
               <Mark size={46} />
-              <h1>{en ? 'What would you like to work on?' : '今天想完成什么？'}</h1>
+              <h1>
+                {starter && mode === 'build'
+                  ? en
+                    ? 'What would you like to create?'
+                    : '想创建什么项目？'
+                  : en
+                    ? 'What would you like to work on?'
+                    : '今天想完成什么？'}
+              </h1>
               <p>
-                {en
-                  ? 'Start a conversation, plan a change or request an isolated build.'
-                  : '先聊聊问题，制定计划，或在隔离环境中验证改动。'}
+                {starter && mode === 'build'
+                  ? defaultBuildText('starter', en)
+                  : en
+                    ? 'Start a conversation, plan a change or request an isolated build.'
+                    : '先聊聊问题，制定计划，或在隔离环境中验证改动。'}
               </p>
               <div className="workspace-links">
                 <WorkingFolder name={tools.project.name} en={en} show={props.projects} />
@@ -1781,8 +1813,12 @@ export function Chat(props: Props) {
                     <Icon name={m === 'ask' ? 'chat' : m === 'build' ? 'code' : 'task'} />
                     {
                       [
-                        { ask: '分析问题', plan: '拆解需求', build: '修复并验证' },
-                        { ask: 'Analyze', plan: 'Plan steps', build: 'Fix & test' },
+                        { ask: '分析问题', plan: '拆解需求', build: starter ? '创建个人主页' : '修复并验证' },
+                        {
+                          ask: 'Analyze',
+                          plan: 'Plan steps',
+                          build: starter ? 'Build a homepage' : 'Fix & test',
+                        },
                       ][enIndex]?.[m]
                     }
                   </button>
@@ -1859,6 +1895,9 @@ export function Chat(props: Props) {
               {buildState === 'empty' && (
                 <>
                   <span className="spacer" />
+                  <button type="button" className="outline" onClick={props.environment}>
+                    {en ? 'Build settings' : '构建设置'}
+                  </button>
                   <button type="button" className="outline" onClick={() => void props.build.rescan()}>
                     {en ? 'Rescan' : '重新扫描'}
                   </button>
@@ -2004,7 +2043,15 @@ export function Chat(props: Props) {
                 autoComplete="off"
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
-                placeholder={en ? 'Describe a task or ask a question…' : '描述任务或提出问题…'}
+                placeholder={
+                  starter && mode === 'build'
+                    ? en
+                      ? 'Describe a new project, like a personal website or a Python script…'
+                      : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
+                    : en
+                      ? 'Describe a task or ask a question…'
+                      : '描述任务或提出问题…'
+                }
                 title={
                   props.sendKey === 'modifier'
                     ? en

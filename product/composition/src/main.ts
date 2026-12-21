@@ -44,7 +44,7 @@ export function engineeringSource(
   project: string,
   session: string,
   extras: string[] = [],
-  scope?: { files: string[]; writable: string[] },
+  scope?: { files: string[]; writable: string[]; create?: string },
   credential?: () => string,
   failure?: (reason: string) => void,
 ): ModelSource {
@@ -79,19 +79,32 @@ export function engineeringSource(
           req.tools.every((t) => ['read', 'edit', 'test', ...(local ? extras : [])].includes(t.name)),
         'DENIED',
       );
+      const view = structuredClone(req);
+      if (scope?.create) {
+        const system = view.messages.find((m) => m.role === 'system');
+        requireThat(system, 'DENIED');
+        system.content +=
+          '\nNew project. Create ' +
+          scope.create +
+          ' as the only output. This file exists only as a temporary starter in the isolated candidate. ' +
+          'The developer must read it, replace the ENTIRE initial text using edit, then run test with suite unit. ' +
+          'Do not leave the starter unchanged. Keep the complete implementation under 1900 characters and 3400 UTF-8 bytes. No third-party dependencies.' +
+          (scope.create === 'index.html'
+            ? ' Use edit to write a standalone HTML document to index.html with explicit html and body tags and inline styles and scripts.'
+            : '');
+      }
       if (!req.tools.length) {
         const consult = req.messages.some(
           (m) => m.role === 'system' && m.content.includes('Independent reviewer.'),
         );
         const frames = [];
-        for await (const f of (consult ? reviewer : main).stream(req, signal)) {
+        for await (const f of (consult ? reviewer : main).stream(view, signal)) {
           frames.push(f);
           requireThat(frames.length < 8192, 'BUDGET');
         }
         yield* local ? frames : reportFrames(frames);
         return;
       }
-      const view = structuredClone(req);
       const observed = lastObservation(view);
       if (!local) {
         const system = view.messages.find((m) => m.role === 'system');

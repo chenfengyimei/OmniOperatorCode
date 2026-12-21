@@ -3279,3 +3279,14 @@ Node 24.16.0、pnpm 11.25.0。固定 R35 四包经 `pnpm run web:check-candidate
 - **协议与检查**　保留原 13 版 WB 锁，WB 1.13 共 93 个动作。验证签名直连范围、旧版拒绝、缩略图边界、权限、修订冲突和回执不含资料正文。首次 `test:web` 发现文件选择框缺少关闭表单恢复的属性。补齐后最终 18 个文件共 300 项通过。`generate`、`check:protocols`、`test:contracts`（253 项）、`check:web`、`typecheck`、`lint`、`format:check` 和 `node scripts/product-integrity.test.mjs` 通过。
 - **回归与本机**　Chromium 的 `web:setup`、`web:smoke`、`web:direct`、`web:privacy`、`web:startup`、`web:boundaries`、`web:stream-faults` 通过。`test:web-arcs` 选中 1 项通过，其他 4 项未选中。冒烟调用一次本机模拟服务。本机核对无在途运行和活动 API 后重启网关与宿主，`pnpm start` 打开已领取的 work 窗口，版本与构建指纹一致，默认昵称、模型连接与构建就绪状态均已核对。没有修改真实个人资料或发送消息。
 - **范围**　未验证本轮变更在其他系统真机、原生触屏、系统文件选择器和读屏上的表现，未调用实网模型、执行工程或发布发行包。阶段确认状态不变。
+
+### 空项目首次构建
+
+2026-12-21，N177、N196–197、N199–201。基于 `6a71df0` 的源码工作树，macOS 27.2.1 ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。网页构建 SHA-256 为 `2f1120e248c87c834b282b9f882d500da778e449a1a492f197649e179dc51e4c`。设计见 [ADR-225](../decisions/README.md#adr-225-空项目首次构建)，操作见[从空目录开始](../specifications/WEB.md#从空目录开始)。
+
+- **复现与升级**　原版必须从索引中选到已有文件才能准备构建。本机核实无在途任务和活动 API 后，重启宿主和网关。新版页面已领取 work 权限，网关指纹与本机清单一致。同一受信项目保留原第 7 版空索引，自动配置从 `empty` 变为 `ready`，模型匹配，目录仍为空。未在用户项目发送消息或创建文件。
+- **离线检查**　`pnpm run test:web` 的 18 个文件共 304 项通过。`node_modules/.bin/vitest run tests/product` 通过 77 项，平台专项 9 项按开关跳过。`lint`、`format:check`、`typecheck`、`check:web`、`check:product-api`、`check:product-architecture`（26 项）和 `node scripts/product-integrity.test.mjs` 通过。沿用 WB 1.13 和原兼容锁。
+- **浏览器**　`pnpm run web:setup` 和 `node scripts/web-setup.mjs --empty` 使用临时档案和合成安装登记。核对新项目提示、设置、首条消息、审批拒绝和手动添加源文件后重扫，两组均无模型调用和项目执行。`web:smoke` 调用一次回环模拟模型。`web:board` 在 320、640、960、1280 像素宽度核对合成数据和模拟交付。`test:web-arcs` 选中 1 项通过，其余 4 项未选中。
+- **真实隔离**　显式指定 `OMNI_CONTAINER_FIXTURE`，运行 `node scripts/web-new-project.mjs`，依次传入 `html`、`python`、`js`、`ts`、`c`、`cpp`、`rust`、`go`。本机复用已配对的专用 Lima VZ Linux ARM64 客户机和原工具包。初测发现 TypeScript、Rust 和 Go 的默认检查未通过，调整为隔离包内的 TypeScript 编译器、明确的 Rust 系统根目录和离线 Go 标准库缓存。最终八组均在独立临时目录从空项目进入构建，经会话审批后由 Worker 读取、编辑和执行固定检查。每组审批前零请求，审批后回环模型响应 5 次。均显示新增文件差异，独立复验通过，复验没有再次调用模型。
+- **写回与撤销**　八组均核对复验前后项目保持原样。准备写回后另建同名文件，确认被拒绝且文件未变。拒绝原单并移除测试创建的冲突文件后，重新准备、确认写回，自动更新索引。原会话下一轮审批指向新文件，拒绝该轮后确认撤销，恢复首次构建状态。Python 使用刚初始化的 Git 仓库，分支引用和暂存区均未写入。第九组 `html --edited` 在准备撤销后修改文件，确认被拒绝，保留修改。
+- **范围**　首轮限一个小于 3,600 字节的自包含文件。HTML 只查基本结构和内联脚本语法。未用实网模型，未执行第二轮编辑、自动安装项目依赖或生成多文件脚手架。未重装客户机工具包，未测断电、Windows、原生 Linux 桌面或发行包。阶段确认状态不变。

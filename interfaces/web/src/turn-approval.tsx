@@ -95,6 +95,14 @@ export function TurnApproval({
     );
   const { scope } = verified;
   const build = row.action === 'execute';
+  const create =
+    build &&
+    row.scope &&
+    typeof row.scope === 'object' &&
+    'create' in row.scope &&
+    typeof row.scope.create === 'string'
+      ? row.scope.create
+      : undefined;
   const includesReference = /\[(Source|Diff) reference /i.test(row.prompt);
   const count = format(Array.from(row.prompt).length);
   return (
@@ -142,9 +150,19 @@ export function TurnApproval({
         </p>
         {build && (
           <p>
-            {en
-              ? 'Allows file access and isolated tests. Applying changes needs separate approval.'
-              : '允许按清单访问文件和运行隔离测试，写回项目需单独确认。'}
+            {create ? (
+              <>
+                {en ? 'Create and check ' : '在隔离环境中创建并检查 '}
+                <code>{create}</code>
+                {en
+                  ? ' in isolation. Saving to the project requires your confirmation.'
+                  : '，写回项目时还需你确认。'}
+              </>
+            ) : en ? (
+              'Allows file access and isolated tests. Applying changes needs separate approval.'
+            ) : (
+              '允许按清单访问文件和运行隔离测试，写回项目需单独确认。'
+            )}
           </p>
         )}
         <details

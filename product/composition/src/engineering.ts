@@ -30,12 +30,12 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { fixedSuite, starterBase, starterFile } from './build-files.js';
 import { summarizeCases } from './cases.js';
 import {
   boundEngine,
   declaration,
   extensionFiles,
-  fixedSuite,
   projectPins,
   validForModel,
   validity,
@@ -71,8 +71,10 @@ export function prepareBuild(
   blocks: string[][],
   mandate?: import('./collaboration.js').Mandate,
   recheck?: { check: Recheck; files: FileEntry[] },
+  message = '',
 ) {
-  const config = declaration(directory, p.id);
+  const target = recheck?.files[0]?.[0] ?? starterFile(message);
+  const config = declaration(directory, p.id, target);
   const {
     cfg,
     raw,
@@ -94,6 +96,7 @@ export function prepareBuild(
   const bridge =
     process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
   const entries: FileEntry[] = files.map((f) => {
+    if (config.starter) return starterBase(p.path, f, index);
     const old = index.find((v) => v.file === f);
     requireThat(old && old.size < 3600, 'CONFLICT');
     return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
@@ -142,6 +145,7 @@ export function prepareBuild(
   });
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   const spec = {
+    ...(!recheck && config.starter ? { create: target } : {}),
     ...(recheck ? { verification: recheck.check.run } : {}),
     ...(mandate ? { mandate } : {}),
     configDigest: checksum(raw),
@@ -775,6 +779,7 @@ export async function build(
                 report.operations.flatMap((o) =>
                   o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
                 ),
+                spec.create,
               );
             });
             if (rejected) {

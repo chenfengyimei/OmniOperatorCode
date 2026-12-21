@@ -1253,11 +1253,27 @@ function TicketView({
     </article>
   );
 }
-function deliveryGuidance(en: boolean, pending: boolean, kinds: Ticket['kind'][]) {
+function deliveryGuidance(en: boolean, pending: boolean, kinds: Ticket['kind'][], review: Review) {
   if (pending)
     return en
       ? 'A receipt is still pending. Check the original in Recovery before starting another action.'
       : '还有单据待决定。请先到“核查与恢复”查看原单。';
+  if (review.create && kinds.includes('apply') && review.proof?.state !== 'passed')
+    return en
+      ? 'Review the new file, then verify it again to enable writing.'
+      : '核对新文件内容后，点「复验原候选」。通过后即可准备写回。';
+  if (review.create && kinds.includes('apply'))
+    return en
+      ? 'Confirm to create the new file. Existing files will never be overwritten.'
+      : '确认写回后创建新文件，已有同名文件不会被覆盖。';
+  if (review.create && kinds.includes('undo'))
+    return en
+      ? 'Undo removes the new file only if it has not changed.'
+      : '新文件已写回。撤销将删除本次创建的文件，文件有改动时会阻止撤销。';
+  if (review.create && review.tickets.some((t) => t.state === 'restored'))
+    return en
+      ? 'Creation undone. Start a new build to create a file.'
+      : '已撤销新建文件。可以回到会话重新构建。';
   if (!kinds.length)
     return en
       ? 'Delivery is unavailable. Check the original receipt and local service before continuing.'
@@ -1346,6 +1362,18 @@ export function ReviewPane({
       <p className="muted">
         {en ? 'Base' : '基准'} {short(decision.base)} → {short(candidate)}
       </p>
+      {v.create && (
+        <p>
+          {changes.length
+            ? en
+              ? 'New file'
+              : '新增文件'
+            : en
+              ? 'No usable content generated. Try a smaller task in Build.'
+              : '未生成可用内容，请缩小需求后重新构建。'}{' '}
+          <code>{v.create}</code>
+        </p>
+      )}
       {evidence ? (
         <>
           <Detail data={decision} />
@@ -1417,7 +1445,7 @@ export function ReviewPane({
       )}
       {v.eligible && changes.length > 0 && !committed && !blocked && (
         <p className="muted" role="status">
-          {deliveryGuidance(en, pending, kinds)}
+          {deliveryGuidance(en, pending, kinds, v)}
         </p>
       )}
       {!readOnly &&
@@ -1428,37 +1456,39 @@ export function ReviewPane({
         proof.candidate === candidate &&
         !committed && (
           <footer>
-            {(['apply', 'undo', 'commit'] as const).map((kind) => (
-              <button
-                type="button"
-                className="outline"
-                key={kind}
-                disabled={
-                  blocked ||
-                  pending ||
-                  !kinds.includes(kind) ||
-                  !tools.allow(kind === 'commit' ? 'git' : 'delivery')
-                }
-                onClick={() =>
-                  void delivery.submit({
-                    action: 'prepare',
-                    kind,
-                    key: key(),
-                    candidate,
-                    run,
-                    proof: proof.digest ?? '',
-                  })
-                }
-              >
-                {
+            {(['apply', 'undo', 'commit'] as const)
+              .filter((kind) => !v.create || kinds.includes(kind))
+              .map((kind) => (
+                <button
+                  type="button"
+                  className="outline"
+                  key={kind}
+                  disabled={
+                    blocked ||
+                    pending ||
+                    !kinds.includes(kind) ||
+                    !tools.allow(kind === 'commit' ? 'git' : 'delivery')
+                  }
+                  onClick={() =>
+                    void delivery.submit({
+                      action: 'prepare',
+                      kind,
+                      key: key(),
+                      candidate,
+                      run,
+                      proof: proof.digest ?? '',
+                    })
+                  }
+                >
                   {
-                    apply: en ? 'Prepare write' : '准备写回',
-                    undo: en ? 'Prepare undo' : '准备撤销',
-                    commit: en ? 'Prepare commit' : '准备提交',
-                  }[kind]
-                }
-              </button>
-            ))}
+                    {
+                      apply: en ? 'Prepare write' : '准备写回',
+                      undo: en ? 'Prepare undo' : '准备撤销',
+                      commit: en ? 'Prepare commit' : '准备提交',
+                    }[kind]
+                  }
+                </button>
+              ))}
           </footer>
         )}
       {!readOnly &&

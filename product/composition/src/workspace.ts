@@ -13,7 +13,7 @@ import {
 import { join, isAbsolute, relative, sep } from 'node:path';
 import { validate, type ProductProject, type WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, cleanText, publicPath, requireThat } from '@omnioperator/product-core';
-import { digest } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import { checkNtfs } from './ntfs.js';
 import { textDigest } from '@omnioperator/cp-core';
 
@@ -24,19 +24,21 @@ function outside(root: string, path: string) {
 export function disjointRoots(a: string, b: string) {
   return outside(a, b) && outside(b, a);
 }
+export const physicalIdentity = (st: import('node:fs').BigIntStats) =>
+  digest([String(st.dev), String(st.ino), String(st.birthtimeNs)]);
 export function identify(input: string, privateRoot: string) {
   requireThat(isAbsolute(input));
   const path = realpathSync(input);
   cleanText(path);
   const st = lstatSync(path, { bigint: true });
   requireThat(st.isDirectory() && st.ino !== 0n && disjointRoots(privateRoot, path), 'DENIED');
-  return { path, identity: digest([String(st.dev), String(st.ino), String(st.birthtimeNs)]) };
+  return { path, identity: physicalIdentity(st) };
 }
 export function verifyRoot(p: ProductProject, root: string) {
   const actual = identify(p.path, root);
   requireThat(actual.path === p.path && actual.identity === p.identity, 'CONFLICT');
 }
-const stamp = (v: import('node:fs').BigIntStats) =>
+export const stamp = (v: import('node:fs').BigIntStats) =>
   digest([v.dev, v.ino, v.ctimeNs, v.birthtimeNs, v.mtimeNs, v.size, v.nlink].map(String));
 function read(root: string, file: string, collect: boolean, available: number) {
   requireThat(publicPath(file), 'DENIED');
@@ -143,6 +145,14 @@ export function inventory(path: string) {
     chunks,
     summary: { files: entries.length, bytes, skipped, digest: digest(entries) },
   };
+}
+// Called inside the same transaction as a scan or a settled creation/undo.
+export function publishIndex(db: Journal, p: ProductProject, observed: ReturnType<typeof inventory>) {
+  db.put('workspace', 'revision', (db.get<number>('workspace', 'revision') ?? 0) + 1);
+  db.put('workspace', 'index', observed.entries);
+  db.put('workspace', 'identities', observed.identities);
+  db.put('workspace', 'chunks', observed.chunks);
+  db.event({ kind: 'workspace.indexed', revision: p.revision, subject: p.id });
 }
 export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
   requireThat(old.size <= caps.text, 'BUDGET');

@@ -2,7 +2,15 @@
 // dialog. Stop before any isolated or external model execution.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -98,7 +106,12 @@ try {
     if (!r.url().endsWith('/workbench/v1')) return;
     const { body } = r.postDataJSON();
     if ('key' in body) writes.push(body.action);
-    if (['submit', 'decide', 'confirm', 'prepare'].includes(body.action) || r.postData()?.includes(base))
+    if (
+      ['confirm', 'prepare'].includes(body.action) ||
+      (body.action === 'submit' && (!empty || body.mode !== 'build')) ||
+      (body.action === 'decide' && (!empty || body.decision !== 'reject')) ||
+      r.postData()?.includes(base)
+    )
       errors.push(body.action);
     if (body.action === 'chooseEngine') assert.deepEqual(Object.keys(body), ['action']);
   });
@@ -300,21 +313,18 @@ try {
   assert.equal(await button('配置构建环境').count(), 0);
   assert(!writes.includes('prepareBuild'));
   progress('ready');
-  if (empty) {
-    stage = 'empty project rescan';
-    await button('重新扫描').waitFor();
-    assert(await page.locator('.composer .send').isDisabled());
-    save(join(second, 'index.js'), 'export const b = 3;');
-    await button('重新扫描').click();
-  }
   await page.locator('.composer .send:enabled').waitFor();
   assert.equal(await field.inputValue(), '保持输入并等待自动配置');
   assert.equal(await button('构建').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.build-preflight').count(), 0);
-  assert.deepEqual(
-    JSON.parse(readFileSync(join(root, 'projects', b.id, 'environment.json'), 'utf8')).writable,
-    ['index.js'],
-  );
+  const config = () => JSON.parse(readFileSync(join(root, 'projects', b.id, 'environment.json'), 'utf8'));
+  if (empty) {
+    stage = 'new project';
+    await page.getByText('想创建什么项目？').waitFor();
+    assert.equal(config().starter, 'single-v1');
+    assert.deepEqual(readdirSync(second), []);
+    assert.match(await field.getAttribute('placeholder'), /新项目/);
+  } else assert.deepEqual(config().writable, ['index.js']);
   await capture('automatic');
   await button('规划').click();
   await field.fill('仅换行');
@@ -325,6 +335,35 @@ try {
   await page.locator('.folder-row.current').filter({ hasText: '岛屿笔记' }).waitFor();
   assert.equal(await page.locator('.folder-row').count(), 2);
   await capture('restored');
+  if (empty) {
+    stage = 'first build request';
+    await page.keyboard.press('Escape');
+    await field.fill('');
+    await button('创建个人主页').click();
+    assert.match(await field.inputValue(), /个人主页/);
+    await page.locator('.composer .send:enabled').click();
+    const approval = page.locator('.turn-approval');
+    await approval.locator('code').filter({ hasText: 'index.html' }).waitFor();
+    await capture('first-approval');
+    await approval.getByRole('button', { name: '拒绝' }).click();
+    await approval.waitFor({ state: 'hidden' });
+    assert.deepEqual(readdirSync(second), []);
+    stage = 'new project settings and rescan';
+    await page.locator('.profile-trigger').click();
+    await page.getByRole('menuitem', { name: '个人信息' }).click();
+    await section('构建环境');
+    await dialog.getByText('新项目首个文件').waitFor();
+    assert.equal(await dialog.getByText(/请至少勾选/).count(), 0);
+    assert.equal(await dialog.getByLabel('筛选文件').count(), 0);
+    assert.equal(await button('确认并续期').count(), 0);
+    await capture('new-project-settings');
+    save(join(second, 'index.html'), '<html><body>hello</body></html>');
+    await button('重新扫描').click();
+    await dialog.locator('[aria-label="可写 index.html"]:checked').waitFor();
+    assert.deepEqual(config().writable, ['index.html']);
+    await button('关闭设置').click();
+    await page.locator('.composer textarea[placeholder^=描述任务]').waitFor();
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(writes, [
     'scan',
@@ -335,7 +374,7 @@ try {
     'setPreferences',
     'setPreferences',
     'prepareBuild',
-    ...(empty ? ['scan', 'prepareBuild'] : []),
+    ...(empty ? ['create', 'submit', 'decide', 'scan', 'prepareBuild'] : []),
   ]);
   console.log({
     browser: browser.version(),

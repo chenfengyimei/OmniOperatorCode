@@ -245,6 +245,7 @@ export function coordinator(
                   .files,
               }
             : undefined,
+          input.text,
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;

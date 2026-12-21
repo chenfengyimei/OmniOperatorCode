@@ -5,8 +5,8 @@ export const modeInfo = {
     'Analyze requirements and outline steps without running tools.',
   ],
   build: [
-    '委派 Worker 在隔离副本中修改文件、运行检查。确认后才写回项目。',
-    'Delegate edits and checks to an isolated Worker. Review before applying changes.',
+    '在隔离环境中创建新项目的首个文件，或修改已有代码并检查。确认后才写回项目。',
+    'Create the first file or edit existing code and run checks in isolation. Review before applying changes.',
   ],
 } as const;
 export const textModes = { ask: ['咨询', 'Ask'], plan: ['规划', 'Plan'], build: ['构建', 'Build'] };

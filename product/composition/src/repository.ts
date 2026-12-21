@@ -40,7 +40,7 @@ function regular(file: string, max = 8388608) {
 // Only the owner-approved remote port may use the system credential broker.
 export function repository(root: string, directory: string, project: string) {
   const dot = join(root, '.git');
-  if (!existsSync(dot)) return;
+  if (!lstatSync(dot, { throwIfNoEntry: false })) return;
   requireThat(realpathSync(dot) === dot && lstatSync(dot).isDirectory(), 'DENIED');
   const head = () => regular(join(dot, 'HEAD'), 256).toString().trim();
   const branch = head().match(/^ref: refs\/heads\/([a-zA-Z0-9][a-zA-Z0-9._/-]{0,159})$/)?.[1] ?? '';
@@ -50,6 +50,35 @@ export function repository(root: string, directory: string, project: string) {
   );
   const index = join(dot, 'index');
   const ref = join(dot, 'refs', 'heads', branch);
+  // A freshly initialized repository has HEAD but neither a branch tip
+  // nor an index. Pin its metadata for file delivery only. Never create
+  // Git objects or an initial commit on behalf of a new project.
+  if (!lstatSync(index, { throwIfNoEntry: false })) {
+    const heads = join(dot, 'refs', 'heads');
+    requireThat(
+      realpathSync(heads) === heads &&
+        lstatSync(heads).isDirectory() &&
+        !readdirSync(heads).length &&
+        ['packed-refs', 'commondir', 'index.lock', 'HEAD.lock', 'reftable'].every(
+          (name) => !lstatSync(join(dot, name), { throwIfNoEntry: false }),
+        ),
+      'CONFLICT',
+    );
+    const st = lstatSync(dot, { bigint: true });
+    const initial = {
+      branch,
+      parent: null,
+      index: null,
+      config: checksum(regular(join(dot, 'config'), 65536)),
+      identity: digest([head(), String(st.dev), String(st.ino), String(st.birthtimeNs)]),
+    };
+    return {
+      initial,
+      writer(): never {
+        throw Error('DENIED');
+      },
+    };
+  }
   const state = () => ({
     branch,
     parent: regular(ref, 128).toString().trim(),

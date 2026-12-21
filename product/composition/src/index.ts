@@ -17,7 +17,7 @@ import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
 import { coordinator } from './runs.js';
 import { clearProofs } from './verification.js';
-import { inventory, readItem, verifyRoot } from './workspace.js';
+import { inventory, publishIndex, readItem, verifyRoot } from './workspace.js';
 
 export { globalModels, importLegacyModels } from './global-models.js';
 export { installationPath, reservedInstallation } from './profile.js';
@@ -230,16 +230,10 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'usage.get') return runs.usage();
     if (m === 'workspace.scan') {
       requireThat(p.trusted, 'DENIED');
-      const { entries, summary, identities, chunks } = inventory(p.path);
+      const observed = inventory(p.path);
       project();
-      db.atomic(() => {
-        db.put('workspace', 'revision', (db.get<number>('workspace', 'revision') ?? 0) + 1);
-        db.put('workspace', 'index', entries);
-        db.put('workspace', 'identities', identities);
-        db.put('workspace', 'chunks', chunks);
-        db.event({ kind: 'workspace.indexed', revision: p.revision, subject: id });
-      });
-      return summary;
+      db.atomic(() => publishIndex(db, p, observed));
+      return observed.summary;
     }
     if (m === 'workspace.list' || m === 'workspace.read') {
       requireThat(p.trusted, 'DENIED');

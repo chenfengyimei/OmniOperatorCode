@@ -543,6 +543,7 @@ export async function dispatch(
                 ? {
                     files: s.files,
                     writable: s.writable,
+                    ...(s.create && { create: s.create }),
                     base: s.base,
                     image: s.image,
                     program: s.suite.program,

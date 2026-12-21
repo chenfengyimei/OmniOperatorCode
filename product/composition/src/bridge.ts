@@ -373,6 +373,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         candidate.report.candidate,
         evidence.proofs.map((p) => p.operation),
         tests,
+        spec.create,
       );
     db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
     if (failed) {

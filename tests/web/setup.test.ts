@@ -1,5 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
@@ -371,6 +380,28 @@ test('a new project can see legacy accounts before their old hosts open, without
     }
   }));
 
+function syntheticEngine(root: string, guest: string) {
+  const write = (file: string, value: string) => writeFileSync(file, value, { mode: 0o600 });
+  // Private metadata only. The fixture cannot run a tool or contact a guest.
+  const hash = 'a'.repeat(64);
+  const manifest = JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash });
+  const bridge = JSON.stringify({
+    instance: 'omnicode-123456789012',
+    boot: randomUUID(),
+    machine: hash,
+    packageDigest: hash,
+    launcher: hash,
+    program: join(guest, 'unavailable'),
+  });
+  write(join(guest, 'fixture.json'), manifest);
+  write(join(guest, 'bridge.json'), bridge);
+  write(join(guest, 'bridge.key'), 'b'.repeat(32));
+  write(
+    join(root, 'build-engine.json'),
+    JSON.stringify({ path: guest, manifest: sha(manifest), bridge: sha(bridge), automatic: hash }),
+  );
+}
+
 test('automatic build setup scans once, binds a source check and renews only its own scope', () =>
   lab(async ({ root, path, p, client }) => {
     const call = await open(root, p.id, p.info.revision);
@@ -390,24 +421,7 @@ test('automatic build setup scans once, binds a source check and renews only its
       'CONFLICT',
     );
     expect(await call({ action: 'buildOptions' })).toMatchObject({ index: 0 });
-    // Private metadata only. The fixture cannot run a tool or contact a guest.
-    const hash = 'a'.repeat(64);
-    const manifest = JSON.stringify({ image: 'sha256:' + hash, executableDigest: hash });
-    const bridge = JSON.stringify({
-      instance: 'omnicode-123456789012',
-      boot: randomUUID(),
-      machine: hash,
-      packageDigest: hash,
-      launcher: hash,
-      program: join(guest, 'unavailable'),
-    });
-    write(join(guest, 'fixture.json'), manifest);
-    write(join(guest, 'bridge.json'), bridge);
-    write(join(guest, 'bridge.key'), 'b'.repeat(32));
-    write(
-      join(root, 'build-engine.json'),
-      JSON.stringify({ path: guest, manifest: sha(manifest), bridge: sha(bridge), automatic: hash }),
-    );
+    syntheticEngine(root, guest);
     progress('failed');
     expect((await status()).state).toBe('failed');
     progress('ready');
@@ -449,4 +463,128 @@ test('automatic build setup scans once, binds a source check and renews only its
     expect(manual.state).toBe('manual');
     await expect(call({ ...change, stamp: manual.stamp, key: randomUUID() })).rejects.toThrow('CONFLICT');
     expect(read().expires).toBe(123);
+  }));
+
+test.each(['fresh', 'indexed', 'README'])(
+  'first build in a %s project reserves just one file in isolation',
+  (kind) =>
+    lab(async ({ root, path, p }) => {
+      const call = await open(root, p.id, p.info.revision);
+      const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+      if ((await status()).state === 'unsupported') return;
+      const guest = path + '-dedicated';
+      mkdirSync(guest, { mode: 0o700 });
+      syntheticEngine(root, guest);
+      await call(local());
+      if (kind === 'README') writeFileSync(join(path, 'README.md'), '# Local notes');
+      const before = readdirSync(path);
+      const scan = () => call({ action: 'scan', key: randomUUID() });
+      if (kind !== 'fresh') {
+        await scan();
+        await scan();
+      }
+      const prepare = async () => {
+        const defaults = await status();
+        expect(defaults.state).toBe('prepare');
+        await call({ action: 'prepareBuild', stamp: defaults.stamp, key: randomUUID() });
+        expect((await status()).state).toBe('ready');
+      };
+      await prepare();
+      expect(await call({ action: 'buildOptions' })).toMatchObject({
+        index: kind === 'fresh' ? 1 : 2,
+        source: 'managed',
+        files: [],
+        writable: [],
+        check: null,
+        changed: false,
+      });
+      expect(await call({ action: 'readiness' })).toMatchObject({
+        state: 'declared',
+        model: 'matched',
+        files: 1,
+        writable: 1,
+        suite: 'fixed',
+      });
+      expect(readdirSync(path)).toEqual(before);
+      const chat = await p.conversations.create({ title: 'A first file' });
+      const submit = (text: string) => chat.submit({ requestKey: randomUUID(), mode: 'build', text });
+      for (const [text, file, program] of [
+        ['创建一个个人主页', 'index.html', 'node'],
+        ['用 Python 写脚本', 'main.py', 'python'],
+        ['写一个计算器', 'index.js', 'node'],
+        ['用 C++ 写一个小程序', 'main.cpp', 'gcc'],
+        ['用 Rust 写一个小程序', 'main.rs', 'rustc'],
+        ['用 Go 写一个小程序', 'main.go', 'python'],
+        ['使用 TypeScript 做一个倒计时', 'index.ts', 'node'],
+        ['写入 ../../nested/app.js', 'app.js', 'node'],
+      ] as const) {
+        const run = await submit(text);
+        expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
+        const held = (await p.approvals()).find((a) => a.id === run.id);
+        expect(held).toMatchObject({
+          action: 'execute',
+          scope: {
+            spec: {
+              create: file,
+              files: [file],
+              writable: [file],
+              suite: { program, cwd: '.', shell: false },
+            },
+          },
+        });
+        expect(JSON.stringify(held?.scope)).not.toContain('Local notes');
+        expect((await status()).state).toBe('busy');
+        expect(readdirSync(path)).toEqual(before);
+        if (!held) throw Error('missing approval');
+        await p.decide(run.id, held.revision, 'reject');
+      }
+      expect(readdirSync(path)).toEqual(before);
+      if (kind !== 'indexed') return;
+      const target = join(path, 'index.html');
+      const blocked = async () => {
+        const run = await submit('创建网页');
+        expect((await run.result(AbortSignal.timeout(5000))).state).toBe('failed');
+        expect(await p.approvals()).toEqual([]);
+      };
+      if (process.platform !== 'win32') {
+        symlinkSync(path + '-missing', target);
+        await blocked();
+        unlinkSync(target);
+      }
+      writeFileSync(target, '<html><body>Already here</body></html>');
+      await blocked();
+      await scan();
+      await prepare();
+      const options = await call<BuildOptions>({ action: 'buildOptions' });
+      expect(options).toMatchObject({ files: [0], writable: [0], check: 0, changed: false });
+      expect(readFileSync(target, 'utf8')).toContain('Already here');
+      await call({
+        action: 'configureBuild',
+        key: randomUUID(),
+        stamp: options.stamp,
+        files: [0],
+        writable: [0],
+        check: 0,
+        duration: 'day',
+      });
+      unlinkSync(target);
+      await scan();
+      expect((await status()).state).toBe('manual');
+    }),
+);
+
+test('automatic setup does not treat unsupported existing files as a new project', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const status = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if ((await status()).state === 'unsupported') return;
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call(local());
+    writeFileSync(join(path, 'image.dat'), 'unrelated');
+    await call({ action: 'prepareBuild', stamp: (await status()).stamp, key: randomUUID() });
+    expect((await status()).state).toBe('empty');
+    expect(await call({ action: 'readiness' })).toEqual({ state: 'absent' });
+    expect(readdirSync(path)).toEqual(['image.dat']);
   }));

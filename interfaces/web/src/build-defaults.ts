@@ -1,7 +1,7 @@
-import type { BuildDefaults } from '@omnioperator/wb-contracts';
+import type { BuildDefaults, BuildOptions } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { key, type Request, type Snapshot } from './channel.js';
-import type { AutoBuild } from './build-preflight.js';
+import { type AutoBuild, starterScope } from './build-preflight.js';
 import type { usePreferences } from './preferences.js';
 
 type State = AutoBuild['state'];
@@ -34,6 +34,14 @@ export function useBuildDefaults(
     function later(ms: number) {
       if (!stopped) timer = window.setTimeout(observe, ms);
     }
+    async function display(next: BuildDefaults) {
+      if (stopped) return;
+      if (next.state !== 'ready') return show(next.state === 'prepare' ? 'error' : next.state);
+      const options = await request<BuildOptions>({ action: 'buildOptions' });
+      if (stopped) return;
+      if (options.stamp !== next.stamp) return later(500);
+      show(starterScope(options) ? 'starter' : 'ready');
+    }
     async function observe() {
       try {
         const next = await request<BuildDefaults>({ action: 'buildDefaults' });
@@ -49,13 +57,13 @@ export function useBuildDefaults(
             // Another window may have installed the exact same defaults.
             // Look up the new state once, without issuing another write.
             const current = await request<BuildDefaults>({ action: 'buildDefaults' });
-            if (!stopped) show(current.state === 'prepare' ? 'error' : current.state);
+            await display(current);
             return;
           }
           if (!stopped) later(0);
           return;
         }
-        show(next.state);
+        await display(next);
         if (next.state === 'installing' || next.state === 'checking') later(2000);
         if (next.state === 'busy') later(5000);
       } catch {

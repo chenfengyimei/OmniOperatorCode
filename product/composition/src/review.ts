@@ -2,9 +2,11 @@ import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { starterContent } from './build-files.js';
 
 type Suite = { operation: string; status: string; exit: number | null };
 type Review = {
+  create?: string;
   decision: ChangeReview;
   tests: Suite[];
   changes: { file: string; from: string; to: string; patch: string }[];
@@ -53,6 +55,7 @@ export function recordReview(
   candidate: string,
   evidence: string[],
   tests: Suite[],
+  create?: string,
 ) {
   const run = db.need<ProductRun>('run', id);
   requireThat(
@@ -70,10 +73,17 @@ export function recordReview(
   const changes = source.flatMap(([file, old]) => {
     const updated = files.get(file);
     requireThat(updated !== undefined, 'REVIEW');
+    if (create) {
+      requireThat(create === file && source.length === 1 && old === starterContent(file), 'REVIEW');
+      // A successful check of a placeholder is not a deliverable. Record
+      // the evidence with no changes instead of requiring recovery.
+      if (!updated.trim() || updated.trim() === old.trim() || Buffer.byteLength(updated) >= 3600) return [];
+    }
     if (updated === old) return [];
     requireThat(writable.includes(file), 'DENIED');
     if (updated.length) cleanText(updated);
-    return [{ file, from: textDigest(old), to: textDigest(updated), patch: hunk(old, updated) }];
+    const original = create ? '' : old;
+    return [{ file, from: textDigest(original), to: textDigest(updated), patch: hunk(original, updated) }];
   });
   const decision = validate('pd19', {
     id,
@@ -83,7 +93,7 @@ export function recordReview(
     evidence,
     state: 'requested',
   });
-  const payload: Review = { decision, tests, changes };
+  const payload: Review = { decision, tests, changes, ...(create && { create }) };
   requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });

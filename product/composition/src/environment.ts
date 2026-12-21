@@ -5,6 +5,7 @@ import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { type Readiness, readiness } from '@omnioperator/wb-contracts';
+import { checkSuite, fixedSuite, starterContent } from './build-files.js';
 import { pins, restricted } from './link.js';
 import { httpsSettings } from './mcp.js';
 import { registeredEngine } from './profile.js';
@@ -12,19 +13,6 @@ import { terminalSuite } from './terminal.js';
 
 // Shared declaration checks. Never open the bridge credentials or resolve,
 // probe, execute or connect to a declared service from a Web observation.
-export function fixedSuite(input: unknown) {
-  const suite = command('cp12', input);
-  requireThat(
-    ['node', 'python', 'go', 'rustc', 'gcc'].includes(suite.program) &&
-      suite.cwd === '.' &&
-      !suite.shell &&
-      !suite.environmentRefs.length &&
-      suite.timeoutMs <= 3500,
-    'DENIED',
-  );
-  return suite;
-}
-
 export function mcpKind(extensions: ReadonlyArray<{ kind: string }>) {
   const kind = extensions.find((e) => e.kind !== 'skill')?.kind;
   return kind === 'https' || kind === 'stdio' ? kind : ('none' as const);
@@ -36,14 +24,43 @@ export function extensionFiles(e: { kind: string; id: string }) {
       : ['skills/' + e.id + '/SKILL.json', 'skills/' + e.id + '/SKILL.md'];
   return names;
 }
-export function declaration(directory: string, projectId: string) {
-  const raw = restricted(join(directory, 'environment.json'), 8192);
-  return parseDeclaration(raw, projectId);
+// Only declarations created by the workbench may be replaced by its form.
+// A first-file declaration never accepts a custom suite or a preselected path.
+const bindingFields = [
+  'project',
+  'managed',
+  'trust',
+  'index',
+  'engine',
+  'bridge',
+  'image',
+  'executableDigest',
+  'expires',
+  'disclose',
+  'provider',
+  'model',
+];
+const creationFields = new Set([...bindingFields, 'starter']);
+const indexedFields = new Set([...bindingFields, 'files', 'writable', 'checkFile', 'suite']);
+export function managedDeclaration(cfg: Record<string, unknown>) {
+  const allowed = cfg['starter'] === 'single-v1' ? creationFields : indexedFields;
+  return cfg['managed'] === 'wb-1' && Object.keys(cfg).every((key) => allowed.has(key));
 }
-export function parseDeclaration(raw: Buffer, projectId: string) {
+export function declaration(directory: string, projectId: string, target?: string) {
+  const raw = restricted(join(directory, 'environment.json'), 8192);
+  return parseDeclaration(raw, projectId, target);
+}
+export function parseDeclaration(raw: Buffer, projectId: string, target = 'index.js') {
   const cfg = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
   requireThat(cfg && typeof cfg === 'object' && !Array.isArray(cfg));
-  const { image, executableDigest, files, writable, project, expires } = cfg;
+  const { image, executableDigest, project, expires } = cfg;
+  const starter = cfg['starter'] === 'single-v1';
+  if (starter) {
+    requireThat(managedDeclaration(cfg), 'DENIED');
+    starterContent(target);
+  } else requireThat(cfg['starter'] === undefined, 'DENIED');
+  const files = starter ? [target] : cfg['files'];
+  const writable = starter ? [target] : cfg['writable'];
   requireThat(
     typeof image === 'string' &&
       /^sha256:[0-9a-f]{64}$/.test(image) &&
@@ -75,7 +92,9 @@ export function parseDeclaration(raw: Buffer, projectId: string) {
   const catalogRows = Array.isArray(catalog) ? catalog.map((s) => command('cp20', s)) : [];
   if (catalog !== undefined)
     requireThat(catalogRows.length > 0 && !term && cfg['suite'] === undefined, 'CONFLICT');
-  const explicit = term?.suite ?? (catalog === undefined ? fixedSuite(cfg['suite']) : undefined);
+  const explicit = starter
+    ? checkSuite(target, true)
+    : (term?.suite ?? (catalog === undefined ? fixedSuite(cfg['suite']) : undefined));
   const ext = cfg['extensions'] ?? [];
   requireThat(Array.isArray(ext) && ext.length <= 2);
   const extensions = ext.map((item) => checkRecord('pd22', item));
@@ -97,6 +116,7 @@ export function parseDeclaration(raw: Buffer, projectId: string) {
   }
   return {
     cfg,
+    starter,
     raw,
     image,
     executableDigest,

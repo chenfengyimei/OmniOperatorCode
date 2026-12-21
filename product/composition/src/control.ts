@@ -1,7 +1,11 @@
 import {
   chmodSync,
+  closeSync,
   existsSync,
+  fstatSync,
+  fsyncSync,
   lstatSync,
+  openSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -21,6 +25,7 @@ import {
 import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { starterBase, starterContent } from './build-files.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { publicationOpen, publish } from './publication.js';
@@ -28,7 +33,7 @@ import { repository } from './repository.js';
 import { recentReviews } from './review.js';
 import { terminalStatus } from './terminal.js';
 import { buildEvidence, verification } from './verification.js';
-import { inventory, readItem } from './workspace.js';
+import { inventory, physicalIdentity, publishIndex, readItem, stamp } from './workspace.js';
 
 type Params = OperatorRequest['params'];
 type Kind = 'apply' | 'undo' | 'commit';
@@ -49,8 +54,15 @@ type Ticket = {
   state: 'pending' | 'rejected' | 'writing' | 'review' | 'applied' | 'restored' | 'committed';
   commit?: string;
 };
-type Undo = { original: [string, string][]; after: string; repository: string; candidate: string };
-type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate'> & {
+type Undo = {
+  original: [string, string][];
+  after: string;
+  repository: string;
+  candidate: string;
+  created?: string;
+};
+type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate' | 'created'> & {
+  creationIdentity?: string;
   ticket: string;
   projected: string;
   modes: [string, number][];
@@ -66,7 +78,8 @@ export function ensureSettled(db: Journal, run?: string) {
 
 function deliveryKinds(last: Applied | undefined, undo: Undo | undefined, candidate: string): Kind[] {
   if (!last || last.state === 'restored') return ['apply'];
-  if (last.state === 'applied' && undo?.candidate === candidate) return ['undo', 'commit'];
+  if (last.state === 'applied' && undo?.candidate === candidate)
+    return undo.created ? ['undo'] : ['undo', 'commit'];
   return [];
 }
 
@@ -85,9 +98,12 @@ export function reviewDelivery(
   let pendingUntil = 0;
   for (const t of rows)
     if (t.state === 'pending' && t.expires > now) pendingUntil = Math.max(pendingUntil, t.expires);
+  const last = db.get<Applied>('applied', run);
+  const restoredCreation =
+    last?.state === 'restored' && db.get<{ spec?: Plan['spec'] }>('disclosure', run)?.spec?.create;
   const kinds =
-    eligible && settled(db, all)
-      ? deliveryKinds(db.get<Applied>('applied', run), db.get<Undo>('undo', run), candidate)
+    eligible && !restoredCreation && settled(db, all)
+      ? deliveryKinds(last, db.get<Undo>('undo', run), candidate)
       : [];
   return { tickets: rows.slice(-8), delivery: { kinds, pendingUntil } };
 }
@@ -136,13 +152,16 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       return undo?.candidate === candidate && undo.after === digest([entries, identities]);
     }
     const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
-    if (!last)
+    if (!last) {
+      if (spec.create) starterBase(p.path, spec.create, entries);
       return (
         spec.workspaceRevision === db.get('workspace', 'revision') &&
         digest(entries) === digest(db.get('workspace', 'index')) &&
         digest(identities) === digest(db.get('workspace', 'identities'))
       );
+    }
     const files: FileEntry[] = spec.files.map((file) => {
+      if (spec.create === file) return starterBase(p.path, file, entries);
       const i = entries.findIndex((e) => e.file === file);
       const item = entries[i];
       requireThat(item, 'CONFLICT');
@@ -180,6 +199,17 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const undo = db.get<Undo>('undo', run);
   const last = db.get<Applied>('applied', run);
   requireThat(deliveryKinds(last, undo, d.candidate).includes(kind), 'CONFLICT');
+  if (spec.create) {
+    starterContent(spec.create);
+    requireThat(recheck?.state === 'passed', 'REVIEW');
+    requireThat(
+      spec.files.length === 1 &&
+        spec.files[0] === spec.create &&
+        review.changes.length === 1 &&
+        ((kind === 'apply' && !last) || (kind === 'undo' && undo?.created === spec.create)),
+      'DENIED',
+    );
+  }
   const original = new Map(undo?.original ?? []);
   const repo = repository(p.path, directory, p.id);
   const writer = kind === 'commit' ? repo?.writer() : undefined;
@@ -200,6 +230,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   }
   const selected: FileEntry[] = spec.files.map((file) => {
+    if (kind === 'apply' && spec.create === file) return starterBase(p.path, file, entries);
     const i = entries.findIndex((e) => e.file === file);
     const item = entries[i];
     requireThat(item, 'CONFLICT');
@@ -210,16 +241,18 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const { file } = change;
     requireThat(spec.writable.includes(file) && spec.files.includes(file), 'DENIED');
     const path = join(p.path, file);
-    const st = lstatSync(path);
-    requireThat(
-      realpathSync(path) === path &&
-        st.isFile() &&
-        st.nlink === 1 &&
-        st.size <= 65536 &&
-        (st.mode & 0o7000) === 0,
-      'DENIED',
-    );
-    const current = readFileSync(path);
+    const creating = kind === 'apply' && spec.create === file;
+    const st = creating ? undefined : lstatSync(path);
+    if (st)
+      requireThat(
+        realpathSync(path) === path &&
+          st.isFile() &&
+          st.nlink === 1 &&
+          st.size <= 65536 &&
+          (st.mode & 0o7000) === 0,
+        'DENIED',
+      );
+    const current = creating ? Buffer.alloc(0) : readFileSync(path);
     const raw = kind === 'apply' ? current : Buffer.from(original.get(file) ?? '', 'base64');
     const text = raw.toString('utf8'),
       next = new Map(files).get(file);
@@ -235,7 +268,8 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
       (text.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
     );
     requireThat(current.equals(kind === 'apply' ? raw : bytes), 'CONFLICT');
-    return { file, path, mode: st.mode & 0o777, current, original: raw, bytes };
+    const mode = st ? st.mode & 0o777 : process.platform === 'win32' ? 0o666 : 0o600;
+    return { file, path, mode, current, original: raw, bytes };
   });
   const projected = entries.map((e) => {
     const patch = changes.find((f) => f.file === e.file);
@@ -243,6 +277,23 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const b = kind === 'undo' ? patch.original : patch.bytes;
     return { ...e, digest: checksum(b), size: b.length };
   });
+  if (spec.create) {
+    const first = changes[0];
+    requireThat(
+      first && first.file === spec.create && first.bytes.length && !first.original.length,
+      'REVIEW',
+    );
+    if (kind === 'apply') {
+      projected.push(
+        validate('pd15', { file: first.file, size: first.bytes.length, digest: checksum(first.bytes) }),
+      );
+      projected.sort((a, b) => a.file.localeCompare(b.file, 'en'));
+    } else {
+      const at = projected.findIndex((e) => e.file === spec.create);
+      requireThat(at >= 0, 'CONFLICT');
+      projected.splice(at, 1);
+    }
+  }
   const scope = digest([
     ...(recheck ? [recheck.digest] : []),
     p,
@@ -254,9 +305,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     repo?.initial ?? null,
     writer?.facts ?? null,
     last ?? null,
+    ...(spec.create ? [{ create: spec.create }] : []),
     changes.map((x) => [x.file, checksum(x.original), checksum(x.bytes)]),
   ]);
-  return { scope, d, repo, git, writer, changes, entries, identities, projected };
+  return { scope, d, repo, git, writer, changes, entries, identities, projected, created: spec.create };
 }
 function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: ReturnType<typeof snapshot>) {
   const guard = () => {
@@ -295,6 +347,41 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
     );
     for (const [i, c] of s.changes.entries()) {
       guard();
+      if (s.created) {
+        // A file appearing after review must never be replaced. Undo may
+        // only remove the same, unmodified file recorded at settlement.
+        baseline();
+        if (t.kind === 'apply') {
+          const fd = openSync(c.path, 'wx', c.mode);
+          try {
+            // Recovery must never adopt a same-content file from another
+            // writer as our own and subsequently allow its deletion.
+            const stat = fstatSync(fd, { bigint: true });
+            requireThat(stat.isFile() && stat.nlink === 1n && stat.ino !== 0n, 'CONFLICT');
+            db.atomic(() => {
+              const intent = db.need<Recovery>('delivery-intent', t.id);
+              db.put('delivery-intent', t.id, { ...intent, creationIdentity: physicalIdentity(stat) });
+            });
+            writeFileSync(fd, c.bytes);
+            fsyncSync(fd);
+          } finally {
+            closeSync(fd);
+          }
+        } else {
+          const st = lstatSync(c.path);
+          requireThat(
+            st.isFile() &&
+              st.nlink === 1 &&
+              realpathSync(c.path) === c.path &&
+              readFileSync(c.path).equals(c.current) &&
+              stamp(lstatSync(c.path, { bigint: true })) ===
+                s.identities[s.entries.findIndex((e) => e.file === c.file)],
+            'CONFLICT',
+          );
+          unlinkSync(c.path);
+        }
+        continue;
+      }
       const tmp = join(dirname(c.path), '.omni-' + t.id + '-' + i);
       writeFileSync(tmp, t.kind === 'apply' ? c.bytes : c.original, {
         mode: c.mode,
@@ -326,6 +413,19 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
   requireThat(proof.ticket === t.digest && proof.candidate === t.candidate, 'REVIEW');
   const actual = inventory(p.path);
   requireThat(digest(actual.entries) === proof.projected, 'REVIEW');
+  if (proof.created) {
+    starterContent(proof.created);
+    requireThat(t.files.length === 1 && t.files[0] === proof.created && t.kind !== 'commit', 'REVIEW');
+    if (t.kind === 'undo') starterBase(p.path, proof.created, actual.entries);
+    else
+      requireThat(
+        proof.creationIdentity &&
+          proof.creationIdentity ===
+            physicalIdentity(lstatSync(join(p.path, proof.created), { bigint: true })),
+        'REVIEW',
+      );
+    publishIndex(db, p, actual);
+  }
   for (const [file, mode] of proof.modes) {
     const st = lstatSync(join(p.path, file));
     requireThat(st.isFile() && st.nlink === 1 && (st.mode & 0o777) === mode, 'REVIEW');
@@ -353,6 +453,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
       after: digest([actual.entries, actual.identities]),
       repository: proof.repository,
       candidate: t.candidate,
+      ...(proof.created && { created: proof.created }),
     });
   else db.remove('undo', t.run);
   if (state !== 'committed') {
@@ -466,7 +567,8 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
       repository: s.git,
       projected: digest(s.projected),
       original: s.changes.map((c) => [c.file, c.original.toString('base64')]),
-      modes: s.changes.map((c) => [c.file, c.mode]),
+      modes: s.created && t.kind === 'undo' ? [] : s.changes.map((c) => [c.file, c.mode]),
+      ...(s.created && { created: s.created }),
     };
     db.put('delivery-intent', t.id, intent);
     event(db, { ...t, state: 'writing' });

@@ -1,4 +1,16 @@
-import type { BuildDefaults, Readiness } from '@omnioperator/wb-contracts';
+import type { BuildDefaults, BuildOptions, Readiness } from '@omnioperator/wb-contracts';
+
+// A starter has no existing file IDs. This projection is for display only.
+// The host chooses and authorizes the exact file on submission.
+export function starterScope(options: BuildOptions) {
+  return (
+    options.source === 'managed' &&
+    !options.changed &&
+    !options.files.length &&
+    !options.writable.length &&
+    options.check === null
+  );
+}
 
 export type BuildPreflightIssue =
   | 'checking'
@@ -60,7 +72,7 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
 export function preparing(state?: string) {
   return state === 'installing' || state === 'checking' || state === 'prepare';
 }
-export function defaultBuildText(state: BuildDefaults['state'] | 'error' | undefined, en: boolean) {
+export function defaultBuildText(state: AutoBuild['state'], en: boolean) {
   const labels = {
     installing: [
       '正在安装专用构建环境，完成后会自动启用。可继续输入。',
@@ -68,6 +80,10 @@ export function defaultBuildText(state: BuildDefaults['state'] | 'error' | undef
     ],
     checking: ['正在启动并核验专用构建环境…', 'Starting and checking the build environment…'],
     prepare: ['正在扫描项目并配置构建范围…', 'Scanning the project and preparing build scope…'],
+    starter: [
+      '直接描述需求，首个文件将在隔离环境中生成和检查，确认后才写入项目。',
+      'Describe what you want to build. The first file is created and checked in isolation, then saved only after your confirmation.',
+    ],
     ready: [
       '已自动配置，范围不变时会自动续期。',
       'Automatic setup is complete. Unchanged scope renews automatically.',
@@ -86,8 +102,8 @@ export function defaultBuildText(state: BuildDefaults['state'] | 'error' | undef
       'Connect a default model to finish setup automatically.',
     ],
     empty: [
-      '未找到可验证的源文件。添加源文件后请重新扫描。',
-      'No eligible source file. Rescan after adding a supported file.',
+      '当前目录已有文件，但没有可自动检查的入口。请在构建设置中核对文件范围，或换用空目录新建项目。',
+      'This folder has files but no supported entry point. Review the build scope or start in an empty folder.',
     ],
     busy: [
       '已有构建或待核查的任务，原有配置将保留。',
@@ -115,7 +131,7 @@ export function defaultBuildText(state: BuildDefaults['state'] | 'error' | undef
 }
 
 export type AutoBuild = {
-  state: BuildDefaults['state'] | 'error' | undefined;
+  state: BuildDefaults['state'] | 'starter' | 'error' | undefined;
   check: () => void;
   rescan: () => Promise<void>;
 };

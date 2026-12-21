@@ -1,6 +1,6 @@
 import type { BuildOptions, Readiness, WebCommand } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { defaultBuildText, preparing } from './build-preflight.js';
+import { defaultBuildText, preparing, starterScope } from './build-preflight.js';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
 import type { ProfileControls } from './preferences.js';
 import { describe, Icon } from './ui.js';
@@ -27,7 +27,7 @@ type Data = {
 };
 const platforms = { linux: 'Linux · Docker', vz: 'macOS · Lima VZ', wsl2: 'Windows · WSL2', other: '—' };
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs)$/i;
+const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$/i;
 const usable = (item: Entry) => item.size > 0 && item.size < 3600;
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
@@ -136,6 +136,7 @@ export function EnvironmentSettings({
     return () => window.clearInterval(id);
   }, [data]);
   const options = data?.options;
+  const starter = options && starterScope(options);
   const status = data?.status;
   const state =
     status?.state === 'declared' && status.expires <= now + 15000
@@ -293,7 +294,7 @@ export function EnvironmentSettings({
           <small>{en ? 'Project scope' : '当前项目'}</small>
           <h3>{preparingDefaults ? (en ? 'Preparing…' : '自动准备中') : summary}</h3>
           {auto && auto !== 'manual' && <p role="status">{defaultBuildText(auto, en)}</p>}
-          {status?.state === 'declared' && (
+          {status?.state === 'declared' && !starter && (
             <p>
               {status.files} {en ? 'files' : '个文件'} · {status.writable} {en ? 'writable' : '个可写'} ·{' '}
               {en ? 'Expires' : '到期'} {new Date(status.expires).toLocaleString(en ? 'en' : 'zh-CN')}
@@ -455,7 +456,9 @@ export function EnvironmentSettings({
             <section>
               <header>
                 <Icon name="code" />
-                <h3>{en ? 'Files and checks' : '文件与验证'}</h3>
+                <h3>
+                  {starter ? (en ? 'First file' : '新项目首个文件') : en ? 'Files and checks' : '文件与验证'}
+                </h3>
                 <span className="spacer" />
                 <button
                   type="button"
@@ -466,7 +469,20 @@ export function EnvironmentSettings({
                   {options.index ? (en ? 'Rescan' : '重新扫描') : en ? 'Scan and suggest' : '扫描并推荐范围'}
                 </button>
               </header>
-              {!options.index ? (
+              {starter ? (
+                <>
+                  <p>
+                    {en
+                      ? 'In Build, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. A file name and a matching check are chosen automatically.'
+                      : '在「构建」里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。系统会自动选择文件名和检查方式。'}
+                  </p>
+                  <small>
+                    {en
+                      ? 'The first build creates one file under 3,600 bytes. It is indexed after you apply it. Rescan if you add files yourself.'
+                      : '首次构建生成一个小于 3,600 字节的文件，确认写回后自动纳入项目。自行添加文件后可重新扫描。'}
+                  </small>
+                </>
+              ) : !options.index ? (
                 <p>
                   {en
                     ? 'Scan locally to find source and test files. No files are sent.'
@@ -574,8 +590,8 @@ export function EnvironmentSettings({
                   {!check && (
                     <small>
                       {en
-                        ? 'Select a JS, TS, Python, C/C++, Rust or Go file for a fixed check.'
-                        : '勾选 JS、TS、Python、C/C++、Rust 或 Go 文件作为固定检查入口。'}
+                        ? 'Select an HTML, JS, TS, Python, C/C++, Rust or Go file for a fixed check.'
+                        : '勾选 HTML、JS、TS、Python、C/C++、Rust 或 Go 文件作为固定检查入口。'}
                     </small>
                   )}
                 </>
@@ -587,7 +603,7 @@ export function EnvironmentSettings({
                     : '请先处理正在运行或待核查的构建。'}
                 </p>
               )}
-              {!!options.index && (
+              {!!options.index && !starter && (
                 <div className="setup-save wrap">
                   <button
                     type="button"
