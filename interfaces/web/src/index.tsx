@@ -12,10 +12,12 @@ import {
 } from './board/data.js';
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
+import { BrowserPending } from './browser-access.ts';
 import {
   type Access,
   type Channel,
   manualPairing,
+  nativePairing,
   type Project,
   type Reference,
   type Request,
@@ -63,17 +65,7 @@ const nav: [Page, IconName, string, string][] = [
   ['health', 'shield', '环境与用量', 'Health & usage'],
 ];
 
-function LaunchHelp({
-  en,
-  expanded = false,
-  projectId,
-  plain = false,
-}: {
-  en: boolean;
-  expanded?: boolean;
-  projectId?: string | undefined;
-  plain?: boolean;
-}) {
+function LaunchHelp({ en, projectId }: { en: boolean; projectId?: string | undefined }) {
   const command = projectId ? `open ${projectId}` : 'open';
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -87,15 +79,8 @@ function LaunchHelp({
     }
   };
   return (
-    <details className="launch-help" data-testid="launch-help" open={expanded}>
-      <summary>{en ? 'How to reopen the workbench' : '如何重新打开工作台'}</summary>
-      {plain && (
-        <p className="launch-note">
-          {en
-            ? 'This tab is a normal local address. It does not carry project access. Use the launcher so a one-use grant can open the correct window.'
-            : '当前标签是普通本机地址，不携带项目授权。请使用启动器打开正确窗口，授权只通过一次性入口传递。'}
-        </p>
-      )}
+    <details className="launch-help" data-testid="launch-help">
+      <summary>{en ? 'Other ways to open' : '其他打开方式'}</summary>
       <p>
         {en ? 'If the launch terminal is still open, enter ' : '启动终端仍在运行时输入 '}
         <code>{command}</code>
@@ -1355,9 +1340,13 @@ function ProjectView({
                 <details className="connection-settings">
                   <summary>{en ? 'Connection settings' : '连接管理'}</summary>
                   <p>
-                    {en
-                      ? 'Close the window when you finish. Use disconnect to end access in this window only.'
-                      : '用完直接关闭窗口即可。如需立即结束本窗口的访问，可在此断开。'}
+                    {channel.direct
+                      ? en
+                        ? 'This browser reconnects at the local address while the launcher runs. Disconnect to stop automatic access.'
+                        : '启动器运行期间，用这个浏览器再次打开本机地址会自动连接。主动断开可停用自动连接。'
+                      : en
+                        ? 'Disconnect to end access in this window.'
+                        : '可在此结束本窗口的访问。'}
                   </p>
                   <Confirm
                     label={en ? 'Disconnect this window' : '断开此窗口'}
@@ -1366,8 +1355,8 @@ function ProjectView({
                   >
                     <p>
                       {en
-                        ? 'Unsaved edits may be lost. Running tasks and other windows will continue. To return, open a new window from the launcher.'
-                        : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。断开后需要重新启动工作台窗口。'}
+                        ? 'Unsaved edits may be lost. Running tasks and other windows will continue. You will need to confirm access again.'
+                        : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。再次连接时需要重新确认。'}
                     </p>
                   </Confirm>
                 </details>
@@ -1549,6 +1538,8 @@ function App() {
     [access, accept] = useState<Access>(),
     [binding, bind] = useState<Awaited<ReturnType<Channel['bind']>>>();
   const [retry, setRetry] = useState<() => void>();
+  const [attempt, requestConfirmation] = useState(0);
+  const [code, showCode] = useState('');
   const { hash, write } = useAddress();
   const target = access && locate(hash, access.projects);
   const launchProjectId =
@@ -1580,10 +1571,13 @@ function App() {
   useEffect(() => {
     let active = true,
       connection: Channel | undefined,
+      stopWatching: (() => void) | undefined,
       timer: number;
     const lock = (message: string) => {
+      if (!active) return;
       clearTimeout(timer);
-      write('', true);
+      if (connection) write('', true);
+      showCode('');
       fail(message);
       bind(undefined);
       accept(undefined);
@@ -1591,7 +1585,14 @@ function App() {
     };
     async function pair() {
       try {
-        connection = await start(lock);
+        connection = await start(
+          lock,
+          attempt
+            ? (value) => {
+                if (active) showCode(value);
+              }
+            : undefined,
+        );
         if (!active) {
           connection.close();
           return;
@@ -1616,6 +1617,11 @@ function App() {
         void poll();
       } catch (e) {
         lock(e instanceof Error ? e.message : 'LOCKED');
+        if (active && !attempt && e instanceof BrowserPending)
+          stopWatching = e.watch(() => {
+            fail('');
+            void pair();
+          });
       }
     }
     const reset = (event?: PageTransitionEvent) => {
@@ -1625,9 +1631,11 @@ function App() {
       // makes the restored page look like a dead connection and cannot be
       // recovered without a second launcher window.
       if (event?.persisted && connection?.direct) return;
+      stopWatching?.();
       connection?.close(!!event?.isTrusted && !event.persisted);
-      lock('LOCKED');
+      if (event?.persisted) lock('LOCKED');
       active = false;
+      clearTimeout(timer);
     };
     void pair();
     window.addEventListener('pagehide', reset);
@@ -1636,7 +1644,7 @@ function App() {
       window.removeEventListener('pagehide', reset);
       clearTimeout(timer);
     };
-  }, [write]);
+  }, [write, attempt]);
   useEffect(() => {
     bind(undefined);
     setRetry(undefined);
@@ -1688,7 +1696,22 @@ function App() {
     return (
       <div className="curtain" role="status">
         <Mark />
-        {en ? 'Connecting to your workspace…' : '正在连接本机工作台…'}
+        {code ? (
+          <div className="browser-confirm">
+            <h2>{en ? 'Confirm on this computer' : '在本机窗口确认连接'}</h2>
+            <strong className="digits">{code}</strong>
+            <div className="mono">{location.origin}</div>
+            <p>
+              {en
+                ? 'Check that the address and code match the system prompt. No typing needed.'
+                : '请核对系统窗口中的地址与核对码，一致后点「允许连接」，无需输入。'}
+            </p>
+          </div>
+        ) : en ? (
+          'Connecting to your workspace…'
+        ) : (
+          '正在连接本机工作台…'
+        )}
       </div>
     );
   if (session && access) {
@@ -1754,8 +1777,8 @@ function App() {
       ? ['已断开此窗口', 'Window disconnected']
       : reason === 'DISCONNECT_UNKNOWN'
         ? ['断开结果待确认', 'Disconnection not confirmed']
-        : ['从本机打开工作台', 'Open the local workbench'];
-  const failureDetail = reason && !['OPEN_LOCAL', 'DISCONNECTED', 'DISCONNECT_UNKNOWN'].includes(reason);
+        : ['连接本机工作台', 'Connect to the local workbench'];
+  const native = nativePairing() && reason !== 'DISCONNECT_UNKNOWN' && reason !== 'VERSION';
   return (
     <div className="pair">
       <header>
@@ -1785,33 +1808,42 @@ function App() {
                   ? en
                     ? 'Check access in the launch terminal with pages before leaving.'
                     : '本页已停止访问。请在启动终端用 pages 核对是否已断开。'
-                  : reason === 'OPEN_LOCAL'
-                    ? describe(reason, en)
-                    : reason === 'LOCKED'
+                  : reason === 'OPEN_LOCAL' && native
+                    ? en
+                      ? 'Confirm once on this computer. This browser will reconnect automatically while the workbench runs.'
+                      : '首次使用这个浏览器时，请在本机确认一次。工作台运行期间，再次打开地址会自动连接。'
+                    : reason === 'CANCELLED'
                       ? en
-                        ? 'This window can no longer connect because its local page grant ended. Open a new workbench window to continue.'
-                        : '此窗口的本机页面授权已结束。重新打开工作台即可继续。'
-                      : en
-                        ? 'This window can no longer connect. Open a new workbench window to continue.'
-                        : '此窗口的连接已结束，重新打开工作台即可继续。'}
+                        ? 'Connection cancelled. No access was granted.'
+                        : '已取消连接，未授予访问权限。'
+                      : reason === 'BUDGET'
+                        ? en
+                          ? 'A confirmation is pending or there are too many windows. Wait a few seconds or close an unused window.'
+                          : '请先完成已打开的确认，或关闭不用的工作台窗口，稍等几秒后再试。'
+                        : describe(reason, en)}
             </p>
-            {failureDetail && (
-              <p className="muted">
-                {en
-                  ? reason === 'LOCKED'
-                    ? 'The launcher, gateway, project trust or host generation ended this page grant.'
-                    : describe(reason, true)
-                  : reason === 'LOCKED'
-                    ? '启动终端、网关、项目授信或宿主代次已结束本页授权。'
-                    : describe(reason, false)}
-              </p>
+            {native ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  fail('');
+                  showCode('');
+                  requestConfirmation((i) => i + 1);
+                }}
+              >
+                <Icon name="unlock" />
+                {en ? 'Connect this browser' : '连接此浏览器'}
+              </button>
+            ) : (
+              reason !== 'DISCONNECT_UNKNOWN' && (
+                <button type="button" className="primary" onClick={() => location.reload()}>
+                  <Icon name="refresh" />
+                  {en ? 'Retry connection' : '重新连接'}
+                </button>
+              )
             )}
-            <LaunchHelp
-              en={en}
-              expanded={reason !== 'DISCONNECTED'}
-              projectId={launchProjectId}
-              plain={reason === 'OPEN_LOCAL'}
-            />
+            <LaunchHelp en={en} projectId={launchProjectId} />
           </>
         ) : reason ? (
           <>

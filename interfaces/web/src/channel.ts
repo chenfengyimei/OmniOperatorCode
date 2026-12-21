@@ -1,4 +1,5 @@
 import type { Envelope, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import { type BrowserAccess, BrowserPending, browserAccess } from './browser-access.ts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: false };
 type Claim = Access | { waiting: true };
@@ -41,44 +42,78 @@ const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 const route = '/workbench/v1';
 export const manualPairing = () => !!document.querySelector('meta[name=omni-manual][content="1"]');
-// This value belongs to the browser's current history entry. Copying a URL
-// to another tab does not copy it. Never put a grant into browser storage.
+export const nativePairing = () => !!document.querySelector('meta[name=omni-native][content="1"]');
+// Prefer the original window's exact scope on reload, including projects
+// added in that window. A copied URL never carries a grant.
 function entryId() {
   const value = window.navigation?.currentEntry?.id;
   return value && uuid.test(value) ? value : undefined;
 }
-export async function start(onLock: (reason: string) => void) {
+async function handshake(manual: boolean) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch('/info', {
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: manual ? {} : { 'X-Omni-Reconnect': '1' },
+        signal: AbortSignal.timeout(4000),
+      });
+    } catch (e) {
+      if (manual || attempt >= 3) throw e;
+      await new Promise((done) => window.setTimeout(done, 200 * 2 ** attempt));
+    }
+  }
+}
+export async function start(onLock: (reason: string) => void, confirm?: (code: string) => void) {
   const tag = document.querySelector<HTMLMetaElement>('meta[name=omni-launch]');
   const launch = tag?.content;
-  if (tag) {
-    tag.remove();
+  if (tag || location.pathname === '/launch') {
+    tag?.remove();
     history.replaceState(null, '', '/');
-    if (!launch || !/^[a-f0-9]{64}$/.test(launch)) throw Error('LOCKED');
+    if (tag && (!launch || !/^[a-f0-9]{64}$/.test(launch))) throw Error('LOCKED');
   }
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  const resume = !launch && navigation?.type === 'reload' ? entryId() : undefined;
+  let resume = !launch && !confirm && navigation?.type === 'reload' ? entryId() : undefined;
   const manual = manualPairing();
-  if (!manual && !launch && !resume) throw Error('OPEN_LOCAL');
   // replaceState allocates a new entry id. A prior reload header must not
   // be useful during the next handoff, even on the very same URL.
   if (resume) history.replaceState(null, '', location.href);
   const build = document.querySelector<HTMLMetaElement>('meta[name=workbench]')?.content;
-  const response = await fetch('/info', { credentials: 'omit', cache: 'no-store', redirect: 'error' });
+  const response = await handshake(manual);
   const meta = await response.json();
   if (
     !build ||
     !response.ok ||
     build !== meta.build ||
+    !uuid.test(meta.instance) ||
     !Array.isArray(meta.versions) ||
     !meta.versions.includes('1.7.0')
   )
     throw Error('VERSION');
-  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
-    'sign',
-    'verify',
-  ]);
+  const createKey = () =>
+    crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const pair = await createKey();
   const connection = key(),
     instance = meta.instance as string;
+  const nonce = response.headers.get('X-Omni-Reconnect');
+  const supported = !manual && !!nonce && /^[0-9a-f]{64}$/.test(nonce) && meta.versions.includes('1.11.0');
+  if (confirm && (!nativePairing() || !supported || launch)) throw Error('UNAVAILABLE');
+  const enrolling = !!launch || !!confirm;
+  let browser: BrowserAccess | undefined;
+  if (supported) {
+    if (enrolling) {
+      const identity = await createKey();
+      browser = {
+        instance,
+        key: identity.privateKey,
+        publicKey: hex(await crypto.subtle.exportKey('raw', identity.publicKey)),
+      };
+    } else {
+      browser = await browserAccess(instance);
+    }
+  }
+  if (!manual && !launch && !resume && !browser) throw new BrowserPending(instance);
   const leaving = new AbortController();
   let closed = false,
     direct = false,
@@ -118,7 +153,13 @@ export async function start(onLock: (reason: string) => void) {
     }
     handoff = undefined;
   }
-  async function packet(body: WebCommand, project?: Project, generation?: number, reload?: string) {
+  async function packet(
+    body: WebCommand,
+    project?: Project,
+    generation?: number,
+    reload?: string,
+    leave = false,
+  ) {
     const req: Envelope = {
       request: key(),
       version: meta.versions.includes('1.11.0')
@@ -144,21 +185,31 @@ export async function start(onLock: (reason: string) => void) {
     if (body.action === 'pair' && launch) headers['X-Omni-Launch'] = launch;
     if (body.action === 'pair' && resume) headers['X-Omni-Reload'] = resume;
     if (reload) headers['X-Omni-Reload'] = reload;
+    if (body.action === 'pair' && confirm && nonce) headers['X-Omni-Confirm'] = nonce;
+    const reconnect = body.action === 'pair' && !enrolling && !resume && browser && nonce;
+    const identity =
+      browser && (reconnect || (enrolling && body.action === 'claim')) ? browser.publicKey : undefined;
+    if (identity) headers['X-Omni-Browser'] = identity;
+    if (reconnect) headers['X-Omni-Reconnect'] = reconnect;
+    if (leave) headers['X-Omni-Leave'] = '1';
     // Assign before awaiting the signer. Concurrent reads may arrive out of
     // order. The pre-signed pagehide release must work at any point in time.
     const serial = sequence !== undefined && body.action !== 'lock' ? String(++sequence) : undefined;
     if (serial) headers['X-Omni-Sequence'] = serial;
-    if (body.action !== 'pair')
+    if (body.action !== 'pair' || reconnect)
       headers['X-Omni-Proof'] = hex(
         await crypto.subtle.sign(
           { name: 'ECDSA', hash: 'SHA-256' },
-          pair.privateKey,
+          reconnect && browser ? browser.key : pair.privateKey,
           new TextEncoder().encode(
             location.origin +
               '\nPOST\n' +
               route +
               '\n' +
               (reload ? 'reload ' + reload + '\n' : serial ? 'sequence ' + serial + '\n' : '') +
+              (identity ? 'browser ' + identity + '\n' : '') +
+              (reconnect ? 'challenge ' + reconnect + '\n' : '') +
+              (leave ? 'leave\n' : '') +
               raw,
           ),
         ),
@@ -189,7 +240,10 @@ export async function start(onLock: (reason: string) => void) {
     // Each native dialog can stay open for 90 seconds. Allow these launcher
     // interactions to outlive the ordinary request deadline.
     const native =
-      body.action === 'chooseEngine' || body.action === 'addLocalProject' || body.action === 'showDirectory';
+      body.action === 'chooseEngine' ||
+      body.action === 'addLocalProject' ||
+      body.action === 'showDirectory' ||
+      (body.action === 'pair' && confirm);
     const timeout = AbortSignal.timeout(native ? 195000 : 18000);
     const poll = body.action === 'events' && !body.session && wait;
     const r = await fetch(route, {
@@ -209,11 +263,35 @@ export async function start(onLock: (reason: string) => void) {
     });
     const value = await r.json();
     if (closed) throw Error('LOCKED');
+    if (
+      confirm &&
+      body.action === 'pair' &&
+      value.request === req.request &&
+      value.accepted === 'no' &&
+      value.error === 'DENIED'
+    )
+      throw Error('CANCELLED');
+    if (
+      body.action === 'pair' &&
+      value.request === req.request &&
+      value.error === 'LOCKED' &&
+      r.status === 401 &&
+      value.accepted === 'no'
+    ) {
+      // The old tab may have closed without delivering its pagehide packet.
+      // Only a definitively refused handshake may use the browser challenge.
+      if (resume && browser) {
+        resume = undefined;
+        return send<T>(body);
+      }
+      if (!manual && !launch && !browser) throw new BrowserPending(instance);
+    }
     if (value.error === 'LOCKED' || value.error === 'VERSION' || r.status === 401) {
       release = undefined;
       close();
-      onLock(value.error);
-      throw Error('LOCKED');
+      const reason = value.error === 'VERSION' ? 'VERSION' : 'LOCKED';
+      onLock(reason);
+      throw Error(reason);
     }
     if (req.request !== value.request) throw Error('REVIEW');
     if (value.ok === false && typeof value.error === 'string') {
@@ -224,16 +302,20 @@ export async function start(onLock: (reason: string) => void) {
       throw Error('REVIEW');
     // An immediate manual work grant is not a launcher grant.
     if (body.action === 'pair') {
-      direct = !!(launch || resume) && r.headers.get('X-Omni-Direct') === '1';
+      direct = !!(launch || resume || browser) && r.headers.get('X-Omni-Direct') === '1';
       if (direct && r.headers.get('X-Omni-Sequence') === '1') sequence = 0;
       if (!direct && !manual) throw Error('LOCKED');
     }
     return value.result;
   }
   const publicKey = hex(await crypto.subtle.exportKey('raw', pair.publicKey));
-  release = { ...(await packet({ action: 'lock' })).init, keepalive: true };
+  release = {
+    ...(await packet({ action: 'lock' }, undefined, undefined, undefined, supported)).init,
+    keepalive: true,
+  };
   let challenge: Challenge;
   try {
+    if (confirm && nonce) confirm(nonce.slice(0, 8).toUpperCase());
     challenge = await send<Challenge>({ action: 'pair', publicKey });
     if (
       typeof challenge.code !== 'string' ||
@@ -273,6 +355,7 @@ export async function start(onLock: (reason: string) => void) {
           if (info.waiting || info.mode !== 'work' || info.projects.length > 16) throw Error('REVIEW');
           window.navigation?.addEventListener('currententrychange', prepareReload);
           prepareReload();
+          if (enrolling && browser) await browserAccess(instance, { save: browser });
         }
         return info;
       } catch (error) {
@@ -292,6 +375,7 @@ export async function start(onLock: (reason: string) => void) {
         release = undefined;
       } finally {
         close();
+        if (browser) await browserAccess(instance, { remove: browser.publicKey });
         onLock(confirmed ? 'DISCONNECTED' : 'DISCONNECT_UNKNOWN');
       }
     },

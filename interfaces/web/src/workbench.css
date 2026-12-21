@@ -249,7 +249,10 @@ dialog>input{margin-bottom:12px}
 .launch-help{margin-top:10px}
 .launch-help summary,.connection-settings summary{color:var(--brand);cursor:pointer;padding-block:6px}
 .launch-help code{background:var(--sub);color:var(--text);padding:2px 4px;user-select:all}
-.launch-note{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sub)}
+.browser-confirm{max-width:min(390px,90vw);display:grid;gap:12px;text-align:center}
+.browser-confirm .digits{font-size:clamp(22px,7vw,34px);letter-spacing:.14em}
+.browser-confirm p{color:var(--muted);font-size:14px;line-height:1.7}
+.curtain:has(.browser-confirm){justify-items:center;overflow:auto;padding:16px;align-content:safe center}
 .launch-command{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 12px}
 .launch-command code{flex:1;text-align:left}
 .launch-command button{white-space:nowrap}

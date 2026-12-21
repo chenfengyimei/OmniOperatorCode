@@ -143,6 +143,7 @@ export async function startWeb(options: {
   // Providing a local approver opts this instance into manual pairing.
   notice?: (code: string) => void;
   requestDirectory?: () => void;
+  confirmBrowser?: (origin: string, code: string, paths: string[], signal: AbortSignal) => Promise<boolean>;
   // Host callbacks take the canonical path of the verified source project.
   // Neither dialog accepts strings or options supplied by the browser.
   directories?: {
@@ -157,9 +158,11 @@ export async function startWeb(options: {
 }) {
   const { table, build } = assets(options.assets);
   const shell = table.get('/')?.data.toString('utf8') ?? '';
-  const manualShell = options.notice
+  const landing = options.notice
     ? shell.replace('</head>', '<meta name="omni-manual" content="1"></head>')
-    : undefined;
+    : options.confirmBrowser
+      ? shell.replace('</head>', '<meta name="omni-native" content="1"></head>')
+      : shell;
   const client = await connect(options.root ? { root: options.root } : {});
   const projects = new Map<string, Registration>();
   const sessions = pairing(build, Date.now, options.notice);
@@ -167,6 +170,8 @@ export async function startWeb(options: {
   let origin = '';
   let closing: Promise<void> | undefined;
   let nextHint = 0;
+  let nextConfirmation = 0;
+  let preferred: Registration | undefined;
   let dialog: AbortController | undefined;
   const waiting = new Map<string, AbortController>();
   function invalidate(entry: Registration) {
@@ -244,6 +249,12 @@ export async function startWeb(options: {
     }
   };
   if (!options.notice) await restoreTrusted();
+  function launchScopes(entry: Registration) {
+    return [
+      entry,
+      ...[...projects.values()].filter((item) => !options.notice && item !== entry).slice(0, 15),
+    ];
+  }
   const checkDaemon = async () => {
     ensure(!closing, 'LOCKED');
     if ((await client.call('daemon.status', {})).id !== daemon) {
@@ -288,7 +299,13 @@ export async function startWeb(options: {
         !req.headers['x-forwarded-for'] && !req.headers['forwarded'] && !req.headers['x-forwarded-host'],
       );
       if (req.method === 'GET') {
-        if (req.url === '/info')
+        if (req.url === '/info') {
+          if (
+            !options.notice &&
+            req.headers['x-omni-reconnect'] === '1' &&
+            (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin')
+          )
+            res.setHeader('X-Omni-Reconnect', sessions.challenge());
           return json({
             instance: sessions.instance,
             version: '1.0.0',
@@ -308,6 +325,7 @@ export async function startWeb(options: {
             ],
             build,
           });
+        }
         const asset = table.get(req.url ?? '');
         if (!asset) {
           res.writeHead(404);
@@ -315,7 +333,7 @@ export async function startWeb(options: {
           return;
         }
         res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' });
-        res.end(req.url === '/' && manualShell ? manualShell : asset.data);
+        res.end(req.url === '/' ? landing : asset.data);
         return;
       }
       // A private launcher document can navigate here exactly once. A null
@@ -337,7 +355,12 @@ export async function startWeb(options: {
         ensure(shell.includes('</head>'), 'VERSION');
         const proof = sessions.redeem(token);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(shell.replace('</head>', '<meta name="omni-launch" content="' + proof + '"></head>'));
+        res.end(
+          (options.notice ? shell : landing).replace(
+            '</head>',
+            '<meta name="omni-launch" content="' + proof + '"></head>',
+          ),
+        );
         return;
       }
       ensure(
@@ -354,10 +377,68 @@ export async function startWeb(options: {
       ensure(!closing, 'LOCKED');
       const e = decode(raw);
       id = e.request;
-      const launch = req.headers['x-omni-launch']?.toString();
+      let launch = req.headers['x-omni-launch']?.toString();
       const reload = req.headers['x-omni-reload']?.toString();
       const sequence = req.headers['x-omni-sequence']?.toString();
-      if (launch !== undefined) {
+      const browser = req.headers['x-omni-browser']?.toString();
+      const challenge = req.headers['x-omni-reconnect']?.toString();
+      const leave = req.headers['x-omni-leave']?.toString();
+      const confirm = req.headers['x-omni-confirm']?.toString();
+      if (confirm !== undefined) {
+        // This branch only asks the local user. Neither the project list nor
+        // the confirmation text, command or executable comes from the web.
+        ensure(
+          !options.notice &&
+            options.confirmBrowser &&
+            e.body.action === 'pair' &&
+            e.version === '1.11.0' &&
+            e.instance === sessions.instance &&
+            e.build === build &&
+            [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
+              (v) => v === undefined,
+            ),
+        );
+        const code = sessions.consume(confirm);
+        ensure(preferred && projects.get(preferred.scope.id) === preferred, 'UNAVAILABLE');
+        ensure(!dialog && Date.now() >= nextConfirmation, 'BUDGET');
+        nextConfirmation = Date.now() + 5000;
+        const targets = launchScopes(preferred);
+        const pending = sessions.prepareLaunch(
+          targets.map((t) => t.scope),
+          () => {},
+        );
+        const controller = new AbortController();
+        dialog = controller;
+        const cancel = () => controller.abort();
+        res.once('close', cancel);
+        const ready = () =>
+          !closing &&
+          !controller.signal.aborted &&
+          !res.destroyed &&
+          targets.every((t) => projects.get(t.scope.id) === t);
+        try {
+          await checkDirect(pending.token, false);
+          ensure(ready(), 'LOCKED');
+          const confirmed = await options.confirmBrowser(
+            origin,
+            code,
+            targets.map((t) => t.path),
+            controller.signal,
+          );
+          ensure(confirmed, 'DENIED');
+          ensure(ready(), 'LOCKED');
+          launch = sessions.redeem(pending.token);
+          await checkDirect(launch, true);
+          ensure(ready(), 'LOCKED');
+        } catch (error) {
+          pending.cancel();
+          throw error;
+        } finally {
+          res.off('close', cancel);
+          dialog = undefined;
+        }
+      }
+      if (launch !== undefined && confirm === undefined) {
         ensure(e.body.action === 'pair' && e.instance === sessions.instance && e.build === build);
         await checkDirect(launch, true);
       }
@@ -365,8 +446,23 @@ export async function startWeb(options: {
         ...(launch !== undefined ? { launch } : {}),
         ...(reload !== undefined ? { reload } : {}),
         ...(sequence !== undefined ? { sequence } : {}),
+        ...(browser !== undefined ? { browser } : {}),
+        ...(challenge !== undefined ? { challenge } : {}),
+        ...(leave !== undefined ? { leave } : {}),
       });
       if ('response' in message) {
+        if ('recheck' in message && message.recheck) {
+          // No project names leave the gateway until the signed new page's
+          // original project registrations and daemon have been rechecked.
+          await checkDaemon();
+          for (const scope of message.recheck) {
+            const entry = projects.get(scope.id);
+            ensure(entry && entry.scope.trust === scope.trust, 'LOCKED');
+            await status(scope.id, entry);
+            ensure(projects.get(scope.id) === entry, 'LOCKED');
+          }
+          message.validate?.();
+        }
         if (message.direct) res.setHeader('X-Omni-Direct', '1');
         if (message.sequenced) res.setHeader('X-Omni-Sequence', '1');
         return json(reply({ ok: true, request: id, result: message.response }));
@@ -569,6 +665,13 @@ export async function startWeb(options: {
       if (res.destroyed) return;
       const reason = closing && !sent ? 'LOCKED' : error instanceof Error ? error.message : '';
       if (req.url === '/launch' && req.method === 'POST') {
+        if (!options.notice && reason === 'LOCKED') {
+          // An expired or already redeemed file must never supply a new
+          // proof. Show the same unprivileged shell as the local address.
+          res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(landing);
+          return;
+        }
         res.writeHead(reason === 'LOCKED' ? 401 : 403, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('本次打开请求已失效。请在本机启动终端核对项目，输入 open 打开新窗口。');
         return;
@@ -628,16 +731,12 @@ export async function startWeb(options: {
     prepareLaunch(id: string, cleanup: () => void) {
       const entry = projects.get(id);
       ensure(!closing && entry, 'LOCKED');
-      return sessions.prepareLaunch(
-        [
-          entry.scope,
-          ...[...projects.values()]
-            .filter((item) => !options.notice && item !== entry)
-            .slice(0, 15)
-            .map((item) => item.scope),
-        ],
+      const grant = sessions.prepareLaunch(
+        launchScopes(entry).map((item) => item.scope),
         cleanup,
       );
+      preferred = entry;
+      return grant;
     },
     localProjects: () => new Map([...projects].map(([id, entry]) => [id, entry.path])),
     forget(id: string) {

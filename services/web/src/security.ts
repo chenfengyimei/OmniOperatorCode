@@ -14,6 +14,14 @@ export class RepeatedWrite extends Error {}
 const span = 4096;
 type Sequence = { high: number; slots: Map<number, { sequence: number; id: string }> };
 const freshSequence = (): Sequence => ({ high: 0, slots: new Map() });
+// The browser key may only introduce a fresh page key on this gateway.
+// It cannot sign workbench commands or widen the original launch scope.
+type BrowserGrant = {
+  publicKey: string;
+  key: KeyObject;
+  scopes: Scope[];
+  opened: Map<string, number>;
+};
 type Page = {
   key: KeyObject;
   guardedClear: boolean;
@@ -30,9 +38,54 @@ type Page = {
     sequenced: boolean;
     sequence?: Sequence;
     transfer?: { entry: string; until: number };
+    browser?: BrowserGrant;
+    resumed?: boolean;
   };
 };
-type Entry = { launch?: string; reload?: string; sequence?: string };
+type Entry = {
+  launch?: string;
+  reload?: string;
+  sequence?: string;
+  browser?: string;
+  challenge?: string;
+  leave?: string;
+};
+function importKey(raw: string) {
+  ensure(/^04[0-9a-f]{128}$/.test(raw));
+  return createPublicKey({
+    format: 'der',
+    type: 'spki',
+    key: Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200' + raw, 'hex'),
+  });
+}
+function authenticate(
+  key: KeyObject,
+  origin: string,
+  signature: string | undefined,
+  raw: Buffer,
+  entry: Entry,
+) {
+  const { reload, sequence, browser, challenge, leave } = entry;
+  const prefix =
+    origin +
+    '\nPOST\n' +
+    route +
+    '\n' +
+    (reload ? 'reload ' + reload + '\n' : sequence ? 'sequence ' + sequence + '\n' : '') +
+    (browser ? 'browser ' + browser + '\n' : '') +
+    (challenge ? 'challenge ' + challenge + '\n' : '') +
+    (leave ? 'leave\n' : '');
+  ensure(
+    signature &&
+      /^[a-f0-9]{128}$/.test(signature) &&
+      verify(
+        'sha256',
+        Buffer.concat([Buffer.from(prefix), raw]),
+        { key, dsaEncoding: 'ieee-p1363' },
+        Buffer.from(signature, 'hex'),
+      ),
+  );
+}
 const supportsModels = (e: Envelope) =>
   e.version === '1.9.0' || e.version === '1.10.0' || e.version === '1.11.0';
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
@@ -82,6 +135,24 @@ export function decode(data: Buffer) {
 export function pairing(build: string, now: () => number, notice?: (code: string) => void) {
   const instance = randomUUID(),
     pages = new Map<string, Page>();
+  const browsers = new Map<string, BrowserGrant>();
+  const challenges = new Map<string, number>();
+  function detach(browser?: BrowserGrant) {
+    if (browser && browsers.get(browser.publicKey) === browser) browsers.delete(browser.publicKey);
+  }
+  function challenge() {
+    checkClock();
+    ensure(!notice);
+    const nonce = ticket();
+    if (challenges.size >= 128) challenges.delete(challenges.keys().next().value ?? '');
+    challenges.set(nonce, now() + 30000);
+    return nonce;
+  }
+  function consume(nonce: string) {
+    checkClock();
+    ensure(!notice && challenges.delete(nonce), 'LOCKED');
+    return nonce.slice(0, 8).toUpperCase();
+  }
   // Independent launches can overlap while a browser starts. The launcher
   // alone can reserve a grant. A GET or an ordinary pair cannot redeem it.
   type Launch = { token: string; redeemed: boolean; scopes: Scope[]; until: number; cleanup?: () => void };
@@ -91,6 +162,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
   }
   function clear() {
     pages.clear();
+    browsers.clear();
+    challenges.clear();
     for (const pending of launches.values()) discard(pending);
   }
   let count = 0,
@@ -106,6 +179,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       count = 0;
     }
     highWater = wall;
+    for (const [nonce, until] of challenges) if (wall >= until) challenges.delete(nonce);
     for (const pending of launches.values()) if (wall >= pending.until) discard(pending);
   }
   function prepareLaunch(scopes: Scope[] | Scope, cleanup: () => void) {
@@ -195,7 +269,30 @@ export function pairing(build: string, now: () => number, notice?: (code: string
   ) {
     checkClock();
     ensure(e.build === build && e.instance === instance, 'VERSION');
-    const { launch: proof, reload, sequence } = entry;
+    const { launch: proof, reload, sequence, browser, challenge: nonce, leave } = entry;
+    if (browser !== undefined || nonce !== undefined) {
+      ensure(
+        !notice &&
+          e.version === '1.11.0' &&
+          proof === undefined &&
+          reload === undefined &&
+          leave === undefined,
+      );
+      ensure(browser && /^04[0-9a-f]{128}$/.test(browser));
+      ensure(
+        (e.body.action === 'pair' && nonce && /^[0-9a-f]{64}$/.test(nonce) && sequence === undefined) ||
+          (e.body.action === 'claim' && nonce === undefined && sequence === '1'),
+      );
+    }
+    if (leave !== undefined)
+      ensure(
+        leave === '1' &&
+          e.body.action === 'lock' &&
+          e.version === '1.11.0' &&
+          reload === undefined &&
+          proof === undefined &&
+          sequence === undefined,
+      );
     if (sequence !== undefined)
       ensure(
         !reload &&
@@ -221,17 +318,21 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       }
       const rows = list();
       const previous = reload && rows.find((r) => pages.get(r.id)?.direct?.transfer?.entry === reload);
-      // Only a launcher with an explicit manual approver can create pending
-      // pages. A copied URL or a failed handoff cannot start that workflow.
-      ensure(proof || previous || notice, 'LOCKED');
-      ensure(
-        ++count <= 12 && (rows.length < 16 || previous) && !current(id) && !signature && e.request !== id,
-      );
-      const key = createPublicKey({
-        format: 'der',
-        type: 'spki',
-        key: Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200' + e.body.publicKey, 'hex'),
-      });
+      let registered: BrowserGrant | undefined;
+      if (browser && nonce) {
+        registered = browsers.get(browser);
+        ensure(registered && challenges.has(nonce), 'LOCKED');
+        ensure(e.body.publicKey !== browser);
+        authenticate(registered.key, origin, signature, raw, entry);
+        consume(nonce);
+      } else ensure(!signature);
+      ensure(proof || previous || registered || notice, 'LOCKED');
+      // The manual challenge limit must not lock out a signed refresh or
+      // consume the budget of another browser on the same gateway.
+      if (!proof && !previous && !registered) ensure(++count <= 12);
+      ensure(rows.length < 16 || previous, 'BUDGET');
+      ensure(!current(id) && e.request !== id);
+      const key = importKey(e.body.publicKey);
       let code: string;
       do {
         code = String(randomInt(100000, 1000000));
@@ -253,6 +354,16 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         page.scopes = scopes;
         page.direct = { started: 0, sequenced: sequenced(e) };
         launches.delete(proof);
+      } else if (registered) {
+        page.mode = 'work';
+        page.scopes = structuredClone(registered.scopes);
+        page.direct = {
+          started: 0,
+          sequenced: true,
+          sequence: freshSequence(),
+          browser: registered,
+          resumed: true,
+        };
       } else if (previous) {
         const old = current(previous.id);
         ensure(old?.direct?.transfer && old.claimed && old.mode, 'LOCKED');
@@ -266,6 +377,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           started: old.direct.started,
           sequenced: !!old.direct.sequence,
           ...(old.direct.sequence ? { sequence: freshSequence() } : {}),
+          ...(old.direct.browser && { browser: old.direct.browser }),
         };
         pages.delete(previous.id);
       }
@@ -279,25 +391,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     }
     const p = current(id);
     ensure(p && !p.direct?.transfer, 'LOCKED');
-    ensure(
-      signature &&
-        /^[a-f0-9]{128}$/.test(signature) &&
-        verify(
-          'sha256',
-          Buffer.concat([
-            Buffer.from(
-              origin +
-                '\nPOST\n' +
-                route +
-                '\n' +
-                (reload ? 'reload ' + reload + '\n' : sequence ? 'sequence ' + sequence + '\n' : ''),
-            ),
-            raw,
-          ]),
-          { key: p.key, dsaEncoding: 'ieee-p1363' },
-          Buffer.from(signature, 'hex'),
-        ),
-    );
+    authenticate(p.key, origin, signature, raw, entry);
     const previous = p.requests.get(e.request);
     if (previous === 'write') throw new RepeatedWrite('DENIED');
     ensure(!previous);
@@ -319,19 +413,59 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       if (reload) {
         ensure(p.direct && p.claimed, 'DENIED');
         p.direct.transfer = { entry: reload, until: now() + 10000 };
-      } else pages.delete(id);
+      } else {
+        if (leave) ensure(p.direct?.sequenced);
+        else if (p.claimed) detach(p.direct?.browser);
+        pages.delete(id);
+      }
       return { response: { locked: true } };
     }
     reserve(p, e, sequence);
     if (e.body.action === 'claim') {
       ensure(!p.claimed);
-      if (!p.mode) return { response: { waiting: true } };
-      p.claimed = now();
-      if (!p.direct?.started) {
-        p.last = p.claimed;
-        if (p.direct) p.direct.started = p.claimed;
+      if (browser) {
+        ensure(p.direct?.sequence && !p.direct.started && !p.direct.browser && p.mode === 'work');
+        const key = importKey(browser);
+        ensure(!key.equals(p.key) && !browsers.has(browser));
+        if (browsers.size >= 16) browsers.delete(browsers.keys().next().value ?? '');
+        p.direct.browser = { publicKey: browser, key, scopes: structuredClone(p.scopes), opened: new Map() };
+        browsers.set(browser, p.direct.browser);
       }
-      return { response: { waiting: false, mode: p.mode, projects: p.scopes } };
+      if (p.direct?.resumed) {
+        const grant = p.direct.browser;
+        ensure(grant && browsers.get(grant.publicKey) === grant, 'LOCKED');
+      }
+      if (!p.mode) return { response: { waiting: true } };
+      const complete = () => {
+        p.claimed = now();
+        if (!p.direct?.started) {
+          p.last = p.claimed;
+          if (p.direct) p.direct.started = p.claimed;
+        }
+      };
+      const response = { waiting: false, mode: p.mode, projects: p.scopes };
+      if (p.direct?.resumed) {
+        // Keep the page unclaimed until the SDK has verified every scope.
+        // reserve() refuses commands while this check is in flight.
+        return {
+          response,
+          recheck: p.scopes,
+          validate() {
+            const grant = p.direct?.browser;
+            ensure(
+              grant &&
+                browsers.get(grant.publicKey) === grant &&
+                current(id) === p &&
+                !p.direct?.transfer &&
+                !p.claimed,
+              'LOCKED',
+            );
+            complete();
+          },
+        };
+      }
+      complete();
+      return { response };
     }
     ensure(p.claimed && p.mode, 'LOCKED');
     if (e.activity) p.last = now();
@@ -433,7 +567,14 @@ export function pairing(build: string, now: () => number, notice?: (code: string
               typeof value.generation === 'number',
             'VERSION',
           );
-          ensure(!gen || gen === value.generation, 'LOCKED');
+          const grant = p.direct?.browser;
+          const prior = grant?.opened.get(scope.id);
+          if ((gen && gen !== value.generation) || (prior && prior !== value.generation)) {
+            detach(grant);
+            if (grant) pages.delete(id);
+            throw Error('LOCKED');
+          }
+          if (grant?.scopes.some((s) => s.id === scope.id)) grant.opened.set(scope.id, value.generation);
           p.opened.set(scope.id, value.generation);
         }
         return value;
@@ -441,6 +582,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     };
   }
   function forget(project: string) {
+    for (const grant of browsers.values()) if (grant.scopes.some((s) => s.id === project)) detach(grant);
     for (const pending of launches.values()) {
       // Losing a secondary restored folder should not strand the user's
       // explicitly requested project before the first page even opens.
@@ -451,6 +593,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
   }
   return {
     allow,
+    challenge,
+    consume,
     prepareLaunch,
     directScope,
     omitRestored,
@@ -460,7 +604,10 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     instance,
     forget,
     revoke(id?: string) {
-      if (id) return pages.delete(id);
+      if (id) {
+        detach(pages.get(id)?.direct?.browser);
+        return pages.delete(id);
+      }
       clear();
       return;
     },

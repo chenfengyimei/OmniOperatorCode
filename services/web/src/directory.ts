@@ -94,7 +94,7 @@ export function decodeSelection(text: string, crlf = false) {
 
 async function dialog(
   signal: AbortSignal,
-  info?: { message: string; show?: string; engine?: boolean },
+  info?: { message: string; show?: string; engine?: boolean; browser?: boolean },
   engine = false,
 ) {
   const target = backend(
@@ -130,9 +130,15 @@ async function dialog(
   if (info) {
     const title =
       'OmniOperatorCode · ' +
-      (info.engine ? '注册本机隔离环境？' : info.show ? '当前工作目录' : '信任并打开项目？');
+      (info.browser
+        ? '允许这个浏览器连接？'
+        : info.engine
+          ? '注册本机隔离环境？'
+          : info.show
+            ? '当前工作目录'
+            : '信任并打开项目？');
     env['OMNI_DIALOG_TITLE'] = title;
-    env['OMNI_ACTION'] = info.engine ? '注册环境' : '信任并打开';
+    env['OMNI_ACTION'] = info.browser ? '允许连接' : info.engine ? '注册环境' : '信任并打开';
     if (process.platform === 'darwin' || process.platform === 'win32') {
       env['OMNI_FOLDER_INFO'] = info.message;
       if (info.show) env['OMNI_SHOW_FOLDER'] = info.show;
@@ -229,6 +235,22 @@ export function pendingDirectory(input: string, created: number) {
 }
 
 export const chooseDirectory = (signal: AbortSignal) => dialog(signal);
+export async function confirmBrowser(origin: string, code: string, paths: string[], signal: AbortSignal) {
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(origin) || !/^[0-9A-F]{8}$/.test(code) || !paths.length)
+    throw Error('INVALID');
+  const answer = await dialog(signal, {
+    browser: true,
+    message: [
+      '只在你刚点击「连接此浏览器」，且地址与核对码都一致时允许。',
+      origin,
+      '核对码  ' + code,
+      '',
+      '本次服务运行期间，此浏览器可自动进入以下项目的完整工作台。关闭标签页后仍可连接。',
+      ...paths.map(safe),
+    ].join('\n'),
+  });
+  return answer === 'ok' && !signal.aborted;
+}
 // Only an unavailable desktop falls back to terminal confirmation. A
 // cancellation, deadline or interrupted dialog never asks a second time.
 export async function confirmStart(path: string, signal: AbortSignal) {

@@ -8,8 +8,8 @@ const reasons: Record<string, string[]> = {
   APPROVAL: ['尚缺必要的同意或审批，请先核对审批状态', 'Check the required consent and approvals first.'],
   REVIEW: ['结果需要核查，请勿重复操作', 'Review the original operation before continuing.'],
   OPEN_LOCAL: [
-    '当前标签是普通本机地址，不包含工作台授权。请从启动器重新打开当前项目。',
-    'This tab is a normal local address without workbench access. Reopen this project from the launcher.',
+    '请使用启动时打开工作台的浏览器，或展开下方说明从本机打开。',
+    'Use the browser opened by the launcher or see the other options below.',
   ],
   LOCKED: ['此页面的访问权限已失效。', 'This page no longer has access.'],
   VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],

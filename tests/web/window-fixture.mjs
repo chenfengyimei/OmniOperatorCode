@@ -36,9 +36,15 @@ processes.execFile[promisify.custom] = async (exe, args, options) => {
   assert.equal(options.env.OMNICODE_HOME, undefined);
   assert.equal(options.env.OMNI_TEST_PRIVATE, undefined);
   const message = options.env.OMNI_FOLDER_INFO ?? args.join(' ');
-  assert(message.includes('首次打开') && message.includes('完整工作台'));
+  if (message.includes('连接此浏览器')) {
+    assert.match(message, /http:\/\/127\.0\.0\.1:\d+\n核对码 {2}[0-9A-F]{8}/);
+    assert(message.includes(process.cwd()) && message.includes('完整工作台'));
+    process.stderr.write('native-browser\n');
+  } else {
+    assert(message.includes('首次打开') && message.includes('完整工作台'));
+    process.stderr.write('native-trust\n');
+  }
   if (process.platform !== 'linux') assert(!args.join(' ').includes(process.cwd()));
-  process.stderr.write('native-trust\n');
   if (native === 'cancel' && process.platform === 'linux')
     throw Object.assign(Error(), { code: 1, stderr: Buffer.alloc(0) });
   return { stdout: Buffer.from(native === 'cancel' ? '' : 'ok') };

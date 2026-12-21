@@ -8,7 +8,14 @@ import { connect } from '@omnioperator/product-sdk';
 import { webProfile } from '@omnioperator/product-sdk/workbench-v1';
 import { exclusive } from '@omnioperator/product-store';
 import { localTarget, openWindow, prepareWindow } from './desktop.js';
-import { chooseDirectory, chooseEngine, confirmStart, directories, pendingDirectory } from './directory.js';
+import {
+  chooseDirectory,
+  chooseEngine,
+  confirmBrowser,
+  confirmStart,
+  directories,
+  pendingDirectory,
+} from './directory.js';
 import { startWeb } from './gateway.js';
 import { documentPath, inbox, requestWindow, windowRequests } from './reopen.js';
 import { ensure, type Mode } from './security.js';
@@ -102,6 +109,7 @@ async function reopen(root: string, entry: string, options: Options, target: Ret
     const file = await requestWindow(root, instance, info.id, info.revision);
     try {
       output('已复用本机工作台 · ' + selected.path);
+      output('工作台地址 · ' + current.origin);
       await present(target, file, output);
     } catch {
       rmSync(file, { force: true });
@@ -178,6 +186,7 @@ export async function launchWeb(options: Options) {
     const web = await startWeb({
       root,
       assets,
+      ...(!manual && target ? { confirmBrowser } : {}),
       invalidated: (id) =>
         output('项目入口已失效 ' + id + ' · 含此项目的旧页面已撤权，请核对目录与授信后重新加入。'),
       directories,
@@ -250,6 +259,7 @@ export async function launchWeb(options: Options) {
           cancel = prepare(id, file);
           await present(target, file, output);
           preferred = id;
+          if (!manual) output('工作台地址 · ' + web.origin);
         } catch {
           cancel?.();
           output('未能打开本机窗口。请核对项目与本机档案权限后输入 open。');

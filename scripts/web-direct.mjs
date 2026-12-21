@@ -32,9 +32,24 @@ try {
   // browser on real time and restore the process clock before any test actions.
   const now = Date.now;
   let offset = 0;
+  let native;
+  let prompts = 0;
   try {
     Date.now = () => now() + offset;
-    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+    web = await startWeb({
+      root,
+      assets: resolve('interfaces/cli/dist/web'),
+      async confirmBrowser(address, code, paths, signal) {
+        prompts++;
+        assert.equal(address, web.origin);
+        assert.deepEqual(paths, [source, other]);
+        assert(!signal.aborted);
+        assert.match(code, /^[0-9A-F]{8}$/);
+        assert(native);
+        native.shown.resolve(code);
+        return native.choice.promise;
+      },
+    });
   } finally {
     Date.now = now;
   }
@@ -54,6 +69,7 @@ try {
     assert.equal(engine, 'chromium');
     browser = context = await chromium.launchPersistentContext(join(dir, 'browser'), {
       ...options,
+      ...(!options.executablePath && { channel: 'chromium' }),
       ignoreDefaultArgs: ['about:blank'],
       args: ['--app=' + pathToFileURL(file).href],
     });
@@ -84,12 +100,31 @@ try {
   page.on('pageerror', () => errors.push('page error'));
   const ready = () => page.getByRole('heading', { name: '今天想完成什么？' }).waitFor();
   const closed = async (tab) => {
-    await tab.getByRole('heading', { name: '从本机打开工作台', exact: true }).waitFor();
+    await tab.getByRole('heading', { name: '连接本机工作台', exact: true }).waitFor();
     assert.equal(await tab.locator('[data-testid=pairing],.rail,.composer').count(), 0);
     assert(!/连接已锁定|配对|allow |等待本机授权/.test(await tab.locator('body').textContent()));
   };
   try {
-    if (!app) await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+    if (!app) {
+      // Open the public link before the launcher tab is even created.
+      // It must start empty, then enter the same project without a reload.
+      const early = await context.newPage();
+      await early.goto(origin);
+      await closed(early);
+      assert.equal(web.list().length, 0);
+      await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+      await early.getByTestId('workbench-overview').waitFor();
+      assert(early.url().startsWith(origin + '/#/p/' + a.id + '/'));
+      assert.equal(
+        await early.evaluate(() => performance.getEntriesByType('navigation')[0].type),
+        'navigate',
+      );
+      assert.equal(prompts, 0);
+      await early.goto('about:blank');
+      await early.close();
+      await page.bringToFront();
+      offset += 11000;
+    }
     await ready();
     await page.getByTestId('workbench-overview').waitFor();
     if (process.env.OMNI_WEB_SCREENSHOTS) {
@@ -130,14 +165,39 @@ try {
     await ready();
     assert.equal(web.list()[0]?.id, id);
     assert.equal(requests.filter(([name]) => name === 'pair').length, 1);
+    // The local address itself confers no access. Only this browser profile
+    // has the new gateway's non-exportable key, including after all tabs close.
+    if (!app) {
+      const foreign = await browser.newPage();
+      await foreign.goto(page.url());
+      await closed(foreign);
+      await foreign.reload();
+      await closed(foreign);
+      assert.deepEqual(
+        web.list().map((row) => row.id),
+        [id],
+      );
+      await foreign.close();
+    }
     const copy = await context.newPage();
     await copy.goto(page.url());
-    await closed(copy);
-    assert.deepEqual(
-      web.list().map((row) => row.id),
-      [id],
-    );
+    await copy.getByTestId('workbench-overview').waitFor();
+    assert.equal(copy.url(), page.url());
+    assert.equal(web.list().filter((row) => row.claimed).length, 2);
+    await copy.goto('about:blank');
     await copy.close();
+    await page.bringToFront();
+    offset += 11000;
+    assert.equal(prompts, 0);
+    // Leave the browser with no workbench tabs, expire all navigation
+    // transfers, then enter through the plain address and a fresh page key.
+    await page.goto(origin + '/info');
+    offset += 11000;
+    await page.goto(origin);
+    await ready();
+    assert.equal(web.list().filter((p) => p.claimed).length, 1);
+    assert(!web.list().some((p) => p.id === id && p.claimed));
+    assert.equal(prompts, 0);
     const repeat = await context.request.post(origin + '/launch', {
       headers: {
         Origin: 'null',
@@ -148,13 +208,31 @@ try {
       data: 'launch=' + grant.token,
     });
     assert.equal(repeat.status(), 401);
+    assert(!(await repeat.text()).includes('name="omni-launch"'));
     const before = page.url();
+    const navigation = await page.evaluate(() => !!window.navigation?.currentEntry?.id);
+    for (let n = 0; n < 14; n++) {
+      await page.reload();
+      await ready();
+      assert.equal(page.url(), before);
+    }
+    if (navigation) assert.equal(reloads.size, 14);
+    let fallback = 0;
+    const late = async (route) => {
+      const r = route.request();
+      if (r.postDataJSON().body.action === 'pair') {
+        if (r.headers()['x-omni-reload']) offset += 11000;
+        if (r.headers()['x-omni-reconnect']) fallback++;
+      }
+      return route.continue();
+    };
+    await page.route(origin + '/workbench/v1', late);
     await page.reload();
     await ready();
+    await page.unroute(origin + '/workbench/v1', late);
     assert.equal(page.url(), before);
-    await page.reload();
-    await ready();
-    assert.equal(reloads.size, 2);
+    assert.equal(fallback, 1);
+    offset += 11000;
     const [fresh] = web.list();
     assert(fresh.claimed && fresh.id !== id && fresh.mode === 'work');
     assert(sequenced.has(fresh.id));
@@ -216,6 +294,63 @@ try {
     await page.reload();
     await closed(page);
     assert.equal(web.list().length, 0);
+    assert.equal(prompts, 0);
+    // The first connection from another profile needs a local confirmation.
+    // The browser never chooses paths or gains access when it is cancelled.
+    for (const approved of [false, true]) {
+      native = { shown: Promise.withResolvers(), choice: Promise.withResolvers() };
+      const connect = page.getByRole('button', { name: '连接此浏览器', exact: true });
+      await connect.click();
+      await page.locator('.browser-confirm .digits').waitFor();
+      const code = await Promise.race([
+        native.shown.promise,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(Error('Local confirmation timed out')), 4000).unref(),
+        ),
+      ]);
+      assert.equal(await page.locator('.browser-confirm .digits').textContent(), code);
+      assert.equal(web.list().length, 0);
+      native.choice.resolve(approved);
+      if (approved) {
+        await ready();
+        assert.equal(web.list().filter((row) => row.claimed).length, 1);
+        await page.goto(origin + '/info');
+        await page.goto(origin);
+        await ready();
+      } else {
+        await page.getByText('已取消连接，未授予访问权限。').waitFor();
+        assert.equal(web.list().length, 0);
+        await new Promise((done) => setTimeout(done, 5100));
+      }
+    }
+    assert.equal(prompts, 2);
+    if (!app) {
+      // Without navigation entries even a normal reload needs a browser
+      // signature. A fresh profile with no IndexedDB may still use the
+      // launcher, but sharing the URL must not transfer its page grant.
+      const noNavigation = await context.newPage();
+      await noNavigation.addInitScript(() =>
+        Object.defineProperty(window, 'navigation', { value: undefined }),
+      );
+      await noNavigation.goto(origin);
+      await noNavigation.getByTestId('workbench-overview').waitFor();
+      await noNavigation.reload();
+      await noNavigation.getByTestId('workbench-overview').waitFor();
+      await noNavigation.close();
+      const isolated = await browser.newContext();
+      await isolated.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+      const blocked = await isolated.newPage();
+      const once = web.prepareLaunch(a.id, () => rmSync(file, { force: true }));
+      writeFileSync(file, launchDocument(origin, once.token), { flag: 'wx', mode: 0o600 });
+      await blocked.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+      await blocked.getByTestId('workbench-overview').waitFor();
+      const empty = await isolated.newPage();
+      await empty.goto(origin);
+      await closed(empty);
+      assert.equal(prompts, 2);
+      await isolated.close();
+    }
+    assert(!requests.some(([name]) => ['create', 'submit', 'prepare', 'confirm', 'decide'].includes(name)));
     assert.deepEqual(errors, []);
     console.log(
       JSON.stringify({
@@ -223,9 +358,15 @@ try {
         version: context.browser().version(),
         app,
         direct: 'work',
-        copy: 'denied',
+        copy: 'same browser only',
+        reopen: 'plain address after last tab',
+        expiredHandoff: 'recovered',
+        native: 'simulated cancel, accept and reconnect',
+        earlyLink: app ? 'not tested' : 'auto-connected',
+        noNavigation: app ? 'not tested' : 'reloaded',
+        noStorage: app ? 'not tested' : 'launcher only',
         replay: 'denied',
-        reload: 'rotated',
+        reload: '14 consecutive',
         idle: '31m+9h+48h simulated',
         reconnect: 'same page and open retry',
         revoked: 'denied',

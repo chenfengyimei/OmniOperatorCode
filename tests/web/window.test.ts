@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { request } from 'node:http';
@@ -72,14 +73,17 @@ test('the source start command opens the trusted project without input and can o
     try {
       await web.wait('本机控制');
       expect(web.read()).toContain('正在打开浏览器 · 当前项目的完整工作台');
-      expect(web.read()).not.toMatch(/输入 trust|配对|allow |http:\/\//);
+      expect(web.read()).not.toMatch(/输入 trust|配对|allow /);
+      const { origin } = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
+      expect(web.read()).toContain('工作台地址 · ' + origin);
       expect(documents(root)).toHaveLength(1);
       web.write('open');
       await vi.waitFor(() => expect(documents(root)).toHaveLength(2));
       const again = start(root, path, ['--project', path], { entry: source });
       expect(await again.done, again.errors()).toBe(0);
       expect(again.read()).toContain('完整工作台');
-      expect(again.read()).not.toMatch(/输入 trust|配对|allow |http:\/\//);
+      expect(again.read()).toContain('工作台地址 · ' + origin);
+      expect(again.read()).not.toMatch(/输入 trust|配对|allow /);
       expect(documents(root)).toHaveLength(3);
       const forwarded = start(root, path, ['--', '--project', path], { entry: source });
       expect(await forwarded.done, forwarded.errors()).toBe(0);
@@ -109,7 +113,7 @@ test(
         web.write('trust');
         await web.wait('正在打开浏览器');
         expect(web.read()).toContain('完整工作台');
-        expect(web.read()).not.toMatch(/配对|allow |http:\/\//);
+        expect(web.read()).not.toMatch(/配对|allow /);
         expect(web.errors()).toContain('web-window');
         expect((await client.projects.open({ path: first })).info.trusted).toBe(true);
         const entry = join(root, 'web.json');
@@ -120,7 +124,7 @@ test(
         expect(desktop.errors()).toContain('app-window');
         expect(desktop.read()).toContain('已复用本机工作台');
         expect(desktop.read()).toContain('完整工作台');
-        expect(desktop.read()).not.toMatch(/配对|allow |http:\/\//);
+        expect(desktop.read()).not.toMatch(/配对|allow /);
         expect(readFileSync(entry, 'utf8')).toEqual(original);
         expect(await (await fetch(origin)).text()).not.toContain('omni-manual');
         expect(documents(root)).toHaveLength(2);
@@ -150,7 +154,7 @@ test(
           extra.write('trust');
           expect(await extra.done, extra.errors()).toBe(0);
           expect(extra.read()).toContain('完整工作台');
-          expect(extra.read()).not.toMatch(/配对|allow |http:\/\//);
+          expect(extra.read()).not.toMatch(/配对|allow /);
           expect(documents(root)).toHaveLength(1);
         } finally {
           await extra.close();
@@ -176,6 +180,11 @@ test('manual mode is explicit, keeps limited access available and does not auto-
       const { origin } = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
       expect(web.read()).toContain(origin);
       expect(await (await fetch(origin)).text()).toContain('omni-manual');
+      expect(
+        (await fetch(origin + '/info', { headers: { 'X-Omni-Reconnect': '1' } })).headers.has(
+          'X-Omni-Reconnect',
+        ),
+      ).toBe(false);
       web.write('pages');
       await web.wait('[]');
       web.write('stop');
@@ -185,12 +194,70 @@ test('manual mode is explicit, keeps limited access available and does not auto-
     }
   }));
 
-test('a failed automatic opener offers the private one-use file without a code or HTTP link', () =>
+test.each(['accept', 'cancel'])(
+  'native browser confirmation can %s and never discloses a launch token',
+  (dialog) =>
+    lab(async ({ root, path }) => {
+      const web = start(root, path, ['web'], { dialog });
+      try {
+        await web.wait('本机控制');
+        const { origin, instance, build } = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
+        const info = await fetch(origin + '/info', { headers: { 'X-Omni-Reconnect': '1' } });
+        const nonce = info.headers.get('X-Omni-Reconnect');
+        if (!nonce) throw Error('missing challenge');
+        const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+        const send = (from: string, additional = {}) =>
+          fetch(origin + '/workbench/v1', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              origin: from,
+              'X-Omni-Confirm': nonce,
+              ...additional,
+            },
+            body: JSON.stringify({
+              version: '1.11.0',
+              connection: randomUUID(),
+              request: randomUUID(),
+              instance,
+              build,
+              activity: false,
+              body: {
+                action: 'pair',
+                publicKey: publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex'),
+              },
+            }),
+          });
+        expect((await send('null')).status).toBe(403);
+        expect((await send(origin, { 'X-Omni-Reload': randomUUID() })).status).toBe(403);
+        expect(web.errors()).not.toContain('native-browser');
+        const response = await send(origin);
+        expect(response.status).toBe(dialog === 'accept' ? 200 : 403);
+        expect(response.headers.get('X-Omni-Direct')).toBe(dialog === 'accept' ? '1' : null);
+        expect(await response.text()).not.toMatch(/projects|omni-launch|[a-f0-9]{64}/);
+        expect((await send(origin)).status).toBe(401);
+        expect(web.errors().match(/native-browser/g)).toHaveLength(1);
+        expect(documents(root)).toHaveLength(1);
+        expect(web.read() + web.errors()).not.toContain(nonce);
+      } finally {
+        await web.close();
+      }
+    }),
+);
+
+test('a failed automatic opener offers the private one-use file and prints only the public origin', () =>
   lab(async ({ root, path }) => {
     const web = start(root, path, ['web'], { fail: true });
     try {
       await web.wait('本机控制');
-      expect(web.read()).not.toMatch(/配对|allow |http:\/\//);
+      expect(web.read()).not.toMatch(/配对|allow /);
+      const { origin } = JSON.parse(readFileSync(join(root, 'web.json'), 'utf8'));
+      expect(
+        web
+          .read()
+          .split('\n')
+          .filter((line) => line.includes('http://')),
+      ).toEqual(['工作台地址 · ' + origin]);
       const url = web.read().match(/file:\/\/\S+/)?.[0];
       const [file] = documents(root);
       if (!file || !url) throw Error('Missing private window');
