@@ -1730,15 +1730,17 @@ export function Chat(props: Props) {
           )}
           {mode === 'build' && buildIssue && (
             <div className="build-preflight warning" role="status">
+              <Icon name="shield" size={15} />
               <span>{buildPreflightText(buildIssue, en)}</span>
               <span className="spacer" />
               <button
                 type="button"
-                className="outline"
+                aria-label={en ? 'Check again' : '重新核对'}
+                title={en ? 'Check again' : '重新核对'}
                 disabled={buildCheck.status === 'checking'}
                 onClick={() => void checkBuild()}
               >
-                {en ? 'Check again' : '重新核对'}
+                <Icon name="refresh" size={15} />
               </button>
               <button type="button" className="outline" onClick={props.environment}>
                 {en ? 'Configure builds' : '配置构建环境'}
@@ -2080,6 +2082,7 @@ export function Chat(props: Props) {
                       else props.connectModel();
                     }}
                   >
+                    {props.direct && !needsSetup && <Icon name="bolt" size={14} />}
                     <span>
                       {needsSetup
                         ? activeModel
@@ -2209,7 +2212,7 @@ export function Chat(props: Props) {
                     waitingForDraft
                   }
                 >
-                  <Icon name="send" size={21} />
+                  <Icon name="send" size={props.direct ? 17 : 21} />
                 </button>
               </div>
             </form>

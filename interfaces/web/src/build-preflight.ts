@@ -34,8 +34,8 @@ export function buildPreflightText(issue: BuildPreflightIssue, en: boolean) {
       'The isolation environment could not be checked. The build message stays in the composer.',
     ],
     absent: [
-      '构建需要隔离环境。首次选择引擎并确认可修改的文件，配置期间会保留输入。',
-      'No project isolation environment is configured. The build message stays in the composer until it is ready.',
+      '构建需要隔离环境。配置期间会保留输入。',
+      'Set up an isolated environment to build. Your draft will be kept.',
     ],
     invalid: [
       '项目隔离环境声明无效或不可读。请核对引擎和项目范围。',

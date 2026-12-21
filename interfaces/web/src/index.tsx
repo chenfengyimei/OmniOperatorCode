@@ -735,6 +735,32 @@ function ProjectView({
       {target === 'approval' && total > 0 && <b className="badge">{total}</b>}
     </button>
   );
+  const folderButton = (
+    <button
+      type="button"
+      className="project"
+      aria-haspopup="dialog"
+      title={en ? 'Open or switch projects' : '打开或切换项目'}
+      onClick={() => show('projects')}
+    >
+      <span className="cube">
+        <Icon name="folder" size={19} />
+      </span>
+      <span>
+        <b>{project.name}</b>
+        <small>
+          {en ? 'Projects & folders' : '工作目录 · 切换项目'}
+          {access.projects.length > 1 && ' (' + access.projects.length + ')'}
+        </small>
+      </span>
+      <Icon name="down" />
+    </button>
+  );
+  const searchButton = (
+    <button type="button" title="Ctrl / ⌘ K" aria-label="Search" onClick={() => show('search')}>
+      <Icon name="search" />
+    </button>
+  );
   return (
     <div
       onCompositionStartCapture={(e) => composing.add(e.target)}
@@ -777,11 +803,13 @@ function ProjectView({
         inert={covered || inDetails || railHidden}
       >
         <header className="brand">
-          <Mark />
+          {!modern && <Mark />}
           <strong>OmniOperatorCode</strong>
+          {modern && searchButton}
           <button
             type="button"
             aria-label="Collapse"
+            title={en ? 'Collapse sidebar' : '收起侧栏'}
             onClick={() => {
               if (!narrow) hide(true);
               drawer(false);
@@ -790,33 +818,13 @@ function ProjectView({
             <Icon name="panel" />
           </button>
         </header>
-        <button
-          type="button"
-          className="project"
-          aria-haspopup="dialog"
-          title={en ? 'Open or switch projects' : '打开或切换项目'}
-          onClick={() => show('projects')}
-        >
-          <span className="cube">
-            <Icon name="folder" size={19} />
-          </span>
-          <span>
-            <b>{project.name}</b>
-            <small>
-              {en ? 'Projects & folders' : '工作目录 · 切换项目'}
-              {access.projects.length > 1 && ' (' + access.projects.length + ')'}
-            </small>
-          </span>
-          <Icon name="down" />
-        </button>
+        {!modern && folderButton}
         <div className="bar actions">
           <button type="button" className="new" onClick={() => openChat('')}>
-            <Icon name="add" size={19} />
+            <Icon name={modern ? 'compose' : 'add'} size={modern ? 16 : 19} />
             {en ? 'New conversation' : '新建会话'}
           </button>
-          <button type="button" title="Ctrl / ⌘ K" aria-label="Search" onClick={() => show('search')}>
-            <Icon name="search" />
-          </button>
+          {!modern && searchButton}
         </div>
         <div className="links">{modern ? destinations.map(button) : nav.slice(1, 7).map(button)}</div>
         {!modern && channel.board && (
@@ -826,11 +834,24 @@ function ProjectView({
           </button>
         )}
         <div className="bar label">
-          <b>{older ? (en ? 'Archived' : '已归档') : en ? 'Recent' : '最近会话'}</b>
+          <b>
+            {older
+              ? en
+                ? 'Archived'
+                : '已归档'
+              : modern
+                ? en
+                  ? 'Project'
+                  : '项目'
+                : en
+                  ? 'Recent'
+                  : '最近会话'}
+          </b>
           <button type="button" onClick={() => archive(!older)}>
             {older ? (en ? 'Recent' : '最近') : en ? 'Archive' : '归档'}
           </button>
         </div>
+        {modern && folderButton}
         <div className="sessions">
           {list.map((s) => {
             const state = signals.get(s.id);
@@ -871,6 +892,16 @@ function ProjectView({
             <Icon name="arrow" size={15} />
           </button>
           <ProfileMenu en={en} openSettings={openSettings} />
+          {modern && (
+            <button
+              type="button"
+              title={en ? 'Settings' : '设置'}
+              aria-label={en ? 'Open settings' : '打开设置'}
+              onClick={() => openSettings('chat')}
+            >
+              <Icon name="settings" size={17} />
+            </button>
+          )}
         </footer>
       </div>
       <main inert={covered || menuOpen || inDetails} data-events-through={synced}>
@@ -926,7 +957,7 @@ function ProjectView({
                 }
               }}
             >
-              <Icon name="more" size={19} />
+              <Icon name="down" size={13} />
             </button>
           )}
           {modern && !conversation && (
@@ -1018,7 +1049,7 @@ function ProjectView({
               type="button"
               ref={inspector}
               aria-label="Inspector"
-              title={en ? 'Inspector' : '详情'}
+              title={panel ? (en ? 'Hide side panel' : '收起右栏') : en ? 'Show side panel' : '展开右栏'}
               aria-expanded={!!panel}
               aria-controls={panel ? 'inspector' : undefined}
               aria-pressed={!!panel}

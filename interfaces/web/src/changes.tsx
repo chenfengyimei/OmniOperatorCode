@@ -153,7 +153,7 @@ export function ChangeSummary({
             en ? (
               'Review'
             ) : (
-              '审阅'
+              '查看变更'
             )
           ) : (
             <>
@@ -169,7 +169,8 @@ export function ChangeSummary({
             {(all ? files : files.slice(0, 3)).map(({ path, counts }) => (
               <li key={path}>
                 <bdi dir="ltr" title={path}>
-                  {path}
+                  <span>{path.slice(0, path.lastIndexOf('/') + 1)}</span>
+                  {path.slice(path.lastIndexOf('/') + 1)}
                 </bdi>
                 {counts && <Counts {...counts} />}
               </li>
