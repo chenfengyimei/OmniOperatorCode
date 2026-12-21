@@ -133,6 +133,12 @@ export function engineeringSource(
         if (!observed || !scope.writable.includes(observed.file))
           view.tools = view.tools.filter((t) => t.name !== 'edit');
       }
+      if (scope?.writable.length) {
+        const system = view.messages.find((m) => m.role === 'system');
+        requireThat(system, 'DENIED');
+        system.content +=
+          "\nThis is a Build request. Make at least one meaningful edit in an approved writable file before finishing. Do not finish after only reading or testing. If the existing code already appears to satisfy the request, still implement a concrete improvement that follows the user's stated goal. Finish only after the edit and a passing unit test.";
+      }
       const tool = view.tools.find((t) => t.name === 'edit');
       if (tool && observed && !local) {
         tool.description =
@@ -141,10 +147,10 @@ export function engineeringSource(
         parameters.properties.expected = { type: 'string', enum: ['observed'] };
         parameters.properties.file = { type: 'string', enum: [observed.file] };
         tool.parameters = JSON.stringify(parameters);
-        const last = view.messages.at(-1);
-        requireThat(last, 'DENIED');
-        const data = JSON.parse(JSON.parse(last.content).untrustedData);
-        last.content = JSON.stringify({
+        const result = view.messages[observed.index];
+        requireThat(result, 'DENIED');
+        const data = JSON.parse(JSON.parse(result.content).untrustedData);
+        result.content = JSON.stringify({
           untrustedData: JSON.stringify({ file: data.file, text: data.text, expected: 'observed' }),
         });
       }
@@ -180,24 +186,31 @@ export function engineeringSource(
 // can authorize an edit. Resolve this one-step reference before K06 validation.
 type Request = Parameters<ModelSource['stream']>[0];
 function lastObservation(req: Request) {
-  const result = req.messages.at(-1),
-    previous = req.messages.at(-2);
-  if (result?.role !== 'tool' || previous?.role !== 'assistant' || previous.calls?.length !== 1) return;
-  const read = previous.calls[0];
-  if (read?.name !== 'read' || !read.id || read.id !== result.callId) return;
-  try {
-    const data = JSON.parse(JSON.parse(result.content).untrustedData);
-    if (
-      typeof data.file === 'string' &&
-      typeof data.text === 'string' &&
-      typeof data.digest === 'string' &&
-      /^[a-f0-9]{64}$/.test(data.digest) &&
-      JSON.parse(read.arguments).file === data.file
-    ) {
-      return { file: data.file as string, digest: data.digest as string };
+  // A test after a read does not invalidate the read receipt. Keep the most
+  // recent read that is not followed by another edit, so a model that checks
+  // first can still make its approved edit on the next step.
+  for (let i = req.messages.length - 1; i >= 1; i--) {
+    const result = req.messages[i],
+      previous = req.messages[i - 1];
+    if (result?.role !== 'tool' || previous?.role !== 'assistant' || previous.calls?.length !== 1) continue;
+    if (previous.calls[0]?.name === 'edit') return undefined;
+    const read = previous.calls[0];
+    if (read?.name !== 'read' || !read.id || read.id !== result.callId) continue;
+    try {
+      const data = JSON.parse(JSON.parse(result.content).untrustedData);
+      if (
+        typeof data.file === 'string' &&
+        typeof data.text === 'string' &&
+        typeof data.digest === 'string' &&
+        /^[a-f0-9]{64}$/.test(data.digest) &&
+        JSON.parse(read.arguments).file === data.file
+      ) {
+        return { file: data.file as string, digest: data.digest as string, index: i };
+      }
+    } catch {
+      // Continue searching older messages. A malformed or unrelated tool
+      // result must never authorize a new edit.
     }
-  } catch {
-    return;
   }
   return undefined;
 }

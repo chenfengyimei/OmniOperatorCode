@@ -13,7 +13,12 @@ export const clock: Clock = {
     return () => clearTimeout(timer);
   },
 };
-export function fixture(source: ModelSource, client: ToolPort = port, overrides: Partial<Limits> = {}) {
+export function fixture(
+  source: ModelSource,
+  client: ToolPort = port,
+  overrides: Partial<Limits> = {},
+  requireToolUse = false,
+) {
   const store = memory();
   store.create(fresh(session, 'bind'));
   const feed = new Feed((after, n) => store.events(session.id, after, n));
@@ -25,7 +30,12 @@ export function fixture(source: ModelSource, client: ToolPort = port, overrides:
     clock,
     gateway: gateway(source, { binding: 'fixture', allow: () => true }),
     id: () => String(++count),
-    config: { definition: { ...definition, tools: ['read'] }, limits: { ...limits, ...overrides }, price },
+    config: {
+      definition: { ...definition, tools: ['read'] },
+      limits: { ...limits, ...overrides },
+      price,
+      ...(requireToolUse ? { requireToolUse: true, requiredTool: 'read' } : {}),
+    },
     catalog: new Catalog([{ spec: tool, workspace: 'w', identity: 'test', mode: 'read', port: client }]),
     checkpoint: () => ({
       id: 'c',

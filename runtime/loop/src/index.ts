@@ -242,6 +242,30 @@ export class Runner {
       signal,
       (data, run, { message }, emit) => {
         if (!message.calls) {
+          // A build worker must produce an observable tool operation before
+          // it can be considered complete. Models sometimes answer with a
+          // plan or a status paragraph after reading the request. Preserve
+          // the bounded turn and give it one explicit execution reminder.
+          // The reminder lives in the private runtime history and is never
+          // presented as the user's final answer.
+          const required = config.requiredTool;
+          const settledRequired =
+            !required ||
+            run.intents.some((intent) => intent.call.name === required && intent.state === 'settled');
+          if (config.requireToolUse && tools.length && run.repeats < 1 && !settledRequired) {
+            run.repeats++;
+            data.history.push({
+              runId: id,
+              message: {
+                role: 'user',
+                content:
+                  'Execution is required for this worker turn. Use the available project tool now. Read the approved file, make the requested edit, then run the unit check before replying.',
+              },
+            });
+            emit(id, 'message');
+            this.#o.checkpoint(data, run, emit);
+            return;
+          }
           data.history.push({ runId: id, message });
           emit(id, 'message');
           if (!data.inputs.some((i) => i.runId === id && i.state === 'queued')) {

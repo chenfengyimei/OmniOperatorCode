@@ -295,12 +295,19 @@ export function coordinator(
           if (check) sealVerification(db, run.id, check);
           const completed = change(r, 'completed', { answer });
           if (work && !check) sealBuild(db, completed);
+        } else if (error instanceof Error && error.message === 'NO_CHANGE') {
+          // No file change is a deterministic result of this run. It is
+          // retryable after the user updates the request and must not enter
+          // the review state reserved for unknown external effects.
+          change(r, 'failed', { reason: 'NO_CHANGE' });
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||
           (started && (known !== started || work))
         )
-          change(r, 'review', { reason: modelFailure ?? (work ? 'REVIEW' : 'MODEL_INTERRUPTED') });
+          change(r, 'review', {
+            reason: modelFailure ?? (work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
+          });
         else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });
     function configured() {

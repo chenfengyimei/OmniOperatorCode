@@ -86,4 +86,12 @@ export interface AgentConfig {
   definition: AgentDefinition;
   limits: Limits;
   price: Price;
+  /**
+   * Require a decision to settle this tool before a worker can finish its turn.
+   * This is an execution policy supplied by the host, not model content.
+   * A bounded reminder is recorded in the private runtime history when the
+   * model returns prose first, so the worker gets one opportunity to act.
+   */
+  requireToolUse?: boolean;
+  requiredTool?: string;
 }

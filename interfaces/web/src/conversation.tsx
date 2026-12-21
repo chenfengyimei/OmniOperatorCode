@@ -353,8 +353,8 @@ function Turn({
   const text = checked
     ? run.review
       ? en
-        ? 'The work session passed its isolated checks. See the changes and review status below.'
-        : '工作会话已完成修改，隔离检查通过。下方可查看改动和验收状态。'
+        ? 'The work session passed its isolated checks. See the result and review status below.'
+        : '工作会话已完成隔离检查。下方可查看结果和验收状态。'
       : en
         ? 'Tests passed again. The original changes show the current review status.'
         : '复验通过。可在原修改下查看验收状态。'
@@ -532,16 +532,18 @@ function Turn({
               ? en
                 ? 'The pinned test failed. Review the original candidate for the test result.'
                 : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
-              : run.state === 'review' || run.reason === 'REVIEW'
-                ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
-                  (en
-                    ? 'Check the original build, tool trace and receipts before submitting more work.'
-                    : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-                : run.reason === 'UNAVAILABLE'
-                  ? en
-                    ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                    : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
-                  : reasonText(run.reason, en)}
+              : run.reason === 'NO_CHANGE'
+                ? reasonText(run.reason, en)
+                : run.state === 'review' || run.reason === 'REVIEW'
+                  ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                    (en
+                      ? 'Check the original build, tool trace and receipts before submitting more work.'
+                      : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
+                  : run.reason === 'UNAVAILABLE'
+                    ? en
+                      ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
+                      : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
+                    : reasonText(run.reason, en)}
         </p>
       )}
       {run.state === 'running' &&
@@ -600,11 +602,13 @@ function Turn({
             {en ? 'Check build records' : '核查工程记录'}
           </button>
         )}
-        {run.mode === 'build' && run.state === 'failed' && run.reason !== 'TEST_FAILED' && (
-          <button type="button" className="outline" onClick={environment}>
-            {en ? 'Check environment' : '检查执行环境'}
-          </button>
-        )}
+        {run.mode === 'build' &&
+          run.state === 'failed' &&
+          !['TEST_FAILED', 'NO_CHANGE'].includes(run.reason ?? '') && (
+            <button type="button" className="outline" onClick={environment}>
+              {en ? 'Check environment' : '检查执行环境'}
+            </button>
+          )}
         {run.mode === 'build' && (
           <button
             type="button"

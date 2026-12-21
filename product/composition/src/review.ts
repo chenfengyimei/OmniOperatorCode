@@ -56,6 +56,7 @@ export function recordReview(
   evidence: string[],
   tests: Suite[],
   create?: string,
+  changeRequired = false,
 ) {
   const run = db.need<ProductRun>('run', id);
   requireThat(
@@ -93,6 +94,7 @@ export function recordReview(
     evidence,
     state: 'requested',
   });
+  if (changeRequired && changes.length === 0) throw Error('NO_CHANGE');
   const payload: Review = { decision, tests, changes, ...(create && { create }) };
   requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
@@ -123,6 +125,7 @@ function readReviews(db: Journal, revision: number, selected: string | undefined
       continue;
     const entry = db.get<{ payload: Review; seal: string }>('review', run.id);
     if (!entry) continue;
+    if (originals && entry.payload.changes.length === 0) continue;
     const d = validate('pd19', entry.payload.decision);
     requireThat(
       entry.seal === digest(entry.payload) &&

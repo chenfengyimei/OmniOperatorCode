@@ -36,6 +36,10 @@ const reasons: Record<string, [string, string]> = {
     'Insufficient project budget. Check usage and reservations.',
   ],
   DENIED: ['请求未获许可，请检查授权和消息内容。', 'Request denied. Check permissions and message content.'],
+  NO_CHANGE: [
+    '本次构建没有产生文件修改。请补充具体改动目标后重试。',
+    'The build completed without changing a file. Add a concrete change and try again.',
+  ],
 };
 
 export function reasonText(reason: string | undefined, en: boolean) {

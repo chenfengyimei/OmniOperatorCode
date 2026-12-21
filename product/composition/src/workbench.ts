@@ -424,11 +424,19 @@ export async function dispatch(
           requireThat(r.id === id && r.project === p.id && r.session === b.session, 'DENIED');
           const input = db.need<ProductInput>('input', r.id);
           requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
+          const storedReview = db.get<{ payload?: { changes?: unknown[] } }>('review', r.id);
+          const noChange =
+            r.mode === 'build' &&
+            r.state === 'completed' &&
+            !db.get('recheck', r.id) &&
+            Array.isArray(storedReview?.payload?.changes) &&
+            storedReview.payload.changes.length === 0;
+          const shown = noChange ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' } : r;
           return {
-            ...publicRun(r),
+            ...publicRun(shown),
             input: input.text,
-            answer: r.answer ?? '',
-            review: !!db.get('review', r.id) && !db.get('recheck', r.id),
+            answer: noChange ? '' : (r.answer ?? ''),
+            review: !noChange && !!storedReview && !db.get('recheck', r.id),
             terminal: !!db.get('terminal', r.id),
           };
         });

@@ -368,7 +368,15 @@ export function board(db: Journal, p: ProductProject, q: Query) {
             : null;
     let result: Summary['result'] = null;
     const origin = recheck(id);
-    if (r.mode === 'build' && r.state === 'completed' && !origin && db.get('review', id)) {
+    const storedReview = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
+    const noChange =
+      r.mode === 'build' &&
+      r.state === 'completed' &&
+      !origin &&
+      Array.isArray(storedReview?.payload?.changes) &&
+      storedReview.payload.changes.length === 0;
+    if (noChange) attention = 'failed';
+    if (!noChange && r.mode === 'build' && r.state === 'completed' && !origin && storedReview) {
       try {
         const review = recentReviews(db, trust, id)[0];
         requireThat(review, 'REVIEW');
@@ -432,7 +440,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
 
     return {
       ...identity(r),
-      state: r.state,
+      state: noChange ? 'failed' : r.state,
       created: r.created,
       updated: at.get(id) ?? null,
       tasks: counts(list),

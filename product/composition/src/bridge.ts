@@ -374,6 +374,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         evidence.proofs.map((p) => p.operation),
         tests,
         spec.create,
+        (!!spec.writable.length || !!spec.create) && !spec.verification,
       );
     db.put('bridge-stop', id, { digest: digest(result), binding: ref.binding });
     if (failed) {
@@ -413,6 +414,10 @@ export async function remoteBuild(
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
   const source = engineeringSource(s, db.project, id, spec.extras, spec, meter.credential, meter.failure);
+  // A guest can finish its isolated run without producing a candidate. Keep
+  // that reason on the authenticated pipe so the host does not turn a lost
+  // bridge into a generic successful-looking review.
+  let failure: 'NO_CHANGE' | undefined;
   const binding = await exchange(cfg, signal, async (wire, info) => {
     requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
     const binding = digest([ticket.digest, info, db.generation]);
@@ -447,6 +452,11 @@ export async function remoteBuild(
       for (let count = 0; count <= content.length + 12; count++) {
         const m = await wire.read();
         requireThat(live(), 'DENIED');
+        if (m['type'] === 'failure') {
+          requireThat(m['id'] === id && m['binding'] === binding && m['reason'] === 'NO_CHANGE', 'REVIEW');
+          failure = 'NO_CHANGE';
+          throw Error(failure);
+        }
         if (m['type'] === 'committed') {
           requireThat(m['id'] === id && m['binding'] === binding, 'REVIEW');
           return binding;
@@ -519,11 +529,19 @@ export async function remoteBuild(
   }).catch((reason: unknown) => {
     // Never resubmit, even when the transport failed before a reply. Only
     // reconcile the previously journaled key if the environment is still bound.
+    if (failure) throw reason;
     const intent = db.get<{ binding: string; proof: string }>('bridge-intent', id);
     if (!intent || intent.proof !== cfg.environment.proof || !live()) throw reason;
     db.atomic(() => db.put('bridge-lost', id, { binding: intent.binding, at: db.now() }));
     return intent.binding;
   });
+  if (failure) {
+    db.atomic(() => {
+      db.remove('bridge-intent', id);
+      db.remove('bridge-lost', id);
+    });
+    throw Error(failure);
+  }
   requireThat(live() && currentPins().environment.proof === cfg.environment.proof, 'DENIED');
   // Reconnect with a fresh nonce. This second endpoint can only inspect the
   // durable result, never send another execution or call the model.

@@ -12,6 +12,7 @@ import { build, type Plan } from './engineering.js';
 import { channel, checksum, executionReady, restricted } from './link.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
+import type { FailedTest } from './verification.js';
 
 const base = join(homedir(), 'omnicode-v2');
 const state = join(homedir(), '.omnicode-v2');
@@ -216,17 +217,32 @@ async function run() {
       db.put('run', id, record);
       db.put('workspace', 'revision', spec.workspaceRevision);
     });
-    const answer = await build(
-      dir,
-      db,
-      id,
-      objective,
-      settings,
-      { spec, content, chunks },
-      { valid: live, started: () => {}, usage: () => {} },
-      abort.signal,
-      source,
-    );
+    let answer: string | FailedTest;
+    try {
+      answer = await build(
+        dir,
+        db,
+        id,
+        objective,
+        settings,
+        { spec, content, chunks },
+        { valid: live, started: () => {}, usage: () => {} },
+        abort.signal,
+        source,
+      );
+    } catch (error) {
+      // Preserve the one actionable build outcome that can otherwise be lost
+      // when the guest exits before writing a receipt. The host authenticates
+      // the frame and keeps all other failures fail-closed as review-needed.
+      if (error instanceof Error && error.message === 'NO_CHANGE') {
+        try {
+          wire.send({ type: 'failure', id, binding, reason: 'NO_CHANGE' });
+        } catch {
+          // The host may already have closed the pipe while handling the fault.
+        }
+      }
+      throw error;
+    }
     requireThat(live(), 'REVIEW');
     const result = {
       answer,

@@ -176,3 +176,30 @@ test('model changes only whitespace and ids cannot repeat the same batch', async
     await f.close();
   }
 });
+
+test('build policy gives one bounded tool reminder after a prose-only response', async () => {
+  const requests: ModelRequest[] = [];
+  const f = fixture(
+    mock((req) => {
+      requests.push(req);
+      return requests.length === 1
+        ? answer('I will inspect this first.')
+        : requests.length === 2
+          ? calls('read')
+          : answer();
+    }),
+    port,
+    {},
+    true,
+  );
+  try {
+    const id = f.runner.submit('implement the change');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(f.run(id).intents).toHaveLength(1);
+    expect(requests[1]?.messages.at(-1)?.content).toContain('Execution is required');
+    expect(requests).toHaveLength(3);
+  } finally {
+    await f.close();
+  }
+});

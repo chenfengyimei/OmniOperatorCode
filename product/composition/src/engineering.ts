@@ -474,7 +474,7 @@ export async function build(
           ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"restate all steps with paths, before and after","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
           : main
             ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"restate the complete objective with paths and required steps","criteria":"pass unit","requires":[]}]. No Markdown.'
-            : 'Work inside the candidate only. Use exactly one tool per step. Run test with suite unit first. Read the file before editing, preserve unrelated work, and rerun test with suite unit. Only finish once unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+            : 'Work inside the candidate only. Use exactly one tool per step. Read the approved file first, make the requested edit, then run test with suite unit. Preserve unrelated work. Only finish once the edit is present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
       const agent = {
         id: assignment,
         identity: subject,
@@ -483,6 +483,7 @@ export async function build(
           definition: { id: 'coding', revision: 1, model: s.model, system, tools: [] },
           limits: { ...defaults, ...perRun, parallel: 1, batch: 1, retries: 0 },
           price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
+          ...(main || reviewer ? {} : { requireToolUse: true, requiredTool: 'edit' }),
         },
         gateway: gateway(hold ? heldSource : source, {
           binding: assignment,
@@ -571,6 +572,7 @@ export async function build(
     });
     let verified: string | undefined;
     let failed: FailedTest | undefined;
+    let noChange = false;
     // A deterministic proof failure requires review. Waiting on a completed
     // worker until the entire host deadline cannot change its receipts.
     let validationFailed = false;
@@ -755,8 +757,13 @@ export async function build(
               );
               confirm('integration', [spec.base, report.candidate, last.digest]);
             }
+            let unchanged = false;
             db.atomic(() => {
               const files = restored?.files ?? entries;
+              unchanged =
+                (!!spec.writable.length || !!spec.create) &&
+                !spec.verification &&
+                entries.every(([file, original]) => files.find(([name]) => name === file)?.[1] === original);
               db.put('candidate', id, { report, files, base: spec.base });
               const proofs = proofsAll.map((op) => {
                 const stop = evidence.find(
@@ -767,7 +774,7 @@ export async function build(
                 return { operation: op.operationId, result: op.digest, stop: hash(stop) };
               });
               db.put('execution-evidence', id, { binding, proofs });
-              if (rejected) return;
+              if (rejected || unchanged) return;
               recordReview(
                 db,
                 id,
@@ -787,10 +794,20 @@ export async function build(
               failed = { operation: last.operationId, status: 'failed', exit: last.test.exit };
               return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
             }
+            if (unchanged) {
+              noChange = true;
+              return {
+                content: hash(['no-change', report.candidate]),
+                valid: false,
+                ttl: 60000,
+                visibility: [],
+              };
+            }
             verified = report.candidate;
             return { content: verified, valid: true, ttl: 60000, visibility: [] };
           } catch (error) {
-            validationFailed = true;
+            if (error instanceof Error && error.message === 'NO_CHANGE') noChange = true;
+            else validationFailed = true;
             throw error;
           }
         },
@@ -905,6 +922,7 @@ export async function build(
           await host.tick();
         }
         observe();
+        if (noChange) throw Error('NO_CHANGE');
         requireThat(!validationFailed, 'REVIEW');
         if (failed) {
           const [task] = c.listTasks();
@@ -958,6 +976,13 @@ export async function build(
         }
         await delay(40);
       }
+      // A build with an approved writable scope is only successful when the
+      // candidate contains a recorded edit. A worker that merely reads or
+      // tests the baseline has a deterministic, actionable outcome and must
+      // not be presented as an isolated candidate.
+      const edited = primary?.facts().some((operation) => operation.kind === 'edit') ?? false;
+      if (!verified && primary && (spec.writable.length || spec.create) && !spec.verification && !edited)
+        throw Error('NO_CHANGE');
       requireThat(
         live() &&
           verified &&

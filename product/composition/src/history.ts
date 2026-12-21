@@ -26,7 +26,15 @@ export function localHistory(db: Journal, session: string, all: ProductRun[]): E
   return [
     ...source,
     ...all
-      .filter((r) => r.session === session && r.state === 'completed' && r.answer !== undefined)
+      .filter((r) => {
+        if (r.session !== session || r.state !== 'completed' || r.answer === undefined) return false;
+        const review = db.get<{ payload?: { changes?: unknown[] } }>('review', r.id);
+        return !(
+          r.mode === 'build' &&
+          Array.isArray(review?.payload?.changes) &&
+          review.payload.changes.length === 0
+        );
+      })
       .map((r) => ({ input: db.need<ProductInput>('input', r.id).text, answer: r.answer ?? '' })),
   ];
 }
@@ -61,6 +69,13 @@ export function conversationHistory(db: Journal, session: string, trust: number,
       const run = db.need<ProductRun>('run', id);
       requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
       if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) continue;
+      const review = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
+      if (
+        run.mode === 'build' &&
+        Array.isArray(review?.payload?.changes) &&
+        review.payload.changes.length === 0
+      )
+        continue;
       const input = db.need<ProductInput>('input', id);
       requireThat(
         input.project === db.project && input.session === session && input.key === run.key,
