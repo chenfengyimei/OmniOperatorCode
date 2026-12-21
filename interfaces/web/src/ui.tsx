@@ -115,7 +115,6 @@ export function Mark({ size = 28 }: { size?: number }) {
   );
 }
 export const format = (n: number) => new Intl.NumberFormat().format(n);
-export const short = (s?: string | null) => s?.slice(0, 10) ?? '—';
 export const when = (t: number) =>
   new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const states: Record<string, string> = {
@@ -140,7 +139,20 @@ const states: Record<string, string> = {
   expired: '已过期',
   rejected: '已拒绝',
   active: '生效中',
-  settled: '已结算',
+  settled: '已结束',
+  'waiting-approval': '等待审批',
+  'waiting-dependency': '等待协作',
+  'waiting-review': '结果待核查',
+  blocked: '遇到阻碍',
+  verifying: '检查中',
+  assigned: '已分配',
+  created: '待开始',
+  ready: '已就绪',
+  planned: '已规划',
+  replanning: '重新规划',
+  waiting: '等待中',
+  pausing: '暂停中',
+  cancelling: '取消中',
 };
 export function Status({ state, en = false }: { state: string; en?: boolean }) {
   return (

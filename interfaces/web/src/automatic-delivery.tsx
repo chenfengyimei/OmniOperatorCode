@@ -6,7 +6,10 @@ import { key } from './channel.js';
 import { type Approval, canAutomaticallyDeliver, checkedScope, type Grant } from './chat-approval.js';
 import { deliveryHint, matchesInspection, type Ticket } from './intent.js';
 import type { useApprovalDecisions, useDelivery } from './receipt.js';
-import { Detail, Icon, when } from './ui.js';
+import { ApprovalScope } from './review-summary.js';
+import { requestText } from './request-text.js';
+import { unresolved, useDeadline } from './ticket.js';
+import { Icon, when } from './ui.js';
 
 type Delivery = ReturnType<typeof useDelivery>;
 type Decisions = ReturnType<typeof useApprovalDecisions>;
@@ -107,7 +110,7 @@ function RecheckApproval({
     <section className="turn-approval automatic-approval" aria-label={en ? 'Recheck approval' : '复验审批'}>
       <div className="approval-strip">
         <Icon name="shield" size={16} />
-        <strong>{en ? 'Allow the fixed recheck?' : '允许复验固定候选？'}</strong>
+        <strong>{en ? 'Allow the fixed recheck?' : '允许再次检查这份修改吗？'}</strong>
         <small>
           {expired ? (en ? 'Expired' : '已过期') : (en ? 'Expires ' : '有效至 ') + when(row.expires)}
         </small>
@@ -118,13 +121,13 @@ function RecheckApproval({
         <p>
           {en
             ? 'Only the pinned test suite runs. No candidate bytes are sent.'
-            : '仅运行固定测试，不会重新生成或外发候选文件。'}
+            : '仅运行原来的测试，不会重新生成或外发文件。'}
         </p>
         <details>
           <summary>{en ? 'Review scope' : '查看复验范围'}</summary>
           <div className="approval-details">
-            <Detail data={scope.approval} />
-            <pre>{row.prompt}</pre>
+            <ApprovalScope value={row.scope} en={en} />
+            <pre>{requestText(row.prompt, en)}</pre>
           </div>
         </details>
       </div>
@@ -141,20 +144,43 @@ function RecheckApproval({
   );
 }
 
-function matchingPending(review: Review, run: string, project: Tools['project']) {
-  const candidate = review.decision.candidate;
-  const base = review.decision.base;
-  return review.tickets.find(
-    (ticket) =>
-      ticket.state === 'pending' &&
-      ticket.expires > Date.now() &&
-      ticket.kind === 'apply' &&
-      ticket.run === run &&
-      ticket.project === project.id &&
-      ticket.trust === project.trust &&
-      ticket.base === base &&
-      ticket.candidate === candidate,
-  );
+// WB16 only includes the eight most recent receipts. A previous write may
+// have been undone, and even a live proposal can lie outside this window.
+// Only the current host hint can allow a new operation.
+function deliveryState(review: Review, project: Tools['project']) {
+  const { decision, proof, tickets } = review;
+  const hint = deliveryHint(review.delivery);
+  if (!hint || tickets.some(unresolved) || (proof && proof.candidate !== decision.candidate))
+    return { step: 'check' } as const;
+  const matches = (t: Ticket) =>
+    t.run === decision.id &&
+    t.project === project.id &&
+    t.trust === project.trust &&
+    t.base === decision.base &&
+    t.candidate === decision.candidate;
+  const last = tickets.findLast((t) => matches(t) && ['applied', 'committed', 'restored'].includes(t.state));
+  const live = tickets.filter((t) => t.state === 'pending' && t.expires > Date.now());
+  const apply = hint.kinds.includes('apply');
+  if (hint.pendingUntil || live.length) {
+    const t = live[0];
+    if (
+      live.length !== 1 ||
+      !t ||
+      !matches(t) ||
+      t.kind !== 'apply' ||
+      t.expires !== hint.pendingUntil ||
+      !apply ||
+      proof?.state !== 'passed' ||
+      !proof.digest
+    )
+      return { step: 'check' } as const;
+    return { step: 'confirm', pending: t } as const;
+  }
+  if (apply) return { step: 'review', restored: last?.state === 'restored' } as const;
+  if (hint.kinds.includes('undo') || hint.kinds.includes('commit')) return { step: 'written' } as const;
+  if (last?.state === 'committed') return { step: 'committed' } as const;
+  if (review.create && last?.state === 'restored') return { step: 'removed' } as const;
+  return { step: 'check' } as const;
 }
 
 function ticketLabel(ticket: Ticket, en: boolean) {
@@ -192,10 +218,16 @@ export function AutomaticBuildDelivery({
 }) {
   const { request, error, lang: en, project } = tools;
   const canAct = enabled && active && tools.allow('work');
-  const [loaded, setLoaded] = useState<{ epoch: number; run: string; review: Review }>();
+  const { revision } = delivery;
+  const [loaded, setLoaded] = useState<{
+    epoch: number;
+    revision: number;
+    identity: string;
+    review: Review;
+  }>();
   const [approval, setApproval] = useState<ApprovalRecord>();
   const [approvalError, setApprovalError] = useState(false);
-  const [validTicket, setValidTicket] = useState(false);
+  const [checkedTicket, setCheckedTicket] = useState<{ ticket: Ticket; valid: boolean }>();
   const [authorized, setAuthorized] = useState(false);
   const [stageState, setStageState] = useState<Stage>('idle');
   const stageRef = useRef<Stage>('idle');
@@ -225,15 +257,24 @@ export function AutomaticBuildDelivery({
       waitingFor.current = undefined;
       setStage('idle');
       setApproval(undefined);
-      setValidTicket(false);
+      setCheckedTicket(undefined);
     }
   }, [grant, identity, setStage]);
 
-  const current = loaded?.epoch === epoch && loaded.run === run ? loaded.review : undefined;
+  const current =
+    loaded?.epoch === epoch && loaded.revision === revision && loaded.identity === identity
+      ? loaded.review
+      : undefined;
   const candidate = current?.decision.candidate;
   const proof = current?.proof;
   const proofJob = proof?.job;
-  const pending = current ? matchingPending(current, run, project) : undefined;
+  const state = current && deliveryState(current, project);
+  const pending = state?.pending;
+  const expired = useDeadline(pending?.expires);
+  const validTicket = !!pending && !expired && checkedTicket?.ticket === pending && checkedTicket.valid;
+  const canReview = state?.step === 'review';
+  const canWrite = tools.allow('delivery');
+  const canApprove = tools.allow('approval');
   const autoStarter = !!current?.create && current.changes.length === 1;
 
   useEffect(() => {
@@ -245,7 +286,7 @@ export function AutomaticBuildDelivery({
     let live = true;
     void request<Review>({ action: 'review', run })
       .then((review) => {
-        if (live && review.decision.id === run) setLoaded({ epoch, run, review });
+        if (live && review.decision.id === run) setLoaded({ epoch, revision, identity, review });
       })
       .catch(() => {
         if (live) setLoaded(undefined);
@@ -253,7 +294,7 @@ export function AutomaticBuildDelivery({
     return () => {
       live = false;
     };
-  }, [canAct, epoch, request, run]);
+  }, [canAct, epoch, identity, request, revision, run]);
 
   useEffect(() => {
     const token = flow.current;
@@ -298,12 +339,12 @@ export function AutomaticBuildDelivery({
   }, [canAct, candidate, current, error, grant, proof?.state, proofJob, project, request]);
 
   useEffect(() => {
-    setValidTicket(false);
+    setCheckedTicket(undefined);
     if (!pending || !current) return;
     const token = flow.current;
     let live = true;
     void matchesInspection(pending, project, pending.id, pending).then((ok) => {
-      if (live && token === flow.current) setValidTicket(ok);
+      if (live && token === flow.current) setCheckedTicket({ ticket: pending, valid: ok });
     });
     return () => {
       live = false;
@@ -328,13 +369,15 @@ export function AutomaticBuildDelivery({
       delivery.busy ||
       !current.eligible ||
       !candidate ||
-      !deliveryHint(current.delivery)?.kinds.includes('apply')
+      (!canReview && !pending) ||
+      identityRef.current !== identity ||
+      grantRef.current !== grant
     )
       return;
     const token = flow.current;
     const live = () => token === flow.current && grantRef.current === grant && canAct && authorized;
     if (!proof) {
-      if (waitingFor.current === 'verify') return;
+      if (!canApprove || waitingFor.current) return;
       waitingFor.current = 'verify';
       setStage('verify');
       void delivery.submit({ action: 'verify', run, key: key(), candidate }).then((result) => {
@@ -350,7 +393,14 @@ export function AutomaticBuildDelivery({
     }
     if (proof.candidate !== candidate || !proof.job || automaticJob.current !== proof.job) return;
     if (proof.state === 'approval') {
-      if (!approval || approval.row.run !== proof.job || waitingFor.current === 'recheck') return;
+      if (
+        !canApprove ||
+        !approval ||
+        approval.row.run !== proof.job ||
+        approval.row.expires <= Date.now() ||
+        waitingFor.current === 'recheck'
+      )
+        return;
       waitingFor.current = 'recheck';
       setStage('approval');
       void decisions
@@ -370,9 +420,9 @@ export function AutomaticBuildDelivery({
       setStage('blocked');
       return;
     }
-    if (proof.state !== 'passed' || !proof.digest) return;
+    if (!canWrite || proof.state !== 'passed' || !proof.digest) return;
     if (!pending) {
-      if (waitingFor.current === 'prepare') return;
+      if (waitingFor.current === 'prepare' || waitingFor.current === 'confirm') return;
       waitingFor.current = 'prepare';
       setStage('prepare');
       void delivery
@@ -388,7 +438,13 @@ export function AutomaticBuildDelivery({
         });
       return;
     }
-    if (automaticTicket.current !== pending.id || !validTicket || waitingFor.current === 'confirm') return;
+    if (
+      automaticTicket.current !== pending.id ||
+      !validTicket ||
+      pending.expires <= Date.now() ||
+      waitingFor.current === 'confirm'
+    )
+      return;
     waitingFor.current = 'confirm';
     setStage('confirm');
     void delivery
@@ -399,12 +455,18 @@ export function AutomaticBuildDelivery({
         digest: pending.digest,
         key: key(),
       })
-      .then((result) => setStage(live() ? (result ? 'waiting' : 'blocked') : 'idle'));
+      .then((result) => {
+        if (live()) setStage(result ? 'waiting' : 'blocked');
+      });
   }, [
     approval,
     authorized,
     autoStarter,
     canAct,
+    canReview,
+    canApprove,
+    canWrite,
+    identity,
     candidate,
     current,
     decisions,
@@ -417,23 +479,17 @@ export function AutomaticBuildDelivery({
     validTicket,
   ]);
 
-  if (!canAct || !current?.eligible || !current.changes.length) return null;
-  const hint = deliveryHint(current.delivery);
-  const applied = current.tickets.some(
-    (ticket) =>
-      ticket.run === run &&
-      ticket.project === project.id &&
-      ticket.trust === project.trust &&
-      ticket.candidate === current.decision.candidate &&
-      (ticket.state === 'applied' || ticket.state === 'committed'),
-  );
+  if (!canAct || !current?.eligible || !current.changes.length || !state) return null;
   const retryable =
     !!proof && ['failed', 'cancelled'].includes(proof.state) && proof.test?.status !== 'failed';
-  const autoStatus = stageState !== 'idle' ? <p role="status">{statusText(stageState, en)}</p> : null;
-  const disabled = delivery.busy || !tools.allow('approval');
+  const autoStatus =
+    (canReview || pending) && !delivery.unconfirmed && stageState !== 'idle' && stageState !== 'waiting' ? (
+      <p role="status">{statusText(stageState, en)}</p>
+    ) : null;
+  const disabled = delivery.busy || !canApprove;
 
   async function verify() {
-    if (disabled || !candidate || !hint?.kinds.includes('apply')) return;
+    if (disabled || !candidate || !canReview) return;
     setStage('verify');
     const result = await delivery.submit({ action: 'verify', run, key: key(), candidate });
     if (result && typeof result['id'] === 'string') {
@@ -442,13 +498,7 @@ export function AutomaticBuildDelivery({
     } else setStage('blocked');
   }
   async function prepare() {
-    if (
-      delivery.busy ||
-      !candidate ||
-      !proof?.digest ||
-      proof.state !== 'passed' ||
-      !hint?.kinds.includes('apply')
-    )
+    if (delivery.busy || !candidate || !proof?.digest || proof.state !== 'passed' || !canReview || !canWrite)
       return;
     setStage('prepare');
     const result = await delivery.submit({
@@ -465,7 +515,7 @@ export function AutomaticBuildDelivery({
     } else setStage('blocked');
   }
   async function confirm() {
-    if (delivery.busy || !pending || !validTicket || !tools.allow('delivery')) return;
+    if (delivery.busy || !pending || !validTicket || !canWrite || pending.expires <= Date.now()) return;
     setStage('confirm');
     const result = await delivery.submit({
       action: 'confirm',
@@ -489,7 +539,24 @@ export function AutomaticBuildDelivery({
             {en ? 'Check receipt' : '核查原回执'}
           </button>
         </p>
-      ) : applied ? (
+      ) : state.step === 'check' || (pending && checkedTicket?.ticket === pending && !checkedTicket.valid) ? (
+        <p role="alert" className="warning">
+          {en
+            ? 'Check the original operation under View changes before continuing.'
+            : '请打开「查看变更」核对上次操作，确认结果后再继续。'}
+          <button type="button" className="outline" onClick={tools.refresh}>
+            {en ? 'Refresh' : '重新核对'}
+          </button>
+        </p>
+      ) : state.step === 'removed' ? (
+        <p role="status">
+          {en
+            ? 'File creation undone. Start a new build to create it again.'
+            : '已撤销新建文件。如需重新创建，请再次构建。'}
+        </p>
+      ) : state.step === 'committed' ? (
+        <p role="status">{en ? 'Changes committed locally.' : '修改已提交到本地仓库。'}</p>
+      ) : state.step === 'written' ? (
         <p role="status">{en ? 'Files written to the project.' : '文件已写回项目。'}</p>
       ) : proof?.state === 'approval' ? (
         approval ? (
@@ -533,37 +600,56 @@ export function AutomaticBuildDelivery({
           {en ? 'Retry fixed check' : '重试固定复验'}
         </button>
       ) : !proof ? (
-        <button
-          type="button"
-          className="outline"
-          disabled={disabled || !hint?.kinds.includes('apply')}
-          onClick={() => void verify()}
-        >
-          {en ? 'Verify candidate' : '复验候选'}
-        </button>
+        <p>
+          <span>
+            {en
+              ? 'Run the tests again in isolation. Your project files stay unchanged.'
+              : '先在隔离环境重新测试，项目文件保持原样。'}
+          </span>
+          <button
+            type="button"
+            className="outline"
+            disabled={disabled || !canReview}
+            onClick={() => void verify()}
+          >
+            {en ? 'Run tests again' : '重新测试'}
+          </button>
+        </p>
       ) : proof.state === 'passed' && proof.digest && pending ? (
         <fieldset className="delivery-ticket-inline" aria-label={en ? 'Write-back receipt' : '写回单据'}>
           <span>
+            {en ? 'Confirm to change your project files.' : '确认后会修改项目文件。'}{' '}
             {ticketLabel(pending, en)} · <code>{pending.files.join(', ')}</code>
           </span>
           <button
             type="button"
             className="primary"
-            disabled={delivery.busy || !validTicket || !tools.allow('delivery')}
+            disabled={delivery.busy || !validTicket || !canWrite}
             onClick={() => void confirm()}
           >
             {en ? 'Confirm write' : '确认写回'}
           </button>
         </fieldset>
-      ) : proof.state === 'passed' && proof.digest && hint?.kinds.includes('apply') ? (
-        <button
-          type="button"
-          className="outline"
-          disabled={delivery.busy || !tools.allow('delivery')}
-          onClick={() => void prepare()}
-        >
-          {en ? 'Prepare write' : '准备写回'}
-        </button>
+      ) : proof.state === 'passed' && proof.digest && canReview ? (
+        <p>
+          <span>
+            {state.restored
+              ? en
+                ? 'Write undone. Review the files before applying again.'
+                : '已撤销上次写回。如需重新应用，请先核对文件。'
+              : en
+                ? 'Checks passed. Review the files before applying changes.'
+                : '检查通过，待你验收。请先核对将要写入的文件。'}
+          </span>
+          <button
+            type="button"
+            className="outline"
+            disabled={delivery.busy || !canWrite}
+            onClick={() => void prepare()}
+          >
+            {en ? 'Prepare write' : '准备写回'}
+          </button>
+        </p>
       ) : (
         <p role="status" className="muted">
           {en ? 'Waiting for the candidate status…' : '正在等待候选状态…'}

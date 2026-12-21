@@ -128,7 +128,13 @@ try {
   const pending = async () => {
     await check.waitFor();
     assert(await tab.locator('.files aside header button').isDisabled());
-    assert.equal(await tab.locator('.files aside code').textContent(), scans.at(-1));
+    const receipt = tab.locator('.files aside [data-intent]');
+    assert.equal(
+      kit && !(await receipt.count())
+        ? await tab.locator('.files aside code').textContent()
+        : await receipt.getAttribute('data-intent'),
+      scans.at(-1),
+    );
   };
   const inspect = async () => {
     const [r] = await Promise.all([

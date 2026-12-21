@@ -187,7 +187,7 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .delivery-heading{scroll-margin-block:74px 12px}
 .delivery-heading:focus,.arcs>h2:focus{outline:2px solid var(--brand);outline-offset:3px}
 .delivery-receipt{display:grid;gap:8px;min-width:0}
-.delivery-receipt code{overflow-wrap:anywhere}
+.receipt-check{scroll-margin-block:12px}
 .command-receipts{max-height:30vh;overflow:auto;flex:none}
 .command-receipts code{overflow-wrap:anywhere;min-width:0}
 .contents>footer{justify-content:flex-start}

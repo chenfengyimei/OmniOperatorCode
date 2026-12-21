@@ -169,6 +169,10 @@ function result(b) {
       return { ...page([run]), current: session, branch: [] };
     case 'draft':
       return { revision: 0, text: '' };
+    case 'readiness':
+      // A read-only visit must never preflight the editor. The ticket fixture has work access.
+      assert(checkTicket && fault === 'ticket');
+      return { state: 'absent' };
     case 'review':
       return review;
     case 'organization': {
@@ -291,7 +295,8 @@ try {
       checks.push('malformed-no-position+hidden-controls+emoji+eof+first-last');
       checks.push('200-files+10000-lines+window+split+crlf+filter+readonly');
     }
-    await click('Close');
+    // Close the actual tab. Hiding the sidebar preserves the current search and diff layout.
+    await click('关闭标签页 差异');
     await tab.locator('.review-files').waitFor({ state: 'detached' });
     await measured('tasks', () => click('OWA 工作台'), tab.locator('.contents .lineage').first());
     assert.equal(await tab.locator('.contents .lineage').count(), 32);
@@ -300,7 +305,8 @@ try {
       await click('追踪依赖');
       const trace = tab.locator('.trace-view');
       await trace.getByText('512 / 512', { exact: true }).waitFor();
-      await tab.getByLabel('Search dependencies').fill(node(511));
+      assert(!(await trace.textContent()).includes(node(0)));
+      await tab.getByLabel('Search dependencies').fill('已完成');
       await trace.locator('.trace-item').click();
       await trace.getByText(/当前任务 · 511/).waitFor();
       assert.equal(await trace.locator('.chain button').count(), 12);
@@ -354,7 +360,8 @@ try {
         .waitFor();
       checks.push('opaque-graph-back-forward-read-only');
       await click('下一页登记');
-      await tab.locator('.arcs aside').getByText('edge-64', { exact: true }).waitFor();
+      await tab.locator('.arcs aside [data-first-entry="edge-64"]').waitFor();
+      assert(!(await tab.locator('.arcs aside').textContent()).includes('edge-64'));
       await shot('relationships');
       await tab.locator('input[name=depth]').fill('1');
       await tab.locator('input[name=offset]').fill('64');
@@ -430,11 +437,26 @@ try {
         await openReview();
         const active = tab.locator('.inspector button:enabled').filter({ hasText: /^准备(写回|撤销|提交)$/ });
         assert.deepEqual(await active.allTextContents(), expected, name);
-        assert.equal(await btn('复验原候选').isEnabled(), verify, name);
+        // A passed proof no longer offers a duplicate test. Without a proof the
+        // same host hint must gate verification, and can never authorize delivery.
+        assert.equal(await btn('复验原候选').count(), 0, name);
         if (tickets.includes(ticket)) {
           assert(await btn('确认写回').isDisabled());
           assert(await btn('拒绝').isEnabled());
         }
+        const passed = review.proof;
+        review.proof = null;
+        await openReview();
+        assert.equal(await btn('复验原候选').isEnabled(), verify, name);
+        assert.equal(
+          await tab
+            .locator('.inspector button')
+            .filter({ hasText: /^准备(写回|撤销|提交)$/ })
+            .count(),
+          0,
+          name,
+        );
+        review.proof = passed;
         checks.push(name);
       }
       // An event has advanced the project while the replacement review is
@@ -454,7 +476,7 @@ try {
         review.delivery = { kinds: ['undo', 'commit'], pendingUntil: 0 };
         assert(await Promise.race([started.promise, tab.waitForTimeout(5000)]), 'missing review request');
         assert(await btn('准备写回').isDisabled(), 'stale review during a delayed read');
-        assert(await btn('复验原候选').isDisabled());
+        assert.equal(await btn('复验原候选').count(), 0);
       } finally {
         pauseReview = undefined;
         release.resolve();
@@ -489,14 +511,16 @@ try {
         );
         assert(await restored.isVisible());
         assert.equal(await guidance.count(), 0);
-        for (const name of [...write, ...after, '复验原候选']) assert(await btn(name).isDisabled(), name);
+        assert.equal(await btn('复验原候选').count(), 0);
+        for (const name of [...write, ...after]) assert(await btn(name).isDisabled(), name);
       } finally {
         pauseReview = undefined;
         resume.resolve();
       }
       await guidance.waitFor();
       assert(await restored.isVisible());
-      for (const name of [...write, '复验原候选']) assert(await btn(name).isEnabled(), name);
+      assert.equal(await btn('复验原候选').count(), 0);
+      for (const name of write) assert(await btn(name).isEnabled(), name);
       for (const name of after) assert(await btn(name).isDisabled(), name);
       checks.push('restored-receipt-before-fresh-review');
       review.tickets = [];

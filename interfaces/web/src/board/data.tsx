@@ -1,3 +1,4 @@
+import { conversationName } from '../request-text.js';
 import type {
   ActivityPage,
   ExecutionPage,
@@ -6,10 +7,11 @@ import type {
   WebCommand,
 } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
-import type { Request, Snapshot } from '../channel.js';
+import type { Project, Request, Snapshot } from '../channel.js';
 import type { Page } from '../navigation.js';
+import { decisionText } from './progress.js';
 import { interrupted } from '../turn-recovery.js';
-import { Icon, type IconName, short, when } from '../ui.js';
+import { Icon, type IconName, when } from '../ui.js';
 
 type Pages = { overview: OverviewPage; activity: ActivityPage; execution: ExecutionPage; tasks: TasksPage };
 type Params<T> = T extends { action: keyof Pages } ? Omit<T, 'after' | 'watermark'> : never;
@@ -19,8 +21,18 @@ export type Task = TasksPage['items'][number];
 export type Activity = ActivityPage['items'][number];
 export type Link = { run: string; session: string };
 export type Focus = Link & { task?: string; tab?: number };
+export type ChatLinks = {
+  session: string;
+  ids: string[];
+  cursor?: number;
+  topics?: { session: string; names: ReadonlyMap<string, string> };
+  prompt?: Link & { question?: string; plan: boolean };
+};
 export type Board = {
   request: Request;
+  project: Project;
+  generation: number;
+  topics?: ChatLinks['topics'];
   recovery: boolean;
   epoch: number;
   cursor: number;
@@ -34,20 +46,22 @@ export type Board = {
   open: (page: Page, source?: Link) => void;
   inspect: (target: Focus) => void;
   folders: () => void;
+  reply?: (target: Link) => void;
+  prompt?: ChatLinks['prompt'];
 };
 export const sections: [Page, IconName, string, string][] = [
   ['board', 'board', '总览', 'Overview'],
   ['activity', 'pulse', '活动流', 'Activity'],
-  ['execution', 'branch', '执行图', 'Flows'],
-  ['tree', 'graph', '任务树', 'Tasks'],
-  ['agents', 'person', 'Agent', 'Agents'],
+  ['tree', 'task', '任务进度', 'Tasks'],
+  ['agents', 'person', '分工', 'Team roles'],
+  ['execution', 'branch', '流程详情', 'Workflow details'],
   ['results', 'diff', '成果与证据', 'Results'],
 ];
 export const destinations: [Page, IconName, string, string][] = [
   ['board', 'board', '工作台', 'Workbench'],
   ['chat', 'chat', '会话', 'Chat'],
   ['activity', 'pulse', '活动流', 'Activity'],
-  ['execution', 'branch', '执行中心', 'Execution'],
+  ['tree', 'task', '任务进度', 'Tasks'],
   ['approval', 'bell', '待我处理', 'My inbox'],
   ['results', 'code', '代码与成果', 'Code & results'],
   ['collaboration', 'arcs', '协作', 'Collaboration'],
@@ -55,10 +69,10 @@ export const destinations: [Page, IconName, string, string][] = [
 ];
 export function parent(page: Page): Page {
   switch (page) {
-    case 'tree':
+    case 'execution':
     case 'agents':
     case 'organization':
-      return 'execution';
+      return 'tree';
     case 'files':
       return 'results';
     case 'intervention':
@@ -72,13 +86,19 @@ export function parent(page: Page): Page {
   }
 }
 export function usePage<T extends Filter>(
-  ctx: { request: Request; epoch: number; cursor: number },
+  ctx: Pick<Board, 'request' | 'epoch' | 'cursor' | 'project' | 'generation'>,
   query: T,
   enabled = true,
 ) {
-  const { request, epoch, cursor } = ctx;
+  const {
+    request,
+    epoch,
+    cursor,
+    project: { id: project, trust },
+    generation,
+  } = ctx;
   const filter = JSON.stringify(query);
-  const key = epoch + '|' + cursor + '|' + filter;
+  const key = JSON.stringify([project, trust, generation, epoch, cursor, filter]);
   const [offset, set] = useState({ key, trail: [0] });
   const [response, put] = useState<{ id: string; data?: Pages[T['action']]; error?: string }>();
   const trail = offset.key === key ? offset.trail : [0];
@@ -91,7 +111,14 @@ export function usePage<T extends Filter>(
     void request<Pages[T['action']]>({ ...JSON.parse(filter), after, watermark: cursor }, controller.signal)
       .then((data) => {
         if (!live) return;
-        if (cursor !== data.cursor || (data.next !== null && data.next <= after)) throw Error('CONFLICT');
+        if (
+          data.project !== project ||
+          data.trust !== trust ||
+          data.generation !== generation ||
+          cursor !== data.cursor ||
+          (data.next !== null && data.next <= after)
+        )
+          throw Error('CONFLICT');
         put({ id, data });
       })
       .catch((e) => {
@@ -101,7 +128,7 @@ export function usePage<T extends Filter>(
       live = false;
       controller.abort();
     };
-  }, [filter, id, request, cursor, after, epoch, enabled]);
+  }, [filter, id, request, cursor, after, epoch, enabled, project, trust, generation]);
   const current = enabled && response?.id === id ? response : undefined;
   const next = current?.data?.next;
   return {
@@ -155,6 +182,10 @@ const labels: Record<string, [string, string]> = {
   running: ['执行中', 'Running'],
   verifying: ['复验中', 'Verifying'],
   completed: ['已完成', 'Completed'],
+  answered: ['已回复', 'Answered'],
+  working: ['开发中', 'In progress'],
+  waiting: ['仍有任务在等待', 'Tasks waiting'],
+  acceptance: ['待验收', 'Ready for review'],
   failed: ['失败', 'Failed'],
   approval: ['等待审批', 'Awaiting approval'],
   pending: ['待确认', 'Pending'],
@@ -164,14 +195,14 @@ const labels: Record<string, [string, string]> = {
   paused: ['已暂停', 'Paused'],
   blocked: ['被阻塞', 'Blocked'],
   dependency: ['等待前置任务', 'Waiting for dependencies'],
-  'waiting-dependency': ['被阻塞', 'Blocked'],
+  'waiting-dependency': ['等待前置任务', 'Waiting for prerequisites'],
   'waiting-approval': ['等待审批', 'Awaiting approval'],
-  'waiting-review': ['待复验', 'Awaiting review'],
+  'waiting-review': ['结果待核查', 'Check outcome'],
   cancelled: ['已取消', 'Cancelled'],
   cancelling: ['取消中', 'Cancelling'],
   pausing: ['暂停中', 'Pausing'],
   replanning: ['重新规划', 'Replanning'],
-  settled: ['已结算', 'Settled'],
+  settled: ['已结束', 'Finished'],
   observed: ['已记录', 'Recorded'],
   missing: ['暂无证据', 'No evidence'],
   stale: ['证据已失效', 'Stale evidence'],
@@ -186,11 +217,11 @@ const labels: Record<string, [string, string]> = {
   applied: ['已写回', 'Applied'],
   restored: ['已撤销', 'Restored'],
   committed: ['已提交', 'Committed'],
-  ask: ['提问', 'Ask'],
+  ask: ['咨询', 'Ask'],
   plan: ['计划', 'Plan'],
   build: ['构建', 'Build'],
-  main: ['Main', 'Main'],
-  worker: ['Worker', 'Worker'],
+  main: ['主会话', 'Main'],
+  worker: ['工作会话', 'Work session'],
   user: ['用户', 'User'],
   host: ['本机', 'Host'],
   developer: ['开发', 'Developer'],
@@ -203,15 +234,21 @@ const labels: Record<string, [string, string]> = {
   goal: ['目标', 'Goal'],
   task: ['任务', 'Task'],
   assignment: ['分配', 'Assignment'],
-  attempt: ['尝试', 'Attempt'],
-  candidate: ['候选', 'Candidate'],
+  attempt: ['任务执行', 'Task execution'],
+  candidate: ['文件修改', 'Changes'],
   decision: ['决定', 'Decision'],
-  organization: ['组织快照', 'Organization snapshot'],
+  organization: ['分工更新', 'Team update'],
   request: ['用户请求', 'Request'],
   conversation: ['会话', 'Session'],
-  run: ['运行', 'Run'],
+  run: ['处理请求', 'Request progress'],
   recovery: ['结果核查', 'Recovery'],
-  intervention: ['受控介入', 'Intervention'],
+  intervention: ['需要协助', 'Assistance'],
+  takeover: ['接手任务', 'Takeover'],
+  assist: ['辅助', 'Assistance'],
+  integration: ['集成', 'Integration'],
+  human: ['人工协助', 'Human assistance'],
+  arbitration: ['协调分歧', 'Arbitration'],
+  domain: ['领域支持', 'Domain support'],
   origin: ['起点', 'Origin'],
   input: ['输入', 'Input'],
   produces: ['产出', 'Produces'],
@@ -225,6 +262,7 @@ const labels: Record<string, [string, string]> = {
   disclose: ['外发审批', 'Disclosure approval'],
   execute: ['执行审批', 'Execution approval'],
   verify: ['待复验', 'Verify candidate'],
+  evaluating: ['评估中', 'Evaluating'],
   inspect: ['核查原操作', 'Check original request'],
   resume: ['继续或取消', 'Resume or cancel'],
   apply: ['写回决定', 'Write back'],
@@ -236,7 +274,7 @@ const labels: Record<string, [string, string]> = {
   accepted: ['已接受', 'Accepted'],
 };
 export const label = (key: string | null | undefined, en: boolean) =>
-  labels[key ?? 'unsynced']?.[en ? 1 : 0] ?? key;
+  (key && Object.hasOwn(labels, key) && labels[key]?.[+en]) || (en ? 'Not synced' : '未同步');
 // Event states are shared with tasks, delivery and verification. Only a
 // model run itself can be recovered by preparing a new chat message.
 export function activityState(event: Activity) {
@@ -247,18 +285,28 @@ export function activityState(event: Activity) {
 }
 export const time = (at: number | null, en: boolean) => (at === null ? label(null, en) : when(at));
 export function Badge({ state, en }: { state: string | null; en: boolean }) {
-  const good = ['completed', 'passed', 'approved', 'applied', 'committed', 'settled', 'resolved'].includes(
-    state ?? '',
-  );
-  const bad = ['failed', 'blocked', 'rejected', 'stale', 'waiting-dependency'].includes(state ?? '');
-  const busy = ['running', 'assigned', 'verifying', 'queued', 'text'].includes(state ?? '');
+  const good = [
+    'completed',
+    'answered',
+    'passed',
+    'approved',
+    'applied',
+    'committed',
+    'settled',
+    'resolved',
+  ].includes(state ?? '');
+  const bad = ['failed', 'blocked', 'rejected', 'stale'].includes(state ?? '');
+  const busy = ['running', 'working', 'assigned', 'verifying', 'queued', 'text'].includes(state ?? '');
   const alert = [
+    'acceptance',
+    'waiting',
     'review',
     'interrupted',
     'unknown',
     'approval',
     'pending',
     'waiting-approval',
+    'waiting-review',
     'paused',
     'inspect',
     'writing',
@@ -275,25 +323,25 @@ export function Badge({ state, en }: { state: string | null; en: boolean }) {
 }
 export function title(c: Board, session: string) {
   const found = c.snapshot.items.find((s) => s.id === session && s.state !== 'cleared');
-  return found?.title ?? (c.en ? 'Conversation ' : '会话 ') + short(session);
+  return found ? conversationName(found, c.en) : c.en ? 'Earlier conversation' : '较早的会话';
 }
-export function attention(w: Work, en: boolean) {
-  if (w.attention === 'failed') return en ? 'Recheck failed' : '复验失败';
-  if (w.attention === 'delivery') return en ? 'Undo or commit locally' : '撤销或本地提交';
-  if (w.attention === 'inspect')
-    return w.mode === 'build'
-      ? en
-        ? 'Check build outcome'
-        : '核查工程结果'
-      : en
-        ? 'Check original receipt'
-        : '核查原回执';
-  return label(w.attention, en);
+export function workName(c: Board, w: Work) {
+  const date = new Date(w.created).toLocaleString(c.en ? 'en' : 'zh-CN', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  return [title(c, w.session), w.recheck ? (c.en ? 'Recheck' : '复验') : label(w.mode, c.en), date].join(
+    ' · ',
+  );
 }
+export const attention = decisionText;
 export function nextPage(w: Work): Page {
   if (w.attention === 'inspect') return 'recovery';
   if (w.approval !== null) return 'approval';
-  if (w.attention === 'intervention') return 'intervention';
+  if (w.attention === 'intervention') return 'chat';
   if (w.result) return 'results';
   return 'chat';
 }

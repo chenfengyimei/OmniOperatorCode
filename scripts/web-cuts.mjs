@@ -230,7 +230,12 @@ export async function recoverDeliveries(options) {
   const linked = [];
   async function inspect(id, key) {
     await button('核查与恢复').click();
-    const card = page.locator('article.record').filter({ hasText: id.slice(0, 10) });
+    const records = page.locator('article.record');
+    await records.first().waitFor();
+    const named = !!(await records.first().getAttribute('data-ticket'));
+    const card = !named
+      ? records.filter({ hasText: id.slice(0, 10) })
+      : page.locator('article.record[data-ticket="' + id + '"]');
     await card.waitFor();
     assert.equal(await card.getByRole('button', { name: /确认|拒绝/ }).count(), 0);
     const res = response('ticket');
@@ -238,12 +243,21 @@ export async function recoverDeliveries(options) {
     const reply = await (await res).json();
     assert(reply.ok && reply.result.id === id);
     if (cuts.checkTickets) {
-      const { digest, state } = reply.result;
-      await card.getByText(digest, { exact: true }).waitFor();
-      const intent = page.locator('.recent-row button.nav').filter({ hasText: key.slice(0, 10) });
+      const { state } = reply.result;
+      const verified = (scope) =>
+        named
+          ? scope.locator('[data-verified-ticket="' + id + '"]')
+          : scope.getByText(reply.result.digest, { exact: true });
+      await verified(card).waitFor();
+      const intent = !named
+        ? page.locator('.recent-row button.nav').filter({ hasText: key.slice(0, 10) })
+        : page.locator('.recent-row button.nav[data-intent="' + key + '"]');
       await intent.click();
       const detail = page.getByTestId('intent-detail');
-      await detail.getByText(key, { exact: true }).waitFor();
+      await (named
+        ? detail.locator('.receipt-result[data-intent="' + key + '"]')
+        : detail.getByText(key, { exact: true })
+      ).waitFor();
       const desktop = page.viewportSize();
       await page.setViewportSize({ width: 320, height: 480 });
       const link = button('核查关联单据', detail);
@@ -254,7 +268,7 @@ export async function recoverDeliveries(options) {
       const actual = await pending;
       assert.equal(actual.request().postDataJSON().body.ticket, id);
       assert.deepEqual((await actual.json()).result, reply.result);
-      await detail.getByText(digest, { exact: true }).waitFor();
+      await verified(detail).waitFor();
       await detail.locator('.status[data-state=' + state + ']').waitFor();
       assert.equal(await detail.getByRole('button').count(), 1);
       assert(

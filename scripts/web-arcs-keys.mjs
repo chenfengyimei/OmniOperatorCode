@@ -203,7 +203,13 @@ async function journey(width, en) {
     const pending = async () => {
       await check.waitFor();
       assert(await submit.isDisabled());
-      assert((await ui.locator('.warning code').textContent()).includes(attempts.at(-1)));
+      const receipt = ui.locator('.warning [data-intent]');
+      if (kit && !(await receipt.count()))
+        assert((await ui.locator('.warning code').textContent()).includes(attempts.at(-1)));
+      else {
+        assert.equal(await receipt.getAttribute('data-intent'), attempts.at(-1));
+        assert(!(await ui.textContent()).includes(attempts.at(-1)));
+      }
     };
     async function edit(kind, id) {
       trial = kind;
@@ -278,7 +284,7 @@ async function journey(width, en) {
     }
     assert.equal((await inspect()).state, 'accepted');
     await ui
-      .locator('aside .record code')
+      .locator(kit ? 'aside .record :is(code,bdi)' : 'aside .record bdi')
       .filter({ hasText: /^first$/ })
       .waitFor();
     assert(!(await submit.isDisabled()));

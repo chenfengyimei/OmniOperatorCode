@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WebCommand } from '@omnioperator/wb-contracts';
+import {
+  groupOf,
+  nextStep,
+  planChoices,
+  planDraft,
+  questionFor,
+  readTasks,
+  requestHeading,
+  taskName,
+} from '../interfaces/web/src/board/progress.ts';
+import { conversationName, requestText } from '../interfaces/web/src/request-text.ts';
 import { buildPreflightIssue, buildPreflightText } from '../interfaces/web/src/build-preflight.ts';
 import type { Request, Run, Thread } from '../interfaces/web/src/channel.ts';
 import {
@@ -375,4 +386,137 @@ test('build preflight blocks missing isolation before a run is submitted', () =>
     'model',
   );
   assert.match(buildPreflightText('absent', false), /隔离环境/);
+});
+
+test('only completed plans with explicit alternatives offer choices, never a numbered workflow', () => {
+  const plan: Run = {
+    ...base,
+    mode: 'plan',
+    state: 'completed',
+    input: '优化搜索\n\n[Source reference {}]\nprivate',
+    answer: '**方案 A：** 使用缓存\n- 方案 B：重新索引\n你更希望哪一个？\n',
+  };
+  assert.equal(questionFor(plan), '你更希望哪一个？');
+  assert.deepEqual(planChoices(plan), ['方案 A： 使用缓存', '方案 B：重新索引']);
+  for (const answer of [
+    '1. implement\n2. test\nReady?',
+    'Option A: yes\nOption A: no\nWhich?',
+    'Plan A: add\nPlan B: remove\nPlan C: leave\nPlan D: pause\nPlan E: skip\nWhich?',
+    '~~~\nPlan A: add\nPlan B: revert\n~~~\nWhich?',
+    'Plan A: ' + 'a'.repeat(120) + '\nPlan B: revert\nWhich?',
+    'Plan A: A\nPlan B: B\nI will start.',
+  ]) {
+    assert.deepEqual(planChoices({ ...plan, answer }), []);
+  }
+  assert.deepEqual(planChoices({ ...plan, mode: 'ask' }), []);
+  assert.equal(questionFor({ ...plan, mode: 'build' }), undefined);
+  assert.equal(questionFor({ ...plan, state: 'running' }), undefined);
+  const draft = planDraft({ ...plan, answer: '先索引，再测试。' }, true, false);
+  assert(draft?.includes('优化搜索') && draft.includes('再测试') && !draft.includes('private'));
+  assert(!planDraft({ ...plan, state: 'running' }, true, false));
+  assert(!planDraft({ ...plan, answer: '内容'.repeat(2600) }, false, false));
+});
+
+test('task status follows the task and named prerequisites only within the same request', () => {
+  const t = {
+    id: 'blocked',
+    session: 'first',
+    run: 'build',
+    profile: 'developer',
+    intervention: null,
+    state: 'waiting-dependency',
+    requires: ['one', 'two'],
+  } as Parameters<typeof nextStep>[0];
+  assert.equal(groupOf(t), 'waiting');
+  assert.equal(groupOf({ ...t, intervention: 'escalated' }), 'decision');
+  assert.equal(groupOf({ ...t, state: 'completed', intervention: 'escalated' }), 'done');
+  assert.equal(groupOf({ ...t, state: 'blocked' }), 'stuck');
+  assert.equal(groupOf({ ...t, state: 'waiting-review' }), 'stuck');
+  assert.equal(groupOf({ ...t, state: 'verifying' }), 'active');
+  assert.equal(groupOf({ ...t, state: 'unknown-state' }), 'other');
+  const other = { ...t, id: 'one', state: 'running', profile: 'reviewer' };
+  assert.equal(
+    nextStep(t, false, [other, { ...other, id: 'two', profile: 'developer', run: 'different' }]),
+    '正在等待独立评审',
+  );
+  assert.match(nextStep(t, false, [{ ...other, session: 'second' }]), /尚未同步/);
+  assert.equal(taskName('worker-10', false, 'private-workstream'), '项目任务');
+  assert.equal(taskName('__proto__', true, 'constructor'), 'Project task');
+  assert.equal(taskName('reviewer', false, 'search'), '搜索功能 · 独立评审');
+  assert.equal(
+    requestHeading({ ...base, mode: 'build', input: '优化项目索引\n\n[Source reference {}]\nprivate' }),
+    '优化项目索引',
+  );
+  for (const input of [
+    'private-input',
+    'Verify fixed candidate ' + 'b'.repeat(64),
+    '检查 task-30',
+    '运行 7b14d3df-5255-1234-1234-123456789012',
+    '```javascript',
+  ]) {
+    assert.equal(requestHeading({ ...base, mode: 'build', input }), undefined);
+  }
+});
+
+test('long project task windows reject mixed projects, grants, generations, cursors, duplicates and gaps', async () => {
+  const ctx = { project: 'one', trust: 7, generation: 2, cursor: 123, session: 'main', run: 'build' };
+  async function read(patch: object = {}, start = 0) {
+    const request: Request = async <T>(cmd: WebCommand) => {
+      assert(cmd.action === 'tasks');
+      assert.equal(cmd.session, ctx.session);
+      assert.equal(cmd.watermark, ctx.cursor);
+      const after = cmd.after;
+      const item = { session: ctx.session, run: ctx.run, id: 'step' + after };
+      return {
+        ...ctx,
+        total: 18,
+        next: after === 17 ? null : after + 1,
+        items: [item],
+        ...(after === 1 ? patch : {}),
+      } as T;
+    };
+    return readTasks(request, ctx, start, new AbortController().signal);
+  }
+  const first = await read();
+  assert.equal(first.next, 16);
+  assert.equal(first.items.length, 16);
+  assert.equal((await read({}, 16)).items.length, 2);
+  for (const patch of [
+    { project: 'wrong' },
+    { trust: 8 },
+    { generation: 3 },
+    { cursor: 124 },
+    { total: 17 },
+    { items: [] },
+    { next: 4 },
+    { next: null },
+    { items: [{ session: 'other', run: 'build', id: 'a' }] },
+    { items: [{ session: 'main', run: 'different', id: 'b' }] },
+    { items: [{ session: 'main', run: 'build', id: 'step0' }] },
+  ])
+    await assert.rejects(read(patch), /CONFLICT/);
+});
+
+test('chat reference display translates only known headers, preserving file lines and ordinary text', () => {
+  const hash = 'f'.repeat(64);
+  const source = { file: 'src/main.ts', digest: hash, line: 4, end: 5 };
+  const quote = (data: object, kind = 'Source') =>
+    '需求\n\n[' + kind + ' reference ' + JSON.stringify(data) + ']\n一\n二';
+  assert.equal(requestText(quote(source), false), '需求\n\n[源码 · src/main.ts · L4–5]\n一\n二');
+  assert.equal(
+    requestText(quote({ ...source, candidate: hash, base: hash, side: 'base', run: 'build' }, 'Diff'), true),
+    '需求\n\n[Before · src/main.ts · L4–5]\n一\n二',
+  );
+  for (const patch of [{ extra: true }, { line: 0 }, { end: 36 }, { digest: 'example' }]) {
+    const original = quote({ ...source, ...patch });
+    assert.equal(requestText(original, false), original);
+  }
+  assert.equal(requestText('Verify fixed candidate ' + hash, false), '再次检查这份修改');
+  assert.equal(
+    requestText('原例 Verified isolated candidate ' + hash, true),
+    '原例 Verified isolated candidate ' + hash,
+  );
+  const row = { id: '7b14d3df-52', title: '… 7b14d3df', created: 1 };
+  assert(!conversationName(row, true).includes('7b14d3df'));
+  assert.equal(conversationName({ ...row, title: 'Fix task-14' }, false), 'Fix task-14');
 });

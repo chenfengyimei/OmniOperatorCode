@@ -3,23 +3,12 @@ import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
 import { ToolObservation } from '../observations.js';
 import type { useDelivery } from '../receipt.js';
-import { interrupted, runState } from '../turn-recovery.js';
-import { Icon, Modal, short } from '../ui.js';
-import {
-  attention,
-  Badge,
-  type Board,
-  type Focus,
-  label,
-  nextPage,
-  Pager,
-  sections,
-  time,
-  title,
-  usePage,
-  Wait,
-} from './data.js';
-import { Flows, TaskDetails, Tasks } from './execution.js';
+import { interrupted } from '../turn-recovery.js';
+import { Icon, Modal } from '../ui.js';
+import { Badge, type Board, type Focus, label, Pager, sections, time, title, usePage, Wait } from './data.js';
+import { taskName, workStatus } from './progress.js';
+import { Decision, Tasks } from './tasks.js';
+import { Flows, TaskDetails } from './execution.js';
 import { Overview, ResultLine, Team } from './home.js';
 import { ActivityFeed } from './timeline.js';
 
@@ -51,11 +40,11 @@ export function Results({ c, tools, delivery, attach }: Props) {
       {w && r ? (
         <>
           <div className="wb-chain">
+            <b>
+              {title(c, w.session)} · {time(w.created, en)}
+            </b>
             <span>
-              {en ? 'Candidate' : '候选'} {short(r.candidate)}
-            </span>
-            <span>
-              {r.files} {en ? 'changed files' : '个文件差异'}
+              {r.files} {en ? 'changed files' : '个文件有改动'}
             </span>
             <span>
               {r.tests} {en ? 'tests' : '项测试'}
@@ -65,7 +54,7 @@ export function Results({ c, tools, delivery, attach }: Props) {
             </span>
             <span>
               {en ? 'Delivery' : '交付'} ·{' '}
-              {r.delivery ? label(r.delivery, en) : en ? 'No receipt' : '暂无单据'}
+              {r.delivery ? label(r.delivery, en) : en ? 'No receipt' : '暂未写回'}
             </span>
           </div>
           <div className="wrap">
@@ -79,7 +68,7 @@ export function Results({ c, tools, delivery, attach }: Props) {
               {en ? 'Source chat' : '来源会话'}
             </button>
             <button type="button" onClick={() => c.inspect(w)}>
-              {en ? 'Run details' : '运行详情'}
+              {en ? 'Request details' : '请求详情'}
             </button>
           </div>
           {blocked ? (
@@ -113,18 +102,18 @@ export function Results({ c, tools, delivery, attach }: Props) {
       ) : run && !selected.data ? (
         <Wait en={en} error={selected.error} />
       ) : null}
-      <h3>{en ? 'Candidates' : '候选记录'}</h3>
+      <h3>{en ? 'Change history' : '修改记录'}</h3>
       {list.data ? (
         list.data.items.length ? (
           list.data.items.map((w) => <ResultLine key={w.run} w={w} c={c} />)
         ) : (
           <div className="wb-empty">
             <Icon name="diff" size={28} />
-            <b>{en ? 'No candidates yet' : '暂无候选版本'}</b>
+            <b>{en ? 'No changes yet' : '暂无修改'}</b>
             <span>
               {en
                 ? 'Request a build in chat to review its changes and evidence.'
-                : '在会话中发起构建后，可在这里查看候选、文件差异和测试证据。'}
+                : '在会话中选择「构建」后，可在这里查看文件改动和测试结果。'}
             </span>
             <button type="button" className="outline" onClick={() => c.open('chat')}>
               {en ? 'Open chat' : '进入会话'}
@@ -178,14 +167,6 @@ export function Workspace(props: Props & { channel: Channel; access: Access }) {
         <Tasks key={page + c.run} c={c} agents={page === 'agents'} />
       )}
       {page === 'results' && <Results {...props} />}
-      {['tree', 'agents', 'execution'].includes(page) && (
-        <footer>
-          <button type="button" onClick={() => c.open('organization')}>
-            {en ? 'OWA records' : 'OWA 原始记录'}
-            <Icon name="arrow" />
-          </button>
-        </footer>
-      )}
     </div>
   );
 }
@@ -204,7 +185,7 @@ export function Details({
   const { en } = c;
   return (
     <Modal
-      title={target.task ? (en ? 'Task details' : '任务详情') : en ? 'Run details' : '运行详情'}
+      title={target.task ? (en ? 'Task details' : '任务详情') : en ? 'Request details' : '请求详情'}
       close={close}
     >
       <DetailContent c={c} target={target} tools={tools} />
@@ -227,10 +208,12 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
     { action: 'tasks', run, session, ...(task ? { task } : {}) },
     !!task || (!chatOnly && (tab === 2 || tab === 3)),
   );
-  const row = tasks.data?.items[0];
+  const row = tasks.data?.items.find(
+    (item) => item.run === run && item.session === session && (!task || item.id === task),
+  );
   const tabs = en
-    ? ['Summary', 'Timeline', 'Dependencies', 'Assignment', 'Evidence', 'Decision']
-    : ['摘要', '时间线', '依赖', '分配', '证据', '决定'];
+    ? ['Summary', 'Timeline', 'Prerequisites', 'Team', 'Checks', 'Decision']
+    : ['摘要', '时间线', '依赖', '分工', '检查', '决定'];
   return (
     <div className="wb-detail">
       <div className="wb-sub">
@@ -249,20 +232,24 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
         <>
           <h3>{title(c, session)}</h3>
           <div className="wrap">
-            <Badge state={task ? (row?.state ?? null) : runState(w)} en={en} />
+            <Badge state={task ? (row?.state ?? null) : workStatus(w)} en={en} />
             <small>
               {label(w.mode, en)} · {time(w.updated, en)}
             </small>
           </div>
           {tab === 0 && (
             <>
-              {task && row ? (
-                <TaskDetails tab={tab} t={row} c={c} />
+              {task ? (
+                row ? (
+                  <TaskDetails tab={tab} t={row} c={c} />
+                ) : (
+                  <Wait en={en} error={tasks.data ? 'CONFLICT' : tasks.error} />
+                )
               ) : chatOnly ? (
                 <p>
                   {en
-                    ? 'This message is for Main. No Worker was assigned.'
-                    : '这是发给 Main 的消息，没有派发 Worker 任务。'}
+                    ? 'Main handled this message directly. No development work was assigned.'
+                    : '这条消息由主会话直接处理，没有分配开发任务。'}
                   {resume &&
                     (en
                       ? ' Return to the message to recover your question or continue from a saved excerpt.'
@@ -270,8 +257,8 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
                 </p>
               ) : (
                 <p>
-                  {en ? 'Tasks' : '任务'} {w.tasks.completed}/{w.tasks.total} · Worker {w.workers} ·{' '}
-                  {label(w.current?.profile ?? 'main', en)}
+                  {en ? 'Completed' : '已完成'} {w.tasks.completed}/{w.tasks.total} {en ? 'tasks' : '项任务'}
+                  {w.current && ' · ' + taskName(w.current.profile, en)}
                 </p>
               )}
               {w.block && (
@@ -279,15 +266,6 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
                   {en ? 'Blocked by' : '阻塞原因'} · {label(w.block, en)}
                 </p>
               )}
-              <details>
-                <summary>{en ? 'Source IDs' : '来源编号'}</summary>
-                <p>
-                  {en ? 'Session' : '会话'} · {session}
-                </p>
-                <p>
-                  {en ? 'Run' : '运行'} · {run}
-                </p>
-              </details>
             </>
           )}
           {tab === 1 && <ActivityFeed c={c} source={run} {...(task ? { task } : {})} />}
@@ -308,10 +286,9 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
                     onClick={() => c.inspect({ run, session, task: t.id, tab })}
                   >
                     <span>
-                      {label(t.profile, en)} · {short(t.id)}
+                      {taskName(t.profile, en, t.stream)}
                       <small>
-                        {en ? 'Attempts' : '尝试'} {t.attempts} · {en ? 'Dependencies' : '前置依赖'}{' '}
-                        {t.requires?.length ?? '—'}
+                        {en ? 'Prerequisites' : '前置任务'} {t.requires?.length ?? '—'}
                       </small>
                     </span>
                     <Badge state={t.state} en={en} />
@@ -328,7 +305,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
                 </p>
               )}
               <p>
-                {en ? 'Run receipts' : '运行证明'} {w.proofs}
+                {en ? 'Recorded checks' : '已记录的检查'} {w.proofs}
               </p>
               {w.mode === 'build' && <ToolObservation key={run + c.epoch} tools={tools} run={run} />}
               {w.result && <ResultLine c={c} w={w} />}
@@ -337,18 +314,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
           {tab === 5 && (
             <>
               {w.attention ? (
-                <>
-                  <p>{attention(w, en)}</p>
-                  <button type="button" className="primary" onClick={() => c.open(nextPage(w), w)}>
-                    {w.attention === 'inspect'
-                      ? en
-                        ? 'Inspect original'
-                        : '核查原操作'
-                      : en
-                        ? 'Review scope'
-                        : '查看影响范围'}
-                  </button>
-                </>
+                <Decision c={c} w={w} />
               ) : (
                 <p>{en ? 'No decision requested.' : '当前无需决定。'}</p>
               )}
@@ -358,18 +324,18 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
             <button
               type="button"
               className={resume ? 'primary' : 'outline'}
-              onClick={() => c.open('chat', w)}
+              onClick={() => (resume && c.reply ? c.reply(w) : c.open('chat', w))}
             >
               {resume ? (en ? 'Continue in chat' : '回到会话继续') : en ? 'Source chat' : '来源会话'}
             </button>
             {!chatOnly && (
               <button type="button" className="outline" onClick={() => c.open('tree', w)}>
-                {en ? 'Task tree' : '任务树'}
+                {en ? 'Task progress' : '任务进度'}
               </button>
             )}
             {w.result && (
               <button type="button" className="outline" onClick={() => c.open('results', w)}>
-                {en ? 'Results' : '成果证据'}
+                {en ? 'Review changes' : '查看改动'}
               </button>
             )}
           </footer>

@@ -1,9 +1,22 @@
-import type { ExecutionPage, TasksPage } from '@omnioperator/wb-contracts';
-import { useEffect, useId, useState } from 'react';
+import type { ExecutionPage } from '@omnioperator/wb-contracts';
+import { useState } from 'react';
+import { nextStep, taskName, workStatus } from './progress.js';
+import { Decision, useTasks } from './tasks.js';
 import { ancestors } from '../trace.js';
-import { runState } from '../turn-recovery.js';
-import { Icon, short } from '../ui.js';
-import { Badge, type Board, label, Pager, type Task, time, title, usePage, Wait } from './data.js';
+import { Icon } from '../ui.js';
+import {
+  Badge,
+  type Board,
+  label,
+  Pager,
+  type Task,
+  time,
+  title,
+  usePage,
+  Wait,
+  type Work,
+  workName,
+} from './data.js';
 
 type Node = ExecutionPage['items'][number]['target'];
 function Blank({ c }: { c: Board }) {
@@ -12,7 +25,9 @@ function Blank({ c }: { c: Board }) {
       <Icon name="graph" size={30} />
       <b>{c.en ? 'No matching records' : '没有符合条件的记录'}</b>
       <span>
-        {c.en ? 'Assignments appear when the host reports them.' : '宿主回传任务和分配后，可在这里查看。'}
+        {c.en
+          ? 'Start a build in chat to see development and review progress.'
+          : '从会话发起一次构建，就能在这里查看开发和评审进度。'}
       </span>
       <button type="button" className="outline" onClick={() => c.open('chat')}>
         {c.en ? 'Open chat' : '进入会话'}
@@ -34,7 +49,7 @@ function Mode({ en, graph, toggle }: { en: boolean; graph: boolean; toggle: (v: 
     </div>
   );
 }
-function Runs({
+export function Runs({
   c,
   run,
   select,
@@ -53,14 +68,16 @@ function Runs({
       <select
         autoComplete="off"
         value={run}
-        aria-label={en ? 'Run' : '选择运行'}
+        aria-label={en ? 'Request' : '选择请求'}
         onChange={(e) => select(e.target.value)}
       >
-        {all && <option value="">{en ? 'All runs' : '所有运行'}</option>}
-        {run && !options.some((x) => x.run === run) && <option value={run}>{short(run)}</option>}
+        {all && <option value="">{en ? 'All requests' : '全部请求'}</option>}
+        {run && !options.some((x) => x.run === run) && (
+          <option value={run}>{en ? 'Selected request' : '已选请求'}</option>
+        )}
         {options.map((w) => (
           <option key={w.run} value={w.run}>
-            {label(w.mode, en)} · {title(c, w.session)} · {short(w.run)}
+            {workName(c, w)}
           </option>
         ))}
       </select>
@@ -70,13 +87,170 @@ function Runs({
 }
 export function Flows({ c }: { c: Board }) {
   const { en } = c;
-  const [info, switchFlow] = useState(false),
-    [graph, toggle] = useState(true),
-    [chosen, select] = useState(c.run);
+  const [chosen, select] = useState(c.run);
   const run = chosen || c.overview?.items[0]?.run || '';
-  const page = usePage(c, { action: 'execution', flow: info ? 'information' : 'execution', run }, !!run);
-  const data = page.data;
+  const current = c.overview?.items.find((item) => item.run === run);
+  const request = usePage(c, { action: 'overview', run }, !!run && !current);
+  const w = current ?? request.data?.items.find((item) => item.run === run);
   if (!run) return <Blank c={c} />;
+  return (
+    <section className="flow-progress">
+      <div className="flow-select">
+        <h2>{en ? 'Request progress' : '需求进展'}</h2>
+        <Runs c={c} run={run} select={select} />
+      </div>
+      {w ? (
+        <RequestProgress key={w.run} c={c} w={w} />
+      ) : (
+        <Wait en={en} error={request.data ? 'CONFLICT' : request.error} />
+      )}
+    </section>
+  );
+}
+
+function RequestProgress({ c, w }: { c: Board; w: Work }) {
+  const { en } = c;
+  const [expanded, toggle] = useState(false);
+  const t = w.tasks;
+  const topic = c.topics?.session === w.session && c.topics.names.get(w.run);
+  const result = w.result;
+  return (
+    <>
+      <div className="flow-title">
+        <h3>{topic || title(c, w.session)}</h3>
+        <Badge state={workStatus(w)} en={en} />
+      </div>
+      {w.attention && (
+        <div className="progress-decisions">
+          <Decision w={w} c={c} />
+        </div>
+      )}
+      <ol className="flow-steps">
+        <li>
+          <button type="button" onClick={() => c.open('chat', w)}>
+            <Icon name="chat" />
+            <span>
+              <b>{en ? 'Main conversation' : '主会话'}</b>
+              <small>
+                {label(w.mode, en)} · {time(w.created, en)} · {en ? 'View source message' : '查看原消息'}
+              </small>
+            </span>
+            <Icon name="arrow" size={15} />
+          </button>
+        </li>
+        {!!t.total && (
+          <li>
+            <button type="button" onClick={() => c.open('tree', w)}>
+              <Icon name="task" />
+              <span>
+                <b>
+                  {en
+                    ? `${t.completed} of ${t.total} tasks complete`
+                    : `已完成 ${t.completed} / ${t.total} 项任务`}
+                </b>
+                <small>
+                  {[
+                    t.running && (en ? `${t.running} in progress` : `${t.running} 项开发中`),
+                    t.blocked && (en ? `${t.blocked} blocked or waiting` : `${t.blocked} 项受阻或等待协作`),
+                    t.waiting && (en ? `${t.waiting} awaiting checks` : `${t.waiting} 项等待确认或核查`),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || (en ? 'View task progress' : '查看任务进度')}
+                </small>
+              </span>
+              <Icon name="arrow" size={15} />
+            </button>
+          </li>
+        )}
+        {w.current && (
+          <li>
+            <button
+              type="button"
+              onClick={() =>
+                c.inspect({
+                  run: w.run,
+                  session: w.session,
+                  ...(w.current && { task: w.current.task }),
+                  tab: 3,
+                })
+              }
+            >
+              <Icon name="person" />
+              <span>
+                <b>{taskName(w.current.profile, en)}</b>
+                <small>{en ? 'Work sessions and handoffs' : '查看工作会话与交接记录'}</small>
+              </span>
+              <Icon name="arrow" size={15} />
+            </button>
+          </li>
+        )}
+        {!t.total && !w.workers && (
+          <li className="flow-note">
+            {w.mode === 'build'
+              ? en
+                ? 'No assignments have been recorded yet.'
+                : '暂未收到工作会话的分工记录。'
+              : en
+                ? 'Main handles this message directly. No development tasks were assigned.'
+                : '主会话直接处理这条消息，没有分配开发任务。'}
+          </li>
+        )}
+        {result ? (
+          <li>
+            <button type="button" onClick={() => c.open('results', w)}>
+              <Icon name="diff" />
+              <span>
+                <b>
+                  {en
+                    ? `${result.files} changed files · ${result.tests} checks`
+                    : `修改了 ${result.files} 个文件 · ${result.tests} 项检查`}
+                </b>
+                <small>
+                  {en ? 'Recheck' : '复验'} · {label(result.proof, en)}
+                  {result.delivery && ' · ' + label(result.delivery, en)}
+                </small>
+              </span>
+              <Icon name="arrow" size={15} />
+            </button>
+          </li>
+        ) : (
+          !!w.proofs && (
+            <li>
+              <button type="button" onClick={() => c.inspect({ run: w.run, session: w.session, tab: 4 })}>
+                <Icon name="shield" />
+                <span>
+                  {en ? 'View recorded checks' : '查看检查记录'} · {w.proofs}
+                </span>
+                <Icon name="arrow" size={15} />
+              </button>
+            </li>
+          )
+        )}
+      </ol>
+      <button
+        className="flow-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => toggle(!expanded)}
+      >
+        <Icon name={expanded ? 'down' : 'arrow'} size={15} />
+        {en ? 'Task links and sources' : '任务关系与内容来源'}
+      </button>
+      {expanded && <Links c={c} w={w} />}
+    </>
+  );
+}
+
+function Links({ c, w }: { c: Board; w: Work }) {
+  const { en } = c;
+  const [info, switchFlow] = useState(false),
+    [graph, toggle] = useState(false);
+  const run = w.run;
+  const flow = info ? 'information' : 'execution';
+  const page = usePage(c, { action: 'execution', flow, run });
+  const data = page.data;
+  if (data && (data.run !== run || data.session !== w.session || data.flow !== flow))
+    return <Wait en={en} error="CONFLICT" />;
   function node(n: Node) {
     return (
       <button
@@ -96,33 +270,41 @@ export function Flows({ c }: { c: Board }) {
           <Icon
             name={n.kind === 'task' ? 'task' : n.kind === 'worker' ? 'person' : info ? 'folder' : 'pulse'}
           />
-          <strong>{n.kind === 'approval' ? (en ? 'Approval' : '审批') : label(n.kind, en)}</strong>
-          <Badge
-            state={n.kind === 'run' && data ? runState({ mode: data.mode, state: n.state }) : n.state}
-            en={en}
-          />
+          <strong>
+            {n.kind === 'approval'
+              ? en
+                ? 'Approval'
+                : '审批'
+              : n.kind === 'task'
+                ? taskName(n.owner, en)
+                : label(n.kind, en)}
+          </strong>
+          <Badge state={n.kind === 'run' && n.id === run ? workStatus(w) : n.state} en={en} />
         </span>
-        <span>
-          {label(n.owner, en)}
-          {n.attempt !== null && ' · ' + (en ? 'Attempt ' : '尝试 ') + n.attempt} · {short(n.id)}
-        </span>
-        <small>
-          {time(n.updated, en)} · {label(n.proof, en)}
-          {n.block && ' · ' + label(n.block, en)}
-        </small>
+        {n.kind !== 'task' && <span>{label(n.owner, en)}</span>}
+        {(n.updated || n.block || n.proof !== 'missing') && (
+          <small>
+            {[
+              n.updated && time(n.updated, en),
+              n.proof !== 'missing' && label(n.proof, en),
+              n.block && label(n.block, en),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+        )}
       </button>
     );
   }
   return (
     <>
-      <div className="wb-filters">
-        <Runs c={c} run={run} select={select} />
+      <div className="flow-filters">
         <div className="wb-switch">
           <button type="button" aria-pressed={!info} onClick={() => switchFlow(false)}>
-            {en ? 'Execution' : '执行流'}
+            {en ? 'Task links' : '任务关系'}
           </button>
           <button type="button" aria-pressed={info} onClick={() => switchFlow(true)}>
-            {en ? 'Information' : '信息流'}
+            {en ? 'Sources' : '内容来源'}
           </button>
         </div>
         <Mode en={en} graph={graph} toggle={toggle} />
@@ -130,29 +312,19 @@ export function Flows({ c }: { c: Board }) {
       <p className="muted">
         {info
           ? en
-            ? 'Dashed links show where inputs and evidence came from.'
-            : '虚线表示内容来源与使用关系，不代表执行先后。'
+            ? 'Follow the sources of requests, plans and checks.'
+            : '查看需求、计划和检查结果之间的引用关系。'
           : en
-            ? 'Solid links show recorded dependencies, assignments and checks.'
-            : '实线表示已记录的依赖、分配和检查关系。独立起点之间没有已知顺序。'}
+            ? 'Follow the prerequisites, handoffs and checks for this request.'
+            : '查看这次需求由谁处理、要等哪些任务，以及做过哪些检查。'}
       </p>
       {!data ? (
         <Wait en={en} error={page.error} />
       ) : (
         <>
-          <header className="wrap">
-            <h3>{title(c, data.session)}</h3>
-            {!!data.missing && <Badge state={null} en={en} />}
-            <span className="spacer" />
-            {data.mode === 'build' && (
-              <button type="button" onClick={() => c.open('tree', data)}>
-                {en ? 'Tasks' : '查看任务'}
-              </button>
-            )}
-            <button type="button" onClick={() => c.open('chat', data)}>
-              {en ? 'Source chat' : '来源会话'}
-            </button>
-          </header>
+          {!!data.missing && (
+            <p className="warning">{en ? 'Some dependencies are unavailable.' : '部分依赖资料尚未同步。'}</p>
+          )}
           <ol className={'wb-flow ' + (graph ? 'graph' : 'list') + (info ? ' information' : '')}>
             {data.items.map((e) => (
               <li key={[e.source?.kind, e.source?.id, e.target.kind, e.target.id, e.edge].join(':')}>
@@ -182,35 +354,42 @@ function Assignment({ t, c }: { t: Task; c: Board }) {
   const { en } = c;
   return (
     <>
-      <p>
-        {en ? 'Assigned profile' : '分配角色'} · <b>{label(t.profile, en)}</b> · {en ? 'Generation' : '代次'}{' '}
-        {t.generation}
-      </p>
-      <small>
-        {en
-          ? 'Assignment reason and capabilities are only shown when reported by the host.'
-          : '宿主未提供改派原因与完整能力范围。'}
-      </small>
-      <p>
-        {en ? 'Handoffs' : '交接'} {t.transfers} · {en ? 'Suggestions' : '建议'} {t.requests} ·{' '}
-        {en ? 'Intervention' : '介入'} {label(t.intervention, en)}
-      </p>
-      {!t.workers.length && <p>{en ? 'Worker not synced' : 'Worker 未同步'}</p>}
-      {t.attempts > t.workers.length && <p>{en ? 'Latest 64 assignments' : '显示最近 64 条分配'}</p>}
-      {t.workers.map((w) => (
+      <h3>{taskName(t.profile, en, t.stream)}</h3>
+      <p>{en ? 'Main coordinates this work and collects the results.' : '主会话负责任务分配与结果汇总。'}</p>
+      {!!t.transfers && (
+        <p>
+          {en ? 'Handoffs' : '已交接'} · {t.transfers}
+        </p>
+      )}
+      {!!t.requests && (
+        <p>
+          {en ? 'Suggestions' : '收到建议'} · {t.requests}
+        </p>
+      )}
+      {t.intervention && (
+        <p>
+          {en ? 'Assistance' : '协助进度'} · {label(t.intervention, en)}
+        </p>
+      )}
+      {!t.workers.length && <p>{en ? 'No assignments reported yet.' : '尚未收到工作会话的分工记录。'}</p>}
+      {t.attempts > t.workers.length && (
+        <small>{en ? 'Showing recent assignments only.' : '只显示最近的分工记录。'}</small>
+      )}
+      {t.workers.toReversed().map((w) => (
         <div className="wb-row" key={w.id}>
+          <Icon name="person" />
           <span>
-            <b>Worker · {short(w.id)}</b>
-            <small>
-              {en ? 'Generation' : '代次'} {w.generation} · {en ? 'Attempt' : '尝试'} {w.attempt}
-            </small>
+            {w.generation === t.generation
+              ? en
+                ? 'Current work session'
+                : '当前工作会话'
+              : en
+                ? 'Previous work session'
+                : '此前的工作会话'}
           </span>
           <Badge state={w.state} en={en} />
         </div>
       ))}
-      <button type="button" className="outline" onClick={() => c.open('intervention', t)}>
-        {en ? 'Controlled intervention' : '受控介入'}
-      </button>
     </>
   );
 }
@@ -220,68 +399,58 @@ export function TaskDetails({ t, c, tab }: { t: Task; c: Board; tab: number }) {
   if (tab === 2) return <Paths t={t} c={c} />;
   return (
     <div className="wb-facts">
-      <p>
-        {en ? 'Task' : '任务'} · {t.id}
-      </p>
-      <p>
-        {en ? 'Goal' : '目标'} · {short(t.goal)}
-      </p>
-      <p>
-        {en ? 'Plan' : '计划'} · {short(t.plan)}
-      </p>
-      <p>
-        {en ? 'Stream' : '工作流'} · {t.stream ?? label(null, en)}
-      </p>
-      <p>
-        {label(t.profile, en)} · {en ? 'Generation' : '代次'} {t.generation}
-      </p>
-      <p>
-        {en ? 'Updated' : '最近更新'} · {time(t.updated, en)}
-      </p>
-      {t.block && (
+      <h3>{taskName(t.profile, en, t.stream)}</h3>
+      <p>{nextStep(t, en, [])}</p>
+      {!!t.updated && (
+        <small>
+          {en ? 'Updated' : '最近更新'} · {time(t.updated, en)}
+        </small>
+      )}
+      {t.requires && !t.missing ? (
         <p>
-          {en ? 'Blocked by' : '阻塞原因'} · {label(t.block, en)}
+          {t.requires.length
+            ? en
+              ? `${t.requires.length} prerequisites`
+              : `依赖 ${t.requires.length} 项任务`
+            : en
+              ? 'No prerequisites'
+              : '没有前置任务'}
+        </p>
+      ) : (
+        <p>{en ? 'Prerequisites are incomplete.' : '前置任务信息不完整。'}</p>
+      )}
+      {(!!t.checks || !!t.proofs || t.verdict) && (
+        <p>
+          {en ? 'Checks' : '检查'} {t.checks} · {en ? 'Evidence' : '证据'} {t.proofs}
+          {t.verdict && ' · ' + label(t.verdict, en)}
         </p>
       )}
-      <p>
-        {en ? 'Checks' : '检查'} {t.checks} · {en ? 'Evidence' : '证据'} {t.proofs} · {label(t.verdict, en)}
-      </p>
+      {(t.intervention === 'escalated' || t.state === 'blocked') && (
+        <button type="button" className="outline" onClick={() => (c.reply ? c.reply(t) : c.open('chat', t))}>
+          {en ? 'Add context in chat' : '在会话补充信息'}
+        </button>
+      )}
     </div>
   );
 }
 function Paths({ t, c }: { t: Task; c: Board }) {
-  const { en, request, cursor } = c;
-  const [items, set] = useState<Task[]>(),
-    [error, fail] = useState(false),
-    [limit, more] = useState(32);
-  useEffect(() => {
-    let live = true;
-    async function read() {
-      const rows: Task[] = [];
-      let after: number | null = 0;
-      while (live && after !== null && rows.length < 512) {
-        const page: TasksPage = await request({ action: 'tasks', run: t.run, watermark: cursor, after });
-        if (page.cursor !== cursor || (page.next !== null && page.next <= after)) throw Error('CONFLICT');
-        rows.push(...page.items);
-        after = page.next;
-      }
-      if (live) set(rows);
-    }
-    void read().catch(() => {
-      if (live) fail(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [t.run, request, cursor]);
-  if (!items) return <Wait error={error ? 'CONFLICT' : undefined} en={en} />;
+  const { en } = c;
+  const [limit, more] = useState(32);
+  const batch = useTasks(c, t.session, t.run);
+  const items = batch?.data?.items;
+  if (!items) return <Wait error={batch?.error} en={en} />;
   const graph = ancestors(
-    items.map((item) => ({ ...item, dependencies: item.requires ? { requires: item.requires } : null })),
+    (items.some((item) => item.id === t.id) ? items : [t, ...items]).map((item) => ({
+      ...item,
+      dependencies: item.requires ? { requires: item.requires } : null,
+    })),
     t,
   );
   return (
     <>
-      <h3>{en ? 'Prerequisite paths' : '前置依赖路径'}</h3>
+      <h3>
+        {taskName(t.profile, en, t.stream)} · {en ? 'Prerequisites' : '前置任务'}
+      </h3>
       {graph.cycle && <p className="warning">{en ? 'Cycle detected' : '检测到循环依赖'}</p>}
       {(graph.incomplete || graph.nodes.some((n) => n.row?.missing)) && (
         <p className="warning">
@@ -300,9 +469,16 @@ function Paths({ t, c }: { t: Task; c: Board }) {
           onClick={() => c.inspect({ ...t, task: id, tab: 2 })}
         >
           <span>
-            {short(id)} → {short(graph.trail.get(id))}
+            {row ? taskName(row.profile, en, row.stream) : en ? 'Task unavailable' : '任务尚未同步'}
             <small>
-              {en ? 'Depth' : '层级'} {distance} · {row?.profile}
+              {distance === 1
+                ? en
+                  ? 'Direct prerequisite'
+                  : '直接依赖'
+                : en
+                  ? 'Indirect prerequisite'
+                  : '间接依赖'}
+              {row?.updated && ' · ' + time(row.updated, en)}
             </small>
           </span>
           <Badge state={row?.state ?? null} en={en} />
@@ -314,308 +490,5 @@ function Paths({ t, c }: { t: Task; c: Board }) {
         </button>
       )}
     </>
-  );
-}
-function grouped(rows: Task[], key: (t: Task) => string) {
-  const groups = new Map<string, Task[]>();
-  for (const t of rows) {
-    const k = key(t),
-      items = groups.get(k) ?? [];
-    items.push(t);
-    groups.set(k, items);
-  }
-  return Array.from(groups);
-}
-export function Tasks({ c, agents = false }: { c: Board; agents?: boolean }) {
-  const { en } = c;
-  const unique = useId();
-  const [state, status] = useState(''),
-    [agent, who] = useState(''),
-    [block, reason] = useState<
-      NonNullable<Extract<import('@omnioperator/wb-contracts').WebCommand, { action: 'tasks' }>['block']> | ''
-    >(''),
-    [search, match] = useState(''),
-    [run, select] = useState(c.run),
-    [graph, toggle] = useState(true),
-    [selected, pick] = useState('');
-  const page = usePage(
-    c,
-    {
-      action: 'tasks',
-      ...(state ? { state } : {}),
-      ...(agent ? { agent } : {}),
-      ...(block ? { block } : {}),
-      ...(run ? { run } : {}),
-      ...(search ? { search } : {}),
-    },
-    !agent || /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(agent),
-  );
-  const rows = page.data?.items;
-  const t = rows?.find((t) => t.id === selected) ?? rows?.[0];
-  const task = (row: Task) => (
-    <button
-      type="button"
-      key={row.id}
-      className="wb-row"
-      aria-pressed={row === t}
-      onClick={() => pick(row.id)}
-    >
-      <Icon name="task" />
-      <span>
-        <b>
-          {label(row.profile, en)} · {short(row.id)}
-        </b>
-        <small>
-          {en ? 'Generation' : '代次'} {row.generation} · {en ? 'Attempts' : '尝试'} {row.attempts} ·{' '}
-          {time(row.updated, en)}
-        </small>
-      </span>
-      <Badge state={row.state} en={en} />
-    </button>
-  );
-  const options = (values: string[]) =>
-    values.map((v) => (
-      <option key={v} value={v}>
-        {label(v, en)}
-      </option>
-    ));
-  return (
-    <>
-      <div className="wb-filters">
-        <Runs c={c} run={run} select={select} all />
-        <input
-          autoComplete="off"
-          type="search"
-          aria-label={en ? 'Search tasks' : '搜索任务'}
-          maxLength={96}
-          value={search}
-          onChange={(e) => match(e.target.value)}
-          placeholder={en ? 'Search tasks or workflows' : '搜索任务或工作流'}
-        />
-        <select
-          autoComplete="off"
-          aria-label={en ? 'Task status' : '任务状态'}
-          value={state}
-          onChange={(e) => status(e.target.value)}
-        >
-          <option value="">{en ? 'All statuses' : '所有状态'}</option>
-          {options([
-            'created',
-            'planned',
-            'waiting-dependency',
-            'ready',
-            'assigned',
-            'running',
-            'verifying',
-            'waiting-approval',
-            'waiting-review',
-            'pausing',
-            'paused',
-            'blocked',
-            'replanning',
-            'cancelling',
-            'completed',
-            'cancelled',
-            'failed',
-          ])}
-        </select>
-        <input
-          autoComplete="off"
-          aria-label="Agent"
-          list={unique}
-          value={agent}
-          placeholder="Agent / Worker"
-          maxLength={96}
-          onChange={(e) => who(e.target.value)}
-        />
-        <datalist id={unique}>
-          {[
-            ...new Set([
-              ...(c.overview?.items.map((w) => w.current?.profile) ?? []),
-              ...(rows?.map((t) => t.profile) ?? []),
-            ]),
-          ].map((id) => id && <option key={id} value={id} />)}
-        </datalist>
-        <select
-          autoComplete="off"
-          aria-label={en ? 'Blocker' : '阻塞原因'}
-          value={block}
-          onChange={(e) => reason(e.target.value as typeof block)}
-        >
-          <option value="">{en ? 'All blockers' : '阻塞原因'}</option>
-          {options(['dependency', 'approval', 'blocked', 'review', 'paused', 'intervention'])}
-        </select>
-      </div>
-      {agents && c.overview?.items[0] && (
-        <button
-          type="button"
-          className="wb-row wb-card"
-          onClick={() => {
-            const w = c.overview?.items[0];
-            if (w) c.inspect(w);
-          }}
-        >
-          <Icon name="person" />
-          <span>
-            <b>Main · {title(c, c.overview.items[0].session)}</b>
-            <small>
-              {en ? 'Planning & coordination · no development tools' : '规划与协调 · 无开发工具权限'}
-            </small>
-          </span>
-          <Badge state={runState(c.overview.items[0])} en={en} />
-        </button>
-      )}
-      {!rows && agent && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(agent) ? (
-        <Blank c={c} />
-      ) : !rows ? (
-        <Wait en={en} error={page.error} />
-      ) : !t ? (
-        <Blank c={c} />
-      ) : agents ? (
-        <div className="wb-grid">
-          {rows.map((row) => {
-            const w = row.workers.findLast((w) => w.generation === row.generation);
-            return (
-              <section key={row.id} className="wb-card">
-                <header>
-                  <Icon name="person" />
-                  <h3>{label(row.profile, en)}</h3>
-                  <Badge state={w?.state ?? row.state} en={en} />
-                </header>
-                <p>
-                  {title(c, row.session)} · {short(row.id)}
-                </p>
-                <p>
-                  Worker {short(w?.id)} · {en ? 'Generation' : '代次'} {row.generation} ·{' '}
-                  {en ? 'Attempt' : '尝试'} {w?.attempt ?? '—'}
-                </p>
-                <small>
-                  {time(row.updated, en)} · {label(row.proof, en)}
-                  {row.block && ' · ' + label(row.block, en)}
-                </small>
-                <footer>
-                  <button type="button" onClick={() => c.inspect({ ...row, task: row.id, tab: 4 })}>
-                    {en ? 'Tools & evidence' : '工具与证据'}
-                  </button>
-                  <button
-                    type="button"
-                    className="outline"
-                    onClick={() => c.inspect({ ...row, task: row.id, tab: 3 })}
-                  >
-                    {en ? 'Assignment history' : '分配与尝试'}
-                  </button>
-                </footer>
-              </section>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="wb-grid wb-tree">
-          <section className="wb-card">
-            <header>
-              <h3>
-                {en ? 'Task hierarchy' : '任务层级'} · {page.data?.total}
-              </h3>
-            </header>
-            {grouped(rows, (r) => r.run + '/' + r.goal).map(([id, group]) => (
-              <details open key={id}>
-                <summary>
-                  {title(c, group[0]?.session ?? '')} · {short(group[0]?.goal)}
-                </summary>
-                {grouped(group, (r) => r.plan + '/' + r.stream).map(([key, items]) => (
-                  <details key={key} open>
-                    <summary>
-                      {items[0]?.stream ?? label(null, en)} · {items.length}
-                    </summary>
-                    {items.map(task)}
-                  </details>
-                ))}
-              </details>
-            ))}
-          </section>
-          <section className="wb-card">
-            <header className="wrap">
-              <h3>{en ? 'Dependencies' : '任务依赖'}</h3>
-              <span className="spacer" />
-              <Mode graph={graph} toggle={toggle} en={en} />
-            </header>
-            <div className={'wb-deps ' + (graph ? 'graph' : 'list')}>
-              <b>
-                {label(t.profile, en)} · {short(t.id)}
-              </b>
-              <p>
-                {t.block ? label(t.block, en) : time(t.updated, en)} · {label(t.proof, en)}
-              </p>
-              {(!t.requires || !!t.missing) && (
-                <p className="warning">{en ? 'Dependency not synced' : '依赖未同步'}</p>
-              )}
-              {t.requires && !t.requires.length && !t.missing && (
-                <p>{en ? 'No prerequisites' : '无前置依赖'}</p>
-              )}
-              {t.requires?.slice(0, 16).map((id, i) => (
-                <Dependency
-                  key={id}
-                  id={id}
-                  t={t}
-                  c={c}
-                  current={rows.find((r) => r.run === t.run && r.id === id)}
-                  graph={graph}
-                  read={i < 4}
-                />
-              ))}
-              {!!t.requires && t.requires.length > 16 && (
-                <small>
-                  {en ? 'Open blocker paths for all prerequisites.' : '其余前置任务可在阻塞路径中查看。'}
-                </small>
-              )}
-            </div>
-            <div className="wrap">
-              <button
-                type="button"
-                className="outline"
-                onClick={() => c.inspect({ ...t, task: t.id, tab: 2 })}
-              >
-                {en ? 'Blocker paths' : '阻塞路径'}
-              </button>
-              <button type="button" className="primary" onClick={() => c.inspect({ ...t, task: t.id })}>
-                {en ? 'Task details' : '任务详情'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-      <Pager page={page} en={en} />
-    </>
-  );
-}
-
-// Resolve only the first few off-page endpoints. The full traversal is opt-in.
-function Dependency({
-  c,
-  id,
-  t,
-  current,
-  graph,
-  read,
-}: {
-  c: Board;
-  id: string;
-  t: Task;
-  current: Task | undefined;
-  graph: boolean;
-  read: boolean;
-}) {
-  const extra = usePage(c, { action: 'tasks', task: id, run: t.run }, read && !current);
-  const target = current ?? extra.data?.items[0];
-  return (
-    <button type="button" onClick={() => c.inspect({ run: t.run, session: t.session, task: id })}>
-      <Icon name={graph ? 'branch' : 'task'} />
-      {c.en ? 'Requires' : '依赖'} {short(id)}
-      {read || target ? (
-        <Badge state={target?.state ?? null} en={c.en} />
-      ) : (
-        <small>{c.en ? 'Open' : '查看'}</small>
-      )}
-    </button>
   );
 }

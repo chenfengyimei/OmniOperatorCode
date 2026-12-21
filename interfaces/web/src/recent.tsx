@@ -2,8 +2,34 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { Tools } from './channel.js';
 import { linkedTicket, matchesRecent, type RecentIntent, type RecentPage, validRecent } from './intent.js';
 import { InspectTicket } from './ticket.js';
-import { Detail, Status, short, when } from './ui.js';
+import { describe, Status } from './ui.js';
 
+const actions: Record<string, [string, string]> = {
+  save: ['保存草稿', 'Save draft'],
+  create: ['新建会话', 'New conversation'],
+  change: ['更新会话', 'Update conversation'],
+  branch: ['创建分支会话', 'Branch conversation'],
+  clearSession: ['清除会话', 'Clear conversation'],
+  submit: ['发送消息', 'Send message'],
+  feedback: ['提交修改建议', 'Send feedback'],
+  control: ['调整执行状态', 'Change run status'],
+  decide: ['审批决定', 'Approval decision'],
+  scan: ['扫描项目', 'Scan project'],
+  verify: ['重新检查修改', 'Recheck changes'],
+  prepare: ['准备交付', 'Prepare delivery'],
+  confirm: ['确认交付决定', 'Delivery decision'],
+  prepareBuild: ['准备构建环境', 'Prepare build environment'],
+  setPreferences: ['保存偏好', 'Save preferences'],
+  setPersonalProfile: ['更新个人信息', 'Update profile'],
+  modelConfigure: ['配置模型', 'Configure model'],
+  'ar.intervene': ['调整协助安排', 'Update assistance'],
+  'ar.publish': ['发布协作契约', 'Publish collaboration contract'],
+};
+function operation(action: string, en: boolean) {
+  if (Object.hasOwn(actions, action)) return actions[action]?.[+en];
+  if (action.startsWith('ar.')) return en ? 'Update collaboration' : '更新协作设置';
+  return en ? 'Project operation' : '项目操作';
+}
 type Selection = { row: RecentIntent; reply?: RecentIntent | null };
 
 export function RecentIntents({ initial, tools }: { initial: RecentPage; tools: Tools }) {
@@ -128,21 +154,15 @@ export function RecentIntents({ initial, tools }: { initial: RecentPage; tools: 
           <div className="recent-row" key={row.key}>
             <button
               type="button"
+              data-intent={row.key}
               className={'nav' + (active ? ' selected' : '')}
               disabled={loading}
               aria-expanded={active}
               onClick={() => void inspect(row)}
             >
               <span className="recent-info">
-                <strong>{row.action}</strong>
-                <code>{short(row.key)}</code>
-                {row.action === 'confirm' && row.reference && (
-                  <small>
-                    {en ? 'Receipt ' : '原单 '}
-                    {short(row.reference)}
-                  </small>
-                )}
-                <small>{when(row.at)}</small>
+                <strong>{operation(row.action, en)}</strong>
+                <small>{new Date(row.at).toLocaleString(en ? 'en' : 'zh-CN')}</small>
               </span>
               <span className="spacer" />
               {active && !selected.reply ? (
@@ -159,7 +179,6 @@ export function RecentIntents({ initial, tools }: { initial: RecentPage; tools: 
                   <p role="status">{en ? 'Checking original request…' : '正在核查原请求…'}</p>
                 ) : selected.reply === null ? (
                   <div data-testid="intent-unconfirmed" role="status" className="warning">
-                    <code>{row.key}</code>
                     <p>
                       {en
                         ? 'Could not verify this reply. Check the same operation again.'
@@ -177,22 +196,15 @@ export function RecentIntents({ initial, tools }: { initial: RecentPage; tools: 
                           ? 'Request receipt only. Check the original operation for actual effects.'
                           : '这里只显示请求回执，实际效果请核对原操作。'}
                     </p>
-                    <Detail
-                      data={{
-                        [en ? 'Original request' : '原请求号']: selected.reply.key,
-                        [en ? 'Action' : '动作']: selected.reply.action,
-                        [en ? 'Recorded' : '登记时间']: when(selected.reply.at),
-                        [en ? 'Trust revision' : '授信修订']: selected.reply.trust,
-                        ...(selected.reply.reference && {
-                          [en ? 'Reference' : '关联编号']: selected.reply.reference,
-                        }),
-                        ...(selected.reply.revision !== undefined && {
-                          [en ? 'Revision' : '修订']: selected.reply.revision,
-                        }),
-                        ...(selected.reply.reason && { [en ? 'Reason' : '原因']: selected.reply.reason }),
-                        [en ? 'Request digest' : '请求摘要']: selected.reply.hash,
-                      }}
-                    />
+                    <div
+                      className="receipt-result"
+                      data-intent={selected.reply.key}
+                      data-reference={selected.reply.reference}
+                      data-reason={selected.reply.reason}
+                    >
+                      <b>{operation(selected.reply.action, en)}</b>
+                      {selected.reply.reason && <p>{describe(selected.reply.reason, en)}</p>}
+                    </div>
                     {receipt && <InspectTicket key={selected.reply.key} tools={tools} id={receipt} />}
                   </>
                 )}

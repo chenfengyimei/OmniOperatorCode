@@ -212,7 +212,7 @@ try {
   if (!kit) {
     await click('工作台');
     await page.locator('.wb-hero h1').filter({ hasText: '请解释这个函数应如何测试' }).waitFor();
-    await page.locator('.wb-hero .wb-state').filter({ hasText: '已完成' }).waitFor();
+    await page.locator('.wb-hero .wb-state').filter({ hasText: '已回复' }).waitFor();
     await page.locator('.wb-tabs').getByText('活动流', { exact: true }).click();
     await page
       .locator('.wb-event')
@@ -486,7 +486,7 @@ try {
     for (let cycle = 0; cycle < 2; cycle++) {
       await ready('work');
       await click('核查与恢复');
-      const original = page.locator('button').filter({ hasText: droppedKey.slice(0, 8) });
+      const original = page.locator('button[data-intent="' + droppedKey + '"]');
       await original.first().waitFor();
       const response = page.waitForResponse(responseFor('lookup'));
       await original.first().click();

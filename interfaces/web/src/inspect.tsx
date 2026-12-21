@@ -1,6 +1,9 @@
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Board, Link } from './board/data.js';
+import { label, title, type Board, type Link } from './board/data.js';
+import { taskName } from './board/progress.js';
+import { ApprovalScope, TestSummary, TicketSummary, WorkSummary } from './review-summary.js';
+import { requestText } from './request-text.js';
 import { InterruptedTurns } from './board/home.js';
 import { Changes, type Review } from './changes.js';
 import type { Anchor, ChangeAnchor, SourceItem as Item, Page, SourcePage, Tools } from './channel.js';
@@ -14,7 +17,7 @@ import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './r
 import { RecentIntents } from './recent.js';
 import { InspectTicket, unresolved, useDeadline } from './ticket.js';
 import { type Task, Trace, type View } from './trace.js';
-import { Confirm, Detail, Empty, Icon, Status, short, when } from './ui.js';
+import { Confirm, Empty, Icon, Status, when } from './ui.js';
 import { templateFile, templateStart, WebPreview, webDocument } from './web-preview.js';
 
 export type { Item };
@@ -484,17 +487,17 @@ export function Files({
           </>
         )}
         {scan.unconfirmed && (
-          <div className="warning break" role="status">
+          <div data-intent={scan.unconfirmed.key} className="warning break" role="status">
             <p>
               {scan.receipt === 'checking'
                 ? en
-                  ? 'Scan still unconfirmed. Keep the original reference.'
-                  : '扫描结果仍待确认，请保留原编号。'
+                  ? 'Scan still unconfirmed. Check the original scan.'
+                  : '扫描结果仍待确认，请核查原扫描。'
                 : en
                   ? 'No scan receipt. Check the original scan before rescanning.'
                   : '尚未取得扫描回执，请先核查原扫描。'}
             </p>
-            <code>{scan.unconfirmed.key}</code>
+
             <button type="button" disabled={scan.checking} onClick={() => void scan.inspectOriginal()}>
               {en ? 'Check original scan' : '核查原扫描'}
             </button>
@@ -662,10 +665,8 @@ export function Files({
               <details className="source-path" key={file.file}>
                 <summary>
                   <b>{file.file}</b>
-                  <small>{short(file.digest)}</small>
                 </summary>
                 <p dir="auto">{file.file}</p>
-                <code>{file.digest}</code>
               </details>
               {openTab &&
                 (webDocument(file) ||
@@ -850,11 +851,9 @@ export function Inbox({
   const pending = (
     <>
       {[...entries.values()].map((item) => (
-        <div className="wrap warning" key={item.key} role="status">
+        <div className="wrap warning" key={item.key} data-intent={item.key} role="status">
           <span>
             {item.decision === 'approve' ? (en ? 'Approve once' : '仅批准本次') : en ? 'Reject' : '拒绝'}
-            {' · '}
-            <code>{short(item.approval)}</code>
             {' · '}
             {item.state === 'sending'
               ? en
@@ -863,8 +862,6 @@ export function Inbox({
               : en
                 ? 'Decision unconfirmed'
                 : '决定待核查'}
-            {' · '}
-            <code>{short(item.key)}</code>
           </span>
           {item.state !== 'sending' && (
             <button
@@ -873,14 +870,14 @@ export function Inbox({
               disabled={item.state === 'checking'}
               onClick={() => void decisions.inspect(item.approval)}
             >
-              {en ? 'Check original decision' : '核查原决定'} · {short(item.key)}
+              {en ? 'Check original decision' : '核查原决定'}
             </button>
           )}
         </div>
       ))}
       {receipt && (
         <div className="wrap warning" role="status">
-          {en ? 'Decision request' : '决定请求'} · <code>{short(receipt.key)}</code>
+          {en ? 'Decision request' : '决定请求'}
           <Status state={receipt.state} en={en} />
         </div>
       )}
@@ -937,9 +934,8 @@ export function Inbox({
         <p role="status">{en ? 'Scope not verified.' : '尚未核实披露和额度。'}</p>
       )}
       <h3>{en ? 'Request text, including referenced context' : '请求正文及引用内容'}</h3>
-      <pre>{a.prompt}</pre>
-      {a.scope !== null && <Detail data={a.scope} />}
-      <p className="mono">{a.digest}</p>
+      <pre>{requestText(a.prompt, en)}</pre>
+      <ApprovalScope value={a.scope} en={en} />
       <footer>
         {(['reject', 'approve'] as const).map((decision) => (
           <Confirm
@@ -971,7 +967,7 @@ export function Inbox({
             }}
           >
             <p>
-              {scope?.model?.origin} · {a.model} · {short(a.id)} · {short(a.digest)}
+              {scope?.model?.origin} · {a.model} · {when(a.expires)}
             </p>
             <p>
               {en
@@ -1002,12 +998,12 @@ export function Organization({
     [failed, fail] = useState(false),
     [attempt, retry] = useState(0);
   const v = data?.offset === offset ? data.view : undefined;
+  const { request, error, lang: en } = tools;
   const matches = v?.items.filter((t) =>
-    [t.profile, t.run, t.goalId, t.id, t.state].some((s) =>
+    [taskName(t.profile, en, t.dependencies?.workstream), label(t.state, en)].some((s) =>
       s.toLowerCase().includes(filter.trim().toLowerCase()),
     ),
   );
-  const { request, error, lang: en } = tools;
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt repeats the current page read.
   useEffect(() => {
     if (!epoch) return;
@@ -1090,19 +1086,19 @@ export function Organization({
       {!trace &&
         v &&
         matches?.map((t) => (
-          <article className="record" key={t.run + '/' + t.id}>
-            <small>
-              Goal · {short(t.goalId)} / Run · {short(t.run)}
-            </small>
+          <article
+            className="record"
+            key={t.run + '/' + t.id}
+            data-task={t.id}
+            data-generation={t.generation}
+          >
             <div className="bar">
               <Icon name="graph" />
-              <strong>{t.profile}</strong>
+              <strong>{taskName(t.profile, en, t.dependencies?.workstream)}</strong>
               <span className="spacer" />
               <Status state={t.state} en={en} />
             </div>
-            <code>
-              {short(t.id)} · G{t.generation} · r{t.revision}
-            </code>
+
             {t.session && (
               <button
                 type="button"
@@ -1115,25 +1111,20 @@ export function Organization({
             )}
             {t.dependencies ? (
               <div className="lineage">
-                <small>
-                  {t.dependencies.workstream} · {en ? 'Goal' : '目标'} r{t.dependencies.goalRevision} ·{' '}
-                  {en ? 'Plan' : '计划'} {short(t.dependencies.planId)}
-                </small>
                 <div className="chain">
                   {t.dependencies.requires.map((id) => (
                     <button
                       key={id}
                       type="button"
-                      title={id}
                       onClick={() => openTrace({ row: t, focus: id, cursor: v.cursor })}
                     >
-                      {short(id)} ↦
+                      {taskName(v.items.find((d) => d.run === t.run && d.id === id)?.profile ?? '', en)} ↦
                     </button>
                   ))}
                   {!t.dependencies.requires.length && (
                     <small>{en ? 'No prerequisites' : '无前置依赖'} ↦</small>
                   )}
-                  <b>{t.profile}</b>
+                  <b>{taskName(t.profile, en)}</b>
                   <button type="button" onClick={() => openTrace({ row: t, focus: t.id, cursor: v.cursor })}>
                     {en ? 'Trace dependencies' : '追踪依赖'}
                   </button>
@@ -1147,9 +1138,15 @@ export function Organization({
             {v.workers
               .filter((w) => w.taskId === t.id && w.run === t.run)
               .map((w) => (
-                <div className="node" key={w.id}>
-                  {w.generation !== t.generation && <small>{en ? 'Other generation' : '其他代次'} · </small>}
-                  Worker {short(w.id)} · G{w.generation} · #{w.attempt} <Status state={w.state} en={en} />
+                <div className="node" key={w.id} data-worker={w.id} data-generation={w.generation}>
+                  {w.generation !== t.generation
+                    ? en
+                      ? 'Previous work session'
+                      : '此前的工作会话'
+                    : en
+                      ? 'Current work session'
+                      : '当前工作会话'}
+                  <Status state={w.state} en={en} />
                 </div>
               ))}
           </article>
@@ -1181,7 +1178,7 @@ export function Organization({
           </footer>
           <details>
             <summary>{en ? 'Interventions and handoff evidence' : '介入、交接与验收事实'}</summary>
-            <Detail data={v.cases} />
+            <WorkSummary value={v.cases} en={en} />
           </details>
         </>
       )}
@@ -1200,14 +1197,19 @@ function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
         {en ? 'Delivery and receipts' : '交付与单据'}
       </h3>
       {(unconfirmed || active || receipt) && (
-        <div className="delivery-receipt" role="status">
+        <div
+          className="delivery-receipt"
+          role="status"
+          data-intent={unconfirmed?.key}
+          data-reference={delivery.reference}
+        >
           {unconfirmed ? (
             <>
               <p>
                 {receipt === 'checking'
                   ? en
-                    ? 'Still unconfirmed. Keep the original reference.'
-                    : '交付请求仍待核查，请保留原编号。'
+                    ? 'Still unconfirmed. Do not resubmit.'
+                    : '交付请求仍待核查，请勿重复提交。'
                   : en
                     ? 'No reply. Check the original request before continuing.'
                     : '未收到明确回执，请先核查原交付请求。'}
@@ -1217,9 +1219,11 @@ function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
                   ? en
                     ? 'Prepare receipt'
                     : '准备单据'
-                  : (en ? 'Decision on receipt ' : '单据决定 ') + short(unconfirmed.ticket ?? '')}
+                  : en
+                    ? 'Confirm changes'
+                    : '确认操作'}
               </span>
-              <code>{unconfirmed.key}</code>
+
               <button
                 type="button"
                 className="outline"
@@ -1236,7 +1240,6 @@ function DeliveryNotice({ delivery, en }: { delivery: Delivery; en: boolean }) {
               {en
                 ? 'Request accepted. Check the receipt for the actual outcome.'
                 : '原交付请求已受理，实际结果请核对单据。'}{' '}
-              <code>{short(delivery.reference ?? '')}</code>
             </p>
           ) : (
             <p>
@@ -1307,10 +1310,9 @@ function TicketView({
     commit: en ? 'Local commit' : '本地提交',
   }[t.kind];
   return (
-    <article className="record">
+    <article className="record" data-ticket={t.id}>
       <div className="bar">
         <b>{label}</b>
-        <code>{short(t.id)}</code>
         <span className="spacer" />
         <Status en={en} state={unresolved(t) ? 'review' : expired ? 'expired' : t.state} />
       </div>
@@ -1322,7 +1324,8 @@ function TicketView({
         </p>
       )}
       <p className="muted break">
-        {t.files.join(' · ')} · {t.branch ?? '—'} / {short(t.commit ?? t.parent)}
+        {t.files.join(' · ')}
+        {t.branch && ' · ' + t.branch}
       </p>
       {t.state === 'pending' && (
         <>
@@ -1359,7 +1362,7 @@ function TicketView({
                     {en ? 'This receipt has expired.' : '单据已过期，不能继续确认。'}
                   </p>
                 )}
-                <Detail data={t} />
+                <TicketSummary ticket={t} en={en} />
               </Confirm>
             ))}
           </footer>
@@ -1424,7 +1427,10 @@ export function ReviewPane({
 }) {
   const { request, error, refresh, lang: en } = tools;
   const [page, set] = useState<{ review: Review; revision: number; epoch: number }>();
-  const v = page?.epoch === epoch ? page.review : undefined;
+  // The parent is keyed by project, trust and host generation. Preserve this
+  // run's layout and receipts while a refresh is pending. Only fresh data can
+  // enable a quote, verification or delivery. Failed reads clear the old page.
+  const v = epoch && page?.review.decision.id === run ? page.review : undefined;
   const revision = delivery.revision;
   const stale = page?.revision !== revision || page.epoch !== epoch;
   useEffect(() => {
@@ -1446,7 +1452,7 @@ export function ReviewPane({
     };
   }, [request, error, run, epoch, revision]);
   const hint = deliveryHint(v?.delivery);
-  const deadline = hint?.pendingUntil || undefined;
+  const deadline = stale ? undefined : hint?.pendingUntil || undefined;
   const elapsed = useDeadline(deadline);
   // The browser clock can request a read, never release a host hold.
   useEffect(() => {
@@ -1472,17 +1478,14 @@ export function ReviewPane({
   return (
     <section className="contents">
       <div className="bar">
-        <b>
-          {en ? 'Candidate' : '候选版本'} · {short(candidate)}
-        </b>
+        <b>{en ? 'Proposed changes' : '本次修改'}</b>
+        {stale && <small role="status">{en ? 'Checking for updates…' : '正在核对最新结果…'}</small>}
         <span className="spacer" />
         <small>
           {changes.length} {en ? 'files' : '个文件'}
         </small>
       </div>
-      <p className="muted">
-        {en ? 'Base' : '基准'} {short(decision.base)} → {short(candidate)}
-      </p>
+
       {v.create && (
         <p>
           {changes.length
@@ -1496,24 +1499,19 @@ export function ReviewPane({
         </p>
       )}
       {evidence ? (
-        <>
-          <Detail data={decision} />
-          <Detail data={v.tests} />
-          {proof && <Detail data={proof} />}
-        </>
+        <TestSummary review={v} en={en} />
       ) : (
         <Changes
           key={run + ':' + candidate}
           changes={changes}
           link={{ run, base: decision.base, candidate }}
           en={en}
-          attach={tools.allow('chat') ? attach : undefined}
+          attach={!stale && tools.allow('chat') ? attach : undefined}
         />
       )}
       {proof && (
         <p className="bar">
-          {en ? 'Recheck' : '同候选复验'} <Status state={proof.state} en={en} />{' '}
-          <code>{short(proof.job)}</code>
+          {en ? 'Recheck' : '再次检查'} <Status state={proof.state} en={en} />{' '}
         </p>
       )}
       {proof?.state === 'failed' && proof.test?.status === 'failed' && (
@@ -1526,6 +1524,7 @@ export function ReviewPane({
       {!readOnly && v.eligible && changes.length > 0 && (!proof || retryableProof) ? (
         <footer>
           <Confirm
+            key={candidate}
             focusAfterSubmit={closeInspector}
             label={en ? 'Verify again' : '复验原候选'}
             title={en ? 'Run the pinned suite' : '使用原验证套件'}
@@ -1534,21 +1533,23 @@ export function ReviewPane({
               await delivery.submit({ action: 'verify', run, key: key(), candidate });
             }}
           >
-            <p className="mono">{candidate}</p>
+            <p>{changes.map((change) => change.file).join(' · ')}</p>
             <p>
               {retryableProof
                 ? en
                   ? 'The previous check did not settle. Retry the same pinned suite. No candidate bytes will change.'
                   : '上次复验没有完成。可以重试同一固定测试，不会改变候选文件。'
                 : en
-                  ? 'Only the original test suite will run. Approve it in the inbox.'
-                  : '提交后请在审批中心核准固定测试。不会重新生成候选。'}
+                  ? 'Approve the original test suite in chat. The files will stay unchanged.'
+                  : '提交后可在会话中允许再次运行原测试，文件内容不会改变。'}
             </p>
           </Confirm>
         </footer>
       ) : (
         <div role="status">
-          <p>{en ? 'Read only' : '只读记录'}</p>
+          {(readOnly || !v.eligible || !changes.length || committed) && (
+            <p>{en ? 'Read only' : '只读记录'}</p>
+          )}
           {!v.eligible && changes.length > 0 && (
             <p className="muted">
               {en
@@ -1616,7 +1617,7 @@ export function ReviewPane({
           .toReversed()
           .map((t) => (
             <TicketView
-              key={t.id + t.state}
+              key={t.id + t.digest + t.state}
               tools={tools}
               delivery={delivery}
               stale={stale}
@@ -1635,7 +1636,7 @@ type DiagnosticRun = {
   state: string;
   reason?: string;
 };
-type Diagnostics = { unresolved?: DiagnosticRun[] };
+type Diagnostics = { checkpoint?: unknown; unresolved?: DiagnosticRun[] };
 export function Recovery({
   tools,
   epoch,
@@ -1715,7 +1716,7 @@ export function Recovery({
                       ? 'Reply interrupted'
                       : '回复中断'}
                 </b>
-                <small>{short(item.id)}</small>
+                <small>{board && title(board, item.session)}</small>
               </span>
               <button type="button" className="outline" onClick={() => openChat(item.session, item.id)}>
                 {en ? 'Open source chat' : '定位原消息'}
@@ -1735,10 +1736,17 @@ export function Recovery({
           epoch={epoch}
         />
       ))}
-      <details open>
-        <summary>{en ? 'Environment and checkpoint' : '环境与检查点'}</summary>
-        <Detail data={data?.diagnostics} />
-      </details>
+      {data?.diagnostics && (
+        <p className="muted">
+          {data.diagnostics.checkpoint
+            ? en
+              ? 'Local recovery checkpoint available.'
+              : '已保存本地恢复点。'
+            : en
+              ? 'No saved recovery checkpoint.'
+              : '暂时没有可用的本地恢复点。'}
+        </p>
+      )}
       {data && data.epoch === epoch && data.revision === revision && (
         <RecentIntents key={epoch + '/' + revision} initial={data} tools={tools} />
       )}

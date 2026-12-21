@@ -193,10 +193,12 @@ try {
     () => conversation(mixed.page, left).click(),
     async () => {
       await mixed.page.locator('.project').click();
-      await mixed.page
-        .locator('dialog button')
-        .filter({ hasText: q.id.slice(0, 10) })
-        .click();
+      const choices = mixed.page.locator('dialog button');
+      const destination = choices.filter({ hasText: 'lab · 同名目录 2' });
+      const projectButton = kit
+        ? destination.or(choices.filter({ hasText: q.id.slice(0, 10) }))
+        : destination;
+      await projectButton.click();
       await enter(mixed.page, right, '');
     },
   );
@@ -206,7 +208,9 @@ try {
   const idle = (page) =>
     page.waitForResponse((r) => action(r.request()) === 'events' && r.request().headers().prefer && r.ok());
   await Promise.all([idle(mixed.page), idle(old.page)]);
-  const masked = '… ' + (await (await open(a)).conversations.list())[0].id.slice(0, 8);
+  const masked = kit
+    ? new RegExp('^(?:历史会话 · |… ' + (await (await open(a)).conversations.list())[0].id.slice(0, 8) + '$)')
+    : /^历史会话 · /;
   stage = 'renew while old read held';
   let fresh;
   const renew = async () => {

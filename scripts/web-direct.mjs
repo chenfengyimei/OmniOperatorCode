@@ -273,12 +273,8 @@ try {
     const connected = web.list().find((row) => row.claimed);
     assert(connected?.mode === 'work');
     await page.getByRole('button', { name: '核查与环境', exact: true }).click();
-    await page
-      .locator('dl.details dt')
-      .filter({ hasText: /^scope$/ })
-      .locator('+ dd')
-      .getByText('work', { exact: true })
-      .waitFor();
+    await page.locator('.connection-summary[data-scope=work]').waitFor();
+    assert(!(await page.locator('main').textContent()).includes(connected.id));
     const disconnect = (target) => target.getByRole('button', { name: '断开此窗口', exact: true });
     assert.equal(await disconnect(page).count(), 0);
     await page.getByText('连接管理', { exact: true }).click();

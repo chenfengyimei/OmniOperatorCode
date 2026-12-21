@@ -524,7 +524,7 @@ try {
   assert.equal(await provider('local').count(), 1);
   await close();
   await page.getByText('Local reply model-b 2', { exact: true }).first().waitFor();
-  await top.getByText('已完成', { exact: true }).waitFor();
+  await top.getByText('已回复', { exact: true }).waitFor();
   assert.equal(await top.locator('.wb-state').count(), 1);
   stage = 'completed reply tools';
   const reply = page.locator('.turn').filter({ hasText: 'Local reply model-b 2' });
@@ -558,7 +558,7 @@ try {
   await actions.click();
   await item('清除').click();
   const preview = page.getByRole('dialog', { name: '清除会话内容？' });
-  await preview.getByText(/会话修订/).waitFor();
+  await preview.locator('[data-session-revision]').filter({ hasText: /草稿/ }).waitFor();
   await preview.getByRole('button', { name: '取消 / Cancel' }).click();
   assert(await focused(actions));
   assert(!writes.includes('clearSession'));
@@ -816,6 +816,10 @@ try {
   await page.locator('.sessions [title="配额不足的提问"] [data-state=interrupted]').waitFor();
   assert(!(await page.locator('body').textContent()).includes('never show this body'));
   stage = 'activity and run details return to the interrupted message';
+  // Direct chat navigation docks the activity and inbox tabs. Exercise
+  // the separate project views and their deep links from the workbench.
+  const workbench = page.locator('.rail .links').getByRole('button', { name: '工作台', exact: true });
+  await workbench.click();
   await page.locator('.rail .nav').filter({ hasText: '活动流' }).click();
   const event = page
     .locator('.wb-event')
@@ -825,12 +829,13 @@ try {
   assert.equal(await event.getByText('核查原操作').count(), 0);
   await event.getByText('回复中断').click();
   const detail = page.locator('dialog .wb-detail');
-  await detail.getByText(/没有派发 Worker 任务/).waitFor();
-  assert.equal(await detail.getByText('任务树').count(), 0);
+  await detail.getByText(/没有分配开发任务/).waitFor();
+  assert.equal(await detail.getByText('任务进度').count(), 0);
   await detail.getByText('回到会话继续').click();
   await resume.getByText(/供应商额度不足/).waitFor();
   assert.equal(received.length, 12);
   const inbox = page.locator('.rail .nav').filter({ hasText: '待我处理' });
+  await workbench.click();
   await inbox.click();
   const interruptions = page.locator('.wb-interruptions');
   await interruptions.getByText('中断与用量核查 · 3').waitFor();
@@ -878,9 +883,10 @@ try {
   assert.equal(await field.inputValue(), draft);
   await send.click();
   await page.getByText('Local reply model-alt 13', { exact: true }).first().waitFor();
-  await top.getByText('已完成', { exact: true }).waitFor();
+  await top.getByText('已回复', { exact: true }).waitFor();
   assert(JSON.stringify(received.at(-1)).includes('已完成第一步。'));
   assert.equal(received.length, 13);
+  await workbench.click();
   await inbox.click();
   await interruptions.locator('button.wb-row').filter({ hasText: '配额不足的提问' }).click();
   await draftReady.waitFor();
@@ -915,6 +921,7 @@ try {
   await actions.click();
   await item('归档').click();
   await page.locator('.welcome').waitFor();
+  await workbench.click();
   await inbox.click();
   const archivedRow = interruptions.locator('button.wb-row').filter({ hasText: '配额不足的提问' });
   await archivedRow.getByText('查看归档').waitFor();

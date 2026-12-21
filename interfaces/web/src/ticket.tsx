@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Tools } from './channel.js';
 import { matchesInspection, type Ticket } from './intent.js';
-import { Detail, Status } from './ui.js';
+import { Status } from './ui.js';
+import { TicketSummary } from './review-summary.js';
 
 // Re-render an open confirmation at its deadline. The host still decides
 // against its own clock, digest, original proof and current working tree.
@@ -34,6 +35,13 @@ export function InspectTicket({ tools, id, original }: { tools: Tools; id: strin
     !original && typeof record === 'object' && record.state === 'pending' ? record.expires : undefined,
   );
   const sequence = useRef(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    if (record && button && button === document.activeElement) {
+      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [record]);
   useLayoutEffect(
     () => () => {
       sequence.current++;
@@ -63,7 +71,7 @@ export function InspectTicket({ tools, id, original }: { tools: Tools; id: strin
   }
   return (
     <>
-      <button type="button" onClick={() => void inspect()}>
+      <button ref={trigger} className="receipt-check" type="button" onClick={() => void inspect()}>
         {original
           ? en
             ? 'Inspect receipt'
@@ -96,7 +104,9 @@ export function InspectTicket({ tools, id, original }: { tools: Tools; id: strin
                   : '效果未确认，请在本机核实原单，勿重复操作。'}
               </p>
             )}
-            <Detail data={record} />
+            <div data-verified-ticket={record.id}>
+              <TicketSummary ticket={record} en={en} />
+            </div>
           </>
         )
       )}

@@ -49,7 +49,8 @@ try {
   const history = tickets && (await import('./web-ticket-history.mjs')).historyTrial;
   for (const width of [320, 1420])
     for (const en of [false, true]) {
-      if (history) results.push(await history({ browser, assets, pkg, observe, width, en, moz }));
+      if (history)
+        results.push(await history({ browser, assets, pkg, observe, width, en, moz, packaged: !!kit }));
       else await trial(width, en);
     }
   assert.equal(results.length, 4, 'Incomplete recovery checks');
@@ -210,8 +211,15 @@ async function trial(width, en) {
     const button = (name) => page.getByRole('button', { name, exact: true });
     const panel = page.locator('main section.contents');
     const rows = panel.locator('button.nav');
-    const row = (key) => rows.filter({ hasText: key.slice(0, 10) });
-    const detail = (key) => panel.locator('dl').getByText(key, { exact: true }).first();
+    let legacyLabels = false;
+    const row = (key) =>
+      legacyLabels
+        ? rows.filter({ hasText: key.slice(0, 10) })
+        : rows.and(panel.locator('[data-intent="' + key + '"]'));
+    const detail = (key) =>
+      legacyLabels
+        ? panel.locator('dl').getByText(key, { exact: true }).first()
+        : panel.locator('.receipt-result[data-intent="' + key + '"]');
     const next = button(en ? 'Older operations' : '较早操作');
     const prev = button(en ? 'Newer operations' : '较新操作');
     const response = (action, key) => page.waitForResponse((r) => monitor.matches(r, action, key));
@@ -235,6 +243,8 @@ async function trial(width, en) {
     web.allow(code, 'read', [p.id]);
     if (width === 320) await button('Menu').click();
     await button(en ? 'Recovery' : '核查与恢复').click();
+    await rows.first().waitFor();
+    legacyLabels = !!kit && !(await rows.first().getAttribute('data-intent'));
     await row(a.key).waitFor();
     assert.equal(await rows.count(), 32);
     const canPage = await next.isVisible();
@@ -255,7 +265,13 @@ async function trial(width, en) {
       assert(canPage && !wrongShown);
       await unavailable.waitFor();
       assert(await row(b.key).locator('[data-state="review"]').isVisible());
-      assert.equal(await panel.locator('[data-testid=intent-detail] dl').count(), 0);
+      assert.equal(
+        await panel
+          .getByTestId('intent-detail')
+          .locator(legacyLabels ? 'dl' : '.receipt-result')
+          .count(),
+        0,
+      );
       for (const kind of [
         'empty',
         'wrong-action',
@@ -270,7 +286,13 @@ async function trial(width, en) {
         await check(b.key);
         assert(!cut);
         await unavailable.waitFor();
-        assert.equal(await panel.locator('[data-testid=intent-detail] dl').count(), 0);
+        assert.equal(
+          await panel
+            .getByTestId('intent-detail')
+            .locator(legacyLabels ? 'dl' : '.receipt-result')
+            .count(),
+          0,
+        );
       }
       stage = 'same-key';
       await hold(b.key);
@@ -285,7 +307,11 @@ async function trial(width, en) {
       await detail(b.key).waitFor();
       await check(refused.key);
       await detail(refused.key).waitFor();
-      assert(await panel.getByText('CONFLICT', { exact: true }).isVisible());
+      if (legacyLabels) assert(await panel.getByText('CONFLICT', { exact: true }).isVisible());
+      else {
+        assert.equal(await detail(refused.key).getAttribute('data-reason'), 'CONFLICT');
+        assert(!(await panel.textContent()).includes(refused.key.slice(0, 10)));
+      }
       stage = 'page-changed';
       for (const kind of ['stale-page', 'duplicate-page']) {
         cut = { action: 'recent', match: 32, kind };

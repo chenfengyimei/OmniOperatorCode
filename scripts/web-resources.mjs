@@ -207,7 +207,9 @@ function workingSet(pids) {
 // that interval stay separate. Durations are measured on the same monotonic clock.
 async function change(page, id, title) {
   await page.locator('.project').click();
-  const button = page.locator('dialog button').filter({ hasText: id });
+  const choices = page.locator('dialog button');
+  const destination = choices.filter({ hasText: 'lab · 同名目录 ' + (title === 'Beta' ? 2 : 1) });
+  const button = kit ? destination.or(choices.filter({ hasText: id })) : destination;
   await button.waitFor();
   await button.evaluate((el, target) => {
     performance.clearResourceTimings();

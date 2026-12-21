@@ -1,3 +1,4 @@
+import { conversationName } from './request-text.js';
 import { useEffect, useState } from 'react';
 import type { Conversation, Page, Tools } from './channel.js';
 
@@ -75,7 +76,7 @@ function Results({ tools, query, items, open, scope }: Props & { scope: Scope })
         ) : (
           rows.map((c) => (
             <button className="nav" type="button" key={c.id} onClick={() => open(c.id)}>
-              <span>{c.title}</span>
+              <span>{conversationName(c, en)}</span>
               {c.state === 'archived' && <small>{en ? 'Archived' : '已归档'}</small>}
             </button>
           ))

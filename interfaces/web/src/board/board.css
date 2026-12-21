@@ -86,7 +86,7 @@
 .wb-filters input{width:165px}
 .wb-filters details{align-self:center}
 .wb-filters details[open]{width:100%}
-.wb-filters summary,.wb-tree summary{padding:8px 10px}
+.wb-filters summary{padding:8px 10px}
 .wb-filters .wrap{padding:8px}
 .wb-switch{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--sub);border-radius:10px}
 .wb-pages{gap:10px}
@@ -103,15 +103,6 @@
 .wb-flow.list li{grid-template-columns:1fr;gap:2px;border-bottom:1px solid var(--line);padding:8px}
 .wb-flow.list .wb-node{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:12px;border:0;padding:6px}
 .wb-flow.list .wb-edge,.wb-flow.list .wb-root{justify-content:flex-start;padding:0 8px}
-.wb-tree{align-items:start}
-.wb-tree>section+section{position:sticky;top:12px}
-.wb-tree details{border:0;border-radius:0}
-.wb-tree details details{padding-left:9px;border-left:1px solid var(--line);margin-left:12px}
-.wb-tree .wb-row{flex-wrap:wrap}
-.wb-deps{display:grid;gap:10px;margin-block:16px}
-.wb-deps.graph{border-left:2px solid var(--brand);padding-left:14px}
-.wb-deps.graph button{justify-self:start;border:1px solid var(--line)}
-.wb-deps.list button{justify-content:flex-start}
 .wb-chain{padding:14px;background:var(--sub);border-radius:10px;gap:10px;margin:10px 0}
 .wb-chain span+span:before{content:'→';padding-right:10px}
 dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(510px,100%);max-width:100%;border-radius:16px 0 0 16px;padding:22px;overflow:auto}
@@ -126,7 +117,6 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-metrics>button{padding-inline:12px;gap:10px}
  .wb-metrics>button>svg,.wb-phase{display:none}
  .wb-tabs{gap:12px}
- .wb-tree{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
 @media(max-width:959px){
  .wb-bottom{display:flex;justify-content:space-between;align-items:center;padding:4px 6px max(4px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
@@ -139,7 +129,6 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 }
 @media(max-width:740px){
  .wb-grid{grid-template-columns:minmax(0,1fr)}
- .wb-tree>section+section{position:static}
  .wb-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
  .wb-tabs button{min-height:36px;padding:3px;gap:5px}
  .wb-metrics>button{flex-direction:column;gap:5px;align-items:center;text-align:center;padding:7px 2px}
@@ -292,3 +281,112 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-interruptions .wb-jump{max-width:5em;font-size:12px}
  .wb-interruptions .wb-row>svg:first-child{display:none}
 }
+
+/* The same progress panel is used in the project view and in a resizable tab. */
+.progress-panel{container-type:inline-size;overflow-wrap:anywhere;margin:0 auto;width:min(100%,1000px);padding:10px 0 22px}
+.inspector-page>.progress-panel{padding:16px}
+.progress-panel *{min-width:0}
+.progress-heading,.progress-filter,.progress-lead,.progress-summary .bar,.progress-group h3{display:flex;align-items:center;gap:10px}
+.progress-heading,.progress-filter{flex-wrap:wrap;justify-content:space-between}
+.progress-heading>div{flex:1 1 140px}
+.progress-heading h2{font-size:18px;letter-spacing:-.02em}
+.progress-heading small,.progress-lead small{display:block;margin-top:3px}
+.progress-panel .progress-heading select,.progress-panel .progress-filter select{font-size:12px;max-width:100%;border-color:var(--line);padding:6px 8px;min-height:33px}
+.progress-goal{font-size:13px;line-height:1.6;margin:12px 0 0}
+.progress-lead,.progress-summary{padding:15px 0}
+.progress-summary .bar{font-size:13px;color:var(--muted)}
+.progress-summary b{color:var(--text)}
+.progress-summary progress{accent-color:var(--btn);display:block;appearance:none;border:0;border-radius:6px;width:100%;height:6px;background:var(--hover);margin-top:8px;overflow:hidden}
+.progress-summary progress::-webkit-progress-bar{background:var(--hover)}
+.progress-summary progress::-webkit-progress-value{border-radius:6px;background:var(--btn)}
+.progress-summary progress::-moz-progress-bar{border-radius:6px;background:var(--btn)}
+.progress-decisions{border:1px solid color-mix(in srgb,var(--warn) 16%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--warnbg) 54%,var(--bg));margin:6px 0 16px;padding:12px 14px 5px}
+.progress-decisions h3{font-size:13px;color:var(--warn);margin:0 0 2px}
+.progress-decisions .progress-choice>svg:first-child{color:var(--warn)}
+.progress-decisions>:is(.progress-choice,.progress-decision)+:is(.progress-choice,.progress-decision){border-top:1px solid var(--line)}
+.progress-decision .decision-task{display:flex;gap:6px;justify-content:flex-start;padding:4px 6px;margin:0 0 7px;font-size:12px;color:var(--muted);text-align:start}
+.progress-choice>.progress-link{font-size:12px;flex:none;color:var(--brand);max-width:8em}
+.progress-filter{margin:12px 0 4px}
+.progress-filter>label{display:flex;align-items:center;flex:1 1 160px;gap:6px;background:var(--sub);border-radius:8px;padding:0 10px;color:var(--muted)}
+.progress-filter>label:focus-within{outline:2px solid var(--brand)}
+.progress-filter input{width:100%;border:0;background:none;font-size:13px;padding:7px 0;outline:0;color:var(--text)}
+.progress-groups{display:grid;gap:16px;margin-top:20px}
+.progress-group h3{font-size:13px;gap:7px;margin:0 0 3px}
+.progress-group h3:before{content:'';height:7px;width:7px;border-radius:100%;background:var(--muted)}
+.progress-group[data-group=active] h3:before{background:var(--brand)}
+.progress-group[data-group=decision] h3:before{background:var(--warn)}
+.progress-group[data-group=stuck] h3:before{background:var(--red)}
+.progress-group[data-group=done] h3:before{background:var(--green)}
+.progress-group h3 small{font-weight:400;font-variant-numeric:tabular-nums}
+.progress-group ul{list-style:none;padding:0;margin:0}
+.progress-task+.progress-task{border-top:1px solid var(--line)}
+.progress-panel .wb-row{align-items:flex-start;gap:9px;line-height:1.5;padding:11px 4px}
+.progress-panel .wb-row>svg{margin-top:3px;color:var(--muted)}
+.progress-panel .wb-row small{margin-top:3px}
+.progress-panel .wb-row[aria-expanded=true]{background:var(--sub);border-radius:9px 9px 0 0}
+.progress-panel .progress-reason,.progress-panel .progress-topic{color:var(--text)}
+.progress-topic{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.progress-panel .progress-more{background:var(--sub);padding:0 12px 10px 30px;display:grid;gap:8px;font-size:13px;border-radius:0 0 9px 9px}
+.progress-more .wrap{gap:4px}
+.progress-more button{color:var(--brand);font-size:12px;padding:5px 8px}
+.progress-next{width:100%;margin-top:14px}
+@container (max-width:530px){
+ .progress-heading h2{font-size:16px}
+ .progress-panel .wb-row b{font-size:13px}
+ .progress-panel .wb-row{gap:6px;padding-inline:2px}
+ .progress-panel .wb-row>svg:first-child{display:none}
+ .progress-panel .progress-more{padding:2px 8px 10px}
+ .progress-panel .wb-state{max-width:34%;padding:3px 6px;font-size:11px}
+ .progress-panel .wb-state svg{display:none}
+ .progress-decisions{padding:10px 10px 4px}
+ .progress-choice>.progress-link{max-width:5em}
+ .progress-panel .wb-row small{font-size:12px}
+}
+@container (max-width:300px){
+ .progress-panel .progress-filter select{width:100%}
+ .progress-panel .wb-row>svg:last-child{display:none}
+}
+.review-summary{display:grid;gap:8px;padding:12px;background:var(--sub);border-radius:10px;overflow-wrap:anywhere;font-size:13px}
+.review-summary ul{margin:0;padding-left:18px}
+.review-summary .bar{justify-content:space-between}
+.progress-panel .progress-finished{display:flex;justify-content:flex-start;gap:8px;font-size:13px;color:var(--muted);padding:10px 0}
+.progress-finished svg:first-child{color:var(--green)}
+.progress-group h3 button{font-size:12px;color:var(--muted)}
+.progress-panel .wb-empty{line-height:1.7}
+.progress-panel .progress-group h3{letter-spacing:.02em}
+
+/* Keep individual graph edges behind the compact request summary. */
+.flow-progress{container-type:inline-size;max-width:980px;margin:0 auto;width:100%;overflow-wrap:anywhere}
+.flow-select,.flow-filters,.flow-title{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.flow-select h2{font-size:17px;margin:0}
+.flow-select select{flex:1 1 260px;min-width:0;max-width:100%;padding:8px 10px;font-size:13px;border-color:var(--line);text-overflow:ellipsis}
+.wb-content .flow-select select{max-width:min(100%,480px)}
+.flow-title{margin:20px 0 10px}
+.flow-title h3{flex:1 1 160px;margin:0;line-height:1.5;font-size:15px}
+.flow-steps{list-style:none;margin:0 0 10px;padding:0}
+.flow-steps li{position:relative}
+.flow-steps li:not(:last-child):after{content:'';position:absolute;inset:32px auto -10px 15px;width:1px;background:var(--line);pointer-events:none}
+.flow-steps button{display:flex;align-items:flex-start;text-align:start;gap:13px;width:100%;padding:12px 6px;line-height:1.5}
+.flow-steps button>span{flex:1;min-width:0}
+.flow-steps button>svg{margin-top:2px;color:var(--muted)}
+.flow-steps button>svg:first-child{width:18px;color:var(--brand)}
+.flow-steps b{font-size:14px;font-weight:500;color:var(--text)}
+.flow-steps small{display:block;margin-top:3px}
+.flow-note{margin-left:37px;color:var(--muted);font-size:13px;line-height:1.7}
+.flow-toggle{width:100%;justify-content:flex-start;font-size:13px;border-radius:0;border-top:1px solid var(--line);padding:12px 6px;color:var(--muted)}
+.flow-filters{margin:4px 0 10px}
+.flow-filters .wb-switch{gap:2px}
+.flow-filters button{padding:5px 8px;font-size:13px}
+.flow-progress>.muted{font-size:13px;line-height:1.6}
+.flow-progress .wb-flow.list{gap:0}
+.flow-progress .wb-node strong{font-size:13px}
+@container (max-width:420px){
+ .flow-select select{flex-basis:100%;width:100%}
+ .flow-filters .wb-switch{flex:1 1 auto}
+ .flow-filters button{flex:1;padding:5px;white-space:nowrap}
+ .flow-filters button svg{display:none}
+ .flow-progress .wb-state{font-size:11px;padding:3px 5px}
+ .flow-progress .wb-state svg{display:none}
+}
+.modern .sessions .session-signal:is([data-state=approval],[data-state=waiting],[data-state=intervention],[data-state=unknown]) svg{color:var(--warn)}
+.modern .sessions .session-signal[data-state=acceptance] svg{color:var(--green)}

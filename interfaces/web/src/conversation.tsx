@@ -1,6 +1,7 @@
 import type { BranchPage, ClearPreview, Readiness, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import {
   type RefObject,
+  type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -8,6 +9,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { ChatLinks } from './board/data.js';
+import { label } from './board/data.js';
+import { planChoices, planDraft, questionFor, requestHeading } from './board/progress.js';
+import { requestText, conversationName } from './request-text.js';
 import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import {
   type AutoBuild,
@@ -52,7 +57,7 @@ import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
 import { TurnApproval } from './turn-approval.js';
 import { interrupted, reasonText, referenceStart } from './turn-recovery.js';
-import { Confirm, Detail, format, Icon, Mark, Modal, Status, short, Text, when } from './ui.js';
+import { Confirm, Detail, format, Icon, Mark, Modal, Status, Text, when } from './ui.js';
 
 type Mode = 'ask' | 'plan' | 'build';
 type Saved = { text: string; revision: number };
@@ -121,7 +126,7 @@ type Props = {
   clear: () => void;
   choose: (id: string) => void;
   inspect: (id: string) => void;
-  reviews: (r: { session: string; ids: string[] }) => void;
+  reviews: (r: ChatLinks) => void;
   inbox: () => void;
   files: () => void;
   projects: () => void;
@@ -300,7 +305,9 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
 }
 
 function Turn({
+  children,
   run,
+  followUp,
   commands,
   tools,
   events,
@@ -316,7 +323,9 @@ function Turn({
   epoch,
   grant,
 }: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands' | 'inline' | 'epoch'> & {
+  children: ReactNode;
   run: Run;
+  followUp: ((choice?: 'build' | 'plan', option?: string) => void) | undefined;
   restore: Restore;
   checkRun: Props['checkRun'];
   environment: Props['environment'];
@@ -331,7 +340,7 @@ function Turn({
   const [observing, observe] = useState(false);
   const [history, showHistory] = useState(false);
   const relevant = events.filter((e) => e.run === run.id);
-  const diff = run.input.lastIndexOf('\n\n[Diff reference ');
+  const diff = run.input.indexOf('\n\n[Diff reference ');
   const split = referenceStart(run.input);
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = interrupted(run) || (run.mode !== 'build' && run.state === 'cancelled');
@@ -343,16 +352,37 @@ function Turn({
     ? run.review
       ? en
         ? 'Isolated checks passed. Review the candidate changes and current delivery status.'
-        : '隔离检查通过。请查看候选变更和当前交付状态。'
+        : '隔离检查通过。请查看文件改动，确认是否写回项目。'
       : en
         ? 'Recheck passed. You can return to the original changes to confirm delivery.'
         : '复验通过。可回到原变更确认写回。'
     : run.answer || (run.state === 'running' ? streamed : '');
   const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
   const answered = modern && run.state === 'completed' && !!run.answer;
+  const question = followUp && questionFor(run);
+  const plan = followUp && run.mode === 'plan' && !!run.answer.trim();
+  const choices = question ? planChoices(run) : [];
+  const canInsert = restore.enabled && !restore.text && !restore.hasReference;
+  function eventName(kind: string) {
+    const tool = toolActivityKind(kind);
+    if (tool) return toolActivityLabel(tool, en);
+    const [type, state] = kind.split('.');
+    if (type === 'organization') return en ? 'Assignments updated' : '任务分工已更新';
+    if (
+      type === 'run' ||
+      type === 'task' ||
+      type === 'approval' ||
+      type === 'delivery' ||
+      type === 'assignment'
+    ) {
+      const subject = type === 'approval' ? (en ? 'Permission' : '审批') : label(type, en);
+      return subject + ' · ' + label(state, en);
+    }
+    return en ? 'Progress updated' : '进度已更新';
+  }
   const records = timeline.map((e) => (
     <p key={e.sequence}>
-      <code>#{e.sequence}</code> {e.kind} · {when(e.at)}
+      {eventName(e.kind)} · {when(e.at)}
     </p>
   ));
   const traceLabel = run.terminal ? (en ? 'Observe terminal' : '终端观察') : en ? 'Tool trace' : '工具轨迹';
@@ -380,7 +410,7 @@ function Turn({
     <article className="turn" data-turn={run.id}>
       <div className="question">
         {split < 0 ? (
-          run.input
+          requestText(run.input, en)
         ) : (
           <>
             {run.input.slice(0, split)}
@@ -388,7 +418,7 @@ function Turn({
               <summary>
                 {split === diff ? (en ? 'Diff reference' : '差异引用') : en ? 'Source reference' : '源码引用'}
               </summary>
-              {run.input.slice(split + 2)}
+              {requestText(run.input.slice(split + 2), en)}
             </details>
           </>
         )}
@@ -414,6 +444,75 @@ function Turn({
       )}
       {modern && <ToolActivity run={run} events={relevant} en={en} />}
       {text && <Text value={text} />}
+      {followUp && (question || plan) && (
+        <div className="turn-options">
+          {choices.length > 0 && (
+            <fieldset className="plan-choices" aria-label={en ? 'Choose a plan' : '选择方案'}>
+              {choices.map((option) => (
+                <button
+                  type="button"
+                  key={option}
+                  disabled={!canInsert}
+                  onClick={() => followUp('plan', option)}
+                >
+                  <span>{option}</span>
+                  <Icon name="arrow" size={14} />
+                </button>
+              ))}
+              <small>
+                {canInsert
+                  ? en
+                    ? 'Choose an option to draft a reply. Review before sending.'
+                    : '选择后填入草稿，核对后再发送。'
+                  : en
+                    ? 'Finish your current draft or reference first.'
+                    : '请先处理当前草稿或引用。'}
+              </small>
+            </fieldset>
+          )}
+          {question && (
+            <button type="button" className="outline" onClick={() => followUp()}>
+              <Icon name="chat" size={14} />
+              {en ? 'Reply' : '补充信息'}
+            </button>
+          )}
+          {plan && !question && (
+            <>
+              {planDraft(run, true, en) ? (
+                <>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={!canInsert}
+                    onClick={() => followUp('build')}
+                  >
+                    <Icon name="bolt" size={14} />
+                    {en ? 'Build from plan' : '按计划构建'}
+                  </button>
+                  <button type="button" disabled={!canInsert} onClick={() => followUp('plan')}>
+                    {en ? 'Revise plan' : '调整计划'}
+                  </button>
+                  <small>
+                    {canInsert
+                      ? en
+                        ? 'Edit the draft before sending.'
+                        : '先填入草稿，确认发送后才开始。'
+                      : en
+                        ? 'Finish your current draft or reference first.'
+                        : '请先处理当前草稿或引用。'}
+                  </small>
+                </>
+              ) : (
+                <small>
+                  {en
+                    ? 'Plan too long for a draft. Select the steps to build in your next message.'
+                    : '规划较长，请在输入框说明先做哪些步骤。'}
+                </small>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {recoverable && (
         <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
       )}
@@ -435,7 +534,7 @@ function Turn({
                 : run.reason === 'UNAVAILABLE'
                   ? en
                     ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                    : '构建在 Worker 启动前被宿主拒绝。请核对项目隔离环境、模型绑定和本机桥接。'
+                    : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
                   : reasonText(run.reason, en)}
         </p>
       )}
@@ -476,6 +575,7 @@ function Turn({
       {summary && (
         <ChangeSummary key={'changes:' + run.revision} tools={tools} run={run.id} inspect={inspect} />
       )}
+      {children}
       <div className={answered ? 'response-actions' : 'wrap'}>
         {answered && (
           <>
@@ -534,7 +634,7 @@ function Turn({
             run={() => control('cancel')}
           >
             <p>
-              {short(run.id)} ·{' '}
+              {when(run.created)} ·{' '}
               {en
                 ? 'Disclosed content cannot be recalled. Unknown effects remain under review.'
                 : '已经外发的内容无法撤回。效果未明的工程操作仍需核查。'}
@@ -602,10 +702,15 @@ function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) 
       {rows.map(({ ordinal, exchange }) => (
         <details key={ordinal}>
           <summary>
-            {ordinal} · {Array.from(exchange.input).slice(0, 64).join('')}
+            {ordinal} · {Array.from(requestText(exchange.input, en)).slice(0, 64).join('')}
             {exchange.input.length > 64 ? '…' : ''}
           </summary>
-          <Detail data={exchange} />
+          <Detail
+            data={{
+              [en ? 'You' : '你']: requestText(exchange.input, en),
+              [en ? 'Assistant' : '回复']: requestText(exchange.answer, en),
+            }}
+          />
         </details>
       ))}
       {rows.length < count && (
@@ -711,7 +816,9 @@ function SessionActions({
         disabled={!canBranch}
         onClick={() => {
           dismiss();
-          void followChat(branch.create(current.title.slice(0, 96) + (en ? ' · Branch' : ' · 分支')));
+          void followChat(
+            branch.create(conversationName(current, en).slice(0, 96) + (en ? ' · Branch' : ' · 分支')),
+          );
         }}
       >
         <Icon name="branch" size={16} />
@@ -755,7 +862,7 @@ function SessionActions({
         : actions}
       {review && (
         <Modal title={en ? 'Clear session content?' : '清除会话内容？'} close={close}>
-          <b>{current.title}</b>
+          <b>{conversationName(current, en)}</b>
           <p>
             {en
               ? 'This permanently clears conversation text, drafts and eligible candidate data.'
@@ -781,12 +888,15 @@ function SessionActions({
               )
             ) : (
               <>
-                {en ? 'Session revision' : '会话修订'} {preview.revision} ·{' '}
-                {preview.hasDraft
-                  ? (en ? 'Saved draft revision' : '已保存草稿修订') + ' ' + preview.draftRevision
-                  : en
-                    ? 'No saved draft'
-                    : '无已保存草稿'}
+                <span data-session-revision={preview.revision} data-draft-revision={preview.draftRevision}>
+                  {preview.hasDraft
+                    ? en
+                      ? 'Your saved draft will also be deleted.'
+                      : '已保存的草稿也会一起删除。'
+                    : en
+                      ? 'No saved draft.'
+                      : '没有已保存的草稿。'}
+                </span>
                 {preview.intervention &&
                   (en ? ' · This also removes the next intervention.' : ' · 将同时移除下一次介入设置。')}
               </>
@@ -858,8 +968,26 @@ export function Chat(props: Props) {
   }
   const { reviews } = props;
   useLayoutEffect(() => {
-    reviews({ session, ids: thread?.items.filter((r) => r.review).map((r) => r.id) ?? [] });
-  }, [session, thread, reviews]);
+    const last =
+      headPage?.current.id === session && headPage.current.state === 'open' ? headPage.items[0] : undefined;
+    const question = last && questionFor(last);
+    const plan = last?.mode === 'plan' && last.state === 'completed' && !!last.answer.trim();
+    const names = new Map<string, string>();
+    if (thread && thread.current.id === session && thread.cursor === headPage?.cursor) {
+      for (const run of thread.items) {
+        const name = run.session === session && requestHeading(run);
+        if (name && name !== thread.current.title) names.set(run.id, name);
+      }
+    }
+    reviews({
+      session,
+      ids: thread?.items.filter((r) => r.review).map((r) => r.id) ?? [],
+      ...(headPage && { cursor: headPage.cursor }),
+      ...(names.size && { topics: { session, names } }),
+      ...(last &&
+        (question || plan) && { prompt: { session, run: last.id, plan, ...(question && { question }) } }),
+    });
+  }, [session, thread, headPage, reviews]);
   const [value, edit] = useState(cached?.text ?? ''),
     [selectedMode, select] = useState<Mode | undefined>(modes.get(session) ?? cached?.mode),
     [sent, setSent] = useState<{ session: string; text: string }>();
@@ -868,6 +996,7 @@ export function Chat(props: Props) {
   const [buildCheck, setBuildCheck] = useState<
     { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
   >({ status: 'idle' });
+  const canRead = props.active && tools.allow('chat');
   const checkSequence = useRef(0);
   const { state: buildState, check: recheckDefaults } = props.build;
   const checkBuild = useCallback(async () => {
@@ -886,13 +1015,13 @@ export function Chat(props: Props) {
     }
   }, [request, recheckDefaults]);
   useEffect(() => {
-    if (mode !== 'build' || !props.active || props.settingsOpen || preparing(buildState)) {
+    if (mode !== 'build' || !canRead || props.settingsOpen || preparing(buildState)) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
     }
     void checkBuild();
-  }, [mode, props.active, props.settingsOpen, checkBuild, buildState]);
+  }, [mode, canRead, props.settingsOpen, checkBuild, buildState]);
   useEffect(() => {
     if (buildCheck.status !== 'ready' || buildCheck.readiness.state !== 'declared') return;
     const until = buildCheck.readiness.expires - Date.now() - 15000;
@@ -1473,7 +1602,6 @@ export function Chat(props: Props) {
   // Navigation or a different selection ends a read-only check. A late
   // reply cannot start a write, even on a return to the same conversation.
   const checking = useRef(0);
-  const canRead = props.active && tools.allow('chat');
   const archived = current?.state === 'archived';
   const canArchive = !changing && !busy && !branch.pending && (archived || !pending) && canRead;
   const canRestore =
@@ -1723,7 +1851,6 @@ export function Chat(props: Props) {
                       : en
                         ? 'Branch unconfirmed'
                         : '分支待核查'}{' '}
-                    · <code>{short(branch.pending.key)}</code>
                   </span>
                   {branch.pending.state !== 'sending' && (
                     <button
@@ -1761,6 +1888,27 @@ export function Chat(props: Props) {
             <Turn
               key={r.id}
               run={r}
+              followUp={
+                props.direct &&
+                props.active &&
+                !archived &&
+                r.state === 'completed' &&
+                headPage?.items[0]?.id === r.id &&
+                r.session === session &&
+                tools.allow('chat')
+                  ? (choice, option) => {
+                      if (choice) {
+                        const text = option
+                          ? (en ? 'I choose ' : '我选择') + option
+                          : planDraft(r, choice === 'build', en);
+                        if (!text || !canRestore || sending.current || document.hidden || value || anchor)
+                          return;
+                        write(text, choice);
+                      }
+                      input.current?.focus();
+                    }
+                  : undefined
+              }
               commands={commands}
               tools={tools}
               inbox={props.inbox}
@@ -1775,21 +1923,22 @@ export function Chat(props: Props) {
               checkRun={props.checkRun}
               environment={props.environment}
               events={events}
-            />
+            >
+              {r.id === reviewRun && (
+                <AutomaticBuildDelivery
+                  tools={tools}
+                  delivery={props.delivery}
+                  decisions={commands.decisions}
+                  grant={grant}
+                  run={reviewRun}
+                  session={session}
+                  epoch={epoch}
+                  enabled={props.direct}
+                  active={props.active}
+                />
+              )}
+            </Turn>
           ))}
-          {reviewRun && (
-            <AutomaticBuildDelivery
-              tools={tools}
-              delivery={props.delivery}
-              decisions={commands.decisions}
-              grant={grant}
-              run={reviewRun}
-              session={session}
-              epoch={epoch}
-              enabled={props.direct}
-              active={props.active}
-            />
-          )}
           {(!session || thread?.items.length === 0) && (
             <div className="welcome">
               <Mark size={46} />
@@ -1807,7 +1956,7 @@ export function Chat(props: Props) {
                   ? defaultBuildText('starter', en)
                   : en
                     ? 'Start a conversation, plan a change or request an isolated build.'
-                    : '先聊聊问题，制定计划，或在隔离环境中验证改动。'}
+                    : '告诉我你的目标。可以先规划，或选择「构建」分配开发任务并检查结果。'}
               </p>
               <div className="workspace-links">
                 <WorkingFolder name={tools.project.name} en={en} show={props.projects} />
@@ -1849,7 +1998,7 @@ export function Chat(props: Props) {
                 item.state !== 'sending' &&
                 thread?.items.some((r) => r.id === item.run) && (
                   <div key={item.key} className="wrap warning" role="status">
-                    {en ? 'Decision unconfirmed' : '决定待核查'} · {short(item.key)}
+                    {en ? 'Decision unconfirmed' : '决定待核查'}
                     <button
                       type="button"
                       className="outline"
@@ -1982,7 +2131,6 @@ export function Chat(props: Props) {
                       : en
                         ? 'Awaiting confirmation'
                         : '等待确认受理结果'}{' '}
-                    · <code>{short(pending.key)}</code>
                   </p>
                   <button
                     ref={checkButton}
@@ -2133,14 +2281,14 @@ export function Chat(props: Props) {
                   aria-label={
                     models.enabled
                       ? en
-                        ? 'Add workflow context'
-                        : '添加工作流上下文'
+                        ? 'Add a reference or review changes'
+                        : '添加引用或查看改动'
                       : en
                         ? 'Reference source'
                         : '引用源码'
                   }
                   aria-haspopup={models.enabled ? 'menu' : undefined}
-                  title={en ? 'Add workflow context' : '添加工作流上下文'}
+                  title={en ? 'Add a reference or review changes' : '添加引用或查看改动'}
                   aria-expanded={contextOpen}
                   aria-controls={contextOpen ? 'composer-context-menu' : undefined}
                   className={contextOpen ? 'context-trigger active' : 'context-trigger'}
@@ -2154,9 +2302,9 @@ export function Chat(props: Props) {
                     id="composer-context-menu"
                     className="composer-context-menu"
                     role="menu"
-                    aria-label={en ? 'Workflow context' : '工作流上下文'}
+                    aria-label={en ? 'References & changes' : '引用与改动'}
                   >
-                    <strong>{en ? 'Workflow context' : '工作流上下文'}</strong>
+                    <strong>{en ? 'References & changes' : '引用与改动'}</strong>
                     <button
                       type="button"
                       role="menuitem"

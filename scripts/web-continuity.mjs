@@ -417,10 +417,10 @@ async function historyProbe(page, p, q) {
       }),
     ]);
     await page.locator('.project').click();
-    await page
-      .locator('dialog button')
-      .filter({ hasText: q.id.slice(0, 10) })
-      .click();
+    const choices = page.locator('dialog button');
+    const destination = choices.filter({ hasText: 'lab · 同名目录 2' });
+    const projectButton = kit ? destination.or(choices.filter({ hasText: q.id.slice(0, 10) })) : destination;
+    await projectButton.click();
     // The switching probe left drafts in both chats. Verify and accept the warning.
     await page.locator('dialog .project-switch').waitFor();
     await click(page, '仍然切换');

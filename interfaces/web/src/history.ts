@@ -1,3 +1,4 @@
+import { conversationName } from './request-text.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Timeline, Tools } from './channel.js';
 import { readPoint } from './turn-recovery.js';
@@ -68,7 +69,7 @@ export function useHistory({
   session,
   targetRun,
   epoch,
-  tools: { request, error, refresh, project },
+  tools: { request, error, refresh, project, lang: en },
   events,
   title,
   bookmarks,
@@ -152,7 +153,7 @@ export function useHistory({
       const old = current.current;
       if (returning.current) {
         view({ ...head, offset: 0 });
-        title(head.current.title);
+        title(conversationName(head.current, en));
         return;
       }
       const jump = !!targetRun && positioned.current !== targetRun;
@@ -214,7 +215,7 @@ export function useHistory({
         follow.current = true;
         view({ ...head, offset: 0 });
       } else view({ ...head, offset, items, next: head.total === 0 ? null : next });
-      title(head.current.title);
+      title(conversationName(head.current, en));
       if (delta > 0 && !follow.current) attention(true);
     }
     void read().catch((e) => {
@@ -229,7 +230,7 @@ export function useHistory({
     return () => {
       sequence.current++;
     };
-  }, [epoch, session, targetRun, project, request, title, unavailable, error, bookmarks]);
+  }, [epoch, session, targetRun, project, request, title, unavailable, error, bookmarks, en]);
 
   const restorePosition = useCallback(
     (node: HTMLDivElement) => {

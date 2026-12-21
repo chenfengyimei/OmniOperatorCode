@@ -4,6 +4,14 @@ import { Presets, SchemaField } from './agreement-fields.js';
 import { key, NotSent, type Tools } from './channel.js';
 import { useReceiptHeading } from './focus.js';
 import type { useOperationReceipt } from './receipt.js';
+import {
+  CollaborationSummary,
+  type Message,
+  syncMessage,
+  ReferencePicker,
+  readableName,
+  useReferences,
+} from './collaboration-summary.js';
 import { Revisions } from './revisions.js';
 import { Confirm, Detail, describe, Icon } from './ui.js';
 
@@ -66,7 +74,7 @@ const labels: Record<string, string> = {
   intervene: '设置下一次介入',
   source: '来源主体',
   target: '目标主体',
-  id: '编号',
+  id: '名称',
   revision: '当前修订',
   fingerprint: '影响指纹',
   version: '版本',
@@ -80,7 +88,7 @@ const labels: Record<string, string> = {
   decision: '决定',
   session: '会话',
   kinds: '介入方式',
-  relation: '关系编号',
+  relation: '协作关系',
   assist: '辅助',
   takeover: '接管',
   integration: '集成',
@@ -109,11 +117,11 @@ const labels: Record<string, string> = {
   declaration: '声明指纹',
   milestones: '里程碑',
   order: '集成顺序',
-  changeId: '变更编号',
+  changeId: '契约变更',
   recipient: '接收方',
   topic: '主题',
   reference: '引用',
-  relationshipId: '关系编号',
+  relationshipId: '协作关系',
   author: '作者',
 };
 const arr = (s: string) =>
@@ -143,14 +151,7 @@ function registryFor(action: string, k: string, prefix: string) {
   if (prefix) return;
   if (['subject', 'source', 'target', 'recipient', 'provider', 'consumer'].includes(k))
     return 'registered-subject';
-  if (['relation', 'relationship'].includes(k)) return 'registered-propose';
-  if (k === 'change') return 'registered-change';
-  if (k !== 'id') return;
-  if (['history', 'relationship', 'activate', 'suspend', 'resume', 'close'].includes(action))
-    return 'registered-propose';
-  if (action === 'membership') return 'registered-group';
-  if (action === 'ack') return 'registered-sync';
-  if (action === 'publish' || action === 'approve') return 'registered-change';
+  if (k === 'id' && action === 'membership') return 'registered-group';
   return;
 }
 function Fields({
@@ -161,7 +162,9 @@ function Fields({
   action,
   en,
   session,
+  references,
 }: {
+  references: ReturnType<typeof useReferences>;
   formId: string;
   fields: [string, Field][];
   required: string[];
@@ -176,7 +179,22 @@ function Fields({
         const options = registryFor(action, k, prefix);
         const name = prefix + k,
           must = required.includes(k);
-        const label = en ? k : k === 'members' ? '成员' : (labels[k] ?? k);
+        if (!prefix && references.names.includes(k))
+          return (
+            <ReferencePicker
+              key={k}
+              message={action === 'ack'}
+              choices={references.options[k] ?? []}
+              name={name}
+              en={en}
+              required={must}
+              id={formId + 'ar-' + name}
+              initial={k === 'session' ? session : ''}
+              bindRevision={fields.some(([n]) => n === 'revision')}
+            />
+          );
+        if (!prefix && (k === 'fingerprint' || (k === 'revision' && references.names.length))) return null;
+        const label = en ? (k === 'id' ? 'Name' : k) : k === 'members' ? '成员' : (labels[k] ?? k);
         if (f.properties)
           return (
             <fieldset key={k}>
@@ -189,6 +207,7 @@ function Fields({
                 required={f.required ?? []}
                 en={en}
                 session={session}
+                references={references}
               />
             </fieldset>
           );
@@ -216,7 +235,9 @@ function Fields({
             {f.enum ? (
               <select autoComplete="off" id={formId + 'ar-' + name} name={name}>
                 {f.enum.map((v) => (
-                  <option key={v}>{v}</option>
+                  <option key={v} value={v}>
+                    {en ? v : (labels[v] ?? v)}
+                  </option>
                 ))}
               </select>
             ) : f.type === 'array' ? (
@@ -401,6 +422,10 @@ export function Collaboration({
     [candidate, set] = useState<WebCommand>(),
     [records, update] = useState<{ items: { id: string; action: string }[]; total: number }>();
   const { request, error, lang: en } = tools;
+  const [messages, storeMessages] = useState<Message[]>([]);
+  const [registryError, failed] = useState(false);
+  const [retry, reload] = useState(0);
+  const references = useReferences(active, session, records?.items, request, en, messages);
   const form = __FORMS__.find((x) => x.action === active);
   function select(a: string) {
     sequence.current++;
@@ -414,16 +439,23 @@ export function Collaboration({
   // biome-ignore lint/correctness/useExhaustiveDependencies: every confirmed AR response invalidates the registry projection.
   useEffect(() => {
     let live = true;
-    update(undefined);
     void request<{ value: NonNullable<typeof records> }>({ action: 'ar.list', offset: registryOffset })
       .then((x) => {
-        if (live) update(x.value);
+        if (live) {
+          update(x.value);
+          failed(false);
+        }
       })
-      .catch(error);
+      .catch((reason) => {
+        if (live) {
+          failed(true);
+          error(reason);
+        }
+      });
     return () => {
       live = false;
     };
-  }, [request, error, output, registryOffset, receipt]);
+  }, [request, error, output, registryOffset, receipt, retry]);
   // The parent remounts this view for each location. History can re-read only ar.graph.
   // biome-ignore lint/correctness/useExhaustiveDependencies: changing tabs or editing a query must not replay it.
   useEffect(() => {
@@ -447,6 +479,16 @@ export function Collaboration({
     try {
       const result = await request<{ value: unknown }>(cmd);
       if (edit) tools.refresh();
+      if (cmd.action === 'ar.sync') {
+        const message = syncMessage(result.value);
+        if (
+          message &&
+          message.topic === cmd.topic &&
+          message.recipient === cmd.recipient &&
+          message.deadline === cmd.deadline
+        )
+          storeMessages((old) => [message, ...old.filter((m) => m.id !== message.id)].slice(0, 64));
+      } else if (cmd.action === 'ar.ack') storeMessages((old) => old.filter((m) => m.id !== cmd.id));
       if (thisQuery === sequence.current) {
         if (cmd.action === 'ar.graph') {
           const position = formRef.current?.elements.namedItem('offset');
@@ -474,7 +516,7 @@ export function Collaboration({
         </p>
       )}
       <h2 ref={heading} tabIndex={-1}>
-        ARCS · {en ? 'Collaboration' : '协作网络'}
+        {en ? 'Advanced collaboration settings' : '高级协作设置'}
       </h2>
       {unconfirmed && (
         <div className="warning" role="status">
@@ -483,9 +525,9 @@ export function Collaboration({
               ? 'No final receipt. Check before submitting another change.'
               : '尚未取得最终回执，请先核查原操作，避免重复提交。'}
           </p>
-          <code>
-            {unconfirmed.action} · {unconfirmed.key}
-          </code>
+          <b data-intent={unconfirmed.key}>
+            {en ? 'Collaboration change' : (labels[unconfirmed.action.replace(/^ar\./, '')] ?? '协作变更')}
+          </b>
           <button type="button" disabled={checking} onClick={() => void inspectOriginal()}>
             {en ? 'Check original operation' : '核查原操作'}
           </button>
@@ -565,7 +607,12 @@ export function Collaboration({
               }}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (references.busy || references.failed) return;
                 const entries = new FormData(e.currentTarget);
+                if (active === 'ack' && !entries.get('id')) {
+                  warn(true);
+                  return;
+                }
                 if (active === 'propose' && !entries.has('types')) {
                   warn(true);
                   e.currentTarget.querySelector<HTMLInputElement>('[name=types]')?.focus();
@@ -588,7 +635,7 @@ export function Collaboration({
                 <p className="warning">
                   {en
                     ? 'Applies to the next eligible two-worker build only. Clear choices to withdraw.'
-                    : '仅适用于下一次符合条件的双 Worker 构建。取消全部勾选且留空主体可撤销请求。'}
+                    : '仅影响下一次由两个工作会话共同执行的构建。取消全部勾选并留空协作方可撤销安排。'}
                 </p>
               )}
               {active === 'publish' && (
@@ -612,9 +659,23 @@ export function Collaboration({
               )}
               {missing && (
                 <p role="alert">
-                  {en ? 'Select at least one relationship type.' : '请至少选择一种关系类型。'}
+                  {active === 'ack'
+                    ? en
+                      ? 'Choose a message or use the original receipt.'
+                      : '请选择消息或使用原回执。'
+                    : en
+                      ? 'Select at least one relationship type.'
+                      : '请至少选择一种关系类型。'}
                 </p>
               )}
+              {references.failed && (
+                <p role="alert">
+                  {en
+                    ? 'Could not load the choices. Reopen this form.'
+                    : '暂时无法核对可选内容，请重新打开此项。'}
+                </p>
+              )}
+              {references.busy && <p role="status">{en ? 'Loading choices…' : '正在读取可选内容…'}</p>}
               <Fields
                 formId={formId}
                 fields={form.fields}
@@ -622,8 +683,9 @@ export function Collaboration({
                 required={form.required}
                 en={en}
                 session={session}
+                references={references}
               />
-              {['subject', 'propose', 'change', 'group', 'sync'].map((kind) => (
+              {['subject', 'group'].map((kind) => (
                 <datalist id={formId + 'registered-' + kind} key={kind}>
                   {records?.items
                     .filter((r) => r.action === kind)
@@ -635,7 +697,11 @@ export function Collaboration({
               <footer>
                 <button
                   type="submit"
-                  disabled={form.write && (!tools.allow('collab') || loading || edits.busy)}
+                  disabled={
+                    references.busy ||
+                    references.failed ||
+                    (form.write && (!tools.allow('collab') || loading || edits.busy))
+                  }
                   className="primary"
                 >
                   {form.write ? (en ? 'Review' : '核对变更') : en ? 'Query' : '查询'}
@@ -650,33 +716,51 @@ export function Collaboration({
               primary
               run={() => perform(candidate)}
             >
-              <Detail data={candidate} />
+              <CollaborationSummary data={candidate} en={en} options={references.options} />
             </Confirm>
           )}
           {loading && <p role="status">{en ? 'Checking…' : '正在核对…'}</p>}
           {output !== undefined && (
             <div aria-live="polite" className="record">
               <h3>{en ? 'Result' : '操作结果'}</h3>
-              {active === 'graph' || active === 'impact' ? (
+              {active === 'list' ? (
+                <p>
+                  {en
+                    ? 'See the project registry for the available records.'
+                    : '请在项目登记中查看协作方和协作关系。'}
+                </p>
+              ) : active === 'graph' || active === 'impact' ? (
                 <GraphPaths value={output} query={graph} en={en} load={locate} />
               ) : active === 'changes' || active === 'history' ? (
                 <Revisions value={output} en={en} changes={active === 'changes'} />
               ) : (
-                <Detail data={output} />
+                <CollaborationSummary data={output} en={en} options={references.options} />
               )}
             </div>
           )}
         </article>
         <aside>
-          <h3>
+          <h3 data-first-entry={records?.items[0]?.id}>
             {en ? 'Project registry' : '项目登记'} · {records?.total ?? '—'}
           </h3>
+          {registryError && (
+            <p role="alert">
+              {en ? 'Could not update the registry.' : '项目登记更新失败。'}{' '}
+              <button type="button" onClick={() => reload((n) => n + 1)}>
+                {en ? 'Retry' : '重试'}
+              </button>
+            </p>
+          )}
           {records && records.total > 64 && (
             <div className="bar range-nav">
               <button
                 type="button"
                 disabled={!registryOffset}
-                onClick={() => registryPage(registryOffset - 64)}
+                onClick={() => {
+                  set(undefined);
+                  update(undefined);
+                  registryPage(registryOffset - 64);
+                }}
               >
                 {en ? 'Previous records' : '上一页登记'}
               </button>
@@ -686,21 +770,67 @@ export function Collaboration({
               <button
                 type="button"
                 disabled={registryOffset + 64 >= records.total}
-                onClick={() => registryPage(registryOffset + 64)}
+                onClick={() => {
+                  set(undefined);
+                  update(undefined);
+                  registryPage(registryOffset + 64);
+                }}
               >
                 {en ? 'Next records' : '下一页登记'}
               </button>
             </div>
           )}
-          {records?.items.map((r) => (
-            <div className="record" key={r.action + r.id}>
-              <span className="bar">
-                <Icon name="arcs" />
-                {en ? r.action : labels[r.action]}
-              </span>
-              <code className="mono">{r.id}</code>
-            </div>
-          ))}
+          {records?.items
+            .filter((r) => ['subject', 'group'].includes(r.action))
+            .map((r) => (
+              <div className="record" data-entry={r.id} key={r.action + r.id}>
+                <span className="bar">
+                  <Icon name="arcs" />
+                  {en
+                    ? r.action
+                    : ((
+                        {
+                          subject: '协作方',
+                          propose: '协作关系',
+                          sync: '同步消息',
+                          group: '协作组',
+                          change: '契约变更',
+                        } as Record<string, string>
+                      )[r.action] ?? '协作记录')}
+                </span>
+                {['subject', 'group'].includes(r.action) && <bdi>{readableName(r.id, en)}</bdi>}
+              </div>
+            ))}
+          {records &&
+            ['propose', 'change', 'sync'].map((kind) => {
+              const entries = records.items.filter((r) => r.action === kind);
+              return entries.length ? (
+                <div className="record" data-kind={kind} key={kind}>
+                  {en
+                    ? (
+                        { propose: 'Relationships', change: 'Contract changes', sync: 'Messages' } as Record<
+                          string,
+                          string
+                        >
+                      )[kind]
+                    : (
+                        { propose: '协作关系', change: '契约变更', sync: '同步消息' } as Record<
+                          string,
+                          string
+                        >
+                      )[kind]}{' '}
+                  · {entries.length}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      select(kind === 'propose' ? 'relationship' : kind === 'change' ? 'changes' : 'ack')
+                    }
+                  >
+                    {kind === 'sync' ? (en ? 'Check message' : '核对消息') : en ? 'View' : '查看'}
+                  </button>
+                </div>
+              ) : null;
+            })}
           {records && !records.total && (
             <p className="muted">
               {en

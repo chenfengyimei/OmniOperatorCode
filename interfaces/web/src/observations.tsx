@@ -261,8 +261,7 @@ export function ToolObservation({ tools, run }: { tools: Tools; run: string }) {
       )}
       {t && (
         <p>
-          {en ? 'Terminal lease' : '终端租约'} #{t.generation} · {en ? 'Expires' : '到期时间'}{' '}
-          {when(t.expires)}
+          {en ? 'Terminal access' : '终端观察'} · {en ? 'Expires' : '到期时间'} {when(t.expires)}
           {expired && <strong role="status"> · {en ? 'Lease expired' : '观察租约已过期'}</strong>}
           {' · '}
           {t.verified ? (en ? 'Receipts verified' : '已核对回执') : en ? 'Unverified' : '待核查'}

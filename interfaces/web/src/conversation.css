@@ -140,6 +140,7 @@
 .automatic-delivery{margin:8px 0;padding:7px 10px;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line));border-radius:9px;background:color-mix(in srgb,var(--brand) 6%,transparent);color:var(--muted);font-size:12px}
 .delivery-actions{display:grid;gap:8px;line-height:1.5}
 .delivery-actions>p{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.delivery-actions>p>span:first-child{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .delivery-actions button{min-height:30px;padding:4px 10px;font-size:12px}
 .delivery-actions .warning{color:var(--warn)}
 .delivery-ticket-inline{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;border:0;padding:0;margin:0;min-width:0}
@@ -170,3 +171,14 @@
 .resume-turn summary{color:var(--brand);cursor:pointer}
 .resume-turn details[open] summary{margin-bottom:6px}
 .resume-turn .wrap>button{font-size:13px;padding:6px 11px}
+.turn-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.turn-options button{font-size:13px}
+.turn-options .outline{color:var(--brand)}
+.turn-options small{line-height:1.6}
+.chat-owner{flex:none;color:var(--muted);font-size:12px;white-space:nowrap;margin-inline:2px 5px;padding-right:9px;border-right:1px solid var(--line)}
+@container (max-width:470px){.chat-owner{display:none}}
+@container (min-width:520px){.conversation-view .top .chat-tasks{display:inline-flex;color:var(--brand)}}
+.plan-choices{border:0;padding:0;flex-basis:100%;min-width:0;display:grid;gap:6px;margin:2px 0}
+.plan-choices button{padding:10px 12px;background:var(--sub);border-radius:10px;justify-content:space-between;line-height:1.5;gap:8px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.plan-choices button:not(:disabled):hover{color:var(--brand);background:var(--tint)}
+.plan-choices button svg{color:var(--muted);flex:none}

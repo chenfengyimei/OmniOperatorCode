@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { recoveryReads } from './web-bidi-faults.mjs';
 
-export async function historyTrial({ browser, assets, pkg, observe, width, en, moz }) {
+export async function historyTrial({ browser, assets, pkg, observe, width, en, moz, packaged }) {
   const { startDaemon } = await pkg('product-daemon');
   const { connect } = await pkg('product-sdk');
   const { workbench } = await pkg('product-sdk', 'workbench-v1');
@@ -209,7 +209,20 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en, m
     if (width === 320) await btn('Menu').click();
     await btn(en ? 'Recovery' : '核查与恢复').click();
     const panel = page.locator('main section.contents');
-    const card = panel.locator('article.record').filter({ hasText: latest.t.id.slice(0, 10) });
+    const records = panel.locator('article.record');
+    await records.first().waitFor();
+    const legacy = packaged && !(await records.first().getAttribute('data-ticket'));
+    const card = legacy
+      ? records.filter({ hasText: latest.t.id.slice(0, 10) })
+      : panel.locator('article.record[data-ticket="' + latest.t.id + '"]');
+    const verified = (scope, ticket) =>
+      legacy
+        ? scope.getByText(ticket.digest, { exact: true })
+        : scope.locator('[data-verified-ticket="' + ticket.id + '"]');
+    const receipt = (scope, command) =>
+      legacy
+        ? scope.getByText(command.key, { exact: true })
+        : scope.locator('.receipt-result[data-intent="' + command.key + '"]');
     const direct = btn(en ? 'Inspect receipt' : '按原单据核查', card);
     await direct.waitFor();
     assert.equal(await panel.locator('article.record').count(), 32);
@@ -224,18 +237,20 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en, m
       assert(!probe);
     };
     stage = 'visible-ticket';
-    const visible = card.getByText(latest.t.digest, { exact: true });
+    const visible = verified(card, latest.t);
     await inspect(() => direct.click());
     await visible.waitFor();
     await inspect(() => direct.click(), 'other');
     result.staleOnMismatch = await visible.isVisible();
     await inspect(() => direct.click(), 'wrong-trust');
-    result.wrongTrustShown = await card
-      .locator('dl > div')
-      .filter({ has: page.locator('dt').filter({ hasText: /^trust$/ }) })
-      .locator('dd')
-      .getByText(String(trust + 1), { exact: true })
-      .isVisible();
+    result.wrongTrustShown = legacy
+      ? await card
+          .locator('dl > div')
+          .filter({ has: page.locator('dt').filter({ hasText: /^trust$/ }) })
+          .locator('dd')
+          .getByText(String(trust + 1), { exact: true })
+          .isVisible()
+      : await card.locator('[data-verified-ticket]').isVisible();
     if (!observe) {
       assert(!result.wrongTrustShown && !result.staleOnMismatch);
       stage = 'same-ticket';
@@ -255,19 +270,22 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en, m
     }
     stage = 'older-intent';
     const next = btn(en ? 'Older operations' : '较早操作');
-    const row = (cmd) => panel.locator('.recent-row button.nav').filter({ hasText: cmd.key.slice(0, 10) });
+    const row = (cmd) =>
+      legacy
+        ? panel.locator('.recent-row button.nav').filter({ hasText: cmd.key.slice(0, 10) })
+        : panel.locator('.recent-row button.nav[data-intent="' + cmd.key + '"]');
     for (const i of [16, 0]) {
       await next.click();
       await row(rows[i].prepare).waitFor();
     }
     await row(first.confirm).click();
     const detail = panel.getByTestId('intent-detail');
-    await detail.getByText(first.confirm.key, { exact: true }).waitFor();
+    await receipt(detail, first.confirm).waitFor();
     const linked = btn(en ? 'Inspect linked receipt' : '核查关联单据', detail);
     result.linked = await linked.isVisible();
     if (!observe) {
       assert(result.linked);
-      const found = detail.getByText(first.t.digest, { exact: true });
+      const found = verified(detail, first.t);
       await linked.scrollIntoViewIfNeeded();
       await linked.focus();
       await inspect(() => page.keyboard.press('Enter'));
@@ -306,7 +324,7 @@ export async function historyTrial({ browser, assets, pkg, observe, width, en, m
       await linked.click();
       assert(await Promise.race([held.started.promise, delay(7500, false, { ref: false })]));
       await row(first.prepare).click();
-      await detail.getByText(first.prepare.key, { exact: true }).waitFor();
+      await receipt(detail, first.prepare).waitFor();
       await inspect(() => held.release.resolve());
       assert(!(await found.isVisible()));
       await inspect(() => linked.click());

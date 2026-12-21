@@ -172,7 +172,10 @@ async function archiveAndResume(owner, other) {
   await tool(owner, '恢复').click();
   await tool(owner, '归档').waitFor();
   await tool(other, '归档').waitFor();
-  await button(owner.locator('.rail'), '最近').click();
+  // Newer clients bring the restored conversation back to the active list.
+  const recent = button(owner.locator('.rail'), '最近');
+  if (await recent.isVisible()) await recent.click();
+  await owner.locator('.rail .sessions').getByText(question, { exact: true }).waitFor();
 }
 const warnings = [];
 async function clear(page, en = false) {
@@ -240,7 +243,11 @@ async function clearRaces(p, read) {
         assert(await tool(a, '归档').isDisabled());
         const original = requests.at(-1);
         assert.equal(original.action, 'clearSession');
-        assert.equal(await receipt.locator('code').textContent(), original.key);
+        assert.equal(
+          (await receipt.getAttribute('data-intent')) ??
+            (kit && (await receipt.locator('code').textContent())),
+          original.key,
+        );
         await button(receipt, '核查原请求').click();
         await receipt.waitFor({ state: 'detached' });
         await a.getByRole('alert').waitFor();
@@ -404,7 +411,12 @@ async function previewRaces(p, read) {
     stage = 'fresh preview keyboard';
     await keyboardOpen();
     await confirm.and(page.locator(':enabled')).waitFor();
-    assert((await status.textContent()).includes('已保存草稿修订 1'));
+    const revision = status.locator('[data-draft-revision]');
+    if (kit && !(await revision.count())) assert((await status.textContent()).includes('已保存草稿修订 1'));
+    else {
+      assert((await status.textContent()).includes('已保存的草稿也会一起删除'));
+      assert.equal(await revision.getAttribute('data-draft-revision'), '1');
+    }
     assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
     await button(dialog, 'Close').focus();
     const steps = [];

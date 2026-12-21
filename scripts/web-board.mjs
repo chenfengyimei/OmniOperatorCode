@@ -43,6 +43,8 @@ let daemon,
   page,
   review,
   sample,
+  followUp,
+  selectedTask,
   synthetic = false,
   stale = false,
   pending = false;
@@ -68,7 +70,11 @@ const checkLayout = async (width) => {
   await page.setViewportSize({ width, height: width < 640 ? 720 : 850 });
   await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   const overflow = await page.evaluate(() =>
-    [...document.querySelectorAll('main,.body,.wb-content,.wb-detail,dialog[open],.wb-bottom')]
+    [
+      ...document.querySelectorAll(
+        'main,.body,.wb-content,.wb-detail,dialog[open],.wb-bottom,.progress-panel,.progress-group,.progress-choice,.plan-choices',
+      ),
+    ]
       .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
       .map((el) => [el.className, el.clientWidth, el.scrollWidth]),
   );
@@ -91,6 +97,8 @@ try {
   const first = await client.projects.open({ path });
   await first.trust(true);
   const p = await client.projects.open({ path });
+  const payment = (await p.conversations.create({ title: '结算页接入会员折扣' })).id;
+  const otherRun = randomUUID();
   const session = (await p.conversations.create({ title: '优化项目索引与增量搜索' })).id;
   const trust = p.info.revision;
   client.close();
@@ -99,6 +107,52 @@ try {
   let edges = 0;
   try {
     db.atomic(() => {
+      // An independent request in another chat is waiting for a product decision.
+      const paymentKey = randomUUID();
+      db.put('run', otherRun, {
+        project: p.id,
+        session: payment,
+        id: otherRun,
+        mode: 'build',
+        state: 'completed',
+        revision: 3,
+        created: db.now() - 60000,
+        key: paymentKey,
+        answer: '会员折扣和优惠券能否同时使用？',
+      });
+      db.put('input', otherRun, {
+        project: p.id,
+        session: payment,
+        key: paymentKey,
+        mode: 'build',
+        text: '在结算页增加会员折扣',
+      });
+      db.put('binding', otherRun, { trust, model: 0 });
+      db.put('task-view', 'task-502', {
+        run: otherRun,
+        id: 'task-502',
+        goalId: 'discount',
+        state: 'blocked',
+        generation: 1,
+        revision: 4,
+        profile: 'developer',
+      });
+      db.put('web-dependencies', 'task-502', {
+        task: 'task-502',
+        run: otherRun,
+        goalRevision: 1,
+        planId: 'pricing',
+        workstream: 'checkout',
+        requires: [],
+      });
+      db.put('case-view', 'task-502', {
+        task: 'task-502',
+        requests: 1,
+        cases: [{ kind: 'human', state: 'escalated', depth: 1, deadline: db.now() + 60000 }],
+        transfers: [],
+        acceptance: [],
+      });
+      db.event({ kind: 'task.blocked', subject: 'task-502', run: otherRun, revision: 4 });
       const key = randomUUID();
       db.put('run', run, {
         project: p.id,
@@ -116,7 +170,8 @@ try {
       db.event({ kind: 'run.queued', session, run, subject: run, revision: 1 });
       for (let i = 0; i < 502; i++) {
         const id = 'task-' + i;
-        const state = i === 501 ? 'blocked' : i === 500 ? 'waiting-dependency' : 'completed';
+        const state =
+          ['ready', 'verifying', 'running', 'waiting-dependency', 'blocked'][i - 497] ?? 'completed';
         const profile = i % 3 ? 'developer' : 'reviewer';
         db.put('task-view', id, { run, id, goalId: 'goal', state, generation: 2, revision: 4, profile });
         const requires = i > 1 ? ['task-' + (i - 1), 'task-' + (i - 2)] : [];
@@ -126,7 +181,7 @@ try {
           run,
           goalRevision: 1,
           planId: 'plan',
-          workstream: i % 3 ? 'search' : 'tests',
+          workstream: i === 496 ? 'private-workstream' : i % 3 ? 'search' : 'tests',
           requires,
         });
         for (const attempt of [1, 2])
@@ -134,7 +189,7 @@ try {
             run,
             id: id + '-' + attempt,
             taskId: id,
-            state: attempt === 1 ? 'cancelled' : 'settled',
+            state: attempt === 1 ? 'cancelled' : state === 'running' ? 'running' : 'settled',
             generation: attempt,
             attempt,
           });
@@ -175,6 +230,7 @@ try {
     if (url.pathname !== '/workbench/v1') return route.continue();
     const { request, body } = req.postDataJSON();
     actions.push(body.action);
+    if (body.action === 'tasks' && body.task) selectedTask = body;
     const send = (result) => route.fulfill({ json: { ok: true, request, result } });
     // Language and theme are real, revision-checked profile writes since WB 1.11.
     if (body.action === 'setPreferences') return route.continue();
@@ -233,6 +289,12 @@ try {
         pendingUntil: 0,
       };
       return send(ticket);
+    }
+    if (followUp && body.action === 'thread' && body.session === session) {
+      const response = await route.fetch();
+      const { result } = await response.json();
+      Object.assign(result.items[0], followUp);
+      return send(result);
     }
     if (sample && body.action === 'thread' && body.session === session) {
       const response = await route.fetch();
@@ -305,13 +367,14 @@ try {
             boardPages.overview({ ...data, total: 1, pending: 1, lastResult: null, items: [entry] }),
           );
         }
-        const ticket = review.tickets.at(-1);
+        const visible = sample ?? review;
+        const ticket = visible.tickets.at(-1);
         const result = {
           candidate,
-          files: 1,
+          files: visible.changes.length,
           tests: 1,
-          proof: stale ? 'stale' : review.proof ? 'passed' : 'missing',
-          job: review.proof ? job : null,
+          proof: stale ? 'stale' : visible.proof ? 'passed' : 'missing',
+          job: visible.proof ? job : null,
           ticket: ticket?.id ?? null,
           kind: ticket?.kind ?? null,
           delivery: ticket?.state ?? null,
@@ -324,7 +387,7 @@ try {
               ? null
               : stale
                 ? 'inspect'
-                : !review.proof
+                : !visible.proof
                   ? 'verify'
                   : ticket?.state === 'applied'
                     ? 'delivery'
@@ -336,11 +399,11 @@ try {
             total: 1,
             pending: entry.attention ? 1 : 0,
             lastResult: entry,
-            items: [entry],
+            items: body.scope === 'attention' && !entry.attention ? [] : [entry],
           }),
         );
       }
-      if (body.action === 'overview' && !body.scope) {
+      if (body.action === 'overview' && !body.scope && !body.session && !body.run) {
         row = data.items[0];
         watermark = data.cursor;
       }
@@ -361,19 +424,55 @@ try {
     accessibility.push({ width, theme: 'light', ...(await checkBoardOverview(page)) });
   }
   await page.keyboard.press('Control+k');
-  await page.locator('dialog[open] input').fill('任务树');
-  await button('任务树', page.locator('dialog')).press('Enter');
-  await page.locator('.wb-tree').waitFor();
-  assert((await page.locator('.wb-tree .wb-row').count()) <= 32);
-  await page.getByRole('searchbox').fill('task-501');
-  await page.locator('.wb-tree .wb-row').filter({ hasText: 'task-501' }).click();
+  const clean = async (where) => {
+    const text = await where.textContent();
+    assert.doesNotMatch(
+      text,
+      /task-\d+|private-workstream|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{32}|代次 [0-9]|任务编号|工作流编号/,
+    );
+    for (const raw of [run, session, payment, otherRun, candidate, job])
+      assert(!text.includes(raw.slice(0, 10)));
+  };
+  await page.locator('dialog[open] input').fill('任务进度');
+  await button('任务进度', page.locator('dialog')).press('Enter');
+  const progress = page.locator('.progress-panel:visible');
+  const blocked = progress.locator('[data-group=stuck] .progress-task');
+  await blocked.waitFor();
+  assert.equal(await progress.locator('.progress-task').count(), 5);
+  const decisionTask = progress.locator('.decision-task').filter({ hasText: '结算 · 实现与自测' });
+  await decisionTask.waitFor();
+  await decisionTask.click();
+  await page.locator('dialog .wb-facts').getByText('结算 · 实现与自测').waitFor();
+  assert.equal(selectedTask.session, payment);
+  assert.equal(selectedTask.run, otherRun);
+  await page.keyboard.press('Escape');
+  await progress.getByLabel('任务状态').selectOption('decision');
+  assert.equal(await progress.locator('progress').getAttribute('max'), '503');
+  await progress.locator('[data-group=decision]').getByText('结算 · 实现与自测').waitFor();
+  await progress.locator('.progress-choice').filter({ hasText: '结算页接入会员折扣' }).waitFor();
+  await progress.getByLabel('任务状态').selectOption('');
+  await progress.locator('.progress-finished').click();
+  assert.equal(await progress.locator('.progress-task').count(), 32);
+  await button('收起', progress).click();
+  assert.equal(await progress.locator('progress').getAttribute('value'), '497');
+  await progress.getByText(/正在等待.*搜索功能/).waitFor();
+  await clean(progress);
+  await capture('task-progress');
+  const search = progress.getByRole('searchbox');
+  await search.fill('task-501');
+  await progress.getByText('没有符合条件的任务').waitFor();
+  await search.fill('评审');
+  await progress.getByLabel('任务状态').selectOption('stuck');
+  await blocked.locator('button').click();
   await button('任务详情').click();
-  await page.locator('dialog[open] .wb-facts').getByText('任务 · task-501').waitFor();
-  await button('分配').click();
-  await page
-    .locator('dialog[open]')
-    .getByText(/代次 2 · 尝试 2/)
-    .waitFor();
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('.wb-facts').getByText('回归测试 · 独立评审').waitFor();
+  assert.equal(selectedTask.task, 'task-501');
+  assert.equal(selectedTask.run, run);
+  assert.equal(selectedTask.session, session);
+  await button('分工', dialog).click();
+  await dialog.getByText('当前工作会话').waitFor();
+  await clean(dialog);
   await checkLayout(320);
   await capture('task-320');
   await button('依赖', page.locator('dialog')).click();
@@ -386,16 +485,32 @@ try {
   assert(await button('任务详情').evaluate((el) => document.activeElement === el));
   await checkLayout(1280);
   await capture('tree');
-  await nav('执行中心');
+  await button('流程详情', page.locator('.wb-tabs')).click();
+  const summary = page.locator('.flow-progress');
+  await summary.getByText('已完成 497 / 502 项任务').waitFor();
+  assert(!actions.includes('execution'));
+  await clean(summary);
+  await summary.getByLabel('选择请求').selectOption(otherRun);
+  await summary.getByText('结算页接入会员折扣', { exact: true }).first().waitFor();
+  await summary.locator('.progress-choice').waitFor();
+  assert.equal(await summary.locator('.wb-node').count(), 0);
+  await summary.getByLabel('选择请求').selectOption(run);
+  await button('任务关系与内容来源', summary).click();
+  await page.locator('.wb-flow.list .wb-node').first().waitFor();
+  await clean(page.locator('.wb-content'));
+  await button('图形').click();
   await page.locator('.wb-flow.graph .wb-node').first().waitFor();
   await capture('execution');
-  await button('信息流').click();
+  await button('内容来源').click();
   await page.locator('.information .wb-node').first().waitFor();
   await capture('information');
   await button('列表').click();
   await page.locator('.wb-flow.list').waitFor();
-  await button('Agent', page.locator('.wb-tabs')).click();
-  await button('分配与尝试').waitFor();
+  await button('分工', page.locator('.wb-tabs')).click();
+  await progress.getByText('主会话', { exact: true }).waitFor();
+  await blocked.getByText('被阻塞', { exact: true }).waitFor();
+  await blocked.locator('button').click();
+  await button('分工记录').waitFor();
   await capture('agents');
   await nav('活动流');
   await button('下一页').waitFor();
@@ -404,26 +519,60 @@ try {
   await button('上一页').waitFor();
   await checkLayout(320);
   await button('来源会话').click();
-  await page.locator('.composer textarea').waitFor();
+  await page.locator('main .composer textarea').waitFor();
   await page.locator('main > header.top + .body.talk').waitFor();
   await checkLayout(1280);
   const chatHeader = page.locator('main > header.top');
   await button('任务 502', chatHeader).waitFor();
   assert.equal(await chatHeader.locator('.wb-state').count(), 1);
   await capture('chat-header');
+  await chatHeader.getByText('主会话', { exact: true }).waitFor();
+  await chatHeader.getByText('开发中', { exact: true }).waitFor();
+  await nav('任务进度');
+  await progress.locator('.progress-task').first().waitFor();
   await button('任务 502', chatHeader).click();
-  await page.locator('.wb-tree .wb-row').first().waitFor();
-  await nav('会话');
-  await page.locator('.composer textarea').waitFor();
+  assert.equal(await page.locator('.inspector-tab').count(), 1);
+  await page.locator('main .composer textarea').waitFor();
+  assert.equal(await progress.getByLabel('任务范围').inputValue(), 'current');
+  await progress.getByLabel('任务范围').selectOption('project');
+  await progress.locator('[data-group=waiting]').waitFor();
+  const otherChoice = progress.locator('.progress-choice').filter({ hasText: '结算页接入会员折扣' });
+  await otherChoice.waitFor();
+  await capture('chat-tasks');
+  const before = page.url();
+  await otherChoice.click();
+  await page.locator('#inspector .turn').getByText('会员折扣和优惠券能否同时使用？').waitFor();
+  assert.equal(page.url(), before);
+  assert.equal(await page.locator('main .composer textarea').inputValue(), '');
+  await button('标签页后退', page.locator('#inspector')).click();
+  await otherChoice.waitFor();
   await checkLayout(320);
-  await button('待我处理', page.locator('.wb-bottom')).click();
-  await page.locator('.wb-decisions h2').waitFor();
+  await clean(progress);
+  await progress.getByLabel('任务范围').selectOption('current');
+  await progress.locator('progress[max="502"]').waitFor();
+  assert.equal(await otherChoice.count(), 0);
+  await blocked.locator('button').click();
+  await button('补充信息', blocked).click();
+  assert(await page.locator('main .composer textarea').evaluate((el) => el === document.activeElement));
+  await button('返回快捷入口', page.locator('#inspector')).click();
+  await button('Inspector', chatHeader).click();
+  await page.locator('main .composer textarea').waitFor();
+  await checkLayout(320);
+  await button('待我处理 1', page.locator('.wb-bottom')).click();
+  await page.locator('#inspector .wb-decisions h2').waitFor();
+  await page.locator('main .composer textarea').waitFor();
   await checkLayout(320);
   await checkLayout(1280);
+  await button('关闭标签页 待我处理', page.locator('#inspector')).click();
+  await nav('活动流');
+  await page.locator('#inspector .wb-event').first().waitFor();
+  await page.locator('main .composer textarea').waitFor();
+  await button('关闭标签页 活动流', page.locator('#inspector')).click();
+  await nav('工作台');
   await page.getByLabel('视图范围').selectOption('team');
   await page
     .locator('.wb-grid')
-    .getByText(/Worker 1004/)
+    .getByText(/分工记录 1004/)
     .waitFor();
   await page.getByLabel('视图范围').selectOption('project');
   await page.getByTestId('workbench-overview').waitFor();
@@ -466,7 +615,7 @@ try {
     await button(name).click();
     await button(name, page.locator('dialog[open]')).click();
   };
-  await nav('待我处理');
+  await nav('待我处理 1');
   await page.getByText(approval.prompt, { exact: true }).waitFor();
   await checkLayout(320);
   await confirm('仅批准本次');
@@ -495,7 +644,7 @@ try {
   await confirm('确认本地提交');
   await page.getByText('交付 · 已提交', { exact: true }).waitFor();
   await page
-    .getByText(/test-branch .*bbbbbbbb/)
+    .getByText(/index.ts · test-branch/)
     .first()
     .waitFor();
   for (const name of ['准备提交', '准备写回', '准备撤销']) assert.equal(await button(name).count(), 0);
@@ -556,17 +705,26 @@ try {
   await checkPane('board');
   await capture('inspector-overview');
   await pane.locator('.wb-metrics > button').first().click();
-  await pane.locator('.wb-flow .wb-node').first().waitFor();
+  await pane.locator('.flow-steps').waitFor();
+  assert.equal(await pane.locator('.wb-flow .wb-node').count(), 0);
+  await clean(pane);
   await checkPane('execution');
   await capture('inspector-flows');
+  await button('任务关系与内容来源', pane).click();
+  await pane.locator('.wb-flow .wb-node').first().waitFor();
+  await checkPane('execution');
+  await checkLayout(320);
+  await checkPane('execution');
+  await checkLayout(1280);
   await button('标签页后退', inspector).click();
   await pane.locator('.wb-metrics > button').nth(1).click();
-  await pane.locator('.wb-tree .wb-row').first().waitFor();
+  await pane.locator('.progress-task').first().waitFor();
+  await clean(pane);
   await checkPane('tree');
   await capture('inspector-tree');
   await button('标签页后退', inspector).click();
   await pane.locator('.wb-metrics > button').last().click();
-  await pane.locator('.wb-decisions h2').waitFor();
+  await pane.locator('.wb-decisions h2').filter({ hasText: '待我处理' }).waitFor();
   await checkPane('approval');
   await button('标签页后退', inspector).click();
   await button('查看全部', pane).click();
@@ -614,7 +772,10 @@ try {
   assert.equal(await workspaceSearch.inputValue(), '项目索引');
   await button('Inspector', chatHeader).click();
   await button('最近成果', chatHeader).click();
-  await page.getByText('交付 · 已提交', { exact: true }).waitFor();
+  await inspector.locator('.review-files:visible').waitFor();
+  await clean(pane);
+  await button('关闭标签页 项目变更', inspector).click();
+  await button('Inspector', chatHeader).click();
   assert.deepEqual(
     review.tickets.map((t) => t.kind),
     ['apply', 'undo', 'apply', 'commit'],
@@ -654,6 +815,28 @@ try {
     await page.locator('.sessions').getByText('优化项目索引与增量搜索', { exact: true }).click();
   };
   await revisit();
+  const delivery = turn.locator('.automatic-delivery');
+  await delivery.getByText('修改已提交到本地仓库。').waitFor();
+  // A pending operation outside the last eight visible receipts must prevent
+  // a duplicate prepare. A foreign proof cannot enable delivery either.
+  sample.tickets = review.tickets.slice(0, 2);
+  sample.delivery = { kinds: ['apply'], pendingUntil: Date.now() + 120000 };
+  await revisit();
+  await delivery.getByRole('alert').waitFor();
+  assert.equal(await button('准备写回', delivery).count(), 0);
+  sample.delivery.pendingUntil = 0;
+  sample.proof = { ...proof, candidate: 'f'.repeat(64) };
+  await revisit();
+  await delivery.getByRole('alert').waitFor();
+  assert.equal(await button('准备写回', delivery).count(), 0);
+  sample.proof = proof;
+  await revisit();
+  await delivery.getByText(/已撤销上次写回/).waitFor();
+  assert(!(await delivery.textContent()).includes('文件已写回项目'));
+  assert(await button('准备写回', delivery).isEnabled());
+  sample.tickets = [];
+  await revisit();
+  await delivery.getByText(/检查通过，待你验收/).waitFor();
   await card.waitFor();
   const activity = page.locator('main .feed').getByTestId('tool-activity');
   const toggle = activity.locator('summary');
@@ -715,16 +898,35 @@ try {
   };
   await button('关闭标签页 快捷入口', strip).click();
   assert.deepEqual(await tabs.allTextContents(), ['差异']);
-  await newPane('任务', 'tasks');
-  await pane.getByRole('heading', { name: '项目任务' }).waitFor();
+  await newPane('任务进度', 'tasks');
+  await pane.getByRole('heading', { name: '任务进度' }).waitFor();
+  const topic = '优化一下项目搜索，看看能不能只更新改动过的文件。';
+  await progress.getByText(topic, { exact: true }).waitFor();
+  await progress.getByRole('searchbox').fill('只更新改动');
+  await progress.locator('[data-group=active]').waitFor();
+  const acceptance = progress.locator('.progress-choice').filter({ hasText: '待验收' });
+  await acceptance.getByText('查看改动').click();
+  await inspector.locator('.review-files:visible').waitFor();
+  assert.equal(await tabs.count(), 2);
+  assert.equal(await turn.count(), 1);
+  await button('任务进度', strip).click();
+  assert.equal(await progress.getByRole('searchbox').inputValue(), '只更新改动');
+  await progress.getByRole('searchbox').clear();
+  await progress.getByLabel('任务范围').selectOption('project');
+  await progress.locator('progress[max="503"]').waitFor();
+  await progress.locator('[data-group=waiting]').waitFor();
+  assert(!(await progress.textContent()).includes(topic));
+  await checkLayout(1440);
+  await capture('project-tasks');
+  await checkLayout(1120);
   await newPane('证据', 'evidence');
   await pane
-    .getByText(/候选版本 · /)
+    .getByText(/隔离环境中的检查/)
     .first()
     .waitFor();
-  assert.deepEqual(await tabs.allTextContents(), ['差异', '任务', '证据']);
-  await button('差异', strip).dragTo(button('任务', strip));
-  assert.deepEqual(await tabs.allTextContents(), ['任务', '差异', '证据']);
+  assert.deepEqual(await tabs.allTextContents(), ['差异', '任务进度', '证据']);
+  await button('差异', strip).dragTo(button('任务进度', strip));
+  assert.deepEqual(await tabs.allTextContents(), ['任务进度', '差异', '证据']);
   await button('审查差异与证据', card).click();
   await inspector.locator('.review-files:visible').waitFor();
   assert.equal(await tabs.count(), 3, 'reopening a review should reuse its tab');
@@ -732,7 +934,7 @@ try {
   await button('差异', strip).press('ArrowRight');
   assert.equal(await strip.locator('.active').textContent(), '证据');
   await button('证据', strip).press('ArrowLeft');
-  await button('任务', strip).click({ button: 'middle' });
+  await button('任务进度', strip).click({ button: 'middle' });
   assert.equal(await strip.locator('.active').textContent(), '差异');
   await button('差异', strip).press('Delete');
   assert.equal(await strip.locator('.active').textContent(), '证据');
@@ -766,12 +968,55 @@ try {
   await page.locator('main .change-link').waitFor();
   assert.equal(await card.count(), 0);
   assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
+  followUp = {
+    mode: 'plan',
+    input: '优化增量搜索',
+    answer: '先建立文件索引，再验证改名与删除。',
+    review: false,
+  };
+  await revisit();
+  const editor = page.locator('main .composer textarea');
+  const buildPlan = button('按计划构建', turn);
+  await buildPlan.waitFor();
+  await editor.fill('保留我的草稿');
+  assert(await buildPlan.isDisabled());
+  await editor.fill('');
+  await button('调整计划', turn).click();
+  assert.match(await editor.inputValue(), /我的补充要求是/);
+  await editor.fill('');
+  await buildPlan.click();
+  assert.match(await editor.inputValue(), /优化增量搜索[\s\S]+先建立文件索引[\s\S]+请按这份计划/);
+  await editor.fill('');
+  followUp.answer = '要保留旧的搜索排序吗？';
+  await revisit();
+  await button('补充信息', turn).waitFor();
+  await button('任务 502', chatHeader).click();
+  await progress.locator('.progress-choice').filter({ hasText: followUp.answer }).click();
+  assert(await editor.evaluate((el) => el === document.activeElement));
+  assert.equal(await editor.inputValue(), '');
+  await progress.locator('.progress-task').first().waitFor();
+  await clean(progress);
+  await capture('question');
+  followUp.answer = '**方案 A：** 继续使用原排序\n**方案 B：** 文件名优先，正文其次\n请选择哪种方案？';
+  await revisit();
+  const option = turn.getByRole('button', { name: /方案 B/ });
+  await option.waitFor();
+  await checkLayout(320);
+  await capture('plan-choices');
+  await editor.fill('补充细节');
+  assert(await option.isDisabled());
+  await editor.fill('');
+  await option.click();
+  assert.equal(await editor.inputValue(), '我选择方案 B： 文件名优先，正文其次');
+  assert(await editor.evaluate((el) => el === document.activeElement));
+  assert(!actions.includes('submit') && !actions.includes('feedback'));
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
       build: web.build,
       browser: browser.version(),
-      tasks: 502,
+      tasks: 503,
+      chats: 2,
       edges,
       layouts: [320, 640, 960, 1280],
       accessibility,

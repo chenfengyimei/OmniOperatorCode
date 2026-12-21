@@ -367,7 +367,11 @@ async function browse(first = false) {
   await tab.locator('.composer').waitFor();
   if (first) return;
   assert.equal(await tab.locator('.sessions').getByText('Original', { exact: true }).count(), 0);
-  await select('… ' + names['Old branch'].slice(0, 8));
+  const masked = tab.locator('.sessions button[data-session="' + names['Old branch'] + '"]');
+  if (await masked.count()) {
+    assert(!(await masked.textContent()).includes(names['Old branch'].slice(0, 8)));
+    await masked.click();
+  } else await select('… ' + names['Old branch'].slice(0, 8));
   await tab.getByText('current branch', { exact: true }).waitFor();
   assert.equal(await tab.locator('.branch-context').count(), 0);
   await select('Wide copy');

@@ -9,8 +9,9 @@ import {
   useState,
 } from 'react';
 import { type Board, type Link, usePage } from './board/data.js';
-import { Flows, Tasks } from './board/execution.js';
-import { ApprovalSource, Decisions, Overview, Team } from './board/home.js';
+import { Tasks } from './board/tasks.js';
+import { Flows } from './board/execution.js';
+import { ApprovalSource, Decisions, InterruptedTurns, Overview, Team } from './board/home.js';
 import { DetailContent, Results } from './board/index.js';
 import { ActivityFeed } from './board/timeline.js';
 import type { Access, Channel, Reference, Run, Snapshot, Timeline, Tools } from './channel.js';
@@ -52,6 +53,7 @@ type Context = {
   delivery: ReturnType<typeof useDelivery>;
   group: Tabs;
   main: string;
+  reply: (run: string) => void;
   events: Timeline['events'];
   candidate: string;
   reviewIds: string[];
@@ -167,11 +169,13 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
           visit={(destination, source) =>
             group.visit(
               destination,
-              destination === 'changes' ||
-                destination === 'evidence' ||
-                (destination === 'results' && ctx.candidate)
-                ? { session: ctx.main, run: ctx.candidate }
-                : source,
+              destination === 'tasks' || destination === 'agents'
+                ? { session: ctx.main, run: '' }
+                : destination === 'changes' ||
+                    destination === 'evidence' ||
+                    (destination === 'results' && ctx.candidate)
+                  ? { session: ctx.main, run: ctx.candidate }
+                  : source,
             )
           }
         />
@@ -251,7 +255,22 @@ function Pane(props: LivePane) {
     run,
     page: isPage(page) ? page : 'board',
     folders,
-    open: (destination, link) => visit(destination, link && { session: link.session, run: link.run }),
+    reply: (target) =>
+      target.session === main ? props.reply(target.run) : choose(target.session, target.run),
+    open: (destination, link) => {
+      const target = link && { session: link.session, run: link.run };
+      if (
+        destination === 'results' &&
+        target &&
+        ['tasks', 'agents', 'tree', 'organization', 'approval'].includes(page)
+      ) {
+        // Keep the queue and its filters open. Only a change in the active
+        // thread may use its editor. Other sessions retain their own source.
+        const local = target.session === main && props.reviewIds.includes(target.run);
+        return group.openView(local ? 'changes' : 'results', target);
+      }
+      visit(destination, target);
+    },
     inspect: ({ run, session, task, tab }) =>
       visit('details', { run, session, ...(task && { task }), ...(tab !== undefined && { tab }) }),
   };
@@ -278,7 +297,13 @@ function Pane(props: LivePane) {
   };
   const name = useCallback((title: string) => patch(place.id, { title }), [patch, place.id]);
   const selected = usePage(
-    { request: tools.request, epoch, cursor: snapshot.cursor },
+    {
+      request: tools.request,
+      project: tools.project,
+      generation: c?.generation ?? 0,
+      epoch,
+      cursor: snapshot.cursor,
+    },
     { action: 'overview', run, session },
     !!c && page === 'approval' && !!run && !!session,
   );
@@ -409,11 +434,16 @@ function Pane(props: LivePane) {
           )
         );
       case 'agents':
+        return c && <Tasks key={session || main} c={{ ...c, session: session || main }} scoped agents />;
       case 'tree':
-        return c && <Tasks c={c} agents={page === 'agents'} />;
+        return c && <Tasks c={c} />;
       case 'tasks':
       case 'organization':
-        return <Organization tools={tools} epoch={epoch} choose={choose} compact />;
+        return c ? (
+          <Tasks key={main} c={{ ...c, session: session || main }} scoped />
+        ) : (
+          <Organization tools={tools} epoch={epoch} choose={choose} compact />
+        );
       case 'recovery':
         return (
           <Recovery
@@ -441,6 +471,7 @@ function Pane(props: LivePane) {
                 returnToChat={close}
               />
             )}
+            {c?.recovery && <InterruptedTurns c={c} />}
           </>
         );
       case 'intervention':

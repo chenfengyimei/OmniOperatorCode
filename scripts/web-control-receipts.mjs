@@ -308,7 +308,9 @@ async function trial(width, en) {
       } else {
         await notice.waitFor();
         if (remount) await remount();
-        assert.equal(await notice.locator('code').textContent(), step.key);
+        const original = async () =>
+          (await notice.getAttribute('data-intent')) ?? (kit && (await notice.locator('code').textContent()));
+        assert.equal(await original(), step.key);
         if (action === 'control') assert(await clear.isDisabled());
         if (fault === 'declined') assert(await peer.isDisabled());
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -316,7 +318,7 @@ async function trial(width, en) {
         for (const probe of probes) {
           await inspect.click();
           await notice.locator('button:enabled').waitFor();
-          assert.equal(await notice.locator('code').textContent(), step.key, probe);
+          assert.equal(await original(), step.key, probe);
           if (action === 'control') assert(await clear.isDisabled());
         }
         await inspect.click();

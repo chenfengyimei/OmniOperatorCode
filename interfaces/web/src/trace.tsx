@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Page, Tools } from './channel.js';
-import { short, Status } from './ui.js';
+import { taskName } from './board/progress.js';
+import { label } from './board/data.js';
+import { Status } from './ui.js';
 
 export type Task = {
   session: string | null;
@@ -145,8 +147,20 @@ export function Trace({
     };
   }, [request, cursor, origin.id, origin.run, origin.revision, origin.generation, retry]);
   const graph = useMemo(() => ancestors(rows ?? [], origin), [rows, origin]);
+  const names = new Map(
+    graph.nodes.map(({ id, row }) => [
+      id,
+      row
+        ? taskName(row.profile, en, row.dependencies?.workstream)
+        : en
+          ? 'Unknown prerequisite'
+          : '未同步的前置任务',
+    ]),
+  );
   const visible = graph.nodes.filter((n) =>
-    [n.id, n.row?.profile, n.row?.state].some((v) => v?.toLowerCase().includes(term.trim().toLowerCase())),
+    [names.get(n.id), label(n.row?.state, en)].some((v) =>
+      v?.toLowerCase().includes(term.trim().toLowerCase()),
+    ),
   );
   const selected = graph.nodes.find((n) => n.id === id);
   const path: string[] = [];
@@ -161,9 +175,7 @@ export function Trace({
           {en ? 'Back to list' : '返回任务列表'}
         </button>
       </div>
-      <p className="muted">
-        {en ? 'Run' : '运行'} {short(origin.run)} · {origin.profile} · r{origin.revision}
-      </p>
+      <p className="muted">{taskName(origin.profile, en, origin.dependencies?.workstream)}</p>
       {status === 'loading' && <p role="status">{en ? 'Checking pages…' : '正在核对跨页数据…'}</p>}
       {status === 'conflict' && (
         <div role="alert" className="warning">
@@ -199,7 +211,7 @@ export function Trace({
               aria-label="Search dependencies"
               type="search"
               value={term}
-              placeholder={en ? 'Task ID, role, state' : '任务编号、角色、状态'}
+              placeholder={en ? 'Task or status' : '任务名称或状态'}
               onChange={(e) => {
                 move(0);
                 match(e.target.value);
@@ -222,12 +234,11 @@ export function Trace({
                   className="trace-item"
                   key={ref}
                   type="button"
-                  title={ref}
                   aria-pressed={id === ref}
                   onClick={() => select(ref)}
                 >
                   <small>{distance ? '↳ ' + distance : '◎'}</small>
-                  <span>{row?.profile ?? short(ref)}</span>
+                  <span>{names.get(ref)}</span>
                   {row ? <Status state={row.state} en={en} /> : <small>{en ? 'Unknown' : '未回传'}</small>}
                 </button>
               ))}
@@ -237,12 +248,9 @@ export function Trace({
                 <p className="warning">{en ? 'No path in this snapshot.' : '当前快照中没有对应路径。'}</p>
               ) : (
                 <>
-                  <code className="break">{id}</code>
+                  <b data-task={id}>{names.get(id)}</b>
                   {selected.row && (
                     <>
-                      <p>
-                        {selected.row.profile} · G{selected.row.generation} · r{selected.row.revision}
-                      </p>
                       <Status state={selected.row.state} en={en} />
                       {selected.row.session && (
                         <button
@@ -268,9 +276,9 @@ export function Trace({
                     )}
                     {path.map((name, i) =>
                       path.length > 12 && i >= 6 && i < path.length - 6 ? null : (
-                        <button key={name} type="button" title={name} onClick={() => select(name)}>
+                        <button key={name} type="button" onClick={() => select(name)}>
                           {i === path.length - 6 && path.length > 12 ? '… → ' : i ? '→ ' : ''}
-                          {short(name)}
+                          {names.get(name)}
                         </button>
                       ),
                     )}
@@ -283,8 +291,8 @@ export function Trace({
                       </small>
                       <div className="chain">
                         {selected.row.dependencies.requires.map((req) => (
-                          <button key={req} type="button" title={req} onClick={() => select(req)}>
-                            {short(req)}
+                          <button key={req} type="button" onClick={() => select(req)}>
+                            {names.get(req) ?? (en ? 'Unavailable' : '未同步')}
                           </button>
                         ))}
                       </div>

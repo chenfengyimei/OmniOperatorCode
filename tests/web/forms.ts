@@ -133,14 +133,17 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
       if (phase !== 'recover') throw Error('Expected a new read-only page');
       const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
       await button('Recovery').click();
-      const row = page.locator('.recent-row button.nav').filter({ hasText: 'ar.publish' });
+      const row = page.locator('.recent-row button.nav[data-intent="' + original + '"]');
       await row.waitFor();
-      expect(await row.locator('code').textContent()).toBe(original.slice(0, 10));
+      expect(await row.textContent()).not.toContain(original.slice(0, 10));
       const [response] = await Promise.all([waitFor('lookup'), row.click()]);
       expect((await command(response))?.intent === original).toBe(true);
       const data = reply(await response.json()) as { ok: boolean; result: { intent: unknown } };
       expect(data.ok).toBe(true);
-      await page.getByTestId('intent-detail').locator('dl').getByText(original, { exact: true }).waitFor();
+      await page
+        .getByTestId('intent-detail')
+        .locator('.receipt-result[data-intent="' + original + '"]')
+        .waitFor();
       await button('Collaboration').click();
       return data.result.intent;
     }
@@ -156,7 +159,16 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
         } else if (v && typeof v === 'object') await fill(v as Record<string, unknown>, name + '.');
         else if (typeof v === 'boolean') await node.setChecked(v);
         else if (k === 'until' || k === 'deadline') await node.fill('2096-01-01T12:00');
-        else if (await form.locator('select[name="' + name + '"]').count())
+        else if (await form.locator('input[type=hidden][name="' + name + '"]').count()) {
+          const value = String(v);
+          if (k === 'revision' && value === '1' && (await node.inputValue()) === '3') {
+            // Simulate a tab which selected this relationship before activation.
+            // The host must reject the stale version even though the form hides it.
+            await node.evaluate((input, previous) => {
+              (input as HTMLInputElement).value = previous;
+            }, value);
+          } else expect(await node.inputValue()).toBe(value);
+        } else if (await form.locator('select[name="' + name + '"]').count())
           await node.selectOption(String(v));
         else await node.fill(String(v));
       }
@@ -216,6 +228,11 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
           expect(await editor.locator('textarea').inputValue()).toEqual(expected);
         }
       } else await fill(cmd.data);
+      if (active === 'ack') {
+        const selected = form.locator('select[name="id"] option:checked');
+        expect(await selected.textContent()).toContain('event → b');
+        expect(await form.textContent()).not.toContain(cmd.data['id']);
+      }
       if (write) {
         await form.locator('button[type=submit]').click();
         await ui.getByRole('button', { name: 'Confirm change', exact: true }).first().click();

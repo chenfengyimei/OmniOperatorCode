@@ -4,7 +4,9 @@ import { canApproveSubmission, type Grant, readTurnApproval } from './chat-appro
 import { BudgetView } from './privacy.js';
 import type { useApprovalDecisions } from './receipt.js';
 import { useDeadline } from './ticket.js';
-import { Detail, format, Icon, short, when } from './ui.js';
+import { ApprovalScope } from './review-summary.js';
+import { requestText } from './request-text.js';
+import { format, Icon } from './ui.js';
 
 type Decisions = ReturnType<typeof useApprovalDecisions>;
 type Verified = Awaited<ReturnType<typeof readTurnApproval>>;
@@ -173,12 +175,9 @@ export function TurnApproval({
           <summary>{en ? 'Review scope and budget' : '查看审批范围与额度'}</summary>
           <div className="approval-details">
             <BudgetView scope={scope} en={en} />
-            <strong>{en ? 'Full request' : '完整请求正文'}</strong>
-            <pre>{row.prompt}</pre>
-            {row.scope !== null && <Detail data={row.scope} />}
-            <small>
-              {short(row.id)} · {row.digest} · {when(row.expires)}
-            </small>
+            <strong>{en ? 'Request and context' : '请求正文与上下文'}</strong>
+            <pre>{requestText(row.prompt, en)}</pre>
+            <ApprovalScope value={row.scope} en={en} />
           </div>
         </details>
       </div>

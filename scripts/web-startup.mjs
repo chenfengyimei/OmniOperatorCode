@@ -221,7 +221,7 @@ async function checkRevocation(terminal, origin, project, peer) {
   return { observe, results, peerRetained: true, browser };
 }
 
-// Use the id shown in the browser's connection details. A six-digit
+// Correlate the signed browser requests with the gateway listing. A six-digit
 // challenge is only for pairing and must never acknowledge revocation.
 async function checkBrowserRevocation(terminal, origin, project, pages, attempt) {
   const { chromium, firefox, webkit } = await import('playwright-core');
@@ -233,6 +233,7 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
   const errors = [];
   let dropped = 0;
   async function open(width) {
+    const connections = new Set();
     const page = await browser.newPage({
       locale: 'zh-CN',
       viewport: { width, height: width === 320 ? 480 : 850 },
@@ -247,7 +248,8 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
         return route.abort();
       }
       if (request.method() === 'POST') {
-        const { body } = request.postDataJSON();
+        const { body, connection } = request.postDataJSON();
+        connections.add(connection);
         if ('key' in body) {
           errors.push('write');
           return route.abort();
@@ -269,9 +271,11 @@ async function checkBrowserRevocation(terminal, origin, project, pages, attempt)
     const button = (name) => page.getByRole('button', { name, exact: true });
     if (width === 320) await button('Menu').press('Enter');
     await button('环境与用量').press('Enter');
-    const detail = page.locator('dl.details dt').filter({ hasText: /^connection$/ });
+    const detail = page.locator('.connection-summary[data-scope=read]');
     await detail.waitFor();
-    const connection = await detail.locator('+ dd').textContent();
+    assert.equal(connections.size, 1);
+    const [connection] = connections;
+    assert(!(await detail.textContent()).includes(connection));
     assert(connection === row.id && (await pages()).some((r) => r.id === connection && r.claimed));
     return { page, code, connection, detail };
   }

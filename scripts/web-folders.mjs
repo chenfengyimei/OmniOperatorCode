@@ -146,12 +146,12 @@ try {
   await page
     .locator('.wb-grid .wb-card')
     .filter({ hasText: '星河工作室' })
-    .getByText(/Worker 0/)
+    .getByText(/分工记录 0/)
     .waitFor();
   await page
     .locator('.wb-grid .wb-card')
     .filter({ hasText: '春日 · 工程' })
-    .getByText(/Worker 0/)
+    .getByText(/分工记录 0/)
     .waitFor();
   await page.getByLabel('视图范围').selectOption('project');
   await page.getByTestId('workbench-overview').waitFor();
@@ -164,7 +164,7 @@ try {
   await button('项目源码').click();
   assert.deepEqual(shown, [first, second]);
   await page.getByRole('button', { name: '扫描', exact: true }).click();
-  await page.getByRole('button', { name: /example.ts/ }).click();
+  await page.getByRole('button', { name: 'example.ts', exact: true }).click();
   await page.getByText(/export const preview/).waitFor();
   await page.locator('.files .working-folder').click();
   await button('星河工作室').click();
@@ -181,7 +181,7 @@ try {
   await ready('春日 · 工程');
   assert.equal(await input.inputValue(), '');
   await page.getByRole('button', { name: '浏览文件' }).click();
-  await page.getByRole('button', { name: /example.ts/ }).waitFor();
+  await page.getByRole('button', { name: 'example.ts', exact: true }).waitFor();
   await page.getByRole('button', { name: '新建会话' }).click();
   await ready('春日 · 工程');
   await page.reload();

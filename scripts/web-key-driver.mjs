@@ -150,10 +150,12 @@ export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
         assert.equal(result, 'locked', 'Delivery controls still active during ' + action);
         observed = Promise.withResolvers();
         const original = lost[handled];
+        const intent = async () =>
+          (await warning.getAttribute('data-intent')) ?? (await warning.locator('code').textContent());
         assert.equal(original.action, action);
         await inspect.waitFor();
         await focused(action, delivery);
-        assert.equal(await warning.locator('code').textContent(), original.key);
+        assert.equal(await intent(), original.key);
         const count = writes.length;
         if (action === 'prepare') {
           await key('Escape');
@@ -163,7 +165,7 @@ export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
           await press(button(en ? 'Recovery' : '核查与恢复'), 'recovery');
           await inspect.waitFor();
           await button(en ? 'Confirm Apply' : '确认写回').waitFor();
-          assert.equal(await warning.locator('code').textContent(), original.key);
+          assert.equal(await intent(), original.key);
         }
         for (const probe of probes[handled]) {
           assert(await locked(), 'unlocked before ' + probe);
@@ -180,13 +182,16 @@ export function deliveryKeys(page, { width, en, loseReplies, writes, lost }) {
             .waitFor();
           assert.equal(await inspect.count(), 1, 'unexpected unlock for ' + probe);
           await warning.getByText(en ? /Still unconfirmed/ : /仍待核查/).waitFor();
-          assert.equal(await warning.locator('code').textContent(), original.key);
+          assert.equal(await intent(), original.key);
           assert(await locked(), 'unlocked after ' + probe);
         }
         try {
           await press(inspect, 'check');
           await warning.getByText(en ? /Request accepted/ : /原交付请求已受理/).waitFor();
-          assert.equal(await warning.locator('code').textContent(), lost[0].ticket.slice(0, 10));
+          const reference = await warning.getAttribute('data-reference');
+          if (reference === null)
+            assert.equal(await warning.locator('code').textContent(), lost[0].ticket.slice(0, 10));
+          else assert.equal(reference, lost[0].ticket);
           assert.equal(await bounded(hold.entered.promise), 'refresh');
           assert(await locked(), 'old projection unlocked before refresh');
           await focused('checked', delivery);

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { type Access, type Channel, NotSent, type Project, type Request, type Snapshot } from './channel.js';
 import type { Page } from './navigation.js';
-import { describe, format, Icon, short } from './ui.js';
+import { describe, format, Icon } from './ui.js';
 
 type Props = {
   access: Access;
@@ -64,6 +64,15 @@ export function WorkingFolder({ name, en, show }: { name: string; en: boolean; s
   );
 }
 
+// The gateway returns only folder names. Distinguish same-name entries by
+// their order in this page's trusted list, never by a truncated project key.
+export function projectLabel(project: Project, projects: Project[], en: boolean) {
+  const same = projects.filter((p) => p.name === project.name);
+  if (same.length < 2) return project.name;
+  const index = same.findIndex((p) => p.id === project.id);
+  return index < 0 ? project.name : project.name + (en ? ' · Folder ' : ' · 同名目录 ') + (index + 1);
+}
+
 export function Projects({
   access,
   channel,
@@ -85,9 +94,7 @@ export function Projects({
   const direct = channel.direct;
   const full = direct && access.projects.length >= 16;
   const peers = access.projects.filter((p) => p.id !== project.id);
-  const matches = peers.filter((p) =>
-    (p.name + ' ' + short(p.id)).toLowerCase().includes(filter.trim().toLowerCase()),
-  );
+  const matches = peers.filter((p) => p.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const mode = modes[access.mode]?.[en ? 1 : 0] ?? access.mode;
   useLayoutEffect(() => {
     const op = new AbortController();
@@ -161,7 +168,7 @@ export function Projects({
       <div className="project-switch">
         <h3 className="break">
           {en ? 'Switch to ' : '切换到 '}
-          {destination.name}
+          {projectLabel(destination, access.projects, en)}
           {en ? '?' : '？'}
         </h3>
         <p>
@@ -212,7 +219,9 @@ export function Projects({
           </span>
           {peers.some((item) => item.name === project.name) && (
             <small>
-              {en ? 'Project' : '项目编号'} · <bdi>{short(project.id)}</bdi>
+              {en
+                ? 'Several folders have this name. Check the path before editing.'
+                : '有多个同名文件夹，请在编辑前核对目录。'}
             </small>
           )}
         </div>
@@ -282,7 +291,7 @@ export function Projects({
           autoComplete="off"
           type="search"
           aria-label={en ? 'Filter projects' : '筛选项目'}
-          placeholder={en ? 'Find by name or ID' : '按名称或编号查找项目'}
+          placeholder={en ? 'Find by project name' : '按项目名称查找'}
           value={filter}
           onChange={(e) => search(e.target.value)}
         />
@@ -290,18 +299,14 @@ export function Projects({
       <div className="folder-list">
         <div className="folder-row current" aria-current="true">
           <Icon name="folder" />
-          <bdi>{project.name}</bdi>
+          <bdi>{projectLabel(project, access.projects, en)}</bdi>
           <small>{en ? 'Current' : '当前项目'}</small>
         </div>
         {matches.map((p) => (
           <button type="button" className="folder-row" key={p.id} disabled={!!busy} onClick={() => open(p)}>
             <Icon name="folder" />
-            <bdi>{p.name}</bdi>
-            <small>
-              {access.projects.some((other) => other.id !== p.id && other.name === p.name)
-                ? short(p.id)
-                : null}
-            </small>
+            <bdi>{projectLabel(p, access.projects, en)}</bdi>
+
             <Icon name="arrow" size={14} />
           </button>
         ))}

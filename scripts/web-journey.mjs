@@ -209,7 +209,15 @@ export async function journey({
       const cases = page.locator('.arcs input[type=checkbox]');
       assert.equal(await cases.count(), 8);
       for (const c of await cases.all()) await c.check();
-      assert.equal(await page.locator('input[name=session]').inputValue(), task.id);
+      if (await page.locator('input[name=session]').count()) {
+        assert.equal(await page.locator('input[name=session]').inputValue(), task.id);
+      } else {
+        await page
+          .locator('select[name=session] option:checked')
+          .filter({ hasText: 'Engineering acceptance' })
+          .waitFor({ state: 'attached' });
+        assert.equal(await page.locator('select[name=session]').inputValue(), task.id);
+      }
       await click('核对变更');
       await confirm('确认变更');
       await page.getByText('操作结果', { exact: true }).waitFor();

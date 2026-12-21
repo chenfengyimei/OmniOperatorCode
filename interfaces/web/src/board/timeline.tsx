@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
-import { Icon, short } from '../ui.js';
+import { conversationName } from '../request-text.js';
+import { useState } from 'react';
+import { Icon } from '../ui.js';
 import {
   type Activity,
   activityState,
@@ -13,7 +14,8 @@ import {
   Wait,
 } from './data.js';
 
-const valid = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(value);
+import { taskName } from './progress.js';
+import { Runs } from './execution.js';
 const actors = ['user', 'main', 'worker', 'tool', 'approval', 'delivery', 'host'];
 function group(events: Activity[], by: string) {
   const groups: Activity[][] = [];
@@ -43,7 +45,7 @@ export function ActivityFeed({
   task?: string;
 }) {
   const { en } = c;
-  const unique = useId();
+  const [advanced, expand] = useState(false);
   const [session, choose] = useState(''),
     [run, filterRun] = useState(''),
     [name, filterTask] = useState(''),
@@ -54,20 +56,20 @@ export function ActivityFeed({
   const start = date ? new Date(date + 'T00:00:00') : null;
   const since = start?.getTime(),
     before = start?.setDate(start.getDate() + 1);
-  const invalid = [run, name].some((v) => v && !valid(v));
-  const page = usePage(
+  const tasks = usePage(
     c,
-    {
-      action: 'activity',
-      ...(session ? { session } : {}),
-      ...(source || run ? { run: source || run } : {}),
-      ...(task || name ? { task: task || name } : {}),
-      ...(agent ? { agent } : {}),
-      ...(state ? { state } : {}),
-      ...(since !== undefined && before !== undefined ? { since, before } : {}),
-    },
-    !invalid,
+    { action: 'tasks', ...(run && { run }), ...(session && { session }) },
+    advanced && !source && !preview,
   );
+  const page = usePage(c, {
+    action: 'activity',
+    ...(session ? { session } : {}),
+    ...(source || run ? { run: source || run } : {}),
+    ...(task || name ? { task: task || name } : {}),
+    ...(agent ? { agent } : {}),
+    ...(state ? { state } : {}),
+    ...(since !== undefined && before !== undefined ? { since, before } : {}),
+  });
   const events = page.data?.items;
   const options = (values: string[]) =>
     values.map((k) => (
@@ -135,8 +137,6 @@ export function ActivityFeed({
             <small>
               {time(e.at, en)} · {e.agent === 'approval' ? (en ? 'Approval' : '审批') : label(e.agent, en)}
               {e.session && ' · ' + title(c, e.session)}
-              {e.task && ' · ' + short(e.task)}
-              {!preview && e.reference && ' · ' + (en ? 'Ref ' : '关联 ') + short(e.reference)}
             </small>
           </span>
           {!(e.kind === 'conversation' && e.state === 'created') && <Badge state={status} en={en} />}
@@ -151,7 +151,11 @@ export function ActivityFeed({
             {e.session && (
               <button
                 type="button"
-                onClick={() => c.open('chat', resume && link ? link : { session: e.session ?? '', run: '' })}
+                onClick={() =>
+                  resume && c.reply && link
+                    ? c.reply(link)
+                    : c.open('chat', link ?? { session: e.session ?? '', run: '' })
+                }
               >
                 {resume ? (en ? 'Continue in chat' : '回到会话继续') : en ? 'Source chat' : '来源会话'}
               </button>
@@ -193,14 +197,18 @@ export function ActivityFeed({
             autoComplete="off"
             aria-label={en ? 'Session' : '会话筛选'}
             value={session}
-            onChange={(e) => choose(e.target.value)}
+            onChange={(e) => {
+              choose(e.target.value);
+              filterRun('');
+              filterTask('');
+            }}
           >
             <option value="">{en ? 'All chats' : '全部会话'}</option>
             {c.snapshot.items
               .filter((s) => s.state !== 'cleared')
               .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.title}
+                  {conversationName(s, en)}
                 </option>
               ))}
           </select>
@@ -239,36 +247,40 @@ export function ActivityFeed({
             onChange={(e) => fold(e.target.value)}
           >
             <option value="none">{en ? 'Individual events' : '逐条显示'}</option>
-            <option value="run">{en ? 'Group by run' : '连续运行合并'}</option>
+            <option value="run">{en ? 'Group by request' : '按请求合并'}</option>
             <option value="task">{en ? 'Group by task' : '连续任务合并'}</option>
           </select>
-          <details>
-            <summary>{en ? 'Run, task & date' : '运行、任务与时间'}</summary>
+          <details onToggle={(e) => expand(e.currentTarget.open)}>
+            <summary>{en ? 'Request, task & date' : '请求、任务与时间'}</summary>
             <div className="wrap">
-              <input
-                autoComplete="off"
-                list={unique}
-                value={run}
-                maxLength={96}
-                aria-label={en ? 'Run ID' : '运行编号'}
-                placeholder={en ? 'Run ID' : '运行编号'}
-                onChange={(e) => filterRun(e.target.value)}
+              <Runs
+                c={c}
+                run={run}
+                all
+                select={(value) => {
+                  filterRun(value);
+                  filterTask('');
+                  choose('');
+                }}
               />
-              <datalist id={unique}>
-                {c.overview?.items.map((w) => (
-                  <option key={w.run} value={w.run}>
-                    {title(c, w.session)}
-                  </option>
-                ))}
-              </datalist>
-              <input
+              <select
                 autoComplete="off"
                 value={name}
-                maxLength={96}
-                aria-label={en ? 'Task ID' : '任务编号'}
-                placeholder={en ? 'Task ID' : '任务编号'}
+                aria-label={en ? 'Filter tasks' : '任务筛选'}
                 onChange={(e) => filterTask(e.target.value)}
-              />
+              >
+                <option value="">{en ? 'All tasks' : '全部任务'}</option>
+                {name && !tasks.data?.items.some((t) => t.id === name) && (
+                  <option value={name}>{en ? 'Selected task' : '已选任务'}</option>
+                )}
+                {tasks.data?.items.map((t) => (
+                  <option key={t.run + '/' + t.id} value={t.id}>
+                    {taskName(t.profile, en, t.stream)} · {title(c, t.session)} · {label(t.state, en)}
+                    {t.updated && ' · ' + time(t.updated, en)}
+                  </option>
+                ))}
+              </select>
+              <Pager en={en} page={tasks} />
               <input
                 autoComplete="off"
                 type="date"
@@ -294,9 +306,7 @@ export function ActivityFeed({
           </details>
         </div>
       )}
-      {invalid ? (
-        <p>{en ? 'Check the ID.' : '请核对编号。'}</p>
-      ) : !events ? (
+      {!events ? (
         <Wait error={page.error} en={en} />
       ) : !events.length ? (
         <div className="wb-empty">
@@ -331,7 +341,8 @@ export function ActivityFeed({
               <li key={first.sequence}>
                 <details>
                   <summary>
-                    {label(by, en)} · {short(first.task && by === 'task' ? first.task : first.run)} ·{' '}
+                    {first.session && title(c, first.session)} ·{' '}
+                    {by === 'task' ? label('task', en) : label(first.mode, en)} · {time(first.at, en)} ·{' '}
                     {items.length} {en ? 'events' : '条活动'}
                   </summary>
                   <ol>{items.map(row)}</ol>

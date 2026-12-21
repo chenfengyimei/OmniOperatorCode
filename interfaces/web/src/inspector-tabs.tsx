@@ -1,3 +1,4 @@
+import { conversationName } from './request-text.js';
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Focus } from './board/data.js';
 import type { Project, Reference, Snapshot } from './channel.js';
@@ -43,7 +44,7 @@ const labels: Record<Destination, [IconName, string, string]> = {
   files: ['folder', '文件', 'Files'],
   web: ['globe', '网页预览', 'Web preview'],
   changes: ['diff', '差异', 'Diff'],
-  tasks: ['task', '任务', 'Tasks'],
+  tasks: ['task', '任务进度', 'Task progress'],
   evidence: ['shield', '证据', 'Evidence'],
   activity: ['pulse', '活动流', 'Activity'],
   board: ['board', '工作台总览', 'Overview'],
@@ -51,16 +52,16 @@ const labels: Record<Destination, [IconName, string, string]> = {
   chat: ['chat', '新对话', 'New chat'],
   health: ['shield', '本地连接', 'Local connection'],
   organization: ['task', '项目任务', 'Project tasks'],
-  tree: ['graph', '任务树', 'Tasks'],
+  tree: ['task', '项目任务', 'Project tasks'],
   results: ['box', '项目变更', 'Project changes'],
-  details: ['box', '运行详情', 'Run details'],
+  details: ['box', '请求详情', 'Request details'],
   approval: ['bell', '待我处理', 'Inbox'],
   recovery: ['history', '核查与恢复', 'Recovery'],
   intervention: ['branch', '动态介入', 'Intervention'],
   collaboration: ['arcs', '协作', 'Collaboration'],
-  agents: ['person', '执行成员', 'Agents'],
+  agents: ['person', '任务分工', 'Team roles'],
   team: ['arcs', '团队观察', 'Team'],
-  execution: ['graph', '执行图', 'Flows'],
+  execution: ['graph', '流程详情', 'Workflow details'],
   environment: ['server', '构建环境', 'Build environment'],
   projects: ['folder', '项目与工作目录', 'Projects & folders'],
 };
@@ -178,13 +179,10 @@ export function useInspectorTabs() {
     }
     update({ path: [...path, next], at: path.length });
   }
-  function openView(page: View, source: Focus) {
+  function openView(page: View | 'agents' | 'approval' | 'results' | 'activity', source: Focus) {
     const found = tabs.find((tab) => {
       const p = tab.path[tab.at];
-      return (
-        p?.page === page &&
-        (page === 'tasks' || (p.source?.session === source.session && p.source.run === source.run))
-      );
+      return p?.page === page && p.source?.session === source.session && p.source.run === source.run;
     });
     if (found) return select(found.id);
     visit(page, source, !!current && (!!current.path.length || !!current.name || !!current.query));
@@ -455,21 +453,40 @@ export function InspectorStart({
   const [editing, edit] = useState(false);
   const needle = tab.query.trim().toLowerCase();
   const matches = items
-    .filter((item) => item.state !== 'cleared' && (!needle || item.title.toLowerCase().includes(needle)))
+    .filter(
+      (item) =>
+        item.state !== 'cleared' && (!needle || conversationName(item, en).toLowerCase().includes(needle)),
+    )
     .slice(0, 6);
   const quick = [
     { page: 'files', hint: en ? 'Browse source' : '浏览项目源码' },
     { page: 'web', hint: en ? 'Preview HTML' : '预览本地 HTML' },
     { page: 'changes', hint: en ? 'Review edits' : '查看代码修改' },
-    { page: 'tasks', hint: en ? 'Track progress' : '跟踪分工与进度' },
+    { page: 'tasks', hint: en ? 'Work, blockers & reviews' : '看开发、阻塞和验收' },
     { page: 'evidence', hint: en ? 'Check results' : '核对验证结果' },
     { page: 'chat', hint: en ? 'Start a chat' : '在右侧新建对话' },
     { page: 'activity', hint: en ? 'Follow updates' : '跟进执行与回执' },
     { page: 'results', hint: en ? 'Project changes' : '浏览项目成果' },
     { page: 'settings', hint: en ? 'Manage connections' : '管理全局连接' },
+    ...(board
+      ? [
+          { page: 'agents' as const, hint: en ? 'Who is developing and reviewing' : '查看开发与评审分工' },
+          { page: 'approval' as const, hint: en ? 'Review pending decisions' : '查看需要你决定的事项' },
+          { page: 'execution' as const, hint: en ? 'Trace dependencies' : '查看任务关系和内容来源' },
+        ]
+      : []),
   ] as const;
   const entries = quick.map(({ page, hint }) => ({
-    label: page === 'chat' ? (en ? 'Chat' : '会话') : labels[page][en ? 2 : 1],
+    label:
+      !board && page === 'tasks'
+        ? en
+          ? 'Tasks'
+          : '任务'
+        : page === 'chat'
+          ? en
+            ? 'Chat'
+            : '会话'
+          : labels[page][en ? 2 : 1],
     page,
     icon: labels[page][0],
     hint,
@@ -615,7 +632,7 @@ export function InspectorStart({
             >
               <Icon name={item.parent ? 'branch' : 'chat'} size={17} />
               <span>
-                <b>{item.title}</b>
+                <b>{conversationName(item, en)}</b>
                 <small>{en ? 'Recent conversation' : '最近会话'}</small>
               </span>
               <Icon name="arrow" size={15} />

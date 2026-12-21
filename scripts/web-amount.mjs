@@ -197,6 +197,9 @@ export async function inspectAmount(page, response, run, workers) {
   assert.equal(new Set(result.items.map((t) => t.session)).size, 1);
   assert.equal(new Set(result.items.map((t) => t.dependencies.planId)).size, 1);
   const tasks = [];
+  const records = page.locator('.contents article.record');
+  await records.first().waitFor();
+  const named = !!(await records.first().getAttribute('data-task'));
   for (const profile of ['developer', 'reviewer']) {
     const t = result.items.find((entry) => entry.profile === profile);
     assert(t.session && t.goalId && t.dependencies.planId);
@@ -204,14 +207,16 @@ export async function inspectAmount(page, response, run, workers) {
     assert.equal(t.state, 'completed');
     assert.deepEqual(t.dependencies.requires, []);
     const assignments = result.workers.filter((w) => w.run === run && w.taskId === t.id);
-    const card = page
-      .locator('.contents article.record')
-      .filter({ has: page.getByText(profile, { exact: true }) });
+    const card = !named
+      ? records.filter({ has: page.getByText(profile, { exact: true }) })
+      : page.locator('.contents article.record[data-task="' + t.id + '"]');
     await card.locator('.node').first().waitFor();
-    assert((await card.textContent()).includes(t.goalId.slice(0, 10)));
+    assert.equal((await card.textContent()).includes(t.goalId.slice(0, 10)), !named);
     assert.equal(await card.locator('.node').count(), assignments.length);
     for (const w of assignments) {
-      const node = card.locator('.node').filter({ hasText: w.id.slice(0, 10) });
+      const node = !named
+        ? card.locator('.node').filter({ hasText: w.id.slice(0, 10) })
+        : card.locator('.node[data-worker="' + w.id + '"]');
       assert.equal(await node.locator('.status').getAttribute('data-state'), w.state);
       assert(
         workers.some(
@@ -220,8 +225,9 @@ export async function inspectAmount(page, response, run, workers) {
       );
     }
     await card.getByRole('button', { name: '追踪依赖' }).click();
-    await page.locator('.trace-info code').waitFor();
-    assert.equal(await page.locator('.trace-info code').textContent(), t.id);
+    const focus = page.locator(named ? '.trace-info [data-task]' : '.trace-info code');
+    await focus.waitFor();
+    assert.equal(named ? await focus.getAttribute('data-task') : await focus.textContent(), t.id);
     await page.getByRole('button', { name: '返回任务列表' }).click();
     tasks.push({
       profile,
@@ -494,6 +500,11 @@ export async function deliverAmount({
         await page.locator('.inspector .patch').first().waitFor();
       };
       await inspect();
+      const named = (await page.locator('.sessions [data-session]').count()) > 0;
+      const ticketCard = (scope, id) =>
+        named
+          ? scope.locator('article.record[data-ticket="' + id + '"]')
+          : scope.locator('article.record').filter({ hasText: id.slice(0, 10) });
       async function send(action, title, scope = page) {
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -540,8 +551,8 @@ export async function deliverAmount({
           });
         assert.deepEqual(buttons, ['准备写回', '准备撤销', '准备提交']);
         assert.deepEqual(available, written ? ['准备撤销', '准备提交'] : ['准备写回']);
-        assert.deepEqual(recheck, [!written]);
-        return { available, recheck: recheck[0] };
+        assert.deepEqual(recheck, named ? [] : [!written]);
+        return { available, recheck: recheck[0] ?? false };
       }
       const ready = inspector.getByRole('button', { name: '准备' + label, exact: true });
       await ready.waitFor();
@@ -549,11 +560,11 @@ export async function deliverAmount({
         await inspector.getByText(/还有单据待决定/).waitFor();
         assert.deepEqual(await enabledPreparations(), []);
         assert.equal(await inspector.locator('.record').count(), 8);
-        assert.equal(await inspector.getByText(held.id.slice(0, 10), { exact: true }).count(), 0);
+        assert.equal(await ticketCard(inspector, held.id).count(), 0);
         assert.deepEqual(sent, []);
         await click('Close');
         await click('核查与恢复');
-        const card = page.locator('article.record').filter({ hasText: held.id.slice(0, 10) });
+        const card = ticketCard(page, held.id);
         const rejected = await send('confirm', '拒绝', card);
         assert.equal(rejected.body.ticket, held.id);
         assert.equal(rejected.body.digest, held.digest);
@@ -628,7 +639,9 @@ export async function deliverAmount({
               .count(),
             0,
           );
-          assert(await inspector.getByRole('button', { name: '复验原候选', exact: true }).isDisabled());
+          const verified = inspector.getByRole('button', { name: '复验原候选', exact: true });
+          if (named) assert.equal(await verified.count(), 0);
+          else assert(await verified.isDisabled());
           assert.equal(confirmed.commit, verify('committed').head);
         } else await checkControls(kind === 'apply');
       }

@@ -12,7 +12,7 @@ export function BudgetView({ scope, en }: { scope: ModelScope; en: boolean }) {
       {m && (
         <div className="bar range-nav">
           <strong className="break">{m.model}</strong>
-          <small>r{m.revision}</small>
+
           <span className="spacer" />
           <code className="break">{m.origin}</code>
         </div>

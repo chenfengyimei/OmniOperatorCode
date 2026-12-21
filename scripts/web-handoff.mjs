@@ -162,26 +162,48 @@ export function handoffProbe({ kit, tmp, root, path }) {
       ]);
       const records = page.locator('.contents article.record');
       await records.locator('.node').first().waitFor();
+      const named = !!(await records.first().getAttribute('data-task'));
       const task = (role) =>
-        records.filter({
-          has: page.locator('.bar strong').filter({ hasText: new RegExp(`^${role}$`) }),
-        });
+        !named
+          ? records.filter({
+              has: page.locator('.bar strong').filter({ hasText: new RegExp('^' + role + '$') }),
+            })
+          : records.and(page.locator('[data-task="' + row.tasks.find((t) => t.profile === role).id + '"]'));
       const reviewer = task('reviewer');
       const developer = task('developer');
       const check = async (record, generation, state, previous) => {
-        const node = record.locator('.node').filter({ hasText: `· G${generation} ·` });
+        const node = !named
+          ? record.locator('.node').filter({ hasText: '· G' + generation + ' ·' })
+          : record.locator('.node[data-generation="' + generation + '"]');
         assert.equal(await node.count(), 1);
         assert.equal(await node.locator('.status').getAttribute('data-state'), state);
-        assert.equal((await node.textContent()).includes('其他代次'), previous);
+        assert.equal((await node.textContent()).includes(named ? '此前的工作会话' : '其他代次'), previous);
       };
       assert.equal(await records.locator('.node').count(), 3);
-      assert.match(await reviewer.locator(':scope > code').textContent(), /· G2 ·/);
-      assert.match(await developer.locator(':scope > code').textContent(), /· G1 ·/);
+      if (named) {
+        assert.equal(await reviewer.getAttribute('data-generation'), '2');
+        assert.equal(await developer.getAttribute('data-generation'), '1');
+      } else {
+        assert.match(await reviewer.locator(':scope > code').textContent(), /· G2 ·/);
+        assert.match(await developer.locator(':scope > code').textContent(), /· G1 ·/);
+      }
       await check(reviewer, 1, 'cancelled', true);
       await check(reviewer, 2, 'settled', false);
       await check(developer, 1, 'settled', false);
       const facts = page.locator('.contents details').filter({ hasText: '介入、交接与验收事实' });
       await facts.locator('summary').click();
+      if (named) {
+        const cases = row.tasks.flatMap((t) => t.governance.cases);
+        assert.equal(cases.filter((c) => c.state === 'resolved').length, 8);
+        assert(cases.some((c) => c.kind === 'takeover'));
+        await facts.getByText('工作交接 · 已完成 0 项 · 剩余 1 项 · 风险 1 项', { exact: true }).waitFor();
+        await facts
+          .getByText(/接手任务 · 已解决/)
+          .first()
+          .waitFor();
+        assert(!(await facts.textContent()).includes(run));
+        return;
+      }
       assert.equal(await facts.locator('dt:text-is("checkpoint") + dd').textContent(), 'true');
       await facts.getByText('takeover', { exact: true }).waitFor();
       assert.equal(await facts.getByText('resolved', { exact: true }).count(), 8);

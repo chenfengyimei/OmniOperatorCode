@@ -84,10 +84,12 @@ try {
     ]) {
       await p.locator('.project').click();
       const t2 = performance.now();
-      await p
-        .locator('dialog button')
-        .filter({ hasText: target.id.slice(0, 10) })
-        .click();
+      const choices = p.locator('dialog button');
+      const destination = choices.filter({ hasText: 'lab · 同名目录 ' + (title === 'Beta' ? 2 : 1) });
+      const projectButton = kit
+        ? destination.or(choices.filter({ hasText: target.id.slice(0, 10) }))
+        : destination;
+      await projectButton.click();
       await p.getByText(title, { exact: true }).waitFor();
       samples.switch.push(performance.now() - t2);
       assert.equal(await p.getByText(absent, { exact: true }).count(), 0);

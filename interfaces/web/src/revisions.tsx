@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Detail } from './ui.js';
+import { CollaborationSummary } from './collaboration-summary.js';
 
 // Only compare the visible public records. An affected party, a submitted
 // opinion and approval are different facts. The UI cannot infer consent.
@@ -125,7 +125,7 @@ function AgreementDelta({ item, old, en }: { item: Change; old: Version | undefi
           {en ? 'Affected' : '涉及主体'} · {item.impact.join('、')}
         </span>
       </div>
-      <p className="mono muted">{next.digest}</p>
+
       {item.base && !old && (
         <p role="alert">
           {en
@@ -134,17 +134,21 @@ function AgreementDelta({ item, old, en }: { item: Change; old: Version | undefi
         </p>
       )}
       {old &&
-        fields.map((k) => (
-          <div key={k} className="change-pair">
-            <strong>{label(k, en)}</strong>
-            <del>
-              <span>{en ? 'Previous' : '原值'}</span> {format(before?.[k])}
-            </del>
-            <ins>
-              <span>{en ? 'Candidate' : '新值'}</span> {format(after[k])}
-            </ins>
-          </div>
-        ))}
+        fields.map((k) =>
+          k === 'declaration' ? (
+            <p key={k}>{en ? 'Declaration updated' : '声明已更新'}</p>
+          ) : (
+            <div key={k} className="change-pair">
+              <strong>{label(k, en)}</strong>
+              <del>
+                <span>{en ? 'Previous' : '原值'}</span> {format(before?.[k])}
+              </del>
+              <ins>
+                <span>{en ? 'Candidate' : '新值'}</span> {format(after[k])}
+              </ins>
+            </div>
+          ),
+        )}
       {old && fields.length === 0 && <p>{en ? 'Only the version differs.' : '仅版本号变化。'}</p>}
     </div>
   );
@@ -201,7 +205,6 @@ export function Revisions({ value, en, changes }: { value: unknown; en: boolean;
               ) : (
                 <>
                   <div className="bar wrap">
-                    <strong className="mono">#{v.revision}</strong>
                     <span>{label(v.state, en)}</span>
                     <span>
                       {v.source} {v.direction === 'both' ? '↔' : '→'} {v.target}
@@ -216,8 +219,8 @@ export function Revisions({ value, en, changes }: { value: unknown; en: boolean;
                 </>
               )}
               <details>
-                <summary>{en ? 'Full record' : '完整记录'}</summary>
-                <Detail data={v} />
+                <summary>{en ? 'Review details' : '查看详情'}</summary>
+                <CollaborationSummary data={v} en={en} />
               </details>
             </li>
           );
