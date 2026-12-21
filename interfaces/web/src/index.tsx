@@ -921,7 +921,7 @@ function ProjectView({
             <Icon name="panel" />
           </button>
           {page !== 'chat' && (!modern || page === 'approval' || page === 'settings') && (
-            <button type="button" ref={returnToChat} title="Chat" onClick={() => route('chat')}>
+            <button type="button" ref={returnToChat} title={en ? 'Chat' : '会话'} aria-label="Chat" onClick={() => route('chat')}>
               <Icon name="chat" />
             </button>
           )}

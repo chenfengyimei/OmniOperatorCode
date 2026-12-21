@@ -178,7 +178,7 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .status:is([data-state=failed],[data-state=declined]){background:var(--danger);color:var(--red)}
 .status:is([data-state=running],[data-state=queued]){background:var(--tint);color:var(--brand)}
 .warning{font-size:13px;border-radius:9px;padding:10px 13px;margin:10px 14px;line-height:1.6}
-.inspector{flex:0 0 clamp(340px,28vw,520px);border-left:1px solid var(--line);overflow:auto;background:var(--sub)}
+.inspector{flex:0 0 clamp(360px,30vw,620px);border-left:1px solid var(--line);overflow:auto;background:var(--sub)}
 .inspector>header{position:sticky;top:0;background:var(--bg);z-index:2}
 .tabs{gap:8px;flex-wrap:wrap}
 .tabs .active{background:transparent;border-radius:0;box-shadow:0 2px var(--brand)}
