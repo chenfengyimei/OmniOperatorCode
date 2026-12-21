@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Request, Thread } from './channel.js';
 import { checkPage } from './history.js';
@@ -16,7 +17,7 @@ export function ContextMeter({
   en: boolean;
   head: Thread | undefined;
   text: string;
-  mode: 'ask' | 'plan' | 'build';
+  mode: import('./channel.js').Run['mode'];
   reference: boolean;
   provider: string | undefined;
   request: Request;
@@ -152,7 +153,7 @@ export function ContextMeter({
                   : '外部模型可能收到消息、历史和所选引用。'}
             </small>
           )}
-          {mode === 'build' && (
+          {engineeringMode(mode) && (
             <small>
               {en ? 'Builds can include project files and isolated tests.' : '构建还涉及项目文件与隔离测试。'}
             </small>

@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Run, Tools } from './channel.js';
@@ -34,7 +35,7 @@ export function ResumeTurn({
   // Build failures have no partial prose to continue. Restore the original
   // request directly so a deterministic worker failure never leaves the
   // composer without an actionable next step.
-  const read = restore.supported && restore.active && mode !== 'build';
+  const read = restore.supported && restore.active && !engineeringMode(mode);
   useEffect(() => {
     if (!read || record !== undefined) return;
     const controller = new AbortController();
@@ -55,6 +56,7 @@ export function ResumeTurn({
   const original = split < 0 ? run.input : run.input.slice(0, split);
   const next = useMemo(() => continuation(original, partial, en), [original, partial, en]);
   const cancelled = state === 'cancelled';
+  const requiresSuper = mode === 'work' && run.reason === 'SUPER_REQUIRED';
   const unconfirmed = point?.usage === 'unknown' || point?.usage === 'reserved';
   if (cancelled && !partial && !unconfirmed && record !== null) return null;
   const occupied = !!restore.text || restore.hasReference;
@@ -95,13 +97,17 @@ export function ResumeTurn({
             ? en
               ? 'Request stopped'
               : '请求已停止'
-            : mode === 'build'
+            : requiresSuper
               ? en
-                ? 'Build needs a retry'
-                : '构建未完成，可重试'
-              : en
-                ? 'Reply interrupted'
-                : '回复中断'}
+                ? 'Super required'
+                : '需要 Super 模式'
+              : engineeringMode(mode)
+                ? en
+                  ? 'Build needs a retry'
+                  : '构建未完成，可重试'
+                : en
+                  ? 'Reply interrupted'
+                  : '回复中断'}
         </strong>
         {point?.model && <small>{point.model}</small>}
       </div>
@@ -172,9 +178,15 @@ export function ResumeTurn({
                 disabled={disabled}
                 onClick={() => restore.insert(run, original)}
               >
-                {en ? 'Restore to composer' : '恢复到输入框'}
+                {requiresSuper
+                  ? en
+                    ? 'Restore in Super'
+                    : '恢复到 Super'
+                  : en
+                    ? 'Restore to composer'
+                    : '恢复到输入框'}
               </button>
-              {restore.chooseModel && (
+              {!requiresSuper && restore.chooseModel && (
                 <button type="button" className="outline" onClick={restore.chooseModel}>
                   {en ? 'Switch model' : '切换模型'}
                 </button>

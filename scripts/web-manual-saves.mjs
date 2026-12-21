@@ -156,7 +156,7 @@ export async function manualSaves({
     const input = page.locator('.composer textarea');
     const save = button(en ? 'Save draft' : '保存草稿');
     const inspect = button(en ? 'Check original save' : '核查原保存');
-    const plan = button(en ? 'Plan' : '规划');
+    const draftMode = page.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划|Plan)$/ });
     const action = (req) => req.method() === 'POST' && req.postDataJSON().body.action;
     const frames = () =>
       page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -183,7 +183,7 @@ export async function manualSaves({
       await inspect.waitFor();
       assert((await save.isDisabled()) && (await input.isDisabled()));
       assert.equal(await input.inputValue(), value);
-      assert.equal(await plan.getAttribute('aria-pressed'), 'true');
+      assert.equal(await draftMode.getAttribute('aria-pressed'), 'true');
       assert(await button(en ? 'Clear' : '清除').isDisabled());
       assert(
         await page
@@ -214,7 +214,7 @@ export async function manualSaves({
       hold = { received: Promise.withResolvers(), release: Promise.withResolvers() };
       assert.equal((await enter()).result.revision, 0);
       await input.fill(text);
-      await plan.click();
+      await draftMode.click();
       const other = () =>
         read({
           action: 'save',

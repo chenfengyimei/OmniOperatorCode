@@ -123,9 +123,10 @@
 .conversation-view .composer-actions .send:hover:not(:disabled){background:#2157b3}
 .conversation-view .composer-actions .send:disabled{background:var(--chat-surface);color:var(--muted);opacity:1;box-shadow:none}
 .conversation-view .composer-actions .send svg{stroke-width:2}
-.conversation-view .composer-actions .seg{padding:0;gap:1px;background:none}
+.conversation-view .composer-actions .seg{padding:2px;gap:1px;background:var(--chat-surface);border-radius:10px}
 .conversation-view .composer-actions .seg button{min-height:32px;border-radius:9px;padding-inline:8px;font-size:12.5px}
-.conversation-view .composer-actions .seg button[aria-pressed=true]{box-shadow:none;border-color:transparent;background:var(--chat-surface);color:var(--text)}
+.conversation-view .composer-actions .seg button[aria-pressed=true]{box-shadow:0 1px 3px #10182814;border-color:var(--chat-edge);background:var(--bg);color:var(--text);font-weight:600}
+.turn .turn-mode{color:var(--muted);font-size:12px;font-weight:500}
 .conversation-view .composer-actions .permission-trigger{font-size:12.5px}
 .conversation-view .composer-actions .permission-trigger[data-mode=full]{color:#b3410d}
 :root[data-theme=dark] .conversation-view .permission-trigger[data-mode=full]{color:#ffac7b}

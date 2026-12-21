@@ -199,7 +199,10 @@ async function trial(order, width) {
     return page;
   };
   const send = async (page, mode, text) => {
-    await button(page, mode).click();
+    await button(
+      page.locator('.composer .seg'),
+      mode === 'Super' ? /^(?:Super|构建)$/ : /^(?:Chat|咨询)$/,
+    ).click();
     await page.locator('.composer textarea').fill(text);
     await page.locator('.composer .send:enabled').click();
     await turn(page, text).waitFor();
@@ -278,14 +281,14 @@ async function trial(order, width) {
     await a.getByTitle('work.js', { exact: true }).waitFor();
     await button(a, 'Chat').click();
     stage = 'approval';
-    await send(a, '构建', head);
+    await send(a, 'Super', head);
     await state(a, head, 'approval');
     const [ticket] = await p.approvals();
     assert.equal(ticket.action, 'execute');
     const list = async () => client.call('runs.list', { project });
     const status = async () => (await list()).map((r) => r.state);
     stage = 'pause';
-    await send(a, '咨询', follow);
+    await send(a, 'Chat', follow);
     await state(a, follow, 'queued');
     await button(turn(a, follow), '暂停').click();
     await state(a, follow, 'paused');
@@ -293,7 +296,7 @@ async function trial(order, width) {
     await menu(b);
     await button(b, '新建会话').click();
     stage = 'parallel';
-    await send(b, '咨询', independent);
+    await send(b, 'Chat', independent);
     await bounded(ready.promise);
     assert.deepEqual(await status(), ['approval', 'paused', 'running']);
     const [first, second, third] = await list();

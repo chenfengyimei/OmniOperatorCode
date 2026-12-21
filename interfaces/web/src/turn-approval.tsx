@@ -135,6 +135,17 @@ export function TurnApproval({
       </div>
       <div className="approval-body">
         <b>{row.model}</b>
+        {build && (
+          <span>
+            {run.mode === 'work'
+              ? en
+                ? ' · Work edits here'
+                : ' · Work 在当前会话直接执行'
+              : en
+                ? ' · Super delegates to Work'
+                : ' · Super 由主会话派工'}
+          </span>
+        )}
         <span> · {scope.model?.origin}</span>
         <p>
           {en ? `Request · ${count} characters` : `请求正文 ${count} 字符`}

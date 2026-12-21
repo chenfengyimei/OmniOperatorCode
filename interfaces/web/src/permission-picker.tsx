@@ -18,8 +18,8 @@ const concise = {
 const descriptions = {
   ask: ['模型外发和隔离执行前，由你逐次决定。', 'Ask before sending data or running isolated builds.'],
   assist: [
-    '自动批准咨询和规划的模型外发。涉及文件引用或构建时仍询问。',
-    'Approve chat and plan requests automatically. Ask for references and builds.',
+    '自动批准 Chat 的普通消息。文件引用、Super 和 Work 仍需确认。',
+    'Approve ordinary Chat requests. Ask for references, Super and Work.',
   ],
   full: [
     '自动批准模型外发、文件引用和隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',
@@ -29,8 +29,8 @@ const descriptions = {
 const localDescriptions = {
   ask: ['隔离构建前，由你逐次决定。', 'Ask before each isolated build.'],
   assist: [
-    '本机咨询和规划无需审批，隔离构建仍需确认。',
-    'Local chat and planning need no approval. Ask before builds.',
+    '本机 Chat 无需审批，Super 和 Work 仍需确认。',
+    'Local Chat needs no approval. Ask before Super and Work.',
   ],
   full: [
     '自动批准隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',

@@ -1,3 +1,4 @@
+import { textModes } from '../mode-info.ts';
 import { conversationName } from '../request-text.js';
 import type {
   ActivityPage,
@@ -221,9 +222,10 @@ const labels: Record<string, [string, string]> = {
   applied: ['已写回', 'Applied'],
   restored: ['已撤销', 'Restored'],
   committed: ['已提交', 'Committed'],
-  ask: ['咨询', 'Ask'],
+  ask: ['Chat', 'Chat'],
   plan: ['计划', 'Plan'],
-  build: ['构建', 'Build'],
+  build: ['Super', 'Super'],
+  work: ['Work', 'Work'],
   main: ['主会话', 'Main'],
   worker: ['工作会话', 'Work session'],
   user: ['用户', 'User'],
@@ -333,6 +335,9 @@ export function title(c: Board, session: string) {
   const found = c.snapshot.items.find((s) => s.id === session && s.state !== 'cleared');
   return found ? conversationName(found, c.en) : c.en ? 'Earlier conversation' : '较早的会话';
 }
+export function modeLabel(mode: Work['mode'] | null, en: boolean) {
+  return mode ? textModes[mode] : label(null, en);
+}
 export function workName(c: Board, w: Work) {
   const date = new Date(w.created).toLocaleString(c.en ? 'en' : 'zh-CN', {
     month: 'short',
@@ -341,7 +346,7 @@ export function workName(c: Board, w: Work) {
     minute: '2-digit',
     second: '2-digit',
   });
-  return [title(c, w.session), w.recheck ? (c.en ? 'Recheck' : '复验') : label(w.mode, c.en), date].join(
+  return [title(c, w.session), w.recheck ? (c.en ? 'Recheck' : '复验') : modeLabel(w.mode, c.en), date].join(
     ' · ',
   );
 }

@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import type { Project, Request, Run } from './channel.js';
 
@@ -36,6 +37,10 @@ const reasons: Record<string, [string, string]> = {
     'Insufficient project budget. Check usage and reservations.',
   ],
   DENIED: ['请求未获许可，请检查授权和消息内容。', 'Request denied. Check permissions and message content.'],
+  SUPER_REQUIRED: [
+    '项目要求独立评审。恢复到 Super 后可核对原需求，再发送给主会话。',
+    'Independent review is required. Switch to Super and resubmit.',
+  ],
   NO_CHANGE: [
     '工作会话没有产生文件修改，项目文件保持原样。',
     'The worker made no changes. Your project files are unchanged.',
@@ -60,8 +65,10 @@ export function interrupted(run: TurnStatus) {
 }
 
 export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
-  if (run.mode === 'build')
-    return run.state === 'failed' && ['NO_CHANGE', 'NO_PROGRESS'].includes(run.reason ?? '');
+  if (engineeringMode(run.mode))
+    return (
+      run.state === 'failed' && ['NO_CHANGE', 'NO_PROGRESS', 'SUPER_REQUIRED'].includes(run.reason ?? '')
+    );
   return interrupted(run) || run.state === 'cancelled';
 }
 

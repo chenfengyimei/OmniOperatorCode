@@ -73,7 +73,7 @@ export type WebCommand =
       key: string;
       session: string;
       revision: number;
-      mode: 'ask' | 'plan' | 'build';
+      mode: 'ask' | 'plan' | 'build' | 'work';
       text: string;
       anchor?: {
         file: string;
@@ -629,7 +629,7 @@ export type WebCommand =
       run: string;
       session: string;
       revision: number;
-      mode: 'ask' | 'plan' | 'build';
+      mode: 'ask' | 'plan' | 'build' | 'work';
       text: string;
       change: {
         file: string;
@@ -934,7 +934,7 @@ export type WebCommand =
       action: 'setPreferences';
       key: string;
       revision: number;
-      mode: 'ask' | 'plan' | 'build';
+      mode: 'ask' | 'plan' | 'build' | 'work';
       send: 'enter' | 'modifier';
       theme: 'system' | 'light' | 'dark';
       language: 'zh' | 'en';
@@ -1131,7 +1131,7 @@ export interface ModelScope {
     revision: number;
     digest: string;
     expires: number;
-    mode: 'ask' | 'plan' | 'build';
+    mode: 'ask' | 'plan' | 'build' | 'work';
     promptUnits: number;
     contextUnits: number | null;
   } | null;
@@ -1767,7 +1767,7 @@ export interface OverviewPage {
   items: {
     run: string;
     session: string;
-    mode: 'ask' | 'plan' | 'build';
+    mode: 'ask' | 'plan' | 'build' | 'work';
     state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
     created: number;
     updated: number | null;
@@ -1827,7 +1827,7 @@ export interface OverviewPage {
   lastResult: {
     run: string;
     session: string;
-    mode: 'ask' | 'plan' | 'build';
+    mode: 'ask' | 'plan' | 'build' | 'work';
     state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
     created: number;
     updated: number | null;
@@ -1905,7 +1905,7 @@ export interface ActivityPage {
     run: string | null;
     session: string | null;
     task: string | null;
-    mode: ('ask' | 'plan' | 'build') | null;
+    mode: ('ask' | 'plan' | 'build' | 'work') | null;
     agent: 'user' | 'main' | 'worker' | 'tool' | 'approval' | 'delivery' | 'host';
     kind:
       | 'conversation'
@@ -1939,7 +1939,7 @@ export interface ExecutionPage {
   next: number | null;
   run: string;
   session: string;
-  mode: 'ask' | 'plan' | 'build';
+  mode: 'ask' | 'plan' | 'build' | 'work';
   flow: 'information' | 'execution';
   total: number;
   missing: number;
@@ -2027,7 +2027,7 @@ export interface TasksPage {
   items: {
     run: string;
     session: string;
-    mode: 'ask' | 'plan' | 'build';
+    mode: 'ask' | 'plan' | 'build' | 'work';
     id: string;
     goal: string | null;
     plan: string | null;
@@ -2082,7 +2082,7 @@ export interface ThreadPage {
     session: string;
     revision: number;
     created: number;
-    mode: 'ask' | 'plan' | 'build';
+    mode: 'ask' | 'plan' | 'build' | 'work';
     state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
     input: string;
     answer: string;
@@ -2174,7 +2174,7 @@ export interface TurnPoint {
   cursor: number;
   run: string;
   session: string;
-  mode: 'ask' | 'plan' | 'build';
+  mode: 'ask' | 'plan' | 'build' | 'work';
   state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
   revision: number;
   ordinal: number;
@@ -2232,7 +2232,7 @@ export interface BuildOptions {
 
 export interface Preferences {
   revision: number;
-  mode: 'ask' | 'plan' | 'build';
+  mode: 'ask' | 'plan' | 'build' | 'work';
   send: 'enter' | 'modifier';
   theme: 'system' | 'light' | 'dark';
   language: 'zh' | 'en';

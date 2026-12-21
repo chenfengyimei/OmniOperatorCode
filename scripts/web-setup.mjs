@@ -170,7 +170,7 @@ try {
   await open(a);
   stage = 'build setup';
   await field.fill('请检查这个项目');
-  await button('构建').click();
+  await button('Super').click();
   await button('配置构建环境').click();
   await button('选择环境目录').waitFor();
   await capture('before');
@@ -193,8 +193,10 @@ try {
   );
   stage = 'chat preferences';
   await section('会话与权限');
-  await dialog.locator('.mode-help-grid button').filter({ hasText: '规划' }).click();
-  await dialog.locator('.mode-help-grid button[aria-pressed=true]').filter({ hasText: '规划' }).waitFor();
+  const defaultModes = dialog.locator('.mode-help-grid button');
+  assert.deepEqual(await defaultModes.locator('b').allTextContents(), ['Super', 'Work', 'Chat']);
+  await defaultModes.filter({ hasText: 'Work' }).click();
+  await dialog.locator('.mode-help-grid button[aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
   await dialog.locator('select').selectOption('modifier');
   await dialog.locator('select:enabled').waitFor();
   await capture('modes');
@@ -251,7 +253,7 @@ try {
   await button('关闭设置').click();
   await page.locator('.composer .send:enabled').waitFor();
   assert.equal(await field.inputValue(), '请检查这个项目');
-  assert.equal(await button('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');
   stage = 'side tabs';
   const editor = await field.elementHandle();
   await button('Inspector').click();
@@ -359,7 +361,7 @@ try {
   assert.equal(page.url(), original);
   await current.locator('.code').waitFor();
   assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
-  assert.equal(await page.locator('main .seg [aria-pressed=true]').textContent(), '构建');
+  assert.equal(await page.locator('main .seg [aria-pressed=true]').textContent(), 'Super');
   await capture('inspector-quote');
   stage = 'independent source and HTML tabs';
   await tabAction('新标签页');
@@ -442,8 +444,8 @@ try {
   progress('installing');
   await open(b);
   await page.locator('html[data-theme=dark]').waitFor();
-  await page.locator('.seg [aria-pressed=true]').filter({ hasText: '规划' }).waitFor();
-  await button('构建').click();
+  await page.locator('.seg [aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
+  await button('Super').click();
   await field.fill('保持输入并等待自动配置');
   await page.locator('.build-preflight').filter({ hasText: '正在安装' }).waitFor();
   assert(await page.locator('.composer .send').isDisabled());
@@ -452,7 +454,7 @@ try {
   progress('ready');
   await page.locator('.composer .send:enabled').waitFor();
   assert.equal(await field.inputValue(), '保持输入并等待自动配置');
-  assert.equal(await button('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.build-preflight').count(), 0);
   const config = () => JSON.parse(readFileSync(join(root, 'projects', b.id, 'environment.json'), 'utf8'));
   if (empty) {
@@ -463,7 +465,7 @@ try {
     assert.match(await field.getAttribute('placeholder'), /新项目/);
   } else assert.deepEqual(config().writable, ['index.js']);
   await capture('automatic');
-  await button('规划').click();
+  await button('Chat').click();
   await field.fill('仅换行');
   await field.press('Enter');
   assert.equal(await field.inputValue(), '仅换行\n');
@@ -480,7 +482,7 @@ try {
     assert.match(await field.inputValue(), /个人主页/);
     await page.locator('.composer .send:enabled').click();
     const approval = page.locator('.turn-approval');
-    await approval.locator('code').filter({ hasText: 'index.html' }).waitFor();
+    await approval.locator('.approval-body > p > code').filter({ hasText: 'index.html' }).waitFor();
     await capture('first-approval');
     await approval.getByRole('button', { name: '拒绝' }).click();
     await approval.waitFor({ state: 'hidden' });

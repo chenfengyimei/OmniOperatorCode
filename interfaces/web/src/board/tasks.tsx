@@ -265,6 +265,7 @@ export function Tasks({
   const totals = queue?.tasks;
   const items = data?.items ?? [];
   const first = items[0];
+  const direct = selected?.mode === 'work' || (!!first && items.every((t) => t.mode === 'work'));
   const commonTopic =
     first && session && c.topics?.session === session && items.every((item) => item.run === first.run)
       ? c.topics.names.get(first.run)
@@ -334,7 +335,7 @@ export function Tasks({
   const showPrompt =
     prompt && include(prompt.question ? 'clarify' : 'plan', promptText, title(c, prompt.session));
   const checkText = en ? 'Check unconfirmed operations' : '核对尚未确认的操作';
-  const helpText = en ? 'Review help scheduled for the next build' : '查看下次构建的协助安排';
+  const helpText = en ? 'Review help for the next Super request' : '查看下次 Super 任务的协助安排';
   const showCheck = !!queue?.checking && include('confirm', checkText);
   const showHelp = !!queue?.interventionCount && include('confirm', helpText);
   const showSteps = !!(steps.length || showPrompt || showCheck || showHelp);
@@ -437,11 +438,15 @@ export function Tasks({
           <div className="progress-lead">
             <Icon name="chat" />
             <span>
-              <b>{en ? 'Main conversation' : '主会话'}</b>
+              <b>{direct ? (en ? 'Work session' : '工作会话') : en ? 'Main conversation' : '主会话'}</b>
               <small>
-                {en
-                  ? 'Plans the work, assigns tasks and collects results. Work sessions implement or review the changes.'
-                  : '负责规划、分配任务和汇总结果。工作会话分别执行开发和评审。'}
+                {direct
+                  ? en
+                    ? 'Work edits and checks code directly in this conversation.'
+                    : 'Work 直接修改代码、运行检查。'
+                  : en
+                    ? 'Super delegates to Work sessions. Work runs directly without Main.'
+                    : 'Super 由主会话调度和汇总。Work 在当前会话直接执行。'}
               </small>
             </span>
           </div>
@@ -605,8 +610,8 @@ export function Tasks({
           <b>{en ? 'No development tasks yet' : '还没有开发任务'}</b>
           <span>
             {en
-              ? 'Describe your goal in chat. Use Plan to discuss the steps or Build to let Main assign work and report the results.'
-              : '在会话里描述需求。选择「规划」先商量步骤，选择「构建」由主会话分配开发任务并汇总结果。'}
+              ? 'Choose Super to delegate or Work to edit directly. Chat does not create tasks.'
+              : '选择 Super 由主会话安排开发，或用 Work 直接修改代码。Chat 只讨论，不创建任务。'}
           </span>
           <button
             type="button"

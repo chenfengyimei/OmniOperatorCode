@@ -316,6 +316,47 @@ async function signedPage(
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB 1.14 retains a direct run across old read views and refuses an old Work submit', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    let code = '';
+    const host = await startWeb({
+      root,
+      assets: path,
+      notice: (value) => {
+        code = value;
+      },
+    });
+    try {
+      const reg = await host.register(path);
+      const old = await signedPage(host, path, () => code, 'chat', reg, '1.13.0');
+      const page = await signedPage(host, path, () => code, 'chat', reg, '1.14.0');
+      const chat = await p.conversations.create({ title: 'Direct mode' });
+      const body = {
+        action: 'submit',
+        mode: 'work',
+        text: 'Local edit',
+        session: chat.id,
+        revision: 1,
+        key: randomUUID(),
+      } as const;
+      expect((await old.call(body)).ok).toBe(false);
+      const current = await page.call(body);
+      expect(current).toMatchObject({ ok: true, result: { mode: 'work' } });
+      const view = { action: 'thread', session: chat.id, after: 0, watermark: 0 } as const;
+      for (const [reader, mode] of [
+        [old, 'build'],
+        [page, 'work'],
+      ] as const)
+        expect(await reader.call(view)).toMatchObject({
+          ok: true,
+          result: { total: 1, items: [{ mode, id: current.result.id }] },
+        });
+      expect(await p.approvals()).toEqual([]);
+    } finally {
+      await host.close();
+    }
+  }));
 test('WB08 the current page cannot downgrade a destructive command and read grants cannot clear', () =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);

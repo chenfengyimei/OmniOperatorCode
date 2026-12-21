@@ -1,3 +1,4 @@
+import { roleName } from '../mode-info.ts';
 import type { OverviewPage } from '@omnioperator/wb-contracts';
 import { useEffect, useId, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
@@ -11,6 +12,7 @@ import {
   Badge,
   type Board,
   label,
+  modeLabel,
   Pager,
   time,
   title,
@@ -108,7 +110,7 @@ function RunLine({ c, w }: { c: Board; w: Work }) {
       <span>
         <b>{title(c, w.session)}</b>
         <small>
-          {label(w.mode, en)} · {w.current ? taskName(w.current.profile, en) : label('main', en)} ·{' '}
+          {modeLabel(w.mode, en)} · {w.current ? taskName(w.current.profile, en) : roleName(w.mode, en)} ·{' '}
           {time(w.updated, en)}
         </small>
       </span>
@@ -186,7 +188,7 @@ export function Overview({ c }: { c: Board }) {
           <h1>{session ? title(c, session) : en ? 'What would you like to build?' : '今天想完成什么？'}</h1>
           {w ? (
             <p>
-              {label(w.mode, en)} · {w.current ? taskName(w.current.profile, en) : label('main', en)}
+              {modeLabel(w.mode, en)} · {w.current ? taskName(w.current.profile, en) : roleName(w.mode, en)}
               {' · '}
               {w.attention
                 ? attention(w, en)
@@ -201,8 +203,8 @@ export function Overview({ c }: { c: Board }) {
                   ? 'Continue the conversation or start a new goal.'
                   : '继续上次会话，或新建会话开始另一个目标。'
                 : en
-                  ? 'Start a conversation with Main to ask a question, plan your work or build a change.'
-                  : '告诉主会话你的目标。可以先商量计划，也可以选择构建，交给工作会话执行。'}
+                  ? 'Delegate to Main in Super, edit directly in Work, or discuss ideas in Chat.'
+                  : 'Super 由主会话安排开发，Work 直接修改代码，Chat 用来讨论方案。'}
             </p>
           )}
           <div className="wrap wb-cta">
@@ -392,7 +394,7 @@ export function Decisions({ c }: { c: Board }) {
           key={session}
           onClick={() => open('intervention', { session, run: '' })}
         >
-          {en ? 'Intervention for next build' : '下次构建的介入安排'} · {title(c, session)}{' '}
+          {en ? 'Help for the next Super request' : '下次 Super 任务的协助安排'} · {title(c, session)}{' '}
           <Icon name="arrow" />
         </button>
       ))}
@@ -515,7 +517,8 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                     {d.items.slice(0, 4).map((w) => (
                       <div key={w.run} className="wb-row">
                         <span>
-                          {taskName(w.current?.profile ?? 'main', en)} · {label(w.mode, en)}
+                          {w.current ? taskName(w.current.profile, en) : roleName(w.mode, en)} ·{' '}
+                          {modeLabel(w.mode, en)}
                           {w.block && ' · ' + label(w.block, en)}
                         </span>
                         <Badge state={workStatus(w, undefined, d)} en={en} />
@@ -530,7 +533,8 @@ export function Team({ c, channel, access }: { c: Board; channel: Channel; acces
                     <h3>{en ? 'Recent activity' : '最近活动'}</h3>
                     {row.events.map((e) => (
                       <p key={e.sequence}>
-                        {time(e.at, en)} · {label(activityState(e) === 'interrupted' ? e.mode : e.kind, en)} ·{' '}
+                        {time(e.at, en)} ·{' '}
+                        {activityState(e) === 'interrupted' ? modeLabel(e.mode, en) : label(e.kind, en)} ·{' '}
                         {label(activityState(e), en)}
                       </p>
                     ))}
@@ -628,7 +632,7 @@ export function InterruptedTurns({ c }: { c: Board }) {
             <span>
               <b>{title(c, w.session)}</b>
               <small>
-                {label(w.mode, en)} · {time(w.created, en)} ·{' '}
+                {modeLabel(w.mode, en)} · {time(w.created, en)} ·{' '}
                 {resume ? (en ? 'Reply interrupted' : '回复中断') : en ? 'Usage unconfirmed' : '用量未确认'}
               </small>
             </span>

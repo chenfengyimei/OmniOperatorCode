@@ -18,6 +18,7 @@ import {
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
+import { conversationMode } from './session-mode.js';
 import { buildResult, recentBuilds, recentReviews } from './review.js';
 import { buildEvidence, verification, type Recheck } from './verification.js';
 
@@ -30,7 +31,6 @@ type Row = Pick<Task, 'id' | 'profile' | 'state' | 'generation' | 'revision' | '
 type Dependency = { run: string; task: string; workstream: string; planId: string; requires: string[] };
 type Edge = ExecutionPage['items'][number];
 type Node = Edge['target'];
-const identity = ({ session, id: run, mode }: ProductRun) => ({ session, run, mode });
 function counts(rows: Row[]) {
   const has = (...states: string[]) => rows.filter((r) => states.includes(r.state)).length;
   return {
@@ -92,6 +92,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       )
       .map((r) => [r.id, r]),
   );
+  const identity = (r: ProductRun) => ({ session: r.session, run: r.id, mode: conversationMode(db, r) });
   const byRun = (r: string) => {
     const run = runs.get(r);
     requireThat(run, 'DENIED');
@@ -127,7 +128,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       run: run?.id ?? null,
       session,
       task: null,
-      mode: run?.mode ?? null,
+      mode: run ? conversationMode(db, run) : null,
       kind: 'run',
       agent: 'host',
       state: 'observed',
@@ -176,7 +177,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       }
       return {
         ...item,
-        agent: e.revision === 1 && state === 'queued' ? 'user' : 'main',
+        agent: e.revision === 1 && state === 'queued' ? 'user' : item.mode === 'work' ? 'worker' : 'main',
         kind:
           e.revision === 1 && state === 'queued'
             ? 'request'
@@ -547,7 +548,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   });
   const edge = (source: Node | null, target: Node, edge: Edge['edge']) =>
     edges.push({ source, target, edge });
-  const root = node('run', run.id, summary.state, 'main', {
+  const root = node('run', run.id, summary.state, summary.mode === 'work' ? 'worker' : 'main', {
     updated: summary.updated,
     block: summary.block,
     proof: summary.proofs ? 'observed' : 'missing',
@@ -584,7 +585,8 @@ export function board(db: Journal, p: ProductProject, q: Query) {
   for (const t of details) {
     const target = nodes.get(t.id);
     if (!target) continue;
-    if (!t.plan || !t.requires) edge(null, target, 'unsynced');
+    if (summary.mode === 'work') edge(root, target, 'input');
+    else if (!t.plan || !t.requires) edge(null, target, 'unsynced');
     else if (info) {
       const plan = plans.get(t.plan) ?? node('plan', t.plan, 'observed', 'main');
       if (!plans.has(t.plan)) edge(root, plan, 'produces');

@@ -1,3 +1,4 @@
+import { engineeringMode } from '../mode-info.ts';
 import type { TasksPage, OverviewPage } from '@omnioperator/wb-contracts';
 import type { Request, Run } from '../channel.js';
 import { referenceStart, runState } from '../turn-recovery.ts';
@@ -100,7 +101,7 @@ export function workStatus(
   if (work.state === 'completed') {
     if (tasks.running) return 'working';
     if (tasks.blocked || tasks.waiting) return 'waiting';
-    if (work.mode !== 'build') return 'answered';
+    if (!engineeringMode(work.mode)) return 'answered';
     if (work.tasks.completed < work.tasks.total) return 'incomplete';
     if (work.recheck) return 'rechecked';
   }
@@ -264,6 +265,8 @@ export function nextStep(t: Task, en: boolean, rows: Task[]) {
         ? 'This step is complete. See the original conversation for the result.'
         : '这一步已完成，可在原会话查看结果。';
     case 'assigned':
+      if (t.mode === 'work')
+        return en ? 'Ready to start in this conversation.' : '当前会话已就绪，等待开始。';
       return en ? 'Assigned to a work session.' : '已由主会话分配，等待开始。';
     case 'cancelled':
       return en ? 'This task was cancelled.' : '这项任务已取消。';
@@ -294,7 +297,7 @@ export function decisionText(w: Work, en: boolean) {
 // Only re-use a short first line of a build already on screen in this chat.
 // Never read other conversations or use attachments, code or host commands as headings.
 export function requestHeading(run: Run) {
-  if (run.mode !== 'build') return;
+  if (!engineeringMode(run.mode)) return;
   const line = run.input.trim().split('\n', 1)[0]?.trim();
   if (
     !line ||
@@ -311,7 +314,7 @@ export function requestHeading(run: Run) {
 // A question is a reading shortcut for a visible reply, never an approval,
 // task state or authority to resume. Never infer one from code or a partial turn.
 export function questionFor(run: Run) {
-  if (run.mode === 'build' || run.state !== 'completed') return;
+  if (engineeringMode(run.mode) || run.state !== 'completed') return;
   const lines = run.answer.trim().split('\n');
   if (lines.some((line) => /^\s*(?:```|~~~)/.test(line))) return;
   const line = lines
@@ -349,7 +352,7 @@ export function choiceIntro(answer: string, options: string[]) {
 // Only explicitly labelled alternatives are choices. A numbered task list is
 // never a list of decisions. The selected text stays in an editable draft.
 export function planChoices(run: Run) {
-  if (run.mode !== 'plan' || !questionFor(run)) return [];
+  if (!questionFor(run)) return [];
   const choices: string[] = [];
   const seen = new Set<string>();
   for (const line of run.answer.trim().split('\n').slice(0, -1)) {
@@ -377,8 +380,15 @@ function withoutReference(input: string) {
   return (split < 0 ? input : input.slice(0, split)).trim();
 }
 
+export function isPlanReply(run: Run, previous?: Run) {
+  if (run.state !== 'completed' || !run.answer.trim()) return false;
+  if (run.mode === 'plan') return true;
+  if (run.mode !== 'ask' || !previous || previous.session !== run.session) return false;
+  const input = withoutReference(run.input);
+  return planChoices(previous).some((c) => input === '我选择' + c || input === 'I choose ' + c);
+}
 export function planDraft(run: Run, build: boolean, en: boolean, previous?: Run) {
-  if (run.mode !== 'plan' || run.state !== 'completed' || !run.answer.trim()) return;
+  if (!isPlanReply(run, previous)) return;
   const goal = withoutReference(run.input);
   // A reply selected in the preceding turn can otherwise lose the original
   // requirement when the plan is copied into a standalone build request.

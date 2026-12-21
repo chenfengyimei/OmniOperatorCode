@@ -240,7 +240,9 @@ export function EnvironmentSettings({
       tick(Date.now());
       if (action === 'save')
         report(
-          en ? 'Saved. Return to Build to send your message.' : '配置已保存。回到会话，选择构建并发送消息。',
+          en
+            ? 'Saved. Return to Super or Work to send your message.'
+            : '配置已保存。回到会话，选择 Super 或 Work 后发送。',
         );
     } catch (error) {
       warn(
@@ -473,8 +475,8 @@ export function EnvironmentSettings({
                 <>
                   <p>
                     {en
-                      ? 'In Build, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. A file name and a matching check are chosen automatically.'
-                      : '在「构建」里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。系统会自动选择文件名和检查方式。'}
+                      ? 'In Super or Work, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. A file name and a matching check are chosen automatically.'
+                      : '在 Super 或 Work 里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。系统会自动选择文件名和检查方式。'}
                   </p>
                   <small>
                     {en

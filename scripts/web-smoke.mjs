@@ -46,9 +46,13 @@ if (faults) {
 let calls = 0;
 const held = Promise.withResolvers();
 const server = createServer(async (req, res) => {
-  req.resume();
   assert.equal(req.url, '/v1/chat/completions');
   assert(!req.headers.authorization);
+  let message = '';
+  for await (const chunk of req) message += chunk;
+  const body = JSON.parse(message);
+  assert(!body.tools?.length);
+  if (!kit) assert.match(body.messages[0].content, /Chat mode/);
   const n = ++calls;
   if (faults && n === 3) await held.promise;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -197,7 +201,8 @@ try {
   await page.getByRole('button', { name: 'L1', exact: true }).click();
   assert.match(await page.locator('.chip').textContent(), /math.ts/);
   checks.push('index+quote');
-  await click('规划');
+  const chatMode = page.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划)$/ });
+  await chatMode.click();
   await page.locator('textarea').first().fill('请解释这个函数应如何测试');
   await click('发送');
   await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
@@ -209,7 +214,7 @@ try {
     /math.ts/,
   );
   await page.locator('.timeline').first().waitFor();
-  checks.push('plan+SSE+IPC');
+  checks.push('chat+SSE+IPC');
   if (!kit) {
     await click('工作台');
     await page.locator('.wb-hero h1').filter({ hasText: '请解释这个函数应如何测试' }).waitFor();
@@ -217,7 +222,7 @@ try {
     await page.locator('.wb-tabs').getByText('活动流', { exact: true }).click();
     await page
       .locator('.wb-event')
-      .filter({ hasText: '计划' })
+      .filter({ hasText: '处理请求' })
       .getByRole('button', { name: '来源会话' })
       .first()
       .click();
@@ -226,7 +231,7 @@ try {
     await click('兼容界面');
     await page.locator('.rail .sessions button').first().click();
     await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
-    checks.push('overview+plan-activity+source+classic');
+    checks.push('overview+chat-activity+source+classic');
   }
   await click('Inspector');
   await click('任务');
@@ -440,7 +445,7 @@ try {
     const composer = page.locator('.composer textarea');
     const prompt = '解释本地加法测试 WF18';
     await composer.fill(prompt);
-    await click('规划');
+    await chatMode.click();
     const [creation] = await Promise.all([page.waitForResponse(responseFor('create')), click('发送')]);
     assert.equal(creation.status(), 409);
     assert.equal((await creation.json()).accepted, 'unknown');
@@ -453,7 +458,7 @@ try {
     );
     assert.equal(tries, 0);
     assert.equal(await composer.inputValue(), prompt);
-    assert(await page.getByRole('button', { name: '拆解需求', exact: true }).isDisabled());
+    assert(await page.getByRole('button', { name: /^(?:讨论方案|拆解需求)$/ }).isDisabled());
     await page.locator('.rail').getByText('请解释这个函数应如何测试', { exact: true }).click();
     await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
     await click('新建会话');
@@ -473,10 +478,7 @@ try {
     assert.equal(createLookups, 1);
     const automaticSubmits = tries;
     assert.equal(calls, 1);
-    assert.equal(
-      await page.getByRole('button', { name: '规划', exact: true }).getAttribute('aria-pressed'),
-      'true',
-    );
+    assert.equal(await chatMode.getAttribute('aria-pressed'), 'true');
     if (await page.getByRole('button', { name: 'Dismiss' }).isVisible()) await click('Dismiss');
     const [fetched, lost] = await Promise.all([
       receipt.promise,

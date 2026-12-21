@@ -152,9 +152,12 @@ export async function verifyE20({ pkg, root, project, client, p, amount, result 
     );
   }
   const runs = await client.call('runs.list', { project });
-  assert.deepEqual(runs.map((r) => r.mode).sort(), ['ask', 'build', 'build', 'plan']);
+  assert.deepEqual(
+    runs.map((r) => r.mode).sort(),
+    result.legacyModes ? ['ask', 'build', 'build', 'plan'] : ['ask', 'ask', 'build', 'build'],
+  );
   assert(runs.every((r) => r.state === 'completed'));
-  verifySummary(runs.find((r) => r.mode === 'ask').answer, commit);
+  verifySummary(runs.find((r) => r.mode === 'ask' && r.id === result.summary)?.answer, commit);
   assert.deepEqual(await p.approvals(), []);
   assert.deepEqual(await client.call('usage.get', { project }), used);
   assert.equal(amount.verify('committed').head, commit);

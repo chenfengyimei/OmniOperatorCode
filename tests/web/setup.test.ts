@@ -286,6 +286,25 @@ test('build setup binds a private installation, current index, file scope and a 
       writable: 1,
     });
     write(file, JSON.stringify({ ...cfg, independentReview: true }));
+    const conversation = await call<{ id: string; revision: number }>({
+      action: 'create',
+      title: 'Direct work',
+      key: randomUUID(),
+    });
+    const direct = {
+      action: 'submit',
+      mode: 'work',
+      session: conversation.id,
+      revision: conversation.revision,
+      text: 'Repair a local edit',
+      key: randomUUID(),
+    } as const;
+    const blocked = await call<{ id: string }>(direct);
+    expect(await p.run(blocked.id).result(AbortSignal.timeout(5000))).toMatchObject({
+      state: 'failed',
+      reason: 'SUPER_REQUIRED',
+    });
+    expect(await p.approvals()).toEqual([]);
     const custom = await options();
     expect(custom.source).toBe('external');
     await expect(save(custom.stamp)).rejects.toThrow('DENIED');
@@ -295,6 +314,16 @@ test('build setup binds a private installation, current index, file scope and a 
     expect(refreshed.changed).toBe(true);
     expect(await call({ action: 'readiness' })).toEqual({ state: 'invalid' });
     await save(refreshed.stamp);
+    const next = { ...direct, key: randomUUID() };
+    const work = await call<{ id: string }>(next);
+    expect(work).toMatchObject({ mode: 'work' });
+    expect(await call(next)).toMatchObject({ id: work.id, duplicate: true });
+    await expect(call({ ...next, mode: 'build' })).rejects.toThrow('CONFLICT');
+    expect((await p.run(work.id).result(AbortSignal.timeout(5000))).state).toBe('approval');
+    const [approval] = await p.approvals();
+    expect(approval).toMatchObject({ id: work.id, scope: { spec: { direct: true } } });
+    if (!approval) throw Error('missing approval');
+    await p.decide(work.id, approval.revision, 'reject');
     const chat = await p.conversations.create({ title: 'Build only through approval' });
     const run = await chat.submit({ requestKey: randomUUID(), mode: 'build', text: 'Prepare a local edit' });
     await vi.waitFor(async () => expect((await p.approvals()).length).toBe(1), { timeout: 4000 });

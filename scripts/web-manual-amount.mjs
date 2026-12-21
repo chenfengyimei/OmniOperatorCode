@@ -27,7 +27,7 @@ async function inspect({ amount, client, p, project, root, pkg, mark }, step) {
   const builds = step ? [draft, check, repair, recheck] : [draft, check];
   assert.equal(runs.length, step ? 6 : 4);
   assert(runs.every((r) => r.state === 'completed' && r.project === project));
-  assert.equal(plan.mode, 'plan');
+  assert(['plan', 'ask'].includes(plan.mode));
   assert.notEqual(plan.session, draft.session);
   assert.equal(question.mode, 'ask');
   assert.equal(question.session, draft.session);
@@ -171,8 +171,8 @@ export function manualAmount(options) {
   const { amount } = options;
   assert(!options.live && !options.exercise && ['undo', 'commit'].includes(amount.mode));
   const hints = [
-    '先规划，新会话构建。选退款候选第 2 行咨询，复验初版，完成后输入 correct。不要写回。',
-    '从初版重新选中该行，选择构建并要求修正，复验新版。写回前输入 ready。',
+    '先在 Chat 讨论方案，在新会话用 Super 开发。选退款候选第 2 行在 Chat 提问，复验初版，完成后输入 correct。不要写回。',
+    '从初版重新选中该行，选择 Super并要求修正，复验新版。写回前输入 ready。',
     '仅写回修正后的候选。确认已写回后关闭测试页，输入 reopen。',
     '重新配对，核对原单，单独批准' +
       (amount.mode === 'undo' ? '撤销' : '本地提交') +

@@ -281,7 +281,7 @@ export async function reviseAmount(options) {
   await feedback.select();
   amount.correct();
   const prompt = 'Negate the input for every refund. Keep the fee fix and repeat unit.';
-  const sent = await responseFor('feedback', () => send('构建', prompt));
+  const sent = await responseFor('feedback', () => send('Super', prompt));
   const { body } = sent.request().postDataJSON();
   const next = (await sent.json()).result.id;
   const lookup = async (key) => (await read({ action: 'lookup', intent: key })).intent;

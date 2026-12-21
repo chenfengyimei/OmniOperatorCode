@@ -1,7 +1,7 @@
 import type { ModelScope, Preferences } from '@omnioperator/wb-contracts';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
-import { modeInfo, textModes } from './mode-info.js';
+import { activeMode, modes, modeInfo, textModes } from './mode-info.js';
 import { type ModelOption, type Models, type ProviderId, providerName } from './model-config.js';
 import { permissionDescriptions, permissionLabels } from './permission-picker.js';
 import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from './personal-profile.js';
@@ -1303,17 +1303,17 @@ function ConversationSettings({
       <div className="settings-card settings-fields">
         <h3>{en ? 'Default mode for new chats' : '新会话默认模式'}</h3>
         <div className="mode-help-grid">
-          {(['ask', 'plan', 'build'] as const).map((mode) => (
+          {modes.map((mode) => (
             <button
               type="button"
               key={mode}
-              aria-pressed={p.value?.mode === mode}
-              disabled={!p.value || p.busy}
+              aria-pressed={activeMode(p.value?.mode ?? 'ask') === mode}
+              disabled={!p.value || p.busy || (mode === 'work' && !p.workMode)}
               onClick={() => void p.change({ mode })}
             >
               <b>
-                {textModes[mode][i]}
-                {p.value?.mode === mode && <Icon name="check" size={14} />}
+                {textModes[mode]}
+                {activeMode(p.value?.mode ?? 'ask') === mode && <Icon name="check" size={14} />}
               </b>
               <span>{modeInfo[mode][i]}</span>
             </button>

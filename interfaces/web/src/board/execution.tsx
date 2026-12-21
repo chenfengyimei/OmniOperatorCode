@@ -1,3 +1,4 @@
+import { engineeringMode, roleName } from '../mode-info.ts';
 import type { ExecutionPage } from '@omnioperator/wb-contracts';
 import { useState } from 'react';
 import { nextStep, taskName, workStatus } from './progress.js';
@@ -10,6 +11,7 @@ import {
   type Activity,
   type Board,
   label,
+  modeLabel,
   Pager,
   type Task,
   time,
@@ -132,9 +134,9 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
           <button type="button" onClick={() => c.open('chat', w)}>
             <Icon name="chat" />
             <span>
-              <b>{en ? 'Main conversation' : '主会话'}</b>
+              <b>{roleName(w.mode, en)}</b>
               <small>
-                {label(w.mode, en)} · {time(w.created, en)} · {en ? 'View source message' : '查看原消息'}
+                {modeLabel(w.mode, en)} · {time(w.created, en)} · {en ? 'View source message' : '查看原消息'}
               </small>
             </span>
             <Icon name="arrow" size={15} />
@@ -188,13 +190,17 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
         )}
         {!t.total && !w.workers && (
           <li className="flow-note">
-            {w.mode === 'build'
+            {w.mode === 'work'
               ? en
-                ? 'No assignments have been recorded yet.'
-                : '暂未收到工作会话的分工记录。'
-              : en
-                ? 'Main handles this message directly. No development tasks were assigned.'
-                : '主会话直接处理这条消息，没有分配开发任务。'}
+                ? 'Waiting for the first execution record in this conversation.'
+                : '正在等待当前会话的执行记录。'
+              : engineeringMode(w.mode)
+                ? en
+                  ? 'No assignments have been recorded yet.'
+                  : '暂未收到工作会话的分工记录。'
+                : en
+                  ? 'Chat only. No tasks or tools.'
+                  : 'Chat 只负责对话，没有派工或调用工具。'}
           </li>
         )}
         {result ? (
@@ -396,9 +402,13 @@ function Assignment({ t, c }: { t: Task; c: Board }) {
           {role}
         </p>
         <p>
-          {en
-            ? 'Main assigned this task and collects the Work result here.'
-            : '主会话已分配这项任务，Work 的结果会在这里回报。'}
+          {t.mode === 'work'
+            ? en
+              ? 'This conversation runs the tools directly. No Main planning step.'
+              : '当前会话直接执行开发工具，无需主会话派工。'
+            : en
+              ? 'Main assigned this task and collects the Work result here.'
+              : '主会话已分配这项任务，Work 的结果会在这里回报。'}
         </p>
       </div>
       {!!t.transfers && (

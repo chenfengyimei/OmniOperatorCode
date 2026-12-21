@@ -74,6 +74,7 @@ export function prepareBuild(
   recheck?: { check: Recheck; files: FileEntry[] },
   message = '',
   delivered?: string,
+  direct = false,
 ) {
   const target = recheck?.files[0]?.[0] ?? starterFile(message);
   const config = declaration(directory, p.id, target);
@@ -146,7 +147,10 @@ export function prepareBuild(
     return take(describeContent(key, bytes));
   });
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
+  // Work never bypasses a project-mandated second reviewer or a delegation.
+  if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
   const spec = {
+    ...(direct ? { direct: true as const } : {}),
     ...(!recheck && config.starter ? { create: target } : {}),
     ...(recheck ? { verification: recheck.check.run } : {}),
     ...(mandate ? { mandate } : {}),
@@ -210,6 +214,7 @@ export async function build(
 ) {
   requireThat(process.platform === 'linux', 'UNAVAILABLE');
   const { spec, content, chunks } = plan;
+  requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
   const expires = Math.min(spec.expires, Date.now() + 120000);
   const live = () =>
@@ -426,7 +431,7 @@ export async function build(
       tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
     };
     const actual = spec.verification
-      ? suiteController(s.model)
+      ? suiteController(s.model, spec.direct)
       : (upstream ??
         engineeringSource(s, db.project, id, spec.extras, spec, instrument.credential, instrument.failure));
     // A bridge has a single authenticated model lane. Workers may overlap
@@ -476,6 +481,7 @@ export async function build(
       },
     };
     const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
+      requireThat(!spec.direct || profile === 'developer', 'DENIED');
       const main = profile === 'main';
       const reviewer = spec.independentReview && profile === 'reviewer';
       const hold = reviewer && replacing && !previousReviewer;
@@ -884,7 +890,19 @@ export async function build(
         priority: 'normal',
         budget,
       });
-      const result = await host.plan(randomUUID(), goal.id);
+      // Work binds one developer to the original objective. The host still
+      // owns the budget, assignment and evidence, but invokes no Main model.
+      const result = spec.direct
+        ? host.commitPlan(randomUUID(), goal.id, goal.revision, 0, [
+            {
+              local: 'direct',
+              profile: 'developer',
+              objective: goal.objective,
+              criteria: goal.criteria,
+              requires: [],
+            },
+          ])
+        : await host.plan(randomUUID(), goal.id);
       const required = spec.independentReview ? 2 : 1;
       requireThat(
         result.tasks.length === required && new Set(c.listTasks().map((t) => t.profile)).size === required,

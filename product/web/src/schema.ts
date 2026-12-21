@@ -319,13 +319,16 @@ export const toolTraceSchema = record({
 });
 // A branch is an ordered sequence. Two identical exchanges are legitimate.
 const exchange = record({ input: text(8000), answer: text(32768, 0) });
+// Existing PD modes keep their wire meaning. Work is an explicit WB-only
+// execution choice. Older commands and projections retain their own enum.
+const conversationMode = choice('ask', 'plan', 'build', 'work');
 const turn = record(
   {
     id,
     session,
     revision,
     created: amount,
-    mode: choice('ask', 'plan', 'build'),
+    mode: conversationMode,
     state: choice('queued', 'approval', 'paused', 'running', 'completed', 'cancelled', 'failed', 'review'),
     input: text(8000, 0),
     answer: text(32768, 0),
@@ -453,7 +456,7 @@ export const buildOptionsSchema = record({
   busy: yes,
 });
 const preferences = {
-  mode: choice('ask', 'plan', 'build'),
+  mode: conversationMode,
   send: choice('enter', 'modifier'),
   theme: choice('system', 'light', 'dark'),
   language: choice('zh', 'en'),
@@ -461,7 +464,7 @@ const preferences = {
 };
 export const preferencesSchema = record({ revision: nat, ...preferences });
 add(4, 'preferences');
-add(4, 'setPreferences', { revision: nat, ...preferences }, true);
+add(4, 'setPreferences', { revision: nat, ...preferences, mode: choice('ask', 'plan', 'build') }, true);
 add(
   11,
   'setBudget',
@@ -512,6 +515,17 @@ export const personalProfileSchema = record(personal);
 add(4, 'personalProfile');
 add(4, 'setPersonalProfile', personal, true);
 
+export const fourteenth = catalogue.slice();
+for (const [i, cmd] of fourteenth.entries()) {
+  if (!['submit', 'feedback', 'setPreferences'].includes(cmd.action)) continue;
+  catalogue[i] = {
+    ...cmd,
+    schema: {
+      ...cmd.schema,
+      properties: { ...cmd.schema.properties, mode: conversationMode },
+    },
+  };
+}
 export const modelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
@@ -560,7 +574,7 @@ export const modelDiscoverySchema = record({
   truncated: yes,
 });
 const windowFields = { project: id, trust: pos, generation: pos, cursor: nat, next: nullable(pos) };
-const base = { run, session, mode: choice('ask', 'plan', 'build') };
+const base = { run, session, mode: conversationMode };
 const status = choice(
   'queued',
   'approval',
@@ -786,39 +800,42 @@ export const branchPageSchema = record({
   next: nullable(num(1, 11)),
   items: { type: 'array', items: exchange, maxItems: 4 },
 });
-export const legacyModelScopeSchema = record({
-  model: nullable(
-    record({
-      revision,
-      provider: choice('local', 'go'),
-      model: { type: 'string', pattern: '^[A-Za-z0-9_./:-]{1,128}$' },
-      origin: { type: 'string', pattern: '^(https://opencode[.]ai|http://127[.]0[.]0[.]1:[0-9]{1,5})$' },
-      rate: amount,
-      tokens: amount,
-      cost: amount,
-    }),
-  ),
-  usage: record({ requests: amount, tokens: amount, reserved: amount, unknown: amount, cost: amount }),
-  approval: nullable(
-    record({
-      id,
-      revision,
-      digest,
-      expires: until,
-      mode: choice('ask', 'plan', 'build'),
-      promptUnits: nat,
-      contextUnits: nullable(nat),
-    }),
-  ),
-});
+const legacyScope = (mode: typeof conversationMode) =>
+  record({
+    model: nullable(
+      record({
+        revision,
+        provider: choice('local', 'go'),
+        model: { type: 'string', pattern: '^[A-Za-z0-9_./:-]{1,128}$' },
+        origin: { type: 'string', pattern: '^(https://opencode[.]ai|http://127[.]0[.]0[.]1:[0-9]{1,5})$' },
+        rate: amount,
+        tokens: amount,
+        cost: amount,
+      }),
+    ),
+    usage: record({ requests: amount, tokens: amount, reserved: amount, unknown: amount, cost: amount }),
+    approval: nullable(
+      record({
+        id,
+        revision,
+        digest,
+        expires: until,
+        mode,
+        promptUnits: nat,
+        contextUnits: nullable(nat),
+      }),
+    ),
+  });
+export const legacyModelScopeSchema = legacyScope(choice('ask', 'plan', 'build'));
+const currentScope = legacyScope(conversationMode);
 const modelTerms = { revision, provider: providerId, model: modelName, tokens: pos, rate: pos, cost: pos };
 // The extended binding is only used by the host and its execution guest.
 // No web command accepts this record or its endpoint.
 export const modelBindingSchema = record({ ...modelTerms, project: id, endpoint: text(4096) });
 export const modelScopeSchema = {
-  ...legacyModelScopeSchema,
+  ...currentScope,
   properties: {
-    ...legacyModelScopeSchema.properties,
+    ...currentScope.properties,
     model: nullable(
       record({
         ...modelTerms,
@@ -827,6 +844,14 @@ export const modelScopeSchema = {
     ),
   },
 };
+// Only these shared enum references vary in the pinned, pre-1.14 read schemas.
+export function priorProjection<T>(schema: T): T {
+  return JSON.parse(
+    JSON.stringify(schema, (_, value) =>
+      value === conversationMode ? choice('ask', 'plan', 'build') : value,
+    ),
+  );
+}
 export function wire(version: string, commands: typeof catalogue) {
   return record(
     {
@@ -898,7 +923,9 @@ export const twelfthRequest = wire('1.11.0', twelfth);
 export const twelfthIPC = local(twelfth);
 export const thirteenthRequest = wire('1.12.0', thirteenth);
 export const thirteenthIPC = local(thirteenth);
-export const requestSchema = wire('1.13.0', catalogue);
+export const fourteenthRequest = wire('1.13.0', fourteenth);
+export const fourteenthIPC = local(fourteenth);
+export const requestSchema = wire('1.14.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

@@ -53,10 +53,9 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             return runs.get(id);
           },
           models,
-          (input, binding) => {
-            const id = db.command(input.key, ['runs.submit', input, binding], () =>
-              runs.submit(input, undefined, binding),
-            );
+          (input, binding, direct) => {
+            const intent = direct ? ['work.submit', input, binding ?? null] : ['runs.submit', input, binding];
+            const id = db.command(input.key, intent, () => runs.submit(input, undefined, binding, direct));
             runs.wake();
             return runs.get(id);
           },

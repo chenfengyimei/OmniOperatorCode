@@ -169,7 +169,7 @@ export async function failedRecheck(options) {
   const prompt =
     'Repair both addition functions again. Normalize negative zero to positive zero, preserving the original checks.';
   failure.correct();
-  const sent = await responseFor('feedback', () => send('构建', prompt));
+  const sent = await responseFor('feedback', () => send('Super', prompt));
   const { body } = sent.request().postDataJSON();
   const result = await sent.json();
   assert(result.ok && result.result?.id);

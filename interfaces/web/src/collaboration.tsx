@@ -638,8 +638,8 @@ export function Collaboration({
               {active === 'intervene' && (
                 <p className="warning">
                   {en
-                    ? 'Applies to the next eligible two-worker build only. Clear choices to withdraw.'
-                    : '仅影响下一次由两个工作会话共同执行的构建。取消全部勾选并留空协作方可撤销安排。'}
+                    ? 'Applies to the next eligible two-worker Super request only. Clear choices to withdraw.'
+                    : '仅影响下一次由两个工作会话协作的 Super 任务。取消全部勾选并留空协作方可撤销安排。'}
                 </p>
               )}
               {active === 'publish' && (

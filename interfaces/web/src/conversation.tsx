@@ -11,7 +11,14 @@ import {
 } from 'react';
 import type { ChatLinks } from './board/data.js';
 import { label } from './board/data.js';
-import { choiceIntro, planChoices, planDraft, questionFor, requestHeading } from './board/progress.js';
+import {
+  choiceIntro,
+  isPlanReply,
+  planChoices,
+  planDraft,
+  questionFor,
+  requestHeading,
+} from './board/progress.js';
 import { requestText, conversationName } from './request-text.js';
 import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import {
@@ -47,7 +54,7 @@ import {
   verifiedIntent,
   type WriteBinding,
 } from './intent.js';
-import { modeInfo, textModes } from './mode-info.js';
+import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
 import { type Models, providerName, type SessionModel } from './model-config.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
@@ -59,7 +66,7 @@ import { TurnApproval } from './turn-approval.js';
 import { interrupted, reasonText, recoverableTurn, referenceStart } from './turn-recovery.js';
 import { Confirm, Detail, format, Icon, Mark, Modal, Status, Text, when } from './ui.js';
 
-type Mode = 'ask' | 'plan' | 'build';
+type Mode = Run['mode'];
 type Saved = { text: string; revision: number };
 type Save = {
   key: string;
@@ -94,6 +101,8 @@ type Props = {
   retained?: RefObject<boolean>;
   build: AutoBuild;
   defaultMode: Mode;
+  workMode: boolean;
+  onMode?: (mode: Mode) => void;
   sendKey: 'enter' | 'modifier';
   settingsOpen: boolean;
   tools: Tools;
@@ -218,9 +227,9 @@ function toolActivityKind(kind: string) {
 
 function toolActivityLabel(kind: string, en: boolean) {
   const labels: Record<string, [string, string]> = {
-    read: ['读取工具', 'Read tool'],
-    edit: ['编辑工具', 'Edit tool'],
-    test: ['执行工具', 'Run tool'],
+    read: ['读取文件', 'Read files'],
+    edit: ['修改文件', 'Edit files'],
+    test: ['运行检查', 'Run checks'],
     skill: ['技能调用', 'Skill'],
     mcp_query: ['MCP 调用', 'MCP call'],
     symbols: ['符号查询', 'Symbol lookup'],
@@ -248,6 +257,15 @@ function formatDuration(milliseconds: number, en: boolean) {
   return `${restSeconds} 秒`;
 }
 
+// The model lane reports delegation and tool requests separately. Never
+// infer that a requested edit was applied or that a review passed.
+function coordination(kind: string, en: boolean) {
+  if (kind === 'model.plan') return en ? 'Main returned a task plan' : '主会话返回分工方案';
+  if (kind === 'model.reviewer') return en ? 'Independent review received' : '已收到独立评审意见';
+  if (kind === 'model.response') return en ? 'Work responded' : '工作会话返回消息';
+  return;
+}
+
 function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent[]; en: boolean }) {
   const rows = events
     .map((event) => ({ event, kind: toolActivityKind(event.kind) }))
@@ -270,7 +288,11 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
     .filter((kind) => counts.has(kind))
     .map((kind) => `${toolActivityLabel(kind, en)} ${counts.get(kind)}${en ? '' : ' 次'}`)
     .join(' · ');
-  const end = Math.max(run.created, ...rows.map(({ event }) => event.at));
+  const activity =
+    run.mode === 'build'
+      ? events.filter((e) => toolActivityKind(e.kind) || coordination(e.kind, en))
+      : rows.map(({ event }) => event);
+  const end = Math.max(run.created, ...activity.map((event) => event.at));
   return (
     <details className="tool-activity" data-testid="tool-activity">
       <summary>
@@ -284,21 +306,40 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
         <span className="tool-activity-summary">{summary || (en ? 'Recorded' : '已记录')}</span>
       </summary>
       <div className="tool-activity-list">
-        {rows.map(({ event, kind }) => (
-          <div className="tool-activity-row" key={event.sequence}>
-            <Icon
-              name={
-                kind === 'read' ? 'page' : kind === 'edit' ? 'diff' : kind === 'test' ? 'check' : 'command'
-              }
-              size={14}
-            />
-            <span>{toolActivityLabel(kind, en)}</span>
-            <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
-            <small>
-              {run.state === 'running' ? (en ? 'Running' : '进行中') : en ? 'Recorded' : '已记录'}
-            </small>
-          </div>
-        ))}
+        {activity.map((event) => {
+          const kind = toolActivityKind(event.kind);
+          if (!kind)
+            return (
+              <div className="tool-activity-row" key={event.sequence}>
+                <Icon name="graph" size={14} />
+                <span>{coordination(event.kind, en)}</span>
+                <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
+              </div>
+            );
+          return (
+            <div className="tool-activity-row" key={event.sequence}>
+              <Icon
+                name={
+                  kind === 'read' ? 'page' : kind === 'edit' ? 'diff' : kind === 'test' ? 'check' : 'command'
+                }
+                size={14}
+              />
+              <span>
+                {run.mode === 'work' ? (en ? 'Here' : '当前会话') : 'Work'} · {toolActivityLabel(kind, en)}
+              </span>
+              <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
+              <small>
+                {kind === 'observed' || kind === 'terminal'
+                  ? en
+                    ? 'Recorded'
+                    : '已记录'
+                  : en
+                    ? 'Requested'
+                    : '已请求'}
+              </small>
+            </div>
+          );
+        })}
       </div>
     </details>
   );
@@ -327,7 +368,7 @@ function Turn({
   children: ReactNode;
   run: Run;
   previous: Run | undefined;
-  followUp: ((choice?: 'build' | 'plan', option?: string) => void) | undefined;
+  followUp: ((choice?: 'build' | 'ask', option?: string) => void) | undefined;
   restore: Restore;
   checkRun: Props['checkRun'];
   environment: Props['environment'];
@@ -347,14 +388,18 @@ function Turn({
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = recoverableTurn(run);
   const checked =
-    run.mode === 'build' &&
+    engineeringMode(run.mode) &&
     run.state === 'completed' &&
     /^Verified isolated candidate [a-f0-9]{64}$/.test(run.answer);
   const text = checked
     ? run.review
-      ? en
-        ? 'The work session passed its isolated checks. See the result and review status below.'
-        : '工作会话已完成隔离检查。下方可查看结果和验收状态。'
+      ? run.mode === 'work'
+        ? en
+          ? 'Changes made here passed the isolated checks. Review them below.'
+          : '当前会话已完成修改并通过隔离检查。可在下方核对改动。'
+        : en
+          ? 'Main received the verified changes from Work. Review the result below.'
+          : '主会话已收到 Work 的修改和检查结果。隔离检查通过，可在下方验收。'
       : en
         ? 'Tests passed again. The original changes show the current review status.'
         : '复验通过。可在原修改下查看验收状态。'
@@ -362,7 +407,7 @@ function Turn({
   const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
   const answered = modern && run.state === 'completed' && !!run.answer;
   const question = followUp && questionFor(run);
-  const plan = followUp && run.mode === 'plan' && !!run.answer.trim();
+  const plan = followUp && isPlanReply(run, previous);
   const choices = question ? planChoices(run) : [];
   const canInsert = restore.enabled && !restore.text && !restore.hasReference;
   const disabledHint =
@@ -376,8 +421,13 @@ function Turn({
   function eventName(kind: string) {
     const tool = toolActivityKind(kind);
     if (tool) return toolActivityLabel(tool, en);
+    const step = coordination(kind, en);
+    if (step) return step;
     const [type, state] = kind.split('.');
-    if (type === 'organization') return en ? 'Assignments updated' : '任务分工已更新';
+    if (type === 'organization') {
+      if (run.mode === 'work') return en ? 'Execution updated' : '执行进度已更新';
+      return en ? 'Assignments updated' : '任务分工已更新';
+    }
     if (
       type === 'run' ||
       type === 'task' ||
@@ -438,9 +488,10 @@ function Turn({
           {!modern && (
             <>
               <Mark size={24} />
-              <b>Main</b>
+              <b>{textModes[run.mode]}</b>
             </>
           )}
+          {modern && <small className="turn-mode">{textModes[run.mode]}</small>}
           <small>{when(run.created)}</small>
           {interrupted(run) ? (
             <span className="status" data-state={run.state}>
@@ -463,7 +514,7 @@ function Turn({
                   type="button"
                   key={option}
                   disabled={!canInsert}
-                  onClick={() => followUp('plan', option)}
+                  onClick={() => followUp('ask', option)}
                 >
                   <span>{option}</span>
                   <Icon name="arrow" size={14} />
@@ -495,9 +546,9 @@ function Turn({
                     onClick={() => followUp('build')}
                   >
                     <Icon name="bolt" size={14} />
-                    {en ? 'Build from plan' : '按计划构建'}
+                    {en ? 'Continue in Super' : '交给 Super 实施'}
                   </button>
-                  <button type="button" disabled={!canInsert} onClick={() => followUp('plan')}>
+                  <button type="button" disabled={!canInsert} onClick={() => followUp('ask')}>
                     {en ? 'Revise plan' : '调整计划'}
                   </button>
                   <small>
@@ -522,7 +573,7 @@ function Turn({
       {recoverable && (
         <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
       )}
-      {run.mode === 'build' && run.reason && !recoverable && (
+      {engineeringMode(run.mode) && run.reason && !recoverable && (
         <p className="warning">
           {run.reason === 'CONFLICT' && run.state === 'failed'
             ? en
@@ -545,8 +596,16 @@ function Turn({
         </p>
       )}
       {run.state === 'running' &&
-        (run.mode === 'build' ? (
-          <p className="muted">{en ? 'Waiting for the next build event…' : '正在等待下一条工程执行事件…'}</p>
+        (engineeringMode(run.mode) ? (
+          <p className="muted">
+            {run.mode === 'work'
+              ? en
+                ? 'Working directly in this conversation…'
+                : '正在当前会话中执行开发任务…'
+              : en
+                ? 'Main is coordinating the work…'
+                : '主会话正在协调开发任务…'}
+          </p>
         ) : (
           <ModelWait key={text.length} started={!!text} en={en} />
         ))}
@@ -585,6 +644,7 @@ function Turn({
       <div className={answered ? 'response-actions' : 'wrap'}>
         {answered && (
           <>
+            <small className="turn-mode">{textModes[run.mode]}</small>
             <CopyAnswer text={text} en={en} />
             {historyButton}
           </>
@@ -595,17 +655,20 @@ function Turn({
             {en ? 'Inspect changes' : '审查差异与证据'}
           </button>
         )}
-        {run.mode === 'build' && (run.state === 'review' || run.reason === 'REVIEW') && (
+        {engineeringMode(run.mode) && (run.state === 'review' || run.reason === 'REVIEW') && (
           <button type="button" className="outline" onClick={() => checkRun(run.id)}>
             {en ? 'Check build records' : '核查工程记录'}
           </button>
         )}
-        {run.mode === 'build' && run.state === 'failed' && !recoverable && run.reason !== 'TEST_FAILED' && (
-          <button type="button" className="outline" onClick={environment}>
-            {en ? 'Check environment' : '检查执行环境'}
-          </button>
-        )}
-        {run.mode === 'build' && (
+        {engineeringMode(run.mode) &&
+          run.state === 'failed' &&
+          !recoverable &&
+          run.reason !== 'TEST_FAILED' && (
+            <button type="button" className="outline" onClick={environment}>
+              {en ? 'Check environment' : '检查执行环境'}
+            </button>
+          )}
+        {engineeringMode(run.mode) && (
           <button
             type="button"
             className={answered ? undefined : 'outline'}
@@ -977,7 +1040,7 @@ export function Chat(props: Props) {
     const last =
       headPage?.current.id === session && headPage.current.state === 'open' ? headPage.items[0] : undefined;
     const question = last && questionFor(last);
-    const plan = last?.mode === 'plan' && last.state === 'completed' && !!last.answer.trim();
+    const plan = !!last && isPlanReply(last, headPage?.items[1]);
     const names = new Map<string, string>();
     if (thread && thread.current.id === session && thread.cursor === headPage?.cursor) {
       for (const run of thread.items) {
@@ -997,8 +1060,13 @@ export function Chat(props: Props) {
   const [value, edit] = useState(cached?.text ?? ''),
     [selectedMode, select] = useState<Mode | undefined>(modes.get(session) ?? cached?.mode),
     [sent, setSent] = useState<{ session: string; text: string }>();
-  const mode =
-    selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? props.defaultMode;
+  const mode = activeMode(
+    selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? props.defaultMode,
+  );
+  const { onMode } = props;
+  useLayoutEffect(() => {
+    onMode?.(mode);
+  }, [mode, onMode]);
   const [buildCheck, setBuildCheck] = useState<
     { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
   >({ status: 'idle' });
@@ -1021,7 +1089,7 @@ export function Chat(props: Props) {
     }
   }, [request, recheckDefaults]);
   useEffect(() => {
-    if (mode !== 'build' || !canRead || props.settingsOpen || preparing(buildState)) {
+    if (!engineeringMode(mode) || !canRead || props.settingsOpen || preparing(buildState)) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
@@ -1224,7 +1292,8 @@ export function Chat(props: Props) {
   useEffect(() => {
     if (sent?.session === session && thread) setSent(undefined);
   }, [sent, session, thread]);
-  function write(text: string, choice: Mode, base = rev) {
+  function write(text: string, selection: Mode, base = rev) {
+    const choice = activeMode(selection);
     // Editing while the original save is in flight must not discard its key.
     const dirty = text !== value || drafts.get(session)?.dirty || !!conflict;
     const stored = savedDraft.current;
@@ -1253,7 +1322,7 @@ export function Chat(props: Props) {
       !text.trim()
     )
       return;
-    write(text, run.mode);
+    write(text, run.mode === 'work' && run.reason === 'SUPER_REQUIRED' ? 'build' : activeMode(run.mode));
     input.current?.focus({ preventScroll: true });
   }
   function resolve(row: Saved, keep: boolean) {
@@ -1562,14 +1631,13 @@ export function Chat(props: Props) {
     !!props.modelSelection &&
     !!snapshot.model &&
     (activeModel?.provider !== snapshot.model.provider || activeModel?.model !== snapshot.model.model);
-  const buildIssue: BuildPreflightIssue | undefined =
-    mode === 'build'
-      ? buildPreflightIssue(
-          buildCheck.status === 'ready' ? buildCheck.readiness : undefined,
-          modelOverride,
-          buildCheck.status === 'error',
-        )
-      : undefined;
+  const buildIssue: BuildPreflightIssue | undefined = engineeringMode(mode)
+    ? buildPreflightIssue(
+        buildCheck.status === 'ready' ? buildCheck.readiness : undefined,
+        modelOverride,
+        buildCheck.status === 'error',
+      )
+    : undefined;
   const waitingForBuild = preparing(buildState);
   const starter = buildState === 'starter';
   const autoHint =
@@ -1577,7 +1645,7 @@ export function Chat(props: Props) {
       ? defaultBuildText(buildState, en)
       : '';
   const buildBlocked =
-    mode === 'build' &&
+    engineeringMode(mode) &&
     (!!buildIssue || waitingForBuild || buildState === 'failed' || buildState === 'review');
   const ready =
     !!activeModel &&
@@ -1714,7 +1782,7 @@ export function Chat(props: Props) {
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
     try {
-      if (mode === 'build') {
+      if (engineeringMode(mode)) {
         const readiness = await checkBuild();
         const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
         if (issue) throw new NotSent(issue === 'model' ? 'BUILD_MODEL' : 'BUILD_ENVIRONMENT');
@@ -1793,7 +1861,7 @@ export function Chat(props: Props) {
         if (
           props.permissions.get(command.target) === grant &&
           typeof result['id'] === 'string' &&
-          (grant.provider !== 'local' || mode === 'build')
+          (grant.provider !== 'local' || engineeringMode(mode))
         ) {
           rememberSubmission(grant, message, result['id'], command.binding);
           permissionChanged((n) => n + 1);
@@ -1822,20 +1890,19 @@ export function Chat(props: Props) {
   }
   const [startedBlank] = useState(() => !session);
   const keepComposer = props.preserveComposer && startedBlank && !!session && !current;
-  const tips: Record<Mode, string[]> = {
+  const tips: Record<(typeof modeChoices)[number], string[]> = {
     ask: ['解释当前问题，先列出需要补充的信息', 'Explain this problem and identify missing information'],
-    plan: [
-      '把需求拆分为可验证的步骤，列出风险与依赖',
-      'Break this goal into verifiable steps, risks and dependencies',
-    ],
+    work: starter
+      ? ['创建一个简洁的欢迎页面，检查页面结构', 'Create a welcome page and check the markup']
+      : ['修复当前功能中的一个问题并运行检查', 'Fix a small issue and run the checks'],
     build: starter
       ? [
           '创建一个个人主页，包含自我介绍、作品展示和联系方式',
           'Create a personal homepage with an introduction, projects and contact details',
         ]
       : [
-          '修复授权范围内的问题，运行固定测试，提供候选差异',
-          'Fix the issue within scope and verify the candidate with the pinned tests',
+          '分析需求，安排开发和检查，汇总完成的改动和验证结果',
+          'Plan and assign the work, then summarize the changes and checks',
         ],
   };
   return (
@@ -1960,10 +2027,10 @@ export function Chat(props: Props) {
                   session={session}
                   revise={
                     r.session === session &&
-                    r.mode === 'build' &&
+                    engineeringMode(r.mode) &&
                     r.state === 'completed' &&
                     latestBuild?.session === session &&
-                    latestBuild.mode === 'build' &&
+                    engineeringMode(latestBuild.mode) &&
                     (latestBuild.state === 'completed' || latestBuild.state === 'failed') &&
                     thread.cursor === headPage?.cursor &&
                     !archived &&
@@ -1994,7 +2061,7 @@ export function Chat(props: Props) {
             <div className="welcome">
               <Mark size={46} />
               <h1>
-                {starter && mode === 'build'
+                {starter && engineeringMode(mode)
                   ? en
                     ? 'What would you like to create?'
                     : '想创建什么项目？'
@@ -2003,11 +2070,7 @@ export function Chat(props: Props) {
                     : '今天想完成什么？'}
               </h1>
               <p>
-                {starter && mode === 'build'
-                  ? defaultBuildText('starter', en)
-                  : en
-                    ? 'Start a conversation, plan a change or request an isolated build.'
-                    : '告诉我你的目标。可以先规划，或选择「构建」分配开发任务并检查结果。'}
+                {starter && engineeringMode(mode) ? defaultBuildText('starter', en) : modeInfo[mode][enIndex]}
               </p>
               <div className="workspace-links">
                 <WorkingFolder name={tools.project.name} en={en} show={props.projects} />
@@ -2017,24 +2080,29 @@ export function Chat(props: Props) {
                 </button>
               </div>
               <div className="prompts">
-                {(['ask', 'plan', 'build'] as const).map((m) => (
+                {modeChoices.map((m) => (
                   <button
                     key={m}
                     type="button"
-                    disabled={unavailable}
+                    disabled={unavailable || (m === 'work' && !props.workMode)}
+                    title={modeInfo[m][enIndex]}
                     onClick={() => {
                       write(value || (tips[m][enIndex] ?? ''), m);
                       input.current?.focus();
                     }}
                   >
-                    <Icon name={m === 'ask' ? 'chat' : m === 'build' ? 'code' : 'task'} />
+                    <Icon name={m === 'ask' ? 'chat' : m === 'work' ? 'code' : 'task'} />
                     {
                       [
-                        { ask: '分析问题', plan: '拆解需求', build: starter ? '创建个人主页' : '修复并验证' },
                         {
-                          ask: 'Analyze',
-                          plan: 'Plan steps',
-                          build: starter ? 'Build a homepage' : 'Fix & test',
+                          ask: '讨论方案',
+                          work: starter ? '新建页面' : '快速修复',
+                          build: starter ? '创建个人主页' : '安排开发',
+                        },
+                        {
+                          ask: 'Discuss ideas',
+                          work: starter ? 'New page' : 'Quick fix',
+                          build: starter ? 'Build a homepage' : 'Delegate work',
                         },
                       ][enIndex]?.[m]
                     }
@@ -2260,13 +2328,21 @@ export function Chat(props: Props) {
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={
-                  starter && mode === 'build'
+                  starter && engineeringMode(mode)
                     ? en
                       ? 'Describe a new project, like a personal website or a Python script…'
                       : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
-                    : en
-                      ? 'Describe a task or ask a question…'
-                      : '描述任务或提出问题…'
+                    : mode === 'work'
+                      ? en
+                        ? 'Describe the change to make here…'
+                        : '描述任务，当前会话会直接修改并检查…'
+                      : mode === 'build'
+                        ? en
+                          ? 'Describe your goal for Main to plan and delegate…'
+                          : '描述任务，主会话会规划并安排开发…'
+                        : en
+                          ? 'Ask a question or discuss a plan…'
+                          : '提问或讨论方案，Chat 不会调用工具…'
                 }
                 title={
                   props.sendKey === 'modifier'
@@ -2406,20 +2482,26 @@ export function Chat(props: Props) {
                     </div>
                   </div>
                 )}
-                <div className="seg">
-                  {(['ask', 'plan', 'build'] as const).map((m) => (
+                <fieldset className="seg" aria-label={en ? 'Conversation mode' : '会话模式'}>
+                  {modeChoices.map((m) => (
                     <button
                       type="button"
-                      disabled={unavailable}
+                      disabled={unavailable || (m === 'work' && !props.workMode)}
                       onClick={() => write(value, m)}
                       aria-pressed={mode === m}
-                      title={modeInfo[m][enIndex]}
+                      title={
+                        m === 'work' && !props.workMode
+                          ? en
+                            ? 'Update the local gateway to use Work.'
+                            : '请更新本机网关后使用 Work。'
+                          : modeInfo[m][enIndex]
+                      }
                       key={m}
                     >
-                      {textModes[m][enIndex]}
+                      {textModes[m]}
                     </button>
                   ))}
-                </div>
+                </fieldset>
                 {props.direct && (
                   <PermissionPicker
                     key={JSON.stringify([connection, activeModel?.model, models.data?.revision])}
@@ -2643,7 +2725,7 @@ export function Chat(props: Props) {
                       ? 'The prompt may include your text, selected lines and up to 12 previous exchanges, including branch context.'
                       : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
                   </p>
-                  {mode === 'build' && (
+                  {engineeringMode(mode) && (
                     <p>
                       {en
                         ? 'Building requires separate approval for the file scope and isolated tests.'
@@ -2663,7 +2745,7 @@ export function Chat(props: Props) {
               )}
               <span className="spacer" />
               <span>
-                {mode === 'build'
+                {engineeringMode(mode)
                   ? en
                     ? 'Requires approval · Candidate only'
                     : '需审批 · 仅生成候选'

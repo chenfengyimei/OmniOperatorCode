@@ -196,6 +196,7 @@ try {
         db.event({ kind: 'task.' + state, subject: id, run, revision: 4 });
       }
       db.event({ kind: 'assignment.settled', subject: 'task-501', run, revision: 3 });
+      db.event({ kind: 'model.plan', subject: run, run, session, revision: 3 });
       db.event({ kind: 'model.read', subject: run, run, session, revision: 3 });
       db.event({ kind: 'model.test', subject: run, run, session, revision: 3 });
       db.event({ kind: 'tool.observed', subject: run, run, revision: 3 });
@@ -895,7 +896,8 @@ try {
   const outline = (locator) => locator.evaluate((el) => getComputedStyle(el).outlineStyle);
   assert.equal(await activity.getAttribute('open'), null);
   await toggle.click();
-  await activity.getByText('读取工具', { exact: true }).waitFor();
+  await activity.getByText('主会话返回分工方案', { exact: true }).waitFor();
+  await activity.getByText('Work · 读取文件', { exact: true }).waitFor();
   await capture('tool-activity-open');
   assert.equal(await outline(toggle), 'none');
   assert.equal(await activity.evaluate((el) => getComputedStyle(el).borderWidth), '0px');
@@ -1043,7 +1045,7 @@ try {
     review: false,
   };
   await revisit();
-  const buildPlan = button('按计划构建', turn);
+  const buildPlan = button('交给 Super 实施', turn);
   await buildPlan.waitFor();
   await page.locator('main .composer[data-draft-ready=true]').waitFor();
   assert(

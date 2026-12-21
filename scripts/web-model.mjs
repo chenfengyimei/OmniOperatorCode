@@ -56,6 +56,8 @@ const model = createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   assert(!raw.includes(secret));
   const message = JSON.parse(raw);
+  assert(!message.tools?.length);
+  assert.match(message.messages[0].content, /Chat mode/);
   received.push(message);
   const behavior = responseMode;
   responseMode = 'normal';
@@ -668,7 +670,7 @@ try {
   await picker.click();
   await page.locator('.model-picker-menu [data-model="model-alt"]').click();
   await selectPermission('assist');
-  await mode('规划').click();
+  await mode('Chat').click();
   await field.fill('你好');
   const probe = await field.evaluateHandle((original) => {
     const snapshots = new Set();
@@ -709,7 +711,7 @@ try {
       same: true,
       visible: true,
       focus: true,
-      mode: '规划',
+      mode: 'Chat',
       model: 'model-alt',
       permission: 'assist',
       overlay: false,
@@ -725,21 +727,26 @@ try {
   await page.getByText('Local reply model-alt 5', { exact: true }).first().waitFor();
   await draftReady.waitFor();
   assert.deepEqual(plans, [
-    [firstSession, 'plan', 'model-alt'],
-    [firstSession, 'plan', 'model-alt'],
+    [firstSession, 'ask', 'model-alt'],
+    [firstSession, 'ask', 'model-alt'],
   ]);
-  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   assert.equal(await permission.getAttribute('data-mode'), 'assist');
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
-  assert.equal(await mode('咨询').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   assert.equal(await permission.getAttribute('data-mode'), 'ask');
   await page.locator('.sessions').getByText('你好', { exact: true }).click();
   await draftReady.waitFor();
   await picker.filter({ hasText: 'model-alt' }).waitFor();
-  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   assert.equal(await permission.getAttribute('data-mode'), 'assist');
-  await mode('构建').click();
+  const role = page.locator('main > header .chat-owner');
+  await role.filter({ hasText: '聊天' }).waitFor();
+  await mode('Work').click();
+  await role.filter({ hasText: '工作会话' }).waitFor();
+  await mode('Super').click();
+  await role.filter({ hasText: '主会话' }).waitFor();
   await field.fill('草稿');
   await field.press('Control+s');
   await draftReady.waitFor();
@@ -748,7 +755,7 @@ try {
   await page.locator('.sessions').getByText('你好', { exact: true }).click();
   await draftReady.waitFor();
   assert.equal(await field.inputValue(), '草稿');
-  assert.equal(await mode('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
   await page.locator('.rail .new').click();
   await picker.filter({ hasText: 'model-b' }).waitFor();
   stage = 'permission on first message';
@@ -786,7 +793,7 @@ try {
   stage = 'interrupted plan and stale usage';
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
-  await mode('规划').click();
+  await mode('Chat').click();
   const question = '中断后继续原来的规划';
   responseMode = 'partial';
   await field.fill(question);
@@ -836,7 +843,7 @@ try {
   assert.equal(await event.getByText('核查原操作').count(), 0);
   await event.getByText('回复中断').click();
   const detail = page.locator('dialog .wb-detail');
-  await detail.getByText(/没有分配开发任务/).waitFor();
+  await detail.getByText(/没有派工或调用工具/).waitFor();
   assert.equal(await detail.getByText('任务进度').count(), 0);
   await detail.getByText('回到会话继续').click();
   await resume.getByText(/供应商额度不足/).waitFor();
@@ -883,7 +890,7 @@ try {
   await resume.getByText(/消息已在输入框中/).waitFor();
   const draft = await field.inputValue();
   assert(draft.includes(question) && draft.includes('已完成第一步。'));
-  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   assert.equal(received.length, 12);
   await resume.getByRole('button', { name: '切换模型' }).click();
   await page.locator('.model-picker-menu [data-model="model-alt"]').click();
@@ -900,7 +907,7 @@ try {
   await resume.getByRole('button', { name: '恢复到输入框' }).click();
   await resume.getByText(/消息已在输入框中/).waitFor();
   assert.equal(await field.inputValue(), '配额不足的提问');
-  assert.equal(await mode('咨询').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   assert.equal(received.length, 13);
   await page.setViewportSize({ width: 320, height: 720 });
   assert(await resume.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
@@ -1031,7 +1038,7 @@ try {
   stage = 'choose and revise a plan before an explicit build';
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
-  await mode('规划').click();
+  await mode('Chat').click();
   const primary = page.locator('main .composer');
   const planInput = primary.locator('textarea');
   responseMode = 'options';
@@ -1053,21 +1060,21 @@ try {
   const selectionText = await planInput.inputValue();
   assert.match(selectionText, /我选择方案 A.*会员折扣/);
   assert.equal(received.length, 17);
-  assert.equal(await mode('规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   responseMode = 'chosen';
   await primary.locator('.send:enabled').click();
-  await button('按计划构建').waitFor();
+  await button('交给 Super 实施').waitFor();
   assert.equal(await choose.count(), 0);
   assert.equal(received.length, 18);
   assert(JSON.stringify(received.at(-1).messages).includes(selectionText));
   await button('调整计划').click();
   assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+我的补充要求是/);
   await planInput.fill('');
-  await button('按计划构建').click();
+  await button('交给 Super 实施').click();
   assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+请按这份计划/);
   assert((await planInput.inputValue()).startsWith(goal));
   await capture('build-draft');
-  assert.equal(await mode('构建').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
   assert.equal(page.url(), here);
   assert.equal(received.length, 18);
   assert.deepEqual(errors, []);
@@ -1078,7 +1085,7 @@ try {
   browser = web = client = daemon = undefined;
   assert(!readFileSync(join(root, 'projects', project.id, 'product.sqlite')).includes(secret));
   console.log(
-    'WB 1.11 · independent side chat, interrupted plan, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, choose and revise a plan, build draft with original goal, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
+    'WB 1.14 · independent side chat, interrupted Chat, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, choose and revise a plan, build draft with original goal, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
     { count, withDiscovery },
   );
 } catch (e) {

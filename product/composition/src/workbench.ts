@@ -32,6 +32,7 @@ import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
 import { buildResult, recentBuilds, recentReviews } from './review.js';
+import { conversationMode } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { readItem } from './workspace.js';
@@ -80,10 +81,6 @@ function historyPage<T, Meta extends object>(rows: T[], after: number, total: nu
   }
   throw Error('BUDGET');
 }
-function publicRun(r: ProductRun) {
-  const { id, session, revision, state, created, reason, mode } = r;
-  return { id, session, revision, state, created, mode, ...(reason ? { reason } : {}) };
-}
 export async function dispatch(
   db: Journal,
   project: () => ProductProject,
@@ -92,8 +89,20 @@ export async function dispatch(
   directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
   models: Connections,
-  send: (input: ProductInput, binding: Selection) => ProductRun,
+  send: (input: ProductInput, binding: Selection, direct: boolean) => ProductRun,
 ) {
+  function publicRun(r: ProductRun) {
+    const { id, session, revision, state, created, reason } = r;
+    return {
+      id,
+      session,
+      revision,
+      state,
+      created,
+      mode: conversationMode(db, r),
+      ...(reason ? { reason } : {}),
+    };
+  }
   const { trust, body: b, generation } = params;
   const verify = () => {
     const p = project();
@@ -324,6 +333,7 @@ export async function dispatch(
               a.expires > db.now() &&
               a.digest === expected &&
               db.need<{ model: number }>('binding', id).model === setting.revision &&
+              (d.spec?.direct === true) === (conversationMode(db, run) === 'work') &&
               d.model === setting.model &&
               d.endpoint === setting.endpoint &&
               a.digest === digest([id, run.session, d.prompt, setting, trust, d.spec ?? null]),
@@ -335,7 +345,7 @@ export async function dispatch(
             id,
             revision,
             digest: expected,
-            mode: run.mode,
+            mode: conversationMode(db, run),
             expires: a.expires,
             promptUnits: d.prompt.length,
             contextUnits: d.prompt.endsWith(latest) ? d.prompt.length - latest.length : null,
@@ -395,7 +405,7 @@ export async function dispatch(
           run: run.id,
           session: b.session,
           state,
-          mode,
+          mode: conversationMode(db, run),
           revision,
           model: model ?? null,
           ordinal,
@@ -630,11 +640,18 @@ export async function dispatch(
             lines.slice(a.line - 1, a.end).join('\n');
         }
         requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
-        if (b.binding)
+        if (b.binding || b.mode === 'work')
           return publicRun(
             send(
-              validate('pd09', { project: p.id, session: b.session, mode: b.mode, text, key: b.key }),
+              validate('pd09', {
+                project: p.id,
+                session: b.session,
+                mode: b.mode === 'work' ? 'build' : b.mode,
+                text,
+                key: b.key,
+              }),
               b.binding,
+              b.mode === 'work',
             ),
           );
         return publicRun(

@@ -3335,3 +3335,14 @@ Node 24.16.0、pnpm 11.25.0。固定 R35 四包经 `pnpm run web:check-candidate
 - **任务与分工**　`pnpm run web:board` 首轮仍查找旧按钮「分工记录」。改为从被阻塞的任务打开「工作会话详情」，核对选中任务、当前工作会话和关闭详情后通过。覆盖 2 个合成会话、503 项任务和 1,000 条依赖。`node scripts/web-assignments.mjs` 的 OWA 调度与日志回放通过，核实 2 次分派、2 次验证和主会话汇总，模型与验证器均为测试替身。
 - **回归**　`pnpm run check:runtime` 最初查出原分支端口偏移。还原原始端口、增加受限入口后通过，兼容锁未改。`check:owa`、`check:product`、`check:web`、`typecheck`、`lint`、`format:check`、`web:smoke`、`test:web-arcs` 的离线表单和 `node scripts/web-startup.mjs --revoke --browser` 通过。`pnpm exec vitest run tests/runtime tests/owa tests/product tests/web` 通过 549 项，跳过平台 9 项及 OWA、运行时崩溃集成各 1 项。
 - **边界**　自动配对按摘要更新后重启同版检查未生成新配对。另在本机 Edge 核对原会话显示无修改、恢复入口和构建模式。未向用户项目发送开发请求、运行其项目程序或写回。未实测外部模型、跨平台桌面、断电恢复、生产发布或长测。保留既有阶段状态。
+
+### 三种会话模式
+
+2026-12-22，基于 `3dd3a3d` 的工作树，见 [ADR-229](../decisions/README.md#adr-229-按会话消息选择执行方式)。macOS 27.2.1 ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。网页构建 `b6887291d9b30bc98111042e30d39d2855c5b87a60bae3c4e5e7fd2cd93a225b`，测试 VZ 内 Linux ARM64 执行包清单 `abab177c463807019b82e4ab6ccdb0ef1c4e54a26b7825c6084e6416f1a01dca`。以下工程使用独立档案、专用引擎、临时目录和回环模型。
+
+- **切换与回报**　指定专用测试 `OMNI_CONTAINER_FIXTURE` 后运行 `node scripts/web-new-project.mjs website --work --twice --mixed`。同一会话 Chat 只给出建议，工具与任务为空。Work 直接读取、修改、测试、报告，四次请求无 Main。写回后刷新，仍显示 Work。切换到 Super 后 Main 仅规划，开发者读取上轮结果、再次编辑和检查，共五次请求。独立复验不增加模型请求，两次写回均核对文件，撤销第二轮恢复第一轮内容。三轮在页面保留各自标签。
+- **独立评审**　同脚本 `website --review`。要求独立评审时 Work 在模型和审批前停止，点击「恢复到 Super」核对原需求后发送。开发与评审各一个工作会话，Main 与评审均无工具。共六次请求，开发、评审、复验、写回与撤销通过。
+- **完全权限**　`html --work --automatic`、`html --automatic` 各在临时空目录选择完全权限。一次提交后自动批准工程、复验、批准复验、准备及确认写回各一次。文件与预期一致。两个流程分别四、五次回环模型请求。
+- **其他工程用例**　同一执行包，前一网页构建 `0a23b1fefaa18604884a9ba7d3345916b162ba416861813534421b1fdc297577`。同脚本 `html`、`html --work` 均阻止同名覆盖。既有项目 `website` 分别使用 `--work --twice`、`--early --twice`、`--work --repair`、`--work --no-change`、`--work --disconnect`。覆盖连续修改、提前结束纠正、检查失败后修复、无改动恢复、失联待查。原文件保护通过，失联未自动重发。
+- **本机检查**　`pnpm run generate`、`check:protocols`、`test:contracts`（253 项）、`check:product`、`typecheck`、`lint`、`format:check`、`check:web`、`test:web`、`test:web-arcs`、`web:smoke`、`web:model`、`web:board`、`web:setup`、`web:setup --empty`、`web:privacy` 通过。首次生成与启动测试并行导致产物过期，重建后通过。修正旧提示文案和审批范围重复选择器后相关浏览器检查通过。隐私检查模型请求为零。`node scripts/web-worker-provider.test.mjs` 使用内存响应检查 DeepSeek 适配与拒绝错误规划。`web-assignments.mjs` 属于模拟调度和回放。另跑 `web-smoke.mjs --faults`、`web-branch.mjs`、`web-chat-cycle.mjs` 通过。
+- **边界**　最后一次 `pnpm exec vitest run tests/web tests/product tests/owa` 通过 466 项，跳过产品平台 9 项、OWA 崩溃集成 1 项。ARCS 浏览器单项通过，其余四项由常规用例覆盖。未使用真实供应商，没有新增 Windows 或原生 Linux 桌面、打包发行、长测或阶段验收结论。

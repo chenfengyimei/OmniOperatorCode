@@ -23,8 +23,8 @@ function Extensions({ data, en }: { data: NonNullable<ToolTrace['scope']>; en: b
 
 const blocked = {
   absent: [
-    '尚未配置构建环境。可先在对话中咨询或规划，需要构建时请在本机配置隔离环境。',
-    'Builds need a local isolation configuration. You can still ask questions or plan.',
+    'Super 和 Work 需要隔离环境，准备期间可以用 Chat 讨论方案。',
+    'Super and Work need isolation. Chat is available while the environment is prepared.',
   ],
   invalid: [
     '配置无效或不可读。请在本机核对项目、文件权限与工程声明。',

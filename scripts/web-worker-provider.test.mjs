@@ -19,7 +19,7 @@ const source = engineeringSource(
   'project',
   'session',
   [],
-  { files: [file], writable: [file] },
+  { files: [file], writable: [file], direct: true },
   () => 'fixture-only',
 );
 const tools = ['read', 'edit', 'test'].map((name) => ({
@@ -75,6 +75,13 @@ async function step(expected, frames = [{ content: 'done' }]) {
   return result;
 }
 try {
+  await assert.rejects(
+    Array.fromAsync(
+      source.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
+    ),
+    /VERSION/,
+  );
+  assert.equal(body, undefined);
   await step(['read']);
   receipt('read', { file }, { file, text, digest });
   const edit = { file, expected: 'observed', before: '首页', after: '企业官网' };

@@ -14,6 +14,7 @@ import { checksum } from './link.js';
 import { recentBuilds, recentReviews } from './review.js';
 
 type VerificationSpec = {
+  direct?: true;
   configDigest: string;
   image: string;
   executableDigest: string;
@@ -58,6 +59,7 @@ export function policy(spec: VerificationSpec) {
     spec.testSelection ?? null,
     spec.bridge ?? null,
     spec.workspaceRevision,
+    ...(spec.direct ? ['work'] : []),
   ]);
 }
 const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -75,6 +77,7 @@ function linkedReceipts(db: Journal, id: string) {
   const expected = bindingOf(ref);
   requireThat(
     expected.ok &&
+      db.need<BuildBinding>('binding', id).direct === spec.direct &&
       expected.value === binding &&
       binding === facts.binding &&
       ref.project === db.project &&
@@ -238,7 +241,7 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
 
 // Original builds used to have no independent digest until their first
 // successful recheck. Commit this one with the completion, never on read.
-type BuildBinding = { trust: number; model: number; proofVersion?: 1 };
+type BuildBinding = { direct?: true; trust: number; model: number; proofVersion?: 1 };
 function buildDigest(run: ProductRun, binding: BuildBinding, proof: ReturnType<typeof proofSnapshot>) {
   // Include the auxiliary operations (e.g. Skill and MCP), which are outside
   // the primary tool report. Row order is not part of an operation's identity.
@@ -520,8 +523,8 @@ export function verifyCandidate(
 }
 // A fixed control program for the Runtime. Its only request is the pinned CP12 suite.
 // No model service, inference budget, tool arguments or replacement bytes come from the page.
-export function suiteController(model: string): ModelSource {
-  let stage = 0;
+export function suiteController(model: string, direct = false): ModelSource {
+  let stage = direct ? 1 : 0;
   return {
     model,
     async *stream(req, signal) {

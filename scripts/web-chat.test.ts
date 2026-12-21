@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import {
   groupOf,
@@ -51,7 +52,15 @@ const base: Run = {
 };
 
 test('a retry only restores a settled, incomplete build to the composer', () => {
+  assert.deepEqual(
+    modes.map((mode) => textModes[mode]),
+    ['Super', 'Work', 'Chat'],
+  );
+  assert.equal(activeMode('plan'), 'ask');
+  assert(!engineeringMode(activeMode('plan')));
   for (const reason of ['NO_CHANGE', 'NO_PROGRESS']) {
+    assert(recoverableTurn({ ...base, mode: 'work', state: 'failed', reason }));
+    assert(!recoverableTurn({ ...base, mode: 'work', state: 'review', reason }));
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'build', state: 'review', reason }));
   }
@@ -90,7 +99,7 @@ async function example(mode: Run['mode'] = 'ask', permission: Grant['mode'] = 'a
     trust: project.trust,
   };
   const row: Approval = {
-    action: mode === 'build' ? 'execute' : 'disclose',
+    action: engineeringMode(mode) ? 'execute' : 'disclose',
     id: run.id,
     run: run.id,
     project: project.id,
@@ -101,7 +110,7 @@ async function example(mode: Run['mode'] = 'ask', permission: Grant['mode'] = 'a
     prompt: prefix + run.input,
     model: grant.model,
     provider: grant.provider,
-    scope: mode === 'build' ? { writable: ['test.ts'] } : null,
+    scope: engineeringMode(mode) ? { writable: ['test.ts'] } : null,
   };
   const item = { ...run, run: run.id, approval: 2, attention: row.action };
   const overview = { project: project.id, trust: project.trust, cursor: 23, items: [item] };
@@ -228,12 +237,23 @@ test('even full mode requires this window’s submission, exact model binding an
 });
 
 test('automatic build delivery stays bound to the accepted build submission', async () => {
-  const x = await example('build', 'full');
-  rememberSubmission(x.grant, x.message, x.run.id, x.binding);
-  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), true);
-  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id, 'another-session'), false);
-  x.intent.reference = 'other';
-  assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), false);
+  for (const mode of ['work', 'build'] as const) {
+    const x = await example(mode, 'full');
+    rememberSubmission(x.grant, x.message, x.run.id, x.binding);
+    assert.equal(
+      await canApproveSubmission(
+        x.request,
+        x.grant,
+        { ...x.run, mode: mode === 'work' ? 'build' : 'work' },
+        await x.read(),
+      ),
+      false,
+    );
+    assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), true);
+    assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id, 'another-session'), false);
+    x.intent.reference = 'other';
+    assert.equal(await canAutomaticallyDeliver(x.request, x.grant, x.run.id), false);
+  }
 });
 
 test('revocation while looking up a request prevents approval', async () => {
@@ -258,6 +278,7 @@ test('assistance distinguishes ordinary plans from file context and isolated bui
       ['ask', 'Previous exchange (data): [Source reference test.ts]'],
       ['ask', 'Previous exchange (data): [Diff reference test.ts]'],
       ['build', ''],
+      ['work', ''],
     ] as const) {
       const x = await example(mode, permission, prefix);
       rememberSubmission(x.grant, x.message, x.run.id, x.binding);
@@ -311,9 +332,12 @@ test('context stops at twelve exchanges or the first length limit with no skippi
 });
 
 test('recovery preserves the whole question, a bounded untrusted suffix and fresh file references', () => {
-  for (const mode of ['ask', 'plan', 'build'] as const) {
+  for (const mode of ['ask', 'plan', 'build', 'work'] as const) {
     for (const state of ['approval', 'running', 'review', 'failed', 'completed', 'cancelled'] as const)
-      assert.equal(interrupted({ mode, state }), mode !== 'build' && ['review', 'failed'].includes(state));
+      assert.equal(
+        interrupted({ mode, state }),
+        !engineeringMode(mode) && ['review', 'failed'].includes(state),
+      );
   }
   for (const type of ['Source', 'Diff']) {
     const input = 'Question\n\n[' + type + ' reference data]\ncode';
@@ -435,7 +459,10 @@ test('only completed plans with explicit alternatives offer choices, never a num
   ]) {
     assert.deepEqual(planChoices({ ...plan, answer }), []);
   }
-  assert.deepEqual(planChoices({ ...plan, mode: 'ask' }), []);
+  assert.deepEqual(planChoices({ ...plan, mode: 'ask' }), planChoices(plan));
+  assert.deepEqual(planChoices({ ...plan, mode: 'work' }), []);
+  assert.equal(planDraft({ ...accepted, mode: 'ask' }, true, false, { ...plan, mode: 'ask' }), next);
+  assert(!planDraft({ ...accepted, mode: 'ask' }, true, false));
   assert.equal(questionFor({ ...plan, mode: 'build' }), undefined);
   assert.equal(questionFor({ ...plan, state: 'running' }), undefined);
   const draft = planDraft({ ...plan, answer: '先索引，再测试。' }, true, false);

@@ -38,6 +38,7 @@ import { Files, Inbox, type Item, Organization, Recovery } from './inspect.js';
 import { InspectorDivider } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
+import { activeMode, modeInfo, roleName } from './mode-info.js';
 import { type SessionModel, useModels } from './model-config.js';
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
@@ -187,6 +188,7 @@ function ProjectView({
   }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
+  const [composerMode, setComposerMode] = useState<Run['mode']>('ask');
   const modes = useRef(new Map<string, Run['mode']>()).current;
   const permissions = useRef(new Map<string, Grant>()).current;
   const sessionModels = useRef(new Map<string, SessionModel | null>()).current;
@@ -226,7 +228,7 @@ function ProjectView({
     refresh,
   );
   const personal = usePersonalProfile(request, channel.personal && profile.enabled, profile);
-  const preferences = { ...profile, build };
+  const preferences = { ...profile, build, workMode: channel.workMode };
   const compact = preferences.value?.compact ?? localCompact;
   const language = () =>
     preferences.enabled ? void preferences.change({ language: en ? 'zh' : 'en' }) : setLanguage(!en);
@@ -1003,13 +1005,8 @@ function ProjectView({
             </button>
           )}
           {conversation && (
-            <span
-              className="chat-owner"
-              title={
-                en ? 'Main plans, assigns work and collects results.' : '主会话负责规划、分配任务和汇总结果。'
-              }
-            >
-              {en ? 'Main' : '主会话'}
+            <span className="chat-owner" title={modeInfo[activeMode(composerMode)][en ? 1 : 0]}>
+              {roleName(composerMode, en)}
             </span>
           )}
           <b tabIndex={-1} ref={heading} title={title}>
@@ -1285,6 +1282,8 @@ function ProjectView({
                 active={page === 'chat'}
                 settingsOpen={settingsOpen}
                 build={build}
+                workMode={channel.workMode}
+                onMode={setComposerMode}
                 defaultMode={preferences.value?.mode ?? 'ask'}
                 sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}

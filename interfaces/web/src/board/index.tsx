@@ -1,3 +1,4 @@
+import { engineeringMode } from '../mode-info.ts';
 import { useRef, useState } from 'react';
 import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
@@ -5,7 +6,19 @@ import { ToolObservation } from '../observations.js';
 import type { useDelivery } from '../receipt.js';
 import { interrupted } from '../turn-recovery.js';
 import { Icon, Modal } from '../ui.js';
-import { Badge, type Board, type Focus, label, Pager, sections, time, title, usePage, Wait } from './data.js';
+import {
+  Badge,
+  type Board,
+  type Focus,
+  label,
+  modeLabel,
+  Pager,
+  sections,
+  time,
+  title,
+  usePage,
+  Wait,
+} from './data.js';
 import { taskName, workStatus } from './progress.js';
 import { Decision, Tasks } from './tasks.js';
 import { Flows, TaskDetails } from './execution.js';
@@ -112,8 +125,8 @@ export function Results({ c, tools, delivery, attach }: Props) {
             <b>{en ? 'No changes yet' : '暂无修改'}</b>
             <span>
               {en
-                ? 'Request a build in chat to review its changes and evidence.'
-                : '在会话中选择「构建」后，可在这里查看文件改动和测试结果。'}
+                ? 'Start a Super or Work request to review changes and checks here.'
+                : '用 Super 或 Work 开发后，可在这里查看文件改动和测试结果。'}
             </span>
             <button type="button" className="outline" onClick={() => c.open('chat')}>
               {en ? 'Open chat' : '进入会话'}
@@ -199,7 +212,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
   const [selected, select] = useState(target.tab ?? 0);
   const summary = usePage(c, { action: 'overview', run, session });
   const w = summary.data?.items[0];
-  const chatOnly = !!w && !task && w.mode !== 'build' && !w.tasks.total && !w.workers && !w.proofs;
+  const chatOnly = !!w && !task && !engineeringMode(w.mode) && !w.tasks.total && !w.workers && !w.proofs;
   const resume = chatOnly && interrupted(w) && !w.attention;
   const visibleTab = (index: number) => !chatOnly || index < 2 || index === 5;
   const tab = visibleTab(selected) ? selected : 0;
@@ -234,7 +247,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
           <div className="wrap">
             <Badge state={task ? (row?.state ?? null) : workStatus(w, undefined, c.overview)} en={en} />
             <small>
-              {label(w.mode, en)} · {time(w.updated, en)}
+              {modeLabel(w.mode, en)} · {time(w.updated, en)}
             </small>
           </div>
           {tab === 0 && (
@@ -247,9 +260,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
                 )
               ) : chatOnly ? (
                 <p>
-                  {en
-                    ? 'Main handled this message directly. No development work was assigned.'
-                    : '这条消息由主会话直接处理，没有分配开发任务。'}
+                  {en ? 'Chat only. No development tasks or tools.' : 'Chat 只负责对话，没有派工或调用工具。'}
                   {resume &&
                     (en
                       ? ' Return to the message to recover your question or continue from a saved excerpt.'
@@ -307,7 +318,7 @@ export function DetailContent({ c, target, tools }: { c: Board; target: Focus; t
               <p>
                 {en ? 'Recorded checks' : '已记录的检查'} {w.proofs}
               </p>
-              {w.mode === 'build' && <ToolObservation key={run + c.epoch} tools={tools} run={run} />}
+              {engineeringMode(w.mode) && <ToolObservation key={run + c.epoch} tools={tools} run={run} />}
               {w.result && <ResultLine c={c} w={w} />}
             </>
           )}

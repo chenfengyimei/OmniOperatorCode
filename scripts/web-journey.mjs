@@ -175,12 +175,30 @@ export async function journey({
       if (keyboard) await keyboard.focused('approval return', button('Chat'));
       await click('Chat');
     };
+    // Archived kits still expose the original three labels and the Plan prefix.
+    let legacyModes;
     const send = async (mode, text) => {
-      sentText = mode === '规划' ? 'Return an actionable plan only.\n' + text : text;
       const editor = page.locator('.composer textarea');
       if (keyboard) await keyboard.type(editor, text);
       else await editor.fill(text);
-      await click(mode);
+      const choices = page.locator('.composer .seg');
+      legacyModes ??= !(await choices.getByRole('button', { name: 'Super', exact: true }).count());
+      const plan = legacyModes && phase === 'plan';
+      const choice = !legacyModes
+        ? mode
+        : plan
+          ? en
+            ? 'Plan'
+            : '规划'
+          : mode === 'Super'
+            ? en
+              ? 'Build'
+              : '构建'
+            : en
+              ? 'Ask'
+              : '咨询';
+      sentText = plan ? 'Return an actionable plan only.\n' + text : text;
+      await activate(choices.getByRole('button', { name: choice, exact: true }), choice);
       await click(en ? 'Send' : '发送');
     };
     const done = async () => {
@@ -246,7 +264,7 @@ export async function journey({
       assert(!live && exercise && !terminalChecks);
       stage('pending-mcp');
       const { cancelQuery } = await import('./web-terminal-observation.mjs');
-      await send('构建', objective);
+      await send('Super', objective);
       await approvals();
       const subject = await cancelQuery({ page, service: extension.cancelledQuery, confirm, responseFor });
       return { browser: browser.version(), subject };
@@ -254,7 +272,7 @@ export async function journey({
     if (receiptCut) {
       stage('receipt-cut');
       page.on('request', track);
-      await send('构建', objective);
+      await send('Super', objective);
       await approvals();
       await done();
       page.off('request', track);
@@ -271,7 +289,7 @@ export async function journey({
         page.on('request', track);
         await requestInterventions();
       }
-      await send('构建', objective);
+      await send('Super', objective);
       await approvals();
       await page
         .locator('.turn')
@@ -300,7 +318,7 @@ export async function journey({
     }
     if (staleGuest) {
       assert(!live && !ledger && !exercise);
-      await send('构建', objective);
+      await send('Super', objective);
       await approvals();
       await page.locator('.turn').last().locator('.status[data-state=failed]').waitFor({ timeout: 45000 });
       const runs = await client.call('runs.list', { project });
@@ -335,7 +353,7 @@ export async function journey({
     const hold = ledger?.reserve({ requests: 14, tokens: 278528, cost: 278592 });
     stage('plan');
     await send(
-      en ? 'Plan' : '规划',
+      'Chat',
       amount
         ? (e20?.plan ?? 'Plan checks for refund sign, payments and an optional fee.')
         : 'Plan how to verify a synthetic addition function for positive, zero and negative inputs.',
@@ -348,7 +366,7 @@ export async function journey({
       stage('opposite-decisions');
       const initial = await usage();
       await click('新建会话');
-      await send('构建', 'Synthetic approval collision. Do not start this candidate.');
+      await send('Super', 'Synthetic approval collision. Do not start this candidate.');
       await page.locator('.turn').last().getByText('待审批', { exact: true }).waitFor();
       await click('查看审批范围');
       const [ticket] = await p.approvals();
@@ -394,7 +412,7 @@ export async function journey({
     await click(en ? 'New conversation' : '新建会话');
     if (handoff) page.on('request', track);
     if (exercise) await requestInterventions();
-    await send(en ? 'Build' : '构建', objective);
+    await send('Super', objective);
     await approvals();
     if (handoff) {
       stage('handoff-disconnect');
@@ -590,9 +608,7 @@ export async function journey({
           .waitFor();
       };
       await select();
-      const response = await responseFor('feedback', () =>
-        send(en ? 'Ask' : '咨询', 'Review the quoted line only.'),
-      );
+      const response = await responseFor('feedback', () => send('Chat', 'Review the quoted line only.'));
       const { body, trust, generation } = response.request().postDataJSON();
       const accepted = await response.json();
       assert(accepted.ok, accepted.error);
@@ -808,7 +824,7 @@ export async function journey({
         workers.length,
       );
       const reservation = ledger?.reserve({ requests: 1, tokens: 16384, cost: 16384 });
-      await send('咨询', prompt);
+      await send('Chat', prompt);
       if (live) await approvals();
       await done();
       const used = await usage();
@@ -821,6 +837,8 @@ export async function journey({
         run,
         recheck: answer.result.id,
         commit: oid,
+        summary: await last.getAttribute('data-turn'),
+        legacyModes,
         workers: workers.length,
         browser: browser.version(),
         used,

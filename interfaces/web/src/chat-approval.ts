@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import type { ModelScope, OverviewPage, WebCommand } from '@omnioperator/wb-contracts';
 import type { Page, Project, Request, Run } from './channel.js';
 import { type RecentIntent, verifiedIntent, type WriteBinding } from './intent.ts';
@@ -30,7 +31,7 @@ export async function checkedScope(request: Request, row: Approval) {
     scope.model?.provider !== row.provider ||
     scope.model?.model !== row.model ||
     a.promptUnits !== row.prompt.length ||
-    (a.mode === 'build' ? row.action !== 'execute' : row.action !== 'disclose')
+    (engineeringMode(a.mode) ? row.action !== 'execute' : row.action !== 'disclose')
   )
     throw Error('CONFLICT');
   return scope;
@@ -114,12 +115,13 @@ export function rememberSubmission(grant: Grant, body: Message, run: string, bin
       (choice.connection !== grant.connection || choice.model !== grant.model))
   )
     return;
-  if (grant.mode === 'assist' && (body.mode === 'build' || body.action === 'feedback' || body.anchor)) return;
+  if (grant.mode === 'assist' && (engineeringMode(body.mode) || body.action === 'feedback' || body.anchor))
+    return;
   const { action, key, mode, session } = body;
   if (grant.runs.size >= 64) grant.runs.delete(grant.runs.keys().next().value ?? '');
   const submission = { action, key, mode, session, binding } satisfies OwnSubmission;
   grant.runs.set(run, submission);
-  if (grant.mode === 'full' && mode === 'build') {
+  if (grant.mode === 'full' && engineeringMode(mode)) {
     const automatic = grant.automatic ?? new Map<string, OwnSubmission>();
     if (automatic.size >= 64) automatic.delete(automatic.keys().next().value ?? '');
     automatic.set(run, submission);
@@ -136,7 +138,7 @@ export function rememberSubmission(grant: Grant, body: Message, run: string, bin
 export async function canAutomaticallyDeliver(request: Request, grant: Grant, run: string, session?: string) {
   if (grant.mode !== 'full') return false;
   const original = grant.automatic?.get(run);
-  if (original?.mode !== 'build') return false;
+  if (!original || !engineeringMode(original.mode)) return false;
   if (
     !['submit', 'feedback'].includes(original.action) ||
     (session !== undefined && original.session !== session)
@@ -179,7 +181,7 @@ export async function canApproveSubmission(
     return false;
   if (
     grant.mode === 'assist' &&
-    (row.action !== 'disclose' || run.mode === 'build' || /\[(Source|Diff) reference /i.test(row.prompt))
+    (row.action !== 'disclose' || engineeringMode(run.mode) || /\[(Source|Diff) reference /i.test(row.prompt))
   )
     return false;
   const { intent } = await request<{ intent: RecentIntent | null }>({

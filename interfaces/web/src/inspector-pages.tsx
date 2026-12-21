@@ -610,6 +610,7 @@ function SideChat({
         preserveComposer
         recovery={channel.recovery}
         build={preferences.build}
+        workMode={channel.workMode}
         defaultMode={preferences.value?.mode ?? 'ask'}
         sendKey={preferences.value?.send ?? 'enter'}
         targetRun={channel.recovery ? (source?.run ?? '') : ''}

@@ -548,7 +548,8 @@ try {
   assert.equal(requests.length, before);
   stage = 'concurrent saves';
   await input(a).fill(typed);
-  await button(a, '规划').click();
+  const draftMode = a.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划)$/ });
+  await draftMode.click();
   await input(b).fill(saved);
   assert((await save(b)).ok);
   assert.equal((await save(a)).error, 'CONFLICT');
@@ -558,7 +559,7 @@ try {
   await archiveAndResume(b, a);
   await conflict(a).filter({ hasText: saved }).waitFor();
   assert.equal(await input(a).inputValue(), typed);
-  assert.equal(await button(a, '规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await draftMode.getAttribute('aria-pressed'), 'true');
   await button(a, '保留本地编辑').click();
   await enabled(a).waitFor();
   stage = 'independent branch';
@@ -581,7 +582,7 @@ try {
   await open(a, question);
   await enabled(a).waitFor();
   assert.equal(await input(a).inputValue(), typed);
-  assert.equal(await button(a, '规划').getAttribute('aria-pressed'), 'true');
+  assert.equal(await draftMode.getAttribute('aria-pressed'), 'true');
   assert((await save(a)).ok);
   assert.equal((await draft()).text, typed);
   await input(b).fill('尚未提交的第二份本地内容');

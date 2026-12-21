@@ -86,16 +86,23 @@ export function coordinator(
     transition('RunStatus', old.state, state);
     return save({ ...old, ...extra, state, revision: old.revision + 1 });
   }
-  function submit(input: ProductInput, check?: import('./verification.js').Recheck, choice?: Selection) {
+  function submit(
+    input: ProductInput,
+    check?: import('./verification.js').Recheck,
+    choice?: Selection,
+    direct = false,
+  ) {
     cleanText(input.text);
     requireThat(input.text.length <= 8000);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     requireThat(all().filter(pending).length < 64, 'BUDGET');
     const id = db.id();
+    requireThat(!direct || (input.mode === 'build' && !check), 'DENIED');
     if (check) {
+      direct = db.need<{ direct?: true }>('binding', check.run).direct === true;
       db.put('recheck', id, check);
       db.put('verification', check.run, id);
-    } else if (input.mode === 'build') {
+    } else if (input.mode === 'build' && !direct) {
       const order = db.get<import('./collaboration.js').Mandate>('next-intervention', input.session);
       if (order) {
         requireThat(order.trust === project().revision, 'DENIED');
@@ -105,7 +112,11 @@ export function coordinator(
     }
     if (!check) models.bind(id, input.session, choice);
     db.put('input', id, input);
-    db.put('binding', id, { model: settings()?.revision ?? 0, trust: project().revision });
+    db.put('binding', id, {
+      model: settings()?.revision ?? 0,
+      trust: project().revision,
+      ...(direct ? { direct: true } : {}),
+    });
     save({
       id,
       state: 'queued',
@@ -212,7 +223,7 @@ export function coordinator(
     const current = get(run.id);
     if (current.state !== 'queued' || current.revision !== run.revision) return;
     const p = project();
-    const binding = db.need<{ model: number; trust: number }>('binding', run.id);
+    const binding = db.need<{ model: number; trust: number; direct?: true }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
     if (run.mode === 'build')
       requireThat(!all().some((v) => v.mode === 'build' && v.state === 'review'), 'REVIEW');
@@ -248,6 +259,7 @@ export function coordinator(
             : undefined,
           input.text,
           db.get('workspace', 'delivered-config'),
+          binding.direct,
         )
       : undefined;
     if (work && !disclosure(run, text, s, work)) return;
@@ -437,7 +449,10 @@ export function coordinator(
           .catch((e) => {
             db.atomic(() => {
               const r = get(run.id);
-              if (r.state === 'queued') change(r, 'failed', { reason: fault(e) });
+              if (r.state === 'queued')
+                change(r, 'failed', {
+                  reason: e instanceof Error && e.message === 'SUPER_REQUIRED' ? 'SUPER_REQUIRED' : fault(e),
+                });
               else if (r.state === 'running') change(r, 'review', { reason: 'REVIEW' });
             });
           })

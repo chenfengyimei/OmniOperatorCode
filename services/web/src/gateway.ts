@@ -143,6 +143,27 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return value;
   }
 }
+// Pre-1.14 pages understand both execution routes as engineering runs.
+// Never turn a direct default into implicit delegation on a legacy page.
+function previousModes(action: string, value: unknown) {
+  if (!value || typeof value !== 'object') return value;
+  const legacy = (item: unknown) =>
+    item && typeof item === 'object' && 'mode' in item && item.mode === 'work'
+      ? { ...item, mode: 'build' }
+      : item;
+  if (
+    ['overview', 'activity', 'tasks', 'thread'].includes(action) &&
+    'items' in value &&
+    Array.isArray(value.items)
+  )
+    return { ...value, items: value.items.map(legacy) };
+  if (action === 'diagnostics' && 'unresolved' in value && Array.isArray(value.unresolved))
+    return { ...value, unresolved: value.unresolved.map(legacy) };
+  if (action === 'modelScope' && 'approval' in value) return { ...value, approval: legacy(value.approval) };
+  if (action === 'preferences' && 'mode' in value && value.mode === 'work') return { ...value, mode: 'ask' };
+  if (['execution', 'turnPoint', 'control', 'decide', 'verify'].includes(action)) return legacy(value);
+  return value;
+}
 export async function startWeb(options: {
   assets: string;
   root?: string;
@@ -330,6 +351,7 @@ export async function startWeb(options: {
               '1.11.0',
               '1.12.0',
               '1.13.0',
+              '1.14.0',
             ],
             build,
           });
@@ -399,7 +421,10 @@ export async function startWeb(options: {
           !options.notice &&
             options.confirmBrowser &&
             e.body.action === 'pair' &&
-            (e.version === '1.11.0' || e.version === '1.12.0' || e.version === '1.13.0') &&
+            (e.version === '1.11.0' ||
+              e.version === '1.12.0' ||
+              e.version === '1.13.0' ||
+              e.version === '1.14.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -652,6 +677,7 @@ export async function startWeb(options: {
       await checkProject();
       const checked = projection(e.body, value);
       if (
+        e.version !== '1.14.0' &&
         e.version !== '1.13.0' &&
         e.version !== '1.12.0' &&
         e.version !== '1.11.0' &&
@@ -669,7 +695,9 @@ export async function startWeb(options: {
           'CONFLICT',
         );
       }
-      const result = message.finish(checked);
+      const result = message.finish(
+        e.version === '1.14.0' ? checked : previousModes(command.action, checked),
+      );
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {
       if (res.destroyed) return;

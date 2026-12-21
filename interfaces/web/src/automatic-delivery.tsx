@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Review } from './changes.js';
@@ -27,6 +28,7 @@ async function findApproval(
   grant: Grant | undefined,
   run: string,
   candidate: string,
+  expectedMode: string | undefined,
 ): Promise<ApprovalRecord | undefined> {
   let after = 0;
   let watermark = 0;
@@ -45,7 +47,8 @@ async function findApproval(
         throw Error('CONFLICT');
       const scope = await checkedScope(request, row);
       if (
-        scope.approval?.mode !== 'build' ||
+        !engineeringMode(scope.approval?.mode) ||
+        (expectedMode !== undefined && scope.approval.mode !== expectedMode) ||
         scope.model?.provider !== row.provider ||
         scope.model?.model !== row.model
       )
@@ -325,7 +328,7 @@ export function AutomaticBuildDelivery({
     if (!canAct || !current || proof?.state !== 'approval' || !proofJob || !candidate) return;
     const token = flow.current;
     let live = true;
-    void findApproval(request, project, grant, proofJob, candidate).then(
+    void findApproval(request, project, grant, proofJob, candidate, grant?.automatic?.get(run)?.mode).then(
       (record) => {
         if (live && token === flow.current) setApproval(record);
       },
@@ -338,7 +341,7 @@ export function AutomaticBuildDelivery({
     return () => {
       live = false;
     };
-  }, [canAct, candidate, current, error, grant, proof?.state, proofJob, project, request]);
+  }, [canAct, candidate, current, error, grant, proof?.state, proofJob, project, request, run]);
 
   useEffect(() => {
     setCheckedTicket(undefined);

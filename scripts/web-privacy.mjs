@@ -179,7 +179,7 @@ try {
   await text.fill(secret);
   await tab.locator('.outbound summary').click();
   await tab.getByText(/最近至多 12 轮/).waitFor();
-  await btn('规划').click();
+  await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
   await btn('发送').click();
   await btn('查看审批范围').click();
   await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
@@ -191,7 +191,7 @@ try {
   checks.push('prompt+origin+disclosure-rejected');
   await btn('环境与用量').click();
   const envPanel = tab.locator('.environment');
-  await envPanel.getByText(/尚未配置构建环境/).waitFor();
+  await envPanel.getByText(/Super 和 Work 需要隔离环境|尚未配置构建环境/).waitFor();
   const envFile = join(root, 'projects', p.id, 'environment.json');
   const digest = 'c'.repeat(64);
   const eid = 'example-private-service';

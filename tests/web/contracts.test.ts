@@ -59,7 +59,15 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.13.0' };
+    const e = { ...command(body), version: '1.14.0' };
+    const v113 = { ...e, version: '1.13.0' };
+    expect(envelope(v113)).toEqual(v113);
+    if (body.action === 'submit' || body.action === 'feedback' || body.action === 'setPreferences') {
+      const direct = { ...body, mode: 'work' };
+      expect(envelope({ ...e, body: direct }).body).toEqual(direct);
+      expect(() => envelope({ ...v113, body: direct })).toThrow('INVALID');
+      expect(() => envelope({ ...e, body: { ...direct, mode: 'shell' } })).toThrow('INVALID');
+    }
     const setup = [
       'buildOptions',
       'personalProfile',

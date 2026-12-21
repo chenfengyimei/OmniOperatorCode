@@ -7,6 +7,7 @@ import {
   Badge,
   type Board,
   label,
+  modeLabel,
   Pager,
   time,
   title,
@@ -95,7 +96,7 @@ export function ActivityFeed({
               ? 'collaboration'
               : 'chat';
     const kind = resume
-      ? label(e.mode, en)
+      ? modeLabel(e.mode, en)
       : e.kind === 'approval'
         ? en
           ? 'Approval'
@@ -135,7 +136,14 @@ export function ActivityFeed({
               {e.count > 1 ? ' × ' + e.count : ''}
             </strong>
             <small>
-              {time(e.at, en)} · {e.agent === 'approval' ? (en ? 'Approval' : '审批') : label(e.agent, en)}
+              {time(e.at, en)} ·{' '}
+              {e.agent === 'approval'
+                ? en
+                  ? 'Approval'
+                  : '审批'
+                : e.agent === 'main' && (e.mode === 'ask' || e.mode === 'plan')
+                  ? 'Chat'
+                  : label(e.agent, en)}
               {e.session && ' · ' + title(c, e.session)}
             </small>
           </span>
@@ -342,7 +350,7 @@ export function ActivityFeed({
                 <details>
                   <summary>
                     {first.session && title(c, first.session)} ·{' '}
-                    {by === 'task' ? label('task', en) : label(first.mode, en)} · {time(first.at, en)} ·{' '}
+                    {by === 'task' ? label('task', en) : modeLabel(first.mode, en)} · {time(first.at, en)} ·{' '}
                     {items.length} {en ? 'events' : '条活动'}
                   </summary>
                   <ol>{items.map(row)}</ol>

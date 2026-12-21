@@ -30,6 +30,7 @@ import {
   catalogue,
   clearPreviewSchema,
   eighth,
+  fourteenth,
   thirteenth,
   personalProfileSchema,
   twelfth,
@@ -99,7 +100,8 @@ export type Envelope = {
     | '1.10.0'
     | '1.11.0'
     | '1.12.0'
-    | '1.13.0';
+    | '1.13.0'
+    | '1.14.0';
   request: string;
   build: string;
   instance: string;
@@ -184,7 +186,8 @@ const v19 = byAction<Envelope>(tenth, '1.9.0');
 const v110 = byAction<Envelope>(eleventh, '1.10.0');
 const v111 = byAction<Envelope>(twelfth, '1.11.0');
 const v112 = byAction<Envelope>(thirteenth, '1.12.0');
-const current = byAction<Envelope>(catalogue, '1.13.0');
+const v113 = byAction<Envelope>(fourteenth, '1.13.0');
+const current = byAction<Envelope>(catalogue, '1.14.0');
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
@@ -192,7 +195,10 @@ export const preferences = checker<Preferences>(preferencesSchema);
 const point = checker<TurnPoint>(turnPointSchema);
 export function turnPoint(raw: unknown) {
   const view = point(raw);
-  if (view.partial && (view.mode === 'build' || !['review', 'failed', 'cancelled'].includes(view.state)))
+  if (
+    view.partial &&
+    (view.mode === 'build' || view.mode === 'work' || !['review', 'failed', 'cancelled'].includes(view.state))
+  )
     throw Error('INVALID');
   return view;
 }
@@ -251,6 +257,7 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.13.0') return v113(raw);
     if (raw.version === '1.12.0') return v112(raw);
     if (raw.version === '1.11.0') return v111(raw);
     if (raw.version === '1.10.0') return v110(raw);

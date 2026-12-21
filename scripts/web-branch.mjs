@@ -230,7 +230,7 @@ async function journey(width, en) {
     const branch = button(en ? 'Branch' : '分支');
     const inspect = page.getByTestId('branch-lookup');
     const input = page.getByRole('textbox', { name: en ? 'Message' : '消息', exact: true });
-    const plan = button(en ? 'Plan' : '规划');
+    const draftMode = page.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划|Plan)$/ });
     const text = 'Unsaved parent draft';
     diagnostic = () =>
       page
@@ -265,7 +265,7 @@ async function journey(width, en) {
     }
     async function preserved() {
       assert.equal(await input.inputValue(), text);
-      assert.equal(await plan.getAttribute('aria-pressed'), 'true');
+      assert.equal(await draftMode.getAttribute('aria-pressed'), 'true');
     }
     async function locked() {
       await inspect.waitFor();
@@ -375,7 +375,7 @@ async function journey(width, en) {
       gate = undefined;
     } else await input.fill(text);
     assert.equal(await input.inputValue(), text);
-    await plan.click();
+    await draftMode.click();
     if (other) {
       async function intercept(target, lose = false, prior) {
         gate = {

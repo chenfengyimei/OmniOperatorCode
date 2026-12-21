@@ -31,7 +31,7 @@ export async function checkDelivery(
   };
   if (!finish) return record;
   const [check, review] = info.reviews;
-  assert(runs.some((r) => r.mode === 'plan' && r.state === 'completed'));
+  assert(runs.some((r) => ['ask', 'plan'].includes(r.mode) && r.state === 'completed'));
   assert.equal(runs.filter((r) => r.mode === 'build' && r.state === 'completed').length, 2);
   assert(review?.changes.length === 2 && review.decision.evidence.length >= 6);
   assert.deepEqual(
@@ -98,7 +98,7 @@ export async function journey(options) {
     if (trial) console.log(trial.hint());
     else
       console.log(
-        '依次规划、新建会话、构建、审批、复验、写回、撤销、再写回、提交。可输入 status，finish 核查并退出，exit 放弃。',
+        '依次在 Chat 讨论方案、新建会话、用 Super 开发、审批、复验、写回、撤销、再写回、提交。可输入 status，finish 核查并退出，exit 放弃。',
       );
     for await (const command of input) {
       if (command === 'exit') break;

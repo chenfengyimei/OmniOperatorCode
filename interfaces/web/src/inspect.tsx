@@ -1,3 +1,4 @@
+import { engineeringMode } from './mode-info.ts';
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { label, title, type Board, type Link } from './board/data.js';
@@ -1493,7 +1494,7 @@ export function ReviewPane({
               ? 'New file'
               : '新增文件'
             : en
-              ? 'No usable content generated. Try a smaller task in Build.'
+              ? 'No usable content generated. Try a smaller task in Super or Work.'
               : '未生成可用内容，请缩小需求后重新构建。'}{' '}
           <code>{v.create}</code>
         </p>
@@ -1517,8 +1518,8 @@ export function ReviewPane({
       {proof?.state === 'failed' && proof.test?.status === 'failed' && (
         <p role="alert" className="warning">
           {en
-            ? `The pinned test failed with exit code ${proof.test.exit}. Write-back is blocked. Request a correction in Build, then verify the new candidate.`
-            : `原测试未通过，退出码 ${proof.test.exit}。已阻止写回。可在对话中选择“构建”请求修正，再复验新候选。`}
+            ? `The pinned test failed with exit code ${proof.test.exit}. Write-back is blocked. Request a correction in Super or Work, then verify the new candidate.`
+            : `原测试未通过，退出码 ${proof.test.exit}。已阻止写回。可用 Super 或 Work 请求修正，再复验新候选。`}
         </p>
       )}
       {!readOnly && v.eligible && changes.length > 0 && (!proof || retryableProof) ? (
@@ -1632,7 +1633,7 @@ export function ReviewPane({
 type DiagnosticRun = {
   id: string;
   session: string;
-  mode: 'ask' | 'plan' | 'build';
+  mode: import('./channel.js').Run['mode'];
   state: string;
   reason?: string;
 };
@@ -1681,7 +1682,7 @@ export function Recovery({
     };
   }, [epoch, request, error, revision, trust]);
   const unresolved =
-    data?.diagnostics.unresolved?.filter((r) => r.mode === 'build' || !board?.recovery) ?? [];
+    data?.diagnostics.unresolved?.filter((r) => engineeringMode(r.mode) || !board?.recovery) ?? [];
   return (
     <section className="contents">
       <h2>{en ? 'Verification & recovery' : '核查与恢复'}</h2>
@@ -1708,7 +1709,7 @@ export function Recovery({
             <div className="wb-row" key={item.id}>
               <span>
                 <b>
-                  {item.mode === 'build'
+                  {engineeringMode(item.mode)
                     ? en
                       ? 'Build outcome unconfirmed'
                       : '工程结果待核查'
