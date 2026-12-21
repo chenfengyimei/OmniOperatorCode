@@ -203,6 +203,8 @@ try {
   };
   await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
   await page.locator('.profile-trigger').click();
+  assert.doesNotMatch(await page.locator('.profile-menu').textContent(), /无需登录|仅保存在本机/);
+  await capture('profile-menu');
   await page.getByRole('menuitem', { name: '模型与供应商' }).click();
   await dialog.locator('input[type=password]').fill(secret);
   await close();
@@ -378,6 +380,7 @@ try {
   const draftReady = page.locator('.composer[data-draft-ready=true]');
   const selectPermission = async (mode) => {
     await permission.click();
+    assert.doesNotMatch(await page.locator('.permission-menu').textContent(), /仅对本窗口后续发送的消息生效/);
     await page.locator('.permission-menu button[data-mode="' + mode + '"]').click();
     if (mode !== 'ask') await button('确认启用').click();
     assert.equal(await permission.getAttribute('data-mode'), mode);
@@ -504,15 +507,14 @@ try {
   assert(JSON.stringify(received[1]).includes('Keep this context'));
   stage = 'session switch';
   await picker.click();
-  const filterModels = page.getByLabel('搜索模型或连接');
-  await filterModels.fill('unknown');
-  await filterModels.press('Enter');
-  await page.getByText('没有匹配的模型。', { exact: true }).waitFor();
-  await filterModels.fill('model-a connection');
-  assert.equal(await page.locator('.model-picker-menu [data-model]').count(), 2);
-  await filterModels.fill('ALT');
-  assert.equal(await page.locator('.model-picker-menu [data-model]').count(), 1);
-  await filterModels.press('Enter');
+  const modelMenu = page.getByRole('menu', { name: '会话模型' });
+  assert.equal(await modelMenu.locator('input').count(), 0);
+  assert.doesNotMatch(await modelMenu.textContent(), /从下一条消息开始使用/);
+  assert(await focused(modelMenu.getByRole('menuitemradio', { name: /跟随全局默认/ })));
+  await modelMenu.locator('[data-model="model-a"]').press('ArrowDown');
+  assert(await focused(modelMenu.locator('[data-model="model-alt"]')));
+  await page.keyboard.press('Enter');
+  assert(await focused(picker));
   await picker.filter({ hasText: 'model-alt' }).waitFor();
   await field.fill('Use A again');
   await send.click();
@@ -623,6 +625,7 @@ try {
       await trigger.click();
       const menu = page.locator('.composer [role=menu]');
       await menu.waitFor();
+      if (trigger === picker) assert(await focused(menu.locator('[data-model="model-alt"]')));
       assert(
         await menu.evaluate((el) => {
           const r = el.getBoundingClientRect();

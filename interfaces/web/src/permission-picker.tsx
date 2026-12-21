@@ -117,9 +117,6 @@ export function PermissionPicker({
               {mode === selected && <Icon name="check" size={15} />}
             </button>
           ))}
-          <div className="composer-context-note">
-            {en ? 'Changes apply to future messages in this window.' : '仅对本窗口后续发送的消息生效。'}
-          </div>
         </div>
       )}
       {confirm && (

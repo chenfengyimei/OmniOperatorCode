@@ -111,7 +111,6 @@ export function ProfileMenu({
             <Icon name="wallet" />
             {en ? 'Usage & costs' : '用量与费用'}
           </button>
-          <div className="profile-menu-foot">{en ? 'No account required' : '无需登录 · 仅保存在本机'}</div>
         </div>
       )}
       <button

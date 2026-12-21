@@ -1110,16 +1110,6 @@ export function Chat(props: Props) {
       [...new Set([row.model, ...(row.models ?? [])])].map((model) => ({ ...row, model })),
     ) ?? [];
   const [modelOpen, setModelOpen] = useState(false);
-  const [modelQuery, setModelQuery] = useState('');
-  const modelFilter = modelQuery.trim().toLowerCase();
-  const matchingModels =
-    modelOpen && modelFilter
-      ? modelOptions.filter((row) =>
-          [row.model, row.name, row.provider, providerName(row.provider, en, props.models.catalogue)].some(
-            (value) => value.toLowerCase().includes(modelFilter),
-          ),
-        )
-      : modelOptions;
   const [contextOpen, setContextOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
   const permissionButton = useRef<HTMLButtonElement>(null);
@@ -1199,16 +1189,6 @@ export function Chat(props: Props) {
     initial?.scrollIntoView({ block: 'nearest' });
     const close = (e: KeyboardEvent) => {
       if (e.isComposing) return;
-      if (e.target instanceof HTMLInputElement && menu.contains(e.target)) {
-        if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          const matches = menu.querySelectorAll<HTMLButtonElement>('[data-model]');
-          if (e.key === 'Enter') matches[0]?.click();
-          else matches[e.key === 'ArrowUp' ? matches.length - 1 : 0]?.focus();
-          return;
-        }
-        if (e.key !== 'Escape') return;
-      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -1721,7 +1701,6 @@ export function Chat(props: Props) {
       !models.busy && {
         chooseModel: () => {
           modelButton.current?.focus({ preventScroll: true });
-          setModelQuery('');
           if (modelOptions.length) setModelOpen(true);
           else props.connectModel();
         },
@@ -2567,7 +2546,6 @@ export function Chat(props: Props) {
                           : '连接模型'
                     }
                     onClick={() => {
-                      setModelQuery('');
                       if (modelOptions.length) setModelOpen((open) => !open);
                       else props.connectModel();
                     }}
@@ -2594,24 +2572,9 @@ export function Chat(props: Props) {
                       role="menu"
                       aria-label={en ? 'Conversation model' : '会话模型'}
                     >
-                      <div className="model-picker-heading">
-                        <b>{en ? 'Conversation model' : '会话模型'}</b>
-                        <small>
-                          {en
-                            ? 'Applies to the next message in this chat. History stays here.'
-                            : '从下一条消息开始使用，保留本会话历史。'}
-                        </small>
-                        {modelOptions.length > 1 && (
-                          <input
-                            type="search"
-                            autoComplete="off"
-                            aria-label={en ? 'Search models or connections' : '搜索模型或连接'}
-                            placeholder={en ? 'Search models or connections' : '搜索模型或连接'}
-                            value={modelQuery}
-                            onChange={(event) => setModelQuery(event.target.value)}
-                          />
-                        )}
-                      </div>
+                      <strong className="model-picker-heading">
+                        {en ? 'Conversation model' : '会话模型'}
+                      </strong>
                       <button
                         type="button"
                         role="menuitemradio"
@@ -2632,12 +2595,7 @@ export function Chat(props: Props) {
                         </span>
                         {!props.modelSelection && <Icon name="check" size={15} />}
                       </button>
-                      {!matchingModels.length && (
-                        <small className="model-picker-empty" role="status">
-                          {en ? 'No matching models.' : '没有匹配的模型。'}
-                        </small>
-                      )}
-                      {matchingModels.map((option) => (
+                      {modelOptions.map((option) => (
                         <button
                           data-model={option.model}
                           type="button"

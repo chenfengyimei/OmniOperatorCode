@@ -134,12 +134,8 @@ main,.chat,.thread,.inspector{display:flex;flex-direction:column;flex:1;min-widt
 .model-picker{min-width:0;flex:0 1 auto}
 .composer-context-menu,.model-picker-menu{position:fixed;z-index:18;border:1px solid var(--line);border-radius:14px;background:var(--bg);box-shadow:0 8px 32px #10152222;padding:7px;width:min(328px,calc(100vw - 16px));max-height:60vh;overflow:auto;overscroll-behavior:contain}
 .composer-context-menu>strong,.model-picker-heading{display:block;padding:7px 9px 9px;border-bottom:1px solid var(--line);margin-bottom:4px}
-.model-picker-heading{display:grid;gap:2px}
-.model-picker-heading small{font-size:11px;color:var(--muted);font-weight:400;line-height:1.45}
-.model-picker-heading input{width:100%;margin-top:6px;padding:6px 9px;font-size:13px}
-.model-picker-empty{display:block;color:var(--muted);padding:10px}
 @media(min-height:500px){
- .model-picker-menu{scroll-padding:110px 0 44px}
+ .model-picker-menu{scroll-padding:44px 0}
  .model-picker-heading{position:sticky;top:-7px;z-index:1;background:var(--bg)}
  .model-picker-menu .model-picker-settings{position:sticky;bottom:-7px;z-index:1;background:var(--bg)}
 }
@@ -271,7 +267,6 @@ dialog>input{margin-bottom:12px}
 .profile-menu-head span:nth-child(2){min-width:0;overflow-wrap:anywhere}.profile-menu-head b,.profile-menu-head small{display:block}.profile-menu-head small{font-size:11px;color:var(--muted);margin-top:1px}
 .profile-menu button{width:100%;justify-content:flex-start;color:var(--text);padding:8px 9px}
 .profile-menu button svg{color:var(--muted)}
-.profile-menu-foot{border-top:1px solid var(--line);padding:9px 8px 3px;color:var(--muted);font-size:11px}
 .settings-body{overflow:hidden;background:var(--sub)}
 .settings-layout{display:flex;min-height:100%;height:100%;min-width:0}
 .settings-nav{position:relative;width:214px;flex:none;border-right:1px solid var(--line);background:var(--bg);padding:18px 12px;display:flex;flex-direction:column;gap:3px;overflow:auto}
