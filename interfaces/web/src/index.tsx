@@ -1350,6 +1350,10 @@ function ProjectView({
                   shortcuts.openView('approval', { session, run: '' });
                   showInspector();
                 }}
+                workflow={(id) => {
+                  shortcuts.visit('execution', { session, run: id }, !!shortcuts.current?.path.length);
+                  showInspector();
+                }}
                 inspect={(id) => {
                   if (threadRun) {
                     shortcuts.openView('changes', { session, run: id });
@@ -1395,7 +1399,7 @@ function ProjectView({
                   returnToChat={returnToChat}
                 />
               )}
-            {board?.recovery && !covered && page === 'approval' && <InterruptedTurns c={board} />}
+            {board && !covered && page === 'approval' && <InterruptedTurns c={board} />}
             {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
             {page === 'recovery' && (
               <Recovery

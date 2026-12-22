@@ -137,6 +137,7 @@ type Props = {
   inspect: (id: string) => void;
   reviews: (r: ChatLinks) => void;
   inbox: () => void;
+  workflow: (run: string) => void;
   files: () => void;
   projects: () => void;
   connectModel: () => void;
@@ -215,7 +216,17 @@ function CopyAnswer({ text, en }: { text: string; en: boolean }) {
 
 type ToolActivityEvent = Timeline['events'][number];
 
-const toolKinds = new Set(['read', 'edit', 'test', 'skill', 'mcp_query', 'symbols', 'definition', 'other']);
+const toolKinds = new Set([
+  'read',
+  'edit',
+  'test',
+  'skill',
+  'mcp_query',
+  'symbols',
+  'definition',
+  'length',
+  'other',
+]);
 
 function toolActivityKind(kind: string) {
   if (kind === 'terminal.attached') return 'terminal';
@@ -234,6 +245,7 @@ function toolActivityLabel(kind: string, en: boolean) {
     mcp_query: ['MCP 调用', 'MCP call'],
     symbols: ['符号查询', 'Symbol lookup'],
     definition: ['定义查询', 'Definition lookup'],
+    length: ['输出达到上限', 'Output limit reached'],
     other: ['其他工具', 'Other tool'],
     terminal: ['终端已连接', 'Terminal attached'],
     observed: ['工具回执已记录', 'Tool receipt recorded'],
@@ -259,20 +271,42 @@ function formatDuration(milliseconds: number, en: boolean) {
 
 // The model lane reports delegation and tool requests separately. Never
 // infer that a requested edit was applied or that a review passed.
-function coordination(kind: string, en: boolean) {
+function coordination(kind: string, en: boolean, mode?: Run['mode']) {
   if (kind === 'model.plan') return en ? 'Main returned a task plan' : '主会话返回分工方案';
+  if (kind === 'model.dispatch') return en ? 'Work session started' : '工作会话开始执行';
   if (kind === 'model.reviewer') return en ? 'Independent review received' : '已收到独立评审意见';
-  if (kind === 'model.response') return en ? 'Work responded' : '工作会话返回消息';
+  if (kind === 'model.response')
+    return mode === 'work'
+      ? en
+        ? 'Work session completed'
+        : '工作会话已完成'
+      : en
+        ? 'Work returned its result to Main'
+        : 'Work 已向主会话回报结果';
   return;
 }
 
-function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent[]; en: boolean }) {
-  const rows = events
-    .map((event) => ({ event, kind: toolActivityKind(event.kind) }))
-    .filter((row): row is { event: ToolActivityEvent; kind: string } => !!row.kind);
+function ToolActivity({
+  run,
+  events,
+  en,
+  workflow,
+}: {
+  run: Run;
+  events: ToolActivityEvent[];
+  en: boolean;
+  workflow: (run: string) => void;
+}) {
+  const rows: { event: ToolActivityEvent; kind: string | undefined; coordination: string | undefined }[] = events
+    .map((event) => ({
+      event,
+      kind: toolActivityKind(event.kind),
+      coordination: coordination(event.kind, en, run.mode),
+    }))
+    .filter((row) => !!row.kind || !!row.coordination);
   if (!rows.length) return null;
   const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
+  for (const row of rows) if (row.kind) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
   const summary = [
     'read',
     'edit',
@@ -288,10 +322,8 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
     .filter((kind) => counts.has(kind))
     .map((kind) => `${toolActivityLabel(kind, en)} ${counts.get(kind)}${en ? '' : ' 次'}`)
     .join(' · ');
-  const activity =
-    run.mode === 'build'
-      ? events.filter((e) => toolActivityKind(e.kind) || coordination(e.kind, en))
-      : rows.map(({ event }) => event);
+  const coordinationCount = rows.filter((row) => row.coordination).length;
+  const activity = rows.map(({ event }) => event);
   const end = Math.max(run.created, ...activity.map((event) => event.at));
   return (
     <details className="tool-activity" data-testid="tool-activity">
@@ -303,7 +335,16 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
         <span className="tool-activity-duration">
           {en ? 'Tool activity' : '工具活动'} · {formatDuration(end - run.created, en)}
         </span>
-        <span className="tool-activity-summary">{summary || (en ? 'Recorded' : '已记录')}</span>
+        <span className="tool-activity-summary">
+          {summary ||
+            (coordinationCount
+              ? en
+                ? `${coordinationCount} coordination updates`
+                : `${coordinationCount} 条调度进展`
+              : en
+                ? 'Recorded'
+                : '已记录')}
+        </span>
       </summary>
       <div className="tool-activity-list">
         {activity.map((event) => {
@@ -312,7 +353,9 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
             return (
               <div className="tool-activity-row" key={event.sequence}>
                 <Icon name="graph" size={14} />
-                <span>{coordination(event.kind, en)}</span>
+                <span>
+                  {coordination(event.kind, en, run.mode) ?? (en ? 'Coordination update' : '调度进展')}
+                </span>
                 <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
               </div>
             );
@@ -341,6 +384,12 @@ function ToolActivity({ run, events, en }: { run: Run; events: ToolActivityEvent
           );
         })}
       </div>
+      {run.mode !== 'ask' && run.mode !== 'plan' && (
+        <button type="button" className="outline tool-activity-workflow" onClick={() => workflow(run.id)}>
+          <Icon name="graph" size={14} />
+          {en ? 'Open dispatch and Work flow' : '查看主会话调度与 Work 执行'}
+        </button>
+      )}
     </details>
   );
 }
@@ -358,13 +407,14 @@ function Turn({
   checkRun,
   environment,
   inbox,
+  workflow,
   inline,
   modern,
   summary,
   cursor,
   epoch,
   grant,
-}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'commands' | 'inline' | 'epoch'> & {
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'workflow' | 'commands' | 'inline' | 'epoch'> & {
   children: ReactNode;
   run: Run;
   previous: Run | undefined;
@@ -421,7 +471,7 @@ function Turn({
   function eventName(kind: string) {
     const tool = toolActivityKind(kind);
     if (tool) return toolActivityLabel(tool, en);
-    const step = coordination(kind, en);
+    const step = coordination(kind, en, run.mode);
     if (step) return step;
     const [type, state] = kind.split('.');
     if (type === 'organization') {
@@ -503,7 +553,7 @@ function Turn({
           {historyButton}
         </header>
       )}
-      {modern && <ToolActivity run={run} events={relevant} en={en} />}
+      {modern && <ToolActivity run={run} events={relevant} en={en} workflow={workflow} />}
       {text && <Text value={choiceIntro(text, choices)} />}
       {followUp && (question || plan) && (
         <div className="turn-options">
@@ -588,7 +638,11 @@ function Turn({
                   (en
                     ? 'Check the original build, tool trace and receipts before submitting more work.'
                     : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-                : run.reason === 'UNAVAILABLE'
+              : run.reason === 'BRIDGE_LOST'
+                ? en
+                  ? 'The isolated execution bridge disconnected before the Worker result was confirmed. Review the tool trace and then send a new instruction if you want to continue.'
+                  : '隔离执行环境在工作会话回报前中断，结果无法确认。请先查看工具轨迹，再决定是否输入新的继续指令。'
+              : run.reason === 'UNAVAILABLE'
                   ? en
                     ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
                     : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
@@ -1984,6 +2038,7 @@ export function Chat(props: Props) {
               commands={commands}
               tools={tools}
               inbox={props.inbox}
+              workflow={props.workflow}
               inline={props.inline && props.active && tools.allow('approval')}
               modern={!!props.menu}
               summary={props.direct && props.active && tools.allow('work') && r.id === reviewRun}

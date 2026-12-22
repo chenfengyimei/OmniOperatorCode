@@ -75,7 +75,7 @@ export function engineeringSource(
     async *stream(req, signal) {
       requireThat(
         req.model === s.model &&
-          req.maxTokens <= 2048 &&
+          req.maxTokens <= (s.provider === 'go' ? 2048 : 8192) &&
           req.tools.every((t) => ['read', 'edit', 'test', ...(local ? extras : [])].includes(t.name)),
         'DENIED',
       );

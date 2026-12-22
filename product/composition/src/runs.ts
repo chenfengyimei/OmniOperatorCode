@@ -289,6 +289,13 @@ export function coordinator(
     const finish = (answer?: string | FailedTest, error?: unknown) =>
       db.atomic(() => {
         const r = get(run.id);
+        const recent = db.page(Math.max(0, db.cursor() - 128), 128, run.session).events;
+        const modelLimit = recent.some((event) => event.run === run.id && event.kind === 'model.length');
+        const beforeReceipt =
+          !!work &&
+          !db.get('execution-ref', run.id) &&
+          !db.get('execution-evidence', run.id) &&
+          !db.get('candidate', run.id);
         if (!started) db.remove('charge', run.id);
         else if (known === started)
           db.put('charge', run.id, {
@@ -308,7 +315,23 @@ export function coordinator(
         } else if (answer !== undefined) {
           if (check) sealVerification(db, run.id, check);
           const completed = change(r, 'completed', { answer });
+          // Keep a compact, non-sensitive milestone in the conversation event
+          // stream. The UI can distinguish a Main handoff from a Work reply
+          // without exposing model text or internal task identifiers.
+          db.event({
+            kind: 'model.response',
+            subject: run.id,
+            session: run.session,
+            run: run.id,
+            revision: completed.revision,
+          });
           if (work && !check) sealBuild(db, completed);
+        } else if (beforeReceipt && (modelFailure || modelLimit)) {
+          // A provider failure or output-limit stop before the isolated guest
+          // produced any receipt has no project-side effect. Mark it as a
+          // retryable failure instead of an unknown result, so the user can
+          // continue from the conversation without a manual recovery screen.
+          change(r, 'failed', { reason: modelFailure ?? 'MODEL_LIMIT' });
         } else if (
           work &&
           !check &&
@@ -331,7 +354,13 @@ export function coordinator(
           (started && (known !== started || work))
         )
           change(r, 'review', {
-            reason: modelFailure ?? (work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
+            reason:
+              modelFailure ??
+              (db.get('bridge-lost', run.id)
+                ? 'BRIDGE_LOST'
+                : work
+                  ? 'REVIEW'
+                  : 'MODEL_INTERRUPTED'),
           });
         else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });
@@ -453,7 +482,10 @@ export function coordinator(
                 change(r, 'failed', {
                   reason: e instanceof Error && e.message === 'SUPER_REQUIRED' ? 'SUPER_REQUIRED' : fault(e),
                 });
-              else if (r.state === 'running') change(r, 'review', { reason: 'REVIEW' });
+              else if (r.state === 'running')
+                change(r, 'review', {
+                  reason: db.get('bridge-lost', r.id) ? 'BRIDGE_LOST' : 'REVIEW',
+                });
             });
           })
           .finally(() => {

@@ -66,6 +66,8 @@ test('a retry only restores a settled, incomplete build to the composer', () => 
   }
   for (const reason of ['REVIEW', 'MODEL_INTERRUPTED', 'TEST_FAILED'])
     assert(!recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
+  for (const reason of ['MODEL_QUOTA', 'MODEL_RATE_LIMIT', 'MODEL_TIMEOUT', 'MODEL_LIMIT'])
+    assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
 });
 
 async function example(mode: Run['mode'] = 'ask', permission: Grant['mode'] = 'assist', prefix = '') {

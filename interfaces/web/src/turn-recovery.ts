@@ -28,6 +28,10 @@ const reasons: Record<string, [string, string]> = {
   MODEL_BLOCKED: ['请求或回复未通过安全检查。', 'The request or response was blocked.'],
   MODEL_INTERRUPTED: ['模型连接中断，未收到完整回复。', 'Connection interrupted before the reply finished.'],
   MODEL_ABORTED: ['模型请求已停止。', 'The model request stopped.'],
+  BRIDGE_LOST: [
+    '隔离执行环境连接中断，结果无法确认。请查看工具轨迹后再决定是否继续。',
+    'The isolated execution bridge disconnected before the result could be confirmed. Check the tool trace before continuing.',
+  ],
   UNAVAILABLE: [
     '模型连接不可用，请检查配置或切换模型。',
     'Model unavailable. Check settings or switch models.',
@@ -67,7 +71,22 @@ export function interrupted(run: TurnStatus) {
 export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
   if (engineeringMode(run.mode))
     return (
-      run.state === 'failed' && ['NO_CHANGE', 'NO_PROGRESS', 'SUPER_REQUIRED'].includes(run.reason ?? '')
+      run.state === 'failed' &&
+      (['NO_CHANGE', 'NO_PROGRESS', 'SUPER_REQUIRED'].includes(run.reason ?? '') ||
+        [
+          // These failures happen before an isolated execution receipt is
+          // created. The original request can safely be retried after the
+          // user fixes the provider or waits for a transient outage.
+          'MODEL_QUOTA',
+          'MODEL_RATE_LIMIT',
+          'MODEL_AUTH',
+          'MODEL_NOT_FOUND',
+          'MODEL_TIMEOUT',
+          'MODEL_UNAVAILABLE',
+          'MODEL_REJECTED',
+          'MODEL_INVALID',
+          'MODEL_LIMIT',
+        ].includes(run.reason ?? ''))
     );
   return interrupted(run) || run.state === 'cancelled';
 }

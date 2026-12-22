@@ -647,6 +647,7 @@ function SideChat({
         expire={(ref) => expire(ref)}
         clear={() => patch(id, { quote: undefined })}
         inbox={() => visit('approval')}
+        workflow={(run) => visit('execution', origin(run))}
         projects={() => visit('projects')}
         files={() => visit('files')}
         connectModel={() => visit('settings')}

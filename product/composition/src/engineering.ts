@@ -411,6 +411,10 @@ export async function build(
     const perRun = {
       tokens: 65536,
       costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
+      // A full-file edit can be larger than the chat default. Keep the Go
+      // lane at its provider contract while giving other engineering models
+      // enough room to emit one complete tool call and its short report.
+      output: s.provider === 'go' ? 2048 : 8192,
       steps: spec.extras.length || spec.writable.length > 1 ? 10 : 8,
       tools: spec.extras.length || spec.writable.length > 1 ? 8 : 6,
     };
@@ -903,6 +907,22 @@ export async function build(
             },
           ])
         : await host.plan(randomUUID(), goal.id);
+      // The Web conversation uses this durable event to show the Main → Work
+      // handoff in the original chat. The task projection remains the source
+      // of truth for assignments, while this event gives the user a readable
+      // milestone even before the first worker heartbeat arrives.
+      db.atomic(() => {
+        const run = db.need<{ session: string; revision: number }>('run', id);
+        db.event({
+          // Direct Work has no Main planner. Keep the same durable milestone
+          // shape while using a label that matches the actual lane.
+          kind: spec.direct ? 'model.dispatch' : 'model.plan',
+          subject: id,
+          run: id,
+          session: run.session,
+          revision: run.revision,
+        });
+      });
       const required = spec.independentReview ? 2 : 1;
       requireThat(
         result.tasks.length === required && new Set(c.listTasks().map((t) => t.profile)).size === required,

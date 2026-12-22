@@ -350,6 +350,7 @@ export function Overview({ c }: { c: Board }) {
           </button>
         </div>
       </section>
+      <InterruptedTurns c={c} />
     </div>
   );
 }
@@ -603,23 +604,25 @@ export function InterruptedTurns({ c }: { c: Board }) {
   if (!d) return records.error ? <Wait error={records.error} en={en} /> : null;
   if (!d.total) return null;
   return (
-    <section className="wb-card wb-decisions wb-interruptions">
+    <section className="wb-card wb-decisions wb-interruptions" data-testid="notifications">
       <header>
         <h2>
-          {en ? 'Interrupted replies and usage' : '中断与用量核查'} · {d.total}
+          {en ? 'Notifications' : '通知'} · {d.total}
         </h2>
         <span className="spacer" />
         <button type="button" onClick={() => c.open('health')}>
-          {en ? 'View usage' : '查看用量'}
+          {en ? 'View details' : '查看详情'}
         </button>
       </header>
       <p className="muted">
         {en
-          ? 'These are historical records. Opening a chat will not send a request.'
-          : '以下是历史记录，无需审批。打开会话不会重新发送消息。'}
+          ? 'Failures and interrupted replies are shown here. Opening a chat will not resend a request.'
+          : '失败和中断会显示在这里。打开会话只查看记录，不会自动重发请求。'}
       </p>
       {d.items.map((w) => {
         const resume = interrupted(w);
+        const failed = w.attention === 'failed' || w.state === 'failed';
+        const unknown = !failed && (w.attention === 'inspect' || w.state === 'review');
         const archived = c.snapshot.items.some((row) => row.id === w.session && row.state === 'archived');
         return (
           <button
@@ -633,7 +636,21 @@ export function InterruptedTurns({ c }: { c: Board }) {
               <b>{title(c, w.session)}</b>
               <small>
                 {modeLabel(w.mode, en)} · {time(w.created, en)} ·{' '}
-                {resume ? (en ? 'Reply interrupted' : '回复中断') : en ? 'Usage unconfirmed' : '用量未确认'}
+                {resume
+                  ? en
+                    ? 'Reply interrupted'
+                    : '回复中断'
+                  : failed
+                    ? en
+                      ? 'Run failed'
+                      : '执行失败'
+                    : unknown
+                      ? en
+                        ? 'Outcome needs checking'
+                        : '结果待核查'
+                    : en
+                      ? 'Usage unconfirmed'
+                      : '用量未确认'}
               </small>
             </span>
             <span className="wb-jump">
@@ -645,6 +662,10 @@ export function InterruptedTurns({ c }: { c: Board }) {
                   ? en
                     ? 'Continue in chat'
                     : '回到会话继续'
+                  : failed
+                    ? en
+                      ? 'View reason'
+                      : '查看原因'
                   : en
                     ? 'View message'
                     : '查看原消息'}

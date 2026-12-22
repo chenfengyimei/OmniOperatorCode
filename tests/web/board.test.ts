@@ -231,6 +231,15 @@ test('a historical empty build has the same failed status in the chat, board and
         db.put('binding', run, { trust });
         db.put('input', run, { project, session, key, text: 'Build a website', mode: 'build' });
         db.put('review', run, { payload: { changes: [] } });
+        // Simulate a browser that lost the response after the host had already
+        // settled the submission. The terminal run is the authoritative owner
+        // and must release the old intent from the inbox.
+        db.put('web-intent', randomUUID(), {
+          trust,
+          state: 'checking',
+          action: 'submit',
+          reference: run,
+        });
         db.event({ kind: 'run.completed', subject: run, session, run, revision: 3 });
       });
     } finally {
@@ -243,7 +252,16 @@ test('a historical empty build has the same failed status in the chat, board and
         items: [{ id: run, state: 'failed', reason: 'NO_CHANGE', answer: '', review: false }],
       });
       const overview = boardPages.overview(await call({ action: 'overview', ...window }));
+      expect(overview).toMatchObject({ pending: 0 });
       expect(overview.items[0]).toMatchObject({ run, state: 'failed', attention: 'failed', result: null });
+      const attention = boardPages.overview(
+        await call({ action: 'overview', ...window, scope: 'attention' }),
+      );
+      expect(attention).toMatchObject({ pending: 0, items: [] });
+      const notifications = boardPages.overview(
+        await call({ action: 'overview', ...window, scope: 'interruptions' }),
+      );
+      expect(notifications.items).toMatchObject([{ run, state: 'failed', attention: 'failed' }]);
       const activity = boardPages.activity(await call({ action: 'activity', ...window, run }));
       expect(activity.items).toContainEqual(
         expect.objectContaining({ run, kind: 'run', state: 'failed', proof: 'failed' }),

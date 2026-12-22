@@ -31,6 +31,7 @@ type Row = Pick<Task, 'id' | 'profile' | 'state' | 'generation' | 'revision' | '
 type Dependency = { run: string; task: string; workstream: string; planId: string; requires: string[] };
 type Edge = ExecutionPage['items'][number];
 type Node = Edge['target'];
+type WebIntent = { trust: number; state: string; action: string; reference?: string };
 function counts(rows: Row[]) {
   const has = (...states: string[]) => rows.filter((r) => states.includes(r.state)).length;
   return {
@@ -326,16 +327,48 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     .list<ProductApproval>('approval')
     .filter((a) => a.project === p.id && a.state === 'pending' && runs.has(a.run));
   const positions = new Map(approvals.map((a, i) => [a.run, i]));
+  const approvalsById = new Map(
+    db
+      .list<ProductApproval>('approval')
+      .filter((a) => a.project === p.id && runs.has(a.run))
+      .map((a) => [a.id, a]),
+  );
   const intents = db
-    .list<{ trust: number; state: string; reference?: string }>('web-intent')
+    .list<WebIntent>('web-intent')
     .filter((i) => i.trust === trust && i.state === 'checking');
-  const unresolved = new Set(intents.map((i) => i.reference));
+  // A browser may lose the response after the host has already accepted a
+  // submission or approval. Those records are settled by the authoritative
+  // run/approval projection and must not keep the inbox open forever. An
+  // intent with no verifiable owner remains actionable and is still counted.
+  const needsIntentCheck = (i: WebIntent) => {
+    if (i.action === 'submit' || i.action === 'feedback') return !i.reference || !runs.has(i.reference);
+    if (i.action === 'create') return !i.reference || !sessions.has(i.reference);
+    if (i.action === 'decide') return !i.reference || !approvalsById.has(i.reference);
+    return true;
+  };
+  const pendingIntents = intents.filter(needsIntentCheck);
+  const unresolved = new Set(pendingIntents.map((i) => i.reference));
   const eligible = new Set<string>();
   if (relevant.some((r) => r.mode === 'build' && r.state === 'completed')) {
     try {
       for (const item of recentBuilds(db, trust)) eligible.add(item.decision.id);
     } catch {
       eligible.clear();
+    }
+  }
+  // Several browser retries can finish with the same candidate tree. Only the
+  // newest copy should occupy the inbox. Older copies remain visible in the
+  // result history, but they no longer ask the user to verify the same files
+  // a second time.
+  const latestCandidate = new Map<string, string>();
+  for (const run of relevant) {
+    if (buildResult(db, run) !== 'candidate') continue;
+    try {
+      const review = recentReviews(db, trust, run.id)[0];
+      const candidate = review?.decision.candidate;
+      if (candidate && !latestCandidate.has(candidate)) latestCandidate.set(candidate, run.id);
+    } catch {
+      // summarize() will expose an unknown result for malformed evidence.
     }
   }
   function summarize(r: ProductRun): Summary {
@@ -418,21 +451,24 @@ export function board(db: Journal, p: ProductProject, q: Query) {
           kind: ticket?.kind ?? null,
           delivery: ticket?.state ?? null,
         };
-        if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown') attention = 'inspect';
-        else if (!attention && result.files && ticket?.state !== 'committed') {
-          if (proof === 'failed') attention = 'failed';
-          else if (proof === 'missing') attention = 'verify';
-          // An older candidate becomes stale after another candidate is
-          // written. Keep it in history, but do not turn it into a dead-end
-          // inbox item. Missing evidence for the current tree still needs
-          // inspection.
-          else if (proof === 'stale' && eligible.has(id) && (current || !evidence)) attention = 'inspect';
-          else if (proof === 'passed')
-            attention = delivery.pendingUntil
-              ? (ticket?.kind ?? 'delivery')
-              : delivery.kinds.includes('apply')
-                ? 'apply'
-                : null;
+        const duplicate = latestCandidate.get(candidate) !== id;
+        if (!duplicate) {
+          if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown') attention = 'inspect';
+          else if (!attention && result.files && ticket?.state !== 'committed') {
+            if (proof === 'failed') attention = 'failed';
+            else if (proof === 'missing') attention = 'verify';
+            // An older candidate becomes stale after another candidate is
+            // written. Keep it in history, but do not turn it into a dead-end
+            // inbox item. Missing evidence for the current tree still needs
+            // inspection.
+            else if (proof === 'stale' && eligible.has(id) && (current || !evidence)) attention = 'inspect';
+            else if (proof === 'passed')
+              attention = delivery.pendingUntil
+                ? (ticket?.kind ?? 'delivery')
+                : delivery.kinds.includes('apply')
+                  ? 'apply'
+                  : null;
+          }
         }
       } catch {
         attention = 'inspect';
@@ -483,11 +519,16 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     );
     const set = new Set(relevant.map((r) => r.id));
     const selected = rows.filter((t) => set.has(t.run));
-    const queue = all.filter((r) => r.attention);
+    // A failed run is a notification. It already reached a terminal state and
+    // cannot be advanced by an approval action. Keeping it in this queue made
+    // the inbox grow forever after the user had returned to the conversation.
+    // Unknown outcomes remain actionable because the user still has to inspect
+    // the original effect before anything can safely continue.
+    const queue = all.filter((r) => r.attention && r.attention !== 'failed');
     const linked = new Set(
       queue.filter((w) => w.attention === 'inspect').flatMap((w) => [w.run, w.result?.ticket]),
     );
-    const check = intents.filter(
+    const check = pendingIntents.filter(
       (i) => !q.session && !q.run && (!i.reference || !linked.has(i.reference)),
     ).length;
     const list =
@@ -496,10 +537,10 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         : q.scope === 'interruptions'
           ? all.filter(
               (r) =>
-                r.mode !== 'build' &&
-                (r.state === 'review' ||
-                  r.state === 'failed' ||
-                  alerts.get(r.run)?.charge?.state === 'unknown'),
+                r.attention === 'failed' ||
+                r.state === 'failed' ||
+                (r.mode !== 'build' &&
+                  (r.state === 'review' || alerts.get(r.run)?.charge?.state === 'unknown')),
             )
           : q.scope === 'results'
             ? all.filter((r) => r.result)
