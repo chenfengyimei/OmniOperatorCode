@@ -1,37 +1,87 @@
-# OWA GitAgent 代理介入机制研究归档
+# OWA Agent Intervention Study Archive
 
-本目录保存 OmniOperatorCode 本次 OWA 代理介入机制研究的执行代码、正式实验数据、研究报告和发布图片。归档内容位于 Git 分支 `research`。
+[English](README.md) · [简体中文](README.zh-CN.md)
 
-## 研究范围
+This directory contains the execution code, formal experiment data, research reports, and publication assets for the OmniOperatorCode study of the OWA agent intervention mechanism. The archive is stored on the Git branch `research`.
 
-- 研究主题：OWA 架构下的专业 Agent 介入机制
-- GitAgent：本次研究使用的第一个专业 Agent 案例
-- 正式实验：`experiment-1797929637931-32744`
-- 模型：`deepseek-v4.1-flash`
-- 运行规模：42 次项目级运行，每组 21 次
-- 正式数据目录：`data/formal-r4/experiment-1797929637931-32744`
+## A new Agent execution mechanism
 
-GitAgent 只代表一种专业介入能力。相同机制可以扩展到测试、部署、安全审计、数据库、文档处理等专业 Agent。Work 会话是项目任务的执行主体，Main 负责调度，专业 Agent 根据条件、Work 申请或用户指令按需介入并在完成后返回结果。Agent 作为介入能力参与任务链，不作为项目级 Work 会话建模。
+### Up to 76.4% lower token consumption and more durable Work contexts
 
-## 目录结构
+The core of OWA agent intervention is a clear execution relationship. **Main centrally orchestrates the project and dispatches tasks to Work sessions**, then invokes a specialized Agent when a predefined condition is met or specialized expertise is needed.
 
-- `code/` 研究执行代码、数据采集器、适配层、报告生成器和场景定义
-- `data/formal-r4/` 正式实验原始输出、逐次运行记录、汇总数据、比较结果和归档压缩包
-- `reports/` 实验方案、研究论文、研究报告
-- `reports/social/` 中文与英文发布图片、SVG 源文件和图片说明
+Work sessions are the primary execution units for project tasks. Work handles requirement understanding, code development, test verification, and result reporting. Specialized Agents handle domain-specific problems. They enter the current task flow when needed, use their own domain rules and dedicated context to complete the specialized work, return the result, and end the intervention.
 
-## 主要数据文件
+The mechanism is not tied to a single Agent. GitAgent is the first case selected for this study. It provides a concrete way to measure how Git intervention affects Work context, token consumption, and execution efficiency. The same mechanism can support testing, deployment, security auditing, database operations, documentation, and other specialized Agents.
 
-- `data/formal-r4/experiment-1797929637931-32744/manifest.json` 实验元数据
-- `data/formal-r4/experiment-1797929637931-32744/run-summary.jsonl` 每次运行的结构化记录
-- `data/formal-r4/experiment-1797929637931-32744/summary.json` 汇总统计
-- `data/formal-r4/experiment-1797929637931-32744/comparison.json` 两组比较数据
-- `data/formal-r4/experiment-1797929637931-32744/comparison.md` 可读比较表
-- `data/formal-r4/experiment-1797929637931-32744/research-report.md` 基于正式数据生成的报告
+In 42 controlled runs with a real model, the OWA intervention group produced the following results:
 
-## 复现实验和报告
+- Average Work input tokens fell by **76.4%**
+- Total tokens, including GitAgent, fell by **36.3%**
+- End-to-end execution time fell by **35.9%**
+- Integration-stage time fell by **56.8%**
+- Development completion reached **100%**
+- Scenario-aware expected-outcome success reached **100%**
 
-在仓库根目录执行以下命令可以使用归档代码。实时模型运行需要在运行环境中自行设置 API Key，归档中不保存任何密钥。
+### How a task runs
+
+1. **Main orchestrates the project**
+   Main creates the project, builds the execution plan, and dispatches tasks to one or more Work sessions.
+
+2. **Work sessions execute continuously**
+   Work handles requirements analysis, code changes, test verification, and development evidence. Each Work context keeps the general information needed for its current task and advances the task based on its execution state.
+
+3. **A specialized Agent is invoked at the appropriate moment**
+   Intervention can be triggered in several ways:
+
+   - A task state satisfies a predefined condition
+   - Work identifies a problem outside its current responsibility and requests help
+   - A user directly requests a particular specialized Agent
+   - Main starts an intervention according to the project plan, policy, or governance state
+   - A domain stage requires specialized checking, handling, or recovery
+
+   Git integration is only one intervention scenario. Testing, deployment, auditing, and other specialized tasks can use the same mechanism.
+
+4. **The specialized Agent uses dedicated context**
+   GitAgent, for example, uses Git-specific rules and context to handle branch operations, commits, merges, conflict resolution, pushes, and remote-state verification. Other specialized Agents handle their own domain rules.
+
+5. **The result is returned and the intervention ends**
+   The specialized Agent returns the result, verification information, and required evidence to the current Work session or Main. Work continues the primary task, and the specialized Agent is released after the intervention.
+
+This design keeps Work focused on the primary task and brings specialized Agents into the execution flow only when they are needed. Git rules, deployment procedures, testing workflows, and security-audit requirements do not accumulate in the general Work context. This reduces context growth and limits attention loss caused by unrelated rules.
+
+**OWA gives Main responsibility for orchestration, Work responsibility for execution, and specialized Agents responsibility for on-demand intervention. GitAgent is one measurable case. The mechanism can extend across specialized domains while reducing context-token consumption, shortening execution time, and improving the efficiency of complex tasks.**
+
+## Study scope
+
+- Research topic  Specialized Agent intervention in the OWA architecture
+- GitAgent  The first specialized-Agent case in this study
+- Formal experiment  `experiment-1797929637931-32744`
+- Model  `deepseek-v4.1-flash`
+- Scale  42 project-level runs, with 21 runs per group
+- Formal data directory  `data/formal-r4/experiment-1797929637931-32744`
+
+In this model, Work sessions remain the project-task execution units and Main remains the scheduler. An Agent participates as an intervention capability and is not modeled as a project-level Work session.
+
+## Directory structure
+
+- `code/` experiment entry points, adapters, collectors, report generators, and scenario definitions
+- `data/formal-r4/` formal raw outputs, per-run records, aggregate data, comparison results, and the archive zip
+- `reports/` experiment plan, research paper, and final research report
+- `reports/social/` Chinese and English publication images, SVG sources, and image notes
+
+## Main data files
+
+- `data/formal-r4/experiment-1797929637931-32744/manifest.json` experiment metadata
+- `data/formal-r4/experiment-1797929637931-32744/run-summary.jsonl` structured record for every run
+- `data/formal-r4/experiment-1797929637931-32744/summary.json` aggregate statistics
+- `data/formal-r4/experiment-1797929637931-32744/comparison.json` comparison data for the two groups
+- `data/formal-r4/experiment-1797929637931-32744/comparison.md` readable comparison table
+- `data/formal-r4/experiment-1797929637931-32744/research-report.md` report generated from the formal data
+
+## Reproducing the experiment and reports
+
+Run the following commands from the repository root. Live model runs require an API key to be configured in the runtime environment. No key is stored in this archive.
 
 ```powershell
 node research/owa-git-agent-study/code/owa-git-agent-experiment.mjs --help
@@ -40,8 +90,8 @@ node research/owa-git-agent-study/code/owa-git-agent-experiment-report.mjs <expe
 node research/owa-git-agent-study/code/owa-git-agent-research-report.mjs <experiment-directory> --write-doc <report-path>
 ```
 
-正式实验的关键结论来自已归档的 r4 数据。图片文件由对应 SVG 源文件渲染生成，便于后续修改排版或发布尺寸。
+The formal conclusions use the archived r4 data. Publication images were rendered from their corresponding SVG sources so that layout and output dimensions can be revised later.
 
-## 归档说明
+## Archive note
 
-`.experiment-output/` 下的早期 debug、smoke 和 pilot 输出没有复制到本目录。它们用于调试和适配层验证，正式结论以 r4 数据和 `reports/` 中的研究文档为准。
+Early debug, smoke, and pilot outputs under `.experiment-output/` were not copied into this archive. They were used for adapter and integration debugging. The formal conclusions are based on the r4 data and the documents under `reports/`.
