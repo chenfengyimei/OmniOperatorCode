@@ -1,6 +1,6 @@
 # OWA GitAgent 代理介入机制研究归档
 
-本目录保存 OmniOperatorCode 本次 OWA 代理介入机制研究的执行代码、正式实验数据、研究报告和发布图片。归档内容位于 Git 分支 `研究分支`。
+本目录保存 OmniOperatorCode 本次 OWA 代理介入机制研究的执行代码、正式实验数据、研究报告和发布图片。归档内容位于 Git 分支 `research`。
 
 ## 研究范围
 
