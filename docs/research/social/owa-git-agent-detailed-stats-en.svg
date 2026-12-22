@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#f7f9fc"/>
+<rect x="0" y="0" width="1600" height="104" fill="#edf3fb"/>
+<text x="52" y="64" fill="#111827" font-family="Segoe UI, sans-serif" font-size="34" font-weight="800">OWA Agent Intervention</text>
+<text x="1548" y="44" text-anchor="end" fill="#3d5b86" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700">DISTRIBUTION SUMMARY</text>
+<text x="1548" y="72" text-anchor="end" fill="#66748a" font-family="Segoe UI, sans-serif" font-size="17">DeepSeek-V4.1-Flash · 42 runs · 21 / group</text>
+<line x1="0" y1="104" x2="1600" y2="104" stroke="#c8d0da" stroke-width="2"/>
+<g stroke="#cdd4dd" stroke-width="2">
+  <line x1="40" y1="130" x2="1540" y2="130"/><line x1="40" y1="180" x2="1540" y2="180"/><line x1="40" y1="230" x2="1540" y2="230"/>
+  <line x1="40" y1="280" x2="1540" y2="280"/>
+  <line x1="40" y1="330" x2="1540" y2="330"/>
+  <line x1="40" y1="380" x2="1540" y2="380"/>
+  <line x1="40" y1="430" x2="1540" y2="430"/>
+  <line x1="40" y1="480" x2="1540" y2="480"/>
+  <line x1="40" y1="530" x2="1540" y2="530"/>
+  <line x1="40" y1="580" x2="1540" y2="580"/>
+  <line x1="40" y1="630" x2="1540" y2="630"/>
+  <line x1="40" y1="680" x2="1540" y2="680"/>
+  <line x1="40" y1="130" x2="40" y2="680"/><line x1="400" y1="130" x2="400" y2="680"/><line x1="590" y1="130" x2="590" y2="680"/><line x1="780" y1="130" x2="780" y2="680"/><line x1="970" y1="130" x2="970" y2="680"/><line x1="1160" y1="130" x2="1160" y2="680"/><line x1="1350" y1="130" x2="1350" y2="680"/><line x1="1540" y1="130" x2="1540" y2="680"/>
+</g>
+<rect x="974" y="134" width="562" height="542" rx="17" fill="#ccdcff" fill-opacity="0.64"/>
+<g stroke="#aebfe0" stroke-width="1.5">
+  <line x1="975" y1="180" x2="1535" y2="180"/>
+  <line x1="975" y1="230" x2="1535" y2="230"/>
+  <line x1="975" y1="280" x2="1535" y2="280"/>
+  <line x1="975" y1="330" x2="1535" y2="330"/>
+  <line x1="975" y1="380" x2="1535" y2="380"/>
+  <line x1="975" y1="430" x2="1535" y2="430"/>
+  <line x1="975" y1="480" x2="1535" y2="480"/>
+  <line x1="975" y1="530" x2="1535" y2="530"/>
+  <line x1="975" y1="580" x2="1535" y2="580"/>
+  <line x1="975" y1="630" x2="1535" y2="630"/>
+  <line x1="975" y1="680" x2="1535" y2="680"/>
+  <line x1="1160" y1="135" x2="1160" y2="675"/><line x1="1350" y1="135" x2="1350" y2="675"/>
+</g>
+<rect x="974" y="134" width="562" height="542" rx="17" fill="none" stroke="#2f5ed0" stroke-width="4"/>
+<g font-family="Segoe UI, sans-serif" fill="#111827">
+<text x="60" y="163" font-size="20" font-weight="800">Metric</text>
+<text x="685" y="163" text-anchor="middle" font-size="24" font-weight="800">Baseline</text>
+<text x="1255" y="163" text-anchor="middle" font-size="24" font-weight="800">Intervention</text>
+<text x="495" y="213" text-anchor="middle" font-size="18" font-weight="700">Mean</text>
+<text x="685" y="213" text-anchor="middle" font-size="18" font-weight="700">Median</text>
+<text x="875" y="213" text-anchor="middle" font-size="18" font-weight="700">P95</text>
+<text x="1065" y="213" text-anchor="middle" font-size="18" font-weight="700">Mean</text>
+<text x="1255" y="213" text-anchor="middle" font-size="18" font-weight="700">Median</text>
+<text x="1445" y="213" text-anchor="middle" font-size="18" font-weight="700">P95</text>
+<text x="60" y="261" font-size="17" font-weight="700">End-to-end time (ms)</text>
+<text x="495" y="261" text-anchor="middle" font-size="18">8549.33</text>
+<text x="685" y="261" text-anchor="middle" font-size="18">5322.00</text>
+<text x="875" y="261" text-anchor="middle" font-size="18">28104.00</text>
+<text x="1065" y="261" text-anchor="middle" font-size="18" font-weight="800">5479.48</text>
+<text x="1255" y="261" text-anchor="middle" font-size="18" font-weight="800">5246.00</text>
+<text x="1445" y="261" text-anchor="middle" font-size="18" font-weight="800">6921.00</text>
+<text x="60" y="311" font-size="17" font-weight="700">Development time (ms)</text>
+<text x="495" y="311" text-anchor="middle" font-size="18">3641.10</text>
+<text x="685" y="311" text-anchor="middle" font-size="18">3305.00</text>
+<text x="875" y="311" text-anchor="middle" font-size="18">4032.00</text>
+<text x="1065" y="311" text-anchor="middle" font-size="18" font-weight="800">3360.57</text>
+<text x="1255" y="311" text-anchor="middle" font-size="18" font-weight="800">3198.00</text>
+<text x="1445" y="311" text-anchor="middle" font-size="18" font-weight="800">4039.00</text>
+<text x="60" y="361" font-size="17" font-weight="700">Integration time (ms)</text>
+<text x="495" y="361" text-anchor="middle" font-size="18">4908.10</text>
+<text x="685" y="361" text-anchor="middle" font-size="18">1751.00</text>
+<text x="875" y="361" text-anchor="middle" font-size="18">19347.00</text>
+<text x="1065" y="361" text-anchor="middle" font-size="18" font-weight="800">2118.90</text>
+<text x="1255" y="361" text-anchor="middle" font-size="18" font-weight="800">1999.00</text>
+<text x="1445" y="361" text-anchor="middle" font-size="18" font-weight="800">3503.00</text>
+<text x="60" y="411" font-size="17" font-weight="700">Work input tokens</text>
+<text x="495" y="411" text-anchor="middle" font-size="18">3984.62</text>
+<text x="685" y="411" text-anchor="middle" font-size="18">1482.00</text>
+<text x="875" y="411" text-anchor="middle" font-size="18">15395.00</text>
+<text x="1065" y="411" text-anchor="middle" font-size="18" font-weight="800">938.62</text>
+<text x="1255" y="411" text-anchor="middle" font-size="18" font-weight="800">338.00</text>
+<text x="1445" y="411" text-anchor="middle" font-size="18" font-weight="800">2119.00</text>
+<text x="60" y="461" font-size="17" font-weight="700">Work output tokens</text>
+<text x="495" y="461" text-anchor="middle" font-size="18">726.57</text>
+<text x="685" y="461" text-anchor="middle" font-size="18">245.00</text>
+<text x="875" y="461" text-anchor="middle" font-size="18">3063.00</text>
+<text x="1065" y="461" text-anchor="middle" font-size="18" font-weight="800">199.29</text>
+<text x="1255" y="461" text-anchor="middle" font-size="18" font-weight="800">126.00</text>
+<text x="1445" y="461" text-anchor="middle" font-size="18" font-weight="800">397.00</text>
+<text x="60" y="511" font-size="17" font-weight="700">GitAgent input tokens</text>
+<text x="495" y="511" text-anchor="middle" font-size="18">0.00</text>
+<text x="685" y="511" text-anchor="middle" font-size="18">0.00</text>
+<text x="875" y="511" text-anchor="middle" font-size="18">0.00</text>
+<text x="1065" y="511" text-anchor="middle" font-size="18" font-weight="800">1616.33</text>
+<text x="1255" y="511" text-anchor="middle" font-size="18" font-weight="800">342.00</text>
+<text x="1445" y="511" text-anchor="middle" font-size="18" font-weight="800">6023.00</text>
+<text x="60" y="561" font-size="17" font-weight="700">GitAgent output tokens</text>
+<text x="495" y="561" text-anchor="middle" font-size="18">0.00</text>
+<text x="685" y="561" text-anchor="middle" font-size="18">0.00</text>
+<text x="875" y="561" text-anchor="middle" font-size="18">0.00</text>
+<text x="1065" y="561" text-anchor="middle" font-size="18" font-weight="800">248.86</text>
+<text x="1255" y="561" text-anchor="middle" font-size="18" font-weight="800">120.00</text>
+<text x="1445" y="561" text-anchor="middle" font-size="18" font-weight="800">706.00</text>
+<text x="60" y="611" font-size="17" font-weight="700">Total tokens</text>
+<text x="495" y="611" text-anchor="middle" font-size="18">4711.19</text>
+<text x="685" y="611" text-anchor="middle" font-size="18">1695.00</text>
+<text x="875" y="611" text-anchor="middle" font-size="18">18458.00</text>
+<text x="1065" y="611" text-anchor="middle" font-size="18" font-weight="800">3003.10</text>
+<text x="1255" y="611" text-anchor="middle" font-size="18" font-weight="800">1517.00</text>
+<text x="1445" y="611" text-anchor="middle" font-size="18" font-weight="800">7864.00</text>
+<text x="60" y="661" font-size="17" font-weight="700">Work peak context (tokens)</text>
+<text x="495" y="661" text-anchor="middle" font-size="18">3629.62</text>
+<text x="685" y="661" text-anchor="middle" font-size="18">1089.00</text>
+<text x="875" y="661" text-anchor="middle" font-size="18">13157.00</text>
+<text x="1065" y="661" text-anchor="middle" font-size="18" font-weight="800">788.05</text>
+<text x="1255" y="661" text-anchor="middle" font-size="18" font-weight="800">278.00</text>
+<text x="1445" y="661" text-anchor="middle" font-size="18" font-weight="800">1691.00</text>
+</g>
+<rect x="40" y="700" width="1500" height="140" rx="18" fill="#eef2f7" stroke="#d2dae5" stroke-width="2"/>
+<text x="800" y="728" text-anchor="middle" fill="#27364d" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700">Notes</text>
+<text x="800" y="758" text-anchor="middle" fill="#4d5d73" font-family="Segoe UI, sans-serif" font-size="16">Mean, median, and P95 are computed over 21 runs per group. Work output tokens are collected from Work sessions and included in total tokens.</text>
+<text x="800" y="786" text-anchor="middle" fill="#7a8799" font-family="Segoe UI, sans-serif" font-size="15">GitAgent metrics are zero in baseline and included in intervention accounting. Values are shown at two-decimal precision.</text>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#050d1c"/><stop offset="0.55" stop-color="#0a152c"/><stop offset="1" stop-color="#1b1238"/></linearGradient>
+    <linearGradient id="barBase" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2d78bb"/><stop offset="1" stop-color="#48c7ed"/></linearGradient>
+    <linearGradient id="barOwa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b56dc"/><stop offset="1" stop-color="#c17bff"/></linearGradient>
+    <linearGradient id="success" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#52e1cf"/><stop offset="1" stop-color="#7ca6ff"/></linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <circle cx="1450" cy="120" r="280" fill="#5932a5" opacity="0.18"/>
+  <circle cx="1360" cy="120" r="160" fill="#3e96ff" opacity="0.12"/>
+  <path d="M0 690 C320 620 430 820 760 730 S1300 590 1600 720" fill="none" stroke="#5d5ce8" stroke-opacity="0.28" stroke-width="3"/>
+  <text x="80" y="76" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="4">RESULTS / 42 RUNS</text>
+  <text x="80" y="148" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="54" font-weight="800">数据结论，一页看懂</text>
+  <text x="82" y="194" fill="#b9c9e6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="22">The intervention changes context ownership more than delivery rate.</text>
+
+  <g transform="translate(80 240)">
+    <rect width="930" height="520" rx="24" fill="#091a35" stroke="#37679c" stroke-opacity="0.8" stroke-width="2"/>
+    <text x="34" y="52" fill="#e9f5ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="22" font-weight="700">核心指标对比</text>
+    <g transform="translate(34 88)">
+      <rect x="0" y="0" width="16" height="16" rx="4" fill="url(#barBase)"/><text x="26" y="14" fill="#a6c8e9" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">常规组 / Baseline</text>
+      <rect x="210" y="0" width="16" height="16" rx="4" fill="url(#barOwa)"/><text x="236" y="14" fill="#cbbff3" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">OWA 介入组 / Intervention</text>
+    </g>
+    <g transform="translate(34 136)">
+      <text x="0" y="16" fill="#bed2ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19">严格正向发布率</text><text x="340" y="16" fill="#d6e8ff" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">71.4%</text><text x="400" y="16" fill="#dbcfff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">71.4%</text>
+      <rect x="0" y="30" width="300" height="14" rx="7" fill="#142b4d"/><rect x="0" y="30" width="214" height="14" rx="7" fill="url(#barBase)"/><rect x="400" y="30" width="300" height="14" rx="7" fill="#1f1846"/><rect x="400" y="30" width="214" height="14" rx="7" fill="url(#barOwa)"/>
+    </g>
+    <g transform="translate(34 226)">
+      <text x="0" y="16" fill="#bed2ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19">按场景预期结果成功率</text><text x="340" y="16" fill="#72e5cc" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">100%</text><text x="400" y="16" fill="#72e5cc" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">100%</text>
+      <rect x="0" y="30" width="300" height="14" rx="7" fill="#142b4d"/><rect x="0" y="30" width="300" height="14" rx="7" fill="url(#success)"/><rect x="400" y="30" width="300" height="14" rx="7" fill="#1f1846"/><rect x="400" y="30" width="300" height="14" rx="7" fill="url(#success)"/>
+    </g>
+    <g transform="translate(34 316)">
+      <text x="0" y="16" fill="#bed2ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19">Work 输入 Token 均值</text><text x="340" y="16" fill="#d6e8ff" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">3,984.62</text><text x="400" y="16" fill="#dbcfff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">938.62</text>
+      <rect x="0" y="30" width="300" height="14" rx="7" fill="#142b4d"/><rect x="0" y="30" width="300" height="14" rx="7" fill="url(#barBase)"/><rect x="400" y="30" width="300" height="14" rx="7" fill="#1f1846"/><rect x="400" y="30" width="71" height="14" rx="7" fill="url(#barOwa)"/>
+    </g>
+    <g transform="translate(34 406)">
+      <text x="0" y="16" fill="#bed2ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19">端到端耗时均值</text><text x="340" y="16" fill="#d6e8ff" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">8.55s</text><text x="400" y="16" fill="#dbcfff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19" font-weight="700">5.48s</text>
+      <rect x="0" y="30" width="300" height="14" rx="7" fill="#142b4d"/><rect x="0" y="30" width="300" height="14" rx="7" fill="url(#barBase)"/><rect x="400" y="30" width="300" height="14" rx="7" fill="#1f1846"/><rect x="400" y="30" width="192" height="14" rx="7" fill="url(#barOwa)"/>
+    </g>
+    <text x="0" y="494" fill="#88a9cf" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">均值，n = 21 runs / group · token 指模型统计口径</text>
+  </g>
+
+  <g transform="translate(1050 240)">
+    <rect width="470" height="520" rx="24" fill="#131637" stroke="#876dff" stroke-opacity="0.74" stroke-width="2"/>
+    <text x="32" y="55" fill="#c7bbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="800" letter-spacing="1">READ THE RESULT</text>
+    <text x="32" y="110" fill="#fff8ea" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="42" font-weight="800">100%</text>
+    <text x="32" y="144" fill="#d8cef7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="19">场景预期结果成功</text>
+    <line x1="32" y1="178" x2="438" y2="178" stroke="#aa9bff" stroke-opacity="0.35"/>
+    <circle cx="43" cy="224" r="6" fill="#71e6cb"/><text x="64" y="231" fill="#e8e4fb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">S3 → conflict 是预期结果</text>
+    <circle cx="43" cy="276" r="6" fill="#71e6cb"/><text x="64" y="283" fill="#e8e4fb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">S5 → rejected 是预期结果</text>
+    <circle cx="43" cy="328" r="6" fill="#71e6cb"/><text x="64" y="335" fill="#e8e4fb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">负向场景按场景口径计为成功</text>
+    <circle cx="43" cy="380" r="6" fill="#ffc679"/><text x="64" y="387" fill="#f9e5c6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">严格正向发布率没有提升</text>
+    <text x="32" y="444" fill="#c7bbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700">GitAgent overhead is counted</text>
+    <text x="32" y="478" fill="#a9a5cb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">mean model time 2.12s · P95 3.50s</text>
+    <text x="32" y="505" fill="#a9a5cb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">GitAgent tokens included in total</text>
+  </g>
+
+  <text x="80" y="838" fill="#a8bddc" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17">OWA × GitAgent · controlled study · 3 reps × 7 scenarios · strict metrics and scenario-aware metrics reported separately</text>
+</svg>

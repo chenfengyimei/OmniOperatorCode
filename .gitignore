@@ -8,6 +8,7 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+.experiment-output/
 .env
 .env.*
 !.env.example

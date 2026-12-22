@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#061328"/><stop offset="0.55" stop-color="#0a1024"/><stop offset="1" stop-color="#190d32"/></linearGradient>
+    <linearGradient id="panelA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b2343"/><stop offset="1" stop-color="#0c1730"/></linearGradient>
+    <linearGradient id="panelB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#211b54"/><stop offset="1" stop-color="#151334"/></linearGradient>
+    <linearGradient id="metric" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#33d7ff"/><stop offset="1" stop-color="#8f7bff"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <path d="M-80 170 C300 40 420 280 760 165 S1280 20 1720 205" fill="none" stroke="#2b82ff" stroke-opacity="0.24" stroke-width="2"/>
+  <path d="M-100 820 C370 650 580 940 920 760 S1370 660 1700 780" fill="none" stroke="#a56dff" stroke-opacity="0.26" stroke-width="3"/>
+  <g opacity="0.18" stroke="#6897ce" stroke-width="1"><path d="M0 120H1600"/><path d="M0 240H1600"/><path d="M0 360H1600"/><path d="M0 480H1600"/><path d="M0 600H1600"/><path d="M0 720H1600"/><path d="M120 0V900"/><path d="M320 0V900"/><path d="M520 0V900"/><path d="M720 0V900"/><path d="M920 0V900"/><path d="M1120 0V900"/><path d="M1320 0V900"/><path d="M1520 0V900"/></g>
+  <text x="80" y="78" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="4">SYSTEM DESIGN / CONTEXT BOUNDARIES</text>
+  <text x="80" y="150" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="52" font-weight="800">同一套任务，不同的上下文边界</text>
+  <text x="82" y="195" fill="#b9c9e6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="23">Same task. Different ownership of Git work.</text>
+
+  <g transform="translate(80 252)">
+    <rect width="690" height="420" rx="24" fill="url(#panelA)" stroke="#2b76bf" stroke-opacity="0.78" stroke-width="2"/>
+    <text x="34" y="54" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="800" letter-spacing="2">常规组 / BASELINE</text>
+    <text x="34" y="92" fill="#dbeaff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="22">Work 会话同时承担开发与 Git 集成</text>
+    <g transform="translate(34 142)">
+      <rect x="0" y="0" width="154" height="76" rx="16" fill="#14355c" stroke="#56c6f4" stroke-opacity="0.8"/><text x="77" y="34" text-anchor="middle" fill="#e9f7ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="21" font-weight="700">Work A/B</text><text x="77" y="59" text-anchor="middle" fill="#9ec7e7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">开发上下文</text>
+      <path d="M170 38H230" stroke="#55cfff" stroke-width="3"/><path d="M220 30l12 8-12 8" fill="none" stroke="#55cfff" stroke-width="3"/>
+      <rect x="244" y="0" width="176" height="76" rx="16" fill="#14355c" stroke="#56c6f4" stroke-opacity="0.8"/><text x="332" y="34" text-anchor="middle" fill="#e9f7ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="21" font-weight="700">完成开发</text><text x="332" y="59" text-anchor="middle" fill="#9ec7e7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">继续持有上下文</text>
+      <path d="M436 38H496" stroke="#55cfff" stroke-width="3"/><path d="M486 30l12 8-12 8" fill="none" stroke="#55cfff" stroke-width="3"/>
+      <rect x="510" y="0" width="146" height="76" rx="16" fill="#193b5f" stroke="#56c6f4" stroke-opacity="0.8"/><text x="583" y="34" text-anchor="middle" fill="#e9f7ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="21" font-weight="700">合并 / 推送</text><text x="583" y="59" text-anchor="middle" fill="#9ec7e7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">Work 执行 Git</text>
+    </g>
+    <line x1="34" y1="260" x2="656" y2="260" stroke="#6d9cc7" stroke-opacity="0.34"/>
+    <text x="34" y="304" fill="#b8d1ef" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20">Work Git integration ops</text>
+    <text x="656" y="308" text-anchor="end" fill="#f6fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="38" font-weight="800">39</text>
+    <text x="34" y="354" fill="#88a9cf" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">Git 规范与开发上下文共享同一会话</text>
+  </g>
+
+  <g transform="translate(830 252)">
+    <rect width="690" height="420" rx="24" fill="url(#panelB)" stroke="#8972ff" stroke-opacity="0.84" stroke-width="2"/>
+    <text x="34" y="54" fill="#c7bbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="800" letter-spacing="2">OWA 介入 / INTERVENTION</text>
+    <text x="34" y="92" fill="#ebe8ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="22">GitAgent 在需要时介入，完成后返回并回收</text>
+    <g transform="translate(34 142)">
+      <rect x="0" y="0" width="132" height="76" rx="16" fill="#2d255d" stroke="#b19cff" stroke-opacity="0.85"/><text x="66" y="34" text-anchor="middle" fill="#f2edff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="700">Work A/B</text><text x="66" y="59" text-anchor="middle" fill="#c6b9ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">只做开发</text>
+      <path d="M146 38H192" stroke="#bba7ff" stroke-width="3"/><path d="M182 30l12 8-12 8" fill="none" stroke="#bba7ff" stroke-width="3"/>
+      <rect x="204" y="0" width="136" height="76" rx="16" fill="#2d255d" stroke="#b19cff" stroke-opacity="0.85"/><text x="272" y="34" text-anchor="middle" fill="#f2edff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="700">交接</text><text x="272" y="59" text-anchor="middle" fill="#c6b9ee" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">介入点</text>
+      <path d="M354 38H400" stroke="#bba7ff" stroke-width="3"/><path d="M390 30l12 8-12 8" fill="none" stroke="#bba7ff" stroke-width="3"/>
+      <rect x="412" y="0" width="142" height="76" rx="16" fill="#3b2b5d" stroke="#ffc679" stroke-opacity="0.9"/><text x="483" y="34" text-anchor="middle" fill="#fff7e9" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="700">GitAgent</text><text x="483" y="59" text-anchor="middle" fill="#f5d8ad" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="16">合并 / 推送 / 校验</text>
+      <path d="M568 38H612" stroke="#ffcc7d" stroke-width="3"/><path d="M602 30l12 8-12 8" fill="none" stroke="#ffcc7d" stroke-width="3"/>
+      <circle cx="640" cy="38" r="16" fill="#4a346a" stroke="#ffc679" stroke-width="2"/><path d="M632 38l6 6 11-14" fill="none" stroke="#fff7e9" stroke-width="3"/>
+    </g>
+    <line x1="34" y1="260" x2="656" y2="260" stroke="#a792ff" stroke-opacity="0.32"/>
+    <text x="34" y="304" fill="#d2c7f7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20">Work Git integration ops</text>
+    <text x="656" y="308" text-anchor="end" fill="#fff9eb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="38" font-weight="800">0</text>
+    <text x="34" y="354" fill="#aaa3d0" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">GitAgent 使用独立上下文，模型用量计入总量</text>
+  </g>
+
+  <g transform="translate(80 730)">
+    <rect width="1440" height="108" rx="20" fill="#0b1630" stroke="#3b5b91" stroke-opacity="0.7"/>
+    <g transform="translate(32 22)">
+      <text x="0" y="22" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17" font-weight="700" letter-spacing="1">PEAK CONTEXT</text>
+      <text x="0" y="68" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="32" font-weight="800">3,629.62 → 788.05</text><text x="310" y="67" fill="#71e6cb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="25" font-weight="800">−78.3%</text>
+    </g>
+    <g transform="translate(530 22)">
+      <text x="0" y="22" fill="#c7bbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17" font-weight="700" letter-spacing="1">WORK INPUT TOKENS</text>
+      <text x="0" y="68" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="32" font-weight="800">3,984.62 → 938.62</text><text x="330" y="67" fill="#71e6cb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="25" font-weight="800">−76.4%</text>
+    </g>
+    <g transform="translate(1040 22)">
+      <text x="0" y="22" fill="#ffd39b" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="17" font-weight="700" letter-spacing="1">INTEGRATION TIME</text>
+      <text x="0" y="68" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="32" font-weight="800">4.91s → 2.12s</text><text x="290" y="67" fill="#71e6cb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="25" font-weight="800">−56.8%</text>
+    </g>
+  </g>
+</svg>

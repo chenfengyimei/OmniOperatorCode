@@ -1,0 +1,455 @@
+{
+  "source": "C:\\Users\\Administrator\\Documents\\ChatGPT\\omniCode\\OmniOperatorCode\\.experiment-output\\owa-git-agent-live-formal-r4\\experiment-1797929637931-32744",
+  "rows": 42,
+  "conditions": {
+    "baseline": {
+      "runs": 21,
+      "metrics": {
+        "strict_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 0.7142857142857143,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_outcome_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_integration_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_acceptance_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "git_agent_input_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "git_agent_output_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "git_agent_model_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "e2e_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 8549.333333333334,
+          "median": 5322,
+          "p95": 28104
+        },
+        "development_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 3641.095238095238,
+          "median": 3305,
+          "p95": 4032
+        },
+        "integration_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 4908.0952380952385,
+          "median": 1751,
+          "p95": 19347
+        },
+        "work_input_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 3984.6190476190477,
+          "median": 1482,
+          "p95": 15395
+        },
+        "work_output_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 726.5714285714286,
+          "median": 245,
+          "p95": 3063
+        },
+        "total_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 4711.190476190476,
+          "median": 1695,
+          "p95": 18458
+        },
+        "peak_work_context_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 3629.6190476190477,
+          "median": 1089,
+          "p95": 13157
+        },
+        "git_context_ratio": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 0.020191473088790806,
+          "median": 0.0014245014245014246,
+          "p95": 0.10509088783681103
+        },
+        "work_git_integration_ops": {
+          "unit": "count",
+          "n": 21,
+          "mean": 1.8571428571428572,
+          "median": 2,
+          "p95": 3
+        },
+        "tool_error_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0.14285714285714285,
+          "median": 0,
+          "p95": 1
+        },
+        "merge_conflict_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "git_retry_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        }
+      }
+    },
+    "intervention": {
+      "runs": 21,
+      "metrics": {
+        "strict_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 0.7142857142857143,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_outcome_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_integration_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "scenario_acceptance_success": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 1,
+          "median": 1,
+          "p95": 1
+        },
+        "git_agent_input_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 1616.3333333333333,
+          "median": 342,
+          "p95": 6023
+        },
+        "git_agent_output_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 248.85714285714286,
+          "median": 120,
+          "p95": 706
+        },
+        "git_agent_model_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 2115.7619047619046,
+          "median": 1997,
+          "p95": 3500
+        },
+        "e2e_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 5479.476190476191,
+          "median": 5246,
+          "p95": 6921
+        },
+        "development_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 3360.5714285714284,
+          "median": 3198,
+          "p95": 4039
+        },
+        "integration_time_ms": {
+          "unit": "milliseconds",
+          "n": 21,
+          "mean": 2118.904761904762,
+          "median": 1999,
+          "p95": 3503
+        },
+        "work_input_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 938.6190476190476,
+          "median": 338,
+          "p95": 2119
+        },
+        "work_output_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 199.28571428571428,
+          "median": 126,
+          "p95": 397
+        },
+        "total_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 3003.095238095238,
+          "median": 1517,
+          "p95": 7864
+        },
+        "peak_work_context_tokens": {
+          "unit": "tokens",
+          "n": 21,
+          "mean": 788.047619047619,
+          "median": 278,
+          "p95": 1691
+        },
+        "git_context_ratio": {
+          "unit": "ratio",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "work_git_integration_ops": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "tool_error_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0.14285714285714285,
+          "median": 0,
+          "p95": 1
+        },
+        "merge_conflict_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        },
+        "git_retry_count": {
+          "unit": "count",
+          "n": 21,
+          "mean": 0,
+          "median": 0,
+          "p95": 0
+        }
+      }
+    }
+  },
+  "paired": {
+    "strict_success": {
+      "unit": "ratio",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "scenario_outcome_success": {
+      "unit": "ratio",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "scenario_integration_success": {
+      "unit": "ratio",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "scenario_acceptance_success": {
+      "unit": "ratio",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "git_agent_input_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 1616.3333333333333,
+        "median": 342,
+        "p95": 6023
+      }
+    },
+    "git_agent_output_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 248.85714285714286,
+        "median": 120,
+        "p95": 706
+      }
+    },
+    "git_agent_model_time_ms": {
+      "unit": "milliseconds",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 2115.7619047619046,
+        "median": 1997,
+        "p95": 3500
+      }
+    },
+    "e2e_time_ms": {
+      "unit": "milliseconds",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -3069.8571428571427,
+        "median": -184,
+        "p95": 2095
+      }
+    },
+    "development_time_ms": {
+      "unit": "milliseconds",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -280.5238095238095,
+        "median": -274,
+        "p95": 506
+      }
+    },
+    "integration_time_ms": {
+      "unit": "milliseconds",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -2789.190476190476,
+        "median": 65,
+        "p95": 1699
+      }
+    },
+    "work_input_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -3046,
+        "median": -405,
+        "p95": 439
+      }
+    },
+    "work_output_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -527.2857142857143,
+        "median": -60,
+        "p95": 45
+      }
+    },
+    "total_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -1708.095238095238,
+        "median": -53,
+        "p95": 4713
+      }
+    },
+    "peak_work_context_tokens": {
+      "unit": "tokens",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -2841.5714285714284,
+        "median": -181,
+        "p95": 774
+      }
+    },
+    "git_context_ratio": {
+      "unit": "ratio",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -0.020191473088790806,
+        "median": -0.0014245014245014246,
+        "p95": -0.0003835826620636747
+      }
+    },
+    "work_git_integration_ops": {
+      "unit": "count",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": -1.8571428571428572,
+        "median": -2,
+        "p95": 0
+      }
+    },
+    "tool_error_count": {
+      "unit": "count",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "merge_conflict_count": {
+      "unit": "count",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    },
+    "git_retry_count": {
+      "unit": "count",
+      "intervention_minus_baseline": {
+        "n": 21,
+        "mean": 0,
+        "median": 0,
+        "p95": 0
+      }
+    }
+  }
+}

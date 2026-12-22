@@ -1,0 +1,24 @@
+{
+  "experiment_id": "experiment-1797929637931-32744",
+  "mode": "live",
+  "created_at": "2026-12-22T08:53:57.933Z",
+  "repository_revision": "230c099eb46863cffe8baa08f0f4892b1ef84017",
+  "node": "v26.13.1",
+  "platform": "win32",
+  "arch": "x64",
+  "condition": "both",
+  "scenarios": [
+    "S0-clean",
+    "S1-module-neighbors",
+    "S2-file-conflict",
+    "S3-stale-target",
+    "S4-lost-ack",
+    "S5-unauthorized-path",
+    "S6-restart-recovery"
+  ],
+  "repetitions": 3,
+  "seed": 20261222,
+  "data_contract": "owa-git-agent-experiment/v1",
+  "model_id": "deepseek-v4.1-flash",
+  "evidence_scope": "synthetic-project-with-live-model"
+}

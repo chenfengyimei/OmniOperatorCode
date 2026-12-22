@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#020817" stop-opacity="0.92"/>
+      <stop offset="0.62" stop-color="#020817" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#020817" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="bottomShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#020817" stop-opacity="0"/>
+      <stop offset="1" stop-color="#020817" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="cardBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b2446" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#0b1731" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="cardViolet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#211b55" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#101632" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="cardAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#382b22" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#11182e" stop-opacity="0.88"/>
+    </linearGradient>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <image href="owa-git-agent-release-background.png" x="0" y="0" width="1600" height="900" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1600" height="900" fill="url(#leftShade)"/>
+  <rect width="1600" height="900" fill="url(#bottomShade)"/>
+  <circle cx="120" cy="115" r="4" fill="#67e8f9" filter="url(#softGlow)"/>
+  <text x="96" y="100" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="4">OWA / AGENT INTERVENTION STUDY</text>
+  <text x="96" y="230" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="72" font-weight="800">代理介入机制</text>
+  <text x="100" y="286" fill="#d7e7ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="34" font-weight="500" letter-spacing="1">Agent intervention, measured.</text>
+  <text x="100" y="355" fill="#aac1e6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="22">42 runs  ·  3 reps × 7 scenarios  ·  DeepSeek-V4.1-Flash</text>
+
+  <g transform="translate(96 470)">
+    <rect x="0" y="0" width="420" height="190" rx="20" fill="url(#cardBlue)" stroke="#2e6cb3" stroke-opacity="0.7"/>
+    <text x="28" y="48" fill="#8be9ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="1">SCENARIO-AWARE SUCCESS</text>
+    <text x="28" y="122" fill="#f8fbff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="66" font-weight="800">100%</text>
+    <text x="28" y="160" fill="#aac1e6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20">两组均按场景预期完成</text>
+  </g>
+  <g transform="translate(548 470)">
+    <rect x="0" y="0" width="420" height="190" rx="20" fill="url(#cardViolet)" stroke="#8066ff" stroke-opacity="0.76"/>
+    <text x="28" y="48" fill="#c5b8ff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="1">WORK INPUT TOKENS</text>
+    <text x="28" y="122" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="66" font-weight="800">−76.4%</text>
+    <text x="28" y="160" fill="#c8c4e6" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20">3,984.62 → 938.62</text>
+  </g>
+  <g transform="translate(1000 470)">
+    <rect x="0" y="0" width="420" height="190" rx="20" fill="url(#cardAmber)" stroke="#e9aa5a" stroke-opacity="0.82"/>
+    <text x="28" y="48" fill="#ffd39b" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18" font-weight="700" letter-spacing="1">TOTAL TOKENS · INCLUDING GITAGENT</text>
+    <text x="28" y="122" fill="#fffaf2" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="66" font-weight="800">−36.3%</text>
+    <text x="28" y="160" fill="#ead9c7" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20">4,711.19 → 3,003.10</text>
+  </g>
+
+  <line x1="96" y1="762" x2="1504" y2="762" stroke="#8bb8e8" stroke-opacity="0.24"/>
+  <text x="96" y="810" fill="#d8e7fb" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="600">OWA × GitAgent</text>
+  <text x="96" y="844" fill="#9eb8dc" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">独立上下文 · 特化 Git 规范 · 介入完成后回收</text>
+  <text x="1504" y="810" fill="#f1f6ff" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="20" font-weight="700">Strict positive publish</text>
+  <text x="1504" y="844" fill="#a9c0df" text-anchor="end" font-family="Segoe UI, Microsoft YaHei, Noto Sans SC, sans-serif" font-size="18">71.4% baseline  ·  71.4% OWA</text>
+</svg>
