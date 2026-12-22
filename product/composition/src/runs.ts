@@ -12,6 +12,7 @@ import {
 import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { buildReviewRequiresInspection } from './build-recovery.js';
 import { type Connections, runModel, type Selection } from './connections.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentView } from './environment.js';
@@ -225,8 +226,7 @@ export function coordinator(
     const p = project();
     const binding = db.need<{ model: number; trust: number; direct?: true }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
-    if (run.mode === 'build')
-      requireThat(!all().some((v) => v.mode === 'build' && v.state === 'review'), 'REVIEW');
+    if (run.mode === 'build') requireThat(!all().some((v) => buildReviewRequiresInspection(db, v)), 'REVIEW');
     const s = runModel(db, run.id);
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
@@ -318,13 +318,18 @@ export function coordinator(
           // Keep a compact, non-sensitive milestone in the conversation event
           // stream. The UI can distinguish a Main handoff from a Work reply
           // without exposing model text or internal task identifiers.
-          db.event({
-            kind: 'model.response',
-            subject: run.id,
-            session: run.session,
-            run: run.id,
-            revision: completed.revision,
-          });
+          // A bridged Worker already journals each model step while the
+          // isolated guest streams it. Emit the completion milestone here for
+          // Chat and direct local builds only, so a bridged response is not
+          // displayed twice in the conversation timeline.
+          if (!work?.spec.bridge)
+            db.event({
+              kind: 'model.response',
+              subject: run.id,
+              session: run.session,
+              run: run.id,
+              revision: completed.revision,
+            });
           if (work && !check) sealBuild(db, completed);
         } else if (beforeReceipt && (modelFailure || modelLimit)) {
           // A provider failure or output-limit stop before the isolated guest
@@ -356,11 +361,7 @@ export function coordinator(
           change(r, 'review', {
             reason:
               modelFailure ??
-              (db.get('bridge-lost', run.id)
-                ? 'BRIDGE_LOST'
-                : work
-                  ? 'REVIEW'
-                  : 'MODEL_INTERRUPTED'),
+              (db.get('bridge-lost', run.id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
           });
         else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });

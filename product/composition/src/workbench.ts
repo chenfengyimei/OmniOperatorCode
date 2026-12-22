@@ -20,6 +20,7 @@ import {
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
+import { buildReviewRequiresInspection, checkpointHasRecovery } from './build-recovery.js';
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
@@ -498,13 +499,19 @@ export async function dispatch(
       case 'lookup':
         return { intent: intent(b.intent) ?? null };
       case 'diagnostics':
+        const checkpoint = db.get<{ unresolved?: string[] }>('checkpoint', 'latest');
         return {
           cursor,
           generation: db.generation,
-          checkpoint: db.get('checkpoint', 'latest') ?? null,
+          checkpoint: checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
           unresolved: db
             .list<ProductRun>('run')
-            .filter((r) => r.state === 'review' && bound(r.id))
+            .filter(
+              (r) =>
+                r.state === 'review' &&
+                bound(r.id) &&
+                (r.mode !== 'build' || buildReviewRequiresInspection(db, r)),
+            )
             .map(publicRun)
             .slice(-32),
         };

@@ -35,7 +35,13 @@ test('Main streams through Runtime, replay does not recharge and clear redacts h
       const [r, duplicate] = await Promise.all([c.submit(input), c.submit(input)]);
       expect(r.id).toBe(duplicate.id);
       const events = await collect(r.events());
-      expect(events.map((e) => e.kind)).toEqual(['run.queued', 'run.running', 'run.text', 'run.completed']);
+      expect(events.map((e) => e.kind)).toEqual([
+        'run.queued',
+        'run.running',
+        'run.text',
+        'run.completed',
+        'model.response',
+      ]);
       expect(await r.result()).toMatchObject({ answer: '回答内容', state: 'completed' });
       expect(await client.call('usage.get', { project: p.id })).toMatchObject({
         tokens: 21,

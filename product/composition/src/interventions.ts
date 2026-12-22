@@ -1,7 +1,8 @@
-import { readCases, type CaseView } from './cases.js';
-import type { Journal } from '@omnioperator/product-store';
 import type { ProductApproval, ProductRun, TerminalLease } from '@omnioperator/pd-contracts';
 import { pending } from '@omnioperator/product-core';
+import type { Journal } from '@omnioperator/product-store';
+import { buildReviewRequiresInspection } from './build-recovery.js';
+import { type CaseView, readCases } from './cases.js';
 
 type Related = { id: string; run: string; state: string; generation: number };
 type Decision = { id: string; kind?: string; run: string; trust: number; state: string; expires?: number };
@@ -40,7 +41,7 @@ export function interventions(db: Journal, trust: number, runs: ProductRun[]) {
     const https = db.get<{ state: string; revision: number; generation: number }>('https-mcp', id);
     const unresolved =
       https?.state === 'pending' ||
-      state === 'review' ||
+      (state === 'review' && (mode !== 'build' || buildReviewRequiresInspection(db, run))) ||
       charge?.state === 'unknown' ||
       decisions.some((d) => ['writing', 'sending', 'partial', 'review'].includes(d.state));
     const actions: string[] = [];

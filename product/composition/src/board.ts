@@ -8,19 +8,20 @@ import type {
 import { pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
-  boardPages,
   type ActivityPage,
+  boardPages,
   type ExecutionPage,
   type OverviewPage,
   type TasksPage,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
+import { buildReviewRequiresInspection } from './build-recovery.js';
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
-import { conversationMode } from './session-mode.js';
 import { buildResult, recentBuilds, recentReviews } from './review.js';
-import { buildEvidence, verification, type Recheck } from './verification.js';
+import { conversationMode } from './session-mode.js';
+import { buildEvidence, type Recheck, verification } from './verification.js';
 
 type Query = Extract<WebCommand, { action: keyof typeof boardPages }>;
 type Summary = OverviewPage['items'][number];
@@ -333,9 +334,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       .filter((a) => a.project === p.id && runs.has(a.run))
       .map((a) => [a.id, a]),
   );
-  const intents = db
-    .list<WebIntent>('web-intent')
-    .filter((i) => i.trust === trust && i.state === 'checking');
+  const intents = db.list<WebIntent>('web-intent').filter((i) => i.trust === trust && i.state === 'checking');
   // A browser may lose the response after the host has already accepted a
   // submission or approval. Those records are settled by the authoritative
   // run/approval projection and must not keep the inbox open forever. An
@@ -499,9 +498,11 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       block:
         attention === 'inspect'
           ? 'unknown'
-          : modelOnly && r.state === 'review'
+          : r.mode === 'build' && r.state === 'review' && !buildReviewRequiresInspection(db, r)
             ? null
-            : (reason(r.state) ?? (current ? reason(current.state) : null)),
+            : modelOnly && r.state === 'review'
+              ? null
+              : (reason(r.state) ?? (current ? reason(current.state) : null)),
       proofs: count,
       result,
       attention,

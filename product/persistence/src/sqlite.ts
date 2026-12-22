@@ -335,7 +335,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     throw e;
   }
   let closed = false;
-  function checkpoint() {
+  function checkpoint(include: (run: { id: string; state: string }) => boolean = () => true) {
     return atomic(() => {
       const point = validate('pd25', {
         project,
@@ -343,7 +343,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         cursor: cursor(),
         digest: stateDigest(),
         unresolved: list<{ id: string; state: string }>('run')
-          .filter((r) => ['running', 'review'].includes(r.state))
+          .filter((r) => ['running', 'review'].includes(r.state) && include(r))
           .map((r) => r.id),
       });
       put('checkpoint', 'latest', point);

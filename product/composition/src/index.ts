@@ -8,6 +8,7 @@ import {
 import type { LocalRequest } from '@omnioperator/product-core';
 import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
+import { buildReviewRequiresInspection, checkpointFilter, checkpointHasRecovery } from './build-recovery.js';
 import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
 import { globalModels } from './global-models.js';
@@ -138,7 +139,13 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           // A guarded WB08 clear rechecks its preview inside the same PD08
           // transaction that redacts the records. No new public PD fields.
           beforeClear?.(c);
-          requireThat(!all.some((run) => run.state === 'review'), 'REVIEW');
+          requireThat(
+            !all.some(
+              (run) =>
+                run.state === 'review' && (run.mode !== 'build' || buildReviewRequiresInspection(db, run)),
+            ),
+            'REVIEW',
+          );
           for (const v of all) ensureSettled(db, v.id);
           db.remove('draft', c.id);
           db.remove('next-intervention', c.id);
@@ -254,6 +261,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       };
     if (m === 'project.inspect') {
       const current = runs.all();
+      const checkpoint = db.get<{ unresolved?: string[] }>('checkpoint', 'latest');
       return {
         interventions: p.trusted ? interventions(db, p.revision, current) : null,
         reviews: p.trusted ? recentReviews(db, p.revision) : [],
@@ -281,11 +289,13 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           : [],
         generation: db.generation,
         cursor: db.cursor(),
-        unresolved: current.filter((r) => r.state === 'review').map((r) => r.id),
-        checkpoint: db.get('checkpoint', 'latest') ?? null,
+        unresolved: current
+          .filter((r) => r.state === 'review' && (r.mode !== 'build' || buildReviewRequiresInspection(db, r)))
+          .map((r) => r.id),
+        checkpoint: checkpointHasRecovery(db, checkpoint) ? checkpoint : null,
       };
     }
-    if (m === 'project.checkpoint') return db.checkpoint();
+    if (m === 'project.checkpoint') return db.checkpoint(checkpointFilter(db));
     if (m === 'tasks.list') return runs.tasks();
     if (m === 'workers.list') return runs.workers();
     throw Error('DENIED');
@@ -299,7 +309,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
       clearInterval(timer);
       try {
         await runs.close();
-        db.checkpoint();
+        db.checkpoint(checkpointFilter(db));
       } finally {
         db.close();
         await closeNtfs();

@@ -26,6 +26,7 @@ import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { starterBase, starterContent } from './build-files.js';
+import { buildReviewRequiresInspection } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { publicationOpen, publish } from './publication.js';
@@ -575,7 +576,9 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
     }
     ensureSettled(db);
     requireThat(
-      !db.list<ProductRun>('run').some((r) => r.mode === 'build' && (pending(r) || r.state === 'review')),
+      !db
+        .list<ProductRun>('run')
+        .some((r) => r.mode === 'build' && (pending(r) || buildReviewRequiresInspection(db, r))),
       'REVIEW',
     );
     const s = snapshot(db, p, directory, t.run, t.kind);

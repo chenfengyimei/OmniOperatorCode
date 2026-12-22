@@ -1,7 +1,7 @@
 import type { BranchPage, ClearPreview, Readiness, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import {
-  type RefObject,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import type { ChatLinks } from './board/data.js';
 import { label } from './board/data.js';
 import {
@@ -19,8 +20,6 @@ import {
   questionFor,
   requestHeading,
 } from './board/progress.js';
-import { requestText, conversationName } from './request-text.js';
-import { AutomaticBuildDelivery } from './automatic-delivery.js';
 import {
   type AutoBuild,
   type BuildPreflightIssue,
@@ -60,6 +59,7 @@ import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
 import type { useBranchCreation, useChatCommands, useDelivery } from './receipt.js';
+import { conversationName, requestText } from './request-text.js';
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
 import { TurnApproval } from './turn-approval.js';
@@ -297,13 +297,14 @@ function ToolActivity({
   en: boolean;
   workflow: (run: string) => void;
 }) {
-  const rows: { event: ToolActivityEvent; kind: string | undefined; coordination: string | undefined }[] = events
-    .map((event) => ({
-      event,
-      kind: toolActivityKind(event.kind),
-      coordination: coordination(event.kind, en, run.mode),
-    }))
-    .filter((row) => !!row.kind || !!row.coordination);
+  const rows: { event: ToolActivityEvent; kind: string | undefined; coordination: string | undefined }[] =
+    events
+      .map((event) => ({
+        event,
+        kind: toolActivityKind(event.kind),
+        coordination: coordination(event.kind, en, run.mode),
+      }))
+      .filter((row) => !!row.kind || !!row.coordination);
   if (!rows.length) return null;
   const counts = new Map<string, number>();
   for (const row of rows) if (row.kind) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
@@ -638,15 +639,15 @@ function Turn({
                   (en
                     ? 'Check the original build, tool trace and receipts before submitting more work.'
                     : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-              : run.reason === 'BRIDGE_LOST'
-                ? en
-                  ? 'The isolated execution bridge disconnected before the Worker result was confirmed. Review the tool trace and then send a new instruction if you want to continue.'
-                  : '隔离执行环境在工作会话回报前中断，结果无法确认。请先查看工具轨迹，再决定是否输入新的继续指令。'
-              : run.reason === 'UNAVAILABLE'
+                : run.reason === 'BRIDGE_LOST'
                   ? en
-                    ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                    : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
-                  : reasonText(run.reason, en)}
+                    ? 'The isolated execution bridge disconnected before the Worker result was confirmed. Review the tool trace and then send a new instruction if you want to continue.'
+                    : '隔离执行环境在工作会话回报前中断，结果无法确认。请先查看工具轨迹，再决定是否输入新的继续指令。'
+                  : run.reason === 'UNAVAILABLE'
+                    ? en
+                      ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
+                      : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
+                    : reasonText(run.reason, en)}
         </p>
       )}
       {run.state === 'running' &&
@@ -1143,7 +1144,13 @@ export function Chat(props: Props) {
     }
   }, [request, recheckDefaults]);
   useEffect(() => {
-    if (!engineeringMode(mode) || !canRead || props.settingsOpen || preparing(buildState)) {
+    if (
+      !engineeringMode(mode) ||
+      !canRead ||
+      props.settingsOpen ||
+      buildState === undefined ||
+      preparing(buildState)
+    ) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
