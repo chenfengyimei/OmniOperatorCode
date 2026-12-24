@@ -37,7 +37,13 @@ export function usePaneFrames(workspace: Tabs, visible: boolean) {
   const vertical = (s: Split) => s.axis === 'vertical' && !(narrow && s === first);
   // Measure bottom up so no deeply nested pane or its controls can be clipped.
   const minimum = new Map(
-    groups.map((g) => [g.id, { width: Math.min(size.width, 286), height: Math.min(size.height, 216) }]),
+    groups.map((g) => {
+      const page = g.current?.path[g.current.at]?.page;
+      // Stacked panes can scroll together. Keep both the comment editor and
+      // the lines it refers to visible, even with two Worker groups open.
+      const height = !narrow ? 216 : page === 'changes' || page === 'results' ? 468 : 328;
+      return [g.id, { width: Math.min(size.width, 286), height: Math.min(size.height, height) }];
+    }),
   );
   const needs = new Map<string, { min: number; after: number }>();
   if (!single)
@@ -101,12 +107,12 @@ export function usePaneFrames(workspace: Tabs, visible: boolean) {
   const showMain = !visible || !!(main && !primary?.current?.id);
   const mainStyle =
     visible && main ? { ...main, top: main.top + 42, height: Math.max(0, main.height - 42) } : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reveal the active pane on group and zoom changes only.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reveal the active pane on group, orientation and zoom changes only.
   useLayoutEffect(() => {
     if (!visible) return;
     const el = frame.current?.querySelector<HTMLElement>('[data-active=true].inspector-group');
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [visible, workspace.activeGroup, single]);
+  }, [visible, workspace.activeGroup, single, narrow]);
   return { frame, mainStyle, showMain, primary, inspecting, frames, cuts, resize };
 }
 type Frames = ReturnType<typeof usePaneFrames>;

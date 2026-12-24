@@ -177,6 +177,19 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
     return false;
   }
 }
+// Feedback on a saved change may use only the retained, still-current
+// delivery. The caller verifies the reconstructed source tree against the
+// original decision before it reads any range.
+export function appliedOriginals(db: Journal, p: ProductProject, run: string, candidate: string) {
+  const current = db.get<Applied>('applied', run);
+  if (!current) return;
+  requireThat(
+    current.run === run && current.state === 'applied' && reviewFilesCurrent(db, p, run, candidate),
+    'CONFLICT',
+  );
+  const undo = db.need<Undo>('undo', run);
+  return new Map(undo.original.map(([file, bytes]) => [file, Buffer.from(bytes, 'base64').toString('utf8')]));
+}
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
   const review = recentBuilds(db, p.revision).find((r) => r.decision.id === run);
   requireThat(

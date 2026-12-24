@@ -48,14 +48,23 @@ export function syntheticExecutor(options) {
   }
   async function executeFixture(_, db, id, objective, settings, plan, meter) {
     const { spec } = plan;
-    const group = [options.group, options.large].find((g) => g && spec.files.length === g.base.length);
+    const group = [options.group, options.large, options.review].find(
+      (g) =>
+        g &&
+        spec.files.length === g.base.length &&
+        spec.base === treeDigest(spec.verification ? g.final : g.base),
+    );
     if (group) {
-      const { text, base, final } = group;
+      const { base, final } = group;
+      const text = group === options.review && !spec.verification ? db.need('input', id).text : group.text;
       const recheck = !!spec.verification;
       assert.deepEqual(spec.suite, groupSuite(spec.files));
       assert.equal(treeDigest(recheck ? final : base), spec.base);
       if (!recheck) {
-        assert.equal(objective, text);
+        if (group === options.review) {
+          assert(objective.endsWith(text));
+          assert(text.startsWith(group.text) && (text.match(/Diff reference/g) ?? []).length === 2);
+        } else assert.equal(objective, text);
         const observe = observeMessages(db, id, spec.files, true, meter.assigned);
         const driver = engineering.prepareTeam(db, id, plan, meter, settings, meter.valid);
         const source = engineeringSource(

@@ -15,6 +15,7 @@ import { Details, Workspace } from './board/index.js';
 import { decisionText, workStatus } from './board/progress.js';
 import { BrowserPending } from './browser-access.ts';
 import { useBuildDefaults } from './build-defaults.js';
+import { appendReference } from './change-feedback.js';
 import {
   type Access,
   type Channel,
@@ -330,6 +331,7 @@ function ProjectView({
     openBudget: () => openSettings('budget'),
     routing: channel.routing,
     workerStep: channel.workerStep,
+    annotations: channel.annotations,
   };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
@@ -382,6 +384,14 @@ function ProjectView({
     },
     [navigate, selectTab, inspectorOpen],
   );
+  function addReference(ref: Reference, origin = session) {
+    const value = appendReference(quote?.value, ref, en, warn);
+    if (!value) return false;
+    setQuote({ session: origin, value });
+    if (page !== 'chat' || origin !== session) openChat(origin);
+    else shortcuts.select(0);
+    return true;
+  }
   // Only the original visit may follow a branch or leave an archived chat. A user can open and
   // dismiss an overlay before a reply arrives, leaving the same URL.
   const visit = useRef(0);
@@ -833,7 +843,7 @@ function ProjectView({
   }
   const openWorkers = shortcuts.allTabs.flatMap((tab) => {
     const place = tab.path[tab.at];
-    if (!place || place.page !== 'worker' || !place.source || place.cleared) return [];
+    if (place?.page !== 'worker' || !place.source || place.cleared) return [];
     return [{ tab, place, source: place.source }];
   });
   function focusWorker(id: number) {
@@ -1408,10 +1418,7 @@ function ProjectView({
                   access={access}
                   tools={controls}
                   delivery={delivery}
-                  attach={(a) => {
-                    attach(a);
-                    openChat(session);
-                  }}
+                  attach={addReference}
                 />
               )}
               {page === 'approval' && !covered && <Decisions c={board} />}
@@ -1465,6 +1472,7 @@ function ProjectView({
                   snapshot={snapshot}
                   tools={controls}
                   events={events}
+                  editFeedback={attach}
                   anchor={quote?.session === session ? quote.value : undefined}
                   expired={quote?.session === session && !!quote.expired}
                   expire={(source, target) =>
@@ -1530,10 +1538,7 @@ function ProjectView({
                   expired={!!view.point && (location?.page !== 'files' || location.index !== snapshot.index)}
                   open={(item) => remember(item ? { page: 'files', index: snapshot.index, item } : undefined)}
                   tools={controls}
-                  attach={(a) => {
-                    attach(a);
-                    route('chat');
-                  }}
+                  attach={addReference}
                 />
               )}
               {page === 'approval' &&
@@ -1698,10 +1703,7 @@ function ProjectView({
                 events={events}
                 reviewIds={reviewIds}
                 candidate={reviewIds.includes(run) ? run : (reviewIds[0] ?? '')}
-                attach={(a) => {
-                  attach(a);
-                  shortcuts.select(0);
-                }}
+                attach={addReference}
                 close={closeInspector}
               />
             )}

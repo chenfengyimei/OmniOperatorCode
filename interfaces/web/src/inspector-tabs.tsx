@@ -81,7 +81,11 @@ function tabLabel(tab: InspectorTab, en: boolean) {
 }
 
 function unsaved(place: Place) {
-  return !!place.quote || (!!place.drafts && [...place.drafts.values()].some((d) => d.pending || d.dirty));
+  return (
+    !!place.feedbackDirty ||
+    !!place.quote ||
+    (!!place.drafts && [...place.drafts.values()].some((d) => d.pending || d.dirty))
+  );
 }
 
 export function useInspectorTabs() {
@@ -116,7 +120,10 @@ export function useInspectorTabs() {
     (
       id: number,
       value: Partial<
-        Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession' | 'memberId'>
+        Pick<
+          Place,
+          'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession' | 'memberId' | 'feedbackDirty'
+        >
       >,
     ) => {
       setDesk((d) => {
@@ -544,7 +551,7 @@ export function InspectorHeader({
           buttons[next]?.click();
         }}
       >
-        {group.tabs.map((tab) => {
+        {group.tabs.map((tab, index) => {
           const current = selected === tab.id;
           const label = tabLabel(tab, en);
           const target = tab.path[tab.at];
@@ -580,7 +587,11 @@ export function InspectorHeader({
                   if (dragged.current === undefined) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  workspace.move(dragged.current, group.id, tab.id);
+                  // A drop occupies the target's original position. Removing
+                  // a tab to its left shifts the target one slot earlier.
+                  const from = group.tabs.findIndex((t) => t.id === dragged.current);
+                  const before = from >= 0 && from < index ? group.tabs[index + 1]?.id : tab.id;
+                  workspace.move(dragged.current, group.id, before);
                   dragged.current = undefined;
                   mark(undefined);
                 }}

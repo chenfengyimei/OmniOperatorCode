@@ -256,7 +256,10 @@ test('WB31 stores only the project layout and rejects stale or unsafe replacemen
         revision: 1,
         layout: {
           ...layout,
-          groups: [{ ...layout.groups[0], tabs: [{ ...layout.groups[0].tabs[0], file: '/tmp/secret' }] }],
+          groups: layout.groups.map((group) => ({
+            ...group,
+            tabs: group.tabs.map((tab) => ({ ...tab, file: '/tmp/secret' })),
+          })),
         },
       }),
     ).rejects.toThrow('INVALID');

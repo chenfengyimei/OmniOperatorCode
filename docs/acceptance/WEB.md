@@ -3630,3 +3630,13 @@ Chromium 149.0.7827.55 的 `pnpm run web:board` 在 1280 和 320 像素下核对
 
 - `pnpm --filter @omnioperator/web-ui run typecheck`、`pnpm run check:web`、`node scripts/web-workspace.test.mjs` 通过。二至八成员重排、重复展开、恢复身份和原分组顺序，跨会话、跨角色不复用。
 - `node --experimental-test-module-mocks scripts/web-main-ui.test.mjs` 通过。独立临时目录中实际点击 Super 发送、打开两个模块、并排查看、分别输入、重复展开、侧栏切换和刷新。核对 Main 无子代理详情、每个模块只显示自己的文件和子代理，编辑详情保留原调用序号。复跑子代理中断恢复、Worker 续聊和引导、并发预算与直接 Work。使用本机回环模型及模拟执行器，未联实网或真实隔离。
+
+## 批量代码反馈
+
+2026-12-25，在 `be7959d` 上增量验证。macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。最终网页指纹 `4d7b57fa23191dbcf7e2d700dd100985ffb1b1a0ca6418d121a49773089df310`。[WB 1.33](../roadmap/phase7/CONTRACTS.md#wb-133--批量代码反馈) 保留 110 个命令和旧锁。
+
+- `pnpm run generate`、`pnpm run check:protocols`、`pnpm run test:contracts` 253 项、`pnpm run test:web` 370 项通过。修正布局测试的可空数组访问后，复跑 WB 契约、直连、宿主和架构依赖共 255 项通过。新增契约拒绝孤立归属、缺失批注、额外基准、超长和超量输入，1.32 拒绝新字段。根测试类型检查、网页类型检查、改动文件的格式和 lint 通过。
+- `pnpm run test:web-main` 通过。浏览器选取新文件第 2–5 行，追加另一处批注并从消息逐一移除。再从已保存的双文件变更中选择登录模块修改前的行和支付模块修改后的行，删除临时批注，编辑支付要求后直接发送。故意中断受理回执，记录一笔写入和一次原键查询。核实原消息含两段真实原文，审批后复用两个原 Worker，Main 总结与临时项目的登录版本 1、支付版本 3 一致。伪造归属、错误摘要、越界、重复和后续已过期的选区均整批拒绝。
+- `pnpm run web:board` 初跑发现旧用例未区分主标签与侧栏，且未放行临时项目的布局保存。适配后复现相邻标签向右拖动无效，修正落点并实测移到中间、末尾和向左移回。空变更或运行不一致时保留摘要条且不显示其他运行的行数。503 项任务、两个会话、1,000 条关系及 320 至 2,496 像素的回归通过。
+- 最终构建复跑 `pnpm run check:web`、`node scripts/web-setup.mjs`、`node --experimental-test-module-mocks scripts/web-main-ui.test.mjs`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs`。覆盖跨组草稿、项目恢复、320 和 390 像素批注面板、原有单条引用和多模块续做。协作脚本只选中一个浏览器用例，其余四项未选中。
+- 以上使用临时用户目录和本机网关，模型为回环服务或内存响应，执行回执和工作台样例按脚本模拟。没有调用实网模型、真实隔离、其他平台真机或远端 CI。没有进行阶段归档或发布。

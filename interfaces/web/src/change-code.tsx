@@ -1,8 +1,8 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import { changedText, type Change, type CodeRow, layout, type parseChange, visible } from './change-lines.js';
+import { type Change, type CodeRow, changedText, layout, type parseChange, visible } from './change-lines.js';
 import type { ChangeAnchor } from './channel.js';
 
-export type Feedback = ((anchor: ChangeAnchor) => void) | undefined;
+export type Feedback = ((anchor: ChangeAnchor) => boolean) | undefined;
 export type Link = Pick<ChangeAnchor, 'run' | 'base' | 'candidate'>;
 export type Patch = Change & { hunk: ReturnType<typeof parseChange> };
 const linesPerPage = 80;

@@ -55,6 +55,9 @@ const {
   thirtiethIPC,
   thirtyFirst,
   thirtySecond,
+  thirtyThird,
+  thirtyThirdRequest,
+  thirtyThirdIPC,
   thirtySecondRequest,
   thirtySecondIPC,
   layoutSchema31,
@@ -172,7 +175,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.32.0';
+const latest = '1.33.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -205,6 +208,7 @@ await check('1.28.0', twentyNinth, twentyNinthRequest, twentyNinthIPC);
 await check('1.29.0', thirtieth, thirtiethRequest, thirtiethIPC);
 await check('1.30.0', thirtyFirst, thirtyFirstRequest, thirtyFirstIPC);
 await check('1.31.0', thirtySecond, thirtySecondRequest, thirtySecondIPC);
+await check('1.32.0', thirtyThird, thirtyThirdRequest, thirtyThirdIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);

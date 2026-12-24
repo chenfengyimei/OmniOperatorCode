@@ -662,6 +662,21 @@ export type WebCommand =
         digest: string;
         line: number;
         end: number;
+        note?: string;
+        workerId?: string;
+        /**
+         * @minItems 1
+         * @maxItems 31
+         */
+        additional?: {
+          file: string;
+          side: 'base' | 'candidate';
+          digest: string;
+          line: number;
+          end: number;
+          note: string;
+          workerId?: string;
+        }[];
       };
       binding?: {
         revision: number;

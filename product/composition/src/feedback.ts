@@ -1,11 +1,13 @@
 import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
-import { requireThat } from '@omnioperator/product-core';
+import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { WebCommand } from '@omnioperator/wb-contracts';
-import { creationTarget, starterBase } from './build-files.js';
+import { creationTarget, starterBase, starterContent } from './build-files.js';
+import { appliedOriginals } from './control.js';
 import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
+import { roster } from './worker-directory.js';
 import { readItem } from './workspace.js';
 
 // Resolve a browser selection against both original inputs and the sealed, verified output.
@@ -19,49 +21,105 @@ export function diffReference(
   const review = recentReviews(db, p.revision, run)[0];
   requireThat(review && !db.get('recheck', run), 'DENIED');
   const spec = db.need<{ spec: Plan['spec'] }>('disclosure', run).spec;
-  const file = review.changes.find((c) => c.file === a.file);
+  const { base, candidate, additional, ...firstChange } = a;
   requireThat(
     spec.project === p.id &&
-      spec.workspaceRevision === db.need('workspace', 'revision') &&
       spec.base === review.decision.base &&
-      a.base === spec.base &&
-      a.candidate === review.decision.candidate &&
-      spec.writable.includes(a.file) &&
-      file &&
-      (a.side === 'base' ? file.from : file.to) === a.digest,
+      base === spec.base &&
+      candidate === review.decision.candidate,
     'CONFLICT',
   );
   const updated = db.need<{ files: FileEntry[] }>('candidate', run).files;
-  requireThat(treeDigest(updated) === a.candidate, 'REVIEW');
+  requireThat(treeDigest(updated) === candidate, 'REVIEW');
+  const output = new Map(updated);
+  const create = creationTarget(spec);
+  const originals = appliedOriginals(db, p, run, candidate);
+  if (!originals) requireThat(spec.workspaceRevision === db.need('workspace', 'revision'), 'CONFLICT');
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
   const source: FileEntry[] = spec.files.map((name) => {
-    if (creationTarget(spec) === name) return starterBase(p.path, name, items);
+    if (create === name) return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
+    if (originals) {
+      const original = originals.get(name) ?? output.get(name);
+      requireThat(original !== undefined, 'REVIEW');
+      return [name, original];
+    }
     const i = items.findIndex((item) => item.file === name);
     const entry = items[i];
     requireThat(entry && identities[i], 'CONFLICT');
     return [name, readItem(p.path, entry, identities[i]).text];
   });
-  requireThat(treeDigest(source) === a.base, 'CONFLICT');
-  const left = creationTarget(spec) === a.file ? '' : new Map(source).get(a.file),
-    right = new Map(updated).get(a.file);
-  requireThat(
-    left !== undefined &&
-      right !== undefined &&
-      textDigest(left) === file.from &&
-      textDigest(right) === file.to,
-    'REVIEW',
-  );
-  const { first, old, next } = changedRange(left, right);
-  const lines = a.side === 'base' ? old : next;
-  requireThat(
-    a.line > first && a.end >= a.line && a.end <= first + lines.length && a.end - a.line < 32,
-    'CONFLICT',
-  );
-  return (
-    '\n\n[Diff reference ' +
-    JSON.stringify({ run, ...a }) +
-    ']\n' +
-    lines.slice(a.line - first - 1, a.end - first).join('')
-  );
+  requireThat(treeDigest(source) === base, 'CONFLICT');
+  const before = new Map(source);
+  const team = a.note !== undefined ? roster(db, p.revision, run) : undefined;
+  requireThat(!team || team.session === command.session, 'DENIED');
+  const seen = new Set<string>();
+  const notes: string[] = [];
+  const references: string[] = [];
+  for (const point of [firstChange, ...(additional ?? [])]) {
+    const { file: name, side, line, end, digest, note, workerId } = point;
+    const file = review.changes.find((c) => c.file === name);
+    requireThat(
+      spec.writable.includes(name) && file && (side === 'base' ? file.from : file.to) === digest,
+      'CONFLICT',
+    );
+    const left = create === name ? '' : before.get(name),
+      right = output.get(name);
+    requireThat(
+      left !== undefined &&
+        right !== undefined &&
+        textDigest(left) === file.from &&
+        textDigest(right) === file.to,
+      'REVIEW',
+    );
+    const { first, old, next } = changedRange(left, right);
+    const lines = side === 'base' ? old : next;
+    const id = JSON.stringify([name, side, line, end]);
+    requireThat(
+      !seen.has(id) && line > first && end >= line && end <= first + lines.length && end - line < 32,
+      'CONFLICT',
+    );
+    seen.add(id);
+    const owners = team?.members.filter((m) => m.files.includes(name)) ?? [];
+    const owner = owners.length === 1 ? owners[0] : undefined;
+    requireThat(!workerId || owner?.workerId === workerId, 'DENIED');
+    if (note !== undefined) {
+      requireThat(note.trim() && !/\n\n\[(Source|Diff) reference /.test(note), 'INVALID');
+      // "Worker <id>" is an explicit dispatch directive. An attribution
+      // must not collapse a multi-file review into a single assignment.
+      const who = owner ? ' · Worker · ' + owner.workerId.slice(0, 8) : '';
+      notes.push(
+        notes.length +
+          1 +
+          '. ' +
+          name +
+          ' (' +
+          (side === 'base' ? '−' : '+') +
+          'L' +
+          line +
+          (end > line ? '–' + end : '') +
+          who +
+          ') ' +
+          cleanText(note.trim()),
+      );
+    }
+    const meta = {
+      run,
+      file: name,
+      base,
+      candidate,
+      side,
+      digest,
+      line,
+      end,
+      ...(owner && { workerId: owner.workerId }),
+    };
+    references.push(
+      '\n\n[Diff reference ' +
+        JSON.stringify(a.note === undefined ? { run, ...a } : meta) +
+        ']\n' +
+        lines.slice(line - first - 1, end - first).join(''),
+    );
+  }
+  return (notes.length ? '\n\n' + notes.join('\n') : '') + references.join('');
 }

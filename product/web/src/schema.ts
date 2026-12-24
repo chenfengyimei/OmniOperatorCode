@@ -1057,6 +1057,28 @@ export const layoutViewSchema = {
 catalogue.pop();
 add(4, 'setLayout', { revision: nat, layout: layoutSchema }, true);
 
+// WB 1.33 annotates the existing feedback anchor. All additional lines
+// share its run, immutable base and candidate, and the same send intent.
+export const thirtyThird = catalogue.slice();
+for (const [i, cmd] of thirtyThird.entries()) {
+  if (cmd.action !== 'feedback') continue;
+  const old = cmd.schema.properties['change'] as ReturnType<typeof record>;
+  const { base: _base, candidate: _candidate, ...position } = old.properties;
+  const annotation = { note: text(1024), workerId: uuid };
+  const change = {
+    ...record(
+      {
+        ...old.properties,
+        ...annotation,
+        additional: list(record({ ...position, ...annotation }, ['workerId']), 31, 1),
+      },
+      ['note', 'workerId', 'additional'],
+    ),
+    dependentRequired: { additional: ['note'], workerId: ['note'] },
+  };
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, change } } };
+}
+
 export const modelCatalogueSchema = record({
   providers: list(
     record({
@@ -1590,7 +1612,9 @@ export const thirtyFirstRequest = wire('1.30.0', thirtyFirst);
 export const thirtyFirstIPC = local(thirtyFirst);
 export const thirtySecondRequest = wire('1.31.0', thirtySecond);
 export const thirtySecondIPC = local(thirtySecond);
-export const requestSchema = wire('1.32.0', catalogue);
+export const thirtyThirdRequest = wire('1.32.0', thirtyThird);
+export const thirtyThirdIPC = local(thirtyThird);
+export const requestSchema = wire('1.33.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

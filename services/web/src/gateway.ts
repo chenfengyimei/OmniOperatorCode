@@ -118,6 +118,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           version === '1.30.0' ||
           version === '1.31.0' ||
           version === '1.32.0' ||
+          version === '1.33.0' ||
           result.members.length <= 4,
         'VERSION',
       );
@@ -183,6 +184,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.30.0' ||
         version === '1.31.0' ||
         version === '1.32.0' ||
+        version === '1.33.0' ||
         version === '1.26.0' ||
         version === '1.25.0' ||
         !value ||
@@ -201,6 +203,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.30.0' ||
         version === '1.31.0' ||
         version === '1.32.0' ||
+        version === '1.33.0' ||
         version === '1.26.0' ||
         version === '1.25.0'
       )
@@ -231,7 +234,8 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           : !result.permission,
         'CONFLICT',
       );
-      if (version === '1.30.0' || version === '1.31.0' || version === '1.32.0') return result;
+      if (version === '1.30.0' || version === '1.31.0' || version === '1.32.0' || version === '1.33.0')
+        return result;
       const page29 = { ...result };
       if (result.selectedTuning) {
         const { contextPreset: _, ...options } = result.selectedTuning;
@@ -266,7 +270,8 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.29.0' ||
         version === '1.30.0' ||
         version === '1.31.0' ||
-        version === '1.32.0'
+        version === '1.32.0' ||
+        version === '1.33.0'
       )
         return page28;
       const { contextUsage: _context, ...page27 } = page28;
@@ -523,6 +528,7 @@ export async function startWeb(options: {
               '1.30.0',
               '1.31.0',
               '1.32.0',
+              '1.33.0',
             ],
             build,
           });
@@ -613,7 +619,8 @@ export async function startWeb(options: {
               e.version === '1.29.0' ||
               e.version === '1.30.0' ||
               e.version === '1.31.0' ||
-              e.version === '1.32.0') &&
+              e.version === '1.32.0' ||
+              e.version === '1.33.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -880,6 +887,7 @@ export async function startWeb(options: {
         e.version !== '1.30.0' &&
         e.version !== '1.31.0' &&
         e.version !== '1.32.0' &&
+        e.version !== '1.33.0' &&
         e.version !== '1.19.0' &&
         e.version !== '1.18.0' &&
         e.version !== '1.16.0' &&
@@ -936,7 +944,8 @@ export async function startWeb(options: {
           e.version === '1.29.0' ||
           e.version === '1.30.0' ||
           e.version === '1.31.0' ||
-          e.version === '1.32.0'
+          e.version === '1.32.0' ||
+          e.version === '1.33.0'
           ? checked
           : previousModes(command.action, checked),
       );

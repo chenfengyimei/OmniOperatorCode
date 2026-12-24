@@ -1,3 +1,5 @@
+import { uuid } from './channel.ts';
+
 // Only unambiguous discussion in a Super conversation can bypass the
 // build lane. Mixed instructions stay in the ordinary approval flow.
 export function discussion(text: string) {
@@ -39,11 +41,11 @@ export function requestText(text: string, en: boolean) {
   if (/^Verified isolated candidate [0-9a-f]{64}$/.test(text))
     return en ? 'Isolated checks passed' : '隔离检查通过';
   return text.replace(
-    /(^|\n\n)\[(Source|Diff) reference (\{[^\n]*\})\](?=\n|$)/,
+    /(^|\n\n)\[(Source|Diff) reference (\{[^\n]*\})\](?=\n|$)/g,
     (raw, space, kind, meta) => {
       try {
         const value = JSON.parse(meta);
-        const { file, line, end, side, digest, run, candidate, base } = value;
+        const { file, line, end, side, digest, run, candidate, base, workerId } = value;
         const hash = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
         if (
           typeof file !== 'string' ||
@@ -60,7 +62,8 @@ export function requestText(text: string, en: boolean) {
         if (
           kind === 'Source'
             ? Object.keys(value).length !== 4
-            : Object.keys(value).length !== 8 ||
+            : Object.keys(value).length !== (workerId === undefined ? 8 : 9) ||
+              (workerId !== undefined && (typeof workerId !== 'string' || !uuid.test(workerId))) ||
               typeof run !== 'string' ||
               !run ||
               !hash(base) ||

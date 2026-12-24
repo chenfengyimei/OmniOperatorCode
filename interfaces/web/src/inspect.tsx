@@ -1196,6 +1196,7 @@ function deliveryGuidance(en: boolean, pending: boolean, kinds: Ticket['kind'][]
 }
 
 export function ReviewPane({
+  session,
   closeInspector,
   tools,
   delivery,
@@ -1207,6 +1208,7 @@ export function ReviewPane({
   navigation,
   info,
 }: {
+  session: string;
   info?: ReactNode;
   navigation?: ReviewNavigation;
   readOnly?: boolean;
@@ -1215,7 +1217,7 @@ export function ReviewPane({
   delivery: Delivery;
   run: string;
   epoch: number;
-  attach: (anchor: ChangeAnchor) => void;
+  attach: (anchor: ChangeAnchor, origin: string) => boolean;
   evidence?: boolean;
 }) {
   const { request, error, refresh, lang: en } = tools;
@@ -1418,6 +1420,8 @@ export function ReviewPane({
   if (evidence) return details;
   return (
     <Changes
+      tools={tools}
+      session={session}
       key={run + ':' + candidate}
       review={v}
       link={{ run, base: decision.base, candidate }}
@@ -1432,7 +1436,7 @@ export function ReviewPane({
         v.tickets.some(unresolved) ||
         proof?.state === 'failed'
       }
-      attach={!stale && tools.allow('chat') ? attach : undefined}
+      attach={!stale && tools.allow('chat') ? (ref) => attach(ref, session) : undefined}
     >
       {details}
     </Changes>

@@ -516,6 +516,7 @@ test.each([
   '1.30.0',
   '1.31.0',
   '1.32.0',
+  '1.33.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -590,10 +591,11 @@ test.each([
       version !== '1.29.0' &&
       version !== '1.30.0' &&
       version !== '1.31.0' &&
-      version !== '1.32.0'
+      version !== '1.32.0' &&
+      version !== '1.33.0'
     )
       delete (commands[3] as { permission?: string }).permission;
-    if (version === '1.31.0' || version === '1.32.0') {
+    if (version === '1.31.0' || version === '1.32.0' || version === '1.33.0') {
       commands.push(
         { action: 'layout' },
         {
@@ -630,7 +632,8 @@ test.each([
       version === '1.29.0' ||
       version === '1.30.0' ||
       version === '1.31.0' ||
-      version === '1.32.0'
+      version === '1.32.0' ||
+      version === '1.33.0'
     )
       commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
     if (version === '1.18.0') expect(() => tab.ordered(++n, inspect, target)).toThrow('VERSION');
@@ -650,7 +653,8 @@ test.each([
       version === '1.29.0' ||
       version === '1.30.0' ||
       version === '1.31.0' ||
-      version === '1.32.0'
+      version === '1.32.0' ||
+      version === '1.33.0'
     )
       commands.push(
         { action: 'modelConnections', session: randomUUID(), includePermission: true },
@@ -698,6 +702,7 @@ test.each([
       version === '1.30.0' ||
       version === '1.31.0' ||
       version === '1.32.0' ||
+      version === '1.33.0' ||
       version === '1.13.0' ||
       version === '1.14.0' ||
       version === '1.15.0' ||
@@ -731,7 +736,8 @@ test.each([
       version === '1.29.0' ||
       version === '1.30.0' ||
       version === '1.31.0' ||
-      version === '1.32.0'
+      version === '1.32.0' ||
+      version === '1.33.0'
     ) {
       const save = { ...inspect, text: '更新首页', saveToProject: 1, binding: { revision: 1 } };
       const confirm = {
@@ -750,7 +756,8 @@ test.each([
         version === '1.29.0' ||
         version === '1.30.0' ||
         version === '1.31.0' ||
-        version === '1.32.0'
+        version === '1.32.0' ||
+        version === '1.33.0'
       ) {
         commands.push(
           { action: 'budgetCenter' },
@@ -785,7 +792,8 @@ test.each([
         version === '1.29.0' ||
         version === '1.30.0' ||
         version === '1.31.0' ||
-        version === '1.32.0'
+        version === '1.32.0' ||
+        version === '1.33.0'
       ) {
         const followUp = { mode: 'steer' as const, target: randomUUID() };
         if (
@@ -795,7 +803,8 @@ test.each([
           version === '1.29.0' ||
           version === '1.30.0' ||
           version === '1.31.0' ||
-          version === '1.32.0'
+          version === '1.32.0' ||
+          version === '1.33.0'
         ) {
           const run = randomUUID(),
             over = randomUUID();

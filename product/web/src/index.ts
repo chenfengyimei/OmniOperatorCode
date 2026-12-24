@@ -82,6 +82,7 @@ import {
   thirtieth,
   thirtyFirst,
   thirtySecond,
+  thirtyThird,
   threadPageSchema28,
   toolTraceSchema,
   turnPointSchema,
@@ -169,7 +170,8 @@ export type Envelope = {
     | '1.29.0'
     | '1.30.0'
     | '1.31.0'
-    | '1.32.0';
+    | '1.32.0'
+    | '1.33.0';
   request: string;
   build: string;
   instance: string;
@@ -273,7 +275,8 @@ const v128 = byAction<Envelope>(twentyNinth, '1.28.0');
 const v129 = byAction<Envelope>(thirtieth, '1.29.0');
 const v130 = byAction<Envelope>(thirtyFirst, '1.30.0');
 const v131 = byAction<Envelope>(thirtySecond, '1.31.0');
-const current = byAction<Envelope>(catalogue, '1.32.0');
+const v132 = byAction<Envelope>(thirtyThird, '1.32.0');
+const current = byAction<Envelope>(catalogue, '1.33.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -366,7 +369,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.28.0') return v128(raw);
     if (raw.version === '1.29.0') return v129(raw);
     if (raw.version === '1.31.0') return v131(raw);
-    if (raw.version === '1.32.0') return current(raw);
+    if (raw.version === '1.32.0') return v132(raw);
+    if (raw.version === '1.33.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);

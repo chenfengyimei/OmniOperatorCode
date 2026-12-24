@@ -29,14 +29,14 @@ import {
 import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
 import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
 import {
-  promptSize,
-  windowPresets,
-  windowIndex,
-  windowChoice,
   parseCustomWindow,
   parseWindow,
-  windowLabel,
   presetLabel,
+  promptSize,
+  windowChoice,
+  windowIndex,
+  windowLabel,
+  windowPresets,
 } from '../interfaces/web/src/prompt-size.ts';
 import {
   assignmentText,
@@ -706,6 +706,22 @@ test('chat reference display translates only known headers, preserving file line
     requestText(quote({ ...source, candidate: hash, base: hash, side: 'base', run: 'build' }, 'Diff'), true),
     '需求\n\n[Before · src/main.ts · L4–5]\n一\n二',
   );
+  const rowNote = {
+    ...source,
+    candidate: hash,
+    base: hash,
+    side: 'base',
+    run: 'build',
+    workerId: 'cb905d91-781c-45cb-a583-16e225b83143',
+  };
+  const notes =
+    quote(rowNote, 'Diff') + quote({ ...rowNote, side: 'candidate', file: 'src/test.ts' }, 'Diff').slice(2);
+  assert.equal(
+    requestText(notes, false),
+    '需求\n\n[修改前 · src/main.ts · L4–5]\n一\n二\n\n[修改后 · src/test.ts · L4–5]\n一\n二',
+  );
+  const invalid = quote({ ...rowNote, workerId: 'unknown' }, 'Diff');
+  assert.equal(requestText(invalid, false), invalid);
   for (const patch of [{ extra: true }, { line: 0 }, { end: 36 }, { digest: 'example' }]) {
     const original = quote({ ...source, ...patch });
     assert.equal(requestText(original, false), original);

@@ -62,7 +62,29 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const current = { ...command(body), version: '1.32.0' };
+    const current = { ...command(body), version: '1.33.0' };
+    if (body.action === 'feedback') {
+      const old = { ...current, version: '1.32.0' };
+      expect(envelope(current)).toEqual(current);
+      expect(() => envelope(old)).toThrow('INVALID');
+      const { note, workerId, additional, ...single } = body.change;
+      expect(note && workerId && additional?.length).toBeTruthy();
+      expect(() => envelope({ ...current, body: { ...body, change: { ...single, additional } } })).toThrow(
+        'INVALID',
+      );
+      const extra = additional?.[0];
+      for (const invalid of [
+        { ...single, workerId },
+        { ...single, note: '' },
+        { ...single, note: 'x'.repeat(1025) },
+        { ...single, note, additional: [] },
+        { ...single, note, additional: [{ ...extra, base: single.base }] },
+        { ...single, note, additional: Array.from({ length: 32 }, (_, i) => ({ ...extra, line: i + 1 })) },
+      ])
+        expect(() => envelope({ ...current, body: { ...body, change: invalid } })).toThrow('INVALID');
+      body.change = single;
+      expect(envelope(old)).toEqual(old);
+    }
     if (action === 'layout' || action === 'setLayout') {
       expect(write).toBe(action === 'setLayout');
       expect(envelope(current)).toEqual(current);

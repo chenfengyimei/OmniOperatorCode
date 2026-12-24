@@ -15,6 +15,7 @@ export type Place = {
   workerSession?: string;
   restoredSession?: string;
   memberId?: string;
+  feedbackDirty?: boolean;
   title?: string;
   drafts?: Map<string, ComposerDraft>;
   quote?: Reference | undefined;

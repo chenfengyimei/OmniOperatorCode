@@ -37,6 +37,7 @@ import {
   defaultBuildText,
   preparing,
 } from './build-preflight.js';
+import { ReviewAttachment, reviewNotes } from './change-feedback.js';
 import { ChangeSummary } from './changes.js';
 import {
   type Anchor,
@@ -154,6 +155,7 @@ type Props = {
   session: string;
   epoch: number;
   anchor: Reference | undefined;
+  editFeedback: (ref: Reference) => void;
   expired: boolean;
   expire: (source: Anchor, target: string) => void;
   drafts: Map<string, ComposerDraft>;
@@ -1833,10 +1835,36 @@ function ChatBody(props: Props) {
   const changing = !!current && commands.busy('change', session, current.revision);
   const inFlight = savingDraft && pending?.action === 'save' && pending.purpose === 'manual';
   const unavailable = busy || (!!pending && !inFlight) || !!branch.pending || changing;
-  // Count only the free text here. The host checks the assembled reference
-  // and model prompt independently before it queues the run.
-  const bytes = value.length > 4096 && value.length <= 8000 ? new TextEncoder().encode(value).byteLength : 0;
-  const tooLong = value.length > 8000 || bytes > 16384;
+  // Preview the instructions including review notes. The host independently
+  // rebuilds the attributions and reads all excerpts from verified contents.
+  const batch = anchor && 'run' in anchor && anchor.note !== undefined ? anchor : undefined;
+  const notes = batch ? reviewNotes(batch) : [];
+  const subjects = [...new Set(notes.map((note) => note.file))].join(en ? ', ' : '、');
+  const prompt = engineeringMode(mode)
+    ? en
+      ? 'Update ' + subjects + ' according to these review comments.'
+      : '请按以下代码反馈修改 ' + subjects + '。'
+    : en
+      ? 'Review the following comments on ' + subjects + '.'
+      : '请分析以下关于 ' + subjects + ' 的代码反馈。';
+  const messageText = batch ? prompt + (value.trim() ? '\n' + value : '') : value;
+  const previewText = batch
+    ? messageText +
+      '\n\n' +
+      notes
+        .map(({ file, side, line, end, workerId, note }, i) => {
+          const range = (side === 'base' ? '−' : '+') + 'L' + line + (end > line ? '–' + end : '');
+          const owner = workerId ? ' · Worker · ' + workerId.slice(0, 8) : '';
+          return i + 1 + '. ' + file + ' (' + range + owner + ') ' + note.trim();
+        })
+        .join('\n')
+    : messageText;
+  const annotationsInvalid = notes.some((note) => !note.note.trim());
+  const bytes =
+    previewText.length > 4096 && previewText.length <= 8000
+      ? new TextEncoder().encode(previewText).byteLength
+      : 0;
+  const tooLong = previewText.length > 8000 || bytes > 16384;
   const waitingForDraft = !!session && (!current || rev === undefined || failedRead === session);
   const source = anchor && !('run' in anchor) ? anchor : undefined;
   const expired = source && (props.expired || source.index !== snapshot.index);
@@ -1904,12 +1932,13 @@ function ChatBody(props: Props) {
       canRead &&
       !props.settingsOpen &&
       !tooLong &&
-      value.trim() &&
+      !annotationsInvalid &&
+      messageText.trim() &&
       (sendMode === 'build' || sendMode === 'work') &&
       activeModel
       ? {
           action: 'turnPreview',
-          text: value,
+          text: previewText,
           mode: sendMode,
           ...(models.data && { binding: { revision: models.data.revision, ...props.tuning.selected } }),
         }
@@ -2359,7 +2388,15 @@ function ChatBody(props: Props) {
   ]);
   async function send() {
     showNotSent(undefined);
-    if (preparingSend && !invalidSend && !tooLong && !ime.current && value.trim() && !sending.current) {
+    if (
+      preparingSend &&
+      !invalidSend &&
+      !tooLong &&
+      !ime.current &&
+      messageText.trim() &&
+      !annotationsInvalid &&
+      !sending.current
+    ) {
       queueSend(
         (queued) =>
           queued ?? { scope: sendScope, request, deadline: Date.now() + 120000, after: waitForChange },
@@ -2372,7 +2409,8 @@ function ChatBody(props: Props) {
       !canRead ||
       sending.current ||
       conflict ||
-      !value.trim() ||
+      !messageText.trim() ||
+      annotationsInvalid ||
       tooLong ||
       ime.current ||
       !ready ||
@@ -2469,7 +2507,7 @@ function ChatBody(props: Props) {
       if (!mounted.current) return;
       const body = {
         key: key(),
-        text: value,
+        text: messageText,
         mode: sendMode,
         ...(tools.families && { family: mode === 'build' ? ('super' as const) : ('direct' as const) }),
         revision: target.revision,
@@ -3098,7 +3136,19 @@ function ChatBody(props: Props) {
                   </div>
                 </div>
               )}
-              {anchor && (
+              {batch && (
+                <ReviewAttachment
+                  key={batch.run}
+                  anchor={batch}
+                  en={en}
+                  change={(next) => {
+                    if (unavailable) return;
+                    if (next) props.editFeedback(next);
+                    else clear();
+                  }}
+                />
+              )}
+              {anchor && !batch && (
                 <button
                   className="chip"
                   type="button"
@@ -3123,11 +3173,16 @@ function ChatBody(props: Props) {
                     : '引用已失效。请重新扫描并选行，或移除引用。'}
                 </p>
               )}
-              {value.length > 4096 && (
+              {annotationsInvalid && (
+                <p className="warning" role="status">
+                  {en ? 'Fill in or remove empty comments.' : '请填写或删除空白批注。'}
+                </p>
+              )}
+              {(value.length > 4096 || tooLong) && (
                 <p className={tooLong ? 'warning' : 'muted'} role="status">
-                  {value.length > 8000
+                  {previewText.length > 8000
                     ? (en ? 'Shorten by ' : '请缩短 ') +
-                      format(value.length - 8000) +
+                      format(previewText.length - 8000) +
                       (en ? ' UTF-16 units before sending.' : ' 个 UTF-16 码元，原文已保留。')
                     : bytes > 16384
                       ? (en ? 'Shorten by ' : '请缩短 ') +
@@ -3135,7 +3190,7 @@ function ChatBody(props: Props) {
                         (en ? ' UTF-8 bytes before sending.' : ' 个 UTF-8 字节，原文已保留。')
                       : (en
                           ? 'Draft saving is limited to 4,096 units. Remaining before references: '
-                          : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - value.length)}
+                          : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - previewText.length)}
                 </p>
               )}
               <textarea
@@ -3143,29 +3198,33 @@ function ChatBody(props: Props) {
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={
-                  worker
-                    ? worker.role === 'reviewer'
-                      ? en
-                        ? 'Message the reviewer…'
-                        : '给评审发送消息…'
-                      : en
-                        ? 'Message the Worker…'
-                        : '给 Worker 发送消息…'
-                    : starter && engineeringMode(mode)
-                      ? en
-                        ? 'Describe a new project, like a personal website or a Python script…'
-                        : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
-                      : mode === 'work'
+                  batch
+                    ? en
+                      ? 'Optional instructions for this review…'
+                      : '可补充总体要求，直接发送即可…'
+                    : worker
+                      ? worker.role === 'reviewer'
                         ? en
-                          ? 'Describe the change to make here…'
-                          : '描述任务，当前会话会直接修改并检查…'
-                        : mode === 'build'
+                          ? 'Message the reviewer…'
+                          : '给评审发送消息…'
+                        : en
+                          ? 'Message the Worker…'
+                          : '给 Worker 发送消息…'
+                      : starter && engineeringMode(mode)
+                        ? en
+                          ? 'Describe a new project, like a personal website or a Python script…'
+                          : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
+                        : mode === 'work'
                           ? en
-                            ? 'Describe your goal for Main to plan and delegate…'
-                            : '描述任务，例如帮我做一个个人主页…'
-                          : en
-                            ? 'Ask a question or discuss a plan…'
-                            : '提问或讨论方案，Chat 不会调用工具…'
+                            ? 'Describe the change to make here…'
+                            : '描述任务，当前会话会直接修改并检查…'
+                          : mode === 'build'
+                            ? en
+                              ? 'Describe your goal for Main to plan and delegate…'
+                              : '描述任务，例如帮我做一个个人主页…'
+                            : en
+                              ? 'Ask a question or discuss a plan…'
+                              : '提问或讨论方案，Chat 不会调用工具…'
                 }
                 title={
                   props.sendKey === 'modifier'
@@ -3495,7 +3554,8 @@ function ChatBody(props: Props) {
                     unavailable ||
                     !!expired ||
                     !!conflict ||
-                    !value.trim() ||
+                    !messageText.trim() ||
+                    annotationsInvalid ||
                     tooLong ||
                     !ready ||
                     savingPermission ||

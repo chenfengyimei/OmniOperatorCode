@@ -1,7 +1,7 @@
-import { engineeringMode } from '../mode-info.ts';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
+import { engineeringMode } from '../mode-info.ts';
 import { ToolObservation } from '../observations.js';
 import type { useDelivery } from '../receipt.js';
 import { interrupted } from '../turn-recovery.js';
@@ -19,17 +19,17 @@ import {
   usePage,
   Wait,
 } from './data.js';
-import { taskName, workStatus } from './progress.js';
-import { Decision, Tasks } from './tasks.js';
 import { Flows, TaskDetails } from './execution.js';
 import { Overview, ResultLine, Team } from './home.js';
+import { taskName, workStatus } from './progress.js';
+import { Decision, Tasks } from './tasks.js';
 import { ActivityFeed } from './timeline.js';
 
 type Props = {
   c: Board;
   tools: Tools;
   delivery: ReturnType<typeof useDelivery>;
-  attach: (anchor: ChangeAnchor) => void;
+  attach: (anchor: ChangeAnchor, origin: string) => boolean;
 };
 export function Results({ c, tools, delivery, attach, actions }: Props & { actions?: ReactNode }) {
   const { en, session, run } = c;
@@ -50,6 +50,7 @@ export function Results({ c, tools, delivery, attach, actions }: Props & { actio
     return (
       <ReviewPane
         key={w.run}
+        session={w.session}
         tools={tools}
         closeInspector={close}
         run={w.run}

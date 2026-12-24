@@ -58,6 +58,15 @@ const group = {
     ['payment.js', 'const checkoutVersion = 2;'],
   ],
 };
+const revision = {
+  text: '请按以下代码反馈修改 auth.js、payment.js。',
+  base: group.final,
+  final: [
+    ['auth.js', 'const loginVersion = 1;'],
+    ['payment.js', 'const checkoutVersion = 3;'],
+  ],
+  summary: '已按两处反馈分别更新版本。',
+};
 const manyFiles = Array.from({ length: 6 }, (_, i) => 'part' + (i + 1) + '.js');
 const large = {
   text: '修改 ' + manyFiles.join('、') + '，把版本从 1 改成 2。',
@@ -139,6 +148,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     // Only release a step after the browser actually displays it. No fixed
     // delay can prove that the UI updates before a build returns.
     group,
+    review: revision,
     large,
     edits: [firstEdit, nextEdit, standalone],
     directChild: () => ({
@@ -204,6 +214,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
   const firstAsked = Promise.withResolvers();
   let calls = 0,
     guided = 0;
+  const reviewedFiles = [];
   let moduleCalls = 0,
     peakModules = 0,
     developing = 0;
@@ -265,7 +276,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const research = body.messages[0].content.includes('disposable investigation subagent');
     const developer = body.messages[0].content.includes('module developer');
     const question = data.includes(budgetQuestion) && body.messages[0].content.includes('Main in Super mode');
-    const combined = data.includes(group.text);
+    const annotated = data.includes(revision.text);
+    const combined = data.includes(group.text) || annotated;
     const many = data.includes(large.text);
     let groupReply;
     if (question) {
@@ -299,6 +311,26 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       } else {
         assert(data.includes('untrustedWorkerProposals') && data.includes(large.summary));
         groupReply = '六个模块的版本号都改为 2。';
+      }
+    } else if (annotated) {
+      assert(data.includes('旧版登录兼容性') && data.includes('支付模块版本号改成 3'));
+      if (data.includes('Approved worker routing')) {
+        groupReply = JSON.stringify({ profile: 'developer', objective: revision.text });
+      } else if (developer || research) {
+        const login = data.includes('const loginVersion = 2;');
+        const file = login ? 'auth.js' : 'payment.js';
+        if (developer) reviewedFiles.push(file);
+        groupReply = JSON.stringify(
+          research
+            ? { action: 'finish', summary: '定位到 ' + file + ' 中的版本常量。' }
+            : {
+                summary: file + ' 已按批注更新。',
+                edits: [{ file, before: '= 2', after: login ? '= 1' : '= 3' }],
+              },
+        );
+      } else {
+        assert(data.includes('untrustedWorkerProposals') && data.includes(revision.summary));
+        groupReply = '登录模块恢复版本 1，支付模块升级到版本 3。';
       }
     } else if (combined) {
       if (data.includes('Approved worker routing')) {
@@ -513,8 +545,19 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     let lostRoute,
       routeChecks = 0,
       routes = 0;
+    let lostFeedback,
+      feedbackWrites = 0,
+      feedbackChecks = 0;
     await page.route('**/workbench/v1', async (route) => {
       const { request, body } = route.request().postDataJSON();
+      if (body.action === 'feedback' && body.change.note) {
+        assert.equal(++feedbackWrites, 1);
+        lostFeedback = body.key;
+        const receipt = await (await route.fetch({ maxRetries: 0 })).json();
+        assert(receipt.ok && receipt.result.id, JSON.stringify(receipt));
+        return route.abort();
+      }
+      if (body.action === 'lookup' && lostFeedback && body.intent === lostFeedback) feedbackChecks++;
       if (body.action === 'decideBudget' && ++decisions === 3) {
         lostBudget = body.key;
         const receipt = await (await route.fetch({ maxRetries: 0 })).json();
@@ -803,6 +846,24 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await button('查看变更', turn).click();
     await page.locator('#inspector .plus:visible').first().waitFor();
     await capture('04-changes');
+    const rainReview = page.locator('#inspector .review-files:visible');
+    await button('批量反馈', rainReview).click();
+    await rainReview.locator('.plus button').nth(1).click();
+    await rainReview.getByLabel('批注结束行').selectOption('5');
+    await rainReview.getByLabel('批注内容').fill('检查这四行的顺序');
+    await button('加入消息 (1)', rainReview).click();
+    const rainNotes = page.locator('main .attached-feedback');
+    await rainNotes.locator('summary').click();
+    await rainNotes.getByText('rain.txt · +L2–5', { exact: true }).waitFor();
+    await button('批量反馈', rainReview).click();
+    await rainReview.locator('.plus button').nth(6).click();
+    await rainReview.getByLabel('批注内容').fill('再检查第七行');
+    await button('加入消息 (1)', rainReview).click();
+    await rainNotes.getByText('rain.txt · +L7', { exact: true }).waitFor();
+    await button('移除批注 1', rainNotes).click();
+    assert.equal(await rainNotes.getByLabel('代码反馈 1').inputValue(), '再检查第七行');
+    await button('移除批注 1', rainNotes).click();
+    await rainNotes.waitFor({ state: 'detached' });
     await page.reload();
     await reply.waitFor();
     assert.equal(
@@ -1255,6 +1316,140 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 3);
     for (const [file, value] of group.final) assert.equal(readFileSync(join(path, file), 'utf8'), value);
     await capture('budget-batched');
+    await button('查看变更', batched.turn).click();
+    const review = page.locator('.review-files:visible');
+    await button('批量反馈', review).click();
+    const changed = (file) =>
+      review
+        .locator('.diff-file')
+        .filter({ has: review.page().getByRole('button', { name: file, exact: true }) });
+    async function annotate(file, side, text) {
+      const target = changed(file);
+      const toggle = target.locator('.file-toggle');
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+      await target
+        .locator('.patch .' + side + ' button')
+        .first()
+        .click();
+      await review.getByLabel('批注内容').fill(text);
+    }
+    await annotate('auth.js', 'minus', '请保留旧版登录兼容性，恢复版本 1');
+    await annotate('auth.js', 'plus', '删除这条临时意见');
+    await button('删除', review.locator('.feedback-panel')).click();
+    await annotate('payment.js', 'plus', '核对支付模块版本号');
+    await capture('feedback-review');
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction(
+        () => document.querySelector('.feedback-panel')?.clientWidth === window.innerWidth,
+      );
+      await review.scrollIntoViewIfNeeded();
+      await capture('feedback-' + width);
+      assert(
+        await review.locator('.feedback-panel').evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+      );
+      for (const selector of ['.diff-tools', '.feedback-panel'])
+        assert(
+          await review.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          selector + ' overflow at ' + width,
+        );
+    }
+    await page.setViewportSize({ width: 1440, height: 970 });
+    await button('加入消息 (2)', review).click();
+    const attached = page.locator('main .attached-feedback');
+    await attached.locator('summary').click();
+    await attached.getByLabel('代码反馈 2').fill('');
+    assert(await send.isDisabled());
+    await attached.getByLabel('代码反馈 2').fill('支付模块版本号改成 3');
+    await capture('feedback-compose');
+    const received = page.waitForRequest(
+      (r) => r.url().endsWith('/workbench/v1') && r.postDataJSON().body.action === 'feedback',
+    );
+    const recovered = page.waitForResponse((response) => {
+      if (!response.url().endsWith('/workbench/v1') || !lostFeedback) return false;
+      const body = response.request().postDataJSON().body;
+      return body.action === 'lookup' && body.intent === lostFeedback;
+    });
+    await send.click();
+    const receipt = (await (await recovered).json()).result.intent;
+    assert.equal(receipt.state, 'accepted');
+    const followReview = { id: receipt.reference };
+    const feedback = (await received).postDataJSON().body;
+    assert.equal(feedback.run, batched.job.id);
+    assert.equal(feedback.session, batched.job.session);
+    assert.equal(feedback.change.file, 'auth.js');
+    assert.equal(feedback.change.side, 'base');
+    assert.equal(feedback.change.additional.length, 1);
+    assert.equal(feedback.change.additional[0].note, '支付模块版本号改成 3');
+    assert(
+      feedback.change.workerId &&
+        feedback.change.additional[0].workerId &&
+        feedback.change.workerId !== feedback.change.additional[0].workerId,
+    );
+    const feedbackTurn = page.locator('main [data-turn="' + followReview.id + '"]');
+    await feedbackTurn.locator('.question').filter({ hasText: '支付模块版本号改成 3' }).waitFor();
+    const feedbackText = await feedbackTurn.locator('.question').textContent();
+    assert.match(feedbackText, /请保留旧版登录兼容性/);
+    assert.doesNotMatch(feedbackText, /临时意见/);
+    assert.match(feedbackText, /修改前 · auth\.js · L1/);
+    assert.match(feedbackText, /修改后 · payment\.js · L1/);
+    assert.doesNotMatch(feedbackText, /Diff reference|workerId/);
+    await capture('feedback-received');
+    const feedbackSource = await call({
+      action: 'thread',
+      session: feedback.session,
+      after: 0,
+      watermark: 0,
+    });
+    assert.equal(feedbackSource.items.filter((item) => item.id === followReview.id).length, 1);
+    const originalInput = feedbackSource.items.find((item) => item.id === followReview.id).input;
+    assert.equal((originalInput.match(/Diff reference/g) ?? []).length, 2);
+    assert.match(originalInput, /const loginVersion = 1;/);
+    assert.match(originalInput, /const checkoutVersion = 2;/);
+    const rejectPoint = async (patch) => {
+      const bad = {
+        ...feedback,
+        revision: feedbackSource.current.revision,
+        key: crypto.randomUUID(),
+        change: { ...feedback.change, additional: [{ ...feedback.change.additional[0], ...patch }] },
+      };
+      await assert.rejects(call(bad), /DENIED|CONFLICT/);
+      assert.equal((await call({ action: 'lookup', intent: bad.key })).intent.state, 'declined');
+    };
+    await rejectPoint({ workerId: feedback.change.workerId });
+    await rejectPoint({ digest: '0'.repeat(64) });
+    await rejectPoint({ end: 100 });
+    const { additional: _also, base: _from, candidate: _to, ...duplicate } = feedback.change;
+    await rejectPoint(duplicate);
+    await click('decide', button('允许并保存', feedbackTurn));
+    const reviewed = await p.run(followReview.id).result(AbortSignal.timeout(12000));
+    assert.equal(reviewed.state, 'completed', JSON.stringify(reviewed));
+    await feedbackTurn
+      .getByText('登录模块恢复版本 1，支付模块升级到版本 3。', { exact: true })
+      .first()
+      .waitFor();
+    const nextTeam = await call({
+      action: 'developmentTeam',
+      session: feedback.session,
+      run: followReview.id,
+    });
+    assert.deepEqual(
+      nextTeam.members.map((m) => m.workerId),
+      [feedback.change.workerId, feedback.change.additional[0].workerId],
+    );
+    assert.deepEqual(reviewedFiles.sort(), ['auth.js', 'payment.js']);
+    for (const [file, value] of revision.final) assert.equal(readFileSync(join(path, file), 'utf8'), value);
+    assert.equal(feedbackWrites, 1);
+    assert.equal(feedbackChecks, 1);
+    const changedSource = await call({ action: 'thread', session: feedback.session, after: 0, watermark: 0 });
+    const outdated = { ...feedback, key: crypto.randomUUID(), revision: changedSource.current.revision };
+    await assert.rejects(call(outdated), /CONFLICT/);
+    assert.equal((await call({ action: 'lookup', intent: outdated.key })).intent.state, 'declined');
+    await capture('feedback-saved');
+    console.log(
+      'Batch feedback: mobile and desktop, one write on lost receipt, two original Workers, edited comments, four invalid batches rejected and both files saved.',
+    );
+    await page.keyboard.press('Escape');
     console.log(
       'Budget center: reload retained the offer, approve peaked at 2, decline at 1, both tasks saved both modules.',
     );

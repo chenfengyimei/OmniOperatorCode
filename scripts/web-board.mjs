@@ -283,6 +283,15 @@ try {
       return send({ ...result, state: 'failed', developer: { ...result.developer, report: null } });
     }
     if (stoppedWorker) assert.notEqual(body.action, 'toolTrace');
+    // Let the real project host validate the workspace. Layouts must
+    // not copy the synthetic conversation, unsent text or references.
+    if (body.action === 'setLayout') {
+      assert.doesNotMatch(
+        JSON.stringify(body.layout),
+        /private-input|private-answer|"(?:quote|drafts|note|feedbackDirty)":/,
+      );
+      return route.continue();
+    }
     // Language and theme are real, revision-checked profile writes since WB 1.11.
     if (body.action === 'setPreferences' || (body.action === 'save' && body.session === session))
       return route.continue();
@@ -610,7 +619,8 @@ try {
   await nav('任务进度');
   await progress.locator('.progress-task').first().waitFor();
   await button('任务 502', chatHeader).click();
-  assert.equal(await page.locator('.inspector-tab').count(), 1);
+  assert.equal(await page.locator('.primary-strip .inspector-tab').count(), 1);
+  assert.equal(await page.locator('#inspector .inspector-tab').count(), 1);
   await page.locator('main .composer textarea').waitFor();
   assert.equal(await progress.getByLabel('任务范围').inputValue(), 'current');
   await progress.getByLabel('任务范围').selectOption('project');
@@ -1198,6 +1208,10 @@ try {
   assert.deepEqual(await tabs.allTextContents(), ['变更', '任务进度', '证据']);
   await button('变更', strip).dragTo(button('任务进度', strip));
   assert.deepEqual(await tabs.allTextContents(), ['任务进度', '变更', '证据']);
+  await button('变更', strip).dragTo(button('证据', strip));
+  assert.deepEqual(await tabs.allTextContents(), ['任务进度', '证据', '变更']);
+  await button('变更', strip).dragTo(button('证据', strip));
+  assert.deepEqual(await tabs.allTextContents(), ['任务进度', '变更', '证据']);
   await button('审查差异与证据', card).click();
   await inspector.locator('.review-files:visible').waitFor();
   assert.equal(await tabs.count(), 3, 'reopening a review should reuse its tab');
@@ -1367,14 +1381,19 @@ try {
     ),
     revisit(),
   ]);
-  await turn.locator('.change-link').waitFor();
-  await checkActions();
+  const checkEmptySummary = async () => {
+    // Keep the full-width summary after its bounded read retries. Neither
+    // an empty result nor another run's patch may contribute files or totals.
+    await card.getByText('可打开查看详情', { exact: true }).waitFor();
+    assert.equal(await card.locator('li,.change-counts').count(), 0);
+    await checkActions();
+  };
+  await checkEmptySummary();
   await capture('conversation-trace-closed');
   sample.changes = review.changes;
   sample.decision = { ...sample.decision, id: randomUUID() };
   await revisit();
-  await page.locator('main .change-link').waitFor();
-  assert.equal(await card.count(), 0);
+  await checkEmptySummary();
   assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
   followUp = {
     mode: 'plan',

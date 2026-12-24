@@ -14,6 +14,7 @@ import { ApprovalSource, Decisions, InterruptedTurns, Overview, Team } from './b
 import { DetailContent, Results } from './board/index.js';
 import { Tasks } from './board/tasks.js';
 import { ActivityFeed } from './board/timeline.js';
+import { appendReference } from './change-feedback.js';
 import type { Access, Channel, Reference, Run, Snapshot, Timeline, Tools } from './channel.js';
 import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
@@ -60,7 +61,7 @@ type Context = {
   events: Timeline['events'];
   candidate: string;
   reviewIds: string[];
-  attach: (quote: Reference) => void;
+  attach: (quote: Reference, origin?: string) => boolean;
   close: RefObject<HTMLButtonElement | null>;
 };
 type PaneProps = Context & {
@@ -247,7 +248,11 @@ function Pane(props: LivePane) {
   const [failure, report] = useState('');
   const en = props.tools.lang;
   const error = useCallback((reason: unknown) => report(describe(reason, en)), [en]);
-  const tools = { ...props.tools, error };
+  const feedbackDirty = useCallback(
+    (editing: boolean) => patch(place.id, { feedbackDirty: editing }),
+    [patch, place.id],
+  );
+  const tools = { ...props.tools, error, feedbackDirty };
   const file = place.file;
   const [graph, locate] = useState<GraphRequest>();
   const session = source?.session ?? '',
@@ -283,10 +288,23 @@ function Pane(props: LivePane) {
   // even after reordering tabs. Never redirect a closed editor's quote.
   const editorId =
     place.editor ?? tab.path.slice(0, tab.at).findLast((p) => p.page === 'chat' || p.page === 'worker')?.id;
-  const attach = (ref: Reference) => {
-    if (!editorId) return props.attach(ref);
-    const owner = group.allTabs.find((t) => t.path.some((p) => p.id === editorId));
-    const at = owner?.path.findIndex((p) => p.id === editorId) ?? -1;
+  const attach = (ref: Reference, origin?: string) => {
+    if (origin && origin === main) return props.attach(ref, origin);
+    // A review belongs to the session that produced it. A Worker showing
+    // its parent's changes is not the recipient of the parent's reference.
+    const destination = origin
+      ? group.allTabs
+          .flatMap((t) => t.path)
+          .find(
+            (p) =>
+              !p.cleared &&
+              ((p.page === 'chat' && p.source?.session === origin) ||
+                (p.page === 'worker' && p.workerSession === origin)),
+          )?.id
+      : editorId;
+    if (!destination) return props.attach(ref, origin);
+    const owner = group.allTabs.find((t) => t.path.some((p) => p.id === destination));
+    const at = owner?.path.findIndex((p) => p.id === destination) ?? -1;
     const editor = owner?.path[at];
     if (!owner || !editor || editor.cleared) {
       report(
@@ -294,13 +312,16 @@ function Pane(props: LivePane) {
           ? 'The original chat is closed. Open a file from the destination chat.'
           : '原对话已关闭，请从需要引用的对话重新打开文件。',
       );
-      return;
+      return false;
     }
     const target = editor.page === 'worker' ? editor.workerSession : editor.source?.session;
     if (target && target === main) return props.attach(ref);
+    const quote = appendReference(editor.quote, ref, en, report);
+    if (!quote) return false;
     group.select(owner.id);
     group.update({ at }, owner.id);
-    patch(editor.id, { quote: ref });
+    patch(editor.id, { quote });
+    return true;
   };
   const identify = useCallback(
     (memberId: string, title: string) => patch(place.id, { memberId, title }),
@@ -350,6 +371,7 @@ function Pane(props: LivePane) {
         return (
           <ReviewPane
             key={selected || latest}
+            session={session || main}
             tools={tools}
             delivery={delivery}
             run={selected || latest}
@@ -770,6 +792,7 @@ function SideChat({
           patch(id, { source: { session, run: '' }, ...(label && { title: label }) });
         }}
         anchor={quote}
+        editFeedback={(quote) => patch(id, { quote })}
         expired={!!quote && quote === expired}
         expire={(ref) => expire(ref)}
         clear={() => patch(id, { quote: undefined })}

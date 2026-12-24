@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type Feedback, Hunk, type Link, type Patch } from './change-code.js';
+import { useChangeFeedback } from './change-feedback.js';
+import { type Change, parseChange, visible } from './change-lines.js';
+import { ChangeMenu, ToolButton } from './change-menu.js';
+import { Counts, FileIcon, FileTree } from './change-tree.js';
 import type { Tools } from './channel.js';
 import type { DeliveryHint, Ticket } from './intent.js';
-import { Hunk, type Link, type Patch, type Feedback } from './change-code.js';
-import { type Change, parseChange, visible } from './change-lines.js';
-import { Counts, FileIcon, FileTree } from './change-tree.js';
-import { ChangeMenu, ToolButton } from './change-menu.js';
 import { Icon } from './ui.js';
 
 export type Review = {
@@ -319,6 +320,8 @@ export type ReviewNavigation = {
   delivery?: { open: boolean; set: (value: boolean) => void };
 };
 export function Changes({
+  tools,
+  session,
   review,
   link,
   attach,
@@ -329,6 +332,8 @@ export function Changes({
   navigation,
   children,
 }: {
+  tools: Tools;
+  session: string;
   review: Review;
   link: Link;
   attach: Feedback;
@@ -344,6 +349,7 @@ export function Changes({
     () => changes.map((change) => ({ ...change, hunk: parseChange(change.patch) })),
     [changes],
   );
+  const feedback = useChangeFeedback(tools, session, link, files, attach);
   const root = useRef<HTMLFieldSetElement>(null),
     list = useRef<HTMLDivElement>(null);
   const [width, measure] = useState(0);
@@ -605,6 +611,7 @@ export function Changes({
             …
           </small>
         )}
+        {feedback.button}
         <div className="diff-controls">
           <ChangeMenu label={en ? 'More options' : '更多选项'} trigger={<Icon name="more" size={17} />}>
             {width < 375 && (
@@ -691,6 +698,7 @@ export function Changes({
           <ToolButton title={en ? 'Clear filter' : '清除筛选'} icon="close" click={() => reset('', 'all')} />
         </div>
       )}
+      {!showDelivery && feedback.panel}
       <div className="diff-body" inert={showDelivery}>
         <div className="diff-scroll" ref={list} onScroll={scrollFile} inert={floating && tree}>
           {visibleFiles.length > filesPerPage && (
@@ -724,7 +732,7 @@ export function Changes({
               key={change.file}
               change={change}
               link={link}
-              attach={attach}
+              attach={feedback.attach}
               split={split}
               spaces={spaces}
               wrap={wrap}

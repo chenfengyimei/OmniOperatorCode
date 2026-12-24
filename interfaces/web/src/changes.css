@@ -137,3 +137,27 @@
  .diff-file-bar>.change-counts{margin:0 2px}
  .diff-tools .delivery-toggle{padding-inline:4px}
 }
+
+.diff-tools .feedback-mode{gap:4px;height:29px;font-size:12px;padding:4px 7px;flex:none}
+.feedback-mode b{font-size:11px}
+.feedback-mode[aria-pressed=true]{background:var(--diff-select);color:var(--diff-link)}
+.feedback-panel{padding:8px 12px 10px;max-height:45%;overflow:auto;flex:none;border-bottom:1px solid var(--line);background:var(--sub)}
+.feedback-panel header,.feedback-panel footer,.feedback-position,.attached-feedback header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.feedback-panel header b{font-size:12px}
+.feedback-panel :is(header,footer) button,.attached-feedback header button{margin-left:auto;min-height:24px;min-width:24px;padding:3px 6px}
+.feedback-position{margin:6px 0}
+.feedback-position select,.feedback-position button{font-size:12px;min-height:28px;padding:4px 6px}
+.feedback-position select{border-color:var(--line);background:var(--bg)}
+.feedback-position>select{flex:1;min-width:76px}
+.feedback-position label{font-size:12px;color:var(--muted)}
+.feedback-panel textarea{font-size:13px;display:block;width:100%;padding:8px;resize:vertical;min-height:48px;max-height:140px;background:var(--bg);border:1px solid var(--line)}
+.feedback-panel footer{margin-top:7px}
+.feedback-panel footer small{max-width:55%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.feedback-panel footer button.primary{font-size:12px;padding:5px 10px}
+.attached-feedback{font-size:12px;margin:0 2px 8px;max-height:26vh;overflow:auto;background:var(--sub);border-radius:9px;padding:6px 10px}
+.attached-feedback>summary{cursor:pointer;color:var(--brand)}
+.attached-feedback>div{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.attached-feedback header{overflow-wrap:anywhere}
+.composer .attached-feedback textarea{background:var(--bg);min-height:34px;padding:5px 8px;font-size:13px}
+@container (max-width:710px){.feedback-mode span{display:none}}
+@container (max-width:425px){.diff-tools{gap:3px}.diff-tools .feedback-mode{padding-inline:3px;min-width:25px}.diff-tools .diff-scope .change-counts{display:none}}
