@@ -176,7 +176,16 @@ function monitor(id: string, onMemoryLimit: () => void) {
   const observed: Partial<Pick<Budget, 'processes' | 'memoryBytes' | 'cpuMs' | 'scratchBytes'>> = {};
   const path = group(id);
   const read = (file: string) => readFileSync(path + '/' + file, 'utf8').trim();
-  let pid = 0;
+  const measure = (key: keyof typeof observed, file: string, pattern: RegExp, scale = 1) => {
+    try {
+      const value = read(file).match(pattern)?.[1];
+      if (!value) return;
+      const count = Number(value);
+      if (Number.isSafeInteger(count)) observed[key] = Math.max(observed[key] ?? 0, Math.ceil(count / scale));
+    } catch {
+      // A kernel may expose only some counters. Do not drop independent observations.
+    }
+  };
   let watcher: FSWatcher | undefined;
   function events() {
     try {
@@ -200,27 +209,32 @@ function monitor(id: string, onMemoryLimit: () => void) {
           /* Sampling remains available. */
         }
       }
-      const used = read('cpu.stat').match(/^usage_usec (\d+)$/m);
-      if (used) observed.cpuMs = Math.ceil(Number(used[1]) / 1000);
-      observed.memoryBytes = Number(read('memory.peak'));
-      observed.processes = Number(read('pids.peak'));
-      const members = read('cgroup.procs').split('\n').map(Number);
-      if (!pid) pid = members[0] ?? 0;
-      if (pid && members.includes(pid)) {
+      measure('cpuMs', 'cpu.stat', /^usage_usec (\d+)$/m, 1000);
+      measure('memoryBytes', 'memory.peak', /^(\d+)$/);
+      measure('processes', 'pids.peak', /^(\d+)$/);
+      const pid = read('cgroup.procs')
+        .split('\n')
+        .find((line) => /^[1-9]\d*$/.test(line));
+      if (pid) {
         const stat = statfsSync('/proc/' + pid + '/root/tmp');
-        if (stat.type === 0x01021994)
-          observed.scratchBytes = Math.max(
-            observed.scratchBytes ?? 0,
-            (stat.blocks - stat.bfree) * stat.bsize,
-          );
+        const used = (stat.blocks - stat.bfree) * stat.bsize;
+        if (
+          stat.type === 0x01021994 &&
+          Number.isSafeInteger(used) &&
+          used >= 0 &&
+          read('cgroup.procs').split('\n').includes(pid)
+        )
+          observed.scratchBytes = Math.max(observed.scratchBytes ?? 0, used);
       }
     } catch {
       /* The group can disappear between samples. An unavailable measurement stays absent. */
     }
   };
+  sample();
   const timer = setInterval(sample, 20);
   return () => {
     clearInterval(timer);
+    sample();
     watcher?.close();
     return observed;
   };

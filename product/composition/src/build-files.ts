@@ -4,6 +4,7 @@ import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
+import { type BuildTarget, plainName } from './build-target.js';
 
 export function fixedSuite(input: unknown) {
   const suite = command('cp12', input);
@@ -21,7 +22,7 @@ export function fixedSuite(input: unknown) {
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-export const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$/i;
+export const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html|txt)$/i;
 // Fixed, guest-only smoke check. Compile inline scripts without executing them.
 // Never interpolate an HTML document or a path into the checker.
 const htmlCheck = [
@@ -42,10 +43,25 @@ const goCheck = [
   ' env=dict(os.environ,GOCACHE=cache,GOTMPDIR=tmp,GOENV="off",GOMAXPROCS="2",GOTOOLCHAIN="local",CGO_ENABLED="0")',
   ' sys.exit(subprocess.run(["/usr/bin/go","build","-o",tmp+"/program",sys.argv[1]],env=env).returncode)',
 ].join('\n');
-export function checkSuite(file: string, writable: boolean) {
+// The source is fixed. The guest reads the approved candidate as data only.
+// Count nonblank logical lines, including a final line without a newline.
+const textCheck = [
+  "const b=require('node:fs').readFileSync(process.argv[1]);",
+  "const s=new TextDecoder('utf-8',{fatal:true}).decode(b);",
+  "const a=s.replace(/\\r\\n/g,'\\n').replace(/\\n$/,'').split('\\n');",
+  "if(b.length>=3600||s.includes('[New text file]')||s.includes('\\0')||a.some(x=>!x.trim()||x.includes('\\r'))||(Number(process.argv[2])&&a.length!==Number(process.argv[2])))process.exit(1);",
+].join('');
+export function checkSuite(file: string, writable: boolean, lines?: number) {
   const target = './' + file;
   function suite(program: string, ...args: string[]) {
     return fixedSuite({ program, args, cwd: '.', shell: false, environmentRefs: [], timeoutMs: 3200 });
+  }
+  if (/\.txt$/i.test(file)) {
+    requireThat(
+      plainName(file) && (lines === undefined || (Number.isSafeInteger(lines) && lines > 0 && lines <= 1024)),
+      'DENIED',
+    );
+    return suite('node', '-e', textCheck, target, String(lines ?? 0));
   }
   if (/\.html$/i.test(file)) return suite('node', '--experimental-vm-modules', '-e', htmlCheck, target);
   if (/\.[cm]?[jt]s$/i.test(file)) {
@@ -75,8 +91,44 @@ export function checkSuite(file: string, writable: boolean) {
   throw Error('INVALID');
 }
 
-// Only a blank workspace (possibly with documentation) can acquire a new
-// root entry. Ignored paths and aliases are checked again before creation.
+// Paths stay separate argv entries. This fixed checker runs solely in the
+// candidate guest, with the same offline compiler and time limit as one file.
+export function groupSuite(files: string[]) {
+  if (files.length < 2 || files.length > 3 || files.some((f) => testEntry.test(f))) return;
+  const targets = files.map((file) => './' + file);
+  const suite = (program: string, ...args: string[]) =>
+    fixedSuite({
+      program,
+      args: [...args, ...targets],
+      cwd: '.',
+      shell: false,
+      environmentRefs: [],
+      timeoutMs: 3500,
+    });
+  if (files.every((f) => /\.[cm]?js$/i.test(f)))
+    return suite(
+      'node',
+      '-e',
+      "for(const f of process.argv.slice(1))require('node:child_process').execFileSync(process.execPath,['--check',f],{stdio:'inherit',timeout:900})",
+    );
+  if (files.every((f) => /\.[cm]?[jt]s$/i.test(f)))
+    return suite(
+      'node',
+      '/usr/share/typescript/lib/tsc.js',
+      '--ignoreConfig',
+      '--allowJs',
+      '--noEmit',
+      '--skipLibCheck',
+      '--module',
+      'nodenext',
+    );
+  if (files.every((f) => /\.py$/i.test(f)))
+    return suite('python', '-X', 'pycache_prefix=/tmp/cache', '-m', 'py_compile');
+  if (files.every((f) => /\.(?:c|cc|cpp|cxx)$/i.test(f))) return suite('gcc', '-fsyntax-only');
+  return;
+}
+
+// Only a blank workspace can acquire a new *program* from a template.
 export function starterProject(items: WorkspaceItem[]) {
   return items.every(({ file }) => /^(?:readme|licen[cs]e)(?:\.(?:md|txt|rst))?$/i.test(file));
 }
@@ -99,13 +151,25 @@ const templates = {
   'main.rs': 'fn main() {}',
   'main.go': 'package main\nfunc main() {}',
 };
+// Text creation uses an ordinary isolated replacement on the wire. The host
+// alone interprets the approved text target as a new file during delivery.
+export function creationTarget(spec: { create?: string; target?: BuildTarget; verification?: string }) {
+  if (spec.verification) return;
+  return spec.create ?? (spec.target?.create && plainName(spec.target.file) ? spec.target.file : undefined);
+}
 export function starterContent(file: string) {
+  if (plainName(file)) return '[New text file]';
   requireThat(Object.hasOwn(templates, file), 'DENIED');
   return templates[file as keyof typeof templates];
 }
 export function starterBase(root: string, file: string, index: WorkspaceItem[]): FileEntry {
   const text = starterContent(file);
-  requireThat(starterProject(index) && !lstatSync(join(root, file), { throwIfNoEntry: false }), 'CONFLICT');
+  requireThat(
+    (plainName(file)
+      ? !index.some((item) => item.file.toUpperCase() === file.toUpperCase())
+      : starterProject(index)) && !lstatSync(join(root, file), { throwIfNoEntry: false }),
+    'CONFLICT',
+  );
   return [file, text];
 }
 export function starterFile(message: string): keyof typeof templates {

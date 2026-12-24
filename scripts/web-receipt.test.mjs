@@ -168,7 +168,14 @@ for (const invalid of [undefined, '', 7, false, {}, []]) {
   assert(!matchesRun(session, { ...run, session: invalid }));
 }
 assert(!matchesRun(randomUUID(), run));
-for (const action of ['control', 'change', 'clearSession']) {
+for (const action of [
+  'control',
+  'change',
+  'clearSession',
+  'pinSession',
+  'renameSession',
+  'setSessionPermission',
+]) {
   const key = randomUUID();
   const target = action === 'control' ? run.id : session;
   const original = { action, key, target, base: 3 };

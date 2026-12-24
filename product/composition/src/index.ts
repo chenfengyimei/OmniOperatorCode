@@ -6,13 +6,13 @@ import {
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import type { LocalRequest } from '@omnioperator/product-core';
-import { cleanText, params, pending, requireThat } from '@omnioperator/product-core';
+import { params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
 import { buildReviewRequiresInspection, checkpointFilter, checkpointHasRecovery } from './build-recovery.js';
 import { connections, type Vault } from './connections.js';
 import { ensureSettled, operate } from './control.js';
 import { globalModels } from './global-models.js';
-import { recordTitle, saveBranch } from './history.js';
+import { createConversation, saveBranch } from './history.js';
 import { interventions } from './interventions.js';
 import { closeNtfs } from './ntfs.js';
 import { recentReviews } from './review.js';
@@ -54,12 +54,27 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             return runs.get(id);
           },
           models,
-          (input, binding, direct) => {
-            const intent = direct ? ['work.submit', input, binding ?? null] : ['runs.submit', input, binding];
-            const id = db.command(input.key, intent, () => runs.submit(input, undefined, binding, direct));
-            runs.wake();
+          (input, binding, direct, saveToProject) => {
+            const intent = direct
+              ? ['work.submit', input, binding ?? null]
+              : binding
+                ? ['runs.submit', input, binding]
+                : ['runs.submit', input];
+            const id = db.command(
+              input.key,
+              saveToProject === undefined ? intent : [...intent, { saveToProject }],
+              () => runs.submit(input, undefined, binding, direct, true, saveToProject),
+            );
+            if (saveToProject === undefined) runs.wake();
             return runs.get(id);
           },
+          (command) => {
+            const id = db.command(command.key, ['approve.save', command], () =>
+              runs.decide(command.approval, command.revision, true, command.key),
+            );
+            return runs.get(id);
+          },
+          runs.wake,
         ),
       );
     if (r.method === 'collaboration.v1')
@@ -85,6 +100,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           for (const c of sessions()) {
             db.remove('draft', c.id);
             db.remove('next-intervention', c.id);
+            db.remove('session-pin', c.id);
+            db.remove('session-permission', c.id);
           }
           db.remove('workspace', 'index');
           db.remove('workspace', 'identities');
@@ -108,22 +125,9 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'conversations.create') {
       const a = params(r, m);
       const sid = command(a.key, () => {
-        const c = validate('pd08', {
-          project: id,
-          id: db.id(),
-          title: cleanText(a.title),
-          revision: 1,
-          state: 'open',
-          created: db.now(),
-          ...(a.parent ? { parent: a.parent } : {}),
-        });
-        if (a.parent) {
-          requireThat(session(a.parent).state !== 'cleared', 'CONFLICT');
-          saveBranch(db, c.id, p.revision, runs.context(a.parent));
-        }
-        db.put('conversation', c.id, c);
-        recordTitle(db, c, p.revision);
-        db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
+        if (a.parent) requireThat(session(a.parent).state !== 'cleared', 'CONFLICT');
+        const c = createConversation(db, p.revision, a.title, a.parent);
+        if (a.parent) saveBranch(db, c.id, p.revision, runs.context(a.parent));
         return c.id;
       });
       return session(sid);
@@ -154,9 +158,20 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           db.remove('branch', c.id);
           db.remove('branch-scope', c.id);
           db.remove('title-scope', c.id);
+          db.remove('session-pin', c.id);
+          db.remove('worker-source', c.id);
+          db.remove('session-permission', c.id);
           db.redact(c.id);
           for (const run of all) {
             db.remove('input', run.id);
+            db.remove('worker-thread', run.id);
+            db.remove('worker-roster', run.id);
+            db.remove('run-after', run.id);
+            db.remove('worker-memory', run.id);
+            db.remove('team-steps', run.id);
+            db.remove('worker-steps', run.id);
+            db.remove('main-report', run.id);
+            db.remove('save-request', run.id);
             db.remove('disclosure', run.id);
             db.remove('review', run.id);
             if (run.mode === 'build') clearProofs(db, run.id);

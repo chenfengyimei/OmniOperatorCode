@@ -1,6 +1,10 @@
+import { withCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import type * as P from '@omnioperator/protocols';
 import type { Operation } from '@omnioperator/rt-contracts';
 export function project(view: P.View, callId: string): Operation {
+  return withCleanup(projectView(view, callId), view.cleanup);
+}
+function projectView(view: P.View, callId: string): Operation {
   const operationId = view.id;
   const { receipt, resolution } = view;
   if (view.phase === 'review' && !resolution) return { operationId, state: 'review' };

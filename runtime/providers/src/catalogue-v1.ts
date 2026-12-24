@@ -18,7 +18,16 @@ export function providerSession(
 ) {
   const definition = providerDefinition(id);
   check(definition && !definition.local && validModel(model, definition.protocol), 'DENIED');
-  const config = { base: definition.base, model, credential, stream, timeoutMs: 50000 };
+  const config = {
+    base: definition.base,
+    model,
+    credential,
+    stream,
+    timeoutMs: 50000,
+    // Only the official presets accept this option. Never infer support
+    // from a model name shared by a proxy or a user-supplied model ID.
+    disableToolThinking: id === 'deepseek' && !stream && definition.models.includes(model),
+  };
   if (id === 'go') {
     for (const value of [scope.project, scope.agent, scope.session]) contract('Id', value);
     sessions.set(config, hash(['go-v1', scope.project, scope.agent, scope.session]));

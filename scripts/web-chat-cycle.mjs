@@ -1,4 +1,5 @@
 // E03. Disposable browser profiles, one loopback model, no real projects.
+import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -108,7 +109,6 @@ const model = createServer(async (req, res) => {
 const input = (page) => page.locator('.composer textarea');
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const enabled = (page) => page.locator('.composer button:enabled').filter({ hasText: '保存草稿' });
-const tool = (page, name) => button(page.locator('.tools'), name);
 const open = (page, title) => page.locator('.sessions').getByText(title, { exact: true }).click();
 const conflict = (page) => page.locator('.draft-conflict pre');
 async function pageFor(id, en = false) {
@@ -138,6 +138,7 @@ async function pageFor(id, en = false) {
   assert.equal(await pin.textContent(), code);
   if (en) await button(page, 'EN').click();
   web.allow(code, 'chat', [id]);
+  if (!kit) await page.locator('.rail .new').click();
   await input(page).waitFor();
   return page;
 }
@@ -164,14 +165,14 @@ async function save(page) {
   return (await read).json();
 }
 async function archiveAndResume(owner, other) {
-  await tool(owner, '归档').click();
-  await tool(other, '恢复').waitFor();
+  await (await sessionAction(owner, '归档')).click();
+  await (await sessionAction(other, '恢复')).waitFor();
   assert.equal(await input(other).count(), 0);
   await button(owner.locator('.rail'), '归档').click();
   await open(owner, question);
-  await tool(owner, '恢复').click();
-  await tool(owner, '归档').waitFor();
-  await tool(other, '归档').waitFor();
+  await (await sessionAction(owner, '恢复')).click();
+  await (await sessionAction(owner, '归档')).waitFor();
+  await (await sessionAction(other, '归档')).waitFor();
   // Newer clients bring the restored conversation back to the active list.
   const recent = button(owner.locator('.rail'), '最近');
   if (await recent.isVisible()) await recent.click();
@@ -181,9 +182,9 @@ const warnings = [];
 async function clear(page, en = false) {
   const label = en ? 'Clear' : '清除';
   const dialog = page.getByRole('dialog');
-  const trigger = tool(page, label);
+  const trigger = () => sessionAction(page, label);
   const count = requests.length;
-  await trigger.click();
+  await (await trigger()).click();
   await dialog.waitFor();
   const notice = await dialog.getByText(en ? /copies.*branches/i : /分支.*副本/).count();
   const width = await page.evaluate(() => innerWidth);
@@ -192,7 +193,7 @@ async function clear(page, en = false) {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(requests.length, count);
-  await trigger.click();
+  await (await trigger()).click();
   await dialog.waitFor();
   if (!observe) assert.equal(notice, 1);
   warnings.push({ lang: en ? 'en' : 'zh', width, notice, fits });
@@ -214,17 +215,17 @@ async function clearRaces(p, read) {
     const first = requests.length;
     const dialog = a.getByRole('dialog');
     const submit = button(dialog, '清除');
-    await tool(a, '清除').click();
+    await (await sessionAction(a, '清除')).click();
     await submit.and(a.locator(':enabled')).waitFor();
     const before = (await row.get()).revision;
     if (cycle) {
-      await tool(b, '归档').click();
-      await a.locator('.tools button').filter({ hasText: '恢复' }).waitFor();
+      await (await sessionAction(b, '归档')).click();
+      await (await sessionAction(a, '恢复')).waitFor();
       assert.equal(await dialog.isVisible(), legacy);
       await button(b.locator('.rail'), '归档').click();
       await open(b, title);
-      await tool(b, '恢复').click();
-      await a.locator('.tools button').filter({ hasText: '归档' }).waitFor();
+      await (await sessionAction(b, '恢复')).click();
+      await (await sessionAction(a, '归档')).waitFor();
       await enabled(b).waitFor();
     }
     await input(b).fill(saved);
@@ -240,7 +241,7 @@ async function clearRaces(p, read) {
       else {
         const receipt = a.getByTestId('command-receipt');
         await receipt.waitFor();
-        assert(await tool(a, '归档').isDisabled());
+        assert(!(await sessionActionEnabled(a, '归档')));
         const original = requests.at(-1);
         assert.equal(original.action, 'clearSession');
         assert.equal(
@@ -257,7 +258,7 @@ async function clearRaces(p, read) {
         assert.equal(intent.reference, row.id);
         assert.equal(intent.reason, 'CONFLICT');
         // Opening another confirmation without rereading the changed draft must fail closed.
-        await tool(a, '清除').click();
+        await (await sessionAction(a, '清除')).click();
         await dialog.getByRole('status').filter({ hasText: '无法确认当前版本' }).waitFor();
         assert(await submit.isDisabled());
         await a.keyboard.press('Escape');
@@ -299,7 +300,7 @@ async function previewRaces(p, read) {
   const writes = requests.length;
   const dialog = page.getByRole('dialog');
   const confirm = button(dialog, '清除');
-  const trigger = tool(page, '清除');
+  const trigger = page.locator(kit ? '.feed .tools' : '.session-trigger');
   const status = dialog.getByRole('status');
   const hold = Promise.withResolvers(),
     received = Promise.withResolvers(),
@@ -372,21 +373,21 @@ async function previewRaces(p, read) {
       }),
     );
   const keyboardOpen = async () => {
-    await trigger.focus();
+    await (await sessionAction(page, '清除')).focus();
     await page.keyboard.press('Enter');
     await dialog.waitFor();
   };
   const cancel = async () => {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    assert(await trigger.evaluate((el) => document.activeElement === el));
+    assert(await trigger.evaluate((el) => el.contains(document.activeElement)));
   };
   try {
     stage = 'waiting for draft';
     await open(page, title);
     await page.setViewportSize({ width: 320, height: 480 });
     assert(await bounded(draftRequested.promise));
-    assert(await trigger.isDisabled());
+    assert(!(await sessionActionEnabled(page, '清除')));
     assert.equal(count, 0);
     releaseDraft.resolve();
     await enabled(page).waitFor();
@@ -563,7 +564,7 @@ try {
   await button(a, '保留本地编辑').click();
   await enabled(a).waitFor();
   stage = 'independent branch';
-  await tool(a, '分支').click();
+  await (await sessionAction(a, '分支')).click();
   await a.locator('.branch-context > summary').waitFor();
   await enabled(a).waitFor();
   assert.equal(await input(a).inputValue(), '');

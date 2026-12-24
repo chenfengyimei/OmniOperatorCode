@@ -1,3 +1,4 @@
+import { ArgumentFault, cleanupOf, withCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import { structuredPorts, parameters, validateValues } from './parameters.js';
 import { connect } from './projection-v2.js';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
@@ -97,7 +98,18 @@ export class Catalog {
       assertSafe(call.arguments);
       const args = parse(call.arguments);
       if (structuredPorts.has(b.port)) validateValues(args);
-      ensure(b.allow(args));
+      if (!b.allow(args)) {
+        const error = b.allow.errors?.[0];
+        let actual: unknown = args;
+        for (const part of error?.instancePath.slice(1).split('/') ?? []) {
+          if (!actual || typeof actual !== 'object' || !Object.hasOwn(actual, part)) {
+            actual = undefined;
+            break;
+          }
+          actual = (actual as Record<string, unknown>)[part];
+        }
+        throw new ArgumentFault(index, error?.keyword, actual, error?.params['limit']);
+      }
       return { call: structuredClone(call), key: hash([runId, step, index, call.id]), state: 'planned' };
     });
   }
@@ -154,7 +166,7 @@ export class Catalog {
       t.state = op.state;
       if (op.operationId) t.operationId = op.operationId;
       if (op.result) t.result = structuredClone(op.result);
-      save(structuredClone(t));
+      save(withCleanup(structuredClone(t), cleanupOf(op)));
     };
     // A waiting write fences subsequent batches. An earlier parallel group is drained before the next.
     for (let i = 0; i < intents.length; ) {

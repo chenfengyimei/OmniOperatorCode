@@ -8,19 +8,26 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import {
   boardPages,
   branchPage,
-  personalProfile,
   buildDefaults,
   buildOptions,
+  developmentTeam,
+  legacyPreferences,
   modelCatalogue,
   modelConnections,
   modelDiscovery,
   modelScope,
+  personalProfile,
   preferences,
   readiness,
   reply,
+  replyFile,
   threadPage,
   toolTrace,
   turnPoint,
+  turnPreview,
+  workerSession,
+  workerStep,
+  workerThread,
 } from '@omnioperator/wb-contracts';
 import { decode, ensure, type Mode, pairing, RepeatedWrite, route, type Scope } from './security.js';
 
@@ -91,8 +98,47 @@ function refused(error: unknown) {
 // Canonical paths belong to the local launcher. Only the nested scope can
 // enter a page grant.
 type Registration = { path: string; scope: Scope };
-function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown) {
+function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown, version: string) {
   switch (body.action) {
+    case 'developmentTeam': {
+      const result = developmentTeam(value);
+      ensure(
+        result.session === body.session &&
+          result.run === body.run &&
+          result.steps.every((step) => result.members.some((m) => m.workerId === step.workerId)),
+        'CONFLICT',
+      );
+      return result;
+    }
+    case 'workerSession': {
+      const result = workerSession(value);
+      ensure(
+        result.session === body.session &&
+          result.run === body.run &&
+          result.role === body.role &&
+          result.id !== body.session,
+        'CONFLICT',
+      );
+      return result;
+    }
+    case 'replyFile': {
+      const file = replyFile(value);
+      ensure(file.file === body.file && file.index === body.index && file.part === body.part, 'CONFLICT');
+      return file;
+    }
+    case 'workerStep': {
+      const result = workerStep(value);
+      ensure(
+        result.session === body.session && result.run === body.run && result.ordinal === body.ordinal,
+        'CONFLICT',
+      );
+      return result;
+    }
+    case 'workerThread': {
+      const result = workerThread(value);
+      ensure(result.session === body.session && result.run === body.run, 'CONFLICT');
+      return result;
+    }
     case 'overview':
     case 'activity':
     case 'tasks':
@@ -110,10 +156,31 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return buildDefaults(value);
     case 'buildOptions':
       return buildOptions(value);
-    case 'preferences':
-      return preferences(value);
-    case 'modelConnections':
-      return modelConnections(value);
+    case 'preferences': {
+      if (
+        version === '1.18.0' ||
+        version === '1.19.0' ||
+        version === '1.20.0' ||
+        version === '1.21.0' ||
+        version === '1.22.0' ||
+        version === '1.23.0' ||
+        version === '1.24.0'
+      )
+        return preferences(value);
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return legacyPreferences(value);
+      const { permission: _permission, ...legacy } = value as Record<string, unknown>;
+      return legacyPreferences(legacy);
+    }
+    case 'modelConnections': {
+      const result = modelConnections(value);
+      ensure(
+        body.includePermission
+          ? !!body.session && result.permission?.session === body.session
+          : !result.permission,
+        'CONFLICT',
+      );
+      return result;
+    }
     case 'modelCatalogue':
       return modelCatalogue(value);
     case 'modelDiscover': {
@@ -121,6 +188,8 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       ensure(result.connection === body.connection, 'CONFLICT');
       return result;
     }
+    case 'turnPreview':
+      return turnPreview(value);
     case 'modelScope':
       return modelScope(value);
     case 'turnPoint': {
@@ -128,8 +197,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       ensure(result.run === body.run && result.session === body.session, 'CONFLICT');
       return result;
     }
-    case 'thread':
-      return threadPage(value);
+    case 'thread': {
+      const page = threadPage(value);
+      if (version === '1.23.0' || version === '1.24.0') return page;
+      const items = page.items.map(({ webPage: _, ...row }) => row);
+      if (version === '1.21.0' || version === '1.22.0') return { ...page, items };
+      return { ...page, items: items.map(({ delivery: _, ...row }) => row) };
+    }
     case 'branchHistory':
       return branchPage(value);
     case 'readiness':
@@ -352,6 +426,16 @@ export async function startWeb(options: {
               '1.12.0',
               '1.13.0',
               '1.14.0',
+              '1.15.0',
+              '1.16.0',
+              '1.17.0',
+              '1.18.0',
+              '1.19.0',
+              '1.20.0',
+              '1.21.0',
+              '1.22.0',
+              '1.23.0',
+              '1.24.0',
             ],
             build,
           });
@@ -424,7 +508,17 @@ export async function startWeb(options: {
             (e.version === '1.11.0' ||
               e.version === '1.12.0' ||
               e.version === '1.13.0' ||
-              e.version === '1.14.0') &&
+              e.version === '1.14.0' ||
+              e.version === '1.15.0' ||
+              e.version === '1.16.0' ||
+              e.version === '1.17.0' ||
+              e.version === '1.18.0' ||
+              e.version === '1.19.0' ||
+              e.version === '1.20.0' ||
+              e.version === '1.21.0' ||
+              e.version === '1.22.0' ||
+              e.version === '1.23.0' ||
+              e.version === '1.24.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -675,8 +769,18 @@ export async function startWeb(options: {
       }
       await checkDaemon();
       await checkProject();
-      const checked = projection(e.body, value);
+      const checked = projection(e.body, value, e.version);
       if (
+        e.version !== '1.17.0' &&
+        e.version !== '1.20.0' &&
+        e.version !== '1.21.0' &&
+        e.version !== '1.22.0' &&
+        e.version !== '1.23.0' &&
+        e.version !== '1.24.0' &&
+        e.version !== '1.19.0' &&
+        e.version !== '1.18.0' &&
+        e.version !== '1.16.0' &&
+        e.version !== '1.15.0' &&
         e.version !== '1.14.0' &&
         e.version !== '1.13.0' &&
         e.version !== '1.12.0' &&
@@ -688,7 +792,20 @@ export async function startWeb(options: {
         const model = modelScope(checked).model;
         ensure(!model || model.provider === 'local' || model.provider === 'go', 'VERSION');
       }
-      if (['overview', 'activity', 'tasks', 'execution', 'turnPoint'].includes(command.action)) {
+      if (
+        [
+          'overview',
+          'activity',
+          'tasks',
+          'execution',
+          'turnPoint',
+          'developmentTeam',
+          'workerThread',
+          'workerSession',
+          'workerStep',
+          'replyFile',
+        ].includes(command.action)
+      ) {
         const page = checked as { project: string; trust: number; generation: number };
         ensure(
           page.project === e.project && page.trust === e.trust && page.generation === e.generation,
@@ -696,7 +813,19 @@ export async function startWeb(options: {
         );
       }
       const result = message.finish(
-        e.version === '1.14.0' ? checked : previousModes(command.action, checked),
+        e.version === '1.14.0' ||
+          e.version === '1.15.0' ||
+          e.version === '1.16.0' ||
+          e.version === '1.17.0' ||
+          e.version === '1.18.0' ||
+          e.version === '1.19.0' ||
+          e.version === '1.20.0' ||
+          e.version === '1.21.0' ||
+          e.version === '1.22.0' ||
+          e.version === '1.23.0' ||
+          e.version === '1.24.0'
+          ? checked
+          : previousModes(command.action, checked),
       );
       return json(reply({ ok: true, request: id, result }));
     } catch (error) {

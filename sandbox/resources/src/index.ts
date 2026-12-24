@@ -4,7 +4,7 @@ import * as S from '@omnioperator/sb-contracts';
 export type Mode = 'enforced' | 'monitored' | 'unsupported';
 export type Enforcement = Partial<Record<keyof S.Budget, Mode>>;
 const amounts = ['cpuMs', 'memoryBytes', 'scratchBytes', 'processes'] as const;
-type Held = { attempt: S.Attempt; budget: S.Budget };
+type Held = { attempt: S.Attempt; budget: S.Budget; identity: string };
 export interface Occupancy {
   readonly concurrent: number;
   readonly memoryBytes: number;
@@ -59,13 +59,22 @@ export class ResourcePool {
       if (amount > bound - used[kind]) return fail('BUSY');
     }
     if (budget.wallMs > cap.wallMs || budget.outputBytes > cap.outputBytes) return fail('LIMIT');
-    if (used.concurrent >= Math.min(cap.concurrent, budget.concurrent)) return fail('BUSY');
-    for (const { attempt: owner, budget: held } of this.#active.values()) {
+    if (used.concurrent >= cap.concurrent) return fail('BUSY');
+    // SB07 limits one candidate. A separate target consumes a pool slot, not this candidate's slot.
+    const identity = p.value.workspace.identity;
+    let occupied = 0;
+    let limit = budget.concurrent;
+    for (const held of this.#active.values()) {
+      const owner = held.attempt;
       if (owner.environmentId === a.value.environmentId || owner.operationId === a.value.operationId)
         return fail('CONFLICT');
-      if (used.concurrent >= held.concurrent) return fail('BUSY');
+      if (held.identity === identity || owner.targetId === a.value.targetId) {
+        occupied++;
+        limit = Math.min(limit, held.budget.concurrent);
+      }
     }
-    this.#active.set(a.value.environmentId, { attempt: a.value, budget });
+    if (occupied >= limit) return fail('BUSY');
+    this.#active.set(a.value.environmentId, { attempt: a.value, budget, identity });
     return ok(undefined);
   }
   release(record: S.Evidence): Result<void> {

@@ -1,5 +1,3 @@
-import { textModes } from '../mode-info.ts';
-import { conversationName } from '../request-text.js';
 import type {
   ActivityPage,
   ExecutionPage,
@@ -9,10 +7,12 @@ import type {
 } from '@omnioperator/wb-contracts';
 import { useEffect, useState } from 'react';
 import type { Project, Request, Snapshot } from '../channel.js';
+import { textModes } from '../mode-info.ts';
 import type { Page } from '../navigation.js';
-import { decisionText } from './progress.js';
+import { conversationName } from '../request-text.js';
 import { interrupted } from '../turn-recovery.js';
 import { Icon, type IconName, when } from '../ui.js';
+import { decisionText } from './progress.js';
 
 type Pages = { overview: OverviewPage; activity: ActivityPage; execution: ExecutionPage; tasks: TasksPage };
 type Params<T> = T extends { action: keyof Pages } ? Omit<T, 'after' | 'watermark'> : never;
@@ -21,7 +21,7 @@ export type Work = OverviewPage['items'][number];
 export type Task = TasksPage['items'][number];
 export type Activity = ActivityPage['items'][number];
 export type Link = { run: string; session: string };
-export type Focus = Link & { task?: string; tab?: number };
+export type Focus = Link & { task?: string; tab?: number; reviewer?: boolean; workerId?: string };
 export type ChatLinks = {
   session: string;
   ids: string[];
@@ -46,6 +46,7 @@ export type Board = {
   overview: OverviewPage | undefined;
   open: (page: Page, source?: Link) => void;
   inspect: (target: Focus) => void;
+  worker?: (target: Link, profile?: string) => void;
   folders: () => void;
   reply?: (target: Link) => void;
   prompt?: ChatLinks['prompt'];
@@ -66,13 +67,12 @@ export const destinations: [Page, IconName, string, string][] = [
   ['approval', 'bell', '待我处理', 'My inbox'],
   ['results', 'code', '代码与成果', 'Code & results'],
   ['collaboration', 'arcs', '协作', 'Collaboration'],
-  ['health', 'shield', '核查与环境', 'Checks & environment'],
+  ['health', 'shield', '项目状态', 'Project status'],
 ];
 export function parent(page: Page): Page {
   switch (page) {
     case 'execution':
     case 'agents':
-    case 'organization':
       return 'tree';
     case 'files':
       return 'results';
@@ -197,6 +197,8 @@ const labels: Record<string, [string, string]> = {
   interrupted: ['回复中断', 'Reply interrupted'],
   review: ['结果未知', 'Unknown outcome'],
   unknown: ['待核查', 'Needs checking'],
+  unconfirmed: ['结果未确认', 'Unconfirmed outcome'],
+  unfinished: ['未完成', 'Unfinished'],
   paused: ['已暂停', 'Paused'],
   blocked: ['被阻塞', 'Blocked'],
   dependency: ['等待前置任务', 'Waiting for dependencies'],
@@ -219,6 +221,7 @@ const labels: Record<string, [string, string]> = {
   open: ['已打开', 'Open'],
   archived: ['已归档', 'Archived'],
   writing: ['正在写回', 'Writing'],
+  saved: ['已保存', 'Saved'],
   applied: ['已写回', 'Applied'],
   restored: ['已撤销', 'Restored'],
   committed: ['已提交', 'Committed'],
@@ -298,11 +301,12 @@ export function Badge({ state, en }: { state: string | null; en: boolean }) {
     'passed',
     'approved',
     'applied',
+    'saved',
     'committed',
     'settled',
     'resolved',
   ].includes(state ?? '');
-  const bad = ['checkFailed', 'failed', 'blocked', 'rejected', 'stale'].includes(state ?? '');
+  const bad = ['unfinished', 'checkFailed', 'failed', 'blocked', 'rejected', 'stale'].includes(state ?? '');
   const busy = ['running', 'working', 'assigned', 'verifying', 'queued', 'text'].includes(state ?? '');
   const alert = [
     'acceptance',
@@ -313,6 +317,7 @@ export function Badge({ state, en }: { state: string | null; en: boolean }) {
     'review',
     'interrupted',
     'unknown',
+    'unconfirmed',
     'approval',
     'pending',
     'waiting-approval',

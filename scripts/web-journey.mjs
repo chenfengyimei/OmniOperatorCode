@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { reviewControls } from './web-review-controls.mjs';
 
 // An identifier inside the metadata can itself contain "a-b". Compare the
 // selected line separately and verify the entire reference against the request.
@@ -465,16 +466,22 @@ export async function journey({
     if (!cuts) {
       stage('trace');
       const turn = page.locator('[data-turn="' + run + '"]');
-      const loaded = await responseFor('toolTrace', () =>
-        activate(
-          turn.getByRole('button', {
-            name: extension ? '终端观察' : en ? 'Tool trace' : '工具轨迹',
-            exact: true,
-          }),
-          'trace',
-        ),
-      );
-      const view = (await loaded.json()).result;
+      const traceButton = turn.getByRole('button', {
+        name: extension ? '终端观察' : en ? 'Tool trace' : '工具轨迹',
+        exact: true,
+      });
+      let view;
+      if (extension || (await traceButton.count())) {
+        const loaded = await responseFor('toolTrace', () => activate(traceButton, 'trace'));
+        view = (await loaded.json()).result;
+      } else {
+        const trust = (await p.status()).revision;
+        const { generation } = await workbench(
+          { project, trust, generation: 0, body: { action: 'open' } },
+          root,
+        );
+        view = await workbench({ project, trust, generation, body: { action: 'toolTrace', run } }, root);
+      }
       assert.equal(view.run, run);
       assert.equal(view.approval, 'approved');
       assert.deepEqual(view.scope, { skill: !!extension, mcp: extension?.kind ?? 'none', language: false });
@@ -527,11 +534,13 @@ export async function journey({
         view.operations,
         Array.from({ length: paired }, (_, i) => ({ ordinal: i + 1, result: true, stop: true })),
       );
-      await turn
-        .locator('.tool-observation')
-        .getByText(en ? 'Approved' : '已批准', { exact: true })
-        .waitFor();
-      assert.equal(await turn.locator('li[data-paired=true]').count(), paired);
+      if (extension || (await traceButton.count())) {
+        await turn
+          .locator('.tool-observation')
+          .getByText(en ? 'Approved' : '已批准', { exact: true })
+          .waitFor();
+        assert.equal(await turn.locator('li[data-paired=true]').count(), paired);
+      }
     }
     if (handoff) {
       stage('handoff-inspect');
@@ -555,7 +564,10 @@ export async function journey({
     const inspectChanges = () => click(en ? 'Inspect changes' : '审查差异与证据');
     await inspectChanges();
     await page.locator('.patch').first().waitFor();
+    const showDelivery = () =>
+      reviewControls(page, true, (control) => activate(control, 'Tests and delivery'));
     if (buildProofs) {
+      await showDelivery();
       assert(!live && exercise && extension && paired === 8);
       await button('复验原候选').waitFor();
       assert.equal(await button('准备写回').count(), 0);
@@ -593,7 +605,7 @@ export async function journey({
     if (!live && !e20) {
       stage('diff-feedback');
       const detail = page
-        .locator('details')
+        .locator('details,.diff-file')
         .filter({ has: page.locator('.patch') })
         .filter({ hasText: file })
         .first();
@@ -651,6 +663,7 @@ export async function journey({
       await page.locator('.patch').first().waitFor();
       stage('same-candidate');
     }
+    await showDelivery();
     const responseForRecheck = await responseFor('verify', () => confirm(en ? 'Verify again' : '复验原候选'));
     const answer = await responseForRecheck.json();
     assert(answer.ok && answer.result?.id);
@@ -778,6 +791,7 @@ export async function journey({
         review,
       });
     }
+    await showDelivery();
     const deliver = async (kind, action, target) => {
       stage(kind);
       await click(

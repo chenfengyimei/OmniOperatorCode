@@ -1,5 +1,6 @@
 // E06 / E13 / E14. The disposable E20 trial shares the fixture and read-only checks.
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -278,6 +279,7 @@ export async function reviseAmount(options) {
     await page.locator('.inspector .patch').first().waitFor();
   };
   await inspect(original);
+  await reviewControls(page, false);
   await feedback.select();
   amount.correct();
   const prompt = 'Negate the input for every refund. Keep the fee fix and repeat unit.';
@@ -329,6 +331,7 @@ export async function reviseAmount(options) {
   const used = await usage();
   assert(used.requests > before.requests && !used.unknown && !used.reserved);
   await inspect(next);
+  await reviewControls(page);
   assert.equal(await page.getByRole('button', { name: '准备写回', exact: true }).count(), 0);
   const response = await responseFor('verify', () => confirm('复验原候选'));
   const job = (await response.json()).result.id;
@@ -498,6 +501,7 @@ export async function deliverAmount({
         await click('Engineering acceptance');
         await click('审查差异与证据', page.locator('[data-turn="' + run + '"]'));
         await page.locator('.inspector .patch').first().waitFor();
+        await reviewControls(page);
       };
       await inspect();
       const named = (await page.locator('.sessions [data-session]').count()) > 0;

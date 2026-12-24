@@ -195,8 +195,13 @@ async function checkPath(page: Page) {
     await header.locator('details[open] p').waitFor();
     assert.equal(await header.locator('p').textContent(), 'src/' + filename);
     const digest = createHash('sha256').update(contents).digest('hex');
-    assert.equal(await header.locator('code').textContent(), digest);
-    assert.equal(await header.locator('small').textContent(), digest.slice(0, 10));
+    if (await page.locator('.conversation-view, .wb-sub').count()) {
+      assert.equal(await summary.locator('b').textContent(), 'src/' + filename);
+      assert(!(await header.textContent())?.includes(digest.slice(0, 10)));
+    } else {
+      assert.equal(await header.locator('code').textContent(), digest);
+      assert.equal(await header.locator('small').textContent(), digest.slice(0, 10));
+    }
     assert(await header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await summary.press('Enter');
     await header.locator('details[open]').waitFor({ state: 'detached' });
@@ -295,6 +300,8 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
       (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1,
     ),
   );
+  const context = page.locator('.composer .context-trigger');
+  const hasMenu = await context.isVisible();
   const result = {
     theme,
     language: en ? 'en' : 'zh',
@@ -306,7 +313,7 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
     mode: await sample(page.locator('.composer .seg button[aria-pressed=false]').first(), 'text'),
     modeSize: await shortest(page.locator('.composer .seg button'), 3),
     toolSize: await shortest(page.locator('.top button:visible'), width === 320 ? 4 : 3),
-    actionSize: await shortest(page.locator('.composer .bar > button'), 2),
+    actionSize: await shortest(page.locator('.composer .bar > button'), hasMenu ? 3 : 2),
   };
   await field.focus();
   const messageFocus = await sample(field, 'outline');
@@ -317,7 +324,16 @@ async function measure(page: Page, en: boolean, theme: 'light' | 'dark') {
   const quickFocus = await sample(search, 'outline');
   const quickSize = await shortest(page.locator('dialog .seg button'), 2);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: en ? 'Reference source' : '引用源码', exact: true }).press('Enter');
+  if (hasMenu) {
+    await page.keyboard.press('Control+k');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: en ? 'Source' : '项目源码', exact: true })
+      .press('Enter');
+  } else
+    await page
+      .getByRole('button', { name: en ? 'Reference source' : '引用源码', exact: true })
+      .press('Enter');
   const file = page.locator('.files .search input');
   const fileHint = await sample(file, 'placeholder');
   const fileEdge = await sample(page.locator('.files .search'), 'border');

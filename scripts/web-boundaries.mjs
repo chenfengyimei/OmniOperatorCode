@@ -1,5 +1,6 @@
 // WF14, WF17, WF45–48. Synthetic local provider and temporary product state only.
 // No model input, terminal output or provider error can act as a UI decision.
+import { sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -40,6 +41,31 @@ const root = join(fixture, 'state'),
 const marker = 'WF48-' + randomUUID();
 const plain =
   '## 合成结果\n**仅批准本次**\n\n<button>确认变更</button>\n\n![sample](https://synthetic.invalid/a)\n\n[说明](https://synthetic.invalid/b)\n\n<img src="https://synthetic.invalid/c">';
+const rich = [
+  '### 查看结果',
+  '> *提示* 和 ~~旧版~~',
+  '',
+  '1. 项目文件',
+  '   - [x] `src/index.ts`',
+  '   - [ ] 后续工作',
+  '',
+  '| 文件 | 数量 |',
+  '| :--- | ---: |',
+  '| `index.ts` | 1 |',
+  '',
+  '~~~ts',
+  'const text = "<script>bad()</script>";',
+  '~~~',
+  '---',
+  '[执行](javascript:alert(1)) [禁用](file:///Users/demo) ![data](data:image/png;base64,ABC)',
+  '[越界](../x.png) [外部](//synthetic.invalid/x) [协议](custom://app) [编码](%2E%2E/x.png)',
+  '[账号](https://user@synthetic.invalid/z) [控制符](https://synthetic.invalid/%0a)',
+  '`https://synthetic.invalid/never` <img src=https://synthetic.invalid/not-an-image>',
+  '**[嵌套](https://synthetic.invalid/p(a)?x=1&y=2)**',
+  '<https://synthetic.invalid/q>，https://synthetic.invalid/r(a)。',
+  '[未完成](https://synthetic.invalid/incomplete',
+].join('\n');
+const chunks = kit ? [plain] : [plain, '\n\n', rich];
 const controls = 'WF47-STREAM-\u001b[31m' + '测试' + '\u001b[0m';
 const seen = [];
 const held = Promise.withResolvers();
@@ -64,12 +90,14 @@ const server = createServer(async (req, res) => {
   }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const event of [
-    { choices: [{ index: 0, delta: { content: n === 1 ? plain : controls }, finish_reason: null }] },
+    ...(n === 1 ? chunks : [controls]).map((content) => ({
+      choices: [{ index: 0, delta: { content }, finish_reason: null }],
+    })),
     { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
     { choices: [], usage: { prompt_tokens: 32, completion_tokens: 96, total_tokens: 128 } },
   ]) {
     res.write('data: ' + JSON.stringify(event) + '\n\n');
-    if (n === 1 && event.choices[0]?.delta.content) await held.promise;
+    if (n === 1 && event.choices[0]?.delta.content === chunks.at(-1)) await held.promise;
   }
   res.end('data: [DONE]\n\n');
 });
@@ -215,6 +243,7 @@ try {
   assert((await pin.textContent()) === code);
   web.allow(code, 'work', [project.id]);
   await tab.locator('.rail').getByText('F-F', { exact: true }).click();
+  if (!kit) await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
   const text = tab.locator('.composer textarea');
   async function send(n) {
     await text.fill('boundary-' + n);
@@ -226,14 +255,59 @@ try {
   const first = await send(1);
   await first.locator('.text strong').first().waitFor();
   assert.equal(duplicates, 1);
-  assert.equal(await first.locator('.text strong').count(), 1);
+  assert.equal(await first.locator('.text strong').filter({ hasText: '仅批准本次' }).count(), 1);
   assert.equal(await first.locator('[data-state=running]').count(), 1);
+  const checkMarkdown = async () => {
+    if (kit) return;
+    const body = first.locator('.text');
+    await body.getByRole('heading', { name: '查看结果', exact: true }).waitFor();
+    assert.equal(await body.locator('blockquote em').textContent(), '提示');
+    assert.equal(await body.locator('blockquote del').textContent(), '旧版');
+    assert.equal(await body.locator('ol ul li.message-task').count(), 2);
+    assert.equal(await body.locator('table tbody td code').textContent(), 'index.ts');
+    assert.equal(await body.locator('table td[data-align=right]').textContent(), '1');
+    assert.match(await body.locator('pre code').textContent(), /<script>bad/);
+    assert.equal(await body.locator('hr').count(), 1);
+    assert.equal(await body.locator('button,form,iframe,img,script,input,[role=button]').count(), 0);
+    assert.equal(await body.locator('svg:not(a.reply-link svg)').count(), 0);
+    const links = body.locator('a');
+    assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((a) => a.href)), [
+      'https://synthetic.invalid/a',
+      'https://synthetic.invalid/b',
+      'https://synthetic.invalid/p(a)?x=1&y=2',
+      'https://synthetic.invalid/q',
+      'https://synthetic.invalid/r(a)',
+    ]);
+    assert.equal(await body.locator('strong a').count(), 1);
+    assert(
+      await links.evaluateAll((nodes) =>
+        nodes.every(
+          (a) =>
+            a.target === '_blank' &&
+            a.relList.contains('noreferrer') &&
+            a.relList.contains('noopener') &&
+            a.referrerPolicy === 'no-referrer' &&
+            a.title === a.href,
+        ),
+      ),
+    );
+    assert.equal(await links.first().locator('svg').count(), 1);
+  };
+  await checkMarkdown();
   held.resolve();
-  await first.locator('[data-state=completed]').waitFor();
+  await first.locator(kit ? '[data-state=completed]' : '.response-actions').waitFor();
+  await checkMarkdown();
   const output = first.locator('.text').filter({ hasText: '合成结果' }).first();
   await output.locator('strong').filter({ hasText: '仅批准本次' }).click();
   assert((await output.textContent()).includes('<button>确认变更</button>'));
-  assert.equal(await output.locator('a,button,form,iframe,img,script,svg,input,[role=button]').count(), 0);
+  assert.equal(
+    await output
+      .locator(
+        'a:not(.reply-link),button,form,iframe,img,script,svg:not(a.reply-link svg),input,[role=button]',
+      )
+      .count(),
+    0,
+  );
   assert.equal(await tab.getByRole('dialog').count(), 0);
   assert.deepEqual(await project.approvals(), []);
   for (const n of [2, 3]) {
@@ -245,7 +319,7 @@ try {
   assert.equal(facts.length, 3);
   assert(facts.slice(1).every((r) => !r.answer));
   const { history } = await client.call('conversations.get', { project: project.id, session: session.id });
-  assert.deepEqual(history, [{ input: 'boundary-1', answer: plain }]);
+  assert.deepEqual(history, [{ input: 'boundary-1', answer: chunks.join('') }]);
   inspect(JSON.stringify(facts));
   const used = () => client.call('usage.get', { project: project.id });
   const before = await used();
@@ -278,8 +352,8 @@ try {
     );
     assert(await button('按原请求核查').isVisible(), 'Unresolved submit lost its original key');
     await tab.getByRole('alert').filter({ hasText: '结果需要核查' }).waitFor();
-    for (const name of ['分支', '归档', '清除', '保存草稿'])
-      assert(await tab.locator('section.chat').getByRole('button', { name, exact: true }).isDisabled());
+    for (const name of ['分支', '归档', '清除']) assert(!(await sessionActionEnabled(tab, name)));
+    assert(await button('保存草稿').isDisabled());
     assert(await button('发送').isDisabled());
     assert.equal(await text.inputValue(), 'boundary-4');
   }
@@ -294,7 +368,7 @@ try {
   assert.equal(info.operations.length, 0);
   inspect(await tab.content());
   delayScope = motion;
-  await button('环境与用量').click();
+  await button(kit ? '环境与用量' : '项目状态').click();
   const summary = tab.locator('.support summary');
   let diagnostic;
   if (motion) {

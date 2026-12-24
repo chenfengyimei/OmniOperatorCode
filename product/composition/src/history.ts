@@ -1,6 +1,25 @@
 import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-contracts';
-import { pageLimit, requireThat } from '@omnioperator/product-core';
+import { validate } from '@omnioperator/pd-contracts';
+import { cleanText, pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { buildAnswer } from './main-report.js';
+
+// The caller owns the command transaction, including any branch or Worker binding.
+export function createConversation(db: Journal, trust: number, title: string, parent?: string) {
+  const c = validate('pd08', {
+    project: db.project,
+    id: db.id(),
+    title: cleanText(title),
+    revision: 1,
+    state: 'open',
+    created: db.now(),
+    ...(parent ? { parent } : {}),
+  });
+  db.put('conversation', c.id, c);
+  recordTitle(db, c, trust);
+  db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
+  return c;
+}
 
 export type Exchange = { input: string; answer: string };
 
@@ -81,7 +100,13 @@ export function conversationHistory(db: Journal, session: string, trust: number,
         input.project === db.project && input.session === session && input.key === run.key,
         'DENIED',
       );
-      history.push({ input: input.text, answer: run.answer });
+      // Continue from verified effects only. Neither the private Worker
+      // transcript nor the generated Main narrative goes into a new branch.
+      const answer =
+        run.mode === 'build' && review?.payload?.changes?.length
+          ? buildAnswer(db, run, input, trust, false)
+          : run.answer;
+      history.push({ input: input.text, answer });
       if (history.length === limit) return history.reverse();
     }
     offset = batch.next;

@@ -5,9 +5,32 @@ import type {
   WebCommand,
 } from '@omnioperator/wb-contracts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { NotSent, type Project, type Request, uuid } from './channel.js';
+import { key, NotSent, type Project, type Request, type Timeline, uuid } from './channel.js';
 import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from './intent.js';
 
+type PermissionChange = Extract<WebCommand, { action: 'setSessionPermission' }>;
+type PermissionReceipt = Pick<PermissionChange, 'action' | 'key'> & {
+  base: number;
+  target: string;
+  binding: WriteBinding;
+};
+type Directory = { session: string; data: ModelConnections };
+function readConnections(request: Request, session: string, remember: boolean) {
+  return request<ModelConnections>({
+    action: 'modelConnections',
+    ...(session && { session, ...(remember && { includePermission: true }) }),
+  });
+}
+// A read started before a permission change can finish after its receipt.
+function latestDirectory(previous: Directory | undefined, next: Directory) {
+  if (
+    previous?.session === next.session &&
+    previous.data.revision === next.data.revision &&
+    (previous.data.permission?.revision ?? 0) > (next.data.permission?.revision ?? 0)
+  )
+    return previous;
+  return next;
+}
 type Change = Extract<WebCommand, { action: 'modelConfigure' | 'modelDefault' }>;
 export type ModelOption = ModelConnections['items'][number];
 export type ProviderId = ModelCatalogue['providers'][number]['id'];
@@ -36,8 +59,16 @@ export function useModels(
   session: string,
   revision: number,
   refresh: () => void,
+  remember: boolean,
+  events: Timeline['events'],
 ) {
-  const [view, setView] = useState<{ session: string; data: ModelConnections }>();
+  const [view, setView] = useState<Directory>();
+  const [unconfirmed, setUnconfirmed] = useState(() => new Map<string, PermissionReceipt>());
+  const [savingPermission, setSavingPermission] = useState(false);
+  const permissionEvent =
+    remember && session
+      ? events.findLast((e) => e.session === session && e.kind === 'conversation.permission')?.sequence
+      : undefined;
   const [catalogue, setCatalogue] = useState<ModelCatalogue>({ providers: [] });
   const [discovery, setDiscovery] = useState<
     Record<
@@ -76,7 +107,7 @@ export function useModels(
     let live = true;
     Promise.all([
       request<ModelCatalogue>({ action: 'modelCatalogue' }),
-      request<ModelConnections>({ action: 'modelConnections', ...(session && { session }) }),
+      readConnections(request, session, remember),
     ])
       .then(([directory, result]) => {
         if (!live) return;
@@ -86,7 +117,7 @@ export function useModels(
           if (result.revision > revision) refresh();
           return;
         }
-        setView({ session, data: result });
+        setView((old) => latestDirectory(old, { session, data: result }));
         setError((old) => (old === 'READ' ? '' : old));
       })
       .catch(() => {
@@ -97,7 +128,77 @@ export function useModels(
     return () => {
       live = false;
     };
-  }, [enabled, session, revision, request, refresh, tick]);
+  }, [enabled, session, revision, request, refresh, tick, remember, permissionEvent]);
+  async function savePermission(change?: Pick<PermissionChange, 'mode' | 'binding'>) {
+    if (!remember || !enabled || !session || running.current || savingPermission) return;
+    let receipt = unconfirmed.get(session);
+    const saved = data?.permission;
+    if (change && (receipt || !saved || saved.session !== session || pending)) return;
+    if (!change && !receipt) return;
+    running.current = true;
+    setSavingPermission(true);
+    try {
+      if (change && saved) {
+        const body: PermissionChange = {
+          action: 'setSessionPermission',
+          session,
+          key: key(),
+          revision: saved.revision,
+          ...change,
+        };
+        receipt = {
+          action: body.action,
+          key: body.key,
+          base: body.revision,
+          target: session,
+          binding: bindWrite(project, body),
+        };
+        try {
+          const reply = await request<{ id: string; revision: number }>(body);
+          if (reply.id === session && reply.revision === saved.revision + 1) receipt = undefined;
+        } catch (e) {
+          if (e instanceof NotSent) {
+            receipt = undefined;
+            throw e;
+          }
+        }
+      }
+      if (receipt) {
+        const { intent } = await request<{ intent: RecentIntent | null }>({
+          action: 'lookup',
+          intent: receipt.key,
+        });
+        const result = await verifiedIntent(receipt, receipt.binding, intent);
+        if (!result) throw Error('REVIEW');
+        receipt = undefined;
+        if (result.state !== 'accepted') throw Error(result.reason ?? 'CONFLICT');
+      }
+      const next = await readConnections(request, session, remember);
+      setView((old) => (old?.session === session ? latestDirectory(old, { session, data: next }) : old));
+      if (
+        change &&
+        (next.permission?.revision !== (saved?.revision ?? 0) + 1 ||
+          next.permission.mode !== change.mode ||
+          next.revision !== change.binding.revision)
+      )
+        throw Error('CONFLICT');
+    } catch (error) {
+      // Never use a previous, potentially higher mode after a failed read.
+      setView((old) => (old?.session === session ? undefined : old));
+      reload();
+      throw error;
+    } finally {
+      const unresolved = receipt;
+      setUnconfirmed((old) => {
+        const next = new Map(old);
+        if (unresolved) next.set(session, unresolved);
+        else next.delete(session);
+        return next;
+      });
+      running.current = false;
+      setSavingPermission(false);
+    }
+  }
   async function discover(connection: string) {
     if (!enabled || !data) return;
     const base = { revision: data.revision, busy: true } as const;
@@ -152,10 +253,7 @@ export function useModels(
     }
     if (result.revision !== receipt.base + 1 || !result.reference || !uuid.test(result.reference))
       throw Error('REVIEW');
-    const latest = await request<ModelConnections>({
-      action: 'modelConnections',
-      ...(session && { session }),
-    });
+    const latest = await readConnections(request, session, remember);
     if (latest.revision < result.revision) throw Error('REVIEW');
     setPending(undefined);
     setView({ session, data: latest });
@@ -208,6 +306,10 @@ export function useModels(
   }
   const selected = data?.items.find((row) => row.id === data.selected);
   return {
+    remember,
+    savePermission,
+    savingPermission,
+    permissionPending: unconfirmed.has(session),
     selected: selected
       ? { connection: selected.id, model: data?.selectedModel ?? selected.model }
       : undefined,

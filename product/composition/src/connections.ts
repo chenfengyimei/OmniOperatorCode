@@ -1,6 +1,6 @@
-import type { ProductRun } from '@omnioperator/pd-contracts';
+import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, pending, privateText, requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import {
   discoverModels,
   providerDefinition,
@@ -23,6 +23,9 @@ export type Vault = {
   store(slot: string, secret: string): void;
   remove(slot: string): void;
 };
+type PermissionChange = Extract<WebCommand, { action: 'setSessionPermission' }>;
+type Permission = NonNullable<ModelConnections['permission']>;
+type StoredPermission = Pick<Permission, 'revision' | 'mode'> & { trust: number; destination?: string };
 type Change = Extract<WebCommand, { action: 'modelConfigure' | 'modelDefault' }>;
 export type Selection = Extract<WebCommand, { action: 'submit' }>['binding'];
 // Only provisioning a fresh slot can raise this. No project binding has
@@ -119,7 +122,94 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     return value;
   }
   const ready = (row: Connection) => providerDefinition(row.provider)?.local === true || !!secret(row);
-  function list(trust: number, session?: string): ModelConnections {
+  // Both the picker and a submitted turn must resolve the same destination.
+  // Never persist a credential or a window's one-shot approval instructions.
+  function resolve(state: ReturnType<typeof shared.read>, choice: Selection, probe = ready) {
+    const base = settings();
+    requireThat((base?.revision ?? 0) === state.revision, 'CONFLICT');
+    if (choice) {
+      requireThat(base && base.revision === choice.revision, 'CONFLICT');
+      requireThat(!choice.model || choice.connection, 'INVALID');
+    }
+    if (!base) return;
+    const id = choice?.connection ?? state.current;
+    const row = id ? read(id, state) : undefined;
+    const model = choice?.model ?? row?.model ?? base.model;
+    requireThat(!row || model === row.model || row.models?.includes(model), 'CONFLICT');
+    const provider = row?.provider ?? base.provider;
+    const endpoint = row?.endpoint ?? base.endpoint;
+    return {
+      row,
+      model,
+      provider,
+      endpoint,
+      ready: row
+        ? probe(row)
+        : providerDefinition(provider)?.local === true ||
+          (provider === 'go' && !!process.env['OPENCODE_GO_API_KEY']),
+      destination: digest([state.revision, id, row?.slot ?? null, model, provider, endpoint]),
+    };
+  }
+  function select(session: string, choice: NonNullable<Selection>) {
+    if (choice.connection) db.put('session-model', session, choice.connection);
+    else db.remove('session-model', session);
+    if (choice.model) db.put('session-model-id', session, choice.model);
+    else db.remove('session-model-id', session);
+  }
+  function permission(session: string, trust: number): StoredPermission {
+    const entry = db.get<StoredPermission>('session-permission', session);
+    return entry?.trust === trust ? entry : { trust, revision: 0, mode: 'ask' };
+  }
+  function store(session: string, previous: StoredPermission, mode: Permission['mode'], target: string) {
+    const revision = previous.revision + 1;
+    db.put('session-permission', session, {
+      revision,
+      trust: previous.trust,
+      mode,
+      ...(mode !== 'ask' && { destination: target }),
+    });
+    db.event({ kind: 'conversation.permission', subject: session, session, revision });
+    return { id: session, revision };
+  }
+  function setPermission(command: PermissionChange, trust: number) {
+    const { session, binding, mode } = command;
+    const state = sync(trust);
+    return db.command(command.key, [db.project, trust, command], () => {
+      const c = db.need<Conversation>('conversation', session);
+      requireThat(c.project === db.project && c.id === session && c.state === 'open', 'CONFLICT');
+      const current = permission(session, trust);
+      requireThat(current.revision === command.revision, 'CONFLICT');
+      const target = resolve(state, binding);
+      requireThat(target && (mode === 'ask' || target.ready), 'CONFLICT');
+      select(session, binding);
+      return store(session, current, mode, target.destination);
+    });
+  }
+  function readPermission(state: ReturnType<typeof shared.read>, session: string, trust: number): Permission {
+    const previous = permission(session, trust);
+    const ask = { session, revision: previous.revision, mode: 'ask' } as const;
+    if (previous.mode === 'ask') return ask;
+    const connection = db.get<string>('session-model', session);
+    const model = connection ? db.get<string>('session-model-id', session) : undefined;
+    if (connection) {
+      const row = state.connections.find((item) => item.id === connection);
+      if (!row || (model && model !== row.model && !row.models?.includes(model))) return ask;
+    }
+    const target = resolve(
+      state,
+      connection ? { revision: state.revision, connection, ...(model && { model }) } : undefined,
+    );
+    if (!target?.ready || target.destination !== previous.destination) return ask;
+    return {
+      session,
+      revision: previous.revision,
+      mode: previous.mode,
+      provider: target.provider,
+      model: target.model,
+      ...(target.row && { connection: target.row.id }),
+    };
+  }
+  function list(trust: number, session?: string, includePermission = false): ModelConnections {
     const state = sync(trust);
     const model = settings(),
       id = state.current;
@@ -127,8 +217,11 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     const selected = session ? db.get<string>('session-model', session) : undefined;
     const selectedModel = session && selected ? db.get<string>('session-model-id', session) : undefined;
     const active = items.find((row) => row.id === id);
+    if (includePermission) requireThat(session, 'INVALID');
+    const saved = includePermission && session ? readPermission(state, session, trust) : undefined;
     return {
       revision: state.revision,
+      ...(saved && { permission: saved }),
       current: active?.id ?? null,
       ready: id
         ? !!active?.ready
@@ -314,32 +407,62 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
       discovering.delete(id);
     }
   }
-  function bind(run: string, session: string, choice: Selection) {
-    const state = shared.read();
+  function preview(choice: Selection) {
     const base = settings();
-    requireThat((base?.revision ?? 0) === state.revision, 'CONFLICT');
-    if (choice) {
-      requireThat(base && base.revision === choice.revision, 'CONFLICT');
-      requireThat(!choice.model || choice.connection, 'INVALID');
-      if (choice.connection) db.put('session-model', session, choice.connection);
-      else db.remove('session-model', session);
-      if (choice.model) db.put('session-model-id', session, choice.model);
-      else db.remove('session-model-id', session);
+    // A keystroke must not open a credential vault. Use readiness already
+    // observed by the model picker. Submission checks the binding again.
+    const target = resolve(
+      shared.read(),
+      choice,
+      (row) => providerDefinition(row.provider)?.local === true || secrets.has(row.slot),
+    );
+    requireThat(base && target?.ready, 'UNAVAILABLE');
+    return { ...base, provider: target.provider, model: target.model, endpoint: target.endpoint };
+  }
+  function bind(run: string, session: string, choice: Selection, trust: number) {
+    const target = resolve(shared.read(), choice);
+    if (choice) select(session, choice);
+    if (!target) return;
+    const { row, model, provider, endpoint, destination } = target;
+    if (row) {
+      requireThat(target.ready, 'CONFLICT');
+      db.put('turn-model', run, { ...settings(), provider, model, endpoint });
+      db.put('turn-connection', run, { id: row.id, slot: row.slot });
+    } else if (choice && provider === 'go') requireThat(target.ready, 'CONFLICT');
+    if (!choice) return;
+    const previous = permission(session, trust);
+    if (choice.initialPermission) {
+      requireThat(
+        target.ready &&
+          !previous.revision &&
+          !db.list<ProductRun>('run').some((item) => item.session === session),
+        'CONFLICT',
+      );
+      return store(session, previous, choice.initialPermission, destination).revision;
     }
-    const id = choice?.connection ?? state.current;
-    if (id) {
-      const row = read(id, state);
-      requireThat(base && ready(row), 'CONFLICT');
-      const model = choice?.model ?? row.model;
-      requireThat(model === row.model || row.models?.includes(model), 'CONFLICT');
-      db.put('turn-model', run, {
-        ...base,
-        provider: row.provider,
-        model,
-        endpoint: row.endpoint,
-      });
-      db.put('turn-connection', run, { id, slot: row.slot });
-    } else if (choice && base?.provider === 'go') requireThat(process.env['OPENCODE_GO_API_KEY'], 'CONFLICT');
+    if (previous.mode === 'ask') return;
+    if (previous.destination === destination) return previous.revision;
+    store(session, previous, 'ask', destination);
+    return undefined;
+  }
+  // An automatic decision is valid only for the preference that was in
+  // effect when this exact turn was submitted, including its later recheck.
+  function automatic(run: ProductRun, trust: number, revision: number) {
+    const binding = db.need<{ permission?: number; permissionGeneration?: number; trust: number }>(
+      'binding',
+      run.id,
+    );
+    const current = readPermission(sync(trust), run.session, trust);
+    requireThat(
+      binding.trust === trust &&
+        binding.permission === revision &&
+        binding.permissionGeneration === db.generation &&
+        current.revision === revision &&
+        current.mode !== 'ask' &&
+        db.need<Conversation>('conversation', run.session).state === 'open',
+      'CONFLICT',
+    );
+    return current.mode;
   }
   function key(run: string) {
     const source = db.get<{ id: string; slot: string }>('turn-connection', run);
@@ -361,8 +484,11 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
   return {
     list,
     budget,
+    preview,
     change,
     bind,
+    automatic,
+    setPermission,
     key,
     catalogue,
     discover,

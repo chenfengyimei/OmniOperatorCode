@@ -246,6 +246,17 @@ async function execute() {
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
   }
+  function content(path: string) {
+    const bytes = readFileSync(path);
+    if (plan.receipt === 'sha256-v1')
+      return {
+        file: plan.file,
+        bytes: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      };
+    if (plan.receipt !== undefined) throw Error();
+    return { file: plan.file, text: bytes.toString('utf8') };
+  }
   let result: unknown;
   if (plan.kind === 'worktree') result = localCandidate(root, plan.candidate);
   else if (plan.kind === 'language')
@@ -293,12 +304,12 @@ async function execute() {
         .digest('hex'),
     };
   } else if (plan.kind === 'read') {
-    result = { file: plan.file, text: readFileSync(file(plan.file), 'utf8') };
+    result = content(file(plan.file));
   } else if (plan.kind === 'edit') {
     const dest = file(plan.file);
     if (readFileSync(dest, 'utf8') !== plan.old) throw Error();
     writeFileSync(dest, plan.updated, { flag: 'w' });
-    result = { file: plan.file, text: readFileSync(dest, 'utf8') };
+    result = content(dest);
   } else throw Error();
   const text = JSON.stringify({ key: plan.key, result });
   if (Buffer.byteLength(text) > 4000) throw Error();

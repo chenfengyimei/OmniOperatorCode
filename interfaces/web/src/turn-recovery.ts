@@ -1,6 +1,6 @@
-import { engineeringMode } from './mode-info.ts';
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import type { Project, Request, Run } from './channel.js';
+import { engineeringMode } from './mode-info.ts';
 
 const reasons: Record<string, [string, string]> = {
   MODEL_QUOTA: [
@@ -29,8 +29,8 @@ const reasons: Record<string, [string, string]> = {
   MODEL_INTERRUPTED: ['模型连接中断，未收到完整回复。', 'Connection interrupted before the reply finished.'],
   MODEL_ABORTED: ['模型请求已停止。', 'The model request stopped.'],
   BRIDGE_LOST: [
-    '隔离执行环境连接中断，结果无法确认。请查看工具轨迹后再决定是否继续。',
-    'The isolated execution bridge disconnected before the result could be confirmed. Check the tool trace before continuing.',
+    '隔离连接中断，未收到可验证的结果。我没有重发原请求。',
+    'The isolation connection was lost. I have no verified result and did not resubmit.',
   ],
   UNAVAILABLE: [
     '模型连接不可用，请检查配置或切换模型。',
@@ -44,6 +44,38 @@ const reasons: Record<string, [string, string]> = {
   SUPER_REQUIRED: [
     '项目要求独立评审。恢复到 Super 后可核对原需求，再发送给主会话。',
     'Independent review is required. Switch to Super and resubmit.',
+  ],
+  TARGET_BUDGET: [
+    '完成全部目标所需的工具次数或模型请求不足。请拆分任务。尚未派工。',
+    'The required tools or model requests exceed the current allowance. Split the task. No work started.',
+  ],
+  TARGET_COVERAGE: [
+    '当前检查未覆盖指定文件。请在项目设置中选择相符的检查。尚未派工。',
+    'The configured check misses a requested file. Choose a matching check in project settings. No work started.',
+  ],
+  TARGET_SCOPE: [
+    '指定的文件不在本轮可写范围内，未调用模型。请核对项目设置。新建文本文件时请使用项目根目录下的单个 .txt 文件名。',
+    'The requested file is outside the writable scope. Check project settings. New text files require a single root-level .txt name. No model was called.',
+  ],
+  TARGET_AMBIGUOUS: [
+    '文件或行数要求有冲突。我还没调用模型。你想修改哪个文件，需要多少行？',
+    'Conflicting files or line counts. Specify one target. No model was called.',
+  ],
+  TARGET_EXISTS: [
+    '同名文件已存在，我没有覆盖。你想修改现有文件，还是换个文件名新建？',
+    'A file with this name already exists. Request an edit explicitly to change it.',
+  ],
+  TARGET_LIMIT: [
+    '行数超出本次文本检查的范围，请指定 1 到 1024 行。',
+    'Specify 1 to 1024 lines for this text check.',
+  ],
+  TARGET_MISMATCH: [
+    '实际改动与指定文件不符。已拦截该结果，未写回项目。',
+    'The changes did not match the requested file. Nothing was applied.',
+  ],
+  TARGET_CONTENT: [
+    '实际文本与内容或行数要求不符，未写回项目。',
+    'The text or line count did not match the request. Nothing was applied.',
   ],
   NO_CHANGE: [
     '工作会话没有产生文件修改，项目文件保持原样。',
@@ -62,9 +94,10 @@ export function reasonText(reason: string | undefined, en: boolean) {
   );
 }
 
-type TurnStatus = { mode: Run['mode'] | null; state: string };
+type TurnStatus = { mode: Run['mode'] | null; state: string; reason?: string };
 
 export function interrupted(run: TurnStatus) {
+  if (engineeringMode(run.mode)) return run.state === 'failed' && run.reason === 'BRIDGE_LOST';
   return (run.mode === 'ask' || run.mode === 'plan') && (run.state === 'review' || run.state === 'failed');
 }
 
@@ -72,7 +105,20 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
   if (engineeringMode(run.mode))
     return (
       run.state === 'failed' &&
-      (['NO_CHANGE', 'NO_PROGRESS', 'SUPER_REQUIRED'].includes(run.reason ?? '') ||
+      ([
+        'BRIDGE_LOST',
+        'NO_CHANGE',
+        'NO_PROGRESS',
+        'SUPER_REQUIRED',
+        'TARGET_BUDGET',
+        'TARGET_COVERAGE',
+        'TARGET_SCOPE',
+        'TARGET_AMBIGUOUS',
+        'TARGET_LIMIT',
+        'TARGET_EXISTS',
+        'TARGET_MISMATCH',
+        'TARGET_CONTENT',
+      ].includes(run.reason ?? '') ||
         [
           // These failures happen before an isolated execution receipt is
           // created. The original request can safely be retried after the

@@ -15,11 +15,12 @@ import {
   type TasksPage,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
-import { buildReviewRequiresInspection } from './build-recovery.js';
+import { saveInstruction, saveResult } from './project-save.js';
+import { failedBeforeReceipt, interruptedBuild } from './build-recovery.js';
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
-import { buildResult, recentBuilds, recentReviews } from './review.js';
+import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { buildEvidence, type Recheck, verification } from './verification.js';
 
@@ -170,6 +171,8 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         };
       if (state === 'approval')
         return { ...item, kind: 'approval', agent: 'approval', state: 'pending', reference: run.id };
+      if (state === 'review' && interruptedBuild(db, run))
+        return { ...item, kind: 'run', state: 'failed', proof: 'failed' };
       if (state === 'review') return { ...item, kind: 'recovery', state, proof: 'unknown' };
       if (state === 'completed' && run.mode === 'build') {
         const outcome = buildResult(db, run);
@@ -385,14 +388,13 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     // A missing meter or incomplete answer does not request a decision.
     // Keep real effects, including builds without tasks, and unresolved writes.
     const modelOnly =
-      r.mode !== 'build' &&
       !list.length &&
       !a?.workers.length &&
       !a?.terminal &&
       !a?.https &&
-      !a?.bridge &&
       !a?.proofs &&
-      !a?.decisions.length;
+      !a?.decisions.length &&
+      ((r.mode !== 'build' && !a?.bridge) || (a?.charge?.state === 'unknown' && failedBeforeReceipt(db, r)));
     let attention: Summary['attention'] =
       (a?.unresolved && !modelOnly) || unresolved.has(id)
         ? 'inspect'
@@ -407,12 +409,24 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     const origin = recheck(id);
     const outcome = buildResult(db, r);
     const noChange = outcome === 'empty';
+    const interrupted = interruptedBuild(db, r);
     if (
       !attention &&
       (noChange ||
         (r.mode === 'build' &&
           r.state === 'failed' &&
-          (r.reason === 'NO_CHANGE' || r.reason === 'NO_PROGRESS')))
+          [
+            'NO_CHANGE',
+            'NO_PROGRESS',
+            'TARGET_MISMATCH',
+            'TARGET_CONTENT',
+            'TARGET_SCOPE',
+            'TARGET_LIMIT',
+            'TARGET_EXISTS',
+            'TARGET_AMBIGUOUS',
+            'TARGET_BUDGET',
+            'TARGET_COVERAGE',
+          ].includes(r.reason ?? '')))
     )
       attention = 'failed';
     if (outcome === 'candidate') {
@@ -453,7 +467,12 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         const duplicate = latestCandidate.get(candidate) !== id;
         if (!duplicate) {
           if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown') attention = 'inspect';
-          else if (!attention && result.files && ticket?.state !== 'committed') {
+          else if (!attention && evidence && candidateFacts(db, id).mismatch) attention = 'failed';
+          else if (!attention && saveInstruction(db, id)?.approved && !ticket) {
+            const status = saveResult(db, r);
+            if (status === 'uncertain') attention = 'inspect';
+            else if (status === 'conflict' || status === 'stopped') attention = 'failed';
+          } else if (!attention && result.files && ticket?.state !== 'committed') {
             if (proof === 'failed') attention = 'failed';
             else if (proof === 'missing') attention = 'verify';
             // An older candidate becomes stale after another candidate is
@@ -482,7 +501,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
 
     return {
       ...identity(r),
-      state: noChange ? 'failed' : r.state,
+      state: noChange || interrupted ? 'failed' : r.state,
       created: r.created,
       updated: at.get(id) ?? null,
       tasks: counts(list),
@@ -498,7 +517,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
       block:
         attention === 'inspect'
           ? 'unknown'
-          : r.mode === 'build' && r.state === 'review' && !buildReviewRequiresInspection(db, r)
+          : interrupted
             ? null
             : modelOnly && r.state === 'review'
               ? null

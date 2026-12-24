@@ -13,7 +13,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | core | kernel/core/ | protocols, contracts | 生命周期、能力、门禁和执行原语 |
 | services | kernel/services/ | protocols, contracts, core | 任务、消息、资源、恢复等受控服务 |
 | sdk | kernel/sdk/ | protocols, contracts | 绑定权限的公共门面，按接口接收实现 |
-| storage | infrastructure/storage/ | protocols | 内存和 SQLite 存储适配 |
+| storage | infrastructure/storage/ | protocols | 内存、SQLite 存储适配及 K16 受信物理资源协调账本 |
 | diagnostics | infrastructure/diagnostics/ | protocols | 脱敏后的日志、指标输出 |
 | platform | infrastructure/platform/ | protocols | 时钟、标识、路径与操作系统差异 |
 | execution | infrastructure/execution/ | protocols, sb-contracts, sb-policy, sb-sdk, sb-providers, sb-recovery | [P15 V2](../protocols/P15-V2.md) 与 [V3](../protocols/P15-V3.md) 可信适配器，仅用公开端口连接真实候选 |
@@ -39,7 +39,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | rt-providers | runtime/providers/ | rt-contracts, rt-gateway | 模型传输和 SSE |
 | rt-context | runtime/context/ | rt-contracts | 上下文选择及摘要 |
 | rt-budget | runtime/budget/ | rt-contracts | 运行预留与结算 |
-| rt-tools | runtime/tools/ | rt-contracts | 工具目录、校验及有界批次，projection-v2 只供适配与循环使用 |
+| rt-tools | runtime/tools/ | rt-contracts | 工具目录、校验及有界批次，projection-v2 只供适配与循环兼容读取，projection-v3 仅限 rt-loop 与测试按本轮读取 |
 | rt-adapters | runtime/adapters/ | rt-contracts, rt-tools, sdk, protocols | 绑定 Client 的 P07 桥接和 coding-v2 受控结果投影 |
 | rt-loop | runtime/loop/ | rt-contracts, rt-tools, rt-context, rt-budget, rt-gateway, rt-session, rt-events | 持久步骤调度与收敛 |
 | rt-recovery | runtime/recovery/ | rt-contracts, rt-tools | 恢复核查 |
@@ -137,3 +137,13 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 第七阶段按 [ADR-182](../decisions/README.md#adr-182--复验凭据的复读与缺证保护) 允许 `product/composition/src/verification.ts` 从 `protocols/isolation-v4` 静态具名导入 `bindingOf` 及只读类型 `ExecutionRef`，按历史执行引用重算绑定。该处不得打开内容通道或取得装配能力。工程执行装配继续归 `engineering.ts`。
 
 按 [ADR-185](../decisions/README.md#adr-185-windows-授信源文件的系统读取核对)，`product-host` 仅允许 `ntfs.ts`、`ntfs-worker.ts` 引用内置线程模块。仅 `bridge.ts`、`repository.ts` 和 `ntfs-worker.ts` 可引用子进程模块，分别负责可信桥、预登记版本控制和固定本机读取检查。工作区使用私有入口，SDK 与 Web 不获得启动程序的能力。
+
+[ADR-241](../decisions/README.md#adr-241-独立-sandbox-受信负载装配) 新增独立受信装配的 `@omnioperator/sb-sdk/workload-v1` 和 `@omnioperator/sb-providers/workload-v1`。仓内仅 tests 可以按上述精确包名跨包引用，平台端口由装配者注入。生产 execution、默认 SDK 及 K16 不自动接入。新增消费者须先评审批准、恢复和迁移。
+
+[ADR-242](../decisions/README.md#adr-242-runtime-工具投影版本与原调用事实) 的 `rt-contracts/facts-v1` 是内部会话诊断资料，仅供 rt-loop、rt-tools、rt-adapters、rt-persistence、rt-composition 和测试。受信只读入口 `rt-composition/facts-v1` 仅供 owa-adapters 和测试，须使用仍有效的原会话或受管 Worker 句柄。普通 SDK、供应商和模型都不能按任意 ID 读取。
+
+`rt-budget/plan-v1` 仅供 rt-loop、rt-composition、product-host 与测试。受管协作通过 rt-composition/facts-v1 使用同一项只读计算。预算估算不产生授权、调用或计费。
+
+[ADR-243](../decisions/README.md#adr-243-受信目标范围和分配回报) 在既有依赖方向增加 `owa-adapters/facts-v1`，仅 owa-composition 和测试可用。只允许 `product/composition/src/engineering.ts` 与测试跨包导入 `owa-composition/work-v1`。普通 SDK、ARCS、领域和网页不获得受管运行时观察权或工程装配能力。
+
+[ADR-244](../decisions/README.md#adr-244-绑定工程快照执行事实和引用保护) 的 cp-core/refs-v1 限 git-governance、engineering-host、product/composition/src/repository.ts 及测试。engineering-host/observations-v1 限 coding-pack 和测试。coding-pack/project-v1 限 product/composition/src/engineering.ts 和测试。不可从普通 SDK、模型和界面读出受信装配、插件或未投影的正文。

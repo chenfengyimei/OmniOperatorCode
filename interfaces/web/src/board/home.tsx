@@ -76,7 +76,22 @@ export function ChatStatus({ c }: { c: Board }) {
   const result = data?.lastResult;
   const tasks = data?.tasks;
   // The latest reply can be complete even though earlier work in the same chat is still open.
-  const status = work && workStatus(work, tasks, data);
+  const outcome = work && workStatus(work, tasks, data);
+  const proof =
+    work?.result?.proof ??
+    (work?.recheck && result?.run === work.recheck && result.result?.job === work.run
+      ? result.result.proof
+      : undefined);
+  const status =
+    outcome === 'applied'
+      ? 'saved'
+      : outcome === 'verifying'
+        ? 'working'
+        : outcome === 'unknown'
+          ? 'unconfirmed'
+          : outcome === 'checkFailed' && proof !== 'failed'
+            ? 'unfinished'
+            : outcome;
   return (
     <>
       {status && <Badge state={status} en={en} />}
@@ -648,9 +663,9 @@ export function InterruptedTurns({ c }: { c: Board }) {
                       ? en
                         ? 'Outcome needs checking'
                         : '结果待核查'
-                    : en
-                      ? 'Usage unconfirmed'
-                      : '用量未确认'}
+                      : en
+                        ? 'Usage unconfirmed'
+                        : '用量未确认'}
               </small>
             </span>
             <span className="wb-jump">
@@ -666,9 +681,9 @@ export function InterruptedTurns({ c }: { c: Board }) {
                     ? en
                       ? 'View reason'
                       : '查看原因'
-                  : en
-                    ? 'View message'
-                    : '查看原消息'}
+                    : en
+                      ? 'View message'
+                      : '查看原消息'}
             </span>
             <Icon name="arrow" size={14} />
           </button>

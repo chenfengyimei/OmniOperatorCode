@@ -1,23 +1,21 @@
-import { engineeringMode } from './mode-info.ts';
 import type { ModelScope } from '@omnioperator/wb-contracts';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { label, title, type Board, type Link } from './board/data.js';
-import { taskName } from './board/progress.js';
-import { ApprovalScope, TestSummary, TicketSummary, WorkSummary } from './review-summary.js';
-import { requestText } from './request-text.js';
+import { type Board, type Link, title } from './board/data.js';
 import { InterruptedTurns } from './board/home.js';
-import { Changes, type Review } from './changes.js';
+import { Changes, type Review, type ReviewNavigation } from './changes.js';
 import type { Anchor, ChangeAnchor, SourceItem as Item, Page, SourcePage, Tools } from './channel.js';
 import { key, matchesSource, NotSent } from './channel.js';
 import { type Approval, checkedScope } from './chat-approval.js';
 import { useReceiptHeading } from './focus.js';
 import { deliveryHint, type RecentPage, type Ticket, validRecent } from './intent.js';
+import { engineeringMode } from './mode-info.ts';
 import { BudgetView } from './privacy.js';
 import { WorkingFolder } from './projects.js';
 import type { useApprovalDecisions, useDelivery, useOperationReceipt } from './receipt.js';
 import { RecentIntents } from './recent.js';
+import { requestText } from './request-text.js';
+import { ApprovalScope, TestSummary, TicketSummary, WorkSummary } from './review-summary.js';
 import { InspectTicket, unresolved, useDeadline } from './ticket.js';
-import { type Task, Trace, type View } from './trace.js';
 import { Confirm, Empty, Icon, Status, when } from './ui.js';
 import { templateFile, templateStart, WebPreview, webDocument } from './web-preview.js';
 
@@ -781,12 +779,12 @@ export function Inbox({
   decisions,
   returnToChat,
   initial = 0,
-  cursor = 0,
+  cursor,
   source,
 }: {
   initial?: number;
-  cursor?: number;
-  source?: (run: string) => import('react').ReactNode;
+  cursor: number;
+  source: (run: string) => import('react').ReactNode;
   tools: Tools;
   epoch: number;
   decisions: ReturnType<typeof useApprovalDecisions>;
@@ -835,11 +833,12 @@ export function Inbox({
       window.clearTimeout(timer);
     };
   }, [pos, epoch, request, error, version]);
-  const a = cursor && page?.cursor !== cursor ? undefined : page?.items[0];
+  const synced = page?.cursor === cursor;
+  const a = synced ? page.items[0] : undefined;
   useLayoutEffect(() => {
     // The event refresh can arrive before the decision's reply. Only move
     // focus if the submitted card disappeared and the user didn't move away.
-    if (!deciding.current || deciding.current === a?.id) return;
+    if (!synced || !deciding.current || deciding.current === a?.id) return;
     deciding.current = undefined;
     if (document.activeElement !== document.body || document.hidden) return;
     if (a) {
@@ -848,7 +847,7 @@ export function Inbox({
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     } else returnToChat.current?.focus();
-  }, [a, returnToChat]);
+  }, [a, returnToChat, synced]);
   const pending = (
     <>
       {[...entries.values()].map((item) => (
@@ -884,13 +883,7 @@ export function Inbox({
       )}
     </>
   );
-  if (!a || !page)
-    return (
-      <>
-        {pending}
-        {!source && <Empty icon="shield">{en ? 'No requests awaiting approval' : '暂无待审批操作'}</Empty>}
-      </>
-    );
+  if (!a || !page) return pending;
   return (
     <section className="contents">
       {pending}
@@ -921,7 +914,7 @@ export function Inbox({
           →
         </button>
       </div>
-      {source?.(a.run)}
+      {source(a.run)}
       <p className="warning">
         {a.provider} · {a.model} · {en ? 'Expires' : '到期'} {when(a.expires)}
       </p>
@@ -978,211 +971,6 @@ export function Inbox({
           </Confirm>
         ))}
       </footer>
-    </section>
-  );
-}
-export function Organization({
-  tools,
-  epoch,
-  compact = false,
-  choose,
-}: {
-  tools: Tools;
-  epoch: number;
-  compact?: boolean;
-  choose: (id: string) => void;
-}) {
-  const [trace, openTrace] = useState<{ row: Task; focus: string; cursor: number }>();
-  const [filter, search] = useState('');
-  const [offset, move] = useState(0),
-    [data, set] = useState<{ offset: number; view: View }>(),
-    [failed, fail] = useState(false),
-    [attempt, retry] = useState(0);
-  const v = data?.offset === offset ? data.view : undefined;
-  const { request, error, lang: en } = tools;
-  const matches = v?.items.filter((t) =>
-    [taskName(t.profile, en, t.dependencies?.workstream), label(t.state, en)].some((s) =>
-      s.toLowerCase().includes(filter.trim().toLowerCase()),
-    ),
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt repeats the current page read.
-  useEffect(() => {
-    if (!epoch) return;
-    let ok = true;
-    fail(false);
-    void request<View>({ action: 'organization', after: offset })
-      .then((view) => {
-        if (ok) set({ offset, view });
-      })
-      .catch((e) => {
-        if (!ok) return;
-        set(undefined);
-        fail(true);
-        error(e);
-      });
-    return () => {
-      ok = false;
-    };
-  }, [request, offset, epoch, error, attempt]);
-  return (
-    <section className="contents">
-      <div className="bar">
-        <h2>{compact ? (en ? 'Tasks' : '项目任务') : en ? 'Orchestration' : 'OWA 执行视图'}</h2>
-        <span className="spacer" />
-        <small>
-          {v?.total ?? '—'} {en ? 'tasks' : '项任务'}
-        </small>
-      </div>
-      {trace &&
-        v &&
-        (v.cursor === trace.cursor ? (
-          <Trace
-            origin={trace.row}
-            cursor={trace.cursor}
-            focus={trace.focus}
-            choose={choose}
-            en={en}
-            request={request}
-            close={() => openTrace(undefined)}
-          />
-        ) : (
-          <div className="warning">
-            {en ? 'Snapshot changed. Reopen the task.' : '任务快照已更新，请重新打开。'}
-            <button type="button" onClick={() => openTrace(undefined)}>
-              {en ? 'Back to list' : '返回任务列表'}
-            </button>
-          </div>
-        ))}
-      {failed ? (
-        <p role="alert" className="warning">
-          {en ? 'Could not load tasks.' : '任务读取失败。'}
-          <button type="button" onClick={() => retry((n) => n + 1)}>
-            {en ? 'Try again' : '重新读取'}
-          </button>
-        </p>
-      ) : (
-        !v && <p aria-live="polite">{en ? 'Loading tasks…' : '正在同步任务…'}</p>
-      )}
-      {v && !v.items.length && (
-        <Empty icon="graph">
-          {en
-            ? 'No reported tasks yet. Guest progress appears on sync.'
-            : '暂无已回传的工程任务，隔离环境进度以同步结果为准。'}
-        </Empty>
-      )}
-      {!trace && !!v?.items.length && (
-        <input
-          autoComplete="off"
-          className="filter"
-          type="search"
-          aria-label="Filter tasks"
-          placeholder={en ? 'Find a task, role or state on this page' : '本页筛选任务、角色或状态'}
-          value={filter}
-          onChange={(e) => search(e.target.value)}
-        />
-      )}
-      {!trace && !!v?.items.length && !matches?.length && (
-        <p role="status">{en ? 'No matches on this page.' : '本页没有符合条件的任务。'}</p>
-      )}
-      {!trace &&
-        v &&
-        matches?.map((t) => (
-          <article
-            className="record"
-            key={t.run + '/' + t.id}
-            data-task={t.id}
-            data-generation={t.generation}
-          >
-            <div className="bar">
-              <Icon name="graph" />
-              <strong>{taskName(t.profile, en, t.dependencies?.workstream)}</strong>
-              <span className="spacer" />
-              <Status state={t.state} en={en} />
-            </div>
-
-            {t.session && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (t.session) choose(t.session);
-                }}
-              >
-                {en ? 'Source conversation' : '来源会话'} ↗
-              </button>
-            )}
-            {t.dependencies ? (
-              <div className="lineage">
-                <div className="chain">
-                  {t.dependencies.requires.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => openTrace({ row: t, focus: id, cursor: v.cursor })}
-                    >
-                      {taskName(v.items.find((d) => d.run === t.run && d.id === id)?.profile ?? '', en)} ↦
-                    </button>
-                  ))}
-                  {!t.dependencies.requires.length && (
-                    <small>{en ? 'No prerequisites' : '无前置依赖'} ↦</small>
-                  )}
-                  <b>{taskName(t.profile, en)}</b>
-                  <button type="button" onClick={() => openTrace({ row: t, focus: t.id, cursor: v.cursor })}>
-                    {en ? 'Trace dependencies' : '追踪依赖'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="muted">
-                {en ? 'Dependencies unavailable in this record' : '历史记录未包含依赖视图'}
-              </p>
-            )}
-            {v.workers
-              .filter((w) => w.taskId === t.id && w.run === t.run)
-              .map((w) => (
-                <div className="node" key={w.id} data-worker={w.id} data-generation={w.generation}>
-                  {w.generation !== t.generation
-                    ? en
-                      ? 'Previous work session'
-                      : '此前的工作会话'
-                    : en
-                      ? 'Current work session'
-                      : '当前工作会话'}
-                  <Status state={w.state} en={en} />
-                </div>
-              ))}
-          </article>
-        ))}
-      {v && !trace && (
-        <>
-          <footer>
-            {offset > 0 && (
-              <button
-                type="button"
-                aria-label={en ? 'Previous tasks' : '上一页任务'}
-                onClick={() => move(Math.max(0, offset - 32))}
-              >
-                ←
-              </button>
-            )}
-            <small>
-              {v.total ? offset + 1 : 0}–{offset + v.items.length} / {v.total}
-            </small>
-            {v.next !== null && (
-              <button
-                type="button"
-                aria-label={en ? 'Next tasks' : '下一页任务'}
-                onClick={() => move(v.next ?? 0)}
-              >
-                →
-              </button>
-            )}
-          </footer>
-          <details>
-            <summary>{en ? 'Interventions and handoff evidence' : '介入、交接与验收事实'}</summary>
-            <WorkSummary value={v.cases} en={en} />
-          </details>
-        </>
-      )}
     </section>
   );
 }
@@ -1416,7 +1204,11 @@ export function ReviewPane({
   attach,
   evidence = false,
   readOnly = false,
+  navigation,
+  info,
 }: {
+  info?: ReactNode;
+  navigation?: ReviewNavigation;
   readOnly?: boolean;
   closeInspector: RefObject<HTMLButtonElement | null>;
   tools: Tools;
@@ -1461,9 +1253,12 @@ export function ReviewPane({
   }, [elapsed, deadline, refresh]);
   if (!run || !v || v.decision.id !== run)
     return (
-      <Empty icon={evidence ? 'shield' : 'diff'}>
-        {en ? 'Select a verified candidate from the conversation.' : '在对话中选择已验证的候选版本。'}
-      </Empty>
+      <>
+        {!evidence && navigation?.actions}
+        <Empty icon={evidence ? 'shield' : 'diff'}>
+          {en ? 'Select a verified candidate from the conversation.' : '在对话中选择已验证的候选版本。'}
+        </Empty>
+      </>
     );
   const { proof, decision, changes } = v;
   const candidate = decision.candidate;
@@ -1476,8 +1271,9 @@ export function ReviewPane({
   const pending = !!deadline || v.tickets.some((t) => t.state === 'pending' && t.expires > Date.now());
   const committed = v.tickets.some((t) => t.state === 'committed');
   const kinds = hint?.kinds ?? [];
-  return (
+  const details = (
     <section className="contents">
+      {info}
       <div className="bar">
         <b>{en ? 'Proposed changes' : '本次修改'}</b>
         {stale && <small role="status">{en ? 'Checking for updates…' : '正在核对最新结果…'}</small>}
@@ -1499,17 +1295,7 @@ export function ReviewPane({
           <code>{v.create}</code>
         </p>
       )}
-      {evidence ? (
-        <TestSummary review={v} en={en} />
-      ) : (
-        <Changes
-          key={run + ':' + candidate}
-          changes={changes}
-          link={{ run, base: decision.base, candidate }}
-          en={en}
-          attach={!stale && tools.allow('chat') ? attach : undefined}
-        />
-      )}
+      <TestSummary review={v} en={en} />
       {proof && (
         <p className="bar">
           {en ? 'Recheck' : '再次检查'} <Status state={proof.state} en={en} />{' '}
@@ -1554,8 +1340,8 @@ export function ReviewPane({
           {!v.eligible && changes.length > 0 && (
             <p className="muted">
               {en
-                ? 'This review is outside the delivery window or lacks build evidence. Check the tool trace and the original receipt before continuing.'
-                : '此评审已超出可交付范围，或构建证据不完整。请先核对工具轨迹和原单据。'}
+                ? 'Delivery paused because this review is outside the delivery window or lacks build evidence.'
+                : '此评审已超出可交付范围，或缺少完整的构建证据，已暂停交付。'}
             </p>
           )}
         </div>
@@ -1629,6 +1415,28 @@ export function ReviewPane({
           ))}
     </section>
   );
+  if (evidence) return details;
+  return (
+    <Changes
+      key={run + ':' + candidate}
+      review={v}
+      link={{ run, base: decision.base, candidate }}
+      en={en}
+      refresh={refresh}
+      stale={stale}
+      navigation={navigation}
+      attention={
+        pending ||
+        readOnly ||
+        !!delivery.unconfirmed ||
+        v.tickets.some(unresolved) ||
+        proof?.state === 'failed'
+      }
+      attach={!stale && tools.allow('chat') ? attach : undefined}
+    >
+      {details}
+    </Changes>
+  );
 }
 type DiagnosticRun = {
   id: string;
@@ -1638,6 +1446,45 @@ type DiagnosticRun = {
   reason?: string;
 };
 type Diagnostics = { checkpoint?: unknown; unresolved?: DiagnosticRun[] };
+// Fetch the project-wide handoff summary only when explicitly expanded.
+function HandoffSummary({ board, refresh }: { board: Board; refresh: () => void }) {
+  const { request, en, cursor, epoch } = board;
+  const [open, toggle] = useState(false);
+  const [result, set] = useState<{ cursor: number; epoch: number; cases?: unknown }>();
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void request<{ cursor: number; cases: unknown }>({ action: 'organization', after: 0 })
+      .then((view) => {
+        if (live) set(view.cursor === cursor ? { cursor, epoch, cases: view.cases } : { cursor, epoch });
+      })
+      .catch(() => {
+        if (live) set({ cursor, epoch });
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, cursor, epoch, request]);
+  return (
+    <details onToggle={(event) => toggle(event.currentTarget.open)}>
+      <summary>{en ? 'Interventions and handoff evidence' : '介入、交接与验收事实'}</summary>
+      {open &&
+        (result?.cursor !== cursor || result.epoch !== epoch ? (
+          <p role="status">{en ? 'Syncing…' : '正在同步…'}</p>
+        ) : result.cases === undefined ? (
+          <p role="alert">
+            {en ? 'Handoff records are out of sync.' : '交接记录未同步。'}
+            <button type="button" onClick={refresh}>
+              {en ? 'Refresh' : '刷新数据'}
+            </button>
+          </p>
+        ) : (
+          <WorkSummary value={result.cases} en={en} />
+        ))}
+    </details>
+  );
+}
+
 export function Recovery({
   tools,
   epoch,
@@ -1646,7 +1493,7 @@ export function Recovery({
   board,
   selected,
 }: {
-  board: Board | undefined;
+  board: Board;
   selected: Link | undefined;
   tools: Tools;
   epoch: number;
@@ -1682,7 +1529,7 @@ export function Recovery({
     };
   }, [epoch, request, error, revision, trust]);
   const unresolved =
-    data?.diagnostics.unresolved?.filter((r) => engineeringMode(r.mode) || !board?.recovery) ?? [];
+    data?.diagnostics.unresolved?.filter((r) => engineeringMode(r.mode) || !board.recovery) ?? [];
   return (
     <section className="contents">
       <h2>{en ? 'Verification & recovery' : '核查与恢复'}</h2>
@@ -1692,7 +1539,7 @@ export function Recovery({
           : '断线后按原单据核查。未知效果请在本机核销，避免重复操作。'}
       </p>
       <DeliveryNotice delivery={delivery} en={en} />
-      {selected && board && (
+      {selected && (
         <div className="wrap">
           <button type="button" className="primary" onClick={() => board.inspect(selected)}>
             {en ? 'Inspect original run' : '查看原运行记录'}
@@ -1717,7 +1564,7 @@ export function Recovery({
                       ? 'Reply interrupted'
                       : '回复中断'}
                 </b>
-                <small>{board && title(board, item.session)}</small>
+                <small>{title(board, item.session)}</small>
               </span>
               <button type="button" className="outline" onClick={() => openChat(item.session, item.id)}>
                 {en ? 'Open source chat' : '定位原消息'}
@@ -1726,7 +1573,8 @@ export function Recovery({
           ))}
         </section>
       )}
-      {board?.recovery && <InterruptedTurns c={board} />}
+      <HandoffSummary board={board} refresh={tools.refresh} />
+      {board.recovery && <InterruptedTurns c={board} />}
       {data?.tickets.map((t) => (
         <TicketView
           tools={tools}

@@ -13,11 +13,11 @@ export function engineeringMode(mode: string | undefined | null): mode is 'build
 export const textModes = { build: 'Super', work: 'Work', ask: 'Chat', plan: 'Chat' } as const;
 export const modeInfo = {
   build: [
-    '主会话规划任务、调度工作会话并汇总结果。开发工具只由工作会话使用。',
-    'Main plans, delegates and collects results. Only Work sessions use development tools.',
+    '告诉我想做什么。Super 会完成修改、检查并向你汇报结果。',
+    'Describe what you need. Super makes the changes, checks them and reports back.',
   ],
   work: [
-    '当前会话直接读写代码、运行检查，适合小改动和快速修复。',
+    '直接修改和检查代码，适合小改动和快速修复。',
     'Edit code and run checks directly in this conversation, without a planning step.',
   ],
   ask: [

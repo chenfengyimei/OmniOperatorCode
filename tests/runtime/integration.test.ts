@@ -1,3 +1,4 @@
+import { readRunFacts } from '@omnioperator/rt-composition/facts-v1';
 import { test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRuntime, type HostConfig } from '@omnioperator/rt-composition';
@@ -58,6 +59,10 @@ test.skipIf(!real)(
         const pending = await s.inspect(id);
         expect(pending.state).toBe('waiting-approval');
         expect(pending.operations[1]?.state).toBe('planned');
+        expect(readRunFacts(s, id).calls).toMatchObject([
+          { index: 0, state: 'waiting' },
+          { index: 1, state: 'planned' },
+        ]);
         expect(write.written()).toBe(false);
         const first = await operation(a, pending.operations[0]?.operationId);
         await a.approve(first);
@@ -80,6 +85,13 @@ test.skipIf(!real)(
         for (const [i, f] of [read, write].entries()) {
           const proof = unwrap(f.journal.load()).at(-1)?.evidence;
           expect(proof?.stopped).toBe(true);
+          expect(readRunFacts(s, id).calls[i]).toMatchObject({
+            index: i,
+            operationId: proof?.attempt.operationId,
+            cleanup: 'clear',
+            state: 'settled',
+            digest: proof?.resultDigest,
+          });
           const result = JSON.parse(results[i]?.content ?? '{}');
           expect(result.digest).toMatch(/^[a-f0-9]{64}$/);
           expect(result.digest).toBe(proof?.resultDigest);

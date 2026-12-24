@@ -46,13 +46,15 @@ export function reconstruct(d: Journal) {
   }
   const prefix = d.history.slice(0, count),
     tail = d.history.slice(count);
-  const pending: string[] = [];
+  const pending: { id: string; runId: string }[] = [];
   for (const item of [...prefix, ...tail]) {
     const m = validate('rt04', item.message);
-    if (m.role === 'tool') ensure(pending.shift() === m.callId, 'CORRUPT');
-    else {
+    if (m.role === 'tool') {
+      const next = pending.shift();
+      ensure(next && next.id === m.callId && next.runId === item.runId, 'CORRUPT');
+    } else {
       ensure(!pending.length && m.role !== 'system', 'CORRUPT');
-      if (m.calls) pending.push(...m.calls.map((c) => c.id));
+      if (m.calls) pending.push(...m.calls.map((c) => ({ id: c.id, runId: item.runId })));
     }
   }
   ensure(!pending.length, 'CORRUPT');

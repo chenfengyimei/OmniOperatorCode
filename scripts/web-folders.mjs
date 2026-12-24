@@ -106,10 +106,8 @@ try {
   };
   const ready = async (name) => {
     await page.locator('.project b').filter({ hasText: name }).waitFor();
-    if (!(await page.locator('.composer textarea').isVisible())) {
-      await page.locator('.rail .new').click();
-    }
     await page.locator('.composer textarea').waitFor();
+    assert.match(page.url(), /\/c\/new$/);
   };
   const fits = async () => {
     assert(
@@ -182,7 +180,7 @@ try {
   assert.equal(await input.inputValue(), '');
   await page.getByRole('button', { name: '浏览文件' }).click();
   await page.getByRole('button', { name: 'example.ts', exact: true }).waitFor();
-  await page.getByRole('button', { name: '新建会话' }).click();
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
   await ready('春日 · 工程');
   await page.reload();
   await ready('春日 · 工程');

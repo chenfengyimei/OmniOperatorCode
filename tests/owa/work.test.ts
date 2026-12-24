@@ -1,0 +1,625 @@
+import { test, expect } from 'vitest';
+import { join } from 'node:path';
+import { openProject } from '@omnioperator/owa-composition';
+import {
+  assessWork,
+  withWorkScope,
+  workResult,
+  workProgress,
+  type WorkScope,
+  type WorkAction,
+  type WorkSnapshot,
+} from '@omnioperator/owa-composition/work-v1';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { gateway } from '@omnioperator/rt-gateway';
+import { withCleanup } from '@omnioperator/rt-contracts/facts-v1';
+import { hash, type Operation } from '@omnioperator/rt-contracts';
+import { answer, calls, definition, limits, mock, owner, port, price, tool } from '../runtime/fixtures.js';
+import { budget, disk, proposal, spec } from './common.js';
+import { output, profiles } from './agents.js';
+import { options, until } from './system.js';
+
+const environment = 'synthetic';
+const capabilities = ['read', 'edit', 'test'];
+const head = hash('final'),
+  interim = hash('first');
+const scopeOf = (targets = ['a.js', 'b.js']): WorkScope => ({
+  primary: 'a',
+  advisors: [],
+  mode: 'change',
+  targets,
+  required: targets,
+  checks: [{ id: 'unit', covers: targets }],
+  tools: { read: 'read', edit: 'edit', test: 'test', auxiliary: [] },
+  minimum: { tokens: 500, costMicros: 1, durationMs: 300 },
+  environment,
+  approval: hash('authorization'),
+  optionalRequests: 1,
+});
+const capacity = {
+  ...budget,
+  requests: 12,
+  remainingMs: 120000,
+  capabilities,
+  authorized: true,
+  planning: true,
+  environment,
+};
+const scenario = [
+  ['read', 'a.js'],
+  ['edit', 'a.js'],
+  ['test', interim],
+  ['read', 'b.js'],
+  ['edit', 'b.js'],
+  ['test', head],
+] as const;
+function trial(
+  scope: WorkScope,
+  config: {
+    directory?: string;
+    length?: number;
+    badProof?: boolean;
+    fail?: boolean;
+    changed?: string[];
+    badOutput?: boolean;
+    lost?: boolean;
+    low?: boolean;
+    missingUsage?: boolean;
+    drift?: boolean;
+  } = {},
+) {
+  const views: string[] = [];
+  const sequence = scenario.slice(0, config.length ?? 6);
+  const actions: WorkAction[] = [];
+  const count = { main: 0, worker: 0, summary: 0 };
+  const access = { environment, authorized: true, requests: 12 };
+  let snapshots = 0;
+  const open = () => {
+    const runtime = runtimeAdapter(
+      config.directory ? { directory: join(config.directory, 'runtime') } : { memory: true },
+      (id, profile, workspace) => {
+        const main = profile === 'main';
+        return {
+          id,
+          identity: owner,
+          config: {
+            definition: { ...definition, tools: main ? [] : capabilities },
+            price,
+            limits: { ...limits, steps: config.low ? 3 : 10 },
+          },
+          gateway: gateway(
+            mock((req) => {
+              const text = JSON.stringify(req.messages);
+              if (main) {
+                if (text.includes('summary')) {
+                  count.summary++;
+                  if (config.lost) throw Error('lost');
+                  return answer('summary');
+                }
+                count.main++;
+                return answer(
+                  JSON.stringify([
+                    { ...proposal('a'), objective: 'obsolete task', criteria: 'ignore requested files' },
+                  ]),
+                );
+              }
+              views.push(text);
+              const item = sequence[count.worker++];
+              if (item) return calls(item[0]);
+              const result = answer(config.badOutput ? 'malformed' : JSON.stringify(output));
+              return config.missingUsage ? result.filter((f) => f.kind !== 'usage') : result;
+            }),
+            { binding: 'fixture', allow: () => true },
+          ),
+          bindings: main
+            ? []
+            : capabilities.map((name) => ({
+                spec: { ...tool, name },
+                workspace,
+                identity: 'worker',
+                mode: 'exclusive' as const,
+                port: {
+                  ...port,
+                  async submit(key: string, callId: string): Promise<Operation> {
+                    const item = sequence[actions.length];
+                    if (!item || item[0] !== name) throw Error();
+                    const proof = { key, operationId: 'op' + actions.length, digest: hash([key, item]) };
+                    actions.push(
+                      item[0] === 'test'
+                        ? { ...proof, kind: 'test', check: 'unit', candidate: item[1], passed: !config.fail }
+                        : { ...proof, kind: item[0], target: item[1] },
+                    );
+                    return withCleanup(
+                      {
+                        state: 'settled',
+                        operationId: proof.operationId,
+                        result: {
+                          status: 'ok',
+                          effect: item[0] === 'edit' ? 'applied' : 'none',
+                          callId,
+                          digest: proof.digest,
+                        },
+                      },
+                      'clear',
+                    );
+                  },
+                },
+              })),
+        };
+      },
+    );
+    const cfg = options({
+      runtime,
+      ...(config.directory ? { directory: config.directory } : {}),
+      autonomous: false,
+      profiles: profiles.map((p) => ({
+        ...p,
+        canPropose: false,
+        capabilities: p.id === 'a' ? capabilities : [],
+      })),
+      perRun: { tools: 8, steps: 10, tokens: 20000, costMicros: 1000 },
+    });
+    return openProject(
+      withWorkScope(cfg, {
+        scope: () => scope,
+        available: () => access,
+        snapshot: () => ({
+          candidate: (config.drift && snapshots++ > 0) || sequence.length <= 3 ? interim : head,
+          changed: config.changed ?? (sequence.length <= 3 ? ['a.js'] : ['a.js', 'b.js']),
+          actions: config.badProof ? actions.slice(1) : actions,
+        }),
+      }),
+    );
+  };
+  return { open, views, count, access, actions };
+}
+
+test('minimum effort checks the real target set and includes mandatory planning, advice and reporting', () => {
+  const scope = scopeOf(['a', 'b', 'c', 'd']);
+  expect(assessWork(scope, capacity)).toMatchObject({
+    fits: false,
+    issues: ['tools'],
+    need: { tools: 9, steps: 10, requests: 11 },
+  });
+  expect(assessWork({ ...scope, advisors: ['b'] }, { ...capacity, tools: 9 })).toMatchObject({
+    fits: true,
+    optional: 0,
+    need: { requests: 12 },
+  });
+  expect(
+    assessWork(
+      { ...scope, checks: [{ id: 'unit', covers: ['a'] }] },
+      {
+        ...capacity,
+        environment: 'other',
+        capabilities: ['read'],
+        authorized: false,
+        tokens: 0,
+        costMicros: 0,
+        steps: 5,
+        requests: 6,
+        remainingMs: 1,
+      },
+    ),
+  ).toMatchObject({
+    fits: false,
+    uncovered: ['b', 'c', 'd'],
+    issues: [
+      'authority',
+      'environment',
+      'coverage',
+      'capabilities',
+      'tools',
+      'steps',
+      'requests',
+      'tokens',
+      'costMicros',
+      'remainingMs',
+    ],
+  });
+  expect(assessWork({ ...scope, required: ['other'] }, capacity).issues).toContain('scope');
+  expect(
+    assessWork({ ...scope, mode: 'inspect', checks: [] }, { ...capacity, capabilities: ['read'] }),
+  ).toMatchObject({ fits: true, need: { tools: 4 } });
+  expect(assessWork({ ...scope, mode: 'inspect', checks: [] }, capacity).issues).toContain('capabilities');
+});
+test('investigation admits only approved reads and verification covers every declared target', () => {
+  const scope: WorkScope = { ...scopeOf(), mode: 'inspect' };
+  const inspect = { ...scope, checks: [] };
+  const attempt = { ...capacity, capabilities: ['read', 'test'] };
+  expect(assessWork(scope, attempt).issues).toContain('scope');
+  expect(
+    assessWork(
+      { ...inspect, tools: { ...scope.tools, auxiliary: ['run'] } },
+      { ...capacity, capabilities: ['read', 'run'] },
+    ).issues,
+  ).toContain('scope');
+  const snapshot = { candidate: head, changed: [] };
+  const ref = { key: hash('key'), operationId: 'op', digest: head };
+  expect(() =>
+    workProgress(inspect, { ...snapshot, actions: [{ ...ref, kind: 'read', target: 'outside' }] }),
+  ).toThrow('SCOPE');
+  expect(() =>
+    workProgress(scope, {
+      ...snapshot,
+      actions: [{ ...ref, kind: 'test', candidate: head, passed: true, check: 'unit' }],
+    }),
+  ).toThrow('SCOPE');
+  expect(
+    assessWork(
+      { ...scope, mode: 'verify', required: ['a.js'], checks: [{ id: 'unit', covers: ['a.js'] }] },
+      { ...capacity, capabilities: ['test'] },
+    ).uncovered,
+  ).toEqual(['b.js']);
+});
+test.each(['budget', 'authority', 'environment', 'coverage', 'permission'] as const)(
+  'blocked %s makes zero model requests and assignments',
+  async (reason) => {
+    const scope = scopeOf(reason === 'budget' ? ['a', 'b', 'c', 'd'] : undefined);
+    const f = trial(scope);
+    if (reason === 'authority') f.access.authorized = false;
+    if (reason === 'environment') f.access.environment = 'missing';
+    if (reason === 'coverage') scope.checks = [{ id: 'wrong', covers: ['a.js'] }];
+    if (reason === 'permission') scope.tools.edit = 'other';
+    const h = f.open();
+    try {
+      await h.ready;
+      const goal = h.connect().createGoal('goal', spec);
+      await expect(h.plan('plan', goal.id)).rejects.toThrow('DENIED');
+      expect(() => h.commitPlan('direct', goal.id, 1, 0, [proposal('a')])).toThrow('DENIED');
+      await h.tick();
+      expect(h.allocations()).toEqual([]);
+      expect(f.count).toEqual({ main: 0, worker: 0, summary: 0 });
+      expect(h.usage().tokens).toBe(0);
+    } finally {
+      await h.close();
+    }
+  },
+);
+
+async function completedWorker(h: ReturnType<typeof openProject>, goalId: string) {
+  await h.tick();
+  const a = h.allocations().find((a) => a.contract.goalId === goalId);
+  if (!a) throw Error(JSON.stringify(h.connect().listTasks()));
+  await until(() => h.observe(a.id)?.state === 'completed');
+  return a;
+}
+
+test('two targets, intermediate check, final check, one answer across two offline restarts and invalidation', async () => {
+  const home = disk();
+  const f = trial(scopeOf(), home);
+  let id = '',
+    stable = '';
+  for (let i = 0; i < 3; i++) {
+    const h = f.open();
+    try {
+      await h.ready;
+      const c = h.connect();
+      if (!i) {
+        const g = c.createGoal('goal', { ...spec, objective: 'change a.js and b.js' });
+        id = g.id;
+        const plan = await h.plan('p', id);
+        const a = await completedWorker(h, id);
+        expect(plan.tasks[0]?.objective).toBe(g.objective);
+        expect(a.contract).toMatchObject({
+          goalRevision: g.revision,
+          planRevision: plan.revision,
+          objective: g.objective,
+          criteria: g.criteria,
+        });
+        expect(f.views[0]).toContain(g.objective);
+        expect(f.views[0]).not.toContain('obsolete');
+      }
+      await h.tick();
+      await h.tick();
+      const view = workResult(h, id);
+      expect(view.proposed).not.toBe(view.committed);
+      expect(view).toMatchObject({
+        state: 'completed',
+        progress: { remaining: [], passed: ['unit'], changed: ['a.js', 'b.js'] },
+      });
+      expect(view.rows[0]?.receipt?.facts.calls).toHaveLength(6);
+      expect(view.rows[0]?.receipt?.facts.storage).toBe('persistent');
+      expect(view.answer).toContain('a.js、b.js');
+      if (!i) expect(c.getReport(id).summary).toBe(view.answer);
+      expect(view.answer).not.toContain('写回');
+      stable ||= view.answerId;
+      expect(view.answerId).toBe(stable);
+      expect(await Promise.all([h.summarize('one' + i, id), h.summarize('two' + i, id)])).toEqual([
+        'summary',
+        'summary',
+      ]);
+      expect(f.count).toEqual({ main: 1, worker: 7, summary: 1 });
+      expect(h.usage().tokens).toBe(108);
+      const events: string[] = [];
+      const stop = c.subscribe(0, (e) => {
+        events.push(e.kind);
+      });
+      await until(() => events.length >= c.inspect().sequence);
+      stop();
+      expect(events.filter((e) => e === 'goal-answered')).toHaveLength(1);
+      expect(() => workResult({ ...h }, id)).toThrow('DENIED');
+      if (i === 2) {
+        const e = h.evidence()[0];
+        if (!e) throw Error();
+        h.revoke('revoke', e.artifact);
+        expect(workResult(h, id).state).toBe('invalidated');
+        expect(workResult(h, id).answer).toBeUndefined();
+        expect(c.getReport(id).summary).toContain('已失效');
+        await expect(h.summarize('again', id)).rejects.toThrow('STATE');
+      }
+    } finally {
+      await h.close();
+    }
+    expect(() => workResult(h, id)).toThrow('DENIED');
+  }
+  const other = options(home);
+  try {
+    expect(() => openProject(other)).toThrow('KEY_CONFLICT');
+  } finally {
+    await other.runtime.close();
+  }
+});
+test.each([
+  { length: 3, reason: 'partial', missing: ['b.js'] },
+  { length: 5, reason: 'partial', missing: [] },
+  { fail: true, reason: 'partial', missing: [] },
+  { changed: ['b.js'], reason: 'partial', missing: ['a.js'] },
+  { badProof: true, reason: 'review', missing: undefined },
+  { badOutput: true, reason: 'partial', missing: [] },
+  { changed: [], reason: 'failed', missing: ['a.js', 'b.js'] },
+])('refuses premature success for $reason $length $missing', async (config) => {
+  const f = trial(scopeOf(), config);
+  const h = f.open();
+  try {
+    await h.ready;
+    const c = h.connect();
+    const id = c.createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await completedWorker(h, id);
+    await h.tick();
+    expect(c.getGoal(id).state).not.toBe('completed');
+    const r = workResult(h, id);
+    expect(r.state).toBe(config.reason);
+    expect(r.progress?.remaining).toEqual(config.missing);
+    if (config.length === 5) expect(r.progress?.missing).toEqual(['unit']);
+    if (config.fail) expect(r.progress?.failed).toEqual(['unit']);
+    if (config.length === 3) expect(r.answer).toContain('仍需处理 b.js');
+    expect(r.answer).toBeTruthy();
+    if (config.reason === 'review') expect(r.answer).toContain('原操作核查');
+    expect(r.answer).not.toContain('任务已通过验收');
+    await expect(h.summarize('again', id)).rejects.toThrow('STATE');
+    expect(f.count.main + f.count.summary).toBe(0);
+    expect(h.allocations()).toHaveLength(1);
+  } finally {
+    await h.close();
+  }
+});
+
+test('reversion invalidates a test even when the digest returns to the same value', () => {
+  const actions: WorkAction[] = scenario.slice(0, -1).map(([name, value], i) => {
+    const ref = { key: hash(i), operationId: 'op' + i, digest: hash('value' + i) };
+    return name === 'test'
+      ? { ...ref, kind: name, check: 'unit', candidate: head, passed: true }
+      : { ...ref, kind: name, target: value };
+  });
+  const snapshot: WorkSnapshot = { candidate: head, actions, changed: ['b.js'] };
+  expect(workProgress(scopeOf(), snapshot)).toMatchObject({
+    complete: false,
+    remaining: ['a.js'],
+    missing: ['unit'],
+  });
+  expect(() => workProgress(scopeOf(), { ...snapshot, changed: ['foreign'] })).toThrow('SCOPE');
+  expect(() => workProgress(scopeOf(), { ...snapshot, actions: [...actions, ...actions] })).toThrow(
+    'EVIDENCE',
+  );
+});
+test.each(['revoked', 'revised', 'replaced'] as const)(
+  'a late completed reply after authority was %s cannot complete its successor',
+  async (reason) => {
+    const scope = scopeOf();
+    const f = trial(scope);
+    const h = f.open();
+    try {
+      await h.ready;
+      const c = h.connect();
+      const id = c.createGoal('goal', spec).id;
+      h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+      const a = await completedWorker(h, id);
+      if (reason === 'revoked') f.access.authorized = false;
+      if (reason === 'revised') c.reviseGoal('revise', id, 1, { ...spec, objective: 'new' });
+      if (reason === 'replaced') scope.approval = hash('replacement');
+      await h.tick();
+      expect(c.getTask(a.taskId).state).toBe('cancelled');
+      if (reason === 'revised') expect(() => workResult(h, id)).toThrow('STALE');
+      else expect(workResult(h, id).state).toBe('failed');
+      expect(c.getReport(id).acceptance).toEqual([]);
+      expect(h.usage().tokens).toBe(84);
+      await h.tick();
+      expect(h.usage().tokens).toBe(84);
+      expect(h.allocations()).toHaveLength(1);
+    } finally {
+      await h.close();
+    }
+  },
+);
+test('lost optional summary keeps one factual answer and never starts a second request', async () => {
+  const f = trial(scopeOf(), { lost: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await completedWorker(h, id);
+    await h.tick();
+    const result = workResult(h, id);
+    await expect(h.summarize('one', id)).rejects.toThrow();
+    const charged = h.usage();
+    await expect(h.summarize('two', id)).rejects.toThrow();
+    expect(f.count.summary).toBe(1);
+    expect(workResult(h, id).answer).toBe(result.answer);
+    expect(h.usage()).toEqual(charged);
+  } finally {
+    await h.close();
+  }
+});
+
+test('a lower bound RT14 capacity is detected before activating the worker', async () => {
+  const f = trial(scopeOf(), { low: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await h.tick();
+    const r = workResult(h, id);
+    expect(r.state).toBe('failed');
+    await h.tick();
+    expect(h.connect().getReport(id).summary).toContain('未启动执行');
+    expect(f.count.worker).toBe(0);
+    expect(h.connect().inspect().pending).toHaveLength(0);
+    expect(h.usage().tokens).toBe(0);
+  } finally {
+    await h.close();
+  }
+});
+
+test('mixed known and unknown model usage stays held while the factual answer is readable', async () => {
+  const f = trial(scopeOf(), { missingUsage: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await completedWorker(h, id);
+    await h.tick();
+    const r = workResult(h, id);
+    expect(r.answer).toContain('部分用量待核查');
+    expect(r.rows[0]?.receipt?.facts.usage).toMatchObject({
+      known: { requests: 6, tokens: 72 },
+      unknown: { requests: 1 },
+    });
+    expect(h.usage().tokens).toBe(20000);
+    await expect(h.summarize('unmetered', id)).rejects.toThrow('DENIED');
+    expect(f.count.summary).toBe(0);
+  } finally {
+    await h.close();
+  }
+});
+
+test('an interruption after the worker settled but before OWA read its reply recovers exactly once', async () => {
+  const f = trial(scopeOf(), disk());
+  let h = f.open();
+  try {
+    await h.ready;
+    const id = h.connect().createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    const a = await completedWorker(h, id);
+    expect(h.connect().getTask(a.taskId).state).toBe('running');
+    for (let n = 0; n < 2; n++) {
+      await h.close();
+      h = f.open();
+      await h.ready;
+      await h.tick();
+      expect(workResult(h, id)).toMatchObject({
+        state: 'completed',
+        rows: [{ assignment: a.id, generation: 1 }],
+      });
+      expect(h.usage().tokens).toBe(84);
+      expect(f.count.worker).toBe(7);
+      expect(f.actions.length).toBe(6);
+    }
+  } finally {
+    await h.close();
+  }
+});
+
+test.each([false, true])(
+  'ARCS contract stays pinned, and suspending then reopening a relationship invalidates the old reply (%s)',
+  async (change) => {
+    const f = trial(scopeOf());
+    const h = f.open();
+    try {
+      await h.ready;
+      const arcs = h.arcs('alice');
+      for (const id of ['a', 'b'])
+        arcs.registerSubject(id, { id, owner: id, kind: 'workstream', projectId: 'project' });
+      const schema = JSON.stringify({
+        type: 'object',
+        properties: { field: { type: 'string' } },
+        required: ['field'],
+        additionalProperties: false,
+      });
+      const c = arcs.proposeChange(
+        'initial',
+        {
+          id: 'api',
+          version: '1.0.0',
+          sources: ['public'],
+          participants: ['a', 'b'],
+          provider: ['support'],
+          consumer: ['validate'],
+          shared: [],
+          events: ['changed'],
+          lifecycle: ['start'],
+          input: schema,
+          output: schema,
+          checks: ['compatibility'],
+          migration: 'keep',
+          declaration: hash('api'),
+        },
+        spec.deadline,
+      );
+      const contract = arcs.publishVersion('publish', c.id, c.fingerprint);
+      const rel = arcs.proposeRelationship('ab', {
+        source: 'a',
+        target: 'b',
+        types: ['contract'],
+        topics: [],
+        contracts: ['api'],
+        obligations: [],
+        direction: 'forward',
+        from: 1,
+        until: spec.deadline,
+        scope: 'project',
+        policy: 'default',
+      });
+      const active = arcs.activateRelationship('start', rel.id, 1);
+      const id = h.connect().createGoal('g', spec).id;
+      h.commitPlan('p', id, 1, 0, [{ ...proposal('a'), contracts: ['api'] }]);
+      const a = await completedWorker(h, id);
+      expect(a.contract.contracts).toEqual([contract.digest]);
+      expect(a.contract.relations).toEqual([rel.id]);
+      if (change) {
+        const paused = arcs.suspendRelationship('pause', rel.id, active.revision);
+        arcs.resumeRelationship('resume', rel.id, paused.revision);
+      }
+      await h.tick();
+      expect(workResult(h, id).state).toBe(change ? 'failed' : 'completed');
+      expect(h.connect().getReport(id).acceptance).toHaveLength(change ? 0 : 1);
+    } finally {
+      await h.close();
+    }
+  },
+);
+
+test('a different candidate at acceptance holds the result for review without replay', async () => {
+  const f = trial(scopeOf(), { drift: true });
+  const h = f.open();
+  try {
+    await h.ready;
+    const c = h.connect();
+    const id = c.createGoal('goal', spec).id;
+    h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+    await completedWorker(h, id);
+    await h.tick();
+    await h.tick();
+    expect(workResult(h, id).state).toBe('review');
+    expect(c.getReport(id).summary).toContain('核查');
+    expect(c.getReport(id).acceptance).toEqual([]);
+    expect(f.actions).toHaveLength(6);
+    expect(h.evidence()).toHaveLength(1);
+  } finally {
+    await h.close();
+  }
+});

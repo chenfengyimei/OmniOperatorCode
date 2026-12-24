@@ -1,6 +1,7 @@
 // N172, N179, N182, N196, R105. Disposable journals and a loopback model.
 // The browser and both post-restart queries run on the actual supplied installation.
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
 import { once } from 'node:events';
@@ -364,6 +365,7 @@ async function browse(first = false) {
   await digits.waitFor();
   assert.equal(await digits.textContent(), code);
   web.allow(code, 'work', [project]);
+  if (!kit) await button('新建会话').click();
   await tab.locator('.composer').waitFor();
   if (first) return;
   assert.equal(await tab.locator('.sessions').getByText('Original', { exact: true }).count(), 0);
@@ -427,6 +429,7 @@ async function browse(first = false) {
   await button('加载更早记录 ↑').click();
   const old = tab.locator('[data-turn="' + reviews[0].id + '"]');
   await old.getByRole('button', { name: '审查差异与证据' }).click();
+  await reviewControls(tab);
   await tab.getByText('只读记录', { exact: true }).filter({ visible: true }).waitFor();
   assert.equal(await button('复验原候选').count(), 0);
   await tab.goBack();
@@ -435,6 +438,7 @@ async function browse(first = false) {
     .locator('[data-turn="' + reviews[5].id + '"]')
     .getByRole('button', { name: '审查差异与证据' })
     .click();
+  await reviewControls(tab);
   if (observe) await button('复验原候选').waitFor();
   else {
     await tab.getByText('只读记录', { exact: true }).filter({ visible: true }).waitFor();

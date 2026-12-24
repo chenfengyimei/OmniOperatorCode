@@ -1,3 +1,4 @@
+import { protectedName } from '@omnioperator/cp-core/refs-v1';
 import { openSync, closeSync, lstatSync, fstatSync, readSync, realpathSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { validate as field } from '@omnioperator/protocols';
@@ -222,7 +223,7 @@ export function repositoryClient(input: RepositoryOptions) {
         !c.target.endsWith('.lock') &&
         !c.target.endsWith('.') &&
         !c.target.endsWith('/HEAD') &&
-        !/\/(?:owa|sandbox|microkernel|agent-runtime|coding-pack)$/i.test(c.target),
+        !protectedName(c.target.slice(c.target.lastIndexOf('/') + 1)),
     );
     must(
       c.action === 'observe' ||

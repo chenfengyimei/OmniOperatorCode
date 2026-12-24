@@ -10,10 +10,17 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/coding-pack/project-v1': ['./coding/pack/src/project-v1.ts'],
+      '@omnioperator/engineering-host/observations-v1': ['./coding/host/src/observations-v1.ts'],
+      '@omnioperator/cp-core/refs-v1': ['./coding/core/src/refs-v1.ts'],
       '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
       '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
+      '@omnioperator/owa-composition/work-v1': ['./owa/composition/src/work-v1.ts'],
+      '@omnioperator/owa-adapters/facts-v1': ['./owa/adapters/src/facts-v1.ts'],
       '@omnioperator/ex-core': ['./extensions/core/src/index.ts'],
+      '@omnioperator/sb-providers/workload-v1': ['./sandbox/providers/src/workload-v1.ts'],
+      '@omnioperator/sb-sdk/workload-v1': ['./sandbox/sdk/src/workload-v1.ts'],
       '@omnioperator/sb-providers/lease-v1': ['./sandbox/providers/src/lease-v1.ts'],
       '@omnioperator/execution/lease-v1': ['./infrastructure/execution/src/lease-v1.ts'],
       '@omnioperator/engineering-host/bridge-v1': ['./coding/host/src/bridge-v1.ts'],
@@ -30,6 +37,10 @@ const config = {
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
+      '@omnioperator/rt-budget/plan-v1': ['./runtime/budget/src/plan-v1.ts'],
+      '@omnioperator/rt-contracts/facts-v1': ['./runtime/contracts/src/facts-v1.ts'],
+      '@omnioperator/rt-composition/facts-v1': ['./runtime/composition/src/facts-v1.ts'],
+      '@omnioperator/rt-tools/projection-v3': ['./runtime/tools/src/projection-v3.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
       '@omnioperator/pd-contracts/collaboration-v1': ['./product/contracts/src/collaboration.ts'],
@@ -363,7 +374,8 @@ test('only runtime configuration and execution consume the host tool policy', as
 test('coding V2 materialization is limited to trusted consumers', async () => {
   const tree = {
     'runtime/tools/src/projection-v2.ts': 'export {};',
-    'runtime/loop/src/index.ts': "import '@omnioperator/rt-tools/projection-v2';",
+    'runtime/tools/src/projection-v3.ts': 'export {};',
+    'runtime/loop/src/index.ts': "import '@omnioperator/rt-tools/projection-v3';",
     'runtime/adapters/src/coding-v2.ts': "import '@omnioperator/rt-tools/projection-v2';",
     'coding/host/src/index.ts': "import '@omnioperator/rt-adapters/coding-v2';",
   };
@@ -372,8 +384,10 @@ test('coding V2 materialization is limited to trusted consumers', async () => {
   const bad = await check({
     ...tree,
     'runtime/recovery/src/index.ts': "import '@omnioperator/rt-tools/projection-v2';",
+    'runtime/adapters/src/index.ts': "import '@omnioperator/rt-tools/projection-v3';",
   });
   expect(bad.stderr).toContain('[private] runtime/recovery');
+  expect(bad.stderr).toContain('[private] runtime/adapters');
 });
 
 test('exclusive Workbench ports remain unavailable to models and domain agents', async () => {
@@ -574,4 +588,92 @@ test('terminal can read the current model via a dedicated SDK entry, HTTP cannot
   const denied = await check({ ...files, 'interfaces/api/src/index.ts': entry });
   expect(denied.status).not.toBe(0);
   expect(denied.stderr + denied.stdout).toContain('model-v1');
+});
+
+test('workload hosts use the named isolated entry points without exposing them to existing production consumers', async () => {
+  const entries = {
+    'sandbox/providers/src/workload-v1.ts': 'export {};',
+    'sandbox/sdk/src/workload-v1.ts': 'export {};',
+  };
+  const source = "import '@omnioperator/sb-providers/workload-v1';import '@omnioperator/sb-sdk/workload-v1';";
+  const valid = await check({ ...entries, 'tests/sandbox/workload.ts': source });
+  expect(valid.status, valid.stderr).toBe(0);
+  const rejected = await check({
+    ...entries,
+    'infrastructure/execution/src/index.ts': source,
+    'tests/sandbox/workload.ts': "import '../../sandbox/sdk/src/workload-v1.js';",
+  });
+  expect(rejected.status).toBe(1);
+  for (const path of ['sandbox/providers/src/workload-v1.ts', 'sandbox/sdk/src/workload-v1.ts'])
+    expect(rejected.stderr).toContain('[private] infrastructure/execution/src/index.ts:1 -> ' + path);
+  expect(rejected.stderr).toContain('[private] tests/sandbox/workload.ts:1');
+});
+
+test('only bound Runtime consumers have access to the diagnostic view', async () => {
+  const source = {
+    'runtime/contracts/src/facts-v1.ts': 'export {};',
+    'runtime/budget/src/plan-v1.ts': 'export {};',
+    'product/composition/src/runs.ts': "import '@omnioperator/rt-budget/plan-v1';",
+    'runtime/composition/src/facts-v1.ts': "import '@omnioperator/rt-contracts/facts-v1';",
+    'owa/adapters/src/index.ts': "import '@omnioperator/rt-composition/facts-v1';",
+    'runtime/loop/src/index.ts': "import '@omnioperator/rt-contracts/facts-v1';",
+  };
+  const good = await check(source);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...source,
+    'runtime/providers/src/index.ts': "import '@omnioperator/rt-contracts/facts-v1';",
+    'runtime/sdk/src/index.ts': "import '@omnioperator/rt-composition/facts-v1';",
+    'runtime/worker/src/index.ts': "import '@omnioperator/rt-budget/plan-v1';",
+  });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+  expect(bad.stderr).toContain('[private] runtime/sdk');
+  expect(bad.stderr).toContain('[private] runtime/worker');
+});
+
+test('OWA work requirements and bound worker observations stay with their trusted consumers', async () => {
+  const source = {
+    'owa/adapters/src/facts-v1.ts': 'export {};',
+    'owa/composition/src/work-v1.ts': "import '@omnioperator/owa-adapters/facts-v1';",
+    'product/composition/src/engineering.ts': "import '@omnioperator/owa-composition/work-v1';",
+  };
+  const good = await check(source);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...source,
+    'product/composition/src/board.ts': "import '@omnioperator/owa-composition/work-v1';",
+    'product/composition/src/main.ts': "import '@omnioperator/owa-adapters/facts-v1';",
+    'owa/sdk/src/leak.ts': "import '@omnioperator/owa-composition/work-v1';",
+  });
+  for (const file of [
+    'product/composition/src/board.ts',
+    'product/composition/src/main.ts',
+    'owa/sdk/src/leak.ts',
+  ])
+    expect(bad.stderr).toContain('[private] ' + file);
+});
+
+test('engineering projections and snapshot policy are restricted to trusted adapters', async () => {
+  const tree = {
+    'coding/core/src/refs-v1.ts': 'export {};',
+    'coding/host/src/observations-v1.ts': 'export {};',
+    'coding/pack/src/project-v1.ts': "import '@omnioperator/engineering-host/observations-v1';",
+    'domains/git-agent/src/index.ts': "import '@omnioperator/cp-core/refs-v1';",
+    'product/composition/src/engineering.ts': "import '@omnioperator/coding-pack/project-v1';",
+    'product/composition/src/repository.ts': "import '@omnioperator/cp-core/refs-v1';",
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'product/composition/src/main.ts': "import '@omnioperator/coding-pack/project-v1';",
+    'product/composition/src/board.ts': "import '@omnioperator/cp-core/refs-v1';",
+    'domains/test-agent/src/index.ts': "import '@omnioperator/engineering-host/observations-v1';",
+  });
+  for (const file of [
+    'product/composition/src/main.ts',
+    'product/composition/src/board.ts',
+    'domains/test-agent/src/index.ts',
+  ])
+    expect(bad.stderr).toContain('[private] ' + file);
 });

@@ -314,7 +314,7 @@ export function requestHeading(run: Run) {
 // A question is a reading shortcut for a visible reply, never an approval,
 // task state or authority to resume. Never infer one from code or a partial turn.
 export function questionFor(run: Run) {
-  if (engineeringMode(run.mode) || run.state !== 'completed') return;
+  if ((engineeringMode(run.mode) && run.delivery !== 'conflict') || run.state !== 'completed') return;
   const lines = run.answer.trim().split('\n');
   if (lines.some((line) => /^\s*(?:```|~~~)/.test(line))) return;
   const line = lines

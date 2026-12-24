@@ -16,6 +16,7 @@ export function mainAgent(
   profiles: Profile[],
   cap: Budget,
   think: Think,
+  preflight?: (g: Goal) => void,
 ) {
   let tail = Promise.resolve();
   const session = fingerprint(['main', db.projectId]);
@@ -86,6 +87,7 @@ export function mainAgent(
         'Return only a JSON array of tasks with local (unique ID), profile (exact ID), objective and criteria (strings), requires (array of prerequisite local IDs). Use no other keys.',
     });
     for (let i = 0; i < 3; i++) {
+      preflight?.(g);
       const text = await ask(
         fingerprint([key, i]),
         prompt + (i ? ' Correct invalid structure or references.' : ''),

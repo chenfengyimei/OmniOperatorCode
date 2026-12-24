@@ -1,5 +1,6 @@
 // WB05, WB08. Branch creation uses the real local project host. Interrupt
 // only the reply to the page, then compare its lookups with the host record.
+import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -227,7 +228,7 @@ async function journey(width, en) {
       }),
     );
     const button = (name) => page.getByRole('button', { name, exact: true });
-    const branch = button(en ? 'Branch' : '分支');
+    const branch = en ? 'Branch' : '分支';
     const inspect = page.getByTestId('branch-lookup');
     const input = page.getByRole('textbox', { name: en ? 'Message' : '消息', exact: true });
     const draftMode = page.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划|Plan)$/ });
@@ -269,7 +270,7 @@ async function journey(width, en) {
     }
     async function locked() {
       await inspect.waitFor();
-      assert(await branch.isDisabled());
+      assert(!(await sessionActionEnabled(page, branch)));
       await preserved();
     }
     stage = 'pair';
@@ -386,14 +387,17 @@ async function journey(width, en) {
           release: Promise.withResolvers(),
           lose,
         };
-        await (prior ? inspect : branch).click();
+        await (prior ? inspect : await sessionAction(page, branch)).click();
         const result = await Promise.race([gate.received.promise, delay(8500, null, { ref: false })]);
         assert(result);
         return { child: result.id, key: attempts.at(-1) };
       }
       async function finish() {
         gate.release.resolve();
-        await page.locator('.tools [role="status"]').waitFor({ state: 'detached' });
+        await page
+          .locator('.feed [role="status"]')
+          .filter({ hasText: /Creating branch|正在创建分支/ })
+          .waitFor({ state: 'detached' });
         await page.evaluate(
           () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
         );
@@ -420,7 +424,7 @@ async function journey(width, en) {
       const b = await intercept(other, true);
       gate.release.resolve();
       await inspect.waitFor();
-      assert(await branch.isDisabled());
+      assert(!(await sessionActionEnabled(page, branch)));
       await select(parent.info.title);
       await locked();
       stage = 'late-lookup-return';
@@ -469,7 +473,7 @@ async function journey(width, en) {
       'requestfailed',
       (r) => r.method() === 'POST' && r.postDataJSON().body.parent === parent.id,
     );
-    await Promise.all([lost, branch.dblclick().finally(() => hold.resolve())]);
+    await Promise.all([lost, (await sessionAction(page, branch)).dblclick().finally(() => hold.resolve())]);
     stage = 'lost-reply';
     await locked();
     assert.equal(attempts.length, 1);
@@ -512,12 +516,9 @@ async function journey(width, en) {
       page.waitForResponse(
         (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.parent === parent.id,
       ),
-      branch.click(),
+      (await sessionAction(page, branch)).click(),
     ]);
-    await page
-      .locator('.tools button:enabled')
-      .filter({ hasText: en ? 'Branch' : '分支' })
-      .waitFor();
+    await (await sessionAction(page, branch)).and(page.locator(':enabled')).waitFor();
     assert.equal((await read({ action: 'lookup', intent: attempts.at(-1) }, generation)).intent, null);
     assert.equal((await children()).length, 1);
     await preserved();
@@ -526,7 +527,7 @@ async function journey(width, en) {
       page.waitForResponse(
         (r) => r.request().method() === 'POST' && r.request().postDataJSON().body.parent === parent.id,
       ),
-      branch.click(),
+      (await sessionAction(page, branch)).click(),
     ]);
     const second = (await reply.json()).result;
     assert(second.id && second.id !== first[0].id && second.parent === parent.id);
@@ -543,7 +544,7 @@ async function journey(width, en) {
     );
     await Promise.all([
       page.waitForRequest((r) => r.method() === 'POST' && r.postDataJSON().body.parent === parent.id),
-      branch.click(),
+      (await sessionAction(page, branch)).click(),
     ]);
     await select(en ? 'New conversation' : '新建会话');
     await input.fill('Unrelated draft');
@@ -557,8 +558,8 @@ async function journey(width, en) {
     await button(en ? 'Archive' : '归档').click();
     await button(parent.info.title).click();
     await inspect.waitFor();
-    assert(await branch.isDisabled());
-    assert(await button(en ? 'Restore' : '恢复').isDisabled());
+    assert(!(await sessionActionEnabled(page, branch)));
+    assert(!(await sessionActionEnabled(page, en ? 'Restore' : '恢复')));
     const archived = await check();
     assert(archived.key === attempts.at(-1) && archived.state === 'accepted');
     await page.waitForURL((url) => url.hash.endsWith('/c/' + archived.reference));

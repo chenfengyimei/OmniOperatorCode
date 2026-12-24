@@ -24,3 +24,29 @@ test('N15 public SDK, policy, recovery, workspace and resource declarations reta
   expect(Object.keys(sdk)).toEqual(['createSandbox']);
   for (const [name, hash] of Object.entries(expected)) expect(fingerprint(name), name).toBe(hash);
 });
+
+test('ADR-241 isolates the reviewed workload surface from the N15 entry points', async () => {
+  const sdk = await import('@omnioperator/sb-sdk/workload-v1');
+  const platform = await import('@omnioperator/sb-providers/workload-v1');
+  expect(Object.keys(sdk).sort()).toEqual([
+    'createWorkloadHost',
+    'dependencySnapshotDigest',
+    'validateDependencySnapshot',
+    'validateWorkloadProfile',
+    'workloadDigest',
+  ]);
+  expect(Object.keys(platform).sort()).toEqual(['openDatabase', 'stageInputs']);
+  const expected = {
+    'sdk/dist/workload-v1': '306dcce3147594f916248480c93088c606a34a0ad0f159338f838234a7fcc29f',
+    'sdk/dist/profile': '597acd18470d16221b9a8b620b714cf5c8ddb422db207023e0de9cb5c07af990',
+    'sdk/dist/cache': '9ddb878468d2e1543cdb776eb763a689351cda579d1fac6c0308e61850161d19',
+    'sdk/dist/service': 'ec7fdfd57768ec2303885629a5584056fa91ced874a723c3b87dc6d0bf321730',
+    'providers/dist/workload-v1': 'd6934c7103e9f1a47ba22e7810587142b3cac36f64e79c3cd9ee09dedf1b32fc',
+    'providers/dist/native': '5204b431ce6cc9bbb4f68ac8ef3be3d26d75cf3b50f1dcd531e56fbbddb853a6',
+  };
+  for (const [name, hash] of Object.entries(expected)) {
+    const path = 'sandbox/' + name + '.d.ts';
+    const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest);
+    expect(createHash('sha256').update(printer.printFile(source)).digest('hex'), name).toBe(hash);
+  }
+});

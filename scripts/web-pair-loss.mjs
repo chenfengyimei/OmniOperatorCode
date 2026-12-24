@@ -1,5 +1,6 @@
 // Exercise the real gateway, including the gap between local approval and
 // the page receiving its grant. Never log challenges, signatures or page IDs.
+import { sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -116,7 +117,7 @@ export async function pairLoss({ browser, web, peerPage, observe }) {
       const retained = web.list().some((g) => g.id === grant.id);
       if (retained) web.revoke(grant.id);
       assert.deepEqual(web.list(), [peer]);
-      assert(await peerPage.getByRole('button', { name: '清除', exact: true }).isEnabled());
+      assert(await sessionActionEnabled(peerPage, '清除'));
       assert.deepEqual(errors, []);
       const claims = actions.filter((a) => a === 'claim').length;
       const opens = actions.filter((a) => a === 'open').length;

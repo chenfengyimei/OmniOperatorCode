@@ -1,5 +1,6 @@
 import type { ClearPreview, WebCommand } from '@omnioperator/wb-contracts';
 import { useRef, useState } from 'react';
+import { conversationName } from './request-text.js';
 import { type Conversation, key, NotSent, type Run, type Thread, type Tools } from './channel.js';
 import {
   bindWrite,
@@ -8,6 +9,7 @@ import {
   matchesTicket,
   type Pending,
   type RecentIntent,
+  recoverIntent,
   verifiedIntent,
   type WriteBinding,
 } from './intent.js';
@@ -15,11 +17,10 @@ import {
 // Branching never transfers the parent's draft. Keep each outstanding create
 // with the project binding so that changing conversations cannot drop its key.
 type Branch = { key: string; binding: WriteBinding; state: 'sending' | 'unknown' | 'checking' };
-export function useBranchCreation(tools: Tools, parent: string) {
+export function useBranchCreation(tools: Tools, selected: string) {
   const [entries, set] = useState(() => new Map<string, Branch>());
   const active = useRef(new Set<string>());
-  const pending = entries.get(parent);
-  function update(entry?: Branch) {
+  function update(parent: string, entry?: Branch) {
     set((previous) => {
       const next = new Map(previous);
       if (entry) next.set(parent, entry);
@@ -27,32 +28,37 @@ export function useBranchCreation(tools: Tools, parent: string) {
       return next;
     });
   }
-  async function create(title: string) {
-    if (!parent || pending || active.current.has(parent) || !tools.allow('chat')) return;
+  async function create(row: Conversation) {
+    const parent = row.id;
+    if (!parent || entries.has(parent) || active.current.has(parent) || !tools.allow('chat')) return;
+    const title =
+      Array.from(conversationName(row, tools.lang)).slice(0, 96).join('') +
+      (tools.lang ? ' · Branch' : ' · 分支');
     const command = { action: 'create', key: key(), parent, title } satisfies WebCommand;
     const original = { key: command.key, binding: bindWrite(tools.project, command) };
     active.current.add(parent);
-    update({ ...original, state: 'sending' });
+    update(parent, { ...original, state: 'sending' });
     try {
       const child = await tools.request<Conversation>(command);
       if (child.parent !== parent || !child.id || child.id === parent) throw Error('REVIEW');
-      update();
+      update(parent);
       return child.id;
     } catch (e) {
       if (e instanceof NotSent) {
-        update();
+        update(parent);
         tools.error(e);
-      } else update({ ...original, state: 'unknown' });
+      } else update(parent, { ...original, state: 'unknown' });
     } finally {
       active.current.delete(parent);
       tools.refresh();
     }
     return undefined;
   }
-  async function inspect() {
+  async function inspect(parent = selected) {
+    const pending = entries.get(parent);
     if (pending?.state !== 'unknown' || active.current.has(parent)) return;
     active.current.add(parent);
-    update({ ...pending, state: 'checking' });
+    update(parent, { ...pending, state: 'checking' });
     try {
       const { intent } = await tools.request<{ intent: RecentIntent | null }>({
         action: 'lookup',
@@ -60,25 +66,27 @@ export function useBranchCreation(tools: Tools, parent: string) {
       });
       const result = await verifiedIntent({ action: 'create', key: pending.key }, pending.binding, intent);
       if (!result || (result.state === 'accepted' && result.reference === parent)) throw Error('REVIEW');
-      update();
+      update(parent);
       tools.refresh();
       if (result.state === 'accepted') return result.reference;
       tools.error(Error(result.reason || 'DENIED'));
     } catch (e) {
-      update(pending);
+      update(parent, pending);
       tools.error(e);
     } finally {
       active.current.delete(parent);
     }
     return undefined;
   }
-  return { pending, create, inspect };
+  return { pending: entries.get(selected), entries, create, inspect };
 }
 
 type Change = Extract<WebCommand, { action: 'change' }>;
 type Control = Extract<WebCommand, { action: 'control' }>;
 type Command =
   | (Omit<Change, 'key' | 'state'> & { state: 'archive' | 'resume' })
+  | Omit<Extract<WebCommand, { action: 'pinSession' }>, 'key'>
+  | Omit<Extract<WebCommand, { action: 'renameSession' }>, 'key'>
   | Omit<Control, 'key'>
   | Omit<Extract<WebCommand, { action: 'clearSession' }>, 'key'>;
 type ChatEntry = {
@@ -88,7 +96,7 @@ type ChatEntry = {
   phase: 'sending' | 'unknown' | 'checking' | 'unresolved';
 };
 const subject = (cmd: Command) => (cmd.action === 'control' ? cmd.run : cmd.session);
-// Archive, restore and clear share one pending slot, but keep their own
+// All conversation revisions share one pending slot, but keep their own
 // wire action when checking the original receipt.
 const kind = (cmd: Command) => (cmd.action === 'control' ? 'control' : 'change');
 const slot = (cmd: Command) => kind(cmd) + ':' + subject(cmd);
@@ -241,6 +249,10 @@ export function useChatCommands(tools: Tools, cleared: (id: string) => void) {
     inspect,
     control,
     change,
+    pin: (row: Conversation) =>
+      submit(row.id, { action: 'pinSession', session: row.id, revision: row.revision, pinned: !row.pinned }),
+    rename: (row: Conversation, title: string) =>
+      submit(row.id, { action: 'renameSession', session: row.id, revision: row.revision, title }),
     clearSession,
     receipt,
     dismiss: () => report(undefined),
@@ -294,6 +306,18 @@ export function useApprovalDecisions(tools: Tools, controlling: (run: string) =>
         update(approval);
         tools.error(e);
       } else {
+        const receipt =
+          tools.projectResults &&
+          (await recoverIntent(
+            tools.request,
+            { action: 'decide', approval, key: original.key },
+            original.binding,
+          ).catch(() => undefined));
+        if (receipt) {
+          finish(approval);
+          if (receipt.state === 'declined') tools.error(Error(receipt.reason || 'DENIED'));
+          return receipt.state === 'accepted';
+        }
         update(approval, { ...original, state: 'unknown' });
         tools.refresh();
       }

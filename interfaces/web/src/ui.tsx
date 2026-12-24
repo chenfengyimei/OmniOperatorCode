@@ -14,12 +14,32 @@ const reasons: Record<string, string[]> = {
   LOCKED: ['此页面的访问权限已失效。', 'This page no longer has access.'],
   VERSION: ['版本已变更，请重新加载页面', 'Version changed. Reload the page.'],
   UNAVAILABLE: ['连接暂不可用，请检查本机服务', 'Check the local service.'],
+  SEND_TIMEOUT: [
+    '等待时间太长，这条消息还没发出。内容已保留，稍后可再发。',
+    'Timed out before sending. Your message is still here.',
+  ],
+  PREVIOUS_STOPPED: [
+    '上一条修改没有完成，这条消息还没发出，内容已保留。',
+    'The previous change did not finish. Your message is still here.',
+  ],
+  PREVIOUS_PENDING: [
+    '上一条任务还在等待你的选择。这条消息还没发出，内容已保留。',
+    'The previous task is waiting for your decision. Your message is still here.',
+  ],
+  PROJECT_CHANGED: [
+    '项目仍在变化，消息没有发出。内容已保留，稍后可再发。',
+    'The project is still changing. Your message was not sent and is still here.',
+  ],
+  PROJECT_BUSY: [
+    '这个项目还有任务没有完成。这条消息还没发出，内容已保留。',
+    'Another task in this project is unfinished. Your message is still here.',
+  ],
   BUILD_ENVIRONMENT: [
-    '项目隔离环境未就绪，构建消息已保留在输入框。',
+    '项目仍在准备中。这条消息还没发出，内容已保留。',
     'The project isolation environment is not ready. The build message stays in the composer.',
   ],
   BUILD_MODEL: [
-    '当前模型与项目构建声明不匹配，构建消息已保留在输入框。',
+    '此项目需要使用默认模型，消息已保留。',
     'The current model does not match the project build declaration. The build message stays in the composer.',
   ],
 };
@@ -39,6 +59,9 @@ const paths = {
   target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-3-1v4h4',
   info: 'M12 11v5m0-9v.2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   panel: 'M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM9 4v16',
+  pin: 'm15 3 6 6-2 1-4 4-1 5-9-9 5-1 4-4 1-2ZM9.5 14.5 3 21',
+  unpin: 'M3 3l18 18M5 10l9 9 1-4M10 9l4-4 1-2 6 6-2 1-2 2M9.5 14.5 3 21',
+  pencil: 'm15 5 4 4M4 20l4.5-1L21 6.5q1-1-.5-2.5L20 3.5q-1.5-1.5-2.5-.5L5 15.5Z',
   compose: 'M11 4H7q-4 0-4 4v9q0 4 4 4h9q4 0 4-4v-5M9 15l.6-3.6L17.2 4q2-2 3.6-.4t-.4 3.6L13 14.5z',
   bolt: 'M13 2 4 14h7l-1 8 10-12h-8z',
   page: 'M6 3h8l5 5v11q0 2-2 2H6q-2 0-2-2V5q0-2 2-2ZM14 3v6h5',
@@ -64,12 +87,21 @@ const paths = {
   restore: 'M5 10a8 8 0 1 1 1 7M5 4v6h6',
   moon: 'M20 15A9 9 0 019 3a9 9 0 1 0 11 12Z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  wrap: 'M3 6h18M3 11h13a4 4 0 1 1 0 8h-4m3-3-3 3 3 3M3 17h5',
+  fold: 'M6 2l6 6 6-6M6 22l6-6 6 6M4 12h16',
+  unfold: 'M6 8l6-6 6 6M6 16l6 6 6-6M4 12h16',
+  split: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 4v16',
+  unified: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM3 12h18',
+  filter: 'M3 6h18M6 12h12M10 18h4',
+  tick: 'm4 12 5 5 11-11',
   diff: 'M7 3h10q3 0 3 3v12q0 3-3 3H7q-3 0-3-3V6q0-3 3-3ZM9 9h6m-3-3v6m-3 4h6',
   refresh: 'M20 9a8 8 0 1 0 0 6m0-12v6h-6',
   branch:
     'M6 8v8m0-1q12 1 12-7M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0m0 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12-14a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   unlock: 'M5 10h14v11H5zm3 0V7a4 4 0 0 1 8 0m-4 7v3',
   lock: 'M5 10h14v11H5zm3 0V7a4 4 0 1 1 8 0v3m-4 5v2',
+  image:
+    'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 17l5-5 4 4 4-5 5 6M8 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3',
   external: 'M14 4h6v6M20 4l-9 9m-1-8H4v15h15v-6',
   folder: 'M3 17V6q0-2 2-2h4l3 3h6q2 0 2 2v1M3 18l2-7h17l-2.3 7.5q-.4 1.5-2.3 1.5H5q-2 0-2-2Z',
   arrow: 'm9 6 6 6-6 6',
@@ -228,81 +260,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     </dialog>
   );
 }
-// A deliberately small local subset. Model text never supplies an HTML element,
-// URL, CSS property, component name or command, even in a partial stream.
-function inline(value: string) {
-  const nodes: ReactNode[] = [];
-  let cursor = 0;
-  for (const match of value.matchAll(/\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*/g)) {
-    const i = match.index,
-      part = match[0];
-    nodes.push(value.slice(cursor, i));
-    nodes.push(
-      part.startsWith('*') ? (
-        <strong key={i}>{part.slice(2, -2)}</strong>
-      ) : (
-        <code key={i}>{part.slice(1, -1)}</code>
-      ),
-    );
-    cursor = i + part.length;
-  }
-  nodes.push(value.slice(cursor));
-  return nodes;
-}
 
-export function Text({ value }: { value: string }) {
-  if (value.length > 32768) return <div className="text">{value}</div>;
-  const lines = value.split('\n'),
-    blocks: ReactNode[] = [];
-  if (lines.length > 512) return <div className="text">{value}</div>;
-  const fence = /^\x60{3}[^\x60]*$/;
-  const heading = /^(#{1,4})\s+(.+)$/;
-  const list = /^[-*+]\s+/;
-  const ordered = /^\d{1,5}\.\s+/;
-  let i = 0;
-  while (i < lines.length) {
-    const start = i,
-      line = lines[i++] ?? '';
-    const title = heading.exec(line);
-    if (fence.test(line)) {
-      while (i < lines.length && lines[i]?.trim() !== '```') i++;
-      blocks.push(
-        <pre key={start}>
-          <code>{lines.slice(start + 1, i).join('\n')}</code>
-        </pre>,
-      );
-      i++;
-    } else if (title) blocks.push(<h3 key={start}>{inline(title[2] ?? '')}</h3>);
-    else if (list.test(line) || ordered.test(line)) {
-      const numbered = ordered.test(line),
-        marker = numbered ? ordered : list;
-      const rows: ReactNode[] = [];
-      i = start;
-      while (i < lines.length && marker.test(lines[i] ?? '')) {
-        rows.push(<li key={i}>{inline((lines[i] ?? '').replace(marker, ''))}</li>);
-        i++;
-      }
-      blocks.push(
-        numbered ? (
-          <ol key={start} start={Number.parseInt(line, 10)}>
-            {rows}
-          </ol>
-        ) : (
-          <ul key={start}>{rows}</ul>
-        ),
-      );
-    } else if (line.trim()) {
-      while (i < lines.length) {
-        const next = lines[i] ?? '';
-        if (!next.trim() || fence.test(next) || heading.test(next) || list.test(next) || ordered.test(next))
-          break;
-        i++;
-      }
-      blocks.push(<p key={start}>{inline(lines.slice(start, i).join('\n'))}</p>);
-    }
-  }
-  return <div className="text">{blocks}</div>;
-}
 export function Detail({ data, depth = 0 }: { data: unknown; depth?: number }) {
   if (data === null || data === undefined) return <span>—</span>;
   if (typeof data !== 'object') return <span className="text">{String(data)}</span>;

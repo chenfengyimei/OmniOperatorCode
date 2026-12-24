@@ -23,15 +23,15 @@ import {
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
-import { cleanText, pending, requireThat } from '@omnioperator/product-core';
+import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { starterBase, starterContent } from './build-files.js';
-import { buildReviewRequiresInspection } from './build-recovery.js';
+import { creationTarget, starterBase, starterContent } from './build-files.js';
+import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
 import { publicationOpen, publish } from './publication.js';
 import { repository } from './repository.js';
-import { recentBuilds } from './review.js';
+import { candidateFacts, recentBuilds } from './review.js';
 import { terminalStatus } from './terminal.js';
 import { buildEvidence, verification } from './verification.js';
 import { inventory, physicalIdentity, publishIndex, readItem, stamp } from './workspace.js';
@@ -101,10 +101,13 @@ export function reviewDelivery(
     if (t.state === 'pending' && t.expires > now) pendingUntil = Math.max(pendingUntil, t.expires);
   const last = db.get<Applied>('applied', run);
   const restoredCreation =
-    last?.state === 'restored' && db.get<{ spec?: Plan['spec'] }>('disclosure', run)?.spec?.create;
+    last?.state === 'restored' &&
+    creationTarget(db.get<{ spec?: Plan['spec'] }>('disclosure', run)?.spec ?? {});
   const kinds =
     eligible && !restoredCreation && settled(db, all)
-      ? deliveryKinds(last, db.get<Undo>('undo', run), candidate)
+      ? deliveryKinds(last, db.get<Undo>('undo', run), candidate).filter(
+          (kind) => kind === 'undo' || !candidateFacts(db, run).mismatch,
+        )
       : [];
   return { tickets: rows.slice(-8), delivery: { kinds, pendingUntil } };
 }
@@ -153,8 +156,9 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       return undo?.candidate === candidate && undo.after === digest([entries, identities]);
     }
     const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
+    const create = creationTarget(spec);
     if (!last) {
-      if (spec.create) starterBase(p.path, spec.create, entries);
+      if (create) starterBase(p.path, create, entries);
       return (
         spec.workspaceRevision === db.get('workspace', 'revision') &&
         digest(entries) === digest(db.get('workspace', 'index')) &&
@@ -162,7 +166,7 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       );
     }
     const files: FileEntry[] = spec.files.map((file) => {
-      if (spec.create === file) return starterBase(p.path, file, entries);
+      if (create === file) return starterBase(p.path, file, entries);
       const i = entries.findIndex((e) => e.file === file);
       const item = entries[i];
       requireThat(item, 'CONFLICT');
@@ -183,8 +187,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const recheck = verification(db, run, p.revision);
   requireThat(!recheck || (recheck.state === 'passed' && recheck.candidate === d.candidate), 'REVIEW');
   requireThat(buildEvidence(db, run, p.revision, recheck), 'REVIEW');
+  if (kind !== 'undo') requireThat(!candidateFacts(db, run).mismatch, 'DENIED');
   const files = db.need<{ files: FileEntry[] }>('candidate', run).files;
   const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
+  const create = creationTarget(spec);
   requireThat(
     spec.project === p.id &&
       spec.base === d.base &&
@@ -200,14 +206,14 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const undo = db.get<Undo>('undo', run);
   const last = db.get<Applied>('applied', run);
   requireThat(deliveryKinds(last, undo, d.candidate).includes(kind), 'CONFLICT');
-  if (spec.create) {
-    starterContent(spec.create);
+  if (create) {
+    starterContent(create);
     requireThat(recheck?.state === 'passed', 'REVIEW');
     requireThat(
       spec.files.length === 1 &&
-        spec.files[0] === spec.create &&
+        spec.files[0] === create &&
         review.changes.length === 1 &&
-        ((kind === 'apply' && !last) || (kind === 'undo' && undo?.created === spec.create)),
+        ((kind === 'apply' && !last) || (kind === 'undo' && undo?.created === create)),
       'DENIED',
     );
   }
@@ -231,7 +237,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   }
   const selected: FileEntry[] = spec.files.map((file) => {
-    if (kind === 'apply' && spec.create === file) return starterBase(p.path, file, entries);
+    if (kind === 'apply' && create === file) return starterBase(p.path, file, entries);
     const i = entries.findIndex((e) => e.file === file);
     const item = entries[i];
     requireThat(item, 'CONFLICT');
@@ -242,7 +248,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const { file } = change;
     requireThat(spec.writable.includes(file) && spec.files.includes(file), 'DENIED');
     const path = join(p.path, file);
-    const creating = kind === 'apply' && spec.create === file;
+    const creating = kind === 'apply' && create === file;
     const st = creating ? undefined : lstatSync(path);
     if (st)
       requireThat(
@@ -278,19 +284,16 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const b = kind === 'undo' ? patch.original : patch.bytes;
     return { ...e, digest: checksum(b), size: b.length };
   });
-  if (spec.create) {
+  if (create) {
     const first = changes[0];
-    requireThat(
-      first && first.file === spec.create && first.bytes.length && !first.original.length,
-      'REVIEW',
-    );
+    requireThat(first && first.file === create && first.bytes.length && !first.original.length, 'REVIEW');
     if (kind === 'apply') {
       projected.push(
         validate('pd15', { file: first.file, size: first.bytes.length, digest: checksum(first.bytes) }),
       );
       projected.sort((a, b) => a.file.localeCompare(b.file, 'en'));
     } else {
-      const at = projected.findIndex((e) => e.file === spec.create);
+      const at = projected.findIndex((e) => e.file === create);
       requireThat(at >= 0, 'CONFLICT');
       projected.splice(at, 1);
     }
@@ -306,10 +309,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     repo?.initial ?? null,
     writer?.facts ?? null,
     last ?? null,
-    ...(spec.create ? [{ create: spec.create }] : []),
+    ...(create ? [{ create }] : []),
     changes.map((x) => [x.file, checksum(x.original), checksum(x.bytes)]),
   ]);
-  return { scope, d, repo, git, writer, changes, entries, identities, projected, created: spec.create };
+  return { scope, d, repo, git, writer, changes, entries, identities, projected, created: create };
 }
 function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: ReturnType<typeof snapshot>) {
   const guard = () => {
@@ -576,9 +579,19 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
     }
     ensureSettled(db);
     requireThat(
-      !db
-        .list<ProductRun>('run')
-        .some((r) => r.mode === 'build' && (pending(r) || buildReviewRequiresInspection(db, r))),
+      !buildIsBusy(
+        db,
+        db
+          .list<ProductRun>('run')
+          .filter(
+            (r) =>
+              !(
+                ['queued', 'paused'].includes(r.state) &&
+                db.get('run-after', r.id) &&
+                !db.get('approval', r.id)
+              ),
+          ),
+      ),
       'REVIEW',
     );
     const s = snapshot(db, p, directory, t.run, t.kind);

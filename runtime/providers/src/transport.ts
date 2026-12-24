@@ -501,6 +501,7 @@ export function transport(
     local?: boolean;
     stream?: boolean;
     timeoutMs?: number;
+    disableToolThinking?: boolean;
   },
   protocol: ProviderProtocol = 'openai-completions',
 ): ModelSource {
@@ -558,11 +559,17 @@ export function transport(
             generationConfig: { maxOutputTokens: request.maxTokens },
           };
         } else {
+          // The host hides all tools after the final test. Its report still
+          // carries tool history without reasoning_content. Keep the same
+          // thinking mode until the entire tool conversation is complete.
+          const toolTurn = request.tools.length > 0 || request.messages.some((m) => m.role === 'tool');
           body = {
             model,
             stream,
             ...(stream ? { stream_options: { include_usage: true } } : {}),
-            ...(session && model === go.model ? { thinking: { type: 'disabled' } } : {}),
+            ...((session && model === go.model) || (config.disableToolThinking && toolTurn)
+              ? { thinking: { type: 'disabled' } }
+              : {}),
             ...(url.hostname === 'api.openai.com'
               ? { max_completion_tokens: request.maxTokens }
               : { max_tokens: request.maxTokens }),

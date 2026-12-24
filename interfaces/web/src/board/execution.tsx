@@ -2,8 +2,8 @@ import { engineeringMode, roleName } from '../mode-info.ts';
 import type { ExecutionPage } from '@omnioperator/wb-contracts';
 import { useState } from 'react';
 import { nextStep, taskName, workStatus } from './progress.js';
-import { Decision, useTasks } from './tasks.js';
-import { ancestors } from '../trace.js';
+import { Decision, useTasks, WorkerLink } from './tasks.js';
+import { ancestors } from './ancestors.js';
 import { Icon } from '../ui.js';
 import {
   activityState,
@@ -171,18 +171,28 @@ function RequestProgress({ c, w }: { c: Board; w: Work }) {
             <button
               type="button"
               onClick={() =>
-                c.inspect({
-                  run: w.run,
-                  session: w.session,
-                  ...(w.current && { task: w.current.task }),
-                  tab: 3,
-                })
+                c.worker && w.mode === 'build' && !w.recheck
+                  ? c.worker(w, w.current?.profile)
+                  : c.inspect({
+                      run: w.run,
+                      session: w.session,
+                      ...(w.current && { task: w.current.task }),
+                      tab: 3,
+                    })
               }
             >
               <Icon name="person" />
               <span>
                 <b>{taskName(w.current.profile, en)}</b>
-                <small>{en ? 'Work sessions and handoffs' : '查看工作会话与交接记录'}</small>
+                <small>
+                  {c.worker && w.mode === 'build' && !w.recheck
+                    ? en
+                      ? 'View Worker conversation'
+                      : '查看 Worker 会话'
+                    : en
+                      ? 'Work sessions and handoffs'
+                      : '查看工作会话与交接记录'}
+                </small>
               </span>
               <Icon name="arrow" size={15} />
             </button>
@@ -396,6 +406,7 @@ function Assignment({ t, c }: { t: Task; c: Board }) {
     <>
       <div className="wb-facts">
         <h3>{en ? 'Work session details' : '工作会话详情'}</h3>
+        <WorkerLink c={c} t={t} />
         <p>
           <b>{taskName(t.profile, en, t.stream)}</b>
           <br />

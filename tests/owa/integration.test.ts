@@ -1,13 +1,15 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { openProject } from '@omnioperator/owa-composition';
+import { withWorkScope, workResult } from '@omnioperator/owa-composition/work-v1';
 import { runtimeAdapter, bindKernel } from '@omnioperator/owa-adapters';
 import { gateway } from '@omnioperator/rt-gateway';
+import { hash } from '@omnioperator/rt-contracts';
 import { chat } from '@omnioperator/rt-providers';
 import { fixture, real } from '../integration/isolated-fixture.js';
 import { enabled } from '../isolation/container-fixture.js';
 import { unwrap } from '../sandbox/fixtures.js';
-import { answer, calls, definition, price, limits, owner } from '../runtime/fixtures.js';
+import { answer, calls, definition, price, limits, owner, mock } from '../runtime/fixtures.js';
 import { serve, sse } from '../runtime/http.js';
 import { proposal, spec } from './common.js';
 import { cap, profiles, output } from './agents.js';
@@ -128,4 +130,153 @@ it.skipIf(!real)(
     }
   },
   60000,
+);
+
+it.skipIf(!real)(
+  'a scoped investigation reports only an approved, stopped, read-only isolation operation',
+  async () => {
+    const sample = await fixture('read');
+    try {
+      const kernel = await sample.start();
+      try {
+        const binding = bindKernel({
+          client: kernel.client,
+          grantId: kernel.grant.id,
+          request: kernel.request('template'),
+          name: 'read',
+          description: 'Read fixed input',
+          workspace: 'wsa',
+          mode: 'read',
+        });
+        const runtime = runtimeAdapter({ memory: true }, (id, role) => {
+          const main = role === 'main';
+          return {
+            id,
+            identity: owner,
+            config: { definition: { ...definition, tools: main ? [] : ['read'] }, price, limits },
+            bindings: main ? [] : [binding],
+            gateway: gateway(
+              mock((req) =>
+                main
+                  ? answer(JSON.stringify([proposal('a')]))
+                  : req.messages.at(-1)?.role === 'tool'
+                    ? answer(JSON.stringify(output))
+                    : calls('read'),
+              ),
+              { binding: 'readonly', allow: () => true },
+            ),
+          };
+        });
+        const environment = sample.plan.source.kind;
+        const evidence = () => unwrap(sample.journal.load()).at(-1)?.evidence;
+        let key = '';
+        const p = openProject(
+          withWorkScope(
+            options({
+              runtime,
+              profiles: profiles
+                .slice(0, 1)
+                .map((v) => ({ ...v, capabilities: ['read'], canPropose: false })),
+              perRun: { ...cap, tools: 1 },
+              validator: {
+                id: 'isolation',
+                author: 'reviewer',
+                version: '1.0.0',
+                environment,
+                verify({ operations }) {
+                  const proof = evidence();
+                  return {
+                    valid:
+                      !!proof?.stopped &&
+                      operations.length === 1 &&
+                      operations[0]?.key === key &&
+                      operations[0].operationId === proof.attempt.operationId &&
+                      operations[0].result?.effect === 'none' &&
+                      operations[0].result.digest === proof.resultDigest,
+                    content: JSON.stringify({ key }),
+                    visibility: [],
+                    ttl: 60000,
+                  };
+                },
+              },
+            }),
+            {
+              scope: () => ({
+                mode: 'inspect',
+                primary: 'a',
+                advisors: [],
+                environment,
+                targets: ['sample'],
+                required: ['sample'],
+                checks: [],
+                approval: hash([kernel.grant.id, kernel.request('template')]),
+                minimum: { tokens: 1, costMicros: 1, durationMs: 1 },
+                optionalRequests: 0,
+                tools: { read: 'read', edit: 'edit', test: 'test', auxiliary: [] },
+              }),
+              available: () => ({ authorized: true, environment, requests: 3 }),
+              snapshot() {
+                const proof = evidence();
+                if (!proof?.stopped || !proof.resultDigest) throw Error();
+                return {
+                  candidate: sample.plan.inputDigest,
+                  changed: [],
+                  actions: [
+                    {
+                      kind: 'read',
+                      target: 'sample',
+                      key,
+                      operationId: proof.attempt.operationId,
+                      digest: proof.resultDigest,
+                    },
+                  ],
+                };
+              },
+            },
+          ),
+        );
+        try {
+          await p.ready;
+          const client = p.connect();
+          const id = client.createGoal('g', { ...spec, objective: 'inspect sample' }).id;
+          await p.plan('plan', id);
+          await until(() => client.listTasks(id)[0]?.state === 'waiting-approval', 15000);
+          const op = p.observe(client.listTasks(id)[0]?.assignment ?? '')?.operations[0];
+          if (!op?.operationId) throw Error();
+          key = op.key;
+          expect(client.getReport(id).summary).toBeUndefined();
+          await kernel.approve(await kernel.get(op.operationId));
+          await until(() => client.getGoal(id).state === 'completed', 15000);
+          const result = workResult(p, id);
+          expect(result).toMatchObject({
+            state: 'completed',
+            progress: { observed: ['sample'], changed: [] },
+          });
+          expect(result.rows[0]?.receipt?.facts.calls).toMatchObject([
+            { key, operationId: op.operationId, cleanup: 'clear', effect: 'none' },
+          ]);
+          expect(client.getReport(id).summary).toContain('已读取 sample');
+          expect(sample.written()).toBe(false);
+          const frames = unwrap(sample.journal.load());
+          expect(frames.map((f) => f.environment.state)).toEqual([
+            'creating',
+            'ready',
+            'running',
+            'stopping',
+            'destroyed',
+          ]);
+          expect(new Set(frames.map((f) => f.environment.attempt.operationId))).toEqual(
+            new Set([op.operationId]),
+          );
+        } finally {
+          await p.close();
+        }
+      } finally {
+        await kernel.close();
+      }
+    } finally {
+      sample.clean();
+    }
+  },
+  40000,
 );

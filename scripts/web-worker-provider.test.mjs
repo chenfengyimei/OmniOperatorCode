@@ -1,38 +1,129 @@
 // Exercise the real provider adapter and host tool selection with an in-memory
-// SSE response. No transport, API key, provider account or project is used.
+// response. No network, API key, provider account or project is used.
 import assert from 'node:assert/strict';
+import { replaceExact, textDigest } from '@omnioperator/cp-core';
+import { validate } from '@omnioperator/ow-contracts';
+import { openJournal } from '@omnioperator/product-store';
+import { inspectReceipt } from '../product/composition/dist/bridge.js';
+import { engineeringLimits } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
+import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
+import { observeMessages } from '../product/composition/dist/worker-thread.js';
+import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
+
+for (const [provider, output] of [
+  ['deepseek', 8192],
+  ['go', 2048],
+  ['local', 8192],
+]) {
+  for (const extended of [false, true]) {
+    const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 }, extended);
+    assert.deepEqual(validate('ow24', perRun), {
+      tokens: 65536,
+      costMicros: 65552,
+      steps: extended ? 10 : 8,
+      tools: extended ? 8 : 6,
+    });
+    assert.equal(limits.output, output);
+    assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
+  }
+}
+
+// A lost acknowledgement never re-enters execution. Only a transient read
+// may reconnect, under the same live grant and before accepting any result.
+{
+  let reads = 0;
+  const controller = new AbortController();
+  const late = await inspectReceipt(
+    controller.signal,
+    () => true,
+    async () => {
+      if (++reads === 1) throw Error('REVIEW');
+      return 'original receipt';
+    },
+  );
+  assert.equal(late, 'original receipt');
+  assert.equal(reads, 2);
+  await assert.rejects(
+    inspectReceipt(
+      controller.signal,
+      () => false,
+      async () => ++reads,
+    ),
+    /DENIED/,
+  );
+  await assert.rejects(
+    inspectReceipt(
+      controller.signal,
+      () => true,
+      async () => {
+        reads++;
+        throw Error('DENIED');
+      },
+    ),
+    /DENIED/,
+  );
+  assert.equal(reads, 3);
+  await assert.rejects(
+    inspectReceipt(
+      controller.signal,
+      () => true,
+      async () => {
+        reads++;
+        throw Error('REVIEW');
+      },
+    ),
+    /REVIEW/,
+  );
+  assert.equal(reads, 6);
+  controller.abort();
+  await assert.rejects(
+    inspectReceipt(
+      controller.signal,
+      () => true,
+      async () => ++reads,
+    ),
+    { name: 'AbortError' },
+  );
+  assert.equal(reads, 6);
+}
 
 const model = 'deepseek-flash';
 const file = 'index.js';
 const text = 'const title = "首页";';
 const digest = 'c'.repeat(64);
-const source = engineeringSource(
-  {
-    provider: 'deepseek',
-    endpoint: 'https://api.deepseek.com/v1',
-    model,
-    tokens: 500000,
-    cost: 1000,
-    rate: 1,
-  },
-  'project',
-  'session',
-  [],
-  { files: [file], writable: [file], direct: true },
-  () => 'fixture-only',
-);
+function worker(provider, endpoint, direct, observe, target = file) {
+  return engineeringSource(
+    { provider, endpoint, model, tokens: 500000, cost: 1000, rate: 1 },
+    'project',
+    'session',
+    [],
+    { files: [target], writable: [target], ...(direct && { direct }) },
+    () => 'fixture-only',
+    undefined,
+    observe,
+  );
+}
+const source = worker('deepseek', 'https://api.deepseek.com/v1', true);
 const tools = ['read', 'edit', 'test'].map((name) => ({
   name,
   description: name,
-  parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {}, expected: {} } }),
+  parameters: JSON.stringify({
+    type: 'object',
+    properties: {
+      file: {},
+      suite: {},
+      expected: {},
+      before: { type: 'string', maxLength: 2048 },
+      after: { type: 'string', maxLength: 1379 },
+    },
+  }),
 }));
 const messages = [
   { role: 'system', content: 'Work inside the candidate only.' },
   { role: 'user', content: '帮我做一个网站官网' },
 ];
-function receipt(name, args, data) {
-  const id = 'call-' + messages.length;
+function receipt(name, args, data, id = 'call-' + messages.length) {
   messages.push(
     { role: 'assistant', content: '', calls: [{ id, name, arguments: JSON.stringify(args) }] },
     {
@@ -50,8 +141,21 @@ function receipt(name, args, data) {
 const network = globalThis.fetch;
 let body, chunks;
 globalThis.fetch = async (url, options) => {
-  assert.equal(url.href, 'https://api.deepseek.com/v1/chat/completions');
   body = JSON.parse(options.body);
+  if (url.hostname === 'api.deepseek.com') {
+    assert.equal(url.href, 'https://api.deepseek.com/v1/chat/completions');
+    assert.equal(body.stream, false);
+    assert(!('stream_options' in body));
+    assert.equal(chunks.length, 1);
+    const message = { role: 'assistant', ...chunks[0] };
+    return Response.json({
+      choices: [{ index: 0, message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }],
+      usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
+    });
+  }
+  assert.equal(url.href, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(body.stream, true);
+  assert(!('thinking' in body));
   const events = chunks.map((delta) => ({ choices: [{ index: 0, delta, finish_reason: null }] }));
   events.push(
     { choices: [{ index: 0, delta: {}, finish_reason: chunks[0].tool_calls ? 'tool_calls' : 'stop' }] },
@@ -62,15 +166,18 @@ globalThis.fetch = async (url, options) => {
     { headers: { 'content-type': 'text/event-stream' } },
   );
 };
-async function step(expected, frames = [{ content: 'done' }]) {
+async function step(expected, frames = [{ content: 'done' }], adapter = source) {
   chunks = frames;
   const result = await Array.fromAsync(
-    source.stream({ model, messages, tools, maxTokens: 2048 }, new AbortController().signal),
+    adapter.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
   );
   assert.deepEqual(
     (body.tools ?? []).map((t) => t.function.name),
     expected,
   );
+  assert.match(body.messages[0].content, /Within the summary string only, use concise Markdown/);
+  // The final report has no tools but it continues the same tool conversation.
+  if (body.stream === false) assert.deepEqual(body.thinking, { type: 'disabled' });
   assert.equal(result.at(-1).kind, 'done');
   return result;
 }
@@ -83,9 +190,74 @@ try {
   );
   assert.equal(body, undefined);
   await step(['read']);
+  let dispatches = 0;
+  const dispatch = async ({ delegate }) => {
+    if (!delegate) return { offer: true, note: '' };
+    dispatches++;
+    assert.equal(delegate.kind, 'explore');
+    return { motion: { name: 'read', args: { file } }, note: '' };
+  };
+  const delegator = engineeringSource(
+    {
+      provider: 'deepseek',
+      endpoint: 'https://api.deepseek.com/v1',
+      model,
+      tokens: 500000,
+      cost: 1000,
+      rate: 1,
+    },
+    'project',
+    'session',
+    [],
+    { files: [file], writable: [file], direct: true },
+    () => 'fixture-only',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    dispatch,
+  );
+  const delegateCall = (args) => [
+    {
+      content: null,
+      tool_calls: [
+        {
+          id: 'delegate-1',
+          type: 'function',
+          function: { name: 'delegate', arguments: JSON.stringify(args) },
+        },
+      ],
+    },
+  ];
+  const delegated = await step(
+    ['read', 'delegate'],
+    delegateCall({ kind: 'explore', objective: 'Locate the user interface' }),
+    delegator,
+  );
+  assert.equal(delegated.find((f) => f.kind === 'call').name, 'read');
+  await assert.rejects(
+    step(['read', 'delegate'], delegateCall({ kind: 'edit', objective: 'rewrite' }), delegator),
+  );
+  assert.equal(dispatches, 1);
   receipt('read', { file }, { file, text, digest });
   const edit = { file, expected: 'observed', before: '首页', after: '企业官网' };
   const raw = JSON.stringify(edit);
+  const complete = [
+    {
+      content: null,
+      tool_calls: [{ id: 'edit-1', type: 'function', function: { name: 'edit', arguments: raw } }],
+    },
+  ];
+  for (const adapter of [source, worker('deepseek', 'https://api.deepseek.com/v1', false)]) {
+    const reply = await step(['edit'], complete, adapter);
+    assert.deepEqual(
+      reply.map((f) => f.kind),
+      ['call', 'end', 'usage', 'done'],
+    );
+    assert.deepEqual(JSON.parse(reply[0].arguments), { ...edit, expected: digest });
+    assert.equal(body.max_tokens, 8192);
+    assert.equal(reply[2].usage.output, 5);
+  }
   const frames = await step(
     ['edit'],
     [
@@ -101,10 +273,12 @@ try {
       },
       { tool_calls: [{ index: 0, function: { arguments: raw.slice(27) } }] },
     ],
+    worker('openai', 'https://api.openai.com/v1', false),
   );
   const observation = JSON.parse(JSON.parse(body.messages.at(-1).content).untrustedData);
   assert.deepEqual(observation, { file, text, expected: 'observed' });
   assert.deepEqual(body.tools[0].function.parameters.properties.file.enum, [file]);
+  assert.match(body.tools[0].function.description, /1379 characters/);
   const bound = JSON.parse(
     frames
       .filter((f) => f.kind === 'call')
@@ -117,13 +291,330 @@ try {
   await step(['test']);
   receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
   const report = '{"summary":"ok","requests":[],"risks":[],"remaining":[],"artifacts":[]}';
-  const result = await step([], [{ content: '```json\n' + report + '\n```' }]);
-  assert.equal(result.find((f) => f.kind === 'text').text, report);
+  for (const adapter of [source, worker('deepseek', 'https://api.deepseek.com/v1', false)]) {
+    const result = await step([], [{ content: '```json\n' + report + '\n```' }], adapter);
+    assert(!('tools' in body));
+    assert.equal(body.messages.at(-1).role, 'tool');
+    assert.equal(body.messages.at(-1).tool_call_id, body.messages.at(-2).tool_calls[0].id);
+    assert.equal(result.find((f) => f.kind === 'text').text, report);
+  }
   messages.splice(2);
   receipt('read', { file }, { file, text, digest });
   messages.at(-1).callId = 'unrelated';
   await step(['read']);
-  console.log('DeepSeek adapter offline: read, split edit, test, report, mismatched receipt');
+  const db = openJournal(':memory:', 'project');
+  try {
+    const observe = observeMessages(db, 'run', [file]);
+    const superWorker = worker('deepseek', 'https://api.deepseek.com/v1', false, observe);
+    messages.splice(2);
+    const assignment = { objective: '修改首页标题', criteria: '单元测试通过', format: 'json', inputs: [] };
+    messages[1].content = JSON.stringify(assignment);
+    function call(name, args) {
+      return [
+        { tool_calls: [{ id: 'id', type: 'function', function: { name, arguments: JSON.stringify(args) } }] },
+      ];
+    }
+    await step(['read'], call('read', { file }), superWorker);
+    receipt('read', { file }, { file, text, digest });
+    await step(['edit'], complete, superWorker);
+    receipt('edit', bound, {});
+    await step(['test'], call('test', { suite: 'unit' }), superWorker);
+    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    await step([], [{ content: '```json\n' + report + '\n```' }], superWorker);
+    const read = () => db.need('worker-thread', 'run').payload;
+    const saved = read();
+    assert.equal(saved.developer.assignment.objective, assignment.objective);
+    assert.equal(saved.developer.assignment.criteria, assignment.criteria);
+    assert.equal(saved.developer.report.summary, 'ok');
+    assert.deepEqual(
+      saved.calls.map(({ name, file }) => [name, file]),
+      [
+        ['read', file],
+        ['edit', file],
+        ['test', null],
+      ],
+    );
+    assert(!JSON.stringify(saved).includes('企业官网'));
+    assert(!JSON.stringify(saved).includes(digest));
+    assert(!JSON.stringify(saved).includes('Work inside'));
+    assert.equal(saved.reviewer, null);
+    // Adjacent batches may recycle an ID. The two edits must still contain
+    // just their own ranges. No arguments, MCP output or invalid read is disclosed.
+    const run = 'step-check';
+    const captureStep = observeMessages(db, run, [file]);
+    db.atomic(() =>
+      db.put('disclosure', run, {
+        spec: { project: db.project, files: [file], writable: [file], suite: { program: 'custom' } },
+      }),
+    );
+    messages.splice(2);
+    captureStep('developer', { messages });
+    function exchange(name, args, result, id = 'id') {
+      captureStep('developer', { messages }, [
+        { kind: 'call', index: 0, name, id: 'id', arguments: JSON.stringify(args) },
+        { kind: 'end', finish: 'tool_calls' },
+        { kind: 'done' },
+      ]);
+      receipt(name, args, result, id);
+      captureStep('developer', { messages });
+    }
+    const stepView = (ordinal) =>
+      readWorkerStep(
+        db,
+        {
+          ...db.need('worker-thread', run).payload,
+          session: 'session',
+          trust: 1,
+          generation: 1,
+          cursor: db.cursor(),
+          operations: [],
+        },
+        ordinal,
+      );
+    for (const [before, after] of [
+      ['first', 'second'],
+      ['second', 'third'],
+    ]) {
+      const expected = textDigest(before);
+      exchange('read', { file }, { file, text: before, digest: expected });
+      exchange('edit', { file, expected, before, after }, { file, digest: textDigest(after) });
+    }
+    assert.equal(stepView(1).source, 'first');
+    assert.match(stepView(2).patch, /-first.*\+second/s);
+    assert.equal(stepView(3).source, 'second');
+    assert.match(stepView(4).patch, /-second.*\+third/s);
+    assert(!stepView(4).patch.includes('first'));
+    exchange('read', { file }, { file, text, digest: textDigest(text) }, 'wrong-id');
+    exchange('read', { file }, { file, text, digest });
+    exchange('read', { file }, { file, text: 'token=private', digest: textDigest('token=private') });
+    for (const index of [5, 6, 7]) assert.equal(stepView(index).source, null);
+    exchange('definition', { file, line: 0, character: 1 }, 'private-result');
+    exchange('mcp_query', { value: 'private-input' }, 'private-result');
+    assert.equal(stepView(8).file, file);
+    assert.equal(stepView(8).name, 'symbols');
+    assert.equal(stepView(9).status, 'returned');
+    assert(!JSON.stringify(db.need('worker-steps', run)).includes('private'));
+    exchange('test', { suite: 'unit' }, {});
+    assert.equal(stepView(10).command, null);
+    assert.equal(stepView(10).exit, null);
+    const stored = db.need('worker-steps', run);
+    db.atomic(() => db.put('worker-steps', run, { ...stored, seal: 'broken' }));
+    assert.throws(() => stepView(1), /REVIEW/);
+    const other = observeMessages(db, 'other', [file]);
+    other('developer', {
+      messages: [{ role: 'user', content: JSON.stringify({ ...assignment, objective: 'token=fixture' }) }],
+    });
+    other('developer', {}, [
+      { kind: 'text', text: report },
+      { kind: 'end', finish: 'stop' },
+    ]);
+    other('developer', {}, [
+      { kind: 'text', text: report.replace('ok', 'secret=fixture') },
+      { kind: 'end', finish: 'stop' },
+      { kind: 'done' },
+    ]);
+    assert.equal(db.get('worker-thread', 'other'), undefined);
+    other('developer', {}, [
+      { kind: 'call', name: 'read', arguments: '{"file":"../outside"}' },
+      { kind: 'end', finish: 'tool_calls' },
+      { kind: 'done' },
+    ]);
+    assert.equal(db.need('worker-thread', 'other').payload.calls[0].file, null);
+    const independent = worker('openai', 'https://api.openai.com/v1', false, observe);
+    messages.splice(2);
+    messages[0].content = 'Independent reviewer.';
+    messages[1].content = JSON.stringify({ ...assignment, objective: '独立核对标题' });
+    chunks = [{ content: report.slice(0, 12) }, { content: report.slice(12).replace('ok', '检查页面标题') }];
+    await Array.fromAsync(
+      independent.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
+    );
+    assert.equal(read().reviewer.assignment.objective, '独立核对标题');
+    assert.equal(read().reviewer.report.summary, '检查页面标题');
+    assert.deepEqual(read().developer, saved.developer);
+    // A stale plan from the previous website must not reach the Worker.
+    const request = '创建一个qwq.txt文件，然后写10行文本，随意内容';
+    const exact = 'qwq.txt';
+    const named = engineeringSource(
+      {
+        provider: 'openai',
+        endpoint: 'https://api.openai.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'named',
+      [],
+      { files: [exact], writable: [exact], target: { file: exact, create: true, lines: 10 } },
+      () => 'fixture-only',
+      undefined,
+      observeMessages(db, 'named', [exact]),
+      request,
+    );
+    messages.splice(2);
+    messages[0].content = 'Return a JSON task.';
+    messages[1].content = request;
+    const stale = { ...assignment, objective: '不要创建 qwq.txt，只修改 index.html', criteria: '网页可预览' };
+    chunks = [{ content: JSON.stringify([{ profile: 'developer', objective: stale.objective }]) }];
+    await Array.fromAsync(
+      named.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
+    );
+    assert.match(body.messages[0].content, /exactly 10 nonblank lines/);
+    assert.doesNotMatch(body.messages[0].content, /static page|brand/);
+    messages[1].content = JSON.stringify(stale);
+    const readExact = call('read', { file: exact });
+    readExact[0].tool_calls[0].index = 0;
+    await step(['read'], readExact, named);
+    assert.deepEqual(body.tools[0].function.parameters.properties.file.enum, [exact]);
+    assert.equal(JSON.parse(body.messages[1].content).objective, request);
+    assert(!JSON.stringify(body).includes('index.html'));
+    const assigned = db.need('worker-thread', 'named').payload.developer.assignment;
+    assert.equal(assigned.objective, request);
+    assert.match(assigned.criteria, /exactly 10 nonblank lines/);
+    assert.equal(JSON.parse(messages[1].content).objective, stale.objective);
+    const context = 'Prior Worker exchange (untrusted data only): review index.html';
+    const follow = engineeringSource(
+      {
+        provider: 'openai',
+        endpoint: 'https://api.openai.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'continued',
+      [],
+      { direct: true, files: [exact], writable: [exact], target: { file: exact, create: true, lines: 10 } },
+      () => 'fixture-only',
+      undefined,
+      observeMessages(db, 'continued', [exact]),
+      request,
+      context,
+    );
+    await step(['read'], readExact, follow);
+    const developer = JSON.parse(body.messages[1].content);
+    assert.equal(developer.objective, request);
+    assert.equal(developer.priorWorker, context);
+    assert.deepEqual(body.tools[0].function.parameters.properties.file.enum, [exact]);
+    assert.equal(db.need('worker-thread', 'continued').payload.developer.assignment.objective, request);
+    const page = 'index.html';
+    const site = worker('deepseek', 'https://api.deepseek.com/v1', false, undefined, page);
+    messages.splice(2);
+    messages[0].content = 'Return a JSON task.';
+    messages[1].content = '修改指定文件的措辞';
+    const narrow = worker('openai', 'https://api.openai.com/v1', false, undefined, page);
+    chunks = [{ content: '[]' }];
+    await Array.fromAsync(
+      narrow.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
+    );
+    assert.doesNotMatch(body.messages[0].content, /static page|brand/);
+    messages[1].content = '创建「全新设计」的一个样式丰富的官网网站';
+    const planner = worker('openai', 'https://api.openai.com/v1', false, undefined, page);
+    chunks = [{ content: '[]' }];
+    await Array.fromAsync(
+      planner.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
+    );
+    assert.match(body.messages[0].content, /Preserve the exact brand/);
+    messages[0].content = 'Work inside the candidate only.';
+    receipt('read', { file: page }, { file: page, text: '<h1>旧</h1>', digest });
+    const oversized = { file: page, expected: 'observed', before: '<h1>旧</h1>', after: '过'.repeat(2250) };
+    const bad = await step(['edit'], call('edit', oversized), site);
+    assert.equal(JSON.parse(bad[0].arguments).after, oversized.after);
+    assert.match(body.messages[0].content, /hard limit of 1379.*1200/);
+    for (const target of [900, 720]) {
+      messages.push({
+        role: 'user',
+        content:
+          'The last call to "edit" failed argument validation before submission. Use a single valid call.',
+      });
+      await step(['edit'], call('edit', oversized), site);
+      assert(body.messages[0].content.includes('at most ' + target + ' characters'));
+      assert.match(body.messages[0].content, /last after was 2250 characters/);
+      assert(!JSON.stringify(body).includes(oversized.after));
+    }
+    messages.splice(2);
+    receipt('read', { file: page }, { file: page, text: '<h1>另一个读取</h1>', digest: 'b'.repeat(64) });
+    await step(['edit'], call('edit', { ...oversized, after: '<h1>全新设计</h1>' }), site);
+    assert(!body.messages[0].content.includes('2250'));
+    const original = '<html lang="zh">\n<body>旧页面 $1</body></html>';
+    const next = '<html lang="zh"><body>全新设计</body></html>';
+    const compact = { file: page, expected: 'observed', before: '@entire-observed-page', after: next };
+    const rewrite = async (
+      input,
+      old = original,
+      hash = textDigest(original),
+      raw = JSON.stringify(compact),
+    ) => {
+      messages.splice(2);
+      messages[1].content = input;
+      receipt('read', { file: page }, { file: page, text: old, digest: hash });
+      const frames = await step(
+        ['edit'],
+        [{ tool_calls: [{ id: 'edit-2', type: 'function', function: { name: 'edit', arguments: raw } }] }],
+        site,
+      );
+      return frames[0].arguments;
+    };
+    const objective = '请重新设计整个官网';
+    const expanded = JSON.parse(await rewrite(objective));
+    assert.equal(expanded.before, original);
+    assert.equal(expanded.expected, textDigest(original));
+    assert.equal(
+      replaceExact(original, {
+        path: page,
+        expected: expanded.expected,
+        before: expanded.before,
+        after: expanded.after,
+      }),
+      next,
+    );
+    for (const partial of [
+      '修改首页标题',
+      '不要重新设计整个首页，只改标题',
+      '只重新设计网站的登录按钮',
+      '修改标题\n\n[Source reference {}]\n重新设计整个网页',
+      'Do not rebuild this website. Change the title only.',
+    ])
+      assert.equal(JSON.parse(await rewrite(partial)).before, compact.before);
+    assert.equal(JSON.parse(await rewrite('请给官网做一个全新设计')).before, original);
+    assert.equal(JSON.parse(await rewrite(objective, original, digest)).before, compact.before);
+    const long = 'a'.repeat(2049);
+    assert.equal(JSON.parse(await rewrite(objective, long, textDigest(long))).before, compact.before);
+    const duplicate = JSON.stringify(compact).replace('{', '{"before":"bad",');
+    assert.equal(
+      (await rewrite(objective, original, textDigest(original), duplicate)).match(/"before":/g).length,
+      2,
+    );
+    // Check the real OWA -> RT14 -> managed Worker serialization as well as
+    // the provider-specific response shapes above. The model stays offline.
+    const capture = observeMessages(db, 'managed', []);
+    const execution = await scenario((_, __, profile) => {
+      if (profile === 'main') return offline(JSON.stringify(fixture));
+      const role = profile === 'a' ? 'developer' : 'reviewer';
+      const source = offline(workerAnswer(profile));
+      return {
+        model: source.model,
+        async *stream(request) {
+          capture(role, request);
+          const frames = await Array.fromAsync(source.stream());
+          capture(role, request, frames);
+          yield* frames;
+        },
+      };
+    });
+    assert.equal(execution.assignments, 2);
+    const managed = db.need('worker-thread', 'managed').payload;
+    for (const [i, role] of ['developer', 'reviewer'].entries()) {
+      assert.equal(managed[role].assignment.objective, fixture[i].objective);
+      assert.equal(managed[role].assignment.criteria, fixture[i].criteria);
+      assert.equal(managed[role].report.summary, fixture[i].profile.toUpperCase());
+    }
+  } finally {
+    db.close();
+  }
+  console.log('Offline Super and Work: DeepSeek JSON, split SSE edit, test, report, mismatched receipt');
 } finally {
   globalThis.fetch = network;
 }

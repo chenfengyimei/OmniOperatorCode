@@ -345,6 +345,31 @@ test.each(['chat', 'work'] as const)('manual %s cannot be converted into an auto
   expect(host.list()).toEqual([]);
 });
 
+test.each(['read', 'approval', 'chat', 'work'] as const)(
+  'WB08 sidebar writes on a %s page require chat permission and the opened project generation',
+  (mode) => {
+    const { host, notices, page } = fixture(true);
+    const tab = page();
+    const version = '1.16.0';
+    tab.pair({}, { version });
+    host.allow(notices[0] ?? '', mode, [project]);
+    tab.send({ action: 'claim' }, { version });
+    tab.send({ action: 'open' }, { ...scope, version }).finish?.({ generation: 2 });
+    const target = { ...scope, version, generation: 2 } as const;
+    const session = randomUUID();
+    const changes: WebCommand[] = [
+      { action: 'pinSession', session, key: randomUUID(), revision: 3, pinned: true },
+      { action: 'renameSession', session, key: randomUUID(), revision: 3, title: 'Name' },
+    ];
+    for (const command of changes) {
+      expect(() => tab.send(command, { ...target, project: randomUUID() })).toThrow('DENIED');
+      if (mode === 'chat' || mode === 'work') {
+        expect(() => tab.send(command, { ...target, generation: 1 })).toThrow('CONFLICT');
+        expect(tab.send(command, target)).toMatchObject({ mode, params: { body: command } });
+      } else expect(() => tab.send(command, target)).toThrow('DENIED');
+    }
+  },
+);
 const nativeScope = { ...scope, version: '1.7.0', generation: 5 } as const;
 
 test.each(['read', 'work'] as const)('a manual %s page cannot open native dialogs', (mode) => {
@@ -468,7 +493,22 @@ test('a missing secondary folder narrows only a pending grant and the target is 
   expect(() => host.redeem(peer.token)).toThrow('LOCKED');
 });
 
-test.each(['1.11.0', '1.12.0', '1.13.0', '1.14.0'] as const)(
+test.each([
+  '1.11.0',
+  '1.12.0',
+  '1.13.0',
+  '1.14.0',
+  '1.15.0',
+  '1.16.0',
+  '1.17.0',
+  '1.18.0',
+  '1.19.0',
+  '1.20.0',
+  '1.21.0',
+  '1.22.0',
+  '1.23.0',
+  '1.24.0',
+] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
     const f = fixture(true);
@@ -504,6 +544,7 @@ test.each(['1.11.0', '1.12.0', '1.13.0', '1.14.0'] as const)(
         language: 'zh',
         compact: true,
         theme: 'dark',
+        permission: 'ask',
         key: randomUUID(),
         revision: 0,
       },
@@ -526,7 +567,87 @@ test.each(['1.11.0', '1.12.0', '1.13.0', '1.14.0'] as const)(
         stamp: 'a'.repeat(64),
       },
     ];
-    if (version === '1.13.0' || version === '1.14.0')
+    if (
+      version !== '1.18.0' &&
+      version !== '1.19.0' &&
+      version !== '1.20.0' &&
+      version !== '1.21.0' &&
+      version !== '1.22.0' &&
+      version !== '1.23.0' &&
+      version !== '1.24.0'
+    )
+      delete (commands[3] as { permission?: string }).permission;
+    const inspect = {
+      action: 'submit',
+      text: '只读分析 a.js、b.js',
+      session: randomUUID(),
+      mode: 'build',
+      revision: 1,
+      key: randomUUID(),
+    } as const;
+    if (
+      version === '1.19.0' ||
+      version === '1.20.0' ||
+      version === '1.21.0' ||
+      version === '1.22.0' ||
+      version === '1.23.0' ||
+      version === '1.24.0'
+    )
+      commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
+    if (version === '1.18.0') expect(() => tab.ordered(++n, inspect, target)).toThrow('VERSION');
+    if (
+      version === '1.17.0' ||
+      version === '1.18.0' ||
+      version === '1.19.0' ||
+      version === '1.20.0' ||
+      version === '1.21.0' ||
+      version === '1.22.0' ||
+      version === '1.23.0' ||
+      version === '1.24.0'
+    )
+      commands.push(
+        { action: 'modelConnections', session: randomUUID(), includePermission: true },
+        {
+          action: 'submit',
+          key: randomUUID(),
+          text: 'hello',
+          mode: 'ask',
+          session: randomUUID(),
+          revision: 1,
+          binding: { revision: 1, initialPermission: 'full' },
+        },
+        {
+          action: 'setSessionPermission',
+          key: randomUUID(),
+          session: randomUUID(),
+          mode: 'full',
+          revision: 0,
+          binding: { revision: 1 },
+        },
+        {
+          action: 'decide',
+          key: randomUUID(),
+          approval: randomUUID(),
+          revision: 1,
+          digest: 'a'.repeat(64),
+          decision: 'approve',
+          automatic: 1,
+        },
+      );
+    if (
+      version === '1.17.0' ||
+      version === '1.18.0' ||
+      version === '1.19.0' ||
+      version === '1.20.0' ||
+      version === '1.21.0' ||
+      version === '1.22.0' ||
+      version === '1.23.0' ||
+      version === '1.24.0' ||
+      version === '1.13.0' ||
+      version === '1.14.0' ||
+      version === '1.15.0' ||
+      version === '1.16.0'
+    )
       commands.push(
         { action: 'personalProfile' },
         {
@@ -543,6 +664,26 @@ test.each(['1.11.0', '1.12.0', '1.13.0', '1.14.0'] as const)(
         { action: 'buildDefaults' },
         { action: 'prepareBuild', key: randomUUID(), stamp: 'a'.repeat(64) },
       );
+    if (version === '1.21.0' || version === '1.22.0' || version === '1.23.0' || version === '1.24.0') {
+      const save = { ...inspect, text: '更新首页', saveToProject: 1, binding: { revision: 1 } };
+      const confirm = {
+        action: 'decide',
+        key: randomUUID(),
+        approval: randomUUID(),
+        revision: 1,
+        digest: 'a'.repeat(64),
+        decision: 'approve',
+        saveToProject: true,
+      } as const;
+      commands.push(save, confirm);
+      for (const invalid of [
+        { ...save, mode: 'ask' as const },
+        { ...save, text: inspect.text },
+        { ...confirm, automatic: 1 },
+        { ...confirm, decision: 'reject' as const },
+      ])
+        expect(() => tab.ordered(++n, invalid, target)).toThrow('DENIED');
+    }
     for (const body of commands) {
       expect(() => manual.send(body, target)).toThrow('DENIED');
       expect(() => tab.ordered(++n, body, { ...target, version: '1.10.0' })).toThrow();

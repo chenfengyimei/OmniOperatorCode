@@ -12,11 +12,11 @@ import {
   writeFileSync,
   readFileSync,
   readdirSync,
-  unlinkSync,
 } from 'node:fs';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { startDaemon } from '@omnioperator/product-daemon';
@@ -100,7 +100,9 @@ const steps = repair
       : early
         ? ['read', null, 'edit', null, 'test']
         : ['read', 'edit', 'test'];
-const expectedCalls = steps.length + (noChange || noTest ? 4 : 2) - Number(direct) + Number(independent);
+const summaries = Number(!direct && !noChange && !noTest && !failedTest && !disconnect);
+const expectedCalls =
+  steps.length + (noChange || noTest ? 4 : 2) - Number(direct) + Number(independent) + summaries;
 const python = language === 'python';
 const protectEdit = process.argv.includes('--edited');
 const initial = existing ? [file] : python ? ['.git'] : [];
@@ -114,13 +116,29 @@ const server = createServer(async (req, res) => {
   for await (const chunk of req) text += chunk;
   const body = JSON.parse(text);
   const system = body.messages.find((m) => m.role === 'system').content;
-  if (system.includes('Chat mode')) {
-    assert(mixed && chats === 0 && calls === 0);
-    chats++;
+  const reporting = system.includes('reporting a verified isolated candidate');
+  if (reporting || system.includes('Chat mode')) {
+    if (reporting) {
+      assert(!(second ? nextDirect : direct));
+      assert.equal(calls, second ? expectedCalls + 5 : expectedCalls - 1);
+      assert(JSON.stringify(body.messages).includes('workerNote'));
+      calls++;
+    } else {
+      assert(mixed && chats === 0 && calls === 0);
+      chats++;
+    }
     assert(!body.tools?.length);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const frame of [
-      { choices: [{ index: 0, delta: { content: '建议明确网站目标。' }, finish_reason: null }] },
+      {
+        choices: [
+          {
+            index: 0,
+            delta: { content: reporting ? '根据当前要求准备了文件内容。' : '建议明确网站目标。' },
+            finish_reason: null,
+          },
+        ],
+      },
       { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
       { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
     ])
@@ -291,7 +309,7 @@ try {
     await button(name, page.locator('#inspector')).click();
     await button(name, page.locator('dialog[open]')).click();
   };
-  const approve = (job) => ok('decide', () => button('仅批准本次', turn).click(), job.id);
+  const approve = (job) => ok('decide', () => button('允许并保存', turn).click(), job.id);
   const send = async (text, expected = mode) => {
     await page.locator('.composer textarea').fill(text);
     const { id, mode: submitted } = await ok('submit', () => page.locator('.composer .send:enabled').click());
@@ -301,7 +319,7 @@ try {
     return run;
   };
   await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
-  await button('开始会话').click();
+  await page.locator('main .composer textarea').waitFor();
   const selector = page.locator('main .composer .seg');
   assert.deepEqual(await selector.locator('button').allTextContents(), ['Super', 'Work', 'Chat']);
   const owner = page.locator('main .chat-owner');
@@ -351,7 +369,7 @@ try {
   const run = await send(objective);
   const turn = page.locator('[data-turn="' + run.id + '"]');
   if (automatic) {
-    await turn.getByText('文件已写回项目。').waitFor({ timeout: 90000 });
+    await turn.getByText(/已在当前项目新建/).waitFor({ timeout: 90000 });
   } else {
     assert.equal(calls, 0);
     const [ticket] = await p.approvals();
@@ -376,7 +394,7 @@ try {
   if (automatic) {
     assert.equal(result.state, 'completed');
     assert.equal(calls, expectedCalls);
-    assert.deepEqual(automaticActions, ['submit', 'decide', 'verify', 'decide', 'prepare', 'confirm']);
+    assert.deepEqual(automaticActions, ['submit']);
     assert.deepEqual(await p.approvals(), []);
     assert.equal((await call({ action: 'review', run: run.id })).proof.state, 'passed');
     assert.equal(readFileSync(target, 'utf8'), output);
@@ -404,7 +422,7 @@ try {
     assert.equal(summary.items[0].result, null);
     assert.equal(review, undefined);
     await turn.getByText(/没有产生文件修改|没有完成必要的编辑与测试/).waitFor();
-    assert.equal(await button('审查差异与证据', turn).count(), 0);
+    assert.equal(await button('查看变更', turn).count(), 0);
     assert.equal(await button('准备写回').count(), 0);
     await button('恢复到输入框', turn).click();
     assert.equal(await page.locator('.composer textarea').inputValue(), objective);
@@ -417,8 +435,18 @@ try {
     completed = true;
   } else {
     assert.equal(result.state, 'completed');
+    // PD10 completion precedes the independent check and disk receipt.
+    await turn
+      .getByText(/已在当前项目(?:新建|修改)/)
+      .first()
+      .waitFor({ timeout: 141000 });
+    const saved = (await turns()).items.find((row) => row.id === run.id);
+    assert.equal(saved.delivery, 'saved');
+    const message = saved.answer;
+    assert(message?.includes(file));
+    assert.equal(message.includes('根据当前要求准备了文件内容。'), !direct);
     if (process.platform !== 'linux') assert(info.bridges[0]?.verified);
-    assert.deepEqual(readdirSync(path), initial);
+    assert.equal(readFileSync(target, 'utf8'), output);
     assert.equal(calls, expectedCalls);
     const work = await call({ action: 'tasks', run: run.id, after: 0, watermark: 0 });
     assert.deepEqual(
@@ -450,40 +478,19 @@ try {
     assert.match(view.changes[0].patch, existing ? /^@@ -2,1 / : /^@@ -0,0 /);
     assert(!view.changes[0].patch.includes('New file'));
     const candidate = view.decision.candidate;
-    await turn.getByText(/工作会话已完成隔离检查|隔离检查通过|当前会话已完成修改并通过隔离检查/).waitFor();
     assert(!(await turn.textContent()).includes(candidate));
-    await button('审查差异与证据', page.locator('[data-turn="' + run.id + '"]')).click();
+    await button('查看变更', turn).click();
     await page.locator('#inspector .plus:visible').first().waitFor();
-    const job = await ok('verify', () => agree('复验原候选'));
-    assert.equal(job.mode, mode);
-    const verify = p.run(job.id);
-    assert.equal((await verify.result(AbortSignal.timeout(12000))).state, 'approval');
-    await approve(verify);
-    assert.equal((await verify.result(AbortSignal.timeout(141000))).state, 'completed');
-    assert.equal(calls, expectedCalls);
-    const { proof } = await inspect();
+    const { proof, tickets } = await inspect();
     assert.equal(proof.state, 'passed');
-    assert.deepEqual(readdirSync(path), initial);
-    const propose = (kind) =>
-      call({ action: 'prepare', key: randomUUID(), kind, run: run.id, candidate, proof: proof.digest });
+    assert.equal(tickets.filter((t) => t.kind === 'apply' && t.state === 'applied').length, 1);
+    if (python) {
+      assert.equal(tickets[0].branch, 'main');
+      assert.equal(tickets[0].parent, null);
+    }
+    assert.equal(calls, expectedCalls);
     const confirm = (t, decision = 'approve') =>
       call({ action: 'confirm', key: randomUUID(), ticket: t.id, digest: t.digest, decision });
-    if (existing) assert.equal(readFileSync(target, 'utf8'), original);
-    else {
-      const first = await propose('apply');
-      if (python) {
-        assert.equal(first.branch, 'main');
-        assert.equal(first.parent, null);
-      }
-      writeFileSync(target, 'created elsewhere', { flag: 'wx' });
-      await assert.rejects(confirm(first), /CONFLICT/);
-      assert.equal(readFileSync(target, 'utf8'), 'created elsewhere');
-      await confirm(first, 'reject');
-      unlinkSync(target);
-    }
-    await ok('prepare', () => button('准备写回').click());
-    assert.equal((await ok('confirm', () => agree('确认写回'))).state, 'applied');
-    assert.equal(readFileSync(target, 'utf8'), output);
     assert.deepEqual((await inspect()).delivery.kinds, existing ? ['undo', 'commit'] : ['undo']);
     await page.locator('textarea[placeholder^="描述任务"]').waitFor();
     await page.locator('.build-preflight').waitFor({ state: 'hidden' });
@@ -510,34 +517,29 @@ try {
       second = true;
       actions = 0;
       active = next;
-      await ok('decide', () => button('仅批准本次', nextTurn).click(), next.id);
+      await ok('decide', () => button('允许并保存', nextTurn).click(), next.id);
       assert.equal((await next.result(AbortSignal.timeout(141000))).state, 'completed');
-      assert.equal(calls, expectedCalls + 5 - Number(nextDirect));
+      assert.equal(calls, expectedCalls + 6 - 2 * Number(nextDirect));
       assert.notEqual((await inspect()).decision.candidate, candidate);
-      assert.equal(readFileSync(target, 'utf8'), output);
-      // The second iteration stays in the conversation throughout acceptance.
-      const again = await ok('verify', () => button('重新测试', nextTurn).click());
-      const check = p.run(again.id);
-      assert.equal((await check.result(AbortSignal.timeout(12000))).state, 'approval');
-      await ok('decide', () => button('仅批准本次', nextTurn).click(), again.id);
-      assert.equal((await check.result(AbortSignal.timeout(141000))).state, 'completed');
+      await nextTurn
+        .getByText(/已在当前项目修改/)
+        .first()
+        .waitFor({ timeout: 141000 });
       assert.equal((await inspect()).proof.state, 'passed');
-      await ok('prepare', () => button('验收并核对文件', nextTurn).click());
-      assert.equal((await ok('confirm', () => button('确认写回', nextTurn).click())).state, 'applied');
       assert.equal(readFileSync(target, 'utf8'), updated);
-      await nextTurn.getByText('文件已写回项目。').waitFor();
       if (mixed) {
         assert.equal(chats, 1);
         assert.equal((await turns()).items.find((t) => t.id === next.id).mode, 'build');
         assert.deepEqual(await page.locator('.turn .turn-mode').allTextContents(), ['Chat', 'Work', 'Super']);
       }
-      await button('审查差异与证据', nextTurn).click();
+      await button('查看变更', nextTurn).click();
       await page.locator('#inspector .plus:visible').first().waitFor();
       assert.equal((await call({ action: 'buildDefaults' })).state, 'ready');
     } else {
       await ok('decide', () => button('拒绝', nextTurn).click());
-      await button('审查差异与证据', turn).click();
+      await button('查看变更', turn).click();
     }
+    await reviewControls(page);
     const undo = await ok('prepare', () => button('准备撤销').click());
     if (protectEdit) {
       writeFileSync(target, 'local edit');
@@ -557,7 +559,7 @@ try {
       assert(!readdirSync(join(path, '.git')).includes('index'));
     }
     assert.deepEqual(errors, []);
-    assert.equal(calls, expectedCalls + (twice ? 5 - Number(nextDirect) : 0));
+    assert.equal(calls, expectedCalls + (twice ? 6 - 2 * Number(nextDirect) : 0));
     console.log({
       choice: mixed ? 'Chat → Work → Super' : choice,
       independent,

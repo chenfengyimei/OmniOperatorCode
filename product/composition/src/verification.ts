@@ -11,9 +11,11 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { checksum } from './link.js';
-import { recentBuilds, recentReviews } from './review.js';
+import type { BuildTarget } from './build-target.js';
+import { candidateFacts, recentBuilds, recentReviews } from './review.js';
 
 type VerificationSpec = {
+  target?: BuildTarget;
   direct?: true;
   configDigest: string;
   image: string;
@@ -60,6 +62,7 @@ export function policy(spec: VerificationSpec) {
     spec.bridge ?? null,
     spec.workspaceRevision,
     ...(spec.direct ? ['work'] : []),
+    ...(spec.target ? [spec.target] : []),
   ]);
 }
 const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -143,7 +146,8 @@ function stoppedDigest(db: Journal, run: ProductRun, trust: number) {
 }
 export function sealStopped(db: Journal, run: ProductRun, trust: number) {
   requireThat(
-    run.state === 'failed' && (run.reason === 'NO_CHANGE' || run.reason === 'NO_PROGRESS'),
+    run.state === 'failed' &&
+      ['NO_CHANGE', 'NO_PROGRESS', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(run.reason ?? ''),
     'REVIEW',
   );
   db.put('stopped-seal', run.id, stoppedDigest(db, run, trust));
@@ -259,6 +263,7 @@ export function sealBuild(db: Journal, run: ProductRun) {
       run.mode === 'build' &&
       run.answer === 'Verified isolated candidate ' + proof.candidate &&
       !proof.spec.verification &&
+      (!proof.spec.target || !candidateFacts(db, run.id).mismatch) &&
       proof.candidate !== proof.spec.base &&
       payload.changes.length > 0 &&
       proof.operations.some((op) => op.kind === 'edit') &&
@@ -478,6 +483,7 @@ export function verifyCandidate(
   // to its in-flight recheck. New legacy rechecks remain refused.
   const sourceSeal = buildEvidence(db, source, p.revision, prior) ?? latestRef?.sourceSeal;
   requireThat(sourceSeal, 'REVIEW');
+  requireThat(!candidateFacts(db, source).mismatch, 'DENIED');
   const spec = db.need<{ spec: VerificationSpec }>('disclosure', source).spec;
   requireThat(
     spec.workspaceRevision === db.need('workspace', 'revision') && spec.base === original.decision.base,

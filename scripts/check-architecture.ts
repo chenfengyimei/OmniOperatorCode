@@ -274,6 +274,16 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/product-sdk/workbench-v1' &&
         local(target) === 'interfaces/sdk/src/workbench-v1.ts' &&
         ['web-gateway', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/cp-core/refs-v1' &&
+        local(target) === 'coding/core/src/refs-v1.ts' &&
+        (['git-governance', 'engineering-host', 'tests'].includes(layer.name) ||
+          local(file) === 'product/composition/src/repository.ts')) ||
+      (spec === '@omnioperator/engineering-host/observations-v1' &&
+        local(target) === 'coding/host/src/observations-v1.ts' &&
+        ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/coding-pack/project-v1' &&
+        local(target) === 'coding/pack/src/project-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/engineering-host/task-tools-v1' &&
         local(target) === 'coding/host/src/task-tools-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||
@@ -289,6 +299,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/coding-pack/workbench-v1' &&
         local(target) === 'coding/pack/src/workbench-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
+      ((spec === '@omnioperator/sb-sdk/workload-v1' || spec === '@omnioperator/sb-providers/workload-v1') &&
+        local(target) ===
+          (spec === '@omnioperator/sb-sdk/workload-v1'
+            ? 'sandbox/sdk/src/workload-v1.ts'
+            : 'sandbox/providers/src/workload-v1.ts') &&
+        layer.name === 'tests') ||
       (spec === '@omnioperator/sb-providers/lease-v1' &&
         local(target) === 'sandbox/providers/src/lease-v1.ts' &&
         ['execution', 'tests'].includes(layer.name)) ||
@@ -320,6 +336,12 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         local(target) === 'coding/host/src/workspace-v1.ts' &&
         (['coding-pack', 'tests'].includes(layer.name) ||
           local(file) === 'product/composition/src/engineering.ts')) ||
+      (spec === '@omnioperator/owa-adapters/facts-v1' &&
+        local(target) === 'owa/adapters/src/facts-v1.ts' &&
+        ['owa-composition', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/owa-composition/work-v1' &&
+        local(target) === 'owa/composition/src/work-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/owa-composition/control-v1' &&
         local(target) === 'owa/composition/src/control-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
@@ -335,6 +357,20 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-contracts/tool-policy-v1' &&
         local(target) === 'runtime/contracts/src/tool-policy-v1.ts' &&
         ['rt-core', 'rt-loop', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-budget/plan-v1' &&
+        local(target) === 'runtime/budget/src/plan-v1.ts' &&
+        ['rt-loop', 'rt-composition', 'product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-contracts/facts-v1' &&
+        local(target) === 'runtime/contracts/src/facts-v1.ts' &&
+        ['rt-loop', 'rt-tools', 'rt-adapters', 'rt-persistence', 'rt-composition', 'tests'].includes(
+          layer.name,
+        )) ||
+      (spec === '@omnioperator/rt-composition/facts-v1' &&
+        local(target) === 'runtime/composition/src/facts-v1.ts' &&
+        ['owa-adapters', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-tools/projection-v3' &&
+        local(target) === 'runtime/tools/src/projection-v3.ts' &&
+        ['rt-loop', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-tools/projection-v2' &&
         local(target) === 'runtime/tools/src/projection-v2.ts' &&
         ['rt-adapters', 'rt-loop', 'tests'].includes(layer.name)) ||
@@ -382,6 +418,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         ['execution', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/composition/isolated' &&
         local(target) === 'kernel/composition/src/isolated.ts' &&
+        layer.name === 'tests') ||
+      (spec === '@omnioperator/composition/coordinated-v1' &&
+        local(target) === 'kernel/composition/src/coordinated-v1.ts' &&
         layer.name === 'tests');
     if (!isolatedPort && local(target) !== `${to.path}src/index.ts`) {
       failures.add(`[private] ${location} -> ${local(target)}`);

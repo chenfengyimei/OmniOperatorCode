@@ -152,13 +152,56 @@ try {
     if (!checks.length) await shot('pair');
     web.allow(code, mode);
     await page.locator('.rail').waitFor();
+    if (!kit) {
+      await page.locator('.wb-tabs').waitFor();
+      assert.match(page.url(), /\/board\/new$/);
+      assert.equal(await page.locator('.rail .links .nav').count(), 8);
+      if (mode !== 'work') await click('新建会话');
+    }
   };
   await ready('work');
   checks.push('pair');
-  await page.locator('.composer').waitFor();
+  if (!kit) await page.locator('.wb-hero').waitFor();
+  else await page.locator('.composer').waitFor();
   const readyMs = performance.now() - begin;
   await shot('start');
-  await click('项目源码');
+  if (!kit && !moz) {
+    const original = page.url();
+    const endpoint = web.origin + '/workbench/v1';
+    const failOverview = (route) => {
+      const { request, body } = route.request().postDataJSON();
+      if (body.action !== 'overview') return route.fallback();
+      return route.fulfill({ status: 400, json: { ok: false, request, error: 'INVALID' } });
+    };
+    await page.route(endpoint, failOverview);
+    await click('Refresh');
+    await page.getByText(/工作台未同步/).waitFor();
+    assert.equal(page.url(), original);
+    assert.equal(await page.locator('.rail .links .nav').count(), 8);
+    assert.equal(await page.getByRole('button', { name: /兼容界面|Classic view/i }).count(), 0);
+    await page.unroute(endpoint, failOverview);
+    await click('刷新数据');
+    await page.locator('.wb-hero').waitFor();
+    assert.equal(page.url(), original);
+    checks.push('overview-retry-in-place');
+    const unsupported = await ctx.newPage();
+    try {
+      unsupported.setDefaultTimeout(5000);
+      await unsupported.route(web.origin + '/info', async (route) => {
+        const response = await route.fetch();
+        const meta = await response.json();
+        await route.fulfill({ response, json: { ...meta, versions: ['1.7.0'] } });
+      });
+      await unsupported.goto(web.origin);
+      await unsupported.getByText(/版本已变更/).waitFor();
+      assert.equal(await unsupported.locator('.shell, [data-testid=pairing]').count(), 0);
+      checks.push('unsupported-host-stops-before-pairing');
+    } finally {
+      await unsupported.close();
+    }
+  }
+  if (kit) await click('项目源码');
+  else await page.getByRole('button', { name: /^浏览项目源码/ }).click();
   await click('扫描');
   if (faults) {
     for (const dir of ['src', 'math']) await page.getByText(dir, { exact: true }).click();
@@ -201,6 +244,14 @@ try {
   await page.getByRole('button', { name: 'L1', exact: true }).click();
   assert.match(await page.locator('.chip').textContent(), /math.ts/);
   checks.push('index+quote');
+  if (!kit) {
+    await page.locator('.composer .seg').getByRole('button', { name: 'Super', exact: true }).click();
+    await page.locator('.build-preflight').filter({ hasText: '项目尚未准备好' }).waitFor();
+    await page.locator('.composer textarea').fill('未配置隔离环境时保留输入');
+    assert(await page.locator('.composer .send').isDisabled());
+    assert.equal(calls, 0);
+    checks.push('manual-isolation-absent');
+  }
   const chatMode = page.locator('.composer .seg').getByRole('button', { name: /^(?:Chat|规划)$/ });
   await chatMode.click();
   await page.locator('textarea').first().fill('请解释这个函数应如何测试');
@@ -213,6 +264,7 @@ try {
     (await client.call('conversations.get', { project: p.id, session: sessions[0].id })).history[0].input,
     /math.ts/,
   );
+  if (!kit) await page.locator('.turn .history-trigger:enabled').first().click();
   await page.locator('.timeline').first().waitFor();
   checks.push('chat+SSE+IPC');
   if (!kit) {
@@ -227,19 +279,35 @@ try {
       .first()
       .click();
     await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
-    await page.locator('.rail .links').getByText('核查与环境', { exact: true }).click();
-    await click('兼容界面');
+    await page.locator('.rail .links').getByText('项目状态', { exact: true }).click();
+    await page.locator('.connection-summary').waitFor();
+    assert.equal(await page.getByRole('button', { name: /兼容界面|Classic view/i }).count(), 0);
+    await click('核查与恢复');
+    await page.getByText('介入、交接与验收事实', { exact: true }).click();
+    await page.getByText('近期没有交接或验收记录。', { exact: true }).waitFor();
     await page.locator('.rail .sessions button').first().click();
     await page.getByText('已核对合成示例，两数相加。', { exact: true }).waitFor();
-    checks.push('overview+chat-activity+source+classic');
+    checks.push('overview+chat-activity+source+recovery');
   }
   await click('Inspector');
-  await click('任务');
+  if (kit) await click('任务');
+  else {
+    await page.locator('#inspector').getByText('任务进度', { exact: true }).first().click();
+    await page.locator('#inspector .progress-panel').waitFor();
+  }
   await shot('thread');
   await click('Close');
-  await click('OWA 工作台');
-  await page.getByText('OWA 执行视图').waitFor();
-  await click('ARCS 协作');
+  if (kit) {
+    await click('OWA 工作台');
+    await page.getByText('OWA 执行视图').waitFor();
+    await click('ARCS 协作');
+  } else {
+    await click('工作台');
+    await page.locator('.wb-tabs').getByText('任务进度', { exact: true }).click();
+    await page.locator('main .progress-panel').waitFor();
+    await click('协作');
+    await click('高级协作设置');
+  }
   await click('查询');
   await page.locator('.arcs .split article .record').waitFor();
   await click('登记主体');
@@ -292,11 +360,38 @@ try {
     await page.keyboard.press('Escape');
     checks.push('previous-receipt-hidden+no-ack');
   }
-  await click('Chat');
+  if (kit) await click('Chat');
+  else {
+    await page.locator('.rail .sessions button').first().click();
+    await page.locator('.composer[data-draft-ready=true]').waitFor();
+    await page.locator('.composer .permission-trigger:disabled').waitFor();
+    await page.locator('.composer .model-picker-trigger:disabled').waitFor();
+  }
   await click('Theme');
   for (const width of [1280, 960, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 744 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (!kit) {
+      assert(
+        await page.locator('.composer-actions').evaluate((bar) => {
+          const controls = [...bar.querySelectorAll('button, .context-meter')].map((b) =>
+            b.getBoundingClientRect(),
+          );
+          const bounds = bar.getBoundingClientRect();
+          return controls.every(
+            (r, i) =>
+              r.left >= bounds.left - 4 &&
+              r.right <= bounds.right + 4 &&
+              controls
+                .slice(0, i)
+                .every(
+                  (a) => r.left >= a.right || r.right <= a.left || r.top >= a.bottom || r.bottom <= a.top,
+                ),
+          );
+        }),
+        'Overlapping composer controls at ' + width,
+      );
+    }
     if (width === 390) await shot('mobile');
   }
   await page.setViewportSize({ width: 1360, height: 840 });
@@ -366,6 +461,7 @@ try {
   assert.equal(calls, 1);
   if (faults) {
     await ready('work');
+    if (!kit) await click('新建会话');
     await page.locator('.composer').waitFor();
     let tries = 0,
       droppedKey,
@@ -516,6 +612,7 @@ try {
 
     for (let cycle = 0; cycle < 2; cycle++) {
       await ready('work');
+      if (!kit) await click('项目状态');
       await click('核查与恢复');
       const original = page.locator('button[data-intent="' + droppedKey + '"]');
       await original.first().waitFor();
@@ -527,7 +624,7 @@ try {
       assert.equal(lookup.result.intent.reference, previous);
       assert.equal(tries, 1);
     }
-    await click('Chat');
+    if (kit) await click('Chat');
     await page
       .getByRole('button', { name: /解释本地加法测试/ })
       .first()
@@ -537,7 +634,12 @@ try {
     assert.equal(await page.locator('.turn li strong').textContent(), '内容');
     assert.equal(await page.locator('.turn li code').textContent(), 'inline');
     assert.equal(await page.locator('.turn pre code').textContent(), 'const n = 1;');
-    assert.equal(await page.locator('iframe,form[action],img[src],.turn a').count(), 0);
+    assert.equal(await page.locator('iframe,form[action],img[src],.turn a:not(.reply-link)').count(), 0);
+    if (!kit) {
+      const image = page.locator('.turn a.reply-link');
+      assert.equal(await image.count(), 1);
+      assert.equal(await image.getAttribute('href'), 'https://synthetic.invalid/space');
+    }
     assert.equal(external, 0);
     assert.equal(calls, 2);
     const sessions = await p.conversations.list();
@@ -588,12 +690,15 @@ try {
     await page.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
     assert.equal(await page.locator('.composer textarea').inputValue(), '本地待办');
     const independent = await submit('Independent-C');
-    await independent.getByText('已完成', { exact: true }).waitFor();
+    await (kit
+      ? independent.getByText('已完成', { exact: true })
+      : independent.locator('.response-actions')
+    ).waitFor();
     assert.equal(calls, 4);
     assert.equal((await rows())[1].state, 'running');
     held.resolve();
     await page.locator('.rail').getByText(session.title, { exact: true }).click();
-    await head.getByText('已完成', { exact: true }).waitFor();
+    await (kit ? head.getByText('已完成', { exact: true }) : head.locator('.response-actions')).waitFor();
     assert.deepEqual(
       (await rows()).map((r) => r.state),
       ['completed', 'completed', 'cancelled'],
@@ -606,6 +711,7 @@ try {
     // its first message. Keep that draft in the new session without a retry.
     refuse = true;
     await click('新建会话');
+    await chatMode.click();
     await composer.fill('WF17 unsent draft');
     await click('发送');
     await page.getByRole('alert').filter({ hasText: '连接暂不可用' }).waitFor();

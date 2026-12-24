@@ -3,15 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
-import { discoverSuites } from '@omnioperator/coding-pack/governance-v1';
+import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
+import { observedActions } from '@omnioperator/coding-pack/project-v1';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
-import { openProject } from '@omnioperator/owa-composition';
+import { type Options, openProject } from '@omnioperator/owa-composition';
 import { control } from '@omnioperator/owa-composition/control-v1';
+import { assessWork, type WorkScope, withWorkScope, workResult } from '@omnioperator/owa-composition/work-v1';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
@@ -30,19 +32,40 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { fixedSuite, starterBase, starterFile } from './build-files.js';
+import {
+  checkable,
+  checkSuite,
+  creationTarget,
+  fixedSuite,
+  groupSuite,
+  starterBase,
+  starterFile,
+  testEntry,
+} from './build-files.js';
+import { ownsDefault } from './build-setup.js';
+import {
+  type BuildTarget,
+  pageRequest,
+  plainName,
+  requestBody,
+  requestedTarget,
+  TargetError,
+  targetFiles,
+} from './build-target.js';
 import { summarizeCases } from './cases.js';
+import { teamDriver } from './development-team.js';
 import {
   boundEngine,
   declaration,
   extensionFiles,
+  managedDeclaration,
   matchesIndex,
   projectPins,
   validForModel,
   validity,
 } from './environment.js';
 import { checksum } from './link.js';
-import { engineeringSource } from './main.js';
+import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
@@ -53,6 +76,7 @@ import {
   suiteController,
   policy as verificationPolicy,
 } from './verification.js';
+import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 import { readItem } from './workspace.js';
 
 function take<T>(r: Result<T>): T {
@@ -71,19 +95,21 @@ export function prepareBuild(
   identities: string[],
   blocks: string[][],
   mandate?: import('./collaboration.js').Mandate,
-  recheck?: { check: Recheck; files: FileEntry[] },
+  recheck?: { check: Recheck; files: FileEntry[]; target?: BuildTarget | undefined },
   message = '',
   delivered?: string,
   direct = false,
+  host?: { journal: Journal; mainReport: boolean },
 ) {
-  const target = recheck?.files[0]?.[0] ?? starterFile(message);
+  const journal = host?.journal;
+  const requested = recheck ? recheck.target : requestedTarget(message);
+  const namedText = requested && plainName(requested.file) ? requested : undefined;
+  const target = recheck?.files[0]?.[0] ?? namedText?.file ?? starterFile(requestBody(message));
   const config = declaration(directory, p.id, target);
   const {
     cfg,
     raw,
     project,
-    files,
-    writable,
     expires,
     term,
     extensions,
@@ -98,15 +124,73 @@ export function prepareBuild(
   if (process.platform === 'linux') boundEngine(directory, config, p.revision);
   const bridge =
     process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
+  // A fresh document is scoped to this approval only. Never amend a manual
+  // declaration, include the default page, or copy it into the candidate.
+  const fresh = namedText?.create === true;
+  const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
+  // A directory's template state must not turn an explicit create into an
+  // edit of an existing source file, or create a missing edit target.
+  if (requested && !namedText && requested.create !== config.starter) {
+    if (requested.create && index.some((row) => row.file.toUpperCase() === requested.file.toUpperCase()))
+      throw new TargetError('TARGET_EXISTS');
+    throw new TargetError('TARGET_SCOPE');
+  }
+  if (
+    scopedText &&
+    (!journal ||
+      !managedDeclaration(cfg) ||
+      !ownsDefault(journal, directory, raw) ||
+      (!fresh && !index.some((item) => item.file === namedText.file && item.size > 0 && item.size < 3600)))
+  )
+    throw new TargetError('TARGET_SCOPE');
+  // A temporary group is limited to files named by the current request.
+  // Preserve every explicit project declaration and its original check.
+  const group =
+    requested?.additional &&
+    journal &&
+    !config.starter &&
+    managedDeclaration(cfg) &&
+    ownsDefault(journal, directory, raw)
+      ? targetFiles(requested)
+      : undefined;
+  const groupCheck = group && groupSuite(group);
+  if (
+    group &&
+    (!groupCheck ||
+      !group.every((f) => index.some((item) => item.file === f && item.size > 0 && item.size < 7400)))
+  )
+    throw new TargetError('TARGET_SCOPE');
+  const files = group ?? (scopedText ? [namedText.file] : config.files);
+  const writable = group ?? (scopedText ? [namedText.file] : config.writable);
+  if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
+    throw new TargetError('TARGET_SCOPE');
+  if (requested && !targetFiles(requested).every((file) => writable.includes(file)))
+    throw new TargetError('TARGET_SCOPE');
+  if (requested?.create && index.some((item) => item.file.toUpperCase() === requested.file.toUpperCase()))
+    throw new TargetError('TARGET_EXISTS');
+  if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
   const entries: FileEntry[] = files.map((f) => {
+    if (fresh) {
+      try {
+        return starterBase(p.path, f, index);
+      } catch {
+        throw new TargetError('TARGET_EXISTS');
+      }
+    }
     if (config.starter) return starterBase(p.path, f, index);
     const old = index.find((v) => v.file === f);
-    requireThat(old && old.size < 3600, 'CONFLICT');
-    return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
+    requireThat(old && old.size < 7400, 'CONFLICT');
+    const text = readItem(p.path, old, identities[index.indexOf(old)]).text;
+    requireThat(Buffer.byteLength(JSON.stringify({ file: f, text, digest: old.digest })) <= 7800, 'BUDGET');
+    return [f, text];
   });
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
-  const suite = explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command);
+  const suite =
+    groupCheck ??
+    (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
+      ? checkSuite(namedText.file, true, namedText.lines)
+      : (explicit ?? fixedSuite(catalogRows.find((r) => r.id === chosen?.suites[0])?.command)));
   const extras: string[] = [];
   for (const e of extensions) {
     const names = extensionFiles(e);
@@ -130,7 +214,7 @@ export function prepareBuild(
         files.every(
           ([name, content], i) =>
             entries[i]?.[0] === name &&
-            Buffer.byteLength(content) < 3600 &&
+            Buffer.byteLength(content) < 7400 &&
             (entries[i]?.[1] === content || writable.includes(name)),
         ) &&
         Buffer.byteLength(JSON.stringify(files)) < 20000,
@@ -151,7 +235,9 @@ export function prepareBuild(
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
   const spec = {
     ...(direct ? { direct: true as const } : {}),
-    ...(!recheck && config.starter ? { create: target } : {}),
+    ...(!recheck && config.starter && !fresh ? { create: target } : {}),
+    ...(requested && { target: requested }),
+    ...(host?.mainReport && !direct && !recheck && { mainReport: true as const }),
     ...(recheck ? { verification: recheck.check.run } : {}),
     ...(mandate ? { mandate } : {}),
     configDigest: checksum(raw),
@@ -176,7 +262,7 @@ export function prepareBuild(
     image,
     executableDigest,
     files: entries.map(([name]) => name),
-    writable: recheck ? [] : (writable as string[]),
+    writable: recheck ? [] : requested ? targetFiles(requested) : (writable as string[]),
     base: treeDigest(entries),
     suite,
     expires,
@@ -185,17 +271,108 @@ export function prepareBuild(
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
+export function prepareTeam(
+  db: Journal,
+  id: string,
+  plan: Plan,
+  meter: Instrument,
+  s: ModelSettings,
+  live: () => boolean,
+) {
+  return teamDriver(db, id, plan, meter, s, proposeIntegration, live);
+}
 export type Instrument = {
+  reserve?: import('./team-tasks.js').Reserve;
   credential?: () => string;
   failure?: (reason: string) => void;
   started: () => void;
   usage: (n: number) => void;
   valid: () => boolean;
 };
+
+export function engineeringLimits(s: Pick<ModelSettings, 'provider' | 'rate'>, extended: boolean) {
+  // OW24 is a closed scheduling budget. Only the runtime limits carry the
+  // provider's per-response cap, including for the Main planning request.
+  const perRun: Options['perRun'] = {
+    tokens: 65536,
+    costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
+    steps: extended ? 10 : 8,
+    tools: extended ? 8 : 6,
+  };
+  const limits = {
+    ...defaults,
+    ...perRun,
+    output: engineeringOutputLimit(s.provider),
+    parallel: 1,
+    batch: 1,
+    retries: 0,
+  };
+  return { perRun, limits };
+}
+
+// A fixed syntax check has a specific input. A project suite is not line or per-file coverage.
+export function buildCapacity(
+  spec: Plan['spec'],
+  model: Pick<ModelSettings, 'provider' | 'rate'>,
+  approval: string,
+) {
+  const { perRun } = engineeringLimits(model, spec.extras.length > 0 || spec.writable.length > 1);
+  const unit = spec.suite;
+  const selected = spec.files.find((file) => {
+    if (!checkable.test(file) || testEntry.test(file)) return false;
+    try {
+      return (
+        hash(checkSuite(file, true, spec.target?.lines)) === hash(unit) ||
+        (unit.program === 'node' &&
+          ['--check', '-c'].includes(unit.args[0] ?? '') &&
+          unit.args.length === 2 &&
+          unit.args[1]?.replace(/^\.\//, '') === file)
+      );
+    } catch {
+      return false;
+    }
+  });
+  const required = spec.target
+    ? targetFiles(spec.target)
+    : spec.writable.length === 1
+      ? spec.writable.slice()
+      : [];
+  const scope: WorkScope = {
+    mode: 'change',
+    primary: 'developer',
+    advisors: spec.independentReview ? ['reviewer'] : [],
+    environment: 'linux-container',
+    approval,
+    targets: spec.files,
+    required,
+    checks: [{ id: 'unit', covers: selected ? [selected] : spec.files }],
+    tools: { read: 'read', edit: 'edit', test: 'test', auxiliary: spec.extras },
+    minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
+    optionalRequests: spec.mainReport ? 1 : 0,
+  };
+  const assessment = assessWork(scope, {
+    ...perRun,
+    requests: 12,
+    remainingMs: Math.max(0, spec.expires - Date.now()),
+    planning: !spec.direct,
+    authorized: true,
+    environment: scope.environment,
+    capabilities: ['read', 'edit', 'test', ...spec.extras],
+  });
+  const groupCheck = groupSuite(spec.files);
+  const covered = selected ? [selected] : groupCheck && hash(groupCheck) === hash(unit) ? spec.files : [];
+  return { scope, assessment, perRun, selected, covered };
+}
+export function requireCapacity(spec: Plan['spec'], model: Pick<ModelSettings, 'provider' | 'rate'>) {
+  const { assessment } = buildCapacity(spec, model, spec.base);
+  if (assessment.issues.includes('coverage')) throw new TargetError('TARGET_COVERAGE');
+  if (!assessment.fits) throw new TargetError('TARGET_BUDGET');
+}
+
 // Only issued after the developer has settled, including all tool receipts.
 // Interruptions, unknown effects and lost replies never use this path.
 export class BuildStopped extends Error {
-  readonly reason: 'NO_CHANGE' | 'NO_PROGRESS';
+  readonly reason: 'NO_CHANGE' | 'NO_PROGRESS' | 'TARGET_MISMATCH' | 'TARGET_CONTENT';
   constructor(reason: BuildStopped['reason']) {
     super(reason);
     this.reason = reason;
@@ -408,16 +585,7 @@ export async function build(
         until: expires,
       }),
     );
-    const perRun = {
-      tokens: 65536,
-      costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
-      // A full-file edit can be larger than the chat default. Keep the Go
-      // lane at its provider contract while giving other engineering models
-      // enough room to emit one complete tool call and its short report.
-      output: s.provider === 'go' ? 2048 : 8192,
-      steps: spec.extras.length || spec.writable.length > 1 ? 10 : 8,
-      tools: spec.extras.length || spec.writable.length > 1 ? 8 : 6,
-    };
+    const { perRun, limits } = engineeringLimits(s, spec.extras.length > 0 || spec.writable.length > 1);
     const requests = spec.mandate?.kinds ?? [];
     const replacing = requests.includes('takeover');
     const checks = new Map<string, string>();
@@ -437,10 +605,24 @@ export async function build(
     const actual = spec.verification
       ? suiteController(s.model, spec.direct)
       : (upstream ??
-        engineeringSource(s, db.project, id, spec.extras, spec, instrument.credential, instrument.failure));
+        engineeringSource(
+          s,
+          db.project,
+          id,
+          spec.extras,
+          spec,
+          instrument.credential,
+          instrument.failure,
+          observeMessages(db, id, spec.files, true),
+          db.get<{ text: string }>('input', id)?.text ?? objective,
+          !spec.verification ? approvedWorkerHistory(db, id, objective) : undefined,
+          prepareTeam(db, id, plan, instrument, s, live),
+          instrument,
+        ));
     // A bridge has a single authenticated model lane. Workers may overlap
     // computation, but metering and stream replies must stay paired.
     let lane = Promise.resolve();
+    let decisions = 0;
     const source: ModelSource = {
       model: s.model,
       async *stream(req, inner) {
@@ -453,9 +635,13 @@ export async function build(
           const current = AbortSignal.any([inner, signal]);
           const prepared = upstream ? req : await projectMcp(req, spec, db, id, live, current);
           requireThat(live() && !current.aborted, 'DENIED');
-          if (!spec.verification) instrument.started();
+          if (!spec.verification) {
+            requireThat(decisions < 12, 'BUDGET');
+            if (upstream) instrument.started();
+            decisions++;
+          }
           for await (const f of actual.stream(prepared, current)) {
-            if (!spec.verification && f.kind === 'usage' && f.usage)
+            if (upstream && !spec.verification && f.kind === 'usage' && f.usage)
               instrument.usage(f.usage.input + f.usage.output);
             yield f;
           }
@@ -502,7 +688,7 @@ export async function build(
         bindings: [],
         config: {
           definition: { id: 'coding', revision: 1, model: s.model, system, tools: [] },
-          limits: { ...defaults, ...perRun, parallel: 1, batch: 1, retries: 0 },
+          limits: { ...limits },
           price: { input: s.rate, output: s.rate, cached: s.rate, revision: 1 },
           ...(main || reviewer
             ? {}
@@ -602,7 +788,7 @@ export async function build(
     // A deterministic proof failure requires review. Waiting on a completed
     // worker until the entire host deadline cannot change its receipts.
     let validationFailed = false;
-    const host = openProject({
+    const jobOptions: Options = {
       projectId: id,
       owner: 'owner',
       runtime,
@@ -814,7 +1000,7 @@ export async function build(
                   report.operations.flatMap((o) =>
                     o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
                   ),
-                  spec.create,
+                  creationTarget(spec),
                 );
                 unchanged = !spec.verification && changes === 0;
               }
@@ -823,6 +1009,22 @@ export async function build(
               requireThat(last.test.exit !== null, 'REVIEW');
               failed = { operation: last.operationId, status: 'failed', exit: last.test.exit };
               return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
+            }
+            if (!spec.verification && spec.target && !unchanged) {
+              const onHead = new Map(head.files);
+              if (
+                targetFiles(spec.target).some((file) =>
+                  entries.some(([p, v]) => p === file && onHead.get(file) === v),
+                )
+              ) {
+                incomplete = 'NO_PROGRESS';
+                return {
+                  content: hash(['partial', report.candidate]),
+                  valid: false,
+                  ttl: 60000,
+                  visibility: [],
+                };
+              }
             }
             if (unchanged) {
               incomplete = 'NO_CHANGE';
@@ -841,7 +1043,38 @@ export async function build(
           }
         },
       },
-    });
+    };
+    // A recheck uses the existing fixed, zero-model controller. Its negative exit is an independent result.
+    const scoped = !spec.verification;
+    const host = openProject(
+      scoped
+        ? withWorkScope(jobOptions, {
+            scope: () => buildCapacity(spec, s, ticket.digest).scope,
+            available: () => ({
+              authorized: live() && ticket.expires > Date.now(),
+              environment: 'linux-container',
+              requests: 12 - decisions,
+            }),
+            snapshot(allocation) {
+              requireThat(primary && assigned === allocation.id && live(), 'REVIEW');
+              const head = primary.candidate();
+              const prior = new Map(entries);
+              requireThat(
+                head.files.length === prior.size && head.files.every(([file]) => prior.has(file)),
+                'REVIEW',
+              );
+              const changed = head.files
+                .filter(([file, text]) => prior.get(file) !== text)
+                .map(([file]) => file);
+              requireThat(
+                changed.every((file) => spec.writable.includes(file)),
+                'REVIEW',
+              );
+              return { candidate: head.digest, changed, actions: observedActions(primary) };
+            },
+          })
+        : jobOptions,
+    );
     try {
       await host.ready;
       const c = host.connect();
@@ -1000,7 +1233,10 @@ export async function build(
         }
         const tasks = c.listTasks();
         const developer = tasks.find((task) => task.id === dev.id && task.assignment === assigned);
-        if (incomplete || (developer?.state === 'failed' && developer.reason === 'no-progress')) {
+        // A settled Worker can also terminate on an invalid report or a
+        // runtime failure. Return a negative receipt only after matching every
+        // issued operation to its stop evidence. Unknown effects stay fenced.
+        if (incomplete || developer?.state === 'failed') {
           const allocations = host.allocations();
           requireThat(
             live() &&
@@ -1152,6 +1388,16 @@ export async function build(
           change(randomUUID(), i.id, 'resolved', undefined, proof.id);
         }
         observe();
+      }
+      if (scoped) {
+        const outcome = workResult(host, goal.id);
+        requireThat(
+          outcome.state === 'completed' &&
+            outcome.progress?.candidate === verified &&
+            outcome.progress.complete &&
+            outcome.rows.some((row) => row.assignment === assigned && row.accepted),
+          'REVIEW',
+        );
       }
       return 'Verified isolated candidate ' + verified;
     } finally {

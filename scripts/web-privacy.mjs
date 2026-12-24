@@ -153,6 +153,7 @@ try {
   await tab.locator('.rail').getByText('hidden-history-title', { exact: true }).click();
   await tab.locator('.composer button:enabled').filter({ hasText: '保存草稿' }).waitFor();
   const text = tab.locator('.composer textarea');
+  await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
   const long = '长文'.repeat(4000) + '🌲末';
   await text.fill(long);
   assert.equal(await text.inputValue(), long);
@@ -177,19 +178,31 @@ try {
   checks.push('4096+8000+16384-utf8+overflow-preserved-no-submit');
   const secret = 'Synthetic-example-not-for-export';
   await text.fill(secret);
-  await tab.locator('.outbound summary').click();
+  if (kit) await tab.locator('.outbound summary').click();
+  else await tab.locator('.context-meter [role=img]').focus();
   await tab.getByText(/最近至多 12 轮/).waitFor();
   await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
   await btn('发送').click();
-  await btn('查看审批范围').click();
+  if (kit) await btn('查看审批范围').click();
+  else await tab.locator('.turn-approval details summary').click();
   await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
   await tab.locator('pre').filter({ hasText: secret }).waitFor();
+  const inboxTab = tab
+    .locator('.rail button')
+    .filter({ hasText: kit ? '审批中心' : '待我处理' })
+    .first();
+  if (!kit) {
+    await btn('工作台').click();
+    await inboxTab.click();
+    await tab.locator('.model-scope code').filter({ hasText: 'https://opencode.ai' }).waitFor();
+    await tab.locator('pre').filter({ hasText: secret }).waitFor();
+  }
   await btn('拒绝').click();
   await btn('拒绝', tab.getByRole('dialog')).click();
-  await tab.getByText('暂无待审批操作', { exact: true }).waitFor();
+  await tab.getByText(kit ? '暂无待审批操作' : '当前没有需要你处理的操作。', { exact: true }).waitFor();
   assert.equal((await p.approvals()).length, 0);
   checks.push('prompt+origin+disclosure-rejected');
-  await btn('环境与用量').click();
+  await btn(kit ? '环境与用量' : '项目状态').click();
   const envPanel = tab.locator('.environment');
   await envPanel.getByText(/Super 和 Work 需要隔离环境|尚未配置构建环境/).waitFor();
   const envFile = join(root, 'projects', p.id, 'environment.json');
@@ -262,7 +275,6 @@ try {
   const [a] = await p.approvals();
   // Wait for the independent native submission to reach the current page
   // before opening its dialog. The view may be showing an earlier snapshot.
-  const inboxTab = tab.locator('.rail button').filter({ hasText: '审批中心' }).first();
   await inboxTab.locator('.badge').filter({ hasText: /^1$/ }).waitFor();
   // Move only the wall clock, before loading the approval. Advancing the
   // entire scheduler also fires unrelated transport and lifecycle timers.

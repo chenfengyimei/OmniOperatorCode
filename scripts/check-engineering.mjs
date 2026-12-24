@@ -10,3 +10,14 @@ for (const [id, [pre, , state, proof]] of phases) {
 }
 checkIndex(['roadmap/PHASE5', 'architecture/ENGINEERING', 'legacy/CODING_MATRIX']);
 console.log('N65–N112 roadmap and evidence links verified');
+
+import { readFileSync } from 'node:fs';
+import { snapshots } from '../coding/core/src/refs-v1.ts';
+const guest = readFileSync('sandbox/providers/src/repository-guest.ts', 'utf8');
+const names = guest.match(/const snapshots = \[([^\]]+)\]/)?.[1];
+assert(names);
+assert.deepEqual(
+  names.split(',').map((v) => v.trim().slice(1, -1)),
+  snapshots,
+);
+assert(guest.includes("snapshots.includes(target.slice(target.lastIndexOf('/') + 1).toLowerCase())"));

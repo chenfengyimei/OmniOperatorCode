@@ -108,6 +108,7 @@ async function bind() {
   await digits.waitFor();
   assert.equal(await digits.textContent(), code);
   web.allow(code, 'work', [project]);
+  if (!kit) await button('新建会话').click();
   await tab.locator('.composer').waitFor();
 }
 async function stop() {
@@ -140,6 +141,7 @@ async function start() {
   await bind();
 }
 async function submit(n) {
+  if (!kit) await tab.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
   await tab.locator('.composer textarea').fill('probe-' + n);
   await button('发送').click();
   const row = tab
@@ -193,7 +195,9 @@ try {
   for (const n of [1, 2, 3, 4]) {
     const row = await submit(n);
     if (n < 3) {
-      await row.locator(n === 1 ? '[data-state=review]' : '[data-state=completed]').waitFor();
+      await row
+        .locator(n === 1 ? '[data-state=review]' : kit ? '[data-state=completed]' : '.response-actions')
+        .waitFor();
     } else {
       await row.locator('[data-state=running]').waitFor();
       const { res, ended } = await until(() => opened.at(n - 1), Boolean, 'held stream');
@@ -229,7 +233,7 @@ try {
     await stop();
     await start();
     assert.deepEqual(await check(5), locked);
-    await button('环境与用量').click();
+    await button(kit ? '环境与用量' : '项目状态').click();
     await tab.getByText('未知用量仍占额度，请按原请求核查。').waitFor();
     assert(!/late-result-/.test((await tab.locator('body').textContent()) ?? ''));
   }

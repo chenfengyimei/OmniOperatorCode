@@ -1,0 +1,314 @@
+// Offline regression. Only the isolated executor is replaced with synthetic
+// receipts. No real guest, user project, provider or persistent profile.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { treeDigest } from '@omnioperator/cp-core';
+import { openJournal } from '@omnioperator/product-store';
+import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { configureBuild, setupView } from '../product/composition/dist/build-setup.js';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { checkSuite } from '../product/composition/dist/build-files.js';
+import { requestedTarget, targetMismatch } from '../product/composition/dist/build-target.js';
+import { operate } from '../product/composition/dist/control.js';
+import { buildAnswer, explanation } from '../product/composition/dist/main-report.js';
+import { verifyCandidate } from '../product/composition/dist/verification.js';
+
+const text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
+const file = 'qwq.txt',
+  target = { file, create: true, lines: 10 };
+const content = Array.from({ length: 10 }, (_, i) => '第' + (i + 1) + '行').join('\n') + '\n';
+for (const message of [
+  text,
+  '不要改index.html，创建一个qwq.txt文件，十行',
+  '新建 “qwq.txt” 写１０行',
+  'Create a file named qwq.txt with 10 lines.',
+  '请创建一个文件，名字叫qwq.txt，随便写十行。',
+  text + '\n\n[Source reference {}]\n创建 bad.txt',
+])
+  assert.deepEqual(requestedTarget(message), target);
+for (const name of [
+  '../x.txt',
+  './x.txt',
+  'nested/file.txt',
+  '/var/notes.txt',
+  'CON.txt',
+  'secret.txt',
+  '.hidden.txt',
+  'C:\\data\\a.txt',
+])
+  assert.throws(() => requestedTarget('创建 ' + name), /TARGET_SCOPE/);
+assert.throws(() => requestedTarget('新建 a.txt 和 b.txt'), /TARGET_AMBIGUOUS/);
+for (const [count, expected] of [
+  ['一百', 100],
+  ['两百零三', 203],
+  ['九百九十九', 999],
+  ['一千', 1000],
+  ['一千零二十四', 1024],
+])
+  assert.equal(requestedTarget('创建 a.txt 写' + count + '行').lines, expected);
+for (const bad of ['一百二', '一千零二十五', '一万', '百', '十百', '四5'])
+  assert.throws(() => requestedTarget('创建 a.txt 写' + bad + '行'), /TARGET_LIMIT/);
+assert.throws(() => requestedTarget('创建 qwq.txt，10行，9行'), /TARGET_AMBIGUOUS/);
+assert.deepEqual(requestedTarget('创建一个“报告.txt”'), { file: '报告.txt', create: true });
+assert.equal(requestedTarget('更新官网，保留邮箱 hello@example.com'), undefined);
+const pair = requestedTarget('修改 a.js 和 b.js');
+assert.deepEqual(pair, { file: 'a.js', create: false, additional: ['b.js'] });
+assert.equal(targetMismatch(pair, ['b.js', 'a.js']), undefined);
+assert.equal(targetMismatch(pair, ['a.js']), 'TARGET_MISMATCH');
+assert.equal(targetMismatch(target, ['index.html'], content), 'TARGET_MISMATCH');
+assert.equal(targetMismatch(target, [file, 'index.html'], content), 'TARGET_MISMATCH');
+assert.equal(targetMismatch(target, [], content), 'TARGET_MISMATCH');
+
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'web-main-')));
+const project = randomUUID(),
+  session = randomUUID(),
+  trust = 2;
+const directory = join(folder, 'projects', project),
+  path = join(folder, 'demo'),
+  guest = join(folder, 'guest');
+const p = { id: project, path, trusted: true, revision: trust };
+const db = openJournal(':memory:', project);
+const network = globalThis.fetch;
+let modelCalls = 0,
+  builds = 0,
+  rechecks = 0,
+  fault = '';
+const website = 'https://example.test/project';
+const urlReply = '参考[项目页面](' + website + ')。';
+assert.equal(explanation(urlReply, '参考 ' + website), urlReply);
+assert.equal(explanation(urlReply, '完成项目'), undefined);
+assert.equal(explanation(urlReply, '参考 ' + website + '/extra'), undefined);
+assert.equal(explanation(urlReply, '完成项目\n\n[Source reference {}]\n' + website), undefined);
+const note = '生成了十条独立的文本。';
+const summary = '每一行都是独立的中文短句，内容按顺序编号。';
+globalThis.fetch = async (url, options) => {
+  modelCalls++;
+  assert.equal(new URL(url).hostname, '127.0.0.1');
+  const body = JSON.parse(options.body);
+  assert(!body.tools?.length);
+  assert(body.messages[0].content.includes('reporting a verified isolated candidate'));
+  const prompt = JSON.stringify(body.messages);
+  assert(prompt.includes(note) && prompt.includes(text) && prompt.includes('finalIsolatedCheck'));
+  assert(!prompt.includes(content.slice(0, 3)) && !prompt.includes('index.html'));
+  if (fault === 'disconnect') throw Error('fixture interruption');
+  const frames = [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: { content: fault === 'claim' ? '已经部署到线上并写回项目。' : summary },
+          finish_reason: null,
+        },
+      ],
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+  ];
+  return new Response(
+    frames.map((f) => 'data: ' + JSON.stringify(f) + '\n\n').join('') + 'data: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+};
+
+let coordinator;
+try {
+  for (const dir of [directory, path, guest]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const suite = checkSuite(file, true, 10);
+  for (const [value, ok] of [
+    [content, true],
+    [content.trimEnd(), true],
+    [content.replaceAll('\n', '\r\n'), true],
+    [content + '\n', false],
+    [content.replace('第3行', ' '), false],
+    [content.slice(4), false],
+    [content + 'extra', false],
+    ['[New text file]', false],
+  ]) {
+    writeFileSync(join(folder, file), value);
+    const test = spawnSync(process.execPath, suite.args, { cwd: folder, timeout: 4000 });
+    assert.equal(test.status, ok ? 0 : 1, test.stderr.toString());
+    assert.equal(targetMismatch(target, [file], value), ok ? undefined : 'TARGET_CONTENT');
+  }
+  fixtureEngine(folder, guest);
+  const page = '<html><body>Unchanged</body></html>';
+  writeFileSync(join(path, 'index.html'), page);
+  db.atomic(() => {
+    db.put('project', project, p);
+    db.put('settings', 'model', {
+      provider: 'local',
+      model: 'offline',
+      endpoint: 'http://127.0.0.1:11434/v1',
+      tokens: 10000000,
+      cost: 10000000,
+      rate: 1,
+      revision: 1,
+    });
+    db.put('conversation', session, { project, id: session, title: 'Offline', revision: 1, state: 'open' });
+    publishIndex(db, p, inventory(path));
+    const id = randomUUID(),
+      key = randomUUID();
+    db.put('run', id, {
+      id,
+      key,
+      session,
+      project,
+      state: 'completed',
+      revision: 2,
+      created: Date.now(),
+      mode: 'ask',
+      answer: '先前网站 index.html',
+    });
+    db.put('input', id, { key, session, project, mode: 'ask', text: '创建官网' });
+    db.put('binding', id, { trust, model: 1 });
+  });
+  configureBuild(
+    db,
+    p,
+    directory,
+    { files: [0], writable: [0], check: 0, stamp: setupView(db, p, directory).stamp, duration: 'hour' },
+    () => {},
+    'default',
+  );
+  syntheticExecutor({
+    text,
+    file,
+    note,
+    content,
+    attempt: (recheck) => {
+      if (recheck) rechecks++;
+      else builds++;
+      return fault;
+    },
+  });
+  const { coordinator: start } = await import('../product/composition/dist/runs.js');
+  coordinator = start(db, () => p, directory, { bind: () => {} });
+  const submit = (direct = false) =>
+    db.atomic(() =>
+      coordinator.submit(
+        { project, session, key: randomUUID(), mode: 'build', text },
+        undefined,
+        undefined,
+        direct,
+        true,
+      ),
+    );
+  async function approve(id) {
+    coordinator.wake();
+    const wait = async () => {
+      for (let i = 0; i < 300 && ['queued', 'running'].includes(coordinator.get(id).state); i++)
+        await pause(10);
+      return coordinator.get(id);
+    };
+    const held = await wait();
+    assert.equal(held.state, 'approval', JSON.stringify(held));
+    const approval = db.need('approval', id);
+    db.atomic(() => coordinator.decide(id, approval.revision, true));
+    coordinator.wake();
+    return wait();
+  }
+  const run = await approve(submit());
+  const input = db.need('input', run.id);
+  const answer = () => buildAnswer(db, run, input, trust);
+  assert.equal(run.state, 'completed', JSON.stringify(run));
+  assert.match(run.answer, /^Verified isolated candidate /);
+  assert.equal(modelCalls, 1);
+  assert(answer().includes(summary), answer());
+  assert.match(answer(), /qwq\.txt（10 行非空文本）.*检查通过.*尚无项目写回/);
+  assert.equal(db.need('charge', run.id).requests, 2);
+  const followup = coordinator.context(session).at(-1);
+  assert(
+    followup.answer.includes(file) && !followup.answer.includes(note) && !followup.answer.includes(summary),
+  );
+  const continuation = db.atomic(() =>
+    coordinator.submit({ project, session, key: randomUUID(), mode: 'build', text: '继续' }),
+  );
+  coordinator.wake();
+  for (let i = 0; i < 100 && coordinator.get(continuation).state === 'queued'; i++) await pause(10);
+  assert.equal(coordinator.get(continuation).reason, 'TARGET_SCOPE');
+  assert.equal(builds, 1);
+  const saved = db.need('main-report', run.id);
+  db.atomic(() => db.put('main-report', run.id, { ...saved, text: '伪造的回报' }));
+  assert(!answer().includes('伪造'));
+  db.atomic(() => db.put('main-report', run.id, saved));
+  const candidate = treeDigest([[file, content]]);
+  const check = () =>
+    db.atomic(() =>
+      verifyCandidate(db, p, run.id, candidate, randomUUID(), (a, b) =>
+        coordinator.get(coordinator.submit(a, b)),
+      ),
+    );
+  const job = check();
+  assert.equal(check().id, job.id);
+  const verified = await approve(job.id);
+  assert.equal(verified.state, 'completed', JSON.stringify(verified));
+  assert.match(answer(), /独立复验通过/);
+  assert.equal(modelCalls, 1);
+  assert.equal(rechecks, 1);
+  assert.deepEqual(readdirSync(path), ['index.html']);
+  const doAction = (a) => operate(db, p, directory, { project, key: randomUUID(), ...a });
+  function deliver(kind) {
+    const t = doAction({ action: 'prepare', kind, run: run.id });
+    assert.deepEqual(t.files, [file]);
+    return doAction({ action: 'confirm', ticket: t.id, digest: t.digest }).state;
+  }
+  assert.equal(deliver('apply'), 'applied');
+  assert.equal(readFileSync(join(path, file), 'utf8'), content);
+  assert.match(answer(), /已写回项目/);
+  assert.equal(deliver('undo'), 'restored');
+  assert.match(answer(), /已撤销写回/);
+  assert.deepEqual(readdirSync(path), ['index.html']);
+  assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), page);
+  configureBuild(
+    db,
+    p,
+    directory,
+    { files: [0], writable: [0], check: 0, stamp: setupView(db, p, directory).stamp, duration: 'hour' },
+    () => {},
+    'default',
+  );
+  for (const test of ['wrong', 'direct', 'claim', 'disconnect']) {
+    fault = test;
+    const next = await approve(submit(test === 'direct'));
+    if (test === 'wrong') {
+      assert.equal(next.state, 'failed');
+      assert.equal(next.reason, 'TARGET_CONTENT');
+      assert(!db.get('build-seal', next.id));
+      assert.throws(() => doAction({ action: 'prepare', kind: 'apply', run: next.id }));
+      continue;
+    }
+    assert.equal(next.state, 'completed', JSON.stringify(next));
+    assert(!db.get('main-report', next.id));
+    assert.match(buildAnswer(db, next, db.need('input', next.id), trust), /qwq\.txt（10 行非空文本）/);
+    if (test === 'direct') {
+      assert.equal(modelCalls, 1);
+      assert(buildAnswer(db, next, db.need('input', next.id), trust).includes(note));
+      assert(!buildAnswer(db, next, db.need('input', next.id), trust, false).includes(note));
+    }
+    if (test === 'disconnect') assert.equal(db.need('charge', next.id).state, 'unknown');
+  }
+  assert.equal(modelCalls, 3);
+  assert.equal(builds, 5);
+  console.log(
+    'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
+  );
+} finally {
+  await coordinator?.close();
+  globalThis.fetch = network;
+  mock.restoreAll();
+  db.close();
+  rmSync(folder, { recursive: true, force: true });
+}

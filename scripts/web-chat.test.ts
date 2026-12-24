@@ -1,34 +1,40 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
 import type { WebCommand } from '@omnioperator/wb-contracts';
 import {
-  groupOf,
   actionGroup,
   choiceIntro,
-  resultStatus,
-  workStatus,
+  groupOf,
   nextStep,
   planChoices,
   planDraft,
   questionFor,
   readTasks,
   requestHeading,
+  resultStatus,
   taskName,
+  workStatus,
 } from '../interfaces/web/src/board/progress.ts';
-import { conversationName, requestText } from '../interfaces/web/src/request-text.ts';
 import { buildPreflightIssue, buildPreflightText } from '../interfaces/web/src/build-preflight.ts';
+import { changedText, layout, parseChange, visible } from '../interfaces/web/src/change-lines.ts';
 import type { Request, Run, Thread } from '../interfaces/web/src/channel.ts';
 import {
   type Approval,
-  canAutomaticallyDeliver,
   canApproveSubmission,
+  canAutomaticallyDeliver,
   type Grant,
   readTurnApproval,
   rememberSubmission,
 } from '../interfaces/web/src/chat-approval.ts';
 import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
+import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
 import { promptSize } from '../interfaces/web/src/prompt-size.ts';
+import {
+  assignmentText,
+  conversationName,
+  discussion,
+  requestText,
+} from '../interfaces/web/src/request-text.ts';
 import {
   continuation,
   interrupted,
@@ -58,7 +64,7 @@ test('a retry only restores a settled, incomplete build to the composer', () => 
   );
   assert.equal(activeMode('plan'), 'ask');
   assert(!engineeringMode(activeMode('plan')));
-  for (const reason of ['NO_CHANGE', 'NO_PROGRESS']) {
+  for (const reason of ['NO_CHANGE', 'NO_PROGRESS', 'BRIDGE_LOST']) {
     assert(recoverableTurn({ ...base, mode: 'work', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'work', state: 'review', reason }));
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));
@@ -236,6 +242,16 @@ test('even full mode requires this window’s submission, exact model binding an
   x.model.revision--;
   x.row.expires = x.approval.expires = Date.now() - 1;
   assert.equal(await eligible(), false);
+});
+
+test('a named text file requires explicit approval even with a full grant', async () => {
+  for (const mode of ['work', 'build'] as const) {
+    const x = await example(mode, 'full');
+    rememberSubmission(x.grant, x.message, x.run.id, x.binding);
+    assert.equal(await x.eligible(), true);
+    Object.assign(x.row, { scope: { files: ['qwq.txt'], writable: ['qwq.txt'], create: 'qwq.txt' } });
+    assert.equal(await x.eligible(), false);
+  }
 });
 
 test('automatic build delivery stays bound to the accepted build submission', async () => {
@@ -430,7 +446,7 @@ test('build preflight blocks missing isolation before a run is submitted', () =>
     ),
     'model',
   );
-  assert.match(buildPreflightText('absent', false), /隔离环境/);
+  assert.match(buildPreflightText('absent', false), /项目尚未准备好，消息已保留/);
 });
 
 test('only completed plans with explicit alternatives offer choices, never a numbered workflow', () => {
@@ -616,6 +632,21 @@ test('long project task windows reject mixed projects, grants, generations, curs
     await assert.rejects(read(patch), /CONFLICT/);
 });
 
+test('only the fixed Worker scope suffix becomes readable lists, leaving all other text intact', () => {
+  const goal = '调整标题\nScope: ["index.html","test.js"]; editable: ["index.html"]';
+  assert.equal(assignmentText(goal, false), '调整标题\n可编辑 · index.html\n只读 · test.js');
+  assert.equal(assignmentText(goal, true), '调整标题\nEditable · index.html\nRead only · test.js');
+  for (const raw of [
+    goal + '\nkeep this',
+    goal.replace('test.js', 'test\\n.js'),
+    goal.slice(0, -1),
+    '示例\nScope: []; editable: ["bad.js"]',
+    '任务\nScope: ["a.js"]; editable: ["b.js"]',
+  ])
+    assert.equal(assignmentText(raw, false), raw);
+  assert.equal(requestText(goal, false), goal);
+});
+
 test('chat reference display translates only known headers, preserving file lines and ordinary text', () => {
   const hash = 'f'.repeat(64);
   const source = { file: 'src/main.ts', digest: hash, line: 4, end: 5 };
@@ -638,4 +669,86 @@ test('chat reference display translates only known headers, preserving file line
   const row = { id: '7b14d3df-52', title: '… 7b14d3df', created: 1 };
   assert(!conversationName(row, true).includes('7b14d3df'));
   assert.equal(conversationName({ ...row, title: 'Fix task-14' }, false), 'Fix task-14');
+});
+
+test('display alignment preserves sealed positions, line endings and replacement order', () => {
+  const patch = parseChange(
+    '@@ -5,3 +5,4 @@\n-const a = 2;\n-keep\n-return a;\n+const a = 3;\n+keep\n+log(a);\n+return a + 1;\n',
+  );
+  assert(patch);
+  assert.deepEqual(patch.counts, { added: 3, removed: 2 });
+  assert.deepEqual(
+    layout(patch.rows, true, false).map((p) => [p.left?.line, p.right?.line, !!p.common]),
+    [
+      [5, 5, false],
+      [6, 6, true],
+      [undefined, 7, false],
+      [7, 8, false],
+    ],
+  );
+  assert.deepEqual(
+    layout(patch.rows, false, false).map((p) => [p.left?.line, p.right?.line]),
+    [
+      [5, undefined],
+      [undefined, 5],
+      [6, 6],
+      [7, undefined],
+      [undefined, 7],
+      [undefined, 8],
+    ],
+  );
+  const endings = parseChange('@@ -1,2 +1,2 @@\n-A\r\n-B\n+A\n+B\n\\ No newline at end of file\n');
+  assert.deepEqual(endings?.counts, { added: 2, removed: 2 });
+  assert.equal(endings?.rows[1]?.right?.ending, 'EOF');
+  assert.equal(parseChange('@@ -1,2 +1,1 @@\n-old\n+new\n'), undefined);
+  assert.equal(parseChange('@@ -1,1 +1,1 @@\n+new\n-old\n'), undefined);
+  assert.deepEqual(changedText('x🌲z', 'x🪴z'), ['x', '🌲', 'z']);
+  const html = '<title>山岚设计</title><style>main{margin:0}</style><h1>山岚设计</h1>';
+  const spans = changedText(html, html.replaceAll('山岚', '尘风'));
+  assert.deepEqual(
+    spans?.filter((_, i) => i % 2),
+    ['山岚', '山岚'],
+  );
+  assert.equal(spans?.join(''), html);
+  assert.equal(visible('x\u202e\t ', true), 'x⟦U+202E⟧⇥·');
+});
+
+test('large patches fold only equal lines and retain both source sequences', () => {
+  const before = Array.from({ length: 1000 }, (_, i) => 'item ' + i);
+  const after = ['new', ...before.slice(1, 999), 'end'];
+  const patch = parseChange(
+    '@@ -1,1000 +1,1000 @@\n-' + before.join('\n-') + '\n+' + after.join('\n+') + '\n',
+  );
+  assert(patch);
+  assert.deepEqual(patch.counts, { added: 2, removed: 2 });
+  assert.equal(layout(patch.rows, true, false).find((x) => x.gap)?.gap, 992);
+  const full = layout(patch.rows, true, true);
+  assert.deepEqual(
+    full.map((x) => x.left?.text),
+    before,
+  );
+  assert.deepEqual(
+    full.map((x) => x.right?.text),
+    after,
+  );
+});
+
+test('Super keeps short questions and mixed edit requests in separate lanes', () => {
+  for (const ask of [
+    '目前进度如何？',
+    '现在做到哪一步了？',
+    '为什么这么设计？',
+    '只讨论架构',
+    'How is it going?',
+  ])
+    assert(discussion(ask));
+  for (const build of [
+    '继续',
+    '为什么失败了，帮我修复',
+    '进度如何？继续开发',
+    '修改 index.js',
+    '只读分析 a.js',
+    'how to fix this?',
+  ])
+    assert(!discussion(build));
 });

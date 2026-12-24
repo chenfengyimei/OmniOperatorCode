@@ -159,6 +159,8 @@ export function scheduler(
   budget: Budget,
   gate: (task: Task, profile: Profile) => Gate,
   max = 2,
+  prepare?: Parameters<typeof registry>[4],
+  bind?: (allocation: Allocation) => void,
 ) {
   const { owner, id, now } = db,
     accounts = ledger(db, budget);
@@ -183,6 +185,7 @@ export function scheduler(
         'BUDGET',
       );
     },
+    prepare,
   );
   const all = () => db.list<Allocation>('allocation');
   const pending = () => all().filter((a) => !['settled', 'cancelled'].includes(a.state));
@@ -263,6 +266,7 @@ export function scheduler(
           ...(parent ? { parent } : {}),
         });
         db.put('allocation', key, a);
+        bind?.(a);
         db.put('rotation', 'goal', g.id);
         reg.save(move({ ...t, generation, assignment: key }, 'assigned', now()), emit);
         emit('TaskAssigned', key, generation);
@@ -287,15 +291,33 @@ export function scheduler(
       const info = gate(t, p);
       ensure(
         !info.reasons.length &&
-          fingerprint([info.contracts, info.policies]) ===
-            fingerprint([a.contract.contracts, a.contract.policies]),
+          fingerprint([info.contracts, info.policies, info.relations, info.budget]) ===
+            fingerprint([a.contract.contracts, a.contract.policies, a.contract.relations, a.contract.budget]),
         'REVOKED',
       );
       db.put('allocation', key, { ...a, state: 'running', runId });
       return reg.save(move(t, 'running', now()), emit);
     });
   }
-  function report(key: string, r: Report) {
+  /** Only before start, with a dormant RT14 handle that has never had a run. */
+  function rejectDormant(key: string) {
+    return db.command(owner, id(), ['reject-dormant', key], (emit) => {
+      const a = db.need<Allocation>('allocation', key);
+      const t = reg.getTask(a.taskId);
+      ensure(
+        a.state === 'reserved' &&
+          !a.runId &&
+          t.state === 'assigned' &&
+          t.assignment === key &&
+          t.generation === a.generation,
+        'STALE',
+      );
+      accounts.settle(key, { tools: 0, tokens: 0, steps: 0, costMicros: 0 }, false);
+      db.put('allocation', key, { ...a, state: 'cancelled' });
+      return reg.save(move(t, 'failed', now(), 'worker-budget'), emit);
+    });
+  }
+  function report(key: string, r: Report, publish?: () => void) {
     const a = db.need<Allocation>('allocation', key);
     const t = reg.getTask(a.taskId);
     ensure(
@@ -326,6 +348,7 @@ export function scheduler(
         if (next.state !== s) next = move(next, s, now(), reason);
       }
       if (done && !unknown) {
+        publish?.();
         accounts.settle(
           key,
           {
@@ -367,5 +390,5 @@ export function scheduler(
       return next;
     });
   }
-  return { reg, accounts, all, pending, inspect, reserve, start, report };
+  return { reg, accounts, all, pending, inspect, reserve, start, rejectDormant, report };
 }

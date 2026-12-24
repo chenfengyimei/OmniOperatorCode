@@ -1,5 +1,6 @@
 // All writes here are to independent disposable sessions. The observer lets
 // a second *manual* click reach the old host to distinguish it from a retry.
+import { sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -184,13 +185,8 @@ export async function manualSaves({
       assert((await save.isDisabled()) && (await input.isDisabled()));
       assert.equal(await input.inputValue(), value);
       assert.equal(await draftMode.getAttribute('aria-pressed'), 'true');
-      assert(await button(en ? 'Clear' : '清除').isDisabled());
-      assert(
-        await page
-          .locator('.tools')
-          .getByRole('button', { name: en ? 'Archive' : '归档', exact: true })
-          .isDisabled(),
-      );
+      assert(!(await sessionActionEnabled(page, en ? 'Clear' : '清除')));
+      assert(!(await sessionActionEnabled(page, en ? 'Archive' : '归档')));
     }
     async function lose(trigger) {
       await Promise.all([page.waitForEvent('requestfailed', (req) => action(req) === 'save'), trigger()]);

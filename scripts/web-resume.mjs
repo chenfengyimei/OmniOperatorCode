@@ -1,5 +1,6 @@
 // N207/208. The test runner owns both endpoints of each elapsed-time measurement.
 // Chromium's frozen page is not an OS sleep or a browser session restore.
+import { sessionAction } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -143,7 +144,7 @@ export async function checkResume(page, web, project, controlled) {
     for (const n of [1, 2]) {
       const gate = Promise.withResolvers();
       const title = 'Frozen ' + n;
-      await page.getByRole('button', { name: '清除', exact: true }).click();
+      await (await sessionAction(page, '清除')).click();
       await page.getByRole('dialog').waitFor();
       await freeze('frozen');
       await delay(100);

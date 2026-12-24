@@ -1,5 +1,5 @@
 import { engineeringMode } from './mode-info.ts';
-import type { ModelScope, OverviewPage, WebCommand } from '@omnioperator/wb-contracts';
+import type { ModelConnections, ModelScope, OverviewPage, WebCommand } from '@omnioperator/wb-contracts';
 import type { Page, Project, Request, Run } from './channel.js';
 import { type RecentIntent, verifiedIntent, type WriteBinding } from './intent.ts';
 
@@ -88,7 +88,7 @@ export async function readTurnApproval(request: Request, project: Project, run: 
 }
 
 type Message = Extract<WebCommand, { action: 'submit' | 'feedback' }>;
-export type PermissionMode = 'ask' | 'assist' | 'full';
+export type PermissionMode = NonNullable<ModelConnections['permission']>['mode'];
 type OwnSubmission = Pick<Message, 'key' | 'action' | 'mode' | 'session'> & { binding: WriteBinding };
 export type Grant = {
   mode: Exclude<PermissionMode, 'ask'>;
@@ -96,6 +96,7 @@ export type Grant = {
   model: string;
   connection: string | null;
   revision: number;
+  permissionRevision?: number;
   runs: Map<string, OwnSubmission>;
   // Full permission keeps a separate, one-window binding for build delivery.
   // The one-shot approval map is consumed when the initial model request is
@@ -169,6 +170,11 @@ export async function canApproveSubmission(
     original.session !== run.session ||
     original.mode !== run.mode ||
     run.state !== 'approval' ||
+    (typeof row.scope === 'object' &&
+      row.scope !== null &&
+      'writable' in row.scope &&
+      Array.isArray(row.scope.writable) &&
+      row.scope.writable.some((file) => typeof file === 'string' && /\.txt$/i.test(file))) ||
     attention !== row.action ||
     row.run !== run.id ||
     scope.approval?.id !== run.id ||

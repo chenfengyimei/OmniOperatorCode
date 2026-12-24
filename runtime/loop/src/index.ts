@@ -1,3 +1,5 @@
+import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
+import { recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type Journal,
   type RunRecord,
@@ -13,9 +15,9 @@ import {
 import { requiredSteps, type ExecutionConfig } from '@omnioperator/rt-contracts/tool-policy-v1';
 import { get, head, move, enqueue, claim, discard, cleanInput, type Emit } from '@omnioperator/rt-session';
 import type { Feed } from '@omnioperator/rt-events';
-import { project } from '@omnioperator/rt-tools/projection-v2';
+import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
-import { begin, allowBatch } from '@omnioperator/rt-budget';
+import { begin, allowBatch, totals } from '@omnioperator/rt-budget';
 import { context, estimate } from '@omnioperator/rt-context';
 import { attempt, type Dependencies } from './attempt.js';
 
@@ -192,12 +194,42 @@ export class Runner {
       config,
       tools.map((tool) => tool.name),
     );
+    if (r.view.step === 1 && requiredTools.length) {
+      // Every required tool needs a slot. At least one further decision must report the result.
+      const minimum = assessBudget(
+        {
+          tools: limits.tools,
+          steps: limits.steps,
+          requests: limits.steps,
+          tokens: limits.tokens,
+          costMicros: limits.costMicros,
+          remainingMs: Math.max(0, r.deadline - clock.now()),
+        },
+        {
+          tools: requiredTools.length,
+          decisions: Math.ceil(requiredTools.length / limits.batch) + 1,
+          extraRequests: 0,
+          optionalRequests: 0,
+          tokens: limits.output,
+          costMicros: 0,
+          durationMs: 1,
+        },
+      );
+      ensure(minimum.fits, 'BUDGET');
+    }
     const base = { model: definition.model, maxTokens: limits.output };
     const view = await context(
       {
         runId: id,
         step: r.view.step,
-        history: project(catalog, d.history, id, r.intents),
+        history: projectRun(
+          catalog,
+          d.history,
+          id,
+          r.intents,
+          definition.tools,
+          limits.window - limits.output,
+        ),
         system: definition.system,
         model: definition.model,
         available: limits.window - limits.output,
@@ -245,6 +277,13 @@ export class Runner {
       view.tokens,
       signal,
       (data, run, { message }, emit) => {
+        const remind = (content: string) => {
+          ensure(run.repeats < requiredTools.length, 'NO_PROGRESS');
+          run.repeats++;
+          data.history.push({ runId: id, message: { role: 'user', content } });
+          emit(id, 'message');
+          this.#o.checkpoint(data, run, emit);
+        };
         if (!message.calls) {
           // Check receipts, never the assistant's description of the work.
           // A later mutation invalidates an earlier check.
@@ -262,20 +301,11 @@ export class Runner {
             return false;
           });
           if (config.requireToolUse && missing) {
-            ensure(run.repeats < requiredTools.length, 'NO_PROGRESS');
-            run.repeats++;
-            data.history.push({
-              runId: id,
-              message: {
-                role: 'user',
-                content:
-                  'Execution is required. Complete the missing tool step "' +
-                  missing +
-                  '" using the approved tools and inspect its result before replying.',
-              },
-            });
-            emit(id, 'message');
-            this.#o.checkpoint(data, run, emit);
+            remind(
+              'Execution is required. Complete the missing tool step "' +
+                missing +
+                '" using the approved tools and inspect its result before replying.',
+            );
             return;
           }
           data.history.push({ runId: id, message });
@@ -288,15 +318,52 @@ export class Runner {
           this.#o.checkpoint(data, run, emit);
           return;
         }
-        allowBatch(run, message.calls.length);
-        const intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
+        let intents: ToolIntent[];
+        try {
+          allowBatch(run, message.calls.length);
+          intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
+        } catch (error) {
+          const code = codeOf(error);
+          recordCalls(run, message.calls, definition.tools, { code, error });
+          const attemptId = run.attempts.at(-1)?.id;
+          data.audit.push({
+            kind: 'tool',
+            runId: id,
+            step: run.view.step,
+            at: clock.now(),
+            code,
+            ...(attemptId ? { attemptId } : {}),
+          });
+          // Planning is pure. Only a complete, metered, single required call
+          // rejected before admission can consume a correction. Never replay
+          // arguments or handle a failure from submission/inspection here.
+          const [call] = message.calls;
+          if (
+            codeOf(error) !== 'INVALID' ||
+            totals(run.charges).unknown ||
+            message.calls.length !== 1 ||
+            !call ||
+            !requiredTools.includes(call.name)
+          )
+            throw error;
+          remind(
+            'The last call to "' +
+              call.name +
+              '" failed argument validation before submission. Use a single valid call. Check the required fields and shorten long strings to fit maxLength.',
+          );
+          return;
+        }
         const signature = hash(
           message.calls.map((c) => [
             c.name,
             Object.entries(JSON.parse(c.arguments)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
           ]),
         );
-        if (run.lastBatch === signature) throw new RuntimeFault('NO_PROGRESS');
+        if (run.lastBatch === signature) {
+          recordCalls(run, message.calls, definition.tools, { code: 'NO_PROGRESS', error: undefined });
+          throw new RuntimeFault('NO_PROGRESS');
+        }
+        recordCalls(run, message.calls, definition.tools, { planned: intents });
         run.lastBatch = signature;
         run.pending = message;
         run.intents.push(...intents);
@@ -321,7 +388,8 @@ export class Runner {
         ensure(i >= 0 && r.pending, 'CONFLICT');
         ensure(!boundary.signal.aborted, 'ABORTED');
         check('ToolIntent', item);
-        if (JSON.stringify(r.intents[i]) === JSON.stringify(item)) return;
+        const changed = recordCleanup(r, item);
+        if (!changed && JSON.stringify(r.intents[i]) === JSON.stringify(item)) return;
         r.intents[i] = item;
         d.audit.push({
           runId: id,

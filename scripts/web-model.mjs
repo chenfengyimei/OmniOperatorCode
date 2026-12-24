@@ -152,6 +152,7 @@ try {
   };
   const picker = page.locator('.model-picker-trigger');
   const send = page.locator('.composer .send:enabled');
+  const mode = (name) => page.locator('main .composer .seg').getByRole('button', { name, exact: true });
   const button = (name) => page.getByRole('button', { name, exact: true });
   const dialog = page.locator('dialog.settings-dialog');
   const visibleInSettings = (target) =>
@@ -208,8 +209,10 @@ try {
   await page.getByRole('menuitem', { name: '模型与供应商' }).click();
   await dialog.locator('input[type=password]').fill(secret);
   await close();
-  await button('开始会话').click();
+  await page.locator('main .composer textarea').waitFor();
   await checkChatHeader();
+  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
+  await mode('Chat').click();
   stage = 'composer focus';
   await field.click();
   await page.keyboard.type('Test message');
@@ -285,10 +288,10 @@ try {
   const resumeRead = Promise.withResolvers();
   let firstSession;
   let original,
-    missed = false,
+    missed = 0,
     lostDecision,
     lostSave,
-    failDraftRead,
+    failDraftRead = 0,
     failPointRead;
   // Keep the interceptor alive across pagehide and the signed refresh handoff.
   await page.context().route('**/workbench/v1', async (route) => {
@@ -316,7 +319,7 @@ try {
       return route.abort();
     }
     if (body.action === 'draft' && failDraftRead) {
-      failDraftRead = false;
+      failDraftRead--;
       return route.abort();
     }
     if (body.action === 'turnPoint' && failPointRead) {
@@ -335,16 +338,16 @@ try {
       assert(!(await reply.text()).includes(secret));
       return route.abort();
     }
-    if (original && body.action === 'lookup' && !missed) {
+    if (original && body.action === 'lookup' && missed < 3) {
       assert.equal(body.intent, original);
-      missed = true;
+      missed++;
       return route.abort();
     }
     return route.continue();
   });
   await save();
   await button('核查原请求').waitFor();
-  assert(missed);
+  assert.equal(missed, 3);
   assert.equal(writes.filter((action) => action === 'modelConfigure').length, 1);
   // The host can replace the form with the saved connection on this same tick.
   assert(await dialog.locator('input[type=password]').evaluateAll((fields) => fields.every((f) => !f.value)));
@@ -383,7 +386,7 @@ try {
     assert.doesNotMatch(await page.locator('.permission-menu').textContent(), /仅对本窗口后续发送的消息生效/);
     await page.locator('.permission-menu button[data-mode="' + mode + '"]').click();
     if (mode !== 'ask') await button('确认启用').click();
-    assert.equal(await permission.getAttribute('data-mode'), mode);
+    await page.locator('.permission-trigger:enabled[data-mode="' + mode + '"]').waitFor();
   };
   await approval.waitFor();
   await draftReady.waitFor();
@@ -413,10 +416,17 @@ try {
   await capture('permissions-external');
   await page.keyboard.press('Escape');
   assert.equal((await p.approvals()).length, 1);
+  const lookup = (target) =>
+    page.waitForResponse((r) => {
+      if (!r.url().endsWith('/workbench/v1')) return false;
+      const { body } = r.request().postDataJSON();
+      return body.action === 'lookup' && body.intent === target();
+    });
+  const checkedDecision = lookup(() => lostDecision);
   await approval.getByRole('button', { name: '拒绝' }).click();
+  await checkedDecision;
   await page.locator('.turn .status[data-state=cancelled]').waitFor();
-  await button('核查原决定').click();
-  await button('核查原决定').waitFor({ state: 'hidden' });
+  assert.equal(await button('核查原决定').count(), 0);
   assert.equal(writes.filter((a) => a === 'decide').length, 2);
   assert.equal(intercepted.length, 1);
   assert.equal((await p.approvals()).length, 0);
@@ -435,6 +445,7 @@ try {
     assert(item.scope.prompt.endsWith(text));
     const attempt = intercepted[before];
     assert.equal(attempt.approval, item.id);
+    assert(attempt.automatic > 0);
     assert.equal(attempt.digest, item.digest);
     assert.equal(attempt.revision, item.revision);
     await approval.getByRole('button', { name: '拒绝' }).click();
@@ -459,13 +470,14 @@ try {
   await page.reload();
   await draftReady.waitFor();
   assert.equal(await field.inputValue(), 'Draft auto-save');
-  assert.equal(await permission.getAttribute('data-mode'), 'ask');
+  await page.locator('.permission-trigger:enabled[data-mode=assist]').waitFor();
+  const checkedDraft = lookup(() => lostSave);
   await field.fill('Lost auto-save');
-  await button('核查原保存').waitFor();
+  await checkedDraft;
+  await draftReady.waitFor();
   await delay(1050);
   assert.equal(writes.filter((a) => a === 'save').length, 2);
-  await button('核查原保存').click();
-  await draftReady.waitFor();
+  assert.equal(await button('核查原保存').count(), 0);
   assert.equal(await field.inputValue(), 'Lost auto-save');
   await field.fill('');
   await field.press('Control+s');
@@ -669,7 +681,6 @@ try {
   assert.equal(await top.locator('.wb-state').count(), 0);
   assert.equal(await field.inputValue(), '');
   stage = 'new plan, delayed first read';
-  const mode = (name) => composer.locator('.seg').getByRole('button', { name, exact: true });
   await picker.click();
   await page.locator('.model-picker-menu [data-model="model-alt"]').click();
   await selectPermission('assist');
@@ -737,13 +748,13 @@ try {
   assert.equal(await permission.getAttribute('data-mode'), 'assist');
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
-  assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
   assert.equal(await permission.getAttribute('data-mode'), 'ask');
   await page.locator('.sessions').getByText('你好', { exact: true }).click();
   await draftReady.waitFor();
   await picker.filter({ hasText: 'model-alt' }).waitFor();
   assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
-  assert.equal(await permission.getAttribute('data-mode'), 'assist');
+  await page.locator('.permission-trigger:enabled[data-mode=assist]').waitFor();
   const role = page.locator('main > header .chat-owner');
   await role.filter({ hasText: '聊天' }).waitFor();
   await mode('Work').click();
@@ -762,18 +773,24 @@ try {
   await page.locator('.rail .new').click();
   await picker.filter({ hasText: 'model-b' }).waitFor();
   stage = 'permission on first message';
+  await mode('Chat').click();
   await picker.click();
   await page.locator('.model-picker-menu [data-model="deepseek-v4.1-flash"]').click();
   await selectPermission('full');
   await checkAuto('First message in a new chat', 'full');
   assert.equal(intercepted.length, 3);
   assert.equal((await p.approvals()).length, 0);
+  await page.reload();
+  await page.locator('.permission-trigger:enabled[data-mode=full]').waitFor();
+  await checkAuto('Fresh message after restoring full access', 'full');
+  assert.equal(intercepted.length, 4);
   stage = 'branch, return, archive and restore from the title menu';
   await draftReady.waitFor();
   await actions.click();
   await item('分支').click();
   const branch = 'First message in a new chat · 分支';
   await top.getByText(branch, { exact: true }).waitFor();
+  await page.locator('.permission-trigger:enabled[data-mode=ask]').waitFor();
   await actions.click();
   await item('返回父会话').click();
   await top.getByText('First message in a new chat', { exact: true }).waitFor();
@@ -791,7 +808,7 @@ try {
   assert.equal(writes.filter((action) => action === 'change').length, 2);
   assert.deepEqual(errors, []);
   assert.equal(writes.filter((action) => action === 'modelConfigure').length, 4);
-  assert.equal(writes.filter((action) => action === 'submit').length, 8);
+  assert.equal(writes.filter((action) => action === 'submit').length, 9);
   assert.equal(discoveries, 2);
   stage = 'interrupted plan and stale usage';
   await page.locator('.rail .new').click();
@@ -826,6 +843,7 @@ try {
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
   responseMode = 'quota';
+  await mode('Chat').click();
   await field.fill('配额不足的提问');
   await send.click();
   await resume.getByText(/供应商额度不足/).waitFor();
@@ -855,7 +873,7 @@ try {
   await workbench.click();
   await inbox.click();
   const interruptions = page.locator('.wb-interruptions');
-  await interruptions.getByText('中断与用量核查 · 3').waitFor();
+  await interruptions.getByRole('heading', { name: '通知 · 3', exact: true }).waitFor();
   assert.equal(await inbox.locator('.badge').count(), 0);
   assert.equal(await interruptions.getByText('回到会话继续').count(), 2);
   assert.equal(await interruptions.getByText(/用量未确认/).count(), 1);
@@ -920,7 +938,7 @@ try {
   await field.fill('');
   await field.press('Control+s');
   await draftReady.waitFor();
-  failDraftRead = true;
+  failDraftRead = 3;
   await page.reload();
   await button('重新读取草稿').waitFor();
   await field.fill('保留我的编辑');
@@ -956,6 +974,7 @@ try {
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
   responseMode = 'stall';
+  await mode('Chat').click();
   await field.fill('长时间没有响应的请求');
   await send.click();
   await page.locator('.turn .text').getByText('已完成第一步。', { exact: true }).waitFor();
@@ -963,6 +982,7 @@ try {
   await stalled.locator('[data-state=running]').waitFor();
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
+  await mode('Chat').click();
   await field.fill('独立会话照常回复');
   await send.click();
   await page.getByText('Local reply model-b 15', { exact: true }).first().waitFor();
@@ -991,6 +1011,7 @@ try {
     const pane = side.locator('.inspector-page:visible');
     const cardChat = side.locator('.inspector-quick-card').filter({ hasText: '会话' });
     await cardChat.click();
+    await pane.locator('.composer .seg').getByRole('button', { name: 'Chat', exact: true }).click();
     await pane.locator('.composer textarea').fill('只在侧栏提问');
     await Promise.all([sideAccepted.promise, pane.locator('.composer .send:enabled').click()]);
     await side.getByRole('button', { name: '新标签页', exact: true }).click();
@@ -1088,7 +1109,7 @@ try {
   browser = web = client = daemon = undefined;
   assert(!readFileSync(join(root, 'projects', project.id, 'product.sqlite')).includes(secret));
   console.log(
-    'WB 1.14 · independent side chat, interrupted Chat, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, choose and revise a plan, build draft with original goal, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
+    'Super by default, explicit Chat, saved permissions, independent side chat, interrupted Chat, quota, usage, checkpoint reload, switch and explicit continuation, directory, provider and model search, upstream list, 64-model cap, inline approval, lost decision, intercepted assist and full, draft, context, loopback replies, stable composer, choose and revise a plan, build draft with original goal, plan and follow-up, session model + history reloaded, copy, timeline, session menu, clear preview, branch, archive, restore, keyboard and pointer, 320/640/960/1280',
     { count, withDiscovery },
   );
 } catch (e) {

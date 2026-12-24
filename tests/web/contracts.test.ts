@@ -9,10 +9,13 @@ import {
   personalProfile,
   readiness,
   reply,
+  replyFile,
   threadPage,
   toolTrace,
   type WebCommand,
   workbenchRequest,
+  workerStep,
+  workerThread,
 } from '@omnioperator/wb-contracts';
 import { decode, pairing } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
@@ -59,13 +62,111 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const e = { ...command(body), version: '1.14.0' };
-    const v113 = { ...e, version: '1.13.0' };
-    expect(envelope(v113)).toEqual(v113);
+    const current = { ...command(body), version: '1.24.0' };
+    expect(envelope(current)).toEqual(current);
+    const v123 = { ...current, version: '1.23.0' };
+    if (action === 'developmentTeam' || action === 'retrySubagent') {
+      expect(write).toBe(action === 'retrySubagent');
+      expect(() => envelope(v123)).toThrow('INVALID');
+      for (const patch of [
+        { message: 'no' },
+        { file: 'a.js' },
+        { command: 'node' },
+        { workerId: randomUUID() },
+        { revision: 0 },
+      ]) {
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      }
+      return;
+    }
+    if (body.action === 'create' || body.action === 'workerSession') {
+      expect(() => envelope(v123)).toThrow('INVALID');
+      if (body.action === 'create' && body.worker) delete body.worker.workerId;
+      if (body.action === 'workerSession') delete body.workerId;
+    }
+    expect(envelope(v123)).toEqual(v123);
+    expect(envelope(current)).toEqual(current);
+    const earlierPage = { ...current, version: '1.22.0' };
+    if (action === 'replyFile') {
+      expect(write).toBe(false);
+      expect(() => envelope(earlierPage)).toThrow('INVALID');
+      for (const patch of [
+        { part: -1 },
+        { part: 32 },
+        { index: 0 },
+        { file: '../a' },
+        { file: 'x/../a' },
+        { file: '/Users/n/a' },
+        { file: 'a\\b' },
+        { file: 'https://x/a' },
+        { key: randomUUID() },
+      ])
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      return;
+    }
+    expect(envelope(earlierPage)).toEqual(earlierPage);
+    if (action === 'workerStep') {
+      expect(write).toBe(false);
+      expect(envelope(current)).toEqual(current);
+      expect(() => envelope({ ...current, version: '1.21.0' })).toThrow('INVALID');
+      for (const patch of [
+        { ordinal: 0 },
+        { ordinal: 33 },
+        { file: 'any.js' },
+        { command: 'node' },
+        { key: randomUUID() },
+      ])
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      return;
+    }
+    expect(envelope({ ...current, version: '1.21.0' })).toEqual({ ...current, version: '1.21.0' });
+    expect(envelope(current)).toEqual(current);
+    if ('saveToProject' in body) {
+      expect(() => envelope({ ...current, version: '1.20.0' })).toThrow('INVALID');
+      delete body.saveToProject;
+    }
+    const e = { ...command(body), version: '1.20.0' };
+    const v119 = { ...e, version: '1.19.0' };
+    if (action === 'workerSession' || action === 'create') expect(() => envelope(v119)).toThrow('INVALID');
+    else expect(envelope(v119)).toEqual(v119);
+    const old = structuredClone(body);
+    if (old.action === 'create') delete old.worker;
+    const earlier = { ...e, body: old, version: '1.18.0' };
+    const preview = action === 'turnPreview' || action === 'workerSession';
+    if (preview) expect(() => envelope(earlier)).toThrow('INVALID');
+    else expect(envelope(earlier)).toEqual(earlier);
+    const v117 = { ...e, body: old, version: '1.17.0' };
+    const preference = action === 'setPreferences' && 'permission' in body;
+    const sessionPermission = action === 'setSessionPermission';
+    const previousBody = structuredClone(old);
+    if (previousBody.action === 'setPreferences')
+      delete (previousBody as { permission?: 'ask' | 'assist' | 'full' }).permission;
+    if ('automatic' in previousBody) delete previousBody.automatic;
+    if (previousBody.action === 'modelConnections') delete previousBody.includePermission;
+    if ((previousBody.action === 'submit' || previousBody.action === 'feedback') && previousBody.binding)
+      delete previousBody.binding.initialPermission;
+    if (preference || preview) expect(() => envelope(v117)).toThrow('INVALID');
+    const previousVersion = { ...v117, body: previousBody };
+    if (!preference && !preview) expect(envelope(previousVersion)).toEqual(previousVersion);
+    const after116 = sessionPermission || preview;
+    const v116 = { ...previousVersion, version: '1.16.0' };
+    if (after116) expect(() => envelope(v116)).toThrow('INVALID');
+    else expect(envelope(v116)).toEqual(v116);
+    const after115 = after116 || action === 'pinSession' || action === 'renameSession';
+    const v115 = { ...previousVersion, version: '1.15.0' };
+    if (after115 || action === 'snapshot') expect(() => envelope(v115)).toThrow('INVALID');
+    else expect(envelope(v115)).toEqual(v115);
+    const after114 = action === 'workerThread' || after115 || action === 'snapshot';
+    const v114 = { ...previousVersion, version: '1.14.0' };
+    if (after114) expect(() => envelope(v114)).toThrow('INVALID');
+    else expect(envelope(v114)).toEqual(v114);
+    const v113 = { ...previousVersion, version: '1.13.0' };
+    if (after114) expect(() => envelope(v113)).toThrow('INVALID');
+    else expect(envelope(v113)).toEqual(v113);
     if (body.action === 'submit' || body.action === 'feedback' || body.action === 'setPreferences') {
       const direct = { ...body, mode: 'work' };
       expect(envelope({ ...e, body: direct }).body).toEqual(direct);
-      expect(() => envelope({ ...v113, body: direct })).toThrow('INVALID');
+      expect(() => envelope({ ...v113, body: { ...previousBody, mode: 'work' } })).toThrow('INVALID');
       expect(() => envelope({ ...e, body: { ...direct, mode: 'shell' } })).toThrow('INVALID');
     }
     const setup = [
@@ -81,20 +182,21 @@ test.each(descriptions())(
       'setBudget',
     ].includes(action);
     const personal = action === 'personalProfile' || action === 'setPersonalProfile';
-    const v112 = { ...e, version: '1.12.0' };
-    if (personal) expect(() => envelope(v112)).toThrow('INVALID');
+    const v112 = { ...previousVersion, version: '1.12.0' };
+    if (personal || after114) expect(() => envelope(v112)).toThrow('INVALID');
     else expect(envelope(v112)).toEqual(v112);
-    const v111 = { ...e, version: '1.11.0' };
-    if (personal || action === 'prepareBuild' || action === 'buildDefaults')
+    const v111 = { ...previousVersion, version: '1.11.0' };
+    if (after114 || personal || action === 'prepareBuild' || action === 'buildDefaults')
       expect(() => envelope(v111)).toThrow('INVALID');
     else expect(envelope(v111)).toEqual(v111);
-    const v110 = { ...e, version: '1.10.0' };
-    if (setup) expect(() => envelope(v110)).toThrow('INVALID');
+    const v110 = { ...previousVersion, version: '1.10.0' };
+    if (after114 || setup) expect(() => envelope(v110)).toThrow('INVALID');
     else expect(envelope(v110)).toEqual(v110);
-    const v19 = { ...e, version: '1.9.0' };
-    if (setup || action === 'turnPoint') expect(() => envelope(v19)).toThrow('INVALID');
+    const v19 = { ...previousVersion, version: '1.9.0' };
+    if (after114 || setup || action === 'turnPoint') expect(() => envelope(v19)).toThrow('INVALID');
     else expect(envelope(v19)).toEqual(v19);
     const modern =
+      after114 ||
       setup ||
       [
         'turnPoint',
@@ -104,9 +206,9 @@ test.each(descriptions())(
         'modelConfigure',
         'modelDefault',
       ].includes(action);
-    const legacyBody = { ...body };
+    const legacyBody = { ...previousBody };
     if ('binding' in legacyBody) delete legacyBody.binding;
-    const v18 = { ...e, version: '1.8.0' };
+    const v18 = { ...previousVersion, version: '1.8.0' };
     if (modern || 'binding' in body) expect(() => envelope(v18)).toThrow('INVALID');
     const previous = { ...v18, body: legacyBody };
     if (!modern) expect(envelope(previous)).toEqual(previous);
@@ -167,6 +269,14 @@ test.each(descriptions())(
     else expect(workbenchRequest(local)).toEqual(local);
   },
 );
+test('WB06 pin ordering is opt-in and the original snapshot remains a valid read', () => {
+  const body = { action: 'snapshot', after: 0, watermark: 0 };
+  for (const version of ['1.0.0', '1.15.0', '1.16.0']) {
+    const read = { ...command(body), version };
+    expect(envelope(read).body).toEqual(body);
+    expect(() => envelope({ ...read, body: { ...body, pinFirst: 'true' } })).toThrow('INVALID');
+  }
+});
 test('WB04 profile accepts only a fixed raster thumbnail or an empty photo', () => {
   const profile = { revision: 0, nickname: 'OmniCode', avatar: 'violet', photo: 'x'.repeat(49152) };
   const save = (value: object) =>
@@ -466,6 +576,95 @@ test('WB08 history projections reject hidden metadata and allow identical exchan
   expect(() => threadPage({ ...head, branch: [{ ...exchange, grant: 'no' }] })).toThrow('INVALID');
 });
 
+test('WB15 reply file responses have a closed metadata and raster projection', () => {
+  const base = {
+    project: 'project',
+    trust: 1,
+    generation: 2,
+    index: 1,
+    file: 'docs/page.png',
+    digest: build,
+    size: 3,
+    part: 0,
+  };
+  const image = { type: 'image/png', data: 'YWJj' };
+  const row = { ...base, image };
+  expect(replyFile(row)).toEqual(row);
+  expect(replyFile({ ...base, file: 'index.html', image: null }).image).toBeNull();
+  for (const patch of [
+    { image: { ...image, type: 'image/svg+xml' } },
+    { image: { ...image, data: 'data:image/png,abc' } },
+    { image: { ...image, data: 'a'.repeat(174765) } },
+    { image: { ...image, path: '/tmp/demo' } },
+    { part: 32 },
+    { file: '/tmp/page.png' },
+    { index: 0 },
+    { content: 'unbounded' },
+  ])
+    expect(() => replyFile({ ...row, ...patch })).toThrow('INVALID');
+});
+
+test('WB12 Worker conversations exclude provider messages, raw calls, output and execution grants', () => {
+  const assignment = { objective: 'Check', criteria: '', at: 10 };
+  const developer = { assignment, report: { summary: 'Done', at: 14 } };
+  const read = { name: 'read', at: 12, file: 'index.html' };
+  const thread = {
+    project: randomUUID(),
+    session: randomUUID(),
+    run: randomUUID(),
+    trust: 1,
+    generation: 2,
+    cursor: 4,
+    created: 9,
+    state: 'completed',
+    mode: 'build',
+    input: 'Read',
+    developer,
+    reviewer: null,
+    calls: [read],
+    operations: [],
+    files: [],
+  };
+  expect(workerThread(thread)).toEqual(thread);
+  const step = {
+    ...read,
+    project: thread.project,
+    session: thread.session,
+    run: thread.run,
+    trust: thread.trust,
+    generation: thread.generation,
+    cursor: thread.cursor,
+    ordinal: 1,
+    status: 'returned',
+    source: '',
+    patch: null,
+    created: false,
+    aggregate: false,
+    command: null,
+    exit: null,
+  };
+  expect(workerStep(step)).toEqual(step);
+  for (const invalid of [
+    { arguments: 'private' },
+    { output: 'private' },
+    { source: 'x'.repeat(8193) },
+    { patch: 'x'.repeat(16385) },
+    { command: 'x'.repeat(3073) },
+    { exit: 256 },
+    { ordinal: 0 },
+  ])
+    expect(() => workerStep({ ...step, ...invalid })).toThrow('INVALID');
+  for (const patch of [
+    { grant: true },
+    { developer: { ...developer, system: 'hidden' } },
+    { reviewer: { ...developer, report: { summary: 'done', at: 1, reasoning: 'hidden' } } },
+    { calls: [{ ...read, arguments: 'unsafe' }] },
+    { calls: Array(33).fill(read) },
+    { operations: [{ name: 'test', test: 'passed', output: 'unsafe' }] },
+    { mode: 'plan' },
+  ])
+    expect(() => workerThread({ ...thread, ...patch })).toThrow('INVALID');
+});
 test('WB19 accepts only bounded declarations and correlated receipt markers', () => {
   const scope = { skill: true, mcp: 'stdio', language: true };
   const declaration = {

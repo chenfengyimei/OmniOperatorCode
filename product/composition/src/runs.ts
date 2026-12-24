@@ -10,15 +10,23 @@ import {
   validate,
 } from '@omnioperator/pd-contracts';
 import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
-import { digest, type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { buildReviewRequiresInspection } from './build-recovery.js';
+import { blocksNewBuild } from './build-recovery.js';
+import { requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { type Connections, runModel, type Selection } from './connections.js';
+import { taskGroups } from './development-team.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
+import { type Inspection, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
+import { explanation, reportInput, storeReport } from './main-report.js';
+import { checkSave, completeSave, requestSave, saveInstruction, saveResult } from './project-save.js';
+import { candidateFacts } from './review.js';
 import { issueLease } from './terminal.js';
+import { approvalDigest } from './turn-approval.js';
+import { turnBudget } from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -27,6 +35,8 @@ import {
   sealVerification,
   verification,
 } from './verification.js';
+import { chooseWorkers, roster, saveRoster } from './worker-directory.js';
+import { checkWorkerMode, linkedId, workerContext, workerRole } from './worker-thread.js';
 
 type Charge = {
   id: string;
@@ -87,23 +97,52 @@ export function coordinator(
     transition('RunStatus', old.state, state);
     return save({ ...old, ...extra, state, revision: old.revision + 1 });
   }
+  const home = (session: string) => db.get<{ session: string }>('worker-source', session)?.session ?? session;
   function submit(
     input: ProductInput,
     check?: import('./verification.js').Recheck,
     choice?: Selection,
     direct = false,
+    workbench = false,
+    saveToProject?: number,
   ) {
     cleanText(input.text);
     requireThat(input.text.length <= 8000);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     requireThat(all().filter(pending).length < 64, 'BUDGET');
+    // Save follow-ups as queued PD runs. They acquire no approval or snapshot
+    // until the preceding instruction has finished its independent recheck.
     const id = db.id();
+    if (!check && input.mode === 'build') {
+      const others = all().filter((r) => r.mode === 'build' && pending(r));
+      const parents = others.map((r) => get(db.get<{ run: string }>('recheck', r.id)?.run ?? r.id));
+      if (
+        others.length &&
+        workbench &&
+        saveToProject !== undefined &&
+        parents.every((r) => home(r.session) === home(input.session) && saveInstruction(db, r.id))
+      ) {
+        // Journal insertion order is stable even for submissions in the
+        // same millisecond. A recheck belongs to its older original run.
+        const ids = new Set(parents.map((r) => r.id));
+        const last = all().findLast((r) => ids.has(r.id));
+        requireThat(last, 'CONFLICT');
+        db.put('run-after', id, { run: last.id });
+      } else
+        requireThat(
+          !others.some((r) => saveInstruction(db, db.get<{ run: string }>('recheck', r.id)?.run ?? r.id)) &&
+            (saveToProject === undefined || others.length === 0),
+          'CONFLICT',
+        );
+    }
     requireThat(!direct || (input.mode === 'build' && !check), 'DENIED');
+    if (!check) checkWorkerMode(db, project().revision, input, direct);
+    const inspect = workbench && input.mode === 'build' && !check && isInvestigation(input.text);
     if (check) {
       direct = db.need<{ direct?: true }>('binding', check.run).direct === true;
       db.put('recheck', id, check);
       db.put('verification', check.run, id);
-    } else if (input.mode === 'build' && !direct) {
+    } else if (input.mode === 'build' && !direct && !inspect) {
       const order = db.get<import('./collaboration.js').Mandate>('next-intervention', input.session);
       if (order) {
         requireThat(order.trust === project().revision, 'DENIED');
@@ -111,12 +150,16 @@ export function coordinator(
         db.remove('next-intervention', input.session);
       }
     }
-    if (!check) models.bind(id, input.session, choice);
+    const trust = project().revision;
+    const permission = check ? undefined : models.bind(id, input.session, choice, trust);
     db.put('input', id, input);
     db.put('binding', id, {
       model: settings()?.revision ?? 0,
-      trust: project().revision,
+      trust,
+      ...(permission && { permission, permissionGeneration: db.generation }),
       ...(direct ? { direct: true } : {}),
+      ...(inspect && { inspect: true }),
+      ...(workbench && !inspect && input.mode === 'build' && !direct && !check && { mainReport: true }),
     });
     save({
       id,
@@ -128,6 +171,10 @@ export function coordinator(
       mode: input.mode,
       session: input.session,
     });
+    if (saveToProject !== undefined) {
+      requireThat(choice && workbench && !check && !inspect, 'DENIED');
+      requestSave(db, get(id), trust, saveToProject);
+    }
     return id;
   }
   function disclosure(
@@ -135,9 +182,18 @@ export function coordinator(
     text: string,
     s: ModelSettings,
     work?: ReturnType<typeof prepareBuild>,
+    inspection?: Inspection,
   ) {
-    const hash = digest([run.id, run.session, text, s, project().revision, work?.spec ?? null]);
+    const hash = approvalDigest(run, text, s, project().revision, work?.spec ?? inspection ?? null);
     const existing = db.get<ProductApproval>('approval', run.id);
+    const source = db.get<{ run: string }>('recheck', run.id)?.run;
+    const request = saveInstruction(db, source ?? run.id);
+    const instruction = source && request?.job !== run.id ? undefined : request;
+    if (instruction) {
+      requireThat(work && !inspection && (!source || !!instruction.approved), 'DENIED');
+      checkSave(db, project(), models, source ? get(source) : run, instruction);
+      if (!source) requireThat(existing ? instruction.approved === hash : !instruction.approved, 'DENIED');
+    }
     if (existing) {
       requireThat(
         existing.state === 'approved' && existing.digest === hash && existing.expires > db.now(),
@@ -152,7 +208,7 @@ export function coordinator(
         run: run.id,
         revision: 1,
         state: 'pending',
-        action: work ? 'execute' : 'disclose',
+        action: work || inspection ? 'execute' : 'disclose',
         digest: hash,
         expires: db.now() + 300000,
       });
@@ -162,16 +218,32 @@ export function coordinator(
         model: s.model,
         endpoint: s.endpoint,
         ...(work ? { spec: work.spec } : {}),
+        ...(inspection && { inspection }),
       });
       change(run, 'approval');
+      if (instruction && (source || instruction.full)) {
+        decide(run.id, a.revision, true);
+        if (!source) db.put('save-request', run.id, { ...instruction, approved: a.digest });
+      }
     });
     return false;
   }
-  function decide(id: string, revision: number, ok: boolean) {
+  function decide(id: string, revision: number, ok: boolean, decision?: string) {
     const a = db.need<ProductApproval>('approval', id);
     requireThat(a.state === 'pending' && a.revision === revision, 'CONFLICT');
     const state = a.expires <= db.now() ? 'expired' : ok ? 'approved' : 'rejected';
     if (state === 'approved' && a.action === 'execute') pendingRecheck(db, a.run, project().revision);
+    if (decision) {
+      const request = saveInstruction(db, id);
+      requireThat(
+        request && !request.full && !request.approved && a.action === 'execute' && state === 'approved',
+        'DENIED',
+      );
+      db.put('save-request', id, { ...request, approved: a.digest, decision });
+    } else if (state === 'approved' && saveInstruction(db, id)?.full === 0) {
+      // A legacy approval covers execution only.
+      db.remove('save-request', id);
+    }
     transition('DecisionStatus', a.state, state);
     db.put('approval', id, { ...a, state, revision: revision + 1 });
     db.event({ kind: 'approval.' + state, subject: id, run: a.run, revision: revision + 1 });
@@ -215,76 +287,182 @@ export function coordinator(
     // after the asynchronous import, before taking any authority snapshots.
     requireThat(settings(), 'UNAVAILABLE');
     const { modelCheck } = await import('./settings.js');
-    const engineering = run.mode === 'build' ? await import('./engineering.js') : undefined;
+    const inspect = db.get<{ inspect?: true }>('binding', run.id)?.inspect === true;
+    const engineering = run.mode === 'build' && !inspect ? await import('./engineering.js') : undefined;
     const mandate = db.get<import('./collaboration.js').Mandate>('mandate', run.id);
     const collaboration = mandate ? await import('./collaboration.js') : undefined;
     const bridge = engineering ? await import('./bridge.js') : undefined;
-    const main = engineering ? undefined : await import('./main.js');
+    const main = await import('./main.js');
     if (closed || abort.signal.aborted) return;
     const current = get(run.id);
     if (current.state !== 'queued' || current.revision !== run.revision) return;
+    const after = db.get<{ run: string }>('run-after', run.id);
+    if (after) {
+      const previous = get(after.run);
+      requireThat(
+        !pending(previous) &&
+          previous.state !== 'review' &&
+          (previous.state !== 'completed' || saveResult(db, previous) === 'saved'),
+        'CONFLICT',
+      );
+      db.atomic(() => db.remove('run-after', run.id));
+    }
     const p = project();
-    const binding = db.need<{ model: number; trust: number; direct?: true }>('binding', run.id);
+    const binding = db.need<{
+      model: number;
+      trust: number;
+      direct?: true;
+      mainReport?: true;
+      inspect?: true;
+    }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
-    if (run.mode === 'build') requireThat(!all().some((v) => buildReviewRequiresInspection(db, v)), 'REVIEW');
+    if (engineering) requireThat(!all().some((v) => blocksNewBuild(db, v)), 'REVIEW');
     const s = runModel(db, run.id);
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
     const check = engineering ? pendingRecheck(db, run.id, p.revision) : undefined;
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
-    if (!check)
-      for (const h of context(run.session).reverse()) {
+    if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
+    requireThat(inspect === (binding.inspect === true), 'CONFLICT');
+    const readOnly = inspect ? investigation(db, p, input.text, !!binding.direct) : undefined;
+    if (readOnly) {
+      requireThat(run.mode === 'build' && !engineering && !db.get('recheck', run.id) && !mandate, 'DENIED');
+      text = readOnly.prompt;
+    }
+    const work =
+      engineering && !readOnly
+        ? engineering.prepareBuild(
+            directory,
+            p,
+            db.get('workspace', 'index') ?? [],
+            s,
+            db.get<number>('workspace', 'revision') ?? 0,
+            db.get<string[]>('workspace', 'identities') ?? [],
+            db.get<string[][]>('workspace', 'chunks') ?? [],
+            mandate,
+            check
+              ? {
+                  check,
+                  target: db.need<{ spec: ReturnType<typeof prepareBuild>['spec'] }>('disclosure', check.run)
+                    .spec.target,
+                  files: db.need<{ files: import('@omnioperator/cp-core').FileEntry[] }>(
+                    'candidate',
+                    check.run,
+                  ).files,
+                }
+              : undefined,
+            input.text,
+            db.get('workspace', 'delivered-config'),
+            binding.direct,
+            { journal: db, mainReport: binding.mainReport === true },
+          )
+        : undefined;
+    // A named target is a new assignment. Do not invite an old project
+    // objective to supersede it, or include unrelated history in its approval.
+    if (!readOnly && !check) {
+      const suffix = work
+        ? '\nScope: ' + JSON.stringify(work.spec.files) + '; editable: ' + JSON.stringify(work.spec.writable)
+        : '';
+      const team = work
+        ? chooseWorkers(
+            db,
+            p.revision,
+            run,
+            input.text,
+            taskGroups(work.spec, input.text),
+            linkedId(db, p.revision, run.session),
+          )
+        : undefined;
+      const worker = workerContext(
+        db,
+        p.revision,
+        run.session,
+        text,
+        suffix,
+        work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
+        work?.spec.target ? team?.members[0]?.files : undefined,
+      );
+      if (team)
+        db.atomic(() => {
+          saveRoster(db, team);
+          if (worker) db.put('worker-memory', run.id, true);
+        });
+      if (input.mode === 'ask') {
+        const active = all().filter(
+          (r) => r.session === run.session && r.mode === 'build' && pending(r) && !db.get('recheck', r.id),
+        );
+        if (active.length) {
+          const status = active.slice(0, 8).map((r) => ({
+            state: r.state,
+            workers: roster(db, p.revision, r.id)?.members.map((m) => m.workerId.slice(0, 8)) ?? [],
+          }));
+          const progress =
+            'Current work in this session (status only, no results confirmed yet): ' +
+            JSON.stringify(status) +
+            '\n';
+          if (
+            progress.length + worker.length + text.length <= 8192 &&
+            Buffer.byteLength(progress + worker + text) <= 16384
+          )
+            text = progress + text;
+        }
+      }
+      const prior = work?.spec.target ? [] : context(run.session).reverse();
+      if (
+        work &&
+        prior[0] &&
+        /^(?:继续|接着做|再试一次|重试|continue|retry)[。.！!\s]*$/i.test(text.trim())
+      ) {
+        const previous = requestedTarget(prior[0].input);
+        if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
+          throw new TargetError('TARGET_SCOPE');
+      }
+      for (const h of prior) {
         const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
-        if (past.length + text.length > 8192 || Buffer.byteLength(past + text) > 16384) break;
+        if (
+          worker.length + past.length + text.length + suffix.length > 8192 ||
+          Buffer.byteLength(worker + past + text) > 16384
+        )
+          break;
         text = past + text;
       }
-    if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
-    const work = engineering
-      ? engineering.prepareBuild(
-          directory,
-          p,
-          db.get('workspace', 'index') ?? [],
-          s,
-          db.get<number>('workspace', 'revision') ?? 0,
-          db.get<string[]>('workspace', 'identities') ?? [],
-          db.get<string[][]>('workspace', 'chunks') ?? [],
-          mandate,
-          check
-            ? {
-                check,
-                files: db.need<{ files: import('@omnioperator/cp-core').FileEntry[] }>('candidate', check.run)
-                  .files,
-              }
-            : undefined,
-          input.text,
-          db.get('workspace', 'delivered-config'),
-          binding.direct,
-        )
-      : undefined;
-    if (work && !disclosure(run, text, s, work)) return;
+      text = worker + text;
+    }
+    if (work && engineering && !check) engineering.requireCapacity(work.spec, s);
+    const {
+      tokens: reserved,
+      cost,
+      fits,
+    } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect');
+    requireThat(fits, 'BUDGET');
+    if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
-      if (!work && !disclosure(run, text, s)) return;
+      if (!work && !readOnly && !disclosure(run, text, s)) return;
       credential = models.key(run.id);
       requireThat(credential, 'UNAVAILABLE');
     }
-    const reserved = check ? 0 : work ? 262144 : 16384;
-    const cost = check ? 0 : Math.ceil((reserved * s.rate) / 1000000) + (work ? 64 : 0);
-    const spent = usage();
-    requireThat(
-      spent.tokens + spent.reserved + spent.unknown + reserved <= s.tokens && spent.cost + cost <= s.cost,
-      'BUDGET',
-    );
     let tokens = 0,
       started = 0,
       known = 0,
       draft = '';
     let modelFailure: string | undefined;
+    let summary: string | undefined;
+    let sentLength = 0;
+    const auxiliary = new Map<string, number | null>();
     const charge: Charge = { id: run.id, requests: 0, tokens: reserved, cost, state: 'reserved' };
     db.atomic(() => {
       db.put('charge', run.id, charge);
-      change(run, 'running');
+      const active = change(run, 'running');
+      if (readOnly)
+        db.event({
+          kind: 'inspection.started',
+          subject: run.id,
+          run: run.id,
+          session: run.session,
+          revision: active.revision,
+        });
     });
     const finish = (answer?: string | FailedTest, error?: unknown) =>
       db.atomic(() => {
@@ -297,7 +475,7 @@ export function coordinator(
           !db.get('execution-evidence', run.id) &&
           !db.get('candidate', run.id);
         if (!started) db.remove('charge', run.id);
-        else if (known === started)
+        else if (known === started && ![...auxiliary.values()].includes(null))
           db.put('charge', run.id, {
             ...charge,
             state: 'settled',
@@ -324,13 +502,16 @@ export function coordinator(
           // displayed twice in the conversation timeline.
           if (!work?.spec.bridge)
             db.event({
-              kind: 'model.response',
+              kind: readOnly ? 'inspection.completed' : 'model.response',
               subject: run.id,
               session: run.session,
               run: run.id,
               revision: completed.revision,
             });
-          if (work && !check) sealBuild(db, completed);
+          if (work && !check) {
+            sealBuild(db, completed);
+            if (summary) storeReport(db, completed, p.revision, summary);
+          }
         } else if (beforeReceipt && (modelFailure || modelLimit)) {
           // A provider failure or output-limit stop before the isolated guest
           // produced any receipt has no project-side effect. Mark it as a
@@ -375,6 +556,31 @@ export function coordinator(
     }
     try {
       const meter = {
+        reserve: (key: string) => {
+          // Parent and children share one reservation. Reserve the outstanding
+          // edit, check and final reporting steps before starting extra work.
+          const pending = [...auxiliary.values()].filter((x) => x === null).length;
+          const parent = 4 + (work?.spec.mainReport ? 1 : 0) + (work?.spec.independentReview ? 1 : 0);
+          if (
+            !work ||
+            !meter.valid() ||
+            auxiliary.has(key) ||
+            started + auxiliary.size + 1 + parent > 12 ||
+            tokens + (pending + 1) * 32768 + 81920 > reserved
+          )
+            return;
+          auxiliary.set(key, null);
+          charge.requests = started + auxiliary.size;
+          db.atomic(() => db.put('charge', run.id, charge));
+          return {
+            settle: (n: number) => {
+              requireThat(auxiliary.get(key) === null && Number.isSafeInteger(n) && n >= 0, 'DENIED');
+              auxiliary.set(key, n);
+              tokens += n;
+              requireThat(tokens <= reserved, 'BUDGET');
+            },
+          };
+        },
         credential: () => credential ?? '',
         failure: (reason: string, rejected = false) => {
           modelFailure ??= reason;
@@ -389,8 +595,8 @@ export function coordinator(
           project().revision === p.revision &&
           get(run.id).state === 'running',
         started: () => {
-          requireThat(started === known && started < (work ? 12 : 1), 'BUDGET');
-          charge.requests = ++started;
+          requireThat(started === known && started + auxiliary.size < (work ? 12 : 1), 'BUDGET');
+          charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
         },
         usage: (n: number) => {
@@ -412,32 +618,100 @@ export function coordinator(
           meter,
           abort.signal,
         );
+        if (!check && typeof answer === 'string') {
+          const facts = candidateFacts(db, run.id);
+          requireThat(answer === 'Verified isolated candidate ' + facts.candidate, 'REVIEW');
+          if (facts.mismatch) throw new engineering.BuildStopped(facts.mismatch);
+          // One tool-free Main response, using the original approval and
+          // remaining metered allowance. No retries or separate reservation.
+          if (
+            work.spec.mainReport &&
+            !binding.direct &&
+            started > 0 &&
+            started === known &&
+            started + auxiliary.size < 12 &&
+            reserved - tokens >= 16384 &&
+            !modelFailure
+          ) {
+            try {
+              const ticket = db.need<ProductApproval>('approval', run.id);
+              const budget = Math.min(20000, Math.min(ticket.expires, work.spec.expires) - Date.now());
+              const prompt = reportInput(db, run, input, facts);
+              if (prompt && budget > 0 && meter.valid()) {
+                const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(budget)]);
+                const reply = await main.consult(db.project, run.id, prompt, {
+                  settings: s,
+                  session: run.session,
+                  workerContext: '',
+                  report: true,
+                  signal,
+                  credential: meter.credential,
+                  usage: meter.usage,
+                  delta: () => {},
+                  failure: () => {},
+                  started: () => {
+                    requireThat(
+                      !signal.aborted &&
+                        meter.valid() &&
+                        (s.provider === 'local' || models.key(run.id) === credential) &&
+                        Date.now() < Math.min(ticket.expires, work.spec.expires) &&
+                        db.get('workspace', 'revision') === work.spec.workspaceRevision &&
+                        db.need<ProductApproval>('approval', run.id).state === 'approved' &&
+                        ticket.digest === approvalDigest(run, text, s, p.revision, work.spec),
+                      'DENIED',
+                    );
+                    db.atomic(() =>
+                      db.event({
+                        kind: 'main.reporting',
+                        subject: run.id,
+                        run: run.id,
+                        session: run.session,
+                        revision: run.revision + 1,
+                      }),
+                    );
+                    meter.started();
+                  },
+                });
+                if (!signal.aborted && meter.valid()) summary = explanation(reply, input.text);
+              }
+            } catch {
+              // Keep the verified candidate. An interrupted request retains
+              // its unknown usage, and the reply falls back to sealed facts.
+            }
+          }
+        }
       } else {
-        requireThat(main, 'UNAVAILABLE');
         // Main has no tools by design. Give it a host-authored capability
         // inventory so questions about the Worker lane are answered from the
         // same readiness projection that gates a real build.
-        const workerContext = main.workerCapabilityContext(
-          environmentView(
-            directory,
-            p.id,
-            s,
-            db.now(),
-            p.revision,
-            db.get<number>('workspace', 'revision'),
-            db.get('workspace', 'delivered-config'),
-          ),
-        );
+        const workerContext = readOnly
+          ? ''
+          : main.workerCapabilityContext(
+              environmentView(
+                directory,
+                p.id,
+                s,
+                db.now(),
+                p.revision,
+                db.get<number>('workspace', 'revision'),
+                db.get('workspace', 'delivered-config'),
+              ),
+            );
         answer = await main.consult(db.project, run.id, text, {
           settings: s,
           session: run.session,
           workerContext,
+          role: workerRole(db, p.revision, run.session),
+          ...(readOnly && { inspect: true as const }),
           signal: abort.signal,
           ...meter,
           delta: (chunk) => {
             draft += chunk;
             if (privateText(draft) || draft.length > 32768) abort.abort();
-            else if (!abort.signal.aborted && chunk.trim())
+            else if (!abort.signal.aborted && chunk.trim()) {
+              // A provider can send a blank line or indentation in its own
+              // delta. Carry it into the next nonempty, screened event.
+              const text = cleanText(draft.slice(sentLength));
               db.atomic(() =>
                 db.event({
                   kind: 'run.text',
@@ -445,13 +719,28 @@ export function coordinator(
                   session: run.session,
                   run: run.id,
                   revision: run.revision + 1,
-                  text: cleanText(chunk),
+                  text,
                 }),
               );
+              sentLength = draft.length;
+            }
           },
         });
       }
       requireThat(!abort.signal.aborted && configured(), 'DENIED');
+      if (readOnly) {
+        requireThat(typeof answer === 'string', 'REVIEW');
+        const names = readOnly.inspection.files.join('、');
+        const note = /\p{Script=Han}/u.test(input.text)
+          ? '只读分析了 ' + names + '。未运行项目程序或写入文件。'
+          : 'Read-only analysis of ' + names + '. No programs were run or files changed.';
+        answer =
+          Array.from(answer)
+            .slice(0, 32768 - 2 - Array.from(note).length)
+            .join('') +
+          '\n\n' +
+          note;
+      }
       finish(answer);
     } catch (e) {
       finish(undefined, e);
@@ -466,22 +755,58 @@ export function coordinator(
       const active = [...slots.values()];
       const seen = new Set(active.map((slot) => slot.session));
       let building = active.some((slot) => slot.build);
-      for (const run of all()) {
+      const rows = all();
+      for (const run of rows) {
         if (slots.size >= 2) break;
-        if (!pending(run) || seen.has(run.session)) continue;
-        // A paused or unapproved head fences only its own conversation.
-        seen.add(run.session);
         const build = run.mode === 'build';
+        const lane = (build ? 'work:' : 'talk:') + run.session;
+        if (!pending(run) || seen.has(lane)) continue;
+        const after = db.get<{ run: string }>('run-after', run.id);
+        if (
+          after &&
+          (pending(get(after.run)) ||
+            rows.some((r) => pending(r) && db.get<{ run: string }>('recheck', r.id)?.run === after.run))
+        )
+          continue;
+        seen.add(lane);
         if (run.state !== 'queued' || (build && building)) continue;
         building ||= build;
         const abort = new AbortController();
         const done = execute(run, abort)
+          .then(() => {
+            if (closed || abort.signal.aborted || run.mode !== 'build' || get(run.id).state !== 'completed')
+              return;
+            const source = db.get<{ run: string }>('recheck', run.id)?.run;
+            completeSave(
+              db,
+              project,
+              directory,
+              models,
+              get(source ?? run.id),
+              source ? run.id : undefined,
+              (input, check) => {
+                const id = db.command(input.key, [input, check], () => {
+                  const req = saveInstruction(db, check.run);
+                  requireThat(req?.approved && !req.job, 'CONFLICT');
+                  const job = submit(input, check);
+                  db.put('save-request', check.run, { ...req, job });
+                  return job;
+                });
+                return get(id);
+              },
+            );
+          })
           .catch((e) => {
             db.atomic(() => {
               const r = get(run.id);
               if (r.state === 'queued')
                 change(r, 'failed', {
-                  reason: e instanceof Error && e.message === 'SUPER_REQUIRED' ? 'SUPER_REQUIRED' : fault(e),
+                  reason:
+                    e instanceof TargetError
+                      ? e.reason
+                      : e instanceof Error && e.message === 'SUPER_REQUIRED'
+                        ? 'SUPER_REQUIRED'
+                        : fault(e),
                 });
               else if (r.state === 'running')
                 change(r, 'review', {
@@ -493,7 +818,7 @@ export function coordinator(
             slots.delete(run.id);
             wake();
           });
-        slots.set(run.id, { abort, session: run.session, build, done });
+        slots.set(run.id, { abort, session: lane, build, done });
       }
     });
   }

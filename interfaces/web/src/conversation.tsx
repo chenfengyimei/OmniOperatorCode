@@ -1,4 +1,11 @@
-import type { BranchPage, ClearPreview, Readiness, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import type {
+  BranchPage,
+  BuildOptions,
+  ClearPreview,
+  Readiness,
+  ThreadPage,
+  WebCommand,
+} from '@omnioperator/wb-contracts';
 import {
   type ReactNode,
   type RefObject,
@@ -50,21 +57,27 @@ import {
   matchesRun,
   matchesSave,
   type RecentIntent,
+  recoverIntent,
   verifiedIntent,
   type WriteBinding,
 } from './intent.js';
+import { Text } from './markdown.js';
 import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
 import { type Models, providerName, type SessionModel } from './model-config.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
 import type { useBranchCreation, useChatCommands, useDelivery } from './receipt.js';
-import { conversationName, requestText } from './request-text.js';
+import { type OpenReplyFile, ReplyPage, ReplyResources } from './reply-resources.js';
+import { conversationName, discussion, requestText } from './request-text.js';
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
+import { SubagentActivity } from './team-activity.js';
+import { ToolActivity, toolEvent, useTurnTrace } from './tool-activity.js';
 import { TurnApproval } from './turn-approval.js';
+import { Preview, useTurnPreview } from './turn-preview.js';
 import { interrupted, reasonText, recoverableTurn, referenceStart } from './turn-recovery.js';
-import { Confirm, Detail, format, Icon, Mark, Modal, Status, Text, when } from './ui.js';
+import { Confirm, Detail, describe, format, Icon, Mark, Modal, Status, when } from './ui.js';
 
 type Mode = Run['mode'];
 type Saved = { text: string; revision: number };
@@ -97,25 +110,31 @@ export type ComposerDraft = {
   pending?: Pending;
 };
 type Props = {
+  openReplyFile: OpenReplyFile;
+  replyFiles: boolean;
+  projectResults: boolean;
+  turnPreview: boolean;
   mirror?: boolean;
   retained?: RefObject<boolean>;
   build: AutoBuild;
   defaultMode: Mode;
+  defaultPermission: PermissionMode;
   workMode: boolean;
   onMode?: (mode: Mode) => void;
+  onBusy?: (busy: boolean) => void;
   sendKey: 'enter' | 'modifier';
   settingsOpen: boolean;
   tools: Tools;
   active: boolean;
   direct: boolean;
-  inline: boolean;
   preserveComposer: boolean;
   recovery: boolean;
   targetRun: string;
   releaseTarget: () => void;
-  checkRun: (id: string) => void;
+  workerSource?: NonNullable<Extract<WebCommand, { action: 'create' }>['worker']>;
+  intro?: ReactNode;
   environment: () => void;
-  menu: SessionMenuState | undefined;
+  menu: SessionMenuState;
   permissions: Map<string, Grant>;
   modes: Map<string, Mode>;
   snapshot: Snapshot;
@@ -137,7 +156,7 @@ type Props = {
   inspect: (id: string) => void;
   reviews: (r: ChatLinks) => void;
   inbox: () => void;
-  workflow: (run: string) => void;
+  worker: ((run: string, reviewer?: boolean, workerId?: string) => void) | undefined;
   files: () => void;
   projects: () => void;
   connectModel: () => void;
@@ -178,7 +197,7 @@ function ModelWait({ started, en }: { started: boolean; en: boolean }) {
   );
 }
 
-function CopyAnswer({ text, en }: { text: string; en: boolean }) {
+export function CopyAnswer({ text, en }: { text: string; en: boolean }) {
   const [result, show] = useState<'copied' | 'failed'>();
   useEffect(() => {
     if (!result) return;
@@ -214,68 +233,15 @@ function CopyAnswer({ text, en }: { text: string; en: boolean }) {
   );
 }
 
-type ToolActivityEvent = Timeline['events'][number];
-
-const toolKinds = new Set([
-  'read',
-  'edit',
-  'test',
-  'skill',
-  'mcp_query',
-  'symbols',
-  'definition',
-  'length',
-  'other',
-]);
-
-function toolActivityKind(kind: string) {
-  if (kind === 'terminal.attached') return 'terminal';
-  if (kind === 'tool.observed') return 'observed';
-  if (!kind.startsWith('model.')) return undefined;
-  const step = kind.slice('model.'.length);
-  return toolKinds.has(step) ? step : undefined;
-}
-
-function toolActivityLabel(kind: string, en: boolean) {
-  const labels: Record<string, [string, string]> = {
-    read: ['读取文件', 'Read files'],
-    edit: ['修改文件', 'Edit files'],
-    test: ['运行检查', 'Run checks'],
-    skill: ['技能调用', 'Skill'],
-    mcp_query: ['MCP 调用', 'MCP call'],
-    symbols: ['符号查询', 'Symbol lookup'],
-    definition: ['定义查询', 'Definition lookup'],
-    length: ['输出达到上限', 'Output limit reached'],
-    other: ['其他工具', 'Other tool'],
-    terminal: ['终端已连接', 'Terminal attached'],
-    observed: ['工具回执已记录', 'Tool receipt recorded'],
-  };
-  return labels[kind]?.[Number(en)] ?? (en ? 'Tool activity' : '工具活动');
-}
-
-function formatDuration(milliseconds: number, en: boolean) {
-  const seconds = Math.max(0, Math.round(milliseconds / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const restMinutes = minutes % 60;
-  const restSeconds = seconds % 60;
-  if (en) {
-    if (hours) return `${hours}h ${restMinutes}m ${restSeconds}s`;
-    if (minutes) return `${minutes}m ${restSeconds}s`;
-    return `${restSeconds}s`;
-  }
-  if (hours) return `${hours} 小时 ${restMinutes} 分 ${restSeconds} 秒`;
-  if (minutes) return `${minutes} 分 ${restSeconds} 秒`;
-  return `${restSeconds} 秒`;
-}
-
 // The model lane reports delegation and tool requests separately. Never
 // infer that a requested edit was applied or that a review passed.
 function coordination(kind: string, en: boolean, mode?: Run['mode']) {
   if (kind === 'model.plan') return en ? 'Main returned a task plan' : '主会话返回分工方案';
   if (kind === 'model.dispatch') return en ? 'Work session started' : '工作会话开始执行';
+  if (kind === 'main.reporting')
+    return en ? 'Main started summarizing the verified changes' : '主会话开始汇总已核对的变更';
   if (kind === 'model.reviewer') return en ? 'Independent review received' : '已收到独立评审意见';
-  if (kind === 'model.response')
+  if (kind === 'model.response' && engineeringMode(mode))
     return mode === 'work'
       ? en
         ? 'Work session completed'
@@ -286,112 +252,23 @@ function coordination(kind: string, en: boolean, mode?: Run['mode']) {
   return;
 }
 
-function ToolActivity({
-  run,
-  events,
-  en,
-  workflow,
+export function MessageTurn({
+  id,
+  sender,
+  question,
+  children,
 }: {
-  run: Run;
-  events: ToolActivityEvent[];
-  en: boolean;
-  workflow: (run: string) => void;
+  id: string;
+  sender?: ReactNode;
+  question: ReactNode;
+  children: ReactNode;
 }) {
-  const rows: { event: ToolActivityEvent; kind: string | undefined; coordination: string | undefined }[] =
-    events
-      .map((event) => ({
-        event,
-        kind: toolActivityKind(event.kind),
-        coordination: coordination(event.kind, en, run.mode),
-      }))
-      .filter((row) => !!row.kind || !!row.coordination);
-  if (!rows.length) return null;
-  const counts = new Map<string, number>();
-  for (const row of rows) if (row.kind) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1);
-  const summary = [
-    'read',
-    'edit',
-    'test',
-    'skill',
-    'mcp_query',
-    'symbols',
-    'definition',
-    'other',
-    'terminal',
-    'observed',
-  ]
-    .filter((kind) => counts.has(kind))
-    .map((kind) => `${toolActivityLabel(kind, en)} ${counts.get(kind)}${en ? '' : ' 次'}`)
-    .join(' · ');
-  const coordinationCount = rows.filter((row) => row.coordination).length;
-  const activity = rows.map(({ event }) => event);
-  const end = Math.max(run.created, ...activity.map((event) => event.at));
   return (
-    <details className="tool-activity" data-testid="tool-activity">
-      <summary>
-        <span className="tool-activity-chevron">
-          <Icon name="down" size={13} />
-        </span>
-        <Icon name="command" size={15} />
-        <span className="tool-activity-duration">
-          {en ? 'Tool activity' : '工具活动'} · {formatDuration(end - run.created, en)}
-        </span>
-        <span className="tool-activity-summary">
-          {summary ||
-            (coordinationCount
-              ? en
-                ? `${coordinationCount} coordination updates`
-                : `${coordinationCount} 条调度进展`
-              : en
-                ? 'Recorded'
-                : '已记录')}
-        </span>
-      </summary>
-      <div className="tool-activity-list">
-        {activity.map((event) => {
-          const kind = toolActivityKind(event.kind);
-          if (!kind)
-            return (
-              <div className="tool-activity-row" key={event.sequence}>
-                <Icon name="graph" size={14} />
-                <span>
-                  {coordination(event.kind, en, run.mode) ?? (en ? 'Coordination update' : '调度进展')}
-                </span>
-                <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
-              </div>
-            );
-          return (
-            <div className="tool-activity-row" key={event.sequence}>
-              <Icon
-                name={
-                  kind === 'read' ? 'page' : kind === 'edit' ? 'diff' : kind === 'test' ? 'check' : 'command'
-                }
-                size={14}
-              />
-              <span>
-                {run.mode === 'work' ? (en ? 'Here' : '当前会话') : 'Work'} · {toolActivityLabel(kind, en)}
-              </span>
-              <time dateTime={new Date(event.at).toISOString()}>{when(event.at)}</time>
-              <small>
-                {kind === 'observed' || kind === 'terminal'
-                  ? en
-                    ? 'Recorded'
-                    : '已记录'
-                  : en
-                    ? 'Requested'
-                    : '已请求'}
-              </small>
-            </div>
-          );
-        })}
-      </div>
-      {run.mode !== 'ask' && run.mode !== 'plan' && (
-        <button type="button" className="outline tool-activity-workflow" onClick={() => workflow(run.id)}>
-          <Icon name="graph" size={14} />
-          {en ? 'Open dispatch and Work flow' : '查看主会话调度与 Work 执行'}
-        </button>
-      )}
-    </details>
+    <article className="turn" data-turn={id}>
+      {sender && <div className="message-sender">{sender}</div>}
+      <div className="question">{question}</div>
+      {children}
+    </article>
   );
 }
 
@@ -405,25 +282,24 @@ function Turn({
   events,
   inspect,
   restore,
-  checkRun,
   environment,
   inbox,
-  workflow,
-  inline,
-  modern,
+  worker,
+  canApprove,
+  projectResults,
   summary,
   cursor,
   epoch,
   grant,
-}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'workflow' | 'commands' | 'inline' | 'epoch'> & {
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'commands' | 'epoch'> & {
   children: ReactNode;
   run: Run;
   previous: Run | undefined;
   followUp: ((choice?: 'build' | 'ask', option?: string) => void) | undefined;
   restore: Restore;
-  checkRun: Props['checkRun'];
   environment: Props['environment'];
-  modern: boolean;
+  canApprove: boolean;
+  projectResults: boolean;
   summary: boolean;
   cursor: number;
   grant: Grant | undefined;
@@ -433,30 +309,76 @@ function Turn({
     !tools.allow('chat') || commands.clearing(run.session) || commands.busy('control', run.id, run.revision);
   const [observing, observe] = useState(false);
   const [history, showHistory] = useState(false);
-  const relevant = events.filter((e) => e.run === run.id);
+  const relevant = events.filter((e) => e.run === run.id && e.session === run.session);
+  const reading = relevant.some((e) => e.kind === 'inspection.started' || e.kind === 'inspection.completed');
   const diff = run.input.indexOf('\n\n[Diff reference ');
   const split = referenceStart(run.input);
   const streamed = relevant.map((e) => e.text ?? '').join('');
   const recoverable = recoverableTurn(run);
+  const bridgeStopped = engineeringMode(run.mode) && run.reason === 'BRIDGE_LOST' && run.state === 'failed';
   const checked =
     engineeringMode(run.mode) &&
     run.state === 'completed' &&
     /^Verified isolated candidate [a-f0-9]{64}$/.test(run.answer);
   const text = checked
     ? run.review
-      ? run.mode === 'work'
-        ? en
-          ? 'Changes made here passed the isolated checks. Review them below.'
-          : '当前会话已完成修改并通过隔离检查。可在下方核对改动。'
-        : en
-          ? 'Main received the verified changes from Work. Review the result below.'
-          : '主会话已收到 Work 的修改和检查结果。隔离检查通过，可在下方验收。'
+      ? en
+        ? 'No detailed reply was recorded. Inspect the changes and checks below.'
+        : '本轮缺少详细回复，请核对下方变更和检查记录。'
       : en
         ? 'Tests passed again. The original changes show the current review status.'
         : '复验通过。可在原修改下查看验收状态。'
     : run.answer || (run.state === 'running' ? streamed : '');
-  const timeline = relevant.filter((e) => !e.text && (!modern || !toolActivityKind(e.kind)));
-  const answered = modern && run.state === 'completed' && !!run.answer;
+  const engineering = engineeringMode(run.mode) && !reading && (!checked || run.review);
+  const started = relevant.some(
+    (e) =>
+      [
+        'model.plan',
+        'model.dispatch',
+        'model.assigned',
+        'model.reported',
+        'model.reviewer',
+        'main.reporting',
+      ].includes(e.kind) || toolEvent(e.kind),
+  );
+  // Older failures may have rolled out of the short project event window.
+  // Only expose a Worker link if a transcript or handoff actually exists.
+  const historical =
+    run.state === 'review' ||
+    run.state === 'cancelled' ||
+    (run.state === 'failed' &&
+      (bridgeStopped ||
+        run.reason?.startsWith('MODEL_') ||
+        ['NO_CHANGE', 'NO_PROGRESS', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(run.reason ?? '')));
+  const {
+    trace,
+    team,
+    pending: teamPending,
+    failed: teamFailed,
+    reload: reloadTeam,
+  } = useTurnTrace(tools, run, relevant, !!worker && engineering && (started || run.review || historical));
+  const hasWorker =
+    engineering &&
+    (bridgeStopped ||
+      run.review ||
+      started ||
+      !!trace?.developer.assignment ||
+      !!trace?.reviewer?.assignment ||
+      !!trace?.hasTools);
+  const activity =
+    engineering &&
+    !teamPending &&
+    !teamFailed &&
+    (!!trace?.hasTools ||
+      !!trace?.developer.assignment ||
+      !!trace?.reviewer?.assignment ||
+      (started && run.state === 'running') ||
+      relevant.some((e) => toolEvent(e.kind)));
+  const timeline = relevant.filter(
+    (e) =>
+      !e.text && !toolEvent(e.kind) && !['model.step', 'model.assigned', 'model.reported'].includes(e.kind),
+  );
+  const answered = run.state === 'completed' && !!run.answer;
   const question = followUp && questionFor(run);
   const plan = followUp && isPlanReply(run, previous);
   const choices = question ? planChoices(run) : [];
@@ -470,8 +392,8 @@ function Turn({
         ? 'Waiting for the composer…'
         : '正在准备输入框…';
   function eventName(kind: string) {
-    const tool = toolActivityKind(kind);
-    if (tool) return toolActivityLabel(tool, en);
+    if (kind === 'inspection.started') return en ? 'Reading approved snapshots' : '开始分析已批准的文件快照';
+    if (kind === 'inspection.completed') return en ? 'Read-only analysis completed' : '只读分析完成';
     const step = coordination(kind, en, run.mode);
     if (step) return step;
     const [type, state] = kind.split('.');
@@ -496,31 +418,33 @@ function Turn({
       {eventName(e.kind)} · {when(e.at)}
     </p>
   ));
-  const traceLabel = run.terminal ? (en ? 'Observe terminal' : '终端观察') : en ? 'Tool trace' : '工具轨迹';
+  const traceLabel = en ? 'Observe terminal' : '终端观察';
   const historyLabel = en ? 'Timeline' : '执行时间线';
   const cancellable = ['queued', 'running', 'approval', 'paused'].includes(run.state);
   // Keep the control's space while the first events catch up with the thread.
-  const historyButton = modern && (timeline.length > 0 || cancellable) && (
-    <button
-      type="button"
-      className="history-trigger"
-      aria-label={historyLabel}
-      title={historyLabel + (timeline.length ? ' · ' + timeline.length : '')}
-      disabled={!timeline.length}
-      aria-expanded={history && !!timeline.length}
-      onClick={() => showHistory(!history)}
-    >
-      <Icon name="history" size={16} />
-    </button>
-  );
-  const historyDetails = modern && history && records.length > 0 && <div className="timeline">{records}</div>;
+  const historyButton = !(projectResults && engineeringMode(run.mode)) &&
+    (timeline.length > 0 || cancellable) && (
+      <button
+        type="button"
+        className="history-trigger"
+        aria-label={historyLabel}
+        title={historyLabel + (timeline.length ? ' · ' + timeline.length : '')}
+        disabled={!timeline.length}
+        aria-expanded={history && !!timeline.length}
+        onClick={() => showHistory(!history)}
+      >
+        <Icon name="history" size={16} />
+      </button>
+    );
+  const historyDetails = history && records.length > 0 && <div className="timeline">{records}</div>;
   async function control(command: 'pause' | 'resume' | 'cancel') {
     await commands.control(run, command);
   }
   return (
-    <article className="turn" data-turn={run.id}>
-      <div className="question">
-        {split < 0 ? (
+    <MessageTurn
+      id={run.id}
+      question={
+        split < 0 ? (
           requestText(run.input, en)
         ) : (
           <>
@@ -532,30 +456,50 @@ function Turn({
               {requestText(run.input.slice(split + 2), en)}
             </details>
           </>
-        )}
-      </div>
-      {!answered && (
+        )
+      }
+    >
+      {!answered && !(activity && run.state === 'running') && (
         <header>
-          {!modern && (
-            <>
-              <Mark size={24} />
-              <b>{textModes[run.mode]}</b>
-            </>
-          )}
-          {modern && <small className="turn-mode">{textModes[run.mode]}</small>}
+          <small className="turn-mode">{textModes[run.mode]}</small>
           <small>{when(run.created)}</small>
-          {interrupted(run) ? (
+          {run.delivery === 'working' ? (
+            <span className="status" data-state="running">
+              {en ? 'Working…' : '正在处理…'}
+            </span>
+          ) : engineeringMode(run.mode) && run.state === 'review' ? (
+            <span className="status" data-state="review">
+              {en ? 'Unconfirmed outcome' : '结果未确认'}
+            </span>
+          ) : interrupted(run) ? (
             <span className="status" data-state={run.state}>
               {en ? 'Interrupted' : '已中断'}
             </span>
           ) : (
             <Status state={run.state} en={en} />
           )}
-          {historyButton}
+          {!run.delivery && historyButton}
         </header>
       )}
-      {modern && <ToolActivity run={run} events={relevant} en={en} workflow={workflow} />}
-      {text && <Text value={choiceIntro(text, choices)} />}
+      {activity && (
+        <ToolActivity
+          trace={trace}
+          events={relevant}
+          state={run.state}
+          delivery={run.delivery}
+          actor={run.mode === 'work' ? 'work' : 'main'}
+          request={tools.workerStep && run.mode === 'work' ? tools.request : undefined}
+          {...(team && { team })}
+          {...(worker && {
+            openWorker: (reviewer: boolean, workerId?: string) => worker(run.id, reviewer, workerId),
+          })}
+          en={en}
+        />
+      )}
+      {run.mode === 'work' && (
+        <SubagentActivity team={team} member={team?.members[0]} request={tools.request} en={en} />
+      )}
+      {text && !(activity && run.delivery === 'working') && <Text value={choiceIntro(text, choices)} />}
       {followUp && (question || plan) && (
         <div className="turn-options">
           {choices.length > 0 && (
@@ -583,7 +527,13 @@ function Turn({
           {question && (
             <button type="button" className="outline" onClick={() => followUp()}>
               <Icon name="chat" size={14} />
-              {en ? 'Reply' : '补充信息'}
+              {run.delivery === 'conflict'
+                ? en
+                  ? 'Edit the request'
+                  : '调整需求'
+                : en
+                  ? 'Reply'
+                  : '补充信息'}
             </button>
           )}
           {plan && !question && (
@@ -621,79 +571,128 @@ function Turn({
           )}
         </div>
       )}
-      {recoverable && (
+      {recoverable && !bridgeStopped && (
         <ResumeTurn key={run.revision} tools={tools} run={run} restore={restore} streamed={streamed} />
       )}
-      {engineeringMode(run.mode) && run.reason && !recoverable && (
+      {bridgeStopped && followUp && (
+        <div className="wrap">
+          <button type="button" className="outline" onClick={() => followUp()}>
+            <Icon name="chat" size={14} />
+            {en ? 'Reply' : '回复'}
+          </button>
+          <button
+            type="button"
+            className="outline"
+            disabled={!canInsert}
+            onClick={() => restore.insert(run, split < 0 ? run.input : run.input.slice(0, split))}
+          >
+            {en ? 'Edit original request' : '编辑原需求'}
+          </button>
+        </div>
+      )}
+      {engineeringMode(run.mode) && run.reason && !recoverable && !bridgeStopped && (
         <p className="warning">
-          {run.reason === 'CONFLICT' && run.state === 'failed'
+          {reading && run.state === 'review'
             ? en
-              ? 'The project changed or the file name is taken. Rescan the files in Build settings.'
-              : '项目内容有变化或文件名已被占用。请在构建设置中重新扫描文件。'
-            : run.reason === 'TEST_FAILED'
+              ? 'Read-only analysis was interrupted. No project program or edit was requested. Usage is unconfirmed, so I did not resubmit.'
+              : '只读分析中断了，没有执行项目程序或请求修改。本次用量尚未确认，我没有重复发送。'
+            : run.reason === 'CONFLICT' && run.state === 'failed'
               ? en
-                ? 'The pinned test failed. Review the original candidate for the test result.'
-                : '原测试未通过。请在原候选的差异与证据中查看复验结果。'
-              : run.state === 'review' || run.reason === 'REVIEW'
-                ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
-                  (en
-                    ? 'Check the original build, tool trace and receipts before submitting more work.'
-                    : '工程执行结果待核查。请先查看原构建、工具轨迹和回执，避免重复执行。')
-                : run.reason === 'BRIDGE_LOST'
-                  ? en
-                    ? 'The isolated execution bridge disconnected before the Worker result was confirmed. Review the tool trace and then send a new instruction if you want to continue.'
-                    : '隔离执行环境在工作会话回报前中断，结果无法确认。请先查看工具轨迹，再决定是否输入新的继续指令。'
+                ? 'The project changed or the file name is taken. I left your files untouched.'
+                : '项目内容有变化或文件名已被占用。我没有覆盖原文件。'
+              : run.reason === 'TEST_FAILED'
+                ? en
+                  ? 'The changes failed the checks. I did not save them.'
+                  : '修改没有通过检查，未保存到项目。'
+                : run.state === 'review' || run.reason === 'REVIEW'
+                  ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                    (en
+                      ? 'I could not confirm the outcome, so I stopped to avoid repeating the operation. You can continue chatting here.'
+                      : '我还不能确认结果。为避免重复修改，我已暂停操作。你可以在这里继续提问。')
                   : run.reason === 'UNAVAILABLE'
                     ? en
-                      ? 'Build was stopped before the Worker started. Check the project isolation environment, model binding and local bridge.'
-                      : '工作会话尚未启动。请检查项目的构建环境和模型设置。'
+                      ? 'I could not start the task. Your project files are unchanged.'
+                      : '我暂时无法开始修改，项目文件保持原样。'
                     : reasonText(run.reason, en)}
         </p>
       )}
       {run.state === 'running' &&
+        !run.delivery &&
+        !activity &&
         (engineeringMode(run.mode) ? (
           <p className="muted">
-            {run.mode === 'work'
+            {reading
               ? en
-                ? 'Working directly in this conversation…'
-                : '正在当前会话中执行开发任务…'
-              : en
-                ? 'Main is coordinating the work…'
-                : '主会话正在协调开发任务…'}
+                ? 'Analyzing approved snapshots…'
+                : '正在只读分析已批准的文件快照…'
+              : run.mode === 'work'
+                ? en
+                  ? 'Working directly in this conversation…'
+                  : '正在当前会话中执行开发任务…'
+                : relevant.some((event) => event.kind === 'main.reporting')
+                  ? en
+                    ? 'Main is summarizing the verified changes…'
+                    : '主会话正在汇总已核对的变更…'
+                  : en
+                    ? 'Main is coordinating the work…'
+                    : '主会话正在协调开发任务…'}
           </p>
         ) : (
           <ModelWait key={text.length} started={!!text} en={en} />
         ))}
-      {/* The thread can arrive before its events. Keep the disclosure in place
-          so the first event cannot move Cancel between pointerdown and up. */}
-      {!modern && (cancellable || timeline.length > 0) && (
-        <details className="timeline">
-          <summary>
-            {historyLabel} · {timeline.length || '—'}
-          </summary>
-          {!timeline.length && (
-            <p>
-              {en
-                ? 'No timeline entries for this run in the current view.'
-                : '当前视图暂无本次运行的时间线记录。'}
-            </p>
-          )}
-          {records}
-        </details>
+      {answered && run.delivery === 'saved' && run.webPage && <ReplyPage page={run.webPage} />}
+      {teamFailed && (
+        <button type="button" className="outline worker-link" onClick={reloadTeam}>
+          {en ? 'Reload Worker' : '重新读取 Worker'}
+        </button>
       )}
+      {worker &&
+        run.mode === 'build' &&
+        hasWorker &&
+        !teamPending &&
+        !teamFailed &&
+        (team && team.members.length > 1 ? (
+          <div className="worker-links">
+            {team.members.map((m) => (
+              <button
+                type="button"
+                className="outline worker-link"
+                key={m.workerId}
+                onClick={() => worker(run.id, false, m.workerId)}
+              >
+                <Icon name="chat" size={15} />
+                {en ? 'View Worker conversation' : '查看 Worker 会话'} · {m.module} · {m.workerId.slice(0, 8)}
+                <Icon name="arrow" size={13} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button type="button" className="outline worker-link" onClick={() => worker(run.id)}>
+            <Icon name="chat" size={15} />
+            {en ? 'View Worker conversation' : '查看 Worker 会话'}
+            <Icon name="arrow" size={13} />
+          </button>
+        ))}
       {!answered && historyDetails}
-      {inline && run.state === 'approval' && (
+      {canApprove && run.state === 'approval' && (
         <TurnApproval
           tools={tools}
           run={run}
           epoch={epoch}
           cursor={cursor}
           decisions={commands.decisions}
+          projectResults={projectResults}
           grant={grant}
         />
       )}
       {summary && (
-        <ChangeSummary key={'changes:' + run.revision} tools={tools} run={run.id} inspect={inspect} />
+        <ChangeSummary
+          key={'changes:' + run.revision}
+          tools={tools}
+          run={run.id}
+          inspect={inspect}
+          saved={run.delivery === 'saved'}
+        />
       )}
       {children}
       <div className={answered ? 'response-actions' : 'wrap'}>
@@ -701,41 +700,42 @@ function Turn({
           <>
             <small className="turn-mode">{textModes[run.mode]}</small>
             <CopyAnswer text={text} en={en} />
-            {historyButton}
+            {!run.delivery && historyButton}
           </>
         )}
-        {run.review && !summary && (
+        {run.review && !summary && run.delivery !== 'working' && (
           <button type="button" className="outline" onClick={() => inspect(run.id)}>
             <Icon name="diff" />
-            {en ? 'Inspect changes' : '审查差异与证据'}
+            {run.delivery ? (en ? 'View changes' : '查看变更') : en ? 'Inspect changes' : '审查差异与证据'}
           </button>
         )}
-        {engineeringMode(run.mode) && (run.state === 'review' || run.reason === 'REVIEW') && (
-          <button type="button" className="outline" onClick={() => checkRun(run.id)}>
-            {en ? 'Check build records' : '核查工程记录'}
-          </button>
-        )}
-        {engineeringMode(run.mode) &&
+        {!run.delivery &&
+          engineeringMode(run.mode) &&
           run.state === 'failed' &&
           !recoverable &&
+          !bridgeStopped &&
           run.reason !== 'TEST_FAILED' && (
             <button type="button" className="outline" onClick={environment}>
               {en ? 'Check environment' : '检查执行环境'}
             </button>
           )}
-        {engineeringMode(run.mode) && (
-          <button
-            type="button"
-            className={answered ? undefined : 'outline'}
-            aria-label={traceLabel}
-            title={traceLabel}
-            aria-expanded={observing}
-            onClick={() => observe((v) => !v)}
-          >
-            {answered ? <Icon name="code" size={16} /> : traceLabel}
-          </button>
-        )}
-        {!inline && run.state === 'approval' && (
+        {!run.delivery &&
+          run.terminal &&
+          !reading &&
+          engineeringMode(run.mode) &&
+          (!answered || checked || run.review) && (
+            <button
+              type="button"
+              className={answered ? undefined : 'outline'}
+              aria-label={traceLabel}
+              title={traceLabel}
+              aria-expanded={observing}
+              onClick={() => observe((v) => !v)}
+            >
+              {answered ? <Icon name="code" size={16} /> : traceLabel}
+            </button>
+          )}
+        {!canApprove && run.state === 'approval' && (
           <button type="button" className="primary" onClick={inbox}>
             {en ? 'View approval' : '查看审批范围'}
           </button>
@@ -750,7 +750,7 @@ function Turn({
             {run.state === 'paused' ? (en ? 'Resume' : '继续') : en ? 'Pause' : '暂停'}
           </button>
         )}
-        {cancellable && !(inline && run.state === 'approval') && (
+        {cancellable && !(canApprove && run.state === 'approval') && (
           <Confirm
             label={en ? 'Cancel run' : '取消运行'}
             title={en ? 'Cancel this run?' : '取消本次运行？'}
@@ -769,7 +769,7 @@ function Turn({
       </div>
       {answered && historyDetails}
       {observing && <ToolObservation key={'trace:' + run.revision} tools={tools} run={run.id} />}
-    </article>
+    </MessageTurn>
   );
 }
 function BranchContext({ thread, tools }: { thread: ThreadPage; tools: Tools }) {
@@ -913,17 +913,16 @@ function SessionActions({
     preview === null || (!!preview && current.state === 'open' && preview.draftRevision !== draftRevision);
   const ready = preview && !disabled && !changed;
   const archived = current.state === 'archived';
-  const role = menu ? 'menuitem' : undefined;
   function dismiss() {
-    menu?.toggle(false);
-    menu?.trigger.current?.focus({ preventScroll: true });
+    menu.toggle(false);
+    menu.trigger.current?.focus({ preventScroll: true });
   }
   const actions = (
     <>
       {current.parent && (
         <button
           type="button"
-          role={role}
+          role="menuitem"
           onClick={() => {
             dismiss();
             if (current.parent) choose(current.parent);
@@ -933,16 +932,13 @@ function SessionActions({
           {en ? 'Parent conversation' : '返回父会话'}
         </button>
       )}
-      {!menu && <span className="spacer" />}
       <button
         type="button"
-        role={role}
+        role="menuitem"
         disabled={!canBranch}
         onClick={() => {
           dismiss();
-          void followChat(
-            branch.create(conversationName(current, en).slice(0, 96) + (en ? ' · Branch' : ' · 分支')),
-          );
+          void followChat(branch.create(current));
         }}
       >
         <Icon name="branch" size={16} />
@@ -950,40 +946,38 @@ function SessionActions({
       </button>
       <button
         type="button"
-        role={role}
+        role="menuitem"
         disabled={!canArchive}
         onClick={() => {
           dismiss();
           void change(archived ? 'resume' : 'archive');
         }}
       >
-        {menu && <Icon name={archived ? 'restore' : 'archive'} size={16} />}
+        <Icon name={archived ? 'restore' : 'archive'} size={16} />
         {archived ? (en ? 'Restore' : '恢复') : en ? 'Archive' : '归档'}
       </button>
       <button
         type="button"
-        role={role}
-        className={menu ? 'clear-action' : 'outline'}
+        role="menuitem"
+        className="clear-action"
         disabled={disabled}
         onClick={() => {
           dismiss();
           void open();
         }}
       >
-        {menu && <Icon name="trash" size={16} />}
+        <Icon name="trash" size={16} />
         {label}
       </button>
     </>
   );
   return (
     <>
-      {menu
-        ? menu.open && (
-            <SessionMenu trigger={menu.trigger} toggle={menu.toggle} en={en}>
-              {actions}
-            </SessionMenu>
-          )
-        : actions}
+      {menu.open && (
+        <SessionMenu trigger={menu.trigger} toggle={menu.toggle} en={en}>
+          {actions}
+        </SessionMenu>
+      )}
       {review && (
         <Modal title={en ? 'Clear session content?' : '清除会话内容？'} close={close}>
           <b>{conversationName(current, en)}</b>
@@ -1052,6 +1046,22 @@ function SessionActions({
 }
 
 export function Chat(props: Props) {
+  return (
+    <ReplyResources
+      value={{
+        tools: props.tools,
+        index: props.snapshot.index,
+        active: props.active && !props.settingsOpen,
+        open: props.openReplyFile,
+        supported: props.replyFiles,
+      }}
+    >
+      <ChatBody {...props} />
+    </ReplyResources>
+  );
+}
+
+function ChatBody(props: Props) {
   const { tools, snapshot, session, epoch, choose, events, anchor, clear } = props;
   const { request, error, lang: en, refresh } = tools;
   const { drafts, modes, title, bookmarks, unavailable: missing } = props;
@@ -1115,9 +1125,23 @@ export function Chat(props: Props) {
   const [value, edit] = useState(cached?.text ?? ''),
     [selectedMode, select] = useState<Mode | undefined>(modes.get(session) ?? cached?.mode),
     [sent, setSent] = useState<{ session: string; text: string }>();
-  const mode = activeMode(
+  const [newPermission, setNewPermission] = useState<PermissionMode>(props.defaultPermission);
+  const newPermissionTouched = useRef(false);
+  useLayoutEffect(() => {
+    if (session) {
+      newPermissionTouched.current = false;
+      return;
+    }
+    if (!newPermissionTouched.current) setNewPermission(props.defaultPermission);
+  }, [session, props.defaultPermission]);
+  const worker = props.workerSource;
+  const allowedModes = modeChoices.filter(
+    (m) => !worker || m === 'ask' || (worker.role === 'developer' && m === 'work'),
+  );
+  const preferred = activeMode(
     selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? props.defaultMode,
   );
+  const mode = allowedModes.includes(preferred) ? preferred : (allowedModes[0] ?? 'ask');
   const { onMode } = props;
   useLayoutEffect(() => {
     onMode?.(mode);
@@ -1126,8 +1150,14 @@ export function Chat(props: Props) {
     { status: 'idle' | 'checking' | 'error' } | { status: 'ready'; readiness: Readiness }
   >({ status: 'idle' });
   const canRead = props.active && tools.allow('chat');
+  // Super and Work share the same environment. Switching between them must
+  // not invalidate a result (or a read in flight). Sending still checks afresh.
+  const needsEnvironment = engineeringMode(mode);
   const checkSequence = useRef(0);
   const { state: buildState, check: recheckDefaults } = props.build;
+  // Paired pages can read an existing declaration but never receive the
+  // direct window's automatic setup projection.
+  const awaitingDefaults = props.build.enabled && buildState === undefined;
   const checkBuild = useCallback(async () => {
     const id = ++checkSequence.current;
     setBuildCheck({ status: 'checking' });
@@ -1144,19 +1174,13 @@ export function Chat(props: Props) {
     }
   }, [request, recheckDefaults]);
   useEffect(() => {
-    if (
-      !engineeringMode(mode) ||
-      !canRead ||
-      props.settingsOpen ||
-      buildState === undefined ||
-      preparing(buildState)
-    ) {
+    if (!needsEnvironment || !canRead || props.settingsOpen || awaitingDefaults || preparing(buildState)) {
       checkSequence.current++;
       setBuildCheck({ status: 'idle' });
       return;
     }
     void checkBuild();
-  }, [mode, canRead, props.settingsOpen, checkBuild, buildState]);
+  }, [needsEnvironment, canRead, props.settingsOpen, checkBuild, awaitingDefaults, buildState]);
   useEffect(() => {
     if (buildCheck.status !== 'ready' || buildCheck.readiness.state !== 'declared') return;
     const until = buildCheck.readiness.expires - Date.now() - 15000;
@@ -1180,6 +1204,8 @@ export function Chat(props: Props) {
   const [phase, setPhase] = useState<'checking' | 'sending'>(),
     [rev, revision] = useState<number | undefined>(cached?.base);
   const busy = !!phase;
+  const { onBusy } = props;
+  useLayoutEffect(() => onBusy?.(busy || !!pending), [busy, pending, onBusy]);
   const saving = useRef<Promise<DraftOutcome> | undefined>(undefined);
   const [savingDraft, setSavingDraft] = useState(false);
   const draftRead = useRef(0);
@@ -1334,6 +1360,7 @@ export function Chat(props: Props) {
     if (sent?.session === session && thread) setSent(undefined);
   }, [sent, session, thread]);
   function write(text: string, selection: Mode, base = rev) {
+    showNotSent(undefined);
     const choice = activeMode(selection);
     // Editing while the original save is in flight must not discard its key.
     const dirty = text !== value || drafts.get(session)?.dirty || !!conflict;
@@ -1341,9 +1368,8 @@ export function Chat(props: Props) {
     if (
       !pending &&
       !conflict &&
-      stored?.session === session &&
-      stored.revision === base &&
-      stored.text === text
+      ((!session && !text) ||
+        (stored?.session === session && stored.revision === base && stored.text === text))
     )
       drafts.delete(session);
     else drafts.set(session, { text, mode: choice, base, ...(pending && { pending }), dirty });
@@ -1377,12 +1403,20 @@ export function Chat(props: Props) {
   }
   async function persist(command: Save): Promise<Saved> {
     const { text, key, base } = command;
-    const result = await request<{ revision: number }>({
-      action: 'save',
-      key,
-      revision: base,
-      text,
-      session,
+    const body = { action: 'save', key, revision: base, text, session } satisfies WebCommand;
+    const result = await request<{ revision: number }>(body).catch(async (error: unknown) => {
+      if (!props.projectResults || error instanceof NotSent || !receiving()) throw error;
+      // A draft acknowledgement can be lost independently of a submit.
+      // Adopt only the original accepted revision, never a newer writer's text.
+      const receipt = await recoverIntent(request, command, bindWrite(tools.project, body));
+      if (!receipt || receipt.reference !== undefined || !receiving()) throw error;
+      if (receipt.state === 'declined') {
+        if (receipt.reason === 'CONFLICT') throw Error('CONFLICT');
+        throw new NotSent(receipt.reason ?? 'DENIED');
+      }
+      const saved = await loadDraft();
+      if (saved.revision !== receipt.revision || saved.text !== text) throw Error('CONFLICT');
+      return saved;
     });
     if (result.revision !== base + 1) throw Error('REVIEW');
     return { text, revision: result.revision };
@@ -1672,52 +1706,207 @@ export function Chat(props: Props) {
     !!props.modelSelection &&
     !!snapshot.model &&
     (activeModel?.provider !== snapshot.model.provider || activeModel?.model !== snapshot.model.model);
-  const buildIssue: BuildPreflightIssue | undefined = engineeringMode(mode)
+  const discussing = !!(
+    tools.teams &&
+    mode === 'build' &&
+    !worker &&
+    !anchor &&
+    discussion(value) &&
+    headPage?.items.some((r) => r.session === session && r.delivery === 'working')
+  );
+  const sendMode = discussing ? 'ask' : mode;
+  const preflight = useTurnPreview(
+    request,
+    props.turnPreview &&
+      canRead &&
+      !props.settingsOpen &&
+      !tooLong &&
+      value.trim() &&
+      (sendMode === 'build' || sendMode === 'work') &&
+      activeModel
+      ? {
+          action: 'turnPreview',
+          text: value,
+          mode: sendMode,
+          ...(models.data && { binding: { revision: models.data.revision, ...props.modelSelection } }),
+        }
+      : undefined,
+    JSON.stringify([
+      tools.project.id,
+      tools.project.trust,
+      epoch,
+      session,
+      snapshot.index,
+      buildState,
+      snapshot.model?.revision,
+    ]),
+  );
+  const preview = preflight.view;
+  const inspect = preview?.kind === 'inspect';
+  const showInspection = preflight.layout?.kind === 'inspect';
+  const previewBlocked =
+    preflight.pending || preview === null || (!!preview && preview.issue !== 'none') || (inspect && !!anchor);
+  const buildIssue: BuildPreflightIssue | undefined = engineeringMode(sendMode)
     ? buildPreflightIssue(
         buildCheck.status === 'ready' ? buildCheck.readiness : undefined,
         modelOverride,
         buildCheck.status === 'error',
       )
     : undefined;
-  const waitingForBuild = preparing(buildState);
+  const waitingForBuild = awaitingDefaults || preparing(buildState);
   const starter = buildState === 'starter';
   const autoHint =
-    !starter && buildState !== 'ready' && buildState !== 'manual' && buildState !== 'busy'
-      ? defaultBuildText(buildState, en)
-      : '';
+    !starter && buildState !== 'ready' && buildState !== 'manual' ? defaultBuildText(buildState, en) : '';
   const buildBlocked =
-    engineeringMode(mode) &&
-    (!!buildIssue || waitingForBuild || buildState === 'failed' || buildState === 'review');
+    canRead &&
+    engineeringMode(sendMode) &&
+    (previewBlocked ||
+      (!inspect &&
+        (!!buildIssue ||
+          waitingForBuild ||
+          buildState === 'failed' ||
+          buildState === 'error' ||
+          buildState === 'review')));
   const ready =
     !!activeModel &&
     (!models.enabled ||
       (!!models.data && (selectedModel?.ready ?? models.data.ready) && !models.pending && !models.busy));
   const needsSetup = models.enabled && !!models.data && !ready && !models.pending && !models.busy;
-  const chosen = props.permissions.get(session);
-  const connection = props.modelSelection?.connection ?? models.data?.current ?? null;
-  const grant =
-    ready &&
-    models.enabled &&
-    chosen &&
-    chosen.connection === connection &&
-    chosen.revision === models.data?.revision &&
-    chosen.model === activeModel?.model &&
-    chosen.provider === activeModel.provider
-      ? chosen
-      : undefined;
+  const { permissions } = props;
+  const chosen = permissions.get(session);
+  const connection = props.modelSelection?.connection ?? (models.data ?? models.display)?.current ?? null;
+  const saved = models.data?.permission;
+  const savingPermission = models.savingPermission || models.permissionPending;
+  const bound =
+    saved?.session === session &&
+    saved.revision > 0 &&
+    saved.mode !== 'ask' &&
+    saved.model === activeModel?.model &&
+    saved.provider === activeModel?.provider &&
+    (saved.connection ?? null) === connection;
   const displayGrant =
     chosen &&
     chosen.connection === connection &&
     chosen.model === activeModel?.model &&
-    chosen.revision === snapshot.model?.revision
+    chosen.provider === activeModel.provider &&
+    chosen.revision === snapshot.model?.revision &&
+    (!session ||
+      !models.data ||
+      (bound && chosen.permissionRevision === saved.revision && chosen.mode === saved.mode))
       ? chosen
       : undefined;
-  function changePermission(next: PermissionMode) {
-    if (!props.direct || !models.enabled || !tools.allow('work') || !activeModel || !models.data || !ready)
+  const grant =
+    props.direct && models.remember && ready && !savingPermission && (!session || bound)
+      ? displayGrant
+      : undefined;
+  // Only the mode survives a reload. Keep the submission maps if and only
+  // if this window already owns the very same permission revision.
+  useLayoutEffect(() => {
+    if (!session || !models.data || !saved || savingPermission || !ready) return;
+    if (bound && activeModel && saved.mode !== 'ask') {
+      if (displayGrant) return;
+      permissions.set(session, {
+        mode: saved.mode,
+        connection,
+        provider: activeModel.provider,
+        model: activeModel.model,
+        revision: models.data.revision,
+        permissionRevision: saved.revision,
+        runs: new Map(),
+      });
+    } else if (!permissions.delete(session)) return;
+    permissionChanged((n) => n + 1);
+  }, [
+    session,
+    models.data,
+    saved,
+    savingPermission,
+    ready,
+    bound,
+    activeModel,
+    displayGrant,
+    permissions,
+    connection,
+  ]);
+  // A profile default applies only to the blank composer. Keep it in the
+  // same in-memory grant used by the first submission, without persisting a
+  // permission for a session that does not exist yet.
+  useLayoutEffect(() => {
+    if (
+      session ||
+      !props.direct ||
+      !models.remember ||
+      !ready ||
+      !activeModel ||
+      !models.data ||
+      savingPermission
+    )
       return;
-    if (next === 'ask') props.permissions.delete(session);
+    const existing = permissions.get('');
+    const matches =
+      existing &&
+      existing.mode === newPermission &&
+      existing.connection === connection &&
+      existing.provider === activeModel.provider &&
+      existing.model === activeModel.model &&
+      existing.revision === snapshot.model?.revision;
+    if (newPermission === 'ask') {
+      if (existing) {
+        permissions.delete('');
+        permissionChanged((n) => n + 1);
+      }
+      return;
+    }
+    if (matches) return;
+    permissions.set('', {
+      mode: newPermission,
+      provider: activeModel.provider,
+      model: activeModel.model,
+      connection,
+      revision: models.data.revision,
+      runs: new Map(),
+    });
+    permissionChanged((n) => n + 1);
+  }, [
+    session,
+    props.direct,
+    models.remember,
+    models.data,
+    ready,
+    activeModel,
+    savingPermission,
+    newPermission,
+    connection,
+    snapshot.model?.revision,
+    permissions,
+  ]);
+  function changePermission(next: PermissionMode) {
+    if (
+      !props.direct ||
+      !models.remember ||
+      !tools.allow('work') ||
+      !activeModel ||
+      !models.data ||
+      !ready ||
+      savingPermission
+    )
+      return;
+    if (!session) {
+      newPermissionTouched.current = true;
+      setNewPermission(next);
+    }
+    if (session) {
+      void models
+        .savePermission({
+          mode: next,
+          binding: { revision: models.data.revision, ...props.modelSelection },
+        })
+        .catch(error);
+      return;
+    }
+    if (next === 'ask') permissions.delete('');
     else
-      props.permissions.set(session, {
+      permissions.set('', {
         mode: next,
         provider: activeModel.provider,
         model: activeModel.model,
@@ -1727,7 +1916,26 @@ export function Chat(props: Props) {
       });
     permissionChanged((n) => n + 1);
   }
-  const reviewRun = thread?.items.find((item) => item.review)?.id;
+  function changeModel(next: SessionModel | undefined) {
+    if (
+      savingPermission ||
+      (props.modelSelection?.connection === next?.connection && props.modelSelection?.model === next?.model)
+    )
+      return;
+    if (session && models.data && saved && saved.mode !== 'ask')
+      void models
+        .savePermission({ mode: 'ask', binding: { revision: models.data.revision, ...next } })
+        .catch(error);
+    else if (!session) {
+      newPermissionTouched.current = true;
+      setNewPermission('ask');
+    }
+    props.setModelSelection(next);
+  }
+  // Keep the summary attached to the latest candidate even after automatic
+  // delivery settles. Older hosts did not always persist the review flag on
+  // the saved projection, so a saved delivery is a valid fallback identity.
+  const reviewRun = thread?.items.find((item) => item.review || item.delivery === 'saved')?.id;
   const latestBuild = headPage?.items[0];
   const previousPlan =
     thread && headPage?.cursor === thread.cursor && thread.items[0]?.id === latestBuild?.id
@@ -1797,7 +2005,145 @@ export function Chat(props: Props) {
       checking.current++;
     };
   }, [canRead, source, snapshot.index, current?.revision, conflict]);
+  // Enter during a read-only preflight belongs to this exact composer.
+  // Drop it on edits, navigation, changes of authority, or a hidden page.
+  const [notSent, showNotSent] = useState<string>();
+  const [queuedSend, queueSend] = useState<{
+    scope: string;
+    request: Tools['request'];
+    deadline: number;
+    after: string | undefined;
+    rescanFrom?: number;
+  }>();
+  const previousChange =
+    props.projectResults && engineeringMode(sendMode) && !inspect
+      ? headPage?.items.find(
+          (r) => r.session === session && (r.delivery === 'working' || r.delivery === 'ask'),
+        )
+      : undefined;
+  const queueAtHost =
+    tools.teams && !anchor && previousChange?.delivery === 'working' && preview?.issue === 'none';
+  const waitForChange =
+    !queueAtHost && previousChange?.delivery === 'working' && previousChange.state !== 'paused'
+      ? previousChange.id
+      : undefined;
+  const sendScope = JSON.stringify([
+    tools.project.id,
+    tools.project.trust,
+    session,
+    current?.revision,
+    worker,
+    mode,
+    sendMode,
+    value,
+    anchor,
+    props.modelSelection,
+    models.data?.revision,
+    grant?.mode,
+    grant?.permissionRevision,
+    saved?.revision,
+    anchor ? snapshot.index : undefined,
+  ]);
+  const starting = !inspect && (waitingForBuild || buildIssue === 'checking');
+  // A deliberate send can refresh a stale automatic scope once. Manual
+  // scopes and attached source locations need their original revision.
+  const canRescan =
+    props.projectResults &&
+    !anchor &&
+    !previousChange &&
+    !buildIssue &&
+    buildState === 'ready' &&
+    preview?.kind === 'change' &&
+    preview.issue === 'stale';
+  const rescan = useEffectEvent(() => void props.build.rescan());
+  const preparingSend = !!(
+    engineeringMode(sendMode) &&
+    preview !== null &&
+    (preflight.pending ||
+      canRescan ||
+      ((starting || waitForChange) && (!preview || ['environment', 'stale', 'none'].includes(preview.issue))))
+  );
+  const finishSend = useEffectEvent(() => void send());
+  const stopWaiting = useEffectEvent((code: string) => {
+    queueSend(undefined);
+    showNotSent(code);
+  });
+  const previousOutcome = queuedSend?.after
+    ? headPage?.items.find((r) => r.session === session && r.id === queuedSend.after)?.delivery
+    : undefined;
+  const invalidSend =
+    !canRead ||
+    props.settingsOpen ||
+    !!expired ||
+    unavailable ||
+    !!conflict ||
+    !ready ||
+    savingPermission ||
+    waitingForDraft ||
+    composing;
+  useEffect(() => {
+    if (!queuedSend) return;
+    const same = queuedSend.scope === sendScope && queuedSend.request === request;
+    if (!same || invalidSend || document.hidden) return queueSend(undefined);
+    const remaining = queuedSend.deadline - Date.now();
+    if (remaining <= 0) return stopWaiting('SEND_TIMEOUT');
+    if (
+      queuedSend.after &&
+      waitForChange !== queuedSend.after &&
+      previousOutcome !== 'saved' &&
+      !(queueAtHost && previousChange?.id === queuedSend.after && previousOutcome === 'working')
+    )
+      return stopWaiting('PREVIOUS_STOPPED');
+    if (canRescan && queuedSend.rescanFrom === undefined) {
+      queueSend({ ...queuedSend, rescanFrom: snapshot.index });
+      rescan();
+      return;
+    }
+    if (
+      queuedSend.rescanFrom !== undefined &&
+      !starting &&
+      !preflight.pending &&
+      (canRescan || buildState !== 'ready' || snapshot.index <= queuedSend.rescanFrom)
+    )
+      return stopWaiting('PROJECT_CHANGED');
+    if (!preparingSend) {
+      queueSend(undefined);
+      if (!buildBlocked) finishSend();
+      return;
+    }
+    const cancel = () => queueSend(undefined);
+    const timer = window.setTimeout(() => stopWaiting('SEND_TIMEOUT'), remaining);
+    document.addEventListener('visibilitychange', cancel);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', cancel);
+    };
+  }, [
+    queuedSend,
+    sendScope,
+    invalidSend,
+    preparingSend,
+    buildBlocked,
+    request,
+    waitForChange,
+    queueAtHost,
+    previousChange?.id,
+    previousOutcome,
+    canRescan,
+    snapshot.index,
+    buildState,
+    starting,
+    preflight.pending,
+  ]);
   async function send() {
+    showNotSent(undefined);
+    if (preparingSend && !invalidSend && !tooLong && !ime.current && value.trim() && !sending.current) {
+      queueSend(
+        (queued) =>
+          queued ?? { scope: sendScope, request, deadline: Date.now() + 120000, after: waitForChange },
+      );
+      return;
+    }
     if (
       unavailable ||
       expired ||
@@ -1808,6 +2154,7 @@ export function Chat(props: Props) {
       tooLong ||
       ime.current ||
       !ready ||
+      savingPermission ||
       buildBlocked ||
       waitingForDraft
     )
@@ -1822,7 +2169,8 @@ export function Chat(props: Props) {
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
     try {
-      if (engineeringMode(mode)) {
+      if (engineeringMode(sendMode) && !inspect) {
+        if (previousChange && !queueAtHost) throw new NotSent('PREVIOUS_PENDING');
         const readiness = await checkBuild();
         const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
         if (issue) throw new NotSent(issue === 'model' ? 'BUILD_MODEL' : 'BUILD_ENVIRONMENT');
@@ -1853,24 +2201,68 @@ export function Chat(props: Props) {
       if (!target) {
         const create = {
           action: 'create',
-          title: Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 48).join(''),
+          title:
+            (worker ? (worker.role === 'developer' ? 'Worker · ' : 'Reviewer · ') : '') +
+            Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 48).join(''),
+          ...(worker && { worker }),
           key: key(),
         } satisfies WebCommand;
-        pin({ key: create.key, action: 'create', binding: bindWrite(tools.project, create) });
-        target = await request<Conversation>(create);
+        const creating = {
+          key: create.key,
+          action: 'create' as const,
+          binding: bindWrite(tools.project, create),
+        };
+        pin(creating);
+        const opened = await request<Conversation & { project: string }>(create).catch(
+          async (error: unknown) => {
+            if (!props.projectResults || error instanceof NotSent || !active(creating)) throw error;
+            const receipt = await recoverIntent(request, creating, creating.binding);
+            if (receipt?.state === 'declined') throw new NotSent(receipt.reason ?? 'DENIED');
+            if (!receipt?.reference || !active(creating)) throw error;
+            const { current } = await request<ThreadPage>({
+              action: 'thread',
+              session: receipt.reference,
+              after: 0,
+              watermark: 0,
+            });
+            if (
+              !active(creating) ||
+              current.id !== receipt.reference ||
+              current.revision !== receipt.revision ||
+              current.state !== 'open'
+            )
+              throw error;
+            return { ...current, project: tools.project.id };
+          },
+        );
+        if (
+          !opened.id ||
+          (worker &&
+            (opened.id === worker.session || opened.project !== tools.project.id || opened.state !== 'open'))
+        )
+          throw Error('REVIEW');
+        target = opened;
         created = true;
       }
       if (!mounted.current) return;
       const body = {
         key: key(),
         text: value,
-        mode,
+        mode: sendMode,
         revision: target.revision,
         session: target.id,
+        ...(props.projectResults &&
+          models.data &&
+          preview?.kind === 'change' &&
+          preview.issue === 'none' &&
+          engineeringMode(sendMode) && {
+            saveToProject: grant?.mode === 'full' ? (session ? (grant.permissionRevision ?? 0) : 1) : 0,
+          }),
         ...(models.data && {
           binding: {
             revision: models.data.revision,
             ...props.modelSelection,
+            ...(!session && grant && { initialPermission: grant.mode }),
           },
         }),
       };
@@ -1891,17 +2283,25 @@ export function Chat(props: Props) {
       };
       submission = command;
       pin(command);
-      const result = await request<Record<string, unknown>>(message);
+      const result = await request<Record<string, unknown>>(message).catch(async (error: unknown) => {
+        if (!props.projectResults || error instanceof NotSent || !active(command)) throw error;
+        const receipt = await recoverIntent(request, command, command.binding);
+        if (receipt?.state === 'declined') throw new NotSent(receipt.reason ?? 'DENIED');
+        if (receipt?.state !== 'accepted' || !active(command)) throw error;
+        return { id: receipt.reference, session: command.target };
+      });
       if (!matchesRun(command.target, result)) throw Error('REVIEW');
       if (active(command) && grant && props.permissions.get(session) === grant) {
         if (!session) {
           props.permissions.delete('');
+          grant.permissionRevision = 1;
           if (!props.permissions.has(command.target)) props.permissions.set(command.target, grant);
         }
         if (
+          message.saveToProject === undefined &&
           props.permissions.get(command.target) === grant &&
           typeof result['id'] === 'string' &&
-          (grant.provider !== 'local' || engineeringMode(mode))
+          (grant.provider !== 'local' || engineeringMode(sendMode))
         ) {
           rememberSubmission(grant, message, result['id'], command.binding);
           permissionChanged((n) => n + 1);
@@ -1913,7 +2313,18 @@ export function Chat(props: Props) {
         if (e instanceof NotSent) {
           if (submission) await keepAfterRefusal(submission);
           else keepDraft(target?.id, source);
-          error(e);
+          // A simultaneous edit from another session can win after preflight.
+          // Only classify a confirmed refusal. Never retry the submission.
+          const busyProject =
+            submission &&
+            props.projectResults &&
+            engineeringMode(sendMode) &&
+            e.message === 'CONFLICT' &&
+            (await request<BuildOptions>({ action: 'buildOptions' }).catch(() => undefined))?.busy;
+          if (busyProject) showNotSent('PROJECT_BUSY');
+          else if (['PREVIOUS_PENDING', 'BUILD_ENVIRONMENT', 'BUILD_MODEL'].includes(e.message))
+            showNotSent(e.message);
+          else error(e);
         } else error(Error('REVIEW'));
       }
       refresh();
@@ -1946,11 +2357,15 @@ export function Chat(props: Props) {
         ],
   };
   return (
-    <section className="chat">
+    <section
+      className={worker ? 'chat worker-chat' : 'chat'}
+      aria-label={worker ? (en ? 'Worker conversation' : 'Worker 会话') : undefined}
+    >
       <div ref={scroller} onScroll={scroll} className="scroll">
         <div className="feed">
+          {props.intro}
           {current && thread && props.active && (
-            <div className={props.menu ? 'session-notices' : 'bar tools'}>
+            <div className="session-notices">
               <SessionActions
                 key={current.revision}
                 menu={props.menu}
@@ -2022,14 +2437,23 @@ export function Chat(props: Props) {
               run={r}
               previous={previousPlan}
               followUp={
-                props.direct &&
                 props.active &&
                 !archived &&
-                r.state === 'completed' &&
+                (r.state === 'completed' || (r.state === 'failed' && r.reason === 'BRIDGE_LOST')) &&
                 headPage?.items[0]?.id === r.id &&
                 r.session === session &&
                 tools.allow('chat')
                   ? (choice, option) => {
+                      if (
+                        !choice &&
+                        r.delivery === 'conflict' &&
+                        canRestore &&
+                        !value &&
+                        !anchor &&
+                        engineeringMode(r.mode) &&
+                        referenceStart(r.input) < 0
+                      )
+                        write(r.input, r.mode);
                       if (choice) {
                         const text = option
                           ? (en ? 'I choose ' : '我选择') + option
@@ -2045,20 +2469,19 @@ export function Chat(props: Props) {
               commands={commands}
               tools={tools}
               inbox={props.inbox}
-              workflow={props.workflow}
-              inline={props.inline && props.active && tools.allow('approval')}
-              modern={!!props.menu}
-              summary={props.direct && props.active && tools.allow('work') && r.id === reviewRun}
+              worker={props.worker}
+              projectResults={props.projectResults}
+              canApprove={props.active && tools.allow('approval')}
+              summary={props.active && r.id === reviewRun}
               cursor={snapshot.cursor}
               epoch={epoch}
               grant={props.active ? grant : undefined}
               inspect={props.inspect}
               restore={restore}
-              checkRun={props.checkRun}
               environment={props.environment}
               events={events}
             >
-              {r.id === reviewRun && (
+              {!r.delivery && r.id === reviewRun && (
                 <AutomaticBuildDelivery
                   tools={tools}
                   delivery={props.delivery}
@@ -2098,7 +2521,7 @@ export function Chat(props: Props) {
               )}
             </Turn>
           ))}
-          {(!session || thread?.items.length === 0) && (
+          {!worker && (!session || thread?.items.length === 0) && (
             <div className="welcome">
               <Mark size={46} />
               <h1>
@@ -2110,8 +2533,13 @@ export function Chat(props: Props) {
                     ? 'What would you like to work on?'
                     : '今天想完成什么？'}
               </h1>
-              <p>
-                {starter && engineeringMode(mode) ? defaultBuildText('starter', en) : modeInfo[mode][enIndex]}
+              <p
+                className="mode-description"
+                data-measure={starter ? defaultBuildText('starter', en) : modeInfo.build[enIndex]}
+              >
+                <span>
+                  {starter && needsEnvironment ? defaultBuildText('starter', en) : modeInfo[mode][enIndex]}
+                </span>
               </p>
               <div className="workspace-links">
                 <WorkingFolder name={tools.project.name} en={en} show={props.projects} />
@@ -2152,24 +2580,23 @@ export function Chat(props: Props) {
               </div>
             </div>
           )}
-          {props.inline &&
-            [...commands.decisions.entries.values()].map(
-              (item) =>
-                item.state !== 'sending' &&
-                thread?.items.some((r) => r.id === item.run) && (
-                  <div key={item.key} className="wrap warning" role="status">
-                    {en ? 'Decision unconfirmed' : '决定待核查'}
-                    <button
-                      type="button"
-                      className="outline"
-                      disabled={item.state === 'checking'}
-                      onClick={() => void commands.decisions.inspect(item.approval)}
-                    >
-                      {en ? 'Check original decision' : '核查原决定'}
-                    </button>
-                  </div>
-                ),
-            )}
+          {[...commands.decisions.entries.values()].map(
+            (item) =>
+              item.state !== 'sending' &&
+              thread?.items.some((r) => r.id === item.run) && (
+                <div key={item.key} className="wrap warning" role="status">
+                  {en ? 'Decision unconfirmed' : '决定待核查'}
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={item.state === 'checking'}
+                    onClick={() => void commands.decisions.inspect(item.approval)}
+                  >
+                    {en ? 'Check original decision' : '核查原决定'}
+                  </button>
+                </div>
+              ),
+          )}
           {!!thread?.offset && (
             <button className="older" type="button" disabled={paging} onClick={() => void page(false)}>
               {en ? 'Load newer' : '加载较新记录'} ↓
@@ -2189,11 +2616,15 @@ export function Chat(props: Props) {
       )}
       {!props.mirror && !archived && (!session || !!current || keepComposer) && (
         <div className="composeWrap">
-          {!models.enabled && !snapshot.model && tools.allow('chat') && (
+          {!props.direct && canRead && (
             <p className="muted">
-              {en
-                ? 'No model bound. Connect one in the full local workbench.'
-                : '尚未绑定模型。请在本机完整工作台中连接模型。'}
+              {!snapshot.model
+                ? en
+                  ? 'No model bound. Connect one in the full local workbench.'
+                  : '尚未绑定模型。请在本机完整工作台中连接模型。'
+                : en
+                  ? 'To change models, permissions or build settings, enter open in the launcher terminal.'
+                  : '如需切换模型、调整权限或配置构建环境，请在启动终端输入 open 打开完整工作台。'}
             </p>
           )}
           {models.enabled && (models.error === 'READ' || models.pending) && (
@@ -2211,52 +2642,131 @@ export function Chat(props: Props) {
                   : '刷新模型连接'}
             </button>
           )}
-          {buildBlocked && (
-            <div
-              className={waitingForBuild ? 'build-preflight muted' : 'build-preflight warning'}
-              role="status"
-            >
-              <Icon name="shield" size={15} />
-              <span>{autoHint || buildPreflightText(buildIssue ?? 'checking', en)}</span>
-              {buildState === 'empty' && (
-                <>
-                  <span className="spacer" />
-                  <button type="button" className="outline" onClick={props.environment}>
-                    {en ? 'Build settings' : '构建设置'}
-                  </button>
-                  <button type="button" className="outline" onClick={() => void props.build.rescan()}>
-                    {en ? 'Rescan' : '重新扫描'}
-                  </button>
-                </>
-              )}
-              {!waitingForBuild && buildState !== 'empty' && buildIssue !== 'checking' && (
-                <>
-                  <span className="spacer" />
-                  <button
-                    type="button"
-                    aria-label={en ? 'Check again' : '重新核对'}
-                    title={en ? 'Check again' : '重新核对'}
-                    disabled={buildCheck.status === 'checking'}
-                    onClick={() => {
-                      recheckDefaults();
-                      void checkBuild();
-                    }}
-                  >
-                    <Icon name="refresh" size={15} />
-                  </button>
-                  {buildState === 'model' ? (
-                    <button type="button" className="outline" onClick={props.connectModel}>
-                      {en ? 'Connect model' : '连接模型'}
-                    </button>
-                  ) : (
-                    <button type="button" className="outline" onClick={props.environment}>
-                      {en ? 'Configure builds' : '配置构建环境'}
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
+          {notSent && (
+            <p className="build-preflight warning" role="status">
+              {notSent === 'SEND_TIMEOUT' && !preparingSend && !buildBlocked
+                ? en
+                  ? 'Ready. Send your message when you’re ready.'
+                  : '现在可以发送了。刚才的内容还在输入框里。'
+                : describe(notSent, en)}
+            </p>
           )}
+          {queuedSend?.after && waitForChange && (
+            <p className="muted" role="status">
+              {en
+                ? 'I’ll send this when the previous change is saved.'
+                : '上一条修改保存后会自动发送这条消息。'}
+            </p>
+          )}
+          {props.projectResults && needsSetup && value.trim() ? (
+            <p className="muted" role="status">
+              {en
+                ? 'Connect a model below to send this message.'
+                : '请先在输入框右下角连接模型，再发送这条消息。'}
+            </p>
+          ) : preview === null ? (
+            <div className="build-preflight warning" role="status">
+              <span>
+                {preflight.invalid
+                  ? en
+                    ? 'The workbench couldn’t process this message. Your draft is still here.'
+                    : '工作台暂时无法处理这条消息，内容已保留。'
+                  : en
+                    ? 'Connection interrupted before sending. Your draft is still here.'
+                    : '暂时无法发送，草稿已保留。'}
+              </span>
+              <button type="button" className="outline" onClick={preflight.retry}>
+                {en ? 'Try again' : '重新核对'}
+              </button>
+            </div>
+          ) : inspect && anchor ? (
+            <p className="warning" role="status">
+              {en
+                ? 'Remove the attached reference before read-only analysis.'
+                : '请先移除附加引用，只读调查仅接受消息中列出的文件。'}
+            </p>
+          ) : (
+            preview &&
+            (showInspection || (!starting && !canRescan && preview.issue !== 'none')) &&
+            (showInspection || !buildIssue) && (
+              <Preview
+                view={preflight.layout ?? undefined}
+                pending={preflight.pending}
+                en={en}
+                automatic={
+                  grant?.mode === 'full' && !preflight.layout?.writable.some((file) => /\.txt$/i.test(file))
+                }
+              />
+            )
+          )}
+          {inspect && !anchor && (preview.issue === 'scope' || preview.issue === 'stale') && (
+            <button
+              type="button"
+              className="outline"
+              disabled={buildState === 'busy' || buildState === 'prepare' || buildState === 'review'}
+              onClick={() => void props.build.rescan()}
+            >
+              {en ? 'Rescan project' : '重新扫描项目'}
+            </button>
+          )}
+          {buildBlocked &&
+            (!props.projectResults || (!!value.trim() && ready)) &&
+            !waitingForBuild &&
+            buildIssue !== 'checking' &&
+            preview !== null &&
+            !showInspection &&
+            (!previewBlocked || !!buildIssue) && (
+              <div
+                className={waitingForBuild ? 'build-preflight muted' : 'build-preflight warning'}
+                role="status"
+              >
+                <Icon name="shield" size={15} />
+                <span>{autoHint || buildPreflightText(buildIssue ?? 'checking', en)}</span>
+                {buildState === 'empty' && (
+                  <>
+                    <span className="spacer" />
+                    <button type="button" className="outline" onClick={props.environment}>
+                      {en ? 'Build settings' : '构建设置'}
+                    </button>
+                    <button type="button" className="outline" onClick={() => void props.build.rescan()}>
+                      {en ? 'Rescan' : '重新扫描'}
+                    </button>
+                  </>
+                )}
+                {buildState !== 'empty' && (
+                  <>
+                    <span className="spacer" />
+                    <button
+                      type="button"
+                      aria-label={en ? 'Check again' : '重新核对'}
+                      title={en ? 'Check again' : '重新核对'}
+                      disabled={buildCheck.status === 'checking'}
+                      onClick={() => {
+                        if (props.build.enabled) recheckDefaults();
+                        void checkBuild();
+                      }}
+                    >
+                      <Icon name="refresh" size={15} />
+                    </button>
+                    {buildState === 'model' ? (
+                      <button type="button" className="outline" onClick={props.connectModel}>
+                        {en ? 'Connect model' : '连接模型'}
+                      </button>
+                    ) : (
+                      <button type="button" className="outline" onClick={props.environment}>
+                        {props.direct
+                          ? en
+                            ? 'Configure builds'
+                            : '配置构建环境'
+                          : en
+                            ? 'View environment'
+                            : '查看构建环境'}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           {!tools.allow('chat') ? (
             <p className="muted">{en ? 'No chat access for this page' : '当前页面未授予会话操作权限'}</p>
           ) : (
@@ -2265,12 +2775,27 @@ export function Chat(props: Props) {
               className="composer"
               data-draft-ready={!!session && !waitingForDraft && !pending && !conflict}
               data-saving={savingDraft}
-              data-direct={props.direct}
               onSubmit={(e) => {
                 e.preventDefault();
                 void send();
               }}
             >
+              {models.permissionPending && (
+                <div className="draft-conflict" role="status">
+                  <p>
+                    {en
+                      ? 'Permission change unconfirmed. Automatic approvals are paused.'
+                      : '权限修改尚未确认，自动批准已暂停。'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={models.savingPermission}
+                    onClick={() => void models.savePermission().catch(error)}
+                  >
+                    {en ? 'Check permission' : '核查权限'}
+                  </button>
+                </div>
+              )}
               {failedRead === session && !pending && (
                 <div className="draft-conflict" role="status">
                   <p>
@@ -2369,21 +2894,29 @@ export function Chat(props: Props) {
                 ref={input}
                 aria-label={en ? 'Message' : '消息'}
                 placeholder={
-                  starter && engineeringMode(mode)
-                    ? en
-                      ? 'Describe a new project, like a personal website or a Python script…'
-                      : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
-                    : mode === 'work'
+                  worker
+                    ? worker.role === 'reviewer'
                       ? en
-                        ? 'Describe the change to make here…'
-                        : '描述任务，当前会话会直接修改并检查…'
-                      : mode === 'build'
+                        ? 'Message the reviewer…'
+                        : '给评审发送消息…'
+                      : en
+                        ? 'Message the Worker…'
+                        : '给 Worker 发送消息…'
+                    : starter && engineeringMode(mode)
+                      ? en
+                        ? 'Describe a new project, like a personal website or a Python script…'
+                        : '描述新项目，例如做一个个人主页，或写一个 Python 脚本…'
+                      : mode === 'work'
                         ? en
-                          ? 'Describe your goal for Main to plan and delegate…'
-                          : '描述任务，主会话会规划并安排开发…'
-                        : en
-                          ? 'Ask a question or discuss a plan…'
-                          : '提问或讨论方案，Chat 不会调用工具…'
+                          ? 'Describe the change to make here…'
+                          : '描述任务，当前会话会直接修改并检查…'
+                        : mode === 'build'
+                          ? en
+                            ? 'Describe your goal for Main to plan and delegate…'
+                            : '描述任务，例如帮我做一个个人主页…'
+                          : en
+                            ? 'Ask a question or discuss a plan…'
+                            : '提问或讨论方案，Chat 不会调用工具…'
                 }
                 title={
                   props.sendKey === 'modifier'
@@ -2446,21 +2979,13 @@ export function Chat(props: Props) {
                 <button
                   type="button"
                   ref={contextButton}
-                  aria-label={
-                    models.enabled
-                      ? en
-                        ? 'Add a reference or review changes'
-                        : '添加引用或查看改动'
-                      : en
-                        ? 'Reference source'
-                        : '引用源码'
-                  }
-                  aria-haspopup={models.enabled ? 'menu' : undefined}
+                  aria-label={en ? 'Add a reference or review changes' : '添加引用或查看改动'}
+                  aria-haspopup="menu"
                   title={en ? 'Add a reference or review changes' : '添加引用或查看改动'}
                   aria-expanded={contextOpen}
                   aria-controls={contextOpen ? 'composer-context-menu' : undefined}
                   className={contextOpen ? 'context-trigger active' : 'context-trigger'}
-                  onClick={() => (models.enabled ? setContextOpen((open) => !open) : props.files())}
+                  onClick={() => setContextOpen((open) => !open)}
                 >
                   <Icon name="add" size={20} />
                 </button>
@@ -2524,7 +3049,7 @@ export function Chat(props: Props) {
                   </div>
                 )}
                 <fieldset className="seg" aria-label={en ? 'Conversation mode' : '会话模式'}>
-                  {modeChoices.map((m) => (
+                  {allowedModes.map((m) => (
                     <button
                       type="button"
                       disabled={unavailable || (m === 'work' && !props.workMode)}
@@ -2543,39 +3068,50 @@ export function Chat(props: Props) {
                     </button>
                   ))}
                 </fieldset>
-                {props.direct && (
-                  <PermissionPicker
-                    key={JSON.stringify([connection, activeModel?.model, models.data?.revision])}
-                    en={en}
-                    selected={displayGrant?.mode ?? 'ask'}
-                    choose={changePermission}
-                    trigger={permissionButton}
-                    menu={permissionMenu}
-                    open={permissionOpen}
-                    toggle={setPermissionOpen}
-                    disabled={!ready || unavailable || !models.enabled}
-                    local={activeModel?.provider === 'local'}
-                    destination={
-                      activeModel
-                        ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
-                          ' · ' +
-                          activeModel.model
-                        : ''
-                    }
-                  />
-                )}
+                <PermissionPicker
+                  key={JSON.stringify([
+                    session,
+                    connection,
+                    activeModel?.model,
+                    models.data?.revision,
+                    saved?.revision,
+                  ])}
+                  en={en}
+                  selected={displayGrant?.mode ?? (!session ? newPermission : 'ask')}
+                  choose={changePermission}
+                  trigger={permissionButton}
+                  menu={permissionMenu}
+                  open={permissionOpen}
+                  toggle={setPermissionOpen}
+                  newChat={!session}
+                  saving={models.savingPermission}
+                  disabled={
+                    !props.direct ||
+                    !ready ||
+                    unavailable ||
+                    !models.remember ||
+                    savingPermission ||
+                    (!!session && !saved)
+                  }
+                  local={activeModel?.provider === 'local'}
+                  destination={
+                    activeModel
+                      ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
+                        ' · ' +
+                        activeModel.model
+                      : ''
+                  }
+                />
                 <span className="spacer" />
-                {props.direct && (
-                  <ContextMeter
-                    en={en}
-                    head={props.active ? headPage : undefined}
-                    text={value}
-                    mode={mode}
-                    reference={!!anchor}
-                    provider={activeModel?.provider}
-                    request={request}
-                  />
-                )}
+                <ContextMeter
+                  en={en}
+                  head={props.active ? headPage : undefined}
+                  text={value}
+                  mode={mode}
+                  reference={!!anchor}
+                  provider={activeModel?.provider}
+                  request={request}
+                />
                 {!props.direct && session && (
                   <button
                     type="button"
@@ -2597,7 +3133,13 @@ export function Chat(props: Props) {
                     aria-haspopup={modelOptions.length ? 'menu' : 'dialog'}
                     aria-expanded={modelOpen}
                     aria-controls={modelOpen ? 'conversation-model-menu' : undefined}
-                    disabled={unavailable || !models.enabled || models.busy}
+                    disabled={
+                      unavailable ||
+                      !models.enabled ||
+                      models.busy ||
+                      savingPermission ||
+                      (!!session && !models.data)
+                    }
                     title={
                       activeModel
                         ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
@@ -2612,7 +3154,7 @@ export function Chat(props: Props) {
                       else props.connectModel();
                     }}
                   >
-                    {props.direct && !needsSetup && <Icon name="bolt" size={14} />}
+                    {!needsSetup && <Icon name="bolt" size={14} />}
                     <span>
                       {needsSetup
                         ? activeModel
@@ -2643,7 +3185,7 @@ export function Chat(props: Props) {
                         aria-checked={!props.modelSelection}
                         className={!props.modelSelection ? 'selected' : undefined}
                         onClick={() => {
-                          props.setModelSelection(undefined);
+                          changeModel(undefined);
                           setModelOpen(false);
                           modelButton.current?.focus({ preventScroll: true });
                         }}
@@ -2674,8 +3216,7 @@ export function Chat(props: Props) {
                           }
                           key={option.id + option.model}
                           onClick={() => {
-                            if (option.ready)
-                              props.setModelSelection({ connection: option.id, model: option.model });
+                            if (option.ready) changeModel({ connection: option.id, model: option.model });
                             else props.connectModel();
                             setModelOpen(false);
                             modelButton.current?.focus({ preventScroll: true });
@@ -2710,6 +3251,9 @@ export function Chat(props: Props) {
                 <button
                   type="submit"
                   className="primary send"
+                  aria-busy={!!queuedSend}
+                  data-preparing={preparingSend}
+                  title={queuedSend ? (en ? 'Sending…' : '正在发送…') : undefined}
                   aria-label={en ? 'Send' : '发送'}
                   disabled={
                     unavailable ||
@@ -2718,60 +3262,22 @@ export function Chat(props: Props) {
                     !value.trim() ||
                     tooLong ||
                     !ready ||
-                    buildBlocked ||
+                    savingPermission ||
+                    !!queuedSend ||
+                    (buildBlocked && !preparingSend) ||
                     waitingForDraft
                   }
                 >
-                  <Icon name="send" size={props.direct ? 17 : 21} />
+                  {queuedSend ? (
+                    <span role="status" aria-label={en ? 'Sending' : '正在发送'}>
+                      …
+                    </span>
+                  ) : (
+                    <Icon name="send" size={17} />
+                  )}
                 </button>
               </div>
             </form>
-          )}
-          {!props.direct && (
-            <div className="bar caption">
-              {activeModel && (
-                <details className="outbound">
-                  <summary>
-                    {activeModel.provider !== 'local'
-                      ? en
-                        ? 'External model · review disclosure'
-                        : '外部模型 · 查看披露范围'
-                      : en
-                        ? 'Local model · review inputs'
-                        : '本机模型 · 查看输入范围'}
-                  </summary>
-                  <p>
-                    {en
-                      ? 'The prompt may include your text, selected lines and up to 12 previous exchanges, including branch context.'
-                      : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
-                  </p>
-                  {engineeringMode(mode) && (
-                    <p>
-                      {en
-                        ? 'Building requires separate approval for the file scope and isolated tests.'
-                        : '构建还需核准文件清单、可写范围及隔离测试。'}
-                    </p>
-                  )}
-                  <p>
-                    {activeModel.provider !== 'local'
-                      ? en
-                        ? 'Check the exact scope in the approval inbox before anything is sent.'
-                        : '发送前请在审批中心核对实际披露内容。'
-                      : en
-                        ? 'The local service receives the request on submit. Check its forwarding policy.'
-                        : '提交后由回环服务接收，请确认该服务的转发策略。'}
-                  </p>
-                </details>
-              )}
-              <span className="spacer" />
-              <span>
-                {engineeringMode(mode)
-                  ? en
-                    ? 'Requires approval · Candidate only'
-                    : '需审批 · 仅生成候选'
-                  : 'Shift + Enter ' + (en ? 'for a new line' : '换行')}
-              </span>
-            </div>
           )}
         </div>
       )}

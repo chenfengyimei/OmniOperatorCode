@@ -151,11 +151,15 @@ try {
   await pin.waitFor();
   assert.equal(await pin.textContent(), code);
   web.allow(code, 'chat');
-  await click('项目源码');
+  if (kit) await click('项目源码');
+  else await tab.getByRole('button', { name: /^浏览项目源码/ }).click();
   await click('扫描');
   await pending();
+  if (!kit) await click('项目状态');
   await click('核查与恢复');
-  await click('项目源码');
+  if (!kit) await click('工作台');
+  if (kit) await click('项目源码');
+  else await tab.getByRole('button', { name: /^浏览项目源码/ }).click();
   await pending();
   for (let i = 0; i < 3; i++) {
     await inspect();

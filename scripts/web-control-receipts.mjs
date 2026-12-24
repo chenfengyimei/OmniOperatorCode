@@ -1,5 +1,6 @@
 // WB05, WB08, WB09. Delay or lose only synthetic browser replies. The real
 // host receives at most one copy of each planned action, even in observation.
+import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -194,8 +195,9 @@ async function trial(width, en) {
     );
     const btn = (scope, name) => scope.getByRole('button', { name, exact: true });
     const button = (name) => btn(page, name);
-    const tools = page.locator('.feed .tools');
-    const action = (name) => btn(tools, name);
+    const resolveAction = (control) => (typeof control === 'string' ? sessionAction(page, control) : control);
+    const enabled = (control) =>
+      typeof control === 'string' ? sessionActionEnabled(page, control) : control.isEnabled();
     const open = async (name, archived = false) => {
       if (width === 320) await button('Menu').click();
       const rail = page.locator('.rail');
@@ -203,7 +205,7 @@ async function trial(width, en) {
       const current = await toggle.textContent();
       if ((current === (en ? 'Recent' : '最近')) !== archived) await toggle.click();
       await rail.getByTitle(name, { exact: true }).click();
-      await tools.waitFor();
+      await page.locator('.session-trigger, .feed .tools').first().waitFor();
     };
     const frames = () =>
       page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -217,7 +219,7 @@ async function trial(width, en) {
       await button('中文').waitFor();
     }
     web.allow(code, 'chat', [p.id]);
-    await page.locator('.composer').waitFor();
+    await page.locator('.shell main:not([inert])').waitFor();
     async function perform(action, command, target, trigger, peer, fault = 'lost', remount) {
       stage = action + '-' + command + '-' + fault;
       const step = {
@@ -234,8 +236,9 @@ async function trial(width, en) {
         resume: Promise.withResolvers(),
       };
       cut = step;
-      await trigger.and(page.locator(':enabled')).waitFor();
-      await trigger.evaluate((el) => {
+      const targetButton = await resolveAction(trigger);
+      await targetButton.and(page.locator(':enabled')).waitFor();
+      await targetButton.evaluate((el) => {
         el.click();
         el.click();
       });
@@ -245,16 +248,16 @@ async function trial(width, en) {
         assert.equal(await notice.count(), 0);
         assert.equal(step.attempts, 1);
         assert.equal((await query({ action: 'lookup', intent: step.key }, generation)).intent, null);
-        assert(await trigger.isEnabled());
+        assert(await enabled(trigger));
         await button('Dismiss').click();
         outcomes.push({ action, command, fault, attempts: 1, lookups: 0 });
         return;
       }
       assert(await bounded(step.started.promise));
       await frames();
-      const locked = await peer.isDisabled();
+      const locked = !(await enabled(peer));
       if (action === 'control' && !observe) {
-        assert(await clear.isDisabled());
+        assert(!(await enabled(clear)));
         assert(await headCancel.isEnabled());
       }
       step.forward.resolve();
@@ -311,15 +314,15 @@ async function trial(width, en) {
         const original = async () =>
           (await notice.getAttribute('data-intent')) ?? (kit && (await notice.locator('code').textContent()));
         assert.equal(await original(), step.key);
-        if (action === 'control') assert(await clear.isDisabled());
-        if (fault === 'declined') assert(await peer.isDisabled());
+        if (action === 'control') assert(!(await enabled(clear)));
+        if (fault === 'declined') assert(!(await enabled(peer)));
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const inspect = notice.getByRole('button');
         for (const probe of probes) {
           await inspect.click();
           await notice.locator('button:enabled').waitFor();
           assert.equal(await original(), step.key, probe);
-          if (action === 'control') assert(await clear.isDisabled());
+          if (action === 'control') assert(!(await enabled(clear)));
         }
         await inspect.click();
         await notice.waitFor({ state: 'detached' });
@@ -327,7 +330,7 @@ async function trial(width, en) {
         if (fault === 'declined') {
           await page.getByRole('alert').waitFor();
           await button('Dismiss').click();
-          assert(await peer.isEnabled());
+          assert(await enabled(peer));
         }
       }
       assert.equal(step.attempts, 1);
@@ -341,22 +344,22 @@ async function trial(width, en) {
         hostRevisionDelta: fault === 'declined' ? 0 : intent.revision - step.base,
       });
     }
-    const archive = action(en ? 'Archive' : '归档'),
-      restore = action(en ? 'Restore' : '恢复'),
-      clear = action(en ? 'Clear' : '清除');
+    const archive = en ? 'Archive' : '归档',
+      restore = en ? 'Restore' : '恢复',
+      clear = en ? 'Clear' : '清除';
     let otherDraftLoading = false;
     await open('Conversation A');
     if (!observe) await perform('change', 'archive', session.id, archive, clear, 'no');
     await perform('change', 'archive', session.id, archive, clear, 'lost', async () => {
       await open('Queue B');
-      assert(await archive.isEnabled());
+      assert(await enabled(archive));
       await open('Conversation A', true);
-      assert(await restore.isDisabled());
+      assert(!(await enabled(restore)));
     });
     assert.equal((await session.get()).state, 'archived');
     if (!observe) {
       await perform('change', 'resume', session.id, restore, clear, 'wrong');
-      await archive.and(page.locator(':enabled')).waitFor();
+      await (await sessionAction(page, archive)).and(page.locator(':enabled')).waitFor();
     }
     stage = 'queue';
     await open('Queue B');
@@ -375,7 +378,7 @@ async function trial(width, en) {
       cancel = btn(row, en ? 'Cancel run' : '取消运行');
     if (!observe) {
       await pause.waitFor();
-      await clear.click();
+      await (await sessionAction(page, clear)).click();
       await perform(
         clearAction,
         'clear',
@@ -395,7 +398,7 @@ async function trial(width, en) {
         otherDraftLoading = await save.isDisabled();
         await save.and(page.locator(':enabled')).waitFor();
       }
-      assert(await clear.isEnabled());
+      assert(await enabled(clear));
       await open('Queue B');
       assert((await resume.isDisabled()) && (await cancel.isDisabled()));
     });
@@ -412,13 +415,13 @@ async function trial(width, en) {
         pause,
       );
       assert.equal((await tail.status()).state, 'cancelled');
-      assert(await clear.isEnabled());
+      assert(await enabled(clear));
       await open('Conversation A');
       await perform('change', 'archive', session.id, archive, clear, 'late', () => open('Queue B'));
       await open('Conversation A', true);
       await perform('change', 'resume', session.id, restore, clear, 'pass');
-      await archive.and(page.locator(':enabled')).waitFor();
-      await clear.click();
+      await (await sessionAction(page, archive)).and(page.locator(':enabled')).waitFor();
+      await (await sessionAction(page, clear)).click();
       await perform(
         clearAction,
         'clear',

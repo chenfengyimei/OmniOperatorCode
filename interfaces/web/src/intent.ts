@@ -1,5 +1,7 @@
 import type { WebCommand } from '@omnioperator/wb-contracts';
 
+import type { Request } from './channel.js';
+
 export type DeliveryCommand = Extract<WebCommand, { action: 'prepare' | 'confirm' }>;
 type Write = Extract<WebCommand, { key: string }>;
 export type Pending = {
@@ -81,7 +83,11 @@ export function resolvedIntent(original: Pending, reply: Intent | null) {
   if (reply.state !== 'accepted' && reply.state !== 'declined') return;
   if (original.action === 'confirm' && (!original.ticket || original.ticket !== reply.reference)) return;
   if (original.action === 'decide' && (!original.approval || original.approval !== reply.reference)) return;
-  if (original.action === 'change' || original.action === 'control' || original.action === 'clearSession') {
+  if (
+    ['change', 'control', 'clearSession', 'pinSession', 'renameSession', 'setSessionPermission'].includes(
+      original.action,
+    )
+  ) {
     // Rejected conversation changes have no reference in the original WB05
     // journal. Run controls always carry one, even on a rejection.
     if (
@@ -279,6 +285,21 @@ export async function verifiedIntent(original: Pending, binding: WriteBinding, r
     if (['create', 'submit', 'feedback'].includes(original.action) && reply.revision !== 1) return;
   }
   return reply.hash === (await binding.digest) ? reply : undefined;
+}
+
+// The page may lose a response after the host has already accepted it.
+// Never repeat the command, guess by message text, or accept another key.
+export async function recoverIntent(request: Request, original: Pending, binding: WriteBinding) {
+  for (const delay of [0, 250, 750]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const { intent } = await request<{ intent: RecentIntent | null }>({
+      action: 'lookup',
+      intent: original.key,
+    });
+    if (!intent || intent.state === 'checking') continue;
+    return verifiedIntent(original, binding, intent);
+  }
+  return;
 }
 
 // WB05 stores no session reference for save. Verify the original WB08

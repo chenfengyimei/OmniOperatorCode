@@ -2,6 +2,7 @@ import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { type BuildTarget, plainName, requestedTarget, targetMismatch, textRows } from './build-target.js';
 import { starterContent } from './build-files.js';
 
 type Suite = { operation: string; status: string; exit: number | null };
@@ -27,7 +28,7 @@ export function changedRange(left: string, right: string) {
   return { first, old, next };
 }
 
-function hunk(left: string, right: string) {
+export function hunk(left: string, right: string) {
   const { first, old, next } = changedRange(left, right);
   const side = (prefix: string, v: string[]) =>
     v.map((s) => prefix + (s.endsWith('\n') ? s : s + '\n\\ No newline at end of file\n')).join('');
@@ -98,6 +99,55 @@ export function recordReview(
   db.put('review', id, { payload, seal: digest(payload) });
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
   return changes.length;
+}
+
+// A passing suite only covers its declared scope. Verify the user's
+// explicit target against the immutable bytes, independently of model prose.
+export function candidateFacts(db: Journal, id: string) {
+  const { payload, seal } = db.need<{ payload: Review; seal: string }>('review', id);
+  const { files } = db.need<{ files: FileEntry[] }>('candidate', id);
+  const d = payload.decision;
+  const last = payload.tests.at(-1);
+  requireThat(
+    seal === digest(payload) &&
+      d.project === db.project &&
+      d.id === id &&
+      treeDigest(files) === d.candidate &&
+      payload.changes.length &&
+      last?.status === 'passed' &&
+      last.exit === 0,
+    'REVIEW',
+  );
+  const changed = payload.changes.map((c) => cleanText(c.file));
+  const spec = db.need<{ spec: { target?: BuildTarget; mainReport?: true; direct?: true } }>(
+    'disclosure',
+    id,
+  ).spec;
+  let target = spec.target;
+  // Legacy tasks did not bind an explicit target. Only flag an unambiguous
+  // named text request, never infer a new creation permission from it.
+  if (!target && !spec.mainReport) {
+    try {
+      const previous = requestedTarget(db.need<{ text: string }>('input', id).text);
+      if (previous?.create && plainName(previous.file)) target = previous;
+    } catch {
+      /* No definite historical target. */
+    }
+  }
+  const content = target && new Map(files).get(target.file);
+  const mismatch: 'TARGET_MISMATCH' | 'TARGET_CONTENT' | undefined =
+    targetMismatch(target, changed, content) ??
+    (target?.create && payload.create !== target.file ? 'TARGET_MISMATCH' : undefined);
+  const lines = target && plainName(target.file) && content !== undefined ? textRows(content) : undefined;
+  return {
+    changed,
+    created: payload.create,
+    lines,
+    target,
+    mismatch,
+    candidate: d.candidate,
+    tests: payload.tests.length,
+  };
 }
 
 // Old guests could pass the unmodified baseline. Keep the original receipt

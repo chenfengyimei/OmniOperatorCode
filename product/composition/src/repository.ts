@@ -30,7 +30,7 @@ export type Repository = {
   identity: string;
   writer: string;
 };
-const frozen = new Set(['agent-runtime', 'microkernel', 'sandbox', 'owa', 'coding-pack', 'omnicode']);
+import { protectedName } from '@omnioperator/cp-core/refs-v1';
 function regular(file: string, max = 8388608) {
   const st = lstatSync(file);
   requireThat(st.isFile() && st.nlink === 1 && st.size <= max && realpathSync(file) === file, 'DENIED');
@@ -104,7 +104,7 @@ export function repository(root: string, directory: string, project: string) {
         checksum(readFileSync(program)) === pin.sha256,
       'DENIED',
     );
-    requireThat(!frozen.has(branch.toLowerCase()), 'DENIED');
+    requireThat(!protectedName(branch), 'DENIED');
     const validate = () => {
       for (const path of [
         'MERGE_HEAD',

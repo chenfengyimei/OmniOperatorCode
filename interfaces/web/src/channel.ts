@@ -87,10 +87,34 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     !response.ok ||
     build !== meta.build ||
     !uuid.test(meta.instance) ||
-    !Array.isArray(meta.versions) ||
-    !meta.versions.includes('1.7.0')
+    !Array.isArray(meta.versions)
   )
     throw Error('VERSION');
+  const negotiated = (
+    [
+      '1.24.0',
+      '1.23.0',
+      '1.22.0',
+      '1.21.0',
+      '1.20.0',
+      '1.19.0',
+      '1.18.0',
+      '1.17.0',
+      '1.16.0',
+      '1.15.0',
+      '1.14.0',
+      '1.13.0',
+      '1.12.0',
+      '1.11.0',
+      '1.10.0',
+      '1.9.0',
+      '1.8.0',
+    ] as const
+  ).find((v) => meta.versions.includes(v));
+  if (!negotiated) throw Error('VERSION');
+  const version = negotiated;
+  // Only a member of the closed list above can be selected.
+  const minor = Number(version.split('.')[1]);
   const createKey = () =>
     crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
   const pair = await createKey();
@@ -153,10 +177,6 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     }
     handoff = undefined;
   }
-  const version =
-    (['1.14.0', '1.13.0', '1.12.0', '1.11.0', '1.10.0', '1.9.0', '1.8.0'] as const).find((v) =>
-      meta.versions.includes(v),
-    ) ?? '1.7.0';
   async function packet(
     body: WebCommand,
     project?: Project,
@@ -252,7 +272,20 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
       signal: AbortSignal.any([
         timeout,
         leaving.signal,
-        ...((native || poll || ['overview', 'tasks', 'execution', 'activity'].includes(body.action)) && wait
+        ...((native ||
+          poll ||
+          [
+            'overview',
+            'tasks',
+            'execution',
+            'activity',
+            'turnPreview',
+            'developmentTeam',
+            'workerThread',
+            'workerStep',
+            'replyFile',
+          ].includes(body.action)) &&
+        wait
           ? [wait]
           : []),
       ]),
@@ -330,13 +363,21 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
   document.addEventListener('pointerdown', activity);
   return {
     direct,
-    personal: direct && (version === '1.13.0' || version === '1.14.0'),
-    workMode: version === '1.14.0',
+    personal: direct && minor >= 13,
+    workMode: minor >= 14,
+    projectResults: direct && minor >= 21,
+    teams: minor >= 24,
+    workerStep: minor >= 22,
+    replyFile: minor >= 23,
+    workerSession: minor >= 20,
+    workerThread: minor >= 15,
+    turnPreview: direct && minor >= 19,
+    sessionOptions: minor >= 16,
+    sessionPermissions: direct && minor >= 17,
     defaults: direct && Boolean(meta.versions.includes('1.12.0')),
     setup: direct && Boolean(meta.versions.includes('1.11.0')),
     models: direct && Boolean(meta.versions.includes('1.9.0')),
     recovery: Boolean(meta.versions.includes('1.10.0')),
-    board: Boolean(meta.versions.includes('1.8.0')),
     async projects() {
       const value = await send<Pick<Access, 'projects' | 'mode'>>({ action: 'projects' });
       const info = checkedClaim({ ...value, waiting: false });
@@ -384,7 +425,41 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
       return {
         project,
         generation,
-        request: <T>(cmd: WebCommand, wait?: AbortSignal) => send<T>(cmd, project, generation, wait),
+        async request<T>(cmd: WebCommand, wait?: AbortSignal): Promise<T> {
+          // Only repeat transient reads. Mutations always use their original
+          // receipt, including when the response vanishes after acceptance.
+          const retryable =
+            (direct && cmd.action === 'draft') ||
+            [
+              'turnPreview',
+              'readiness',
+              'thread',
+              'developmentTeam',
+              'workerThread',
+              'workerStep',
+              'workerSession',
+              'modelScope',
+              'lookup',
+              'inbox',
+              'overview',
+              'buildDefaults',
+              'buildOptions',
+              'modelConnections',
+              'modelCatalogue',
+            ].includes(cmd.action);
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await send<T>(cmd, project, generation, wait);
+            } catch (error) {
+              const transient =
+                error instanceof TypeError ||
+                (error instanceof Error && ['TimeoutError', 'NetworkError'].includes(error.name));
+              if (!retryable || !transient || attempt >= 2 || closed || wait?.aborted) throw error;
+              await new Promise((resolve) => setTimeout(resolve, 150 * 2 ** attempt));
+              if (closed || wait?.aborted) throw error;
+            }
+          }
+        },
       };
     },
   };
@@ -397,6 +472,7 @@ export type Conversation = {
   revision: number;
   created: number;
   parent?: string;
+  pinned?: boolean;
 };
 export type Page<T> = { items: T[]; total: number; next: number | null; cursor: number };
 export type Snapshot = Page<Conversation> & {
@@ -436,6 +512,10 @@ export function matchesSource(expected: SourceIdentity, after: number, last: num
 export type ChangeAnchor = Extract<WebCommand, { action: 'feedback' }>['change'] & { run: string };
 export type Reference = Anchor | ChangeAnchor;
 export type Tools = {
+  projectResults?: boolean;
+  teams?: boolean;
+  workerStep?: boolean;
+  generation: number;
   project: Project;
   request: Request;
   allow: (right: string) => boolean;

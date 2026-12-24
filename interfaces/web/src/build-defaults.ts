@@ -10,7 +10,7 @@ type State = AutoBuild['state'];
 // observations only. A lost write can only be resolved by its original key.
 export function useBuildDefaults(
   request: Request,
-  active: boolean,
+  enabled: boolean,
   snapshot: Snapshot | undefined,
   profile: ReturnType<typeof usePreferences>,
   refresh: () => void,
@@ -28,18 +28,27 @@ export function useBuildDefaults(
   const model = snapshot?.model?.revision;
   // biome-ignore lint/correctness/useExhaustiveDependencies: model and receipt revisions invalidate the host projection.
   useEffect(() => {
-    if (!active || index === undefined || profile.pending) return;
+    if (!enabled || index === undefined || profile.pending) return;
     let stopped = false,
+      mismatches = 0,
       timer: number | undefined;
     function later(ms: number) {
       if (!stopped) timer = window.setTimeout(observe, ms);
     }
     async function display(next: BuildDefaults) {
       if (stopped) return;
-      if (next.state !== 'ready') return show(next.state === 'prepare' ? 'error' : next.state);
+      if (next.state !== 'ready') {
+        show(next.state === 'prepare' ? 'error' : next.state);
+        // Installation can outlive a composer. Only the queued send expires.
+        if (next.state === 'installing' || next.state === 'checking') later(2000);
+        if (next.state === 'busy') later(5000);
+        return;
+      }
       const options = await request<BuildOptions>({ action: 'buildOptions' });
       if (stopped) return;
-      if (options.stamp !== next.stamp) return later(500);
+      // Another window may have changed the scope between reads. Never
+      // spin forever or use options from a different revision.
+      if (options.stamp !== next.stamp) return ++mismatches < 3 ? later(500) : show('error');
       show(starterScope(options) ? 'starter' : 'ready');
     }
     async function observe() {
@@ -64,8 +73,6 @@ export function useBuildDefaults(
           return;
         }
         await display(next);
-        if (next.state === 'installing' || next.state === 'checking') later(2000);
-        if (next.state === 'busy') later(5000);
       } catch {
         if (!stopped) show('error');
       }
@@ -75,9 +82,18 @@ export function useBuildDefaults(
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [request, active, index, model, revision, profile.epoch, profile.pending]);
+  }, [request, enabled, index, model, revision, profile.epoch, profile.pending]);
   async function rescan() {
-    if (!active || state !== 'empty' || profile.busy) return;
+    if (
+      !enabled ||
+      !snapshot ||
+      profile.busy ||
+      profile.pending ||
+      state === 'busy' ||
+      state === 'prepare' ||
+      state === 'review'
+    )
+      return;
     show('prepare');
     try {
       await profile.write({ action: 'scan', key: key() });
@@ -87,5 +103,5 @@ export function useBuildDefaults(
       show('error');
     }
   }
-  return { state: profile.pending ? 'review' : state, check, rescan };
+  return { enabled, state: profile.pending ? 'review' : state, check, rescan };
 }

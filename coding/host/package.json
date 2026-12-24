@@ -39,6 +39,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./observations-v1": {
+      "types": "./src/observations-v1.ts",
+      "import": "./dist/observations-v1.js"
     }
   },
   "scripts": {

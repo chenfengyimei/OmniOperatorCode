@@ -3,7 +3,7 @@ import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { WebCommand } from '@omnioperator/wb-contracts';
-import { starterBase } from './build-files.js';
+import { creationTarget, starterBase } from './build-files.js';
 import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
 import { readItem } from './workspace.js';
@@ -36,14 +36,14 @@ export function diffReference(
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
   const source: FileEntry[] = spec.files.map((name) => {
-    if (spec.create === name) return starterBase(p.path, name, items);
+    if (creationTarget(spec) === name) return starterBase(p.path, name, items);
     const i = items.findIndex((item) => item.file === name);
     const entry = items[i];
     requireThat(entry && identities[i], 'CONFLICT');
     return [name, readItem(p.path, entry, identities[i]).text];
   });
   requireThat(treeDigest(source) === a.base, 'CONFLICT');
-  const left = spec.create === a.file ? '' : new Map(source).get(a.file),
+  const left = creationTarget(spec) === a.file ? '' : new Map(source).get(a.file),
     right = new Map(updated).get(a.file);
   requireThat(
     left !== undefined &&

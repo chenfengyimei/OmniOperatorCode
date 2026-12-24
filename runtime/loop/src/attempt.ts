@@ -1,3 +1,4 @@
+import { requestSize } from '@omnioperator/rt-context';
 import {
   ensure,
   codeOf,
@@ -73,6 +74,9 @@ export async function attempt(
   delta?: (t: string) => void,
 ) {
   const { book, clock, gateway } = deps;
+  // A malformed or oversized local request cannot create a sent attempt or unknown usage.
+  const input = Math.max(tokens, requestSize(req));
+  ensure(req.model === gateway.model, 'DENIED');
   let waited = 0;
   for (let n = 0; ; n++) {
     const id = deps.id();
@@ -81,7 +85,7 @@ export async function attempt(
       ensure(!r.cancel && !signal.aborted, 'ABORTED');
       ensure(within(r), 'BUDGET');
       const ms = remaining(r, clock.now());
-      reserve(r, id, tokens, req.maxTokens);
+      reserve(r, id, input, req.maxTokens);
       r.attempts.push({ id, kind, attempt: n, step: r.view.step, state: 'sent' });
       emit(runId, 'attempt');
       return { ms, limits: r.limits };

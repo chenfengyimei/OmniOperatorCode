@@ -9,17 +9,17 @@ import {
   useState,
 } from 'react';
 import { type Board, type Link, usePage } from './board/data.js';
-import { Tasks } from './board/tasks.js';
 import { Flows } from './board/execution.js';
 import { ApprovalSource, Decisions, InterruptedTurns, Overview, Team } from './board/home.js';
 import { DetailContent, Results } from './board/index.js';
+import { Tasks } from './board/tasks.js';
 import { ActivityFeed } from './board/timeline.js';
 import type { Access, Channel, Reference, Run, Snapshot, Timeline, Tools } from './channel.js';
 import type { Grant } from './chat-approval.js';
 import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
-import { Files, Inbox, Organization, Recovery, ReviewPane } from './inspect.js';
+import { Files, Inbox, Recovery, ReviewPane } from './inspect.js';
 import { InspectorStart, type InspectorTab, type Place, placeLabel, type Tabs } from './inspector-tabs.js';
 import { type Models, type SessionModel, useModels } from './model-config.js';
 import { isPage, type Page } from './navigation.js';
@@ -35,6 +35,7 @@ import type { SessionMenuState } from './session-menu.js';
 import { ProviderSettings } from './settings.js';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon } from './ui.js';
+import { WorkerChat, type WorkerSource } from './worker-chat.js';
 
 type Context = {
   tools: Tools;
@@ -44,7 +45,7 @@ type Context = {
   channel: Channel;
   access: Access;
   projects: (go: (page: Page) => void, embedded: boolean) => ReactNode;
-  board: Board | undefined;
+  board: Board;
   models: Models;
   preferences: ProfileControls;
   scan: ReturnType<typeof useOperationReceipt>;
@@ -53,7 +54,7 @@ type Context = {
   delivery: ReturnType<typeof useDelivery>;
   group: Tabs;
   main: string;
-  reply: (run: string) => void;
+  reply: (run: string, hidePanel?: boolean) => void;
   events: Timeline['events'];
   candidate: string;
   reviewIds: string[];
@@ -90,11 +91,13 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
       back.current?.focus({ preventScroll: true });
   }, [position]);
   const reading = page?.file?.index === snapshot.index;
+  const reviewing = page?.page === 'changes' || (page?.page === 'results' && !!page.source?.run);
   const actions = tab && (
     <>
       {page && (
         <button
           type="button"
+          className="pane-refresh"
           title={en ? 'Refresh' : '刷新'}
           aria-label={en ? 'Refresh tab' : '刷新标签页'}
           onClick={() => {
@@ -118,45 +121,46 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
       </button>
     </>
   );
+  const navigation = tab && (page || tab.path.length > 0) && (
+    <div className="pane-toolbar">
+      <button
+        type="button"
+        ref={back}
+        aria-label={en ? 'Back in tab' : '标签页后退'}
+        title={en ? 'Back' : '后退'}
+        disabled={!page}
+        onClick={() => group.update({ at: tab.at - 1 })}
+      >
+        <Icon name="arrow" size={15} />
+      </button>
+      <button
+        type="button"
+        aria-label={en ? 'Forward in tab' : '标签页前进'}
+        title={en ? 'Forward' : '前进'}
+        disabled={tab.at + 1 >= tab.path.length}
+        onClick={() => group.update({ at: tab.at + 1 })}
+      >
+        <Icon name="arrow" size={15} />
+      </button>
+      <b dir="auto">{page ? placeLabel(page, en) : en ? 'Shortcuts' : '快捷入口'}</b>
+      {editable && (
+        <button
+          ref={trigger}
+          type="button"
+          aria-label={en ? 'Side chat actions' : '侧栏会话操作'}
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          onClick={() => toggle(!menu)}
+        >
+          <Icon name="more" />
+        </button>
+      )}
+      {actions}
+    </div>
+  );
   return (
     <>
-      {tab && !reading && (page || tab.path.length > 0) && (
-        <div className="pane-toolbar">
-          <button
-            type="button"
-            ref={back}
-            aria-label={en ? 'Back in tab' : '标签页后退'}
-            title={en ? 'Back' : '后退'}
-            disabled={!page}
-            onClick={() => group.update({ at: tab.at - 1 })}
-          >
-            <Icon name="arrow" size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label={en ? 'Forward in tab' : '标签页前进'}
-            title={en ? 'Forward' : '前进'}
-            disabled={tab.at + 1 >= tab.path.length}
-            onClick={() => group.update({ at: tab.at + 1 })}
-          >
-            <Icon name="arrow" size={15} />
-          </button>
-          <b dir="auto">{page ? placeLabel(page, en) : en ? 'Shortcuts' : '快捷入口'}</b>
-          {editable && (
-            <button
-              ref={trigger}
-              type="button"
-              aria-label={en ? 'Side chat actions' : '侧栏会话操作'}
-              aria-haspopup="menu"
-              aria-expanded={menu}
-              onClick={() => toggle(!menu)}
-            >
-              <Icon name="more" />
-            </button>
-          )}
-          {actions}
-        </div>
-      )}
+      {!reading && !reviewing && navigation}
       {tab && !page && (
         <InspectorStart
           key={tab.id}
@@ -165,7 +169,6 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
           en={en}
           project={project}
           items={snapshot.items}
-          board={!!ctx.board}
           visit={(destination, source) =>
             group.visit(
               destination,
@@ -190,7 +193,7 @@ export function InspectorPages({ visible, ...ctx }: Context & { visible: boolean
               place={item}
               tab={t}
               active={active}
-              actions={active && reading ? actions : null}
+              actions={active ? (reading ? actions : reviewing ? navigation : null) : null}
               menu={{ trigger, open: active && menu, toggle }}
             />
           );
@@ -249,21 +252,21 @@ function Pane(props: LivePane) {
     run = source?.run ?? '';
   const choose = (id: string, run = '') => visit('chat', { session: id, run });
   const folders = () => visit('projects');
-  const c: Board | undefined = board && {
+  const c: Board = {
     ...board,
     session,
     run,
     page: isPage(page) ? page : 'board',
     folders,
+    ...(props.channel.workerThread && {
+      worker: ({ session, run }: Link, profile?: string) =>
+        visit('worker', { session, run, reviewer: profile === 'reviewer' }),
+    }),
     reply: (target) =>
       target.session === main ? props.reply(target.run) : choose(target.session, target.run),
     open: (destination, link) => {
       const target = link && { session: link.session, run: link.run };
-      if (
-        destination === 'results' &&
-        target &&
-        ['tasks', 'agents', 'tree', 'organization', 'approval'].includes(page)
-      ) {
+      if (destination === 'results' && target && ['tasks', 'agents', 'tree', 'approval'].includes(page)) {
         // Keep the queue and its filters open. Only a change in the active
         // thread may use its editor. Other sessions retain their own source.
         const local = target.session === main && props.reviewIds.includes(target.run);
@@ -276,7 +279,8 @@ function Pane(props: LivePane) {
   };
   // File and preview tabs opened by another editor must keep their caller,
   // even after reordering tabs. Never redirect a closed editor's quote.
-  const editorId = place.editor ?? tab.path.slice(0, tab.at).findLast((p) => p.page === 'chat')?.id;
+  const editorId =
+    place.editor ?? tab.path.slice(0, tab.at).findLast((p) => p.page === 'chat' || p.page === 'worker')?.id;
   const attach = (ref: Reference) => {
     if (!editorId) return props.attach(ref);
     const owner = group.tabs.find((t) => t.path.some((p) => p.id === editorId));
@@ -290,7 +294,8 @@ function Pane(props: LivePane) {
       );
       return;
     }
-    if (editor.source?.session && editor.source.session === main) return props.attach(ref);
+    const target = editor.page === 'worker' ? editor.workerSession : editor.source?.session;
+    if (target && target === main) return props.attach(ref);
     group.select(owner.id);
     group.update({ at }, owner.id);
     patch(editor.id, { quote: ref });
@@ -300,12 +305,12 @@ function Pane(props: LivePane) {
     {
       request: tools.request,
       project: tools.project,
-      generation: c?.generation ?? 0,
+      generation: c.generation,
       epoch,
       cursor: snapshot.cursor,
     },
     { action: 'overview', run, session },
-    !!c && page === 'approval' && !!run && !!session,
+    page === 'approval' && !!run && !!session,
   );
   function content() {
     switch (page) {
@@ -317,6 +322,25 @@ function Pane(props: LivePane) {
         // while the authoritative thread still contains the selected run.
         const selected = session === main && props.reviewIds.includes(run) ? run : '';
         const latest = !run && (!session || session === main) ? candidate : '';
+        const historyLink = (
+          <button type="button" onClick={() => visit('results')}>
+            <Icon name="history" size={15} />
+            {en ? 'Project history' : '项目修改记录'}
+          </button>
+        );
+        if (page === 'changes' && !run && !latest)
+          return (
+            <>
+              {props.actions}
+              <div className="empty">
+                <Icon name="diff" size={24} />
+                <span>
+                  {en ? 'No verified changes in this conversation yet.' : '当前会话暂无已验证的变更。'}
+                </span>
+                {historyLink}
+              </div>
+            </>
+          );
         return (
           <ReviewPane
             key={selected || latest}
@@ -327,6 +351,46 @@ function Pane(props: LivePane) {
             epoch={epoch}
             attach={attach}
             evidence={page === 'evidence'}
+            navigation={{
+              actions: props.actions,
+              historical: (selected || latest) !== props.reviewIds[0],
+              history: (
+                <>
+                  {props.reviewIds.length > 1 &&
+                    props.reviewIds.map((id, i) => {
+                      const heading = c.topics?.session === main ? c.topics.names.get(id) : undefined;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={id === (selected || latest)}
+                          onClick={() => {
+                            if (id !== (selected || latest)) visit('changes', { session: main, run: id });
+                          }}
+                        >
+                          <Icon name={i ? 'history' : 'diff'} size={15} />
+                          <span>
+                            {!i
+                              ? en
+                                ? 'Latest changes'
+                                : '最近一次变更'
+                              : (heading ??
+                                (i === 1
+                                  ? en
+                                    ? 'Previous changes'
+                                    : '上一次变更'
+                                  : en
+                                    ? i + ' earlier'
+                                    : i + ' 次之前的变更'))}
+                          </span>
+                          {id === (selected || latest) && <Icon name="tick" size={14} />}
+                        </button>
+                      );
+                    })}
+                  {historyLink}
+                </>
+              ),
+            }}
           />
         );
       }
@@ -351,6 +415,40 @@ function Pane(props: LivePane) {
             open={(item) => patch(place.id, { file: item ? { index: snapshot.index, item } : undefined })}
             attach={attach}
           />
+        );
+      case 'worker':
+        return (
+          session &&
+          run && (
+            <WorkerChat
+              key={place.id}
+              board={c}
+              initialReviewer={!!source?.reviewer}
+              supported={props.channel.workerSession}
+              steps={props.channel.workerStep}
+              teams={props.channel.teams}
+              workerId={source?.workerId}
+              openRun={(run, workerId) => visit('worker', { session, run, workerId })}
+              switchRole={() => visit('worker', { session, run, reviewer: !source?.reviewer })}
+              editor={(worker, initial, intro) => (
+                <SideChat
+                  {...props}
+                  tools={tools}
+                  title={ignoreReviews}
+                  worker={worker}
+                  initial={initial}
+                  intro={intro}
+                />
+              )}
+              back={() => (session === main ? props.reply(run, true) : choose(session, run))}
+              inspect={() =>
+                visit(session === main && props.reviewIds.includes(run) ? 'changes' : 'results', {
+                  session,
+                  run,
+                })
+              }
+            />
+          )
         );
       case 'chat':
         if (place.cleared)
@@ -399,51 +497,31 @@ function Pane(props: LivePane) {
           </section>
         );
       case 'results':
-        return c ? (
-          <Results c={c} tools={tools} delivery={delivery} attach={attach} />
-        ) : (
-          <ReviewPane
-            tools={tools}
-            delivery={delivery}
-            run={candidate}
-            closeInspector={close}
-            epoch={epoch}
-            attach={attach}
-          />
-        );
+        return <Results c={c} tools={tools} delivery={delivery} attach={attach} actions={props.actions} />;
       case 'activity':
         return (
-          c && (
-            <div className="wb-card">
-              <ActivityFeed c={c} />
-            </div>
-          )
+          <div className="wb-card">
+            <ActivityFeed c={c} />
+          </div>
         );
       case 'details':
-        return c && source && <DetailContent c={c} tools={tools} target={source} />;
+        return source && <DetailContent c={c} tools={tools} target={source} />;
       case 'board':
-        return c && <Overview c={c} />;
+        return <Overview c={c} />;
       case 'team':
-        return c && <Team c={c} channel={props.channel} access={props.access} />;
+        return <Team c={c} channel={props.channel} access={props.access} />;
       case 'execution':
         return (
-          c && (
-            <div className="wb-card">
-              <Flows c={c} />
-            </div>
-          )
+          <div className="wb-card">
+            <Flows c={c} />
+          </div>
         );
       case 'agents':
-        return c && <Tasks key={session || main} c={{ ...c, session: session || main }} scoped agents />;
+        return <Tasks key={session || main} c={{ ...c, session: session || main }} scoped agents />;
       case 'tree':
-        return c && <Tasks c={c} />;
+        return <Tasks c={c} />;
       case 'tasks':
-      case 'organization':
-        return c ? (
-          <Tasks key={main} c={{ ...c, session: session || main }} scoped />
-        ) : (
-          <Organization tools={tools} epoch={epoch} choose={choose} compact />
-        );
+        return <Tasks key={main} c={{ ...c, session: session || main }} scoped />;
       case 'recovery':
         return (
           <Recovery
@@ -458,8 +536,8 @@ function Pane(props: LivePane) {
       case 'approval':
         return (
           <>
-            {c && <Decisions c={c} />}
-            {(!c || !run || selected.data || selected.error) && (
+            <Decisions c={c} />
+            {(!run || selected.data || selected.error) && (
               <Inbox
                 key={selected.data?.items[0]?.approval ?? 0}
                 tools={tools}
@@ -467,11 +545,11 @@ function Pane(props: LivePane) {
                 cursor={snapshot.cursor}
                 decisions={commands.decisions}
                 initial={selected.data?.items[0]?.approval ?? 0}
-                {...(c && { source: (id: string) => <ApprovalSource c={c} id={id} /> })}
+                source={(id) => <ApprovalSource c={c} id={id} />}
                 returnToChat={close}
               />
             )}
-            {c?.recovery && <InterruptedTurns c={c} />}
+            {c.recovery && <InterruptedTurns c={c} />}
           </>
         );
       case 'intervention':
@@ -513,7 +591,7 @@ function Pane(props: LivePane) {
 }
 
 // A second chat shares host receipts and approvals with the main editor.
-// Each tab owns its own draft, permission choice, scroll bookmark and model.
+// Each tab owns its draft, one-shot approvals, scroll bookmark and model selection.
 function SideChat({
   tools,
   group,
@@ -530,12 +608,18 @@ function SideChat({
   menu,
   retained,
   title,
-}: LivePane & { title: (name: string) => void }) {
+  worker,
+  initial,
+  intro,
+}: LivePane & { title: (name: string) => void; worker?: WorkerSource; initial?: string; intro?: ReactNode }) {
   const { lang: en, request, project, refresh } = tools;
   const { id, source, drafts, quote } = place;
-  const session = source?.session ?? '';
+  const session = worker ? (place.workerSession ?? initial ?? '') : (source?.session ?? '');
   const mirror = !!session && session === main;
   const { visit, patch } = group;
+  useLayoutEffect(() => {
+    if (worker && session && !place.workerSession) patch(id, { workerSession: session });
+  }, [id, patch, worker, session, place.workerSession]);
   const [modes] = useState(() => new Map<string, Run['mode']>());
   const [bookmarks] = useState(() => new Map<string, Bookmark>());
   const [permissions] = useState(() => new Map<string, Grant>());
@@ -550,6 +634,8 @@ function SideChat({
     session,
     snapshot.model?.revision ?? 0,
     refresh,
+    channel.sessionPermissions,
+    timeline,
   );
   const { forget } = group;
   const unavailable = useCallback(() => forget(session), [forget, session]);
@@ -596,8 +682,11 @@ function SideChat({
         </p>
       )}
       <Chat
+        replyFiles={channel.replyFile}
+        openReplyFile={(kind, index, item) => group.openFile(kind, index, item, id)}
         tools={mirror ? { ...tools, allow: () => false } : tools}
         mirror={mirror}
+        {...(worker && { workerSource: worker, intro })}
         retained={retained}
         session={session}
         epoch={epoch}
@@ -606,14 +695,18 @@ function SideChat({
         active={active && !mirror}
         settingsOpen={false}
         direct={channel.models}
-        inline
         preserveComposer
         recovery={channel.recovery}
         build={preferences.build}
         workMode={channel.workMode}
-        defaultMode={preferences.value?.mode ?? 'ask'}
+        turnPreview={channel.turnPreview}
+        projectResults={channel.projectResults}
+        defaultMode={
+          worker ? (worker.role === 'developer' ? 'work' : 'ask') : (preferences.value?.mode ?? 'build')
+        }
+        defaultPermission={preferences.value?.permission ?? 'ask'}
         sendKey={preferences.value?.send ?? 'enter'}
-        targetRun={channel.recovery ? (source?.run ?? '') : ''}
+        targetRun={!worker && channel.recovery ? (source?.run ?? '') : ''}
         releaseTarget={() => patch(id, { source: origin('') })}
         commands={commands}
         delivery={delivery}
@@ -640,6 +733,7 @@ function SideChat({
         enterCreated={(session, label) => {
           const mode = modes.get('');
           if (mode) modes.set(session, mode);
+          if (worker) return patch(id, { workerSession: session });
           patch(id, { source: { session, run: '' }, ...(label && { title: label }) });
         }}
         anchor={quote}
@@ -647,13 +741,21 @@ function SideChat({
         expire={(ref) => expire(ref)}
         clear={() => patch(id, { quote: undefined })}
         inbox={() => visit('approval')}
-        workflow={(run) => visit('execution', origin(run))}
+        worker={
+          channel.workerThread
+            ? (run, reviewer, workerId) =>
+                visit('worker', {
+                  ...origin(run),
+                  ...(reviewer && { reviewer }),
+                  ...(workerId && { workerId }),
+                })
+            : undefined
+        }
         projects={() => visit('projects')}
         files={() => visit('files')}
         connectModel={() => visit('settings')}
         environment={() => visit('environment')}
         inspect={(run) => visit('results', origin(run))}
-        checkRun={(run) => visit('recovery', origin(run))}
       />
     </>
   );

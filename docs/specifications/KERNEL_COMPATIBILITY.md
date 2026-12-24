@@ -44,4 +44,6 @@ git diff --exit-code 95880736484445904750dfe1bdfc1347150ea8c2 microkernel -- . '
 
 [ADR-049、ADR-050](../decisions/README.md) 分别限定 [P15 V2](../protocols/P15-V2.md) 身份转交和已结清操作的核对。K16 的[独立子入口](../../kernel/composition/src/isolated.ts)在内部为一次性配置对象选择版本。V1 公开声明和运行时导出保持不变。只有该子入口启动时动态加载[适配器](../../infrastructure/execution/src/index.ts)。K06 对 Probe 的独立校验只能转交由适配器签发的一次性标记。结构相同的普通 JSON、旧配置及不合格后端无权进入。
 
+第一阶段新增的[物理目标协调入口](../../kernel/composition/src/coordinated-v1.ts)只扩展 K16，不改变 V1 `createKernel`。它接收受信宿主已经核对的物理身份、修订和共享协调账本。账本维护 K12 的跨装配互斥和物理围栏高水位，不能签发普通 SDK 许可、替代 K13 核查或清除未知效果。`createCoordinatedIsolatedKernel` 从已捕获执行计划绑定工作区身份，执行适配器在候选打开后再次核对工作区身份、目标与修订。跨数据库提交无法原子化时一律保持阻塞，回退不得删除在途协调行。
+
 K16 复用同一数据库连接按只读事务核对 K12 已释放的占用、K13 对应的决议和操作。Sandbox 只得到原尝试是否已核清的布尔结果。没有针对 K01–K15、SDK、旧数据、历史兼容锁或快照分支的写入。[联调手册](ISOLATED_RUNTIME.md) 列出接入顺序、拒绝条件和回退。

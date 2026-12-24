@@ -40,7 +40,7 @@ import { bindClient, type Client } from '@omnioperator/sdk';
 import { LocalPaths, SystemClock, residentBytes, systemIds } from '@omnioperator/platform';
 import { openMemory, openSQLite } from '@omnioperator/storage';
 import { Diagnostics } from '@omnioperator/diagnostics';
-import { claim } from './profile.js';
+import { claim, claimCoordination, type CoordinationPort } from './profile.js';
 
 export type { Client, MessageStatus } from '@omnioperator/sdk';
 export type {
@@ -199,7 +199,73 @@ function wire(
   config: P.ConfigSnapshot,
   level: P.Isolation,
   renewed?: (lease: P.Lease) => void,
+  coordination?: CoordinationPort,
 ) {
+  let resources!: Resources;
+  let stopCoordinationWatch = () => {};
+  const coordinatedClaim = (t: import('@omnioperator/core').Unit, p: Pending) => {
+    if (!coordination) return resources.claim(t, p);
+    const physical = coordination.key(p.op.subject.spaceId, p.op.request.targetId);
+    if (!physical) return;
+    const logical = key(p.op.subject.spaceId, p.op.request.targetId);
+    const localNext = (t.get<number>('fence', logical) ?? 0) + 1;
+    const remoteNext = coordination.next();
+    if (!remoteNext.ok) {
+      // A temporary SQLite lock leaves the request queued. Any other
+      // coordination failure means the physical fact is no longer usable.
+      if (remoteNext.error.code !== 'BUSY') c.block();
+      return;
+    }
+    const nextFence = Math.max(localNext, remoteNext.value);
+    if (!Number.isSafeInteger(nextFence)) return;
+    const input = {
+      key: physical,
+      operationId: p.op.id,
+      bootId: c.boot,
+      fence: nextFence,
+      until: Math.min(p.op.deadline, t.now + c.settings.leaseMs),
+    } satisfies Parameters<CoordinationPort['claim']>[0];
+    const reserved = coordination.claim(input);
+    if (!reserved.ok) {
+      // BUSY belongs to another owner and can be retried after its release.
+      // CONFLICT, STALE, or an unavailable ledger can otherwise leave this
+      // operation in ready forever while a physical row remains held.
+      if (reserved.error.code !== 'BUSY') c.block();
+      return;
+    }
+    const previousFence = t.get<number>('fence', logical);
+    t.set('fence', logical, nextFence - 1);
+    const lease = resources.claim(t, p);
+    if (!lease || lease.fence !== nextFence) {
+      if (previousFence === undefined) t.rows.remove('fence', logical);
+      else t.set('fence', logical, previousFence);
+      const released = coordination.release(input);
+      if (!released.ok) c.block();
+      return;
+    }
+    return lease;
+  };
+  const coordinatedClear = (t: import('@omnioperator/core').Unit, p: Pending, proof?: P.StopProof) => {
+    resources.clear(t, p, proof);
+    if (!coordination) return;
+    const item = t.get<Occupancy>('released', p.op.id);
+    if (!item) return;
+    const physical = coordination.key(item.lease.spaceId, item.lease.targetId);
+    if (!physical) {
+      c.block();
+      return;
+    }
+    const input = {
+      key: physical,
+      operationId: item.lease.operationId,
+      bootId: item.lease.bootId,
+      fence: item.lease.fence,
+    } satisfies Parameters<CoordinationPort['release']>[0];
+    t.after.push(() => {
+      const released = coordination.release(input);
+      if (!released.ok) c.block();
+    });
+  };
   const hooks: Hooks = {
     audit: (t, space, entry) => log.append(t, space, entry),
     attach: (t, op) => tasks.attach(t, op),
@@ -208,7 +274,7 @@ function wire(
     openReview: (t, p) => recovery.openReview(t, p),
     late: (t, p, outcome) => recovery.late(t, p, outcome),
     blocked: (t, space, target) => resources.blocked(t, space, target),
-    claim: (t, p) => resources.claim(t, p),
+    claim: coordinatedClaim,
     validLease: (t, lease) => resources.validLease(t, lease),
     renew: (t, p) => {
       const lease = resources.renew(t, p);
@@ -219,7 +285,7 @@ function wire(
       return lease;
     },
     fence: (t, p) => resources.fence(t, p),
-    clear: (t, p, proof) => resources.clear(t, p, proof),
+    clear: coordinatedClear,
     held: (t, id) => resources.held(t, id),
     diagnostic: (module, event, code) => {
       const at = clock.sample().wallMs;
@@ -246,9 +312,10 @@ function wire(
   });
   const e = new Engine(c),
     log = new AuditLog(c),
-    resources = new Resources(c),
     tasks = new Tasks(e),
     messages = new Messages(e);
+  resources = new Resources(c);
+  if (coordination?.watch) stopCoordinationWatch = coordination.watch(() => e.wake());
   const persistence = new Persistence(c),
     recovery = new Recovery(e, resources, options.verify),
     plugins = new Plugins(e, options.plugins ?? []);
@@ -336,12 +403,87 @@ function wire(
       return diagnostics.snapshot(admin);
     },
   } satisfies Management);
-  return { c, e, control, stats, plugins, recovery, persistence, messages, sample, diagnostics };
+  return {
+    c,
+    e,
+    control,
+    stats,
+    plugins,
+    recovery,
+    persistence,
+    messages,
+    sample,
+    diagnostics,
+    stopCoordinationWatch,
+  };
+}
+
+function checkCoordination(k: ReturnType<typeof wire>, coordination: CoordinationPort): P.Result<void> {
+  const occupied = k.c.run(false, (t) => t.list<Occupancy>('occupied'));
+  if (!occupied.ok) return occupied;
+  return safe(() => {
+    const current = coordination.current();
+    requireThat(current.ok, 'BLOCKED');
+    for (const item of occupied.value) {
+      const physical = coordination.key(item.lease.spaceId, item.lease.targetId);
+      requireThat(physical, 'BLOCKED');
+      const observed = coordination.inspect({
+        key: physical,
+        operationId: item.lease.operationId,
+        bootId: item.lease.bootId,
+        fence: item.lease.fence,
+      });
+      requireThat(observed.ok && observed.value === 'held', 'BLOCKED');
+    }
+    if (
+      current.value &&
+      !occupied.value.some((item) => item.lease.operationId === current.value?.operationId)
+    ) {
+      const operation = k.c.run(false, (t) =>
+        t.get<Pending>('operation', current.value?.operationId ?? 'missing'),
+      );
+      requireThat(operation.ok, 'BLOCKED');
+      if (operation.value?.op.phase === 'settled') {
+        const localReleased = k.c.run(false, (t) =>
+          t.get<Occupancy>('released', current.value?.operationId ?? 'missing'),
+        );
+        requireThat(localReleased.ok && localReleased.value, 'BLOCKED');
+        const item = localReleased.value;
+        const physical = coordination.key(item.lease.spaceId, item.lease.targetId);
+        requireThat(
+          physical &&
+            physical === current.value.key &&
+            item.lease.operationId === current.value.operationId &&
+            item.lease.bootId === current.value.bootId &&
+            item.lease.fence === current.value.fence &&
+            item.lease.state === 'released',
+          'BLOCKED',
+        );
+        const releasedCoordination = coordination.release(current.value);
+        requireThat(releasedCoordination.ok, 'BLOCKED');
+      } else if (!operation.value && current.value.bootId === k.c.boot) {
+        // A reservation made by this boot whose transaction rolled back is safe to remove.
+        const released = coordination.release(current.value);
+        requireThat(released.ok, 'BLOCKED');
+      } else if (!operation.value) {
+        // Another boot owns this physical target. It is a valid queueing
+        // condition, so keep this kernel available and let K12 refuse only
+        // the conflicting dispatch until the owner releases the row.
+        return;
+      } else {
+        // A non-settled operation without a matching local occupancy is an
+        // uncertain cross-database commit. Keep the physical row and require
+        // the K13 review path instead of retrying the side effect.
+        requireThat(false, 'BLOCKED');
+      }
+    }
+  });
 }
 
 // This factory belongs to the trusted host. Hand out only the client produced by connect().
 export function createKernel(input: Options): Kernel {
   const selected = claim(input);
+  const coordination = claimCoordination(input);
   const captured = safe(() => capture(input));
   const clock = input.clock ?? new SystemClock(),
     ids = input.ids ?? systemIds;
@@ -420,10 +562,18 @@ export function createKernel(input: Options): Kernel {
           resolved.value,
           selected ? 'isolated' : 'mock',
           selected?.renewed,
+          coordination,
         );
         kernel = k;
+        take(
+          l.own('coordination-watch', () => {
+            k.stopCoordinationWatch();
+            return Promise.resolve(P.ok(undefined));
+          }),
+        );
         take(l.own('diagnostics', () => k.diagnostics.close()));
         take(k.recovery.preflight());
+        if (coordination) take(checkCoordination(k, coordination));
         take(k.persistence.begin(options.reconcile));
         if (options.definitions?.length) {
           const defs = options.definitions;

@@ -12,10 +12,12 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
 import type {
   BranchPage,
+  ReplyFile,
   ClearPreview,
   ThreadPage,
   WebCommand,
   WorkbenchRequest,
+  WorkerThread,
 } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test } from 'vitest';
@@ -30,6 +32,163 @@ async function session(root: string, project: string, trust: number) {
   return <T = unknown>(body: Params['body'], rev = generation) =>
     workbench({ ...base, generation: rev, body }, root) as Promise<T>;
 }
+test('Worker messages stay bound to one Super run and disappear when its thread is cleared', () =>
+  lab(async ({ root, p, stop }) => {
+    const c = await p.conversations.create({ title: 'Super' });
+    const other = await p.conversations.create({ title: 'Other' });
+    const file = join(root, 'projects', p.id, 'product.sqlite');
+    const trust = p.info.revision;
+    await stop();
+    const db = openJournal(file, p.id);
+    const run = randomUUID(),
+      historic = randomUUID(),
+      recheck = randomUUID(),
+      stale = randomUUID();
+    const assignment = { objective: 'Inspect the heading', criteria: 'Keep the title', at: db.now() };
+    const payload = {
+      project: p.id,
+      run,
+      developer: { assignment, report: { summary: 'Heading checked', at: db.now() } },
+      reviewer: { assignment: { ...assignment, objective: 'Check the change independently' }, report: null },
+      calls: [{ name: 'read', file: 'index.html', at: db.now() }],
+    };
+    const steps = {
+      project: p.id,
+      run,
+      steps: { 1: { binding: journalDigest(payload.calls[0]), source: '<h1>Earlier heading</h1>' } },
+    };
+    try {
+      db.atomic(() => {
+        for (const id of [run, historic, recheck, stale]) {
+          const key = randomUUID();
+          const base = { project: p.id, session: c.id, key, mode: 'build' };
+          db.put('run', id, { ...base, id, state: 'completed', revision: 3, created: db.now() });
+          db.put('binding', id, { trust: id === stale ? trust + 1 : trust, model: 0 });
+          db.put('input', id, { ...base, text: 'Check my website' });
+        }
+        db.put('recheck', recheck, { run, trust });
+        db.put('worker-thread', run, { payload, seal: journalDigest(payload) });
+        db.put('worker-steps', run, { payload: steps, seal: journalDigest(steps) });
+        db.put('disclosure', run, {
+          spec: { project: p.id, files: ['index.html'], writable: [] },
+        });
+        for (const step of ['plan', 'read', 'edit', 'edit', 'test', 'response']) {
+          db.event({ kind: 'model.' + step, subject: historic, run: historic, session: c.id, revision: 3 });
+        }
+        db.event({ kind: 'model.read', subject: historic, run: historic, session: other.id, revision: 3 });
+      });
+    } finally {
+      db.close();
+    }
+    const daemon = await startDaemon(root);
+    const body = { action: 'workerThread', session: c.id, run } as const;
+    const step = { ...body, action: 'workerStep', ordinal: 1 } as const;
+    try {
+      const call = await session(root, p.id, trust);
+      expect(await call<WorkerThread>(body)).toMatchObject({
+        ...payload,
+        session: c.id,
+        operations: [],
+        files: [],
+      });
+      expect(await call(step)).toMatchObject({
+        ...payload.calls[0],
+        source: steps.steps[1].source,
+        status: 'returned',
+        patch: null,
+        command: null,
+        exit: null,
+      });
+      await expect(call({ ...step, ordinal: 2 })).rejects.toThrow('DENIED');
+      expect(await call({ ...step, run: historic })).toMatchObject({
+        name: 'read',
+        status: 'requested',
+        source: null,
+        file: null,
+      });
+      expect(await call({ ...body, run: historic })).toMatchObject({
+        developer: { assignment: null, report: null },
+        input: 'Check my website',
+        calls: ['read', 'edit', 'edit', 'test'].map((name) => ({ name, file: null, at: expect.any(Number) })),
+        operations: [],
+      });
+      for (const wrong of [{ session: other.id }, { run: recheck }, { run: stale }]) {
+        await expect(call({ ...body, ...wrong })).rejects.toThrow('DENIED');
+        await expect(call({ ...step, ...wrong })).rejects.toThrow('DENIED');
+      }
+      const worker = { session: c.id, run, role: 'developer' } as const;
+      const resolve = { action: 'workerSession', ...worker } as const;
+      const create = { action: 'create', title: 'Worker', worker, key: randomUUID() } as const;
+      expect(await call(resolve)).toMatchObject({ id: null });
+      await expect(call({ ...create, parent: other.id, key: randomUUID() })).rejects.toThrow('INVALID');
+      for (const wrong of [
+        { session: other.id },
+        { run: recheck },
+        { run: stale },
+        { run: historic, role: 'reviewer' as const },
+      ]) {
+        await expect(call({ ...resolve, ...wrong })).rejects.toThrow('DENIED');
+        await expect(call({ ...create, key: randomUUID(), worker: { ...worker, ...wrong } })).rejects.toThrow(
+          'DENIED',
+        );
+      }
+      const child = await call<{ id: string }>(create);
+      expect(child.id).not.toBe(c.id);
+      expect(await call(create)).toMatchObject({ id: child.id, duplicate: true });
+      await expect(call({ ...create, key: randomUUID() })).rejects.toThrow('CONFLICT');
+      expect(await call(resolve)).toMatchObject({ id: child.id });
+      expect(await call({ action: 'thread', session: child.id, after: 0, watermark: 0 })).toMatchObject({
+        branch: [],
+        items: [],
+      });
+      expect(await call({ action: 'snapshot', after: 0, watermark: 0 })).toMatchObject({ total: 3 });
+      const reviewer = await call<{ id: string }>({
+        ...create,
+        worker: { ...worker, role: 'reviewer' },
+        key: randomUUID(),
+      });
+      expect(reviewer.id).not.toBe(child.id);
+      expect(await call({ ...resolve, role: 'reviewer' })).toMatchObject({ id: reviewer.id });
+      for (const mode of ['work', 'build'] as const)
+        await expect(
+          call({
+            action: 'submit',
+            session: reviewer.id,
+            mode,
+            text: 'edit',
+            revision: 1,
+            key: randomUUID(),
+          }),
+        ).rejects.toThrow('DENIED');
+      await expect(
+        call({
+          action: 'submit',
+          session: child.id,
+          mode: 'build',
+          text: 'test',
+          revision: 1,
+          key: randomUUID(),
+        }),
+      ).rejects.toThrow('DENIED');
+      await call({ action: 'change', session: child.id, state: 'clear', revision: 1, key: randomUUID() });
+      expect(await call(resolve)).toMatchObject({ id: null });
+      const next = await call<{ id: string }>({ ...create, key: randomUUID() });
+      expect(next.id).not.toBe(child.id);
+      await c.change('clear');
+      await expect(call(resolve)).rejects.toThrow('DENIED');
+      await expect(call(body)).rejects.toThrow('DENIED');
+      await expect(call(step)).rejects.toThrow('DENIED');
+    } finally {
+      await daemon.close();
+    }
+    const reopened = openJournal(file, p.id);
+    try {
+      expect(reopened.get('worker-thread', run)).toBeUndefined();
+      expect(reopened.get('worker-steps', run)).toBeUndefined();
+    } finally {
+      reopened.close();
+    }
+  }));
 test('IPC rechecks revision and generation and reconciles the original command', () =>
   lab(async ({ root, p }) => {
     const call = await session(root, p.id, p.info.revision);
@@ -83,6 +242,161 @@ test('WF13–16 an old snapshot cannot skip intervening events or advance beyond
     await expect(events(last.cursor + 1)).rejects.toThrow('CONFLICT');
     expect(await events(last.cursor)).toMatchObject({ cursor: last.cursor, events: [], more: false });
   }));
+test('WB08 pins before paging and renames the selected revision without changing history or drafts', () =>
+  lab(async ({ root, p, client, path }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const c = await p.conversations.create({ title: 'Oldest' });
+    const target = { session: c.id, revision: 1 };
+    await call({ action: 'save', session: c.id, revision: 0, text: 'stay', key: randomUUID() });
+    for (let n = 0; n < 33; n++) await p.conversations.create({ title: 'New ' + n });
+    const snap = { action: 'snapshot', after: 0, watermark: 0, pinFirst: true } as const;
+    type List = { items: { id: string; pinned?: boolean; title: string }[]; cursor: number };
+    const before = await call<List>(snap);
+    expect(before.items.map((x) => x.id)).not.toContain(c.id);
+    const pin = { ...target, action: 'pinSession', pinned: true, key: randomUUID() } as const;
+    expect(await call(pin)).toMatchObject({ id: c.id, revision: 2 });
+    expect(await call(pin)).toMatchObject({ duplicate: true, id: c.id, revision: 2 });
+    await expect(call({ ...pin, pinned: false })).rejects.toThrow('CONFLICT');
+    await expect(call({ ...snap, after: 32, watermark: before.cursor })).rejects.toThrow('CONFLICT');
+    expect((await call<List>(snap)).items[0]).toMatchObject({ id: c.id, pinned: true });
+    expect((await call<List>({ ...snap, pinFirst: false })).items.map((x) => x.id)).not.toContain(c.id);
+    const rename = { ...target, action: 'renameSession', title: '新的标题', key: randomUUID() } as const;
+    await expect(call(rename)).rejects.toThrow('CONFLICT');
+    expect(await call({ action: 'lookup', intent: rename.key })).toMatchObject({
+      intent: { reference: c.id, state: 'declined' },
+    });
+    for (const title of ['  ', 'bad\ntext'])
+      await expect(call({ ...rename, revision: 2, title, key: randomUUID() })).rejects.toThrow();
+    const key = randomUUID();
+    expect(await call({ ...rename, revision: 2, key })).toMatchObject({
+      id: c.id,
+      title: rename.title,
+      revision: 3,
+    });
+    expect(await call({ action: 'lookup', intent: key })).toMatchObject({
+      intent: { reference: c.id, state: 'accepted', revision: 3 },
+    });
+    expect((await call<List>(snap)).items[0]).toMatchObject({ id: c.id, title: rename.title, pinned: true });
+    expect(await call({ action: 'thread', session: c.id, after: 0, watermark: 0 })).toMatchObject({
+      current: { title: rename.title },
+      items: [],
+    });
+    expect(await call({ action: 'draft', session: c.id })).toMatchObject({ text: 'stay', revision: 1 });
+    const search = { action: 'find', scope: 'title', query: rename.title, after: 0, watermark: 0 } as const;
+    expect(await call(search)).toMatchObject({ items: [{ id: c.id }] });
+    const next = { ...pin, pinned: false, revision: 3, key: randomUUID() };
+    await call(next);
+    expect((await call<List>(snap)).items.map((x) => x.id)).not.toContain(c.id);
+    await call({ ...pin, revision: 4, key: randomUUID() });
+    await p.trust(false);
+    const trust = (await (await client.projects.open({ path })).trust(true)).revision;
+    const reopened = await session(root, p.id, trust);
+    expect((await reopened<List>(snap)).items.map((x) => x.id)).not.toContain(c.id);
+    expect(await reopened(search)).toMatchObject({ total: 0 });
+    await reopened({ ...pin, revision: 5, key: randomUUID() });
+    expect((await reopened<List>(snap)).items[0]).toMatchObject({
+      id: c.id,
+      title: '… ' + c.id.slice(0, 8),
+      pinned: true,
+    });
+    await reopened({ action: 'change', state: 'clear', session: c.id, revision: 6, key: randomUUID() });
+    await expect(reopened({ ...rename, revision: 7, key: randomUUID() })).rejects.toThrow('CONFLICT');
+    expect((await reopened<List>(snap)).items.map((x) => x.id)).not.toContain(c.id);
+  }));
+test('WB11 saves the exact session and model, fences competing changes and clears on revocation', () =>
+  lab(async ({ root, p, client, path, stop }) => {
+    const call = await session(root, p.id, p.info.revision);
+    const config = {
+      action: 'modelConfigure',
+      provider: 'local',
+      name: 'Offline',
+      model: 'one',
+      models: ['one', 'two'],
+      port: 11434,
+      key: randomUUID(),
+      revision: 0,
+    } as const;
+    const { id: connection } = await call<{ id: string }>({ ...config, models: [...config.models] });
+    const c = await p.conversations.create({ title: 'Parent' });
+    const read = { action: 'modelConnections', session: c.id, includePermission: true } as const;
+    const choose = {
+      action: 'setSessionPermission',
+      key: randomUUID(),
+      session: c.id,
+      revision: 0,
+      mode: 'full',
+      binding: { revision: 1, connection, model: 'two' },
+    } as const;
+    expect(await call(read)).toMatchObject({ permission: { session: c.id, mode: 'ask', revision: 0 } });
+    await expect(call({ action: 'modelConnections', includePermission: true })).rejects.toThrow('INVALID');
+    expect(await call(choose)).toEqual({ id: c.id, revision: 1 });
+    expect(await call(choose)).toMatchObject({ duplicate: true, revision: 1 });
+    await expect(call({ ...choose, mode: 'ask' })).rejects.toThrow('CONFLICT');
+    await expect(call({ ...choose, key: randomUUID(), mode: 'ask' })).rejects.toThrow('CONFLICT');
+    expect(await call({ action: 'lookup', intent: choose.key })).toMatchObject({
+      intent: {
+        state: 'accepted',
+        action: choose.action,
+        reference: c.id,
+        revision: 1,
+        hash: journalDigest([p.id, p.info.revision, choose]),
+      },
+    });
+    expect(await call({ action: 'modelConnections', session: c.id })).not.toHaveProperty('permission');
+    expect(await call(read)).toMatchObject({
+      selectedModel: 'two',
+      permission: { revision: 1, mode: 'full', provider: 'local', connection, model: 'two' },
+    });
+    await expect(
+      call({ ...choose, revision: 1, key: randomUUID(), binding: { ...choose.binding, model: 'missing' } }),
+    ).rejects.toThrow('CONFLICT');
+    await expect(
+      call({
+        action: 'submit',
+        mode: 'ask',
+        key: randomUUID(),
+        session: c.id,
+        revision: 1,
+        text: 'blocked',
+        binding: { ...choose.binding, initialPermission: 'assist' },
+      }),
+    ).rejects.toThrow('CONFLICT');
+    const child = await call<{ id: string }>({
+      action: 'create',
+      parent: c.id,
+      title: 'Child',
+      key: randomUUID(),
+    });
+    expect(await call({ ...read, session: child.id })).toMatchObject({
+      permission: { mode: 'ask', revision: 0 },
+    });
+    await call({ ...choose, key: randomUUID(), session: child.id, mode: 'assist' });
+    await call({ action: 'change', session: child.id, revision: 1, key: randomUUID(), state: 'clear' });
+    await expect(call({ ...read, session: child.id })).rejects.toThrow('CONFLICT');
+    await call({
+      ...config,
+      key: randomUUID(),
+      replace: connection,
+      revision: 1,
+      models: [...config.models],
+      port: 11435,
+    });
+    expect(await call(read)).toMatchObject({ permission: { mode: 'ask', revision: 1 } });
+    await expect(call({ ...choose, revision: 1, key: randomUUID() })).rejects.toThrow('CONFLICT');
+    await call({ ...choose, revision: 1, binding: { ...choose.binding, revision: 2 }, key: randomUUID() });
+    await p.trust(false);
+    const trust = (await (await client.projects.open({ path })).trust(true)).revision;
+    const reopened = await session(root, p.id, trust);
+    expect(await reopened(read)).toMatchObject({ permission: { mode: 'ask', revision: 0 } });
+    await stop();
+    const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+    try {
+      expect(db.list('session-permission')).toEqual([]);
+    } finally {
+      db.close();
+    }
+  }));
+
 test('search crosses page boundaries and never returns history, drafts or cleared data', () =>
   lab(async ({ root, client, p }) => {
     const model = await localModel(client, p);
@@ -160,6 +474,47 @@ test('feedback cannot quote another conversation or an unverified run', () =>
       model.close();
     }
   }));
+test('reply file previews stay within one indexed project and one recorded image', () =>
+  lab(async ({ root, p, path }) => {
+    const file = 'page.png';
+    const data = Buffer.alloc(128 * 1024 + 10);
+    Buffer.from('89504e470d0a1a0a0000000d494844520000002000000010', 'hex').copy(data);
+    writeFileSync(join(path, file), data);
+    writeFileSync(join(path, 'misnamed.png'), '<html>not an image or a resource</html>');
+    const oversized = Buffer.from(data);
+    oversized.writeUInt32BE(100000, 16);
+    writeFileSync(join(path, 'huge.png'), oversized);
+    writeFileSync(join(path, 'index.html'), '<html>hello</html>');
+    const call = await session(root, p.id, p.info.revision);
+    const scan = () => call<{ index: number }>({ action: 'scan', key: randomUUID() });
+    const { index } = await scan();
+    const body = { action: 'replyFile', file, index, part: 0 } as const;
+    const a = await call<ReplyFile>(body);
+    const b = await call<ReplyFile>({ ...body, part: 1 });
+    expect(a).toMatchObject({
+      project: p.id,
+      index,
+      file,
+      digest: createHash('sha256').update(data).digest('hex'),
+      size: data.length,
+      image: { type: 'image/png' },
+    });
+    expect(a.digest).toBe(b.digest);
+    expect(
+      Buffer.concat([a, b].map((row) => Buffer.from(row.image?.data ?? '', 'base64'))).equals(data),
+    ).toBe(true);
+    await expect(call({ ...body, part: 2 })).rejects.toThrow('DENIED');
+    await expect(call({ ...body, file: 'missing.png' })).rejects.toThrow('CONFLICT');
+    await expect(call({ ...body, file: 'misnamed.png' })).rejects.toThrow('DENIED');
+    await expect(call({ ...body, file: 'huge.png' })).rejects.toThrow('BUDGET');
+    await expect(call({ ...body, file: 'private/page.png' })).rejects.toThrow('DENIED');
+    expect(await call({ ...body, file: 'index.html' })).toMatchObject({ image: null });
+    const newer = await scan();
+    await expect(call(body)).rejects.toThrow('CONFLICT');
+    writeFileSync(join(path, file), Buffer.alloc(data.length));
+    await expect(call({ ...body, ...newer, part: 1 })).rejects.toThrow('CONFLICT');
+  }));
+
 test('a new scan retires a source reference even when file bytes are identical', () =>
   lab(async ({ root, p, path, client }) => {
     const file = 'fees.mjs';
@@ -1853,6 +2208,7 @@ test('WB08 clears both copies of the initial build digest but keeps the audit li
           db.put('binding', id, { model: 1, trust });
         }
         db.put('build-seal', run, sourceSeal);
+        db.put('main-report', run, { text: 'private summary', seal: journalDigest('test') });
         db.put('recheck', job, { ...ref, sourceSeal });
         db.put('verification', run, job);
         db.put('verification-seal', job, journalDigest('recheck'));
@@ -1880,6 +2236,7 @@ test('WB08 clears both copies of the initial build digest but keeps the audit li
     const after = openJournal(file, project);
     try {
       expect(after.get('build-seal', run)).toBeUndefined();
+      expect(after.get('main-report', run)).toBeUndefined();
       expect(after.get('verification-seal', job)).toBeUndefined();
       expect(after.latestRecheck(run)).toBe(job);
       expect(after.need('recheck', job)).toEqual(ref);

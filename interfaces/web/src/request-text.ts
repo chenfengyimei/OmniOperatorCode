@@ -1,3 +1,29 @@
+// Only unambiguous discussion during an active Super job can bypass the
+// build lane. Mixed instructions stay in the ordinary approval flow.
+export function discussion(text: string) {
+  const ask = text.trim();
+  if (
+    !ask ||
+    /[\n\r]|(?:继续|顺便|请把|帮我|需要你|改成|改为|更换|新增|增加|添加|修复|重做|调整|重试|重构|合并|优化|实现|创建|删除|运行|执行命令|部署|更新|写入|取消|停止)|\b(?:change|fix|edit|run|add|remove|update|implement|deploy|retry|stop|cancel)\b/i.test(
+      ask,
+    )
+  )
+    return false;
+  if (/^(?:只讨论|先讨论|只回答|只问一下|先不改|先别改|just discuss|question only)/i.test(ask)) return true;
+  if (
+    /修改|改一下|改下|执行一下|开发一下|做一个|做一下|写一个|写一下|补充|加上|替换|保存|提交|推送/.test(ask)
+  )
+    return false;
+  return (
+    /^(?:请问|为什么|为何|解释一下|能否解释|现在进度|进度|目前进度|做到哪|现在做到哪|还要多久|还需多久|当前进度|怎么样了|你觉得|你认为|what(?:'s|\s)|how\s|why\s|explain\s|status\b)/i.test(
+      ask,
+    ) ||
+    /(?:到哪一步了|进展如何|进度如何|还要多久|是怎么回事|是什么意思|怎么样了|完成了吗|在做什么|有什么区别|what is the status)[?？。!！]*$/i.test(
+      ask,
+    )
+  );
+}
+
 // Keep user prose and quoted lines intact. Only translate the two fixed build
 // messages and a recognized WB15 or WB16 reference header.
 export function requestText(text: string, en: boolean) {
@@ -53,6 +79,32 @@ export function requestText(text: string, en: boolean) {
       }
     },
   );
+}
+
+// Display the fixed, trailing file lists on a recorded assignment only.
+// This text has no bearing on the approved scope of any request.
+export function assignmentText(objective: string, en: boolean) {
+  const marker = '\nScope: ';
+  const start = objective.lastIndexOf(marker);
+  if (start < 1) return objective;
+  const parts = objective.slice(start + marker.length).split('; editable: ');
+  if (parts.length !== 2) return objective;
+  try {
+    const [all, editable] = parts.map((part) => JSON.parse(part));
+    const paths = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.every((p) => typeof p === 'string' && p && !/[\p{Cc}\p{Cf}]/u.test(p));
+    if (!paths(all) || !paths(editable) || !all.length || !editable.every((p) => all.includes(p)))
+      return objective;
+    const readOnly = all.filter((p) => !editable.includes(p));
+    const separator = en ? ', ' : '、';
+    return [
+      objective.slice(0, start),
+      ...(editable.length ? [(en ? 'Editable · ' : '可编辑 · ') + editable.join(separator)] : []),
+      ...(readOnly.length ? [(en ? 'Read only · ' : '只读 · ') + readOnly.join(separator)] : []),
+    ].join('\n');
+  } catch {
+    return objective;
+  }
 }
 
 // An older trust grant can leave a masked history entry. Don't carry the

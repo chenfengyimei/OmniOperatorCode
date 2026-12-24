@@ -280,7 +280,7 @@ export function AutomaticBuildDelivery({
   const canReview = state?.step === 'review';
   const canWrite = tools.allow('delivery');
   const canApprove = tools.allow('approval');
-  const autoStarter = !!current?.create && current.changes.length === 1;
+  const autoStarter = !!current?.create && !/\.txt$/i.test(current.create) && current.changes.length === 1;
 
   useEffect(() => {
     if (!canAct || !run) {
@@ -381,11 +381,13 @@ export function AutomaticBuildDelivery({
       return;
     const token = flow.current;
     const live = () => token === flow.current && grantRef.current === grant && canAct && authorized;
+    const automatic = grant?.permissionRevision;
+    if (!automatic) return;
     if (!proof) {
       if (!canApprove || waitingFor.current) return;
       waitingFor.current = 'verify';
       setStage('verify');
-      void delivery.submit({ action: 'verify', run, key: key(), candidate }).then((result) => {
+      void delivery.submit({ action: 'verify', automatic, run, key: key(), candidate }).then((result) => {
         if (!live()) return;
         if (!result || typeof result['id'] !== 'string') {
           setStage('blocked');
@@ -410,6 +412,7 @@ export function AutomaticBuildDelivery({
       setStage('approval');
       void decisions
         .decide(proof.job, {
+          automatic,
           approval: approval.row.id,
           digest: approval.row.digest,
           revision: approval.row.revision,
@@ -431,7 +434,15 @@ export function AutomaticBuildDelivery({
       waitingFor.current = 'prepare';
       setStage('prepare');
       void delivery
-        .submit({ action: 'prepare', kind: 'apply', key: key(), candidate, run, proof: proof.digest })
+        .submit({
+          action: 'prepare',
+          automatic,
+          kind: 'apply',
+          key: key(),
+          candidate,
+          run,
+          proof: proof.digest,
+        })
         .then((result) => {
           if (!live()) return;
           if (!result || typeof result['id'] !== 'string') {
@@ -455,6 +466,7 @@ export function AutomaticBuildDelivery({
     void delivery
       .submit({
         action: 'confirm',
+        automatic,
         decision: 'approve',
         ticket: pending.id,
         digest: pending.digest,

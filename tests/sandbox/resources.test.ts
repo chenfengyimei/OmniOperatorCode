@@ -65,3 +65,19 @@ test('physical admission is atomic and stale or incomplete release does not free
   unwrap(pool.release(third.proof));
   expect(Object.values(pool.occupancy()).every((n) => n === 0)).toBe(true);
 });
+
+test('single-slot candidates share a physical pool only across distinct targets and identities', () => {
+  const pool = new ResourcePool(capacity, enforced);
+  function candidate(id: number, targetId: string, identity: string) {
+    const { a, p } = make(id);
+    p.budget.concurrent = 1;
+    p.workspace = { ...p.workspace, targetId, identity };
+    return pool.admit({ ...a, targetId, policyDigest: unwrap(S.policyDigest(p)) }, p, 1);
+  }
+  unwrap(candidate(1, 'one', '1'.repeat(64)));
+  expect(candidate(2, 'other', '1'.repeat(64))).toMatchObject({ error: { code: 'BUSY' } });
+  expect(candidate(2, 'one', '2'.repeat(64))).toMatchObject({ error: { code: 'BUSY' } });
+  unwrap(candidate(2, 'two', '2'.repeat(64)));
+  expect(pool.occupancy()).toMatchObject({ concurrent: 2, memoryBytes: 128 });
+  expect(candidate(3, 'three', '3'.repeat(64))).toMatchObject({ error: { code: 'BUSY' } });
+});

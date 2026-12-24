@@ -163,7 +163,6 @@ try {
     save(file, launchDocument(web.origin, grant.token));
     await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
     await page.locator('.rail .project b').filter({ hasText: project.name }).waitFor();
-    await button('开始会话').click();
     await field.waitFor();
     await page.locator('.model-picker-trigger').filter({ hasText: 'offline' }).waitFor();
   };
@@ -195,18 +194,32 @@ try {
   await section('会话与权限');
   const defaultModes = dialog.locator('.mode-help-grid button');
   assert.deepEqual(await defaultModes.locator('b').allTextContents(), ['Super', 'Work', 'Chat']);
+  assert.equal(await defaultModes.first().getAttribute('aria-pressed'), 'true');
   await defaultModes.filter({ hasText: 'Work' }).click();
   await dialog.locator('.mode-help-grid button[aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
+  const permissions = dialog.locator('.permission-help-grid button');
+  assert.deepEqual(await permissions.locator('b').allTextContents(), [
+    '请求批准权限',
+    '帮我批准权限',
+    '完全权限',
+  ]);
+  assert.equal(await permissions.first().getAttribute('aria-pressed'), 'true');
+  assert.match(await permissions.last().textContent(), /只读分析也会发送选中文件/);
+  await permissions.filter({ hasText: '帮我批准权限' }).click();
+  await dialog
+    .locator('.permission-help-grid button[aria-pressed=true]:enabled')
+    .filter({ hasText: '帮我批准权限' })
+    .waitFor();
   await dialog.locator('select').selectOption('modifier');
   await dialog.locator('select:enabled').waitFor();
   await capture('modes');
   stage = 'budget';
   await section('当前项目');
   await dialog.locator('input[name=cost]').fill('2.75');
-  // Lose both the write reply and the first lookup. Changing sections must
+  // Lose both the write reply and all automatic lookups. Changing sections must
   // preserve the receipt without dispatching the budget command a second time.
   let lost,
-    blocked = false;
+    blocked = 0;
   await page.route('**/workbench/v1', async (route) => {
     const { body } = route.request().postDataJSON();
     if (body.action === 'setBudget' && !lost) {
@@ -216,14 +229,15 @@ try {
       await response.dispose();
       return route.abort();
     }
-    if (body.action === 'lookup' && body.intent === lost && !blocked) {
-      blocked = true;
+    if (body.action === 'lookup' && body.intent === lost && blocked < 3) {
+      blocked++;
       return route.abort();
     }
     return route.continue();
   });
   await button('保存预算').click();
   await button('核查上次保存').waitFor();
+  assert.equal(blocked, 3);
   assert(await button('保存预算').isDisabled());
   await section('用量与费用');
   await button('核查上次保存').click();
@@ -445,16 +459,36 @@ try {
   await open(b);
   await page.locator('html[data-theme=dark]').waitFor();
   await page.locator('.seg [aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
+  await page.locator('.composer .permission-trigger[data-mode=assist]:enabled').waitFor();
   await button('Super').click();
   await field.fill('保持输入并等待自动配置');
-  await page.locator('.build-preflight').filter({ hasText: '正在安装' }).waitFor();
-  assert(await page.locator('.composer .send').isDisabled());
+  await page.locator('.composer .send[data-preparing=true]:enabled').waitFor();
+  assert.equal(await page.locator('.build-preflight,.turn-preview').count(), 0);
+  assert(!writes.includes('submit'));
   assert.equal(await button('配置构建环境').count(), 0);
   assert(!writes.includes('prepareBuild'));
-  progress('ready');
-  await page.locator('.composer .send:enabled').waitFor();
+  // Exercise only the queued-send deadline. Browser time and gateway
+  // signatures continue to use the real clock.
+  await page.evaluate(() => {
+    const original = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms > 115000 && ms <= 120000) {
+        window.setTimeout = original;
+        return original(fn, 20, ...args);
+      }
+      return original(fn, ms, ...args);
+    };
+  });
+  await page.locator('.composer .send').click();
+  await page.getByText(/等待时间太长/).waitFor();
   assert.equal(await field.inputValue(), '保持输入并等待自动配置');
+  progress('ready');
+  await page.locator('.composer .send[data-preparing=false]:enabled').waitFor();
+  assert.equal(await field.inputValue(), '保持输入并等待自动配置');
+  assert(!writes.includes('submit') && !writes.includes('create'));
   assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');
+  await page.getByText(/现在可以发送了/).waitFor();
+  await field.fill('准备完毕后继续编辑');
   assert.equal(await page.locator('.build-preflight').count(), 0);
   const config = () => JSON.parse(readFileSync(join(root, 'projects', b.id, 'environment.json'), 'utf8'));
   if (empty) {
@@ -507,6 +541,7 @@ try {
   assert.deepEqual(writes, [
     'scan',
     'configureBuild',
+    'setPreferences',
     'setPreferences',
     'setPreferences',
     'setBudget',

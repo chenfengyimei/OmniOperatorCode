@@ -35,15 +35,40 @@ export function profile(
   const file = join(root(directory), 'preferences.json');
   function read(): Preferences {
     if (!lstatSync(file, { throwIfNoEntry: false }))
-      return { revision: 0, mode: 'ask', send: 'enter', theme: 'system', language: 'zh', compact: false };
-    return preferences(JSON.parse(restricted(file, 2048).toString('utf8')));
+      return {
+        revision: 0,
+        mode: 'build',
+        send: 'enter',
+        theme: 'system',
+        language: 'zh',
+        compact: false,
+        permission: 'ask',
+      };
+    const raw: unknown = JSON.parse(restricted(file, 2048).toString('utf8'));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('INVALID');
+    const value = preferences({
+      ...(raw as Record<string, unknown>),
+      // WB 1.17 preference files predate the new-chat default. Preserve all
+      // other saved choices and migrate only that missing field.
+      permission: 'permission' in raw ? (raw as Record<string, unknown>)['permission'] : 'ask',
+    });
+    // Revision zero was written only by the old implicit default. An owner
+    // who already saved an explicit Chat choice has a non-zero revision.
+    return value.revision === 0 && value.mode === 'ask' ? { ...value, mode: 'build' } : value;
   }
   if (command.action === 'preferences') return read();
   const unlock = exclusive(file + '.lock');
   try {
     const { key: _, action: __, revision, ...rest } = command;
-    requireThat(revision === read().revision, 'CONFLICT');
-    const next = preferences({ ...rest, revision: revision + 1 });
+    const prior = read();
+    requireThat(revision === prior.revision, 'CONFLICT');
+    const next = preferences({
+      ...rest,
+      permission: Object.hasOwn(rest, 'permission')
+        ? (rest as Record<string, unknown>)['permission']
+        : prior.permission,
+      revision: revision + 1,
+    });
     privateWrite(file, JSON.stringify(next));
     return next;
   } finally {

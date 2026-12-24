@@ -32,6 +32,7 @@ export type WebCommand =
       action: 'snapshot';
       after: number;
       watermark: number;
+      pinFirst?: boolean;
     }
   | {
       action: 'events';
@@ -43,6 +44,12 @@ export type WebCommand =
       key: string;
       title: string;
       parent?: string;
+      worker?: {
+        session: string;
+        run: string;
+        role: 'developer' | 'reviewer';
+        workerId?: string;
+      };
     }
   | {
       action: 'change';
@@ -86,7 +93,9 @@ export type WebCommand =
         revision: number;
         connection?: string;
         model?: string;
+        initialPermission?: 'assist' | 'full';
       };
+      saveToProject?: number;
     }
   | {
       action: 'control';
@@ -107,6 +116,8 @@ export type WebCommand =
       revision: number;
       digest: string;
       decision: 'approve' | 'reject';
+      automatic?: number;
+      saveToProject?: true;
     }
   | {
       action: 'usage';
@@ -589,6 +600,7 @@ export type WebCommand =
       key: string;
       run: string;
       candidate: string;
+      automatic?: number;
     }
   | {
       action: 'prepare';
@@ -597,6 +609,7 @@ export type WebCommand =
       kind: 'apply' | 'undo' | 'commit';
       candidate: string;
       proof: string;
+      automatic?: number;
     }
   | {
       action: 'confirm';
@@ -604,6 +617,7 @@ export type WebCommand =
       ticket: string;
       digest: string;
       decision: 'approve' | 'reject';
+      automatic?: number;
     }
   | {
       action: 'ticket';
@@ -644,7 +658,9 @@ export type WebCommand =
         revision: number;
         connection?: string;
         model?: string;
+        initialPermission?: 'assist' | 'full';
       };
+      saveToProject?: number;
     }
   | {
       action: 'modelScope';
@@ -732,6 +748,7 @@ export type WebCommand =
   | {
       action: 'modelConnections';
       session?: string;
+      includePermission?: boolean;
     }
   | {
       action: 'modelCatalogue';
@@ -939,6 +956,7 @@ export type WebCommand =
       theme: 'system' | 'light' | 'dark';
       language: 'zh' | 'en';
       compact: boolean;
+      permission: 'ask' | 'assist' | 'full';
     }
   | {
       action: 'setBudget';
@@ -971,6 +989,79 @@ export type WebCommand =
       nickname: string;
       avatar: 'initials' | 'blue' | 'violet' | 'green' | 'orange';
       photo: string;
+    }
+  | {
+      action: 'workerThread';
+      session: string;
+      run: string;
+    }
+  | {
+      action: 'pinSession';
+      key: string;
+      session: string;
+      revision: number;
+      pinned: boolean;
+    }
+  | {
+      action: 'renameSession';
+      key: string;
+      session: string;
+      revision: number;
+      title: string;
+    }
+  | {
+      action: 'setSessionPermission';
+      key: string;
+      session: string;
+      revision: number;
+      mode: 'ask' | 'assist' | 'full';
+      binding: {
+        revision: number;
+        connection?: string;
+        model?: string;
+      };
+    }
+  | {
+      action: 'turnPreview';
+      text: string;
+      mode: 'build' | 'work';
+      binding?: {
+        revision: number;
+        connection?: string;
+        model?: string;
+      };
+    }
+  | {
+      action: 'workerSession';
+      session: string;
+      run: string;
+      role: 'developer' | 'reviewer';
+      workerId?: string;
+    }
+  | {
+      action: 'workerStep';
+      session: string;
+      run: string;
+      ordinal: number;
+    }
+  | {
+      action: 'replyFile';
+      index: number;
+      file: string;
+      part: number;
+    }
+  | {
+      action: 'developmentTeam';
+      session: string;
+      run: string;
+    }
+  | {
+      action: 'retrySubagent';
+      key: string;
+      session: string;
+      run: string;
+      subagent: string;
+      revision: number;
     };
 
 export interface ModelScope {
@@ -1135,6 +1226,196 @@ export interface ModelScope {
     promptUnits: number;
     contextUnits: number | null;
   } | null;
+}
+
+export interface DevelopmentTeam {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  session: string;
+  run: string;
+  /**
+   * @minItems 0
+   * @maxItems 4
+   */
+  members: {
+    workerId: string;
+    module: string;
+    /**
+     * @minItems 0
+     * @maxItems 128
+     */
+    files: string[];
+    /**
+     * @minItems 0
+     * @maxItems 32
+     */
+    history: string[];
+  }[];
+  /**
+   * @minItems 0
+   * @maxItems 16
+   */
+  steps: {
+    id: string;
+    workerId: string;
+    role: 'worker' | 'subagent';
+    title: string;
+    /**
+     * @minItems 0
+     * @maxItems 128
+     */
+    files: string[];
+    state: 'running' | 'completed' | 'interrupted' | 'failed' | 'cancelled';
+    revision: number;
+    summary: string;
+    attempt: number;
+    started: number;
+    retryUntil: number;
+  }[];
+}
+
+export interface ReplyFile {
+  project: string;
+  trust: number;
+  generation: number;
+  index: number;
+  file: string;
+  digest: string;
+  size: number;
+  part: number;
+  image: {
+    type: 'image/png' | 'image/jpeg' | 'image/webp';
+    data: string;
+  } | null;
+}
+
+export interface WorkerStep {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  session: string;
+  run: string;
+  ordinal: number;
+  name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
+  file: string | null;
+  at: number;
+  status: 'requested' | 'returned' | 'passed' | 'failed';
+  source: string | null;
+  patch: string | null;
+  aggregate: boolean;
+  created: boolean;
+  command: string | null;
+  exit: number | null;
+}
+
+export interface WorkerSession {
+  project: string;
+  trust: number;
+  generation: number;
+  session: string;
+  run: string;
+  role: 'developer' | 'reviewer';
+  id: string | null;
+}
+
+export interface TurnPreview {
+  kind: 'inspect' | 'change';
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  files: string[];
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  writable: string[];
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  required: string[];
+  check: 'none' | 'file' | 'suite' | 'service' | 'terminal';
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  covered: string[];
+  tools: number;
+  available: number;
+  requests: number;
+  tokens: number;
+  cost: number;
+  environment: 'snapshot' | 'container' | 'bridge' | 'unavailable';
+  issue:
+    | 'none'
+    | 'scope'
+    | 'coverage'
+    | 'budget'
+    | 'environment'
+    | 'model'
+    | 'ambiguous'
+    | 'exists'
+    | 'limit'
+    | 'stale';
+}
+
+export interface WorkerThread {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  session: string;
+  run: string;
+  created: number;
+  state: 'queued' | 'approval' | 'paused' | 'running' | 'completed' | 'cancelled' | 'failed' | 'review';
+  mode: 'build' | 'work';
+  input: string;
+  developer: {
+    assignment: {
+      objective: string;
+      criteria: string;
+      at: number;
+    } | null;
+    report: {
+      summary: string;
+      at: number;
+    } | null;
+  };
+  reviewer: {
+    assignment: {
+      objective: string;
+      criteria: string;
+      at: number;
+    } | null;
+    report: {
+      summary: string;
+      at: number;
+    } | null;
+  } | null;
+  /**
+   * @maxItems 32
+   */
+  calls: {
+    name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
+    at: number;
+    file: string | null;
+  }[];
+  /**
+   * @maxItems 64
+   */
+  operations: {
+    name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
+    test: ('passed' | 'failed') | null;
+  }[];
+  /**
+   * @minItems 0
+   * @maxItems 128
+   */
+  files: string[];
 }
 
 export interface ModelBinding {
@@ -1444,6 +1725,150 @@ export interface ModelConnections {
     ready: boolean;
     port?: number;
   }[];
+  permission?: {
+    session: string;
+    revision: number;
+    mode: 'ask' | 'assist' | 'full';
+    connection?: string;
+    provider?:
+      | 'go'
+      | 'deepseek'
+      | 'openai'
+      | 'anthropic'
+      | 'google'
+      | 'qwen'
+      | 'qwen-token-plan'
+      | 'qwen-token-plan-cn'
+      | 'qwen-token-plan-individual'
+      | 'qwen-token-plan-individual-cn'
+      | 'openrouter'
+      | 'groq'
+      | 'together'
+      | 'fireworks'
+      | 'cerebras'
+      | 'mistral'
+      | 'moonshotai'
+      | 'moonshotai-cn'
+      | 'xai'
+      | 'nvidia'
+      | 'huggingface'
+      | 'zai'
+      | 'zhipu'
+      | 'zhipu-coding-plan'
+      | 'minimax'
+      | 'minimax-cn'
+      | 'minimax-coding-plan'
+      | 'minimax-cn-coding-plan'
+      | 'kimi-coding'
+      | 'xiaomi'
+      | 'xiaomi-token-plan-cn'
+      | 'xiaomi-token-plan-sgp'
+      | 'xiaomi-token-plan-ams'
+      | 'siliconflow'
+      | 'siliconflow-cn'
+      | 'volcengine'
+      | 'volcengine-coding-plan'
+      | 'baidu-qianfan'
+      | 'tencent-hunyuan'
+      | 'tencent-coding-plan'
+      | 'tencent-token-plan'
+      | 'perplexity'
+      | 'deepinfra'
+      | 'sambanova'
+      | 'hyperbolic'
+      | 'nebius'
+      | 'novita'
+      | 'modelscope'
+      | 'stepfun'
+      | '01ai'
+      | 'baichuan'
+      | 'infini'
+      | 'vercel-ai-gateway'
+      | 'github-models'
+      | 'baseten'
+      | 'ollama-cloud'
+      | 'opencode'
+      | 'alibaba'
+      | 'alibaba-coding-plan-cn'
+      | 'alibaba-coding-plan'
+      | 'zai-coding-plan'
+      | 'kimi-coding-global'
+      | 'tencent-token-plan-intl'
+      | 'tencent-tokenhub'
+      | 'huawei-maas'
+      | 'ant-ling'
+      | 'longcat'
+      | 'qiniu-ai'
+      | 'sensenova'
+      | 'scnet-token-plan'
+      | 'kuae-cloud-coding-plan'
+      | 'stepfun-ai'
+      | 'stepfun-step-plan'
+      | 'stepfun-ai-step-plan'
+      | 'meta'
+      | 'cohere'
+      | 'inception'
+      | 'upstage'
+      | 'arcee'
+      | 'sarvam'
+      | '302ai'
+      | 'aimlapi'
+      | 'aihubmix'
+      | 'zenmux'
+      | 'venice'
+      | 'requesty'
+      | 'poe'
+      | 'helicone'
+      | 'nano-gpt'
+      | 'llmgateway'
+      | 'nearai'
+      | 'synthetic'
+      | 'byteplus'
+      | 'chutes'
+      | 'scaleway'
+      | 'digitalocean'
+      | 'ovhcloud'
+      | 'friendli'
+      | 'crusoe'
+      | 'gmicloud'
+      | 'io-net'
+      | 'inference'
+      | 'vultr'
+      | 'wandb'
+      | 'evroc'
+      | 'kilo'
+      | 'orcarouter'
+      | 'tokenrouter'
+      | 'cortecs'
+      | 'commandcode'
+      | 'tokenharbor'
+      | 'crossmodel'
+      | 'prime'
+      | 'empiriolabs'
+      | 'fastrouter'
+      | 'abacus'
+      | 'lowrouter'
+      | 'greenpt'
+      | 'jiekou'
+      | 'standardcompute'
+      | 'vivgrid'
+      | 'anyapi'
+      | 'hyper'
+      | 'respan'
+      | 'kunavo'
+      | 'phala'
+      | 'steadyrouter'
+      | 'bumo'
+      | 'boundless'
+      | 'korouter'
+      | 'sparrowcodes'
+      | 'modal'
+      | 'amd'
+      | 'tinfoil'
+      | 'cline-pass'
+      | 'local';
+    model?: string;
+  };
 }
 
 export interface ModelCatalogue {
@@ -2089,6 +2514,13 @@ export interface ThreadPage {
     reason?: string;
     review: boolean;
     terminal: boolean;
+    delivery?: 'ask' | 'working' | 'saved' | 'stopped' | 'conflict' | 'uncertain' | 'undone';
+    webPage?: {
+      index: number;
+      file: string;
+      digest: string;
+      size: number;
+    };
   }[];
   /**
    * @maxItems 12
@@ -2237,4 +2669,5 @@ export interface Preferences {
   theme: 'system' | 'light' | 'dark';
   language: 'zh' | 'en';
   compact: boolean;
+  permission: 'ask' | 'assist' | 'full';
 }

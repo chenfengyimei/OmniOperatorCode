@@ -22,3 +22,4 @@ export interface Staging {
   blobs: () => Set<string>;
 }
 export const staging = new WeakMap<object, Staging>();
+export const observations = new WeakMap<object, ReadonlyMap<string, string>>();

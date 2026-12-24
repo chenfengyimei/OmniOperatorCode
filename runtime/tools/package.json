@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./projection-v3": {
+      "types": "./src/projection-v3.ts",
+      "import": "./dist/projection-v3.js"
+    },
     "./projection-v2": {
       "types": "./src/projection-v2.ts",
       "import": "./dist/projection-v2.js"

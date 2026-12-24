@@ -163,7 +163,12 @@ async function historyProbe(page, p, q) {
   await page.keyboard.press('Escape');
   await filter.waitFor({ state: 'hidden' });
   assert(await locator.evaluate((el) => el === document.activeElement));
-  await click(page, '项目源码');
+  if (kit) await click(page, '项目源码');
+  else {
+    await locator.press('Control+k');
+    await filter.fill('项目源码');
+    await page.getByRole('dialog').getByRole('button', { name: '项目源码', exact: true }).click();
+  }
   assert.match(page.url(), /\/source\//);
   await page.goBack();
   await turn(9998).waitFor();

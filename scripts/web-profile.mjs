@@ -85,7 +85,7 @@ try {
   await open('一号');
   assert.equal(await page.locator('.profile-trigger b').textContent(), 'OmniCode');
   assert.equal(await page.locator('.rail footer').getByText('本地已连接').count(), 0);
-  await button('开始会话').click();
+  await page.locator('main .composer textarea').waitFor();
   const editor = page.locator('.composer textarea');
   await editor.fill('原会话草稿');
   const original = page.url();

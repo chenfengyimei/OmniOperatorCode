@@ -40,7 +40,10 @@ export function totals(charges: readonly Charge[]) {
   let tokens = 0,
     costMicros = 0,
     unknown = false;
+  const ids = new Set<string>();
   for (const c of charges) {
+    ensure(!ids.has(c.id), 'CONFLICT');
+    ids.add(c.id);
     tokens += c.tokens;
     costMicros += c.costMicros;
     unknown ||= c.status === 'unknown' || c.status === 'reserved';
@@ -54,6 +57,7 @@ export function within(r: Ledger) {
 }
 export function reserve(r: Ledger, id: string, input: number, output: number) {
   ensure(!r.charges.some((c) => c.id === id), 'CONFLICT');
+  ensure(Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output), 'INVALID');
   ensure(input + output <= r.limits.window && output <= r.limits.output && output > 0, 'CONTEXT');
   const item: Charge = {
     id,

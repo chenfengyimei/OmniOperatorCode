@@ -296,6 +296,95 @@ test('truncated tool streams cannot return a dispatchable decision', async () =>
   }
 });
 
+test('DeepSeek tool calls fit the same response cap without SSE framing and never retry a partial call', async () => {
+  const model = 'deepseek-flash';
+  const decide = (stream: boolean, id = model, tools = request.tools) =>
+    gateway(
+      providerSession('deepseek', id, () => secret, scope, stream),
+      {
+        binding: 'official',
+        allow: () => true,
+      },
+    ).decide({ ...request, tools, model: id, maxTokens: 8192 }, signal);
+  const delta = {
+    id: 'chatcmpl-' + 'a'.repeat(36),
+    object: 'chat.completion.chunk',
+    created: 1797933919,
+    model,
+    system_fingerprint: 'fp_' + 'b'.repeat(12),
+    choices: [{ index: 0, delta: { reasoning_content: 't' }, finish_reason: null, logprobs: null }],
+    usage: null,
+  };
+  const call = { id: 'read-1', type: 'function', function: { name: 'read', arguments: '{}' } };
+  const message = { role: 'assistant', content: null, tool_calls: [call] };
+  const usage = { prompt_tokens: 100, completion_tokens: 17 };
+  const complete = { choices: [{ index: 0, message, finish_reason: 'tool_calls' }], usage };
+  const post = vi.fn(async (_url: URL, _init: RequestInit) => Response.json(complete));
+  vi.stubGlobal('fetch', post);
+  post.mockResolvedValueOnce(response([...Array(8000).fill(delta), '[DONE]']));
+  await expect(decide(true)).rejects.toThrow('LIMIT');
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(post.mock.calls[0]?.[1].body)).thinking).toBeUndefined();
+
+  await expect(decide(false)).resolves.toMatchObject({
+    message: { calls: [{ id: call.id, ...call.function }] },
+    usage: { input: 100, output: 17 },
+  });
+  const body = JSON.parse(String(post.mock.calls[1]?.[1].body));
+  expect(body).toMatchObject({ stream: false, max_tokens: 8192, thinking: { type: 'disabled' } });
+  expect(body).not.toHaveProperty('stream_options');
+  await decide(false, 'custom-model');
+  expect(JSON.parse(String(post.mock.calls[2]?.[1].body)).thinking).toBeUndefined();
+  post.mockResolvedValueOnce(
+    Response.json({
+      choices: [{ index: 0, message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }],
+      usage,
+    }),
+  );
+  await decide(false, model, []);
+  expect(JSON.parse(String(post.mock.calls[3]?.[1].body)).thinking).toBeUndefined();
+
+  post.mockResolvedValueOnce(Response.json({ ...complete, padding: 'x'.repeat(2097152) }));
+  await expect(decide(false)).rejects.toThrow('LIMIT');
+  post.mockResolvedValueOnce(
+    Response.json({ choices: [{ index: 0, message, finish_reason: 'length' }], usage }),
+  );
+  await expect(decide(false)).rejects.toThrow('LIMIT');
+  expect(post).toHaveBeenCalledTimes(6);
+});
+
+test('DeepSeek keeps the same thinking mode for the tool-free report after a test receipt', async () => {
+  const post = vi.fn(async (_url: URL, _init: RequestInit) =>
+    Response.json({
+      choices: [{ index: 0, message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 100, completion_tokens: 1 },
+    }),
+  );
+  vi.stubGlobal('fetch', post);
+  const call = { id: 'test-1', name: 'test', arguments: '{"suite":"unit"}' };
+  for (const model of ['deepseek-flash', 'deepseek-v4-pro', 'custom-model']) {
+    const source = providerSession('deepseek', model, () => secret, scope, false);
+    await gateway(source, { binding: 'official', allow: () => true }).decide(
+      {
+        ...request,
+        model,
+        tools: [],
+        messages: [
+          ...request.messages,
+          { role: 'assistant', calls: [call], content: '' },
+          { role: 'tool', callId: call.id, content: 'passed' },
+        ],
+      },
+      signal,
+    );
+    const body = JSON.parse(String(post.mock.calls.at(-1)?.[1].body));
+    expect(body.thinking).toEqual(model === 'custom-model' ? undefined : { type: 'disabled' });
+    expect(body).not.toHaveProperty('tools');
+    expect(body.messages.at(-1)).toEqual({ role: 'tool', tool_call_id: call.id, content: 'passed' });
+  }
+  expect(post).toHaveBeenCalledTimes(3);
+});
+
 test('provider failures expose categories only, distinguishing rejection from uncertain usage', async () => {
   for (const [status, code, reason, rejected] of [
     [401, '', 'MODEL_AUTH', false],

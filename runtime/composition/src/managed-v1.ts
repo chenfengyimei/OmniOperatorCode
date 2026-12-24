@@ -1,3 +1,4 @@
+import { readers } from './fact-binding.js';
 import { randomUUID } from 'node:crypto';
 import {
   hash,
@@ -162,7 +163,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
       return stopped;
     }
     handles.set(key, { busy, drain });
-    return Object.freeze({
+    const handle = Object.freeze({
       id,
       run,
       activate,
@@ -217,6 +218,14 @@ export function createManagedRuntime(options: RuntimeConfig) {
         if (occupied.get(workspace) === id) occupied.delete(workspace);
       },
     });
+    readers.set(handle, (requested) => {
+      ensure(!closed && !closing, 'CLOSED');
+      ensure(requested === run, 'DENIED');
+      const d = store.read(id);
+      ensure(d && d.binding === binding, 'NOT_FOUND');
+      return { run: get(d, run), storage: options.memory ? 'memory' : 'persistent' };
+    });
+    return handle;
   }
   return Object.freeze({
     openDormant,

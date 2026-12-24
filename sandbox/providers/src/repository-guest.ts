@@ -16,6 +16,8 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 
+// Standalone entry. The engineering check compares this list with cp-core/refs-v1.
+const snapshots = ['microkernel', 'sandbox', 'agent-runtime', 'owa', 'coding-pack', 'omnicode'];
 const zero = '0'.repeat(40);
 const oid = (s: string) => typeof s === 'string' && /^[a-f0-9]{40}$/.test(s);
 const root = '/work/out/managed';
@@ -127,7 +129,7 @@ function main() {
     !/^[a-f0-9]{64}$/.test(key) ||
     !oid(expected) ||
     !/^refs\/(heads|tags|archive)\/[a-zA-Z0-9_-][\w.-]{0,89}$/.test(target) ||
-    /\/(owa|agent-runtime|microkernel|sandbox|coding-pack)$/i.test(target) ||
+    snapshots.includes(target.slice(target.lastIndexOf('/') + 1).toLowerCase()) ||
     target.includes('..')
   )
     throw Error();

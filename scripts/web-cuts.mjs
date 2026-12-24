@@ -1,5 +1,6 @@
 // Only used by the synthetic two-file driver. No preload in any shipped package.
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import childProcess, { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -168,6 +169,7 @@ export async function recoverDeliveries(options) {
     if (masked) assert.equal(await button('Engineering acceptance').count(), 0);
     await button('审查差异与证据').click();
     await page.locator('.inspector .patch').first().waitFor();
+    await reviewControls(page);
   }
   async function send(label, action) {
     const [r] = await Promise.all([

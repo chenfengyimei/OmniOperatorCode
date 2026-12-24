@@ -6,7 +6,9 @@ export function InspectorDivider({
   visible,
   disabled,
   en,
+  reviewing,
 }: {
+  reviewing: boolean;
   panel: RefObject<HTMLElement | null>;
   visible: boolean;
   disabled: boolean;
@@ -19,7 +21,7 @@ export function InspectorDivider({
   const drag = useRef<{ id: number; start: number; size: number } | undefined>(undefined);
   const min = stacked ? Math.min(180, Math.floor(room * 0.4)) : 310;
   const max = Math.max(min, Math.min(Math.floor(room * 0.66), room - (stacked ? 246 : 390)));
-  const initial = Math.min(560, Math.round(room * 0.43));
+  const initial = reviewing && !stacked ? Math.round(room * 0.55) : Math.min(560, Math.round(room * 0.43));
   const clamp = (value: number) => Math.min(max, Math.max(min, Math.round(value)));
   const size = clamp(preferred[axis] ?? initial);
   function resize(value: number) {

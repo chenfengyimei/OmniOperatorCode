@@ -1,0 +1,190 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { runtimeAdapter } from '@omnioperator/owa-adapters';
+import { openProject } from '@omnioperator/owa-composition';
+import { cleanText, requireThat } from '@omnioperator/product-core';
+import { digest } from '@omnioperator/product-store';
+import { defaults } from '@omnioperator/rt-budget';
+import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
+
+export interface Assignment {
+  id: string;
+  role: 'developer' | 'research';
+  objective: string;
+  system: string;
+  requires: string[];
+  start: (assignment: string) => void;
+  accept: (text: string) => string;
+}
+
+export type Reserve = (key: string) => { settle: (tokens: number) => void } | undefined;
+export type TeamRuntime = {
+  live: () => boolean;
+  until: number;
+  rate: number;
+  model: string;
+  reserve: Reserve;
+  source: (role: string) => ModelSource;
+};
+
+// A proposal is a private, untrusted result. Only the ordinary CP execution
+// actor can turn it into a file operation. No RT handles escape the host.
+export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: AbortSignal) {
+  requireThat(tasks.length > 0 && tasks.length <= 4 && ctx.live() && !signal.aborted, 'DENIED');
+  const projectId = randomUUID();
+  const cap = { tokens: 32768, tools: 0, steps: 1, costMicros: Math.ceil((32768 * ctx.rate) / 1e6) + 1 };
+  const budget = {
+    ...cap,
+    steps: tasks.length,
+    tokens: cap.tokens * tasks.length,
+    costMicros: cap.costMicros * tasks.length,
+  };
+  const valid = () => !signal.aborted && Date.now() < ctx.until && ctx.live();
+  const answers = new Map<string, string>();
+  const admitted = new Map<string, string>();
+  const rejected = new Set<string>();
+  const interrupted = new Set<string>();
+  const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (id, profile) => {
+    const task = tasks.find((t) => t.id === profile);
+    requireThat(task && valid(), 'DENIED');
+    const gate = gateway(ctx.source(profile), {
+      binding: id,
+      allow: (req) => valid() && !req.tools.length && req.model === ctx.model,
+    });
+    return {
+      id,
+      identity: { spaceId: projectId, principalId: profile },
+      bindings: [],
+      config: {
+        definition: { id: task.role, model: ctx.model, revision: 1, tools: [], system: task.system },
+        price: { revision: 1, input: ctx.rate, cached: ctx.rate, output: ctx.rate },
+        limits: { ...defaults, ...cap, retries: 0, output: 2048, requestMs: 25000 },
+      },
+      gateway: {
+        ...gate,
+        async decide(req, inner) {
+          requireThat(valid() && !admitted.has(profile), 'DENIED');
+          const combined = AbortSignal.any([
+            signal,
+            inner,
+            AbortSignal.timeout(Math.max(0, ctx.until - Date.now())),
+          ]);
+          task.start(id);
+          const hold = ctx.reserve(id);
+          requireThat(hold, 'BUDGET');
+          let response: Awaited<ReturnType<typeof gate.decide>>;
+          try {
+            response = await gate.decide(req, combined);
+          } catch (e) {
+            const fault = providerFailure(e);
+            if (fault?.rejected) {
+              hold.settle(0);
+              if (fault.reason === 'MODEL_RATE_LIMIT') rejected.add(profile);
+            } else if (fault?.reason === 'MODEL_INTERRUPTED' || fault?.reason === 'MODEL_TIMEOUT')
+              interrupted.add(profile);
+            throw e;
+          }
+          requireThat(response.usage, 'REVIEW');
+          hold.settle(response.usage.input + response.usage.output);
+          requireThat(valid() && !combined.aborted && !response.message.calls?.length, 'DENIED');
+          const summary = cleanText(task.accept(response.message.content));
+          requireThat(summary.length <= 2048, 'BUDGET');
+          admitted.set(profile, summary);
+          return {
+            ...response,
+            message: {
+              role: 'assistant' as const,
+              content: JSON.stringify({ summary, remaining: [], requests: [], artifacts: [], risks: [] }),
+            },
+          };
+        },
+      },
+    };
+  });
+  const host = openProject({
+    projectId,
+    owner: 'owner',
+    budget,
+    perRun: cap,
+    runtime,
+    concurrency: 2,
+    profiles: tasks.map((t) => ({
+      id: t.id,
+      role: t.role,
+      workspace: t.id,
+      model: ctx.model,
+      capabilities: [],
+      concurrency: 1,
+      cost: 1,
+      window: 32768,
+      canPropose: false,
+    })),
+    authorize: (p) => valid() && tasks.some((t) => t.id === p.id),
+    validator: {
+      id: 'proposal',
+      version: '1.0.0',
+      environment: 'analysis',
+      author: 'validator',
+      verify: ({ task, output, operations }) => {
+        const ok =
+          valid() &&
+          !operations.length &&
+          !output.requests.length &&
+          admitted.get(task.profile) === output.summary;
+        return { content: digest(output.summary), valid: ok, visibility: [], ttl: 60000 };
+      },
+    },
+  });
+  try {
+    await host.ready;
+    const client = host.connect();
+    const goal = client.createGoal(randomUUID(), {
+      objective: 'Resolve assigned parts of the approved request',
+      criteria: 'Private reports only',
+      priority: 'normal',
+      deadline: ctx.until,
+      budget,
+    });
+    host.commitPlan(
+      randomUUID(),
+      goal.id,
+      goal.revision,
+      0,
+      tasks.map((t) => ({
+        local: t.id,
+        profile: t.id,
+        objective: t.objective,
+        criteria: 'Return only the requested report',
+        requires: t.requires,
+      })),
+    );
+    while (valid()) {
+      const rows = client.listTasks();
+      for (const t of rows) {
+        const out = admitted.get(t.profile);
+        if (out && t.state === 'completed') answers.set(t.profile, out);
+      }
+      if (
+        rows.every((t) =>
+          ['completed', 'failed', 'waiting-review', 'replanning', 'cancelled', 'blocked'].includes(t.state),
+        )
+      )
+        break;
+      if (
+        !rows.some((t) =>
+          ['assigned', 'ready', 'running', 'verifying', 'created', 'planned'].includes(t.state),
+        ) &&
+        rows.some((t) => ['waiting-review', 'replanning', 'failed'].includes(t.state))
+      )
+        break;
+      await delay(15, undefined, { signal });
+    }
+    // Auxiliary work has no file handles. Only a completed, validated
+    // reply counts. A local timeout leaves the parent in charge of the job.
+    requireThat(ctx.live() && !signal.aborted, 'DENIED');
+    return { answers, rejected, interrupted };
+  } finally {
+    await host.close();
+  }
+}

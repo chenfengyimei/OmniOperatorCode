@@ -28,9 +28,9 @@ export function bindDevelopment(input: BoundTool): Binding {
   check('Id', workspace);
   for (const id of [targetId, grantId]) ensure(P.validate('Id', id).ok);
   ensure(P.validate('Digest', bindingDigest).ok);
-  const denied = (callId: string): Operation => ({
+  const denied = (callId: string, code: P.Code = 'DENIED'): Operation => ({
     state: 'settled',
-    result: { callId, effect: 'none', status: 'denied', code: 'DENIED' },
+    result: { callId, effect: 'none', status: 'denied', code },
   });
   function summarize(key: string, view: P.View, callId: string): Operation {
     const op = project(view, callId);
@@ -46,9 +46,9 @@ export function bindDevelopment(input: BoundTool): Binding {
   const port: ToolPort = {
     async submit(key, callId, args) {
       const accepted = admit(key, structuredClone(args));
-      if (!accepted.ok) return denied(callId);
+      if (!accepted.ok) return denied(callId, accepted.error.code);
       const parsed = P.validate('Request', accepted.value);
-      if (!parsed.ok) return denied(callId);
+      if (!parsed.ok) return denied(callId, parsed.error.code);
       const r = parsed.value;
       if (
         r.key !== key ||
@@ -63,7 +63,7 @@ export function bindDevelopment(input: BoundTool): Binding {
       const v = await client.submit(grantId, r);
       if (v.ok) return summarize(key, v.value, callId);
       if (P.retryHint(v.error.code) === 'stop' && !v.error.operationId) {
-        const rejection = denied(callId);
+        const rejection = denied(callId, v.error.code);
         collect(key, rejection);
         return rejection;
       }

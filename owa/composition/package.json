@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./work-v1": {
+      "types": "./src/work-v1.ts",
+      "import": "./dist/work-v1.js"
+    },
     "./control-v1": {
       "types": "./src/control-v1.ts",
       "import": "./dist/control-v1.js"

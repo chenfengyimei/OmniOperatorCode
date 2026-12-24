@@ -1,5 +1,5 @@
 import { createPublicKey, type KeyObject, randomBytes, randomInt, randomUUID, verify } from 'node:crypto';
-import { type Envelope, envelope } from '@omnioperator/wb-contracts';
+import { type Envelope, envelope, inspectionPrefix } from '@omnioperator/wb-contracts';
 
 export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
   if (!ok) throw Error(code);
@@ -87,7 +87,20 @@ function authenticate(
   );
 }
 const supportsSetup = (e: Envelope) =>
-  e.version === '1.11.0' || e.version === '1.12.0' || e.version === '1.13.0' || e.version === '1.14.0';
+  e.version === '1.11.0' ||
+  e.version === '1.12.0' ||
+  e.version === '1.13.0' ||
+  e.version === '1.14.0' ||
+  e.version === '1.15.0' ||
+  e.version === '1.16.0' ||
+  e.version === '1.17.0' ||
+  e.version === '1.18.0' ||
+  e.version === '1.19.0' ||
+  e.version === '1.20.0' ||
+  e.version === '1.21.0' ||
+  e.version === '1.22.0' ||
+  e.version === '1.23.0' ||
+  e.version === '1.24.0';
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
@@ -470,12 +483,74 @@ export function pairing(build: string, now: () => number, notice?: (code: string
     ensure(e.body.action !== 'hello' && e.project && e.trust);
     const scope = p.scopes.find((s) => s.id === e.project && s.trust === e.trust);
     ensure(scope);
+    if (
+      (e.body.action === 'submit' || e.body.action === 'feedback') &&
+      (e.body.mode === 'build' || e.body.mode === 'work') &&
+      inspectionPrefix(e.body.text)
+    ) {
+      ensure(
+        e.version === '1.19.0' ||
+          e.version === '1.20.0' ||
+          e.version === '1.21.0' ||
+          e.version === '1.22.0' ||
+          e.version === '1.23.0' ||
+          e.version === '1.24.0',
+        'VERSION',
+      );
+      ensure(p.direct?.sequence && p.mode === 'work' && e.body.action === 'submit' && !e.body.anchor);
+    }
+    if (e.body.action === 'retrySubagent') ensure(p.mode === 'work' && p.direct?.sequence);
+    if ('saveToProject' in e.body) {
+      ensure(
+        (e.version === '1.21.0' ||
+          e.version === '1.22.0' ||
+          e.version === '1.23.0' ||
+          e.version === '1.24.0') &&
+          p.direct?.sequence &&
+          p.mode === 'work',
+      );
+      ensure(
+        e.body.action === 'decide'
+          ? e.body.decision === 'approve' && e.body.automatic === undefined
+          : !!e.body.binding &&
+              (e.body.mode === 'build' || e.body.mode === 'work') &&
+              !inspectionPrefix(e.body.text),
+      );
+    }
     if (e.body.action === 'buildDefaults' || e.body.action === 'prepareBuild')
-      ensure(e.version === '1.12.0' || e.version === '1.13.0' || e.version === '1.14.0');
+      ensure(
+        e.version === '1.12.0' ||
+          e.version === '1.13.0' ||
+          e.version === '1.14.0' ||
+          e.version === '1.15.0' ||
+          e.version === '1.16.0' ||
+          e.version === '1.17.0' ||
+          e.version === '1.18.0' ||
+          e.version === '1.19.0' ||
+          e.version === '1.20.0' ||
+          e.version === '1.21.0' ||
+          e.version === '1.22.0' ||
+          e.version === '1.23.0' ||
+          e.version === '1.24.0',
+      );
     if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
-      ensure(e.version === '1.13.0' || e.version === '1.14.0');
+      ensure(
+        e.version === '1.13.0' ||
+          e.version === '1.14.0' ||
+          e.version === '1.15.0' ||
+          e.version === '1.16.0' ||
+          e.version === '1.17.0' ||
+          e.version === '1.18.0' ||
+          e.version === '1.19.0' ||
+          e.version === '1.20.0' ||
+          e.version === '1.21.0' ||
+          e.version === '1.22.0' ||
+          e.version === '1.23.0' ||
+          e.version === '1.24.0',
+      );
     if (
       [
+        'turnPreview',
         'buildOptions',
         'buildDefaults',
         'prepareBuild',
@@ -489,6 +564,24 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       ].includes(e.body.action)
     )
       ensure(p.direct?.sequence && p.mode === 'work' && supportsSetup(e));
+    if (
+      e.body.action === 'setSessionPermission' ||
+      'includePermission' in e.body ||
+      'automatic' in e.body ||
+      ((e.body.action === 'submit' || e.body.action === 'feedback') && e.body.binding?.initialPermission)
+    )
+      ensure(
+        p.direct?.sequence &&
+          p.mode === 'work' &&
+          (e.version === '1.17.0' ||
+            e.version === '1.18.0' ||
+            e.version === '1.19.0' ||
+            e.version === '1.20.0' ||
+            e.version === '1.21.0' ||
+            e.version === '1.22.0' ||
+            e.version === '1.23.0' ||
+            e.version === '1.24.0'),
+      );
     if (
       e.body.action === 'modelConfigure' ||
       e.body.action === 'modelDefault' ||

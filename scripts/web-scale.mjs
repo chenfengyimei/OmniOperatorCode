@@ -1,5 +1,6 @@
 // F-E read-only browser fixture. No daemon, execution backend, real project or external HTTP.
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -14,6 +15,16 @@ const dir = kit
   ? join(kit, 'lib/node_modules/@omnioperator/omnicode/dist/web')
   : resolve('interfaces/cli/dist/web');
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+// Only the frozen, pre-overview packages use the original test locators.
+const archived =
+  !!kit &&
+  Object.entries(
+    JSON.parse(readFileSync(new URL('../docs/acceptance/web-candidate.json', import.meta.url))).builds,
+  ).some(
+    ([label, platforms]) =>
+      Number(label.slice(1)) <= 35 && Object.values(platforms).some((pin) => pin.web === manifest.build),
+  );
+const board = archived ? null : (await import('@omnioperator/wb-contracts')).boardPages;
 const files = new Map();
 for (const [name, digest] of Object.entries(manifest.files)) {
   assert(/^(index\.html|assets\/[\w-]+\.(js|css))$/.test(name));
@@ -107,7 +118,7 @@ for (let i = 1; i <= 800; i++) edges.push([i <= 100 ? 0 : 1 + (i % 100), i]);
 for (let i = 1; i <= 200; i++) edges.push([i, i + 200]);
 assert.equal(edges.length, 1000);
 const internalSubject = randomUUID();
-const ref = (i) => (!kit && i === 1 ? internalSubject : 'module-' + i);
+const ref = (i) => (!archived && i === 1 ? internalSubject : 'module-' + i);
 const index = edges.map((_, i) => ({ action: 'propose', id: 'edge-' + i }));
 function paths({ subject, offset, depth }) {
   const queue = new Map([[subject, [subject]]]);
@@ -139,6 +150,54 @@ function page(items, after = 0) {
     next: items.length > end ? end : null,
     total: items.length,
     cursor,
+  };
+}
+const totals = { total: tasks.length, completed: 1, running: 0, waiting: 0, blocked: tasks.length - 1 };
+const work = {
+  run: run.id,
+  session: session.id,
+  mode: run.mode,
+  state: run.state,
+  created: now,
+  updated: now,
+  tasks: totals,
+  workers: 2,
+  current: null,
+  block: null,
+  proofs: 0,
+  result: null,
+  attention: null,
+  approval: null,
+  recheck: null,
+};
+const binding = { project: project.id, trust: project.trust, generation: 1 };
+function taskRow(t) {
+  const assigned = workers.filter((w) => w.run === t.run && w.taskId === t.id);
+  return {
+    run: t.run,
+    session: t.session,
+    mode: run.mode,
+    id: t.id,
+    goal: t.goalId,
+    plan: t.dependencies.planId,
+    stream: t.dependencies.workstream,
+    revision: t.revision,
+    generation: t.generation,
+    profile: 'developer',
+    state: t.state === 'waiting' ? 'waiting-dependency' : t.state,
+    block: t.state === 'waiting' ? 'dependency' : null,
+    updated: now,
+    requires: t.dependencies.requires,
+    missing: 0,
+    workers: assigned.map(({ id, generation, attempt, state }) => ({ id, generation, attempt, state })),
+    attempts: assigned.length,
+    proofs: 0,
+    proof: 'missing',
+    transfers: 0,
+    requests: 0,
+    intervention: null,
+    checks: 0,
+    verdict: null,
   };
 }
 let fault = '',
@@ -176,8 +235,30 @@ function result(b) {
       return { state: 'absent' };
     case 'review':
       return review;
+    case 'overview':
+      return board.overview({
+        ...binding,
+        ...page(b.scope === 'attention' ? [] : [work]),
+        tasks: totals,
+        workers: 2,
+        running: 0,
+        lastResult: null,
+        pending: 0,
+        checking: 0,
+        interventions: [],
+        interventionCount: 0,
+        activities: 0,
+        partial: false,
+        model: false,
+        indexed: false,
+      });
+    case 'activity':
+      return board.activity({ ...binding, cursor, items: [], next: null });
+    case 'tasks':
     case 'organization': {
       reads++;
+      if (b.task)
+        return board.tasks({ ...binding, ...page(tasks.filter((t) => t.id === b.task).map(taskRow)) });
       const value = page(tasks, b.after);
       if (!b.after) {
         const edge = (i, ...requires) => {
@@ -187,7 +268,8 @@ function result(b) {
           };
         };
         if (fault === 'cycle') edge(1, 0);
-        if (fault === 'other') value.items[1] = { ...tasks[1], run: 'different' };
+        if (fault === 'other') value.items[1] = { ...tasks[1], run: archived ? 'different' : randomUUID() };
+        if (fault === 'missing') edge(0, 512);
         if (fault === 'diamond') {
           edge(1, 2, 3);
           edge(2, 4);
@@ -198,6 +280,7 @@ function result(b) {
       if (fault === 'cursor' && b.after) value.cursor++;
       if (fault === 'duplicate' && b.after) value.items[0] = tasks[0];
       if (fault === 'loop' && b.after) value.next = b.after;
+      if (b.action === 'tasks') return board.tasks({ ...binding, ...value, items: value.items.map(taskRow) });
       return { ...value, workers, cases: [] };
     }
     case 'ar.list':
@@ -234,7 +317,7 @@ try {
         return r.fulfill({
           json: {
             build: manifest.build,
-            versions: ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'],
+            versions: Array.from({ length: archived ? 8 : 15 }, (_, n) => '1.' + n + '.0'),
             instance,
           },
         });
@@ -266,12 +349,23 @@ try {
   await tab.locator('.rail').getByText(session.title, { exact: true }).click();
   for (let i = 0; i < 5; i++) {
     await measured('review', () => click('审查差异与证据'), tab.locator('.patch .minus').first());
-    assert.equal(await tab.locator('.review-files details').count(), 8);
-    assert.equal(await tab.locator('.patch span').count(), 80);
+    const changes = !!(await tab.locator('.review-files .diff-tools').count());
+    assert.equal(
+      await tab.locator(changes ? '.review-files .diff-file' : '.review-files details').count(),
+      changes ? 48 : 8,
+    );
+    assert.equal(await tab.locator(changes ? '.patch .diff-line' : '.patch span').count(), 80);
     assert.equal(await tab.locator('.patch button').count(), 0);
     if (i === 0) {
+      if (changes) await click('更多选项');
       await click('显示空白');
-      assert.match(await tab.locator('.patch span').first().textContent(), /⇥·0CRLF/);
+      assert.match(
+        await tab
+          .locator(changes ? '.patch .diff-line' : '.patch span')
+          .first()
+          .textContent(),
+        /⇥·0CRLF/,
+      );
       await click('下一段');
       assert.equal(await tab.locator('.patch small').first().textContent(), '89');
       await click('末段');
@@ -279,72 +373,137 @@ try {
       assert.equal(await tab.locator('.patch small').last().textContent(), '4809');
       await click('首段');
       assert.equal(await tab.locator('.patch small').first().textContent(), '9');
+      if (changes) await click('差异布局');
       await click('并排');
       assert.equal(await tab.locator('.patch-pair .patch').count(), 2);
       await shot('diff');
       await click('下一组文件');
-      await tab.locator('summary').filter({ hasText: 'src/8.ts' }).waitFor();
-      const filter = tab.getByLabel('Filter changed files');
+      await tab
+        .locator(changes ? '.file-toggle' : 'summary')
+        .filter({ hasText: changes ? 'src/48.ts' : 'src/8.ts' })
+        .waitFor();
+      if (changes) await click('显示文件');
+      const filter = tab.getByLabel(changes ? '筛选文件' : 'Filter changed files', { exact: true });
       await filter.fill('198.ts');
+      if (changes) await click('隐藏文件');
       await tab.getByText('无法验证行号，仅显示预览。').waitFor();
       assert((await tab.locator('.patch').textContent()).includes('⟦U+202E⟧'));
       assert.equal(await tab.locator('.patch .plus,.patch .minus').count(), 0);
+      if (changes) await click('显示文件');
       await filter.fill('199.ts');
-      await tab.locator('summary').filter({ hasText: 'src/199.ts' }).waitFor();
-      assert.equal(await tab.locator('.review-files details').count(), 1);
+      if (changes) await click('隐藏文件');
+      await tab
+        .locator(changes ? '.file-toggle' : 'summary')
+        .filter({ hasText: 'src/199.ts' })
+        .waitFor();
+      assert.equal(
+        await tab.locator(changes ? '.review-files .diff-file' : '.review-files details').count(),
+        1,
+      );
       await tab.locator('.patch .plus').filter({ hasText: '🌲⟦U+2066⟧末行无换行' }).waitFor();
       checks.push('malformed-no-position+hidden-controls+emoji+eof+first-last');
       checks.push('200-files+10000-lines+window+split+crlf+filter+readonly');
     }
     // Close the actual tab. Hiding the sidebar preserves the current search and diff layout.
-    await click('关闭标签页 差异');
+    await click(changes ? '关闭标签页 变更' : '关闭标签页 差异');
     await tab.locator('.review-files').waitFor({ state: 'detached' });
-    await measured('tasks', () => click('OWA 工作台'), tab.locator('.contents .lineage').first());
-    assert.equal(await tab.locator('.contents .lineage').count(), 32);
-    assert.equal(await tab.getByText(/other-run/).count(), 0);
-    if (i === 0) {
-      await click('追踪依赖');
-      const trace = tab.locator('.trace-view');
-      await trace.getByText('512 / 512', { exact: true }).waitFor();
-      assert(!(await trace.textContent()).includes(node(0)));
-      await tab.getByLabel('Search dependencies').fill('已完成');
-      await trace.locator('.trace-item').click();
-      await trace.getByText(/当前任务 · 511/).waitFor();
-      assert.equal(await trace.locator('.chain button').count(), 12);
-      await shot('dependencies');
-      await click('返回任务列表');
-      checks.push('512-task-deep-chain+worker-scope+path-collapse');
-      for (const problem of ['cursor', 'duplicate', 'loop']) {
-        fault = problem;
+    if (archived) {
+      await measured('tasks', () => click('OWA 工作台'), tab.locator('.contents .lineage').first());
+      assert.equal(await tab.locator('.contents .lineage').count(), 32);
+      assert.equal(await tab.getByText(/other-run/).count(), 0);
+      if (i === 0) {
         await click('追踪依赖');
-        await trace.getByRole('alert').waitFor();
-        assert.equal(await trace.locator('.trace-item').count(), 0);
+        const trace = tab.locator('.trace-view');
+        await trace.getByText('512 / 512', { exact: true }).waitFor();
+        assert(!(await trace.textContent()).includes(node(0)));
+        await tab.getByLabel('Search dependencies').fill('已完成');
+        await trace.locator('.trace-item').click();
+        await trace.getByText(/当前任务 · 511/).waitFor();
+        assert.equal(await trace.locator('.chain button').count(), 12);
+        await shot('dependencies');
         await click('返回任务列表');
-      }
-      for (const problem of ['cycle', 'other', 'diamond']) {
-        fault = problem;
-        await click('追踪依赖');
-        if (problem === 'cycle') await trace.getByText(/发现硬依赖环/).waitFor();
-        else if (problem === 'other') {
-          await trace.getByText(/缺少记录/).waitFor();
-          await trace.getByText('未回传', { exact: true }).waitFor();
-        } else {
-          await trace.getByText('5 / 5', { exact: true }).waitFor();
-          assert.equal(await trace.locator('.warning').count(), 0);
+        checks.push('512-task-deep-chain+worker-scope+path-collapse');
+        for (const problem of ['cursor', 'duplicate', 'loop']) {
+          fault = problem;
+          await click('追踪依赖');
+          await trace.getByRole('alert').waitFor();
+          assert.equal(await trace.locator('.trace-item').count(), 0);
+          await click('返回任务列表');
         }
-        await click('返回任务列表');
+        for (const problem of ['cycle', 'other', 'diamond']) {
+          fault = problem;
+          await click('追踪依赖');
+          if (problem === 'cycle') await trace.getByText(/发现硬依赖环/).waitFor();
+          else if (problem === 'other') {
+            await trace.getByText(/缺少记录/).waitFor();
+            await trace.getByText('未回传', { exact: true }).waitFor();
+          } else {
+            await trace.getByText('5 / 5', { exact: true }).waitFor();
+            assert.equal(await trace.locator('.warning').count(), 0);
+          }
+          await click('返回任务列表');
+        }
+        fault = '';
+        checks.push('hard-cycle+diamond+foreign-run-missing');
+        checks.push('watermark+duplicate+stalled-page-refused');
       }
-      fault = '';
-      checks.push('hard-cycle+diamond+foreign-run-missing');
-      checks.push('watermark+duplicate+stalled-page-refused');
+      await click('ARCS 协作');
+    } else {
+      await click('工作台', tab.locator('.rail'));
+      const rows = tab.locator('main .progress-task');
+      await measured('tasks', () => click('任务进度', tab.locator('.wb-tabs')), rows.first());
+      assert.equal(await rows.count(), 32);
+      if (i === 0) {
+        await rows.first().locator('button').click();
+        const details = tab.locator('dialog[open] .wb-detail');
+        const closeDetails = async () => {
+          await tab.keyboard.press('Escape');
+          await details.waitFor({ state: 'detached' });
+        };
+        await click('工作会话详情');
+        await details.getByText('当前工作会话').waitFor();
+        await details.getByText('此前的工作会话').waitFor();
+        assert.equal(await details.locator('.wb-row').count(), 2);
+        await click('依赖', details);
+        const links = details.locator('button.wb-row');
+        await links.first().waitFor();
+        assert.equal(await links.count(), 31);
+        assert(!(await details.textContent()).includes(node(0)));
+        for (let n = 32; n < tasks.length; n += 32) await click('更多', details);
+        assert.equal(await links.count(), 511);
+        await links.last().getByText('已完成').waitFor();
+        await shot('dependencies');
+        await closeDetails();
+        checks.push('512-task-deep-chain+worker-scope+bounded-list');
+        for (const problem of ['cursor', 'duplicate', 'loop', 'other', 'cycle', 'missing', 'diamond']) {
+          fault = problem;
+          await click('查看前置任务');
+          if (problem === 'cycle') await details.getByText('检测到循环依赖').waitFor();
+          else if (problem === 'missing') {
+            await details.getByText(/部分依赖未同步/).waitFor();
+            assert(await links.first().isDisabled());
+          } else if (problem === 'diamond') {
+            await links.first().waitFor();
+            assert.equal(await links.count(), 4);
+            assert.equal(await details.locator('.warning').count(), 0);
+          } else {
+            await details.getByText('未同步，请刷新当前项目。').waitFor();
+            assert.equal(await links.count(), 0);
+          }
+          await closeDetails();
+        }
+        fault = '';
+        checks.push('hard-cycle+diamond+missing', 'watermark+duplicate+foreign-run+stalled-page-refused');
+      }
+      await click('协作', tab.locator('.rail'));
+      await click('高级协作设置');
     }
-    await click('ARCS 协作');
     await click('关系图');
     await tab.locator('input[name=subject]').fill(ref(0));
     await measured('graph', () => click('查询'), tab.locator('.arcs .chain').first());
     assert.equal(await tab.locator('.arcs .chain').count(), 12);
     if (i === 0) {
-      if (!kit) {
+      if (!archived) {
         const graph = tab.locator('.arcs .lineage');
         await graph.locator('summary').click();
         assert(!(await graph.textContent()).includes(internalSubject));
@@ -382,7 +541,8 @@ try {
       assert.equal(await btn('下一批路径').count(), 0);
       checks.push('1000-edges+cyclic-network+bounded-depth+separate-batches');
     }
-    await click('Chat');
+    if (archived) await click('Chat');
+    else await tab.locator('.rail .sessions').getByText(session.title, { exact: true }).click();
   }
   if (checkTicket) {
     // After timing, a synthetic work page sees a previously passed proof.
@@ -412,6 +572,7 @@ try {
       await tab.locator('.rail').getByText(session.title, { exact: true }).click();
       await click('审查差异与证据');
       await tab.locator('.inspector .patch').first().waitFor();
+      await reviewControls(tab);
     };
     review.delivery = { kinds: ['apply'], pendingUntil: ticket.expires };
     for (const [eligible, sameBase] of [

@@ -60,3 +60,13 @@ try {
 - 等待 `host.close()` 后由装配者关闭独占日记连接。失败时保留库、受控输出和最小诊断，核对外部效果后再按授权处置。不要把包含原始请求或环境的调试信息写入公共日志。
 - 日记按执行追加。V1 不自动压缩历史，启动前预留磁盘及回放内存，维护前停止接单、核对待核查条目并保留一致备份。存储耗尽后拒绝新的副作用。
 - [接口检查](../../tests/architecture/sandbox-api.test.ts)固定 SDK 声明、直接引用的类型包及运行时导出。既有 SB 兼容锁仍独立检查 Schema、端口和状态表。演进按[协议规范](../protocols/sandbox/README.md)新增版本，不能覆盖既有基线。
+
+## 受信负载装配
+
+[ADR-241](../decisions/README.md#adr-241-独立-sandbox-受信负载装配) 在独立装配提供新入口。[SDK](../../sandbox/sdk/src/workload-v1.ts) 和[平台提供方](../../sandbox/providers/src/workload-v1.ts) 的包名都以 `/workload-v1` 结尾。见[真实用例](../../tests/isolation/workload.test.ts)。已有 V1 路径不需要迁移。
+
+1. 任务使用独占的临时工作区、日志和宿主。需要依赖时，先按宿主受信清单核对镜像、工具链、信任域、平台和锁文件。把授权字节、每项预期 SHA-256 交给 `stageInputs`。仅支持 0700 私有根内的平铺普通文件，最多 128 份、单份 16 MiB、合计 32 MiB。可写 `out` 必须预建，输入文件为 0400。写入失败时丢弃该未启用的候选，禁止直接使用用户项目或包缓存。声明中填入返回的 manifestDigest 和 lockDigest，verify 在受理和派发时重新读取物理文件。
+2. 在已核准的容量和强制能力范围内选用 check、build 或 service。宿主按任务实际需要提供 SB07 数值。check 禁用增量缓存，build 可启用，service 还要求登记探针。服务编号、检查响应的预期摘要、就绪和关闭时限均由宿主固定。一个进程树中的多个探针共享期限，以最短关闭时限为准。续期探针只确认现有通道仍可用。授权方必须在 `authorize` 复核撤权，运行中撤销须同时触发 Signal。
+3. 调用 `createWorkloadHost`。先读 `preflight` 的拒绝码、所在步骤和资源项。快照只在受信侧读取，禁止把程序参数等原样返回用户。预检不消耗许可。核对 `prepare` 和 `fingerprint` 后按原规则取得 SB01，再以 `run(attempt, prepared, signal)` 执行一次。仅有退出码 0、成功回执、服务功能核验通过且独立停止证明落账才返回成功。失败用 `inspect`、`pending` 和 `occupancy` 核查，不能凭失败自动重新派发。
+4. 可选 cachePort 由宿主提供内容散列和每次读写授权。仅本次装配成功返回的证明可用于 put，get 需要同一批准指纹下未消费的准备句柄。调用方拿到副本后仍需按授权物化为新输入。每任务内存最多 32 MiB、256 项，宿主关闭即清空。禁止把缓存命中当成执行成功。宿主必须在关闭后再关闭独占日记。
+5. macOS 的 `openDatabase` 仅接受指定摘要的 db.sqlite，在 Seatbelt 内使用固定只读 SQLite 程序。就绪、通道复核和 quick_check 只经标准流传输，预期功能响应为字符串 ok 的 SHA-256。没有自定义查询、端口转发或可执行路径参数。服务不接管旧进程，重启只核对原日记。Linux 容器仍按 [N11 限额](../development/CONTAINER.md) 单独判定。

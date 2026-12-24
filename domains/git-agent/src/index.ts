@@ -11,13 +11,13 @@ export const manifest = ow('ow17', {
   capabilities: [],
   validators: ['references', 'ancestry'],
 });
-const frozen = new Set(['microkernel', 'sandbox', 'agent-runtime', 'owa', 'coding-pack']);
+import { protectedName } from '@omnioperator/cp-core/refs-v1';
 export function refName(raw: string, tag = false) {
   const prefix = tag ? 'refs/tags/' : 'refs/heads/';
   must(raw.startsWith(prefix) && raw.length <= 240 && !raw.includes('..') && raw !== prefix + 'HEAD', 'REF');
   const short = raw.slice(prefix.length);
   must(
-    !frozen.has(short.toLowerCase()) &&
+    !protectedName(short) &&
       short
         .split('/')
         .every(

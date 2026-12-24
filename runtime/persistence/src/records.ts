@@ -1,3 +1,4 @@
+import { verifyFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { createHash } from 'node:crypto';
 import {
   check,
@@ -46,6 +47,7 @@ function audit(data: Journal) {
       if (t.result) ensure(t.result.callId === t.call.id);
     }
     if (r.pending) validate('rt04', r.pending);
+    verifyFacts(r);
   }
   ensure(active <= 1);
   for (const m of data.history) {

@@ -12,18 +12,16 @@ const paths = {
   chat: 'c',
   files: 'source',
   approval: 'inbox',
-  organization: 'owa',
   collaboration: 'arcs',
   recovery: 'recovery',
   health: 'health',
   intervention: 'intervention',
-  settings: 'settings',
 } as const;
 export type Page = keyof typeof paths;
 export function isPage(page: string): page is Page {
   return Object.hasOwn(paths, page);
 }
-export type View = 'changes' | 'tasks' | 'evidence';
+export type View = 'changes' | 'tasks' | 'evidence' | 'worker';
 export type Location = {
   session: string;
   page: Page;
@@ -47,7 +45,7 @@ export function pathFor(project: Project, generation: number, view: Location) {
   else if (view.run) base.push('closed', view.run);
   return base.join('/');
 }
-export function locate(hash: string, projects: Project[]) {
+export function locate(hash: string, projects: Project[], start: 'board' | 'chat') {
   if (hash.length > 200) return;
   const [prefix, kind, id, trust, generation, slug, conversation, ...tail] = hash.split('/');
   const point = tail[0] === 'at' ? tail[1] : undefined;
@@ -55,7 +53,8 @@ export function locate(hash: string, projects: Project[]) {
   const [inspector, run] = point ? tail.slice(2) : tail;
   const project = !hash ? projects[0] : projects.find((p) => p.id === id && String(p.trust) === trust);
   if (!project || !uuid.test(project.id)) return;
-  if (!hash || hash === projectPath(project)) return { project, generation: 0, view: home };
+  if (!hash || hash === projectPath(project))
+    return { project, generation: 0, view: { ...home, page: start } };
   const page = (Object.keys(paths) as Page[]).find((k) => paths[k] === slug);
   if (prefix !== '#' || kind !== 'p' || !revision(generation) || !page || !conversation) return;
   if (conversation !== 'new' && !uuid.test(conversation)) return;
@@ -64,11 +63,13 @@ export function locate(hash: string, projects: Project[]) {
     inspector !== 'tabs' &&
     inspector !== 'changes' &&
     inspector !== 'tasks' &&
+    inspector !== 'worker' &&
     inspector !== 'evidence' &&
     inspector !== 'closed'
   )
     return;
   if (run && run !== 'none' && (!uuid.test(run) || conversation === 'new')) return;
+  if (inspector === 'worker' && (page !== 'chat' || !run || run === 'none')) return;
   const view: Location = {
     page,
     point,

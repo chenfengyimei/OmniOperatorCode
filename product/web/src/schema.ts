@@ -370,6 +370,7 @@ add(12, 'execution', { ...paging, run, flow: choice('information', 'execution') 
 // Keep every previous arm immutable. Only 1.9 accepts a model choice on a turn.
 export const ninth = catalogue.slice();
 const modelName = { type: 'string', pattern: '^[A-Za-z0-9_./:-]{1,128}$' };
+const selection = { revision, connection: uuid, model: modelName };
 for (const [i, cmd] of ninth.entries()) {
   if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
   catalogue[i] = {
@@ -378,7 +379,7 @@ for (const [i, cmd] of ninth.entries()) {
       ...cmd.schema,
       properties: {
         ...cmd.schema.properties,
-        binding: record({ revision, connection: uuid, model: modelName }, ['connection', 'model']),
+        binding: record(selection, ['connection', 'model']),
       },
     },
   };
@@ -455,6 +456,7 @@ export const buildOptionsSchema = record({
   changed: yes,
   busy: yes,
 });
+const permissionMode = choice('ask', 'assist', 'full');
 const preferences = {
   mode: conversationMode,
   send: choice('enter', 'modifier'),
@@ -463,6 +465,9 @@ const preferences = {
   compact: yes,
 };
 export const preferencesSchema = record({ revision: nat, ...preferences });
+// WB 1.18 adds the profile default for permissions. Keep the 1.17 response
+// shape above immutable so an older browser can continue to negotiate it.
+export const preferencesSchema18 = record({ revision: nat, ...preferences, permission: permissionMode });
 add(4, 'preferences');
 add(4, 'setPreferences', { revision: nat, ...preferences, mode: choice('ask', 'plan', 'build') }, true);
 add(
@@ -526,7 +531,234 @@ for (const [i, cmd] of fourteenth.entries()) {
     },
   };
 }
-export const modelConnectionsSchema = record({
+export const fifteenth = catalogue.slice();
+// One read-only view per engineering run. Raw prompts, arguments and tool
+// output never cross the browser boundary.
+add(12, 'workerThread', { session, run });
+export const sixteenth = catalogue.slice();
+// Existing snapshot callers keep their chronological ordering. The sidebar
+// opts in before pagination, so a pin beyond the first page is still visible.
+for (const [i, cmd] of sixteenth.entries()) {
+  if (cmd.action === 'snapshot')
+    catalogue[i] = {
+      ...cmd,
+      schema: { ...cmd.schema, properties: { ...cmd.schema.properties, pinFirst: yes } },
+    };
+}
+add(8, 'pinSession', { session, revision, pinned: yes }, true);
+add(8, 'renameSession', { session, revision, title: text(120) }, true);
+export const seventeenth = catalogue.slice();
+for (const [i, cmd] of seventeenth.entries()) {
+  const properties = { ...cmd.schema.properties };
+  if (cmd.action === 'modelConnections') properties['includePermission'] = yes;
+  else if (cmd.action === 'submit' || cmd.action === 'feedback')
+    properties['binding'] = record({ ...selection, initialPermission: choice('assist', 'full') }, [
+      'connection',
+      'model',
+      'initialPermission',
+    ]);
+  else if (['decide', 'verify', 'prepare', 'confirm'].includes(cmd.action))
+    properties['automatic'] = revision;
+  else continue;
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties } };
+}
+add(
+  11,
+  'setSessionPermission',
+  {
+    session,
+    revision: nat,
+    mode: permissionMode,
+    binding: record(selection, ['connection', 'model']),
+  },
+  true,
+);
+// WB 1.17 is the session-permission contract. WB 1.18 extends only the
+// profile preferences actions with a default permission for new chats.
+export const eighteenth = catalogue.slice();
+for (const [i, cmd] of eighteenth.entries()) {
+  if (cmd.action !== 'setPreferences') continue;
+  catalogue[i] = {
+    ...cmd,
+    schema: {
+      ...cmd.schema,
+      properties: { ...cmd.schema.properties, permission: permissionMode },
+      required: [...new Set([...cmd.schema.required, 'permission'])],
+    },
+  };
+}
+export const nineteenth = catalogue.slice();
+add(
+  19,
+  'turnPreview',
+  { text: text(8000), mode: choice('build', 'work'), binding: record(selection, ['connection', 'model']) },
+  false,
+  ['binding'],
+);
+// WB 1.20 resolves a Worker conversation without side effects. Linking it
+// is a separate, idempotent user-initiated create command.
+export const twentieth = catalogue.slice();
+const workerSource = { session, run, role: choice('developer', 'reviewer') };
+add(8, 'workerSession', workerSource);
+for (const [i, cmd] of twentieth.entries()) {
+  if (cmd.action === 'create')
+    catalogue[i] = {
+      ...cmd,
+      schema: { ...cmd.schema, properties: { ...cmd.schema.properties, worker: record(workerSource) } },
+    };
+}
+// WB 1.21. Zero requests a single combined confirmation. Positive values
+// name the full-access permission revision for this new message only.
+export const twentyFirst = catalogue.slice();
+for (const [i, cmd] of twentyFirst.entries()) {
+  if (!['submit', 'feedback', 'decide'].includes(cmd.action)) continue;
+  const properties = { ...cmd.schema.properties };
+  properties['saveToProject'] = cmd.action === 'decide' ? { const: true } : nat;
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties } };
+}
+// WB 1.22 looks up a single recorded call. No path, command or arguments
+// supplied by the browser can participate in the lookup.
+export const twentySecond = catalogue.slice();
+const step = { session, run, ordinal: num(1, 32) };
+add(12, 'workerStep', step);
+
+// WB 1.23 looks up a project-relative reply link against one scan. A
+// normal file only returns its index entry. Images are read on demand.
+export const twentyThird = catalogue.slice();
+const replyPath = { ...file, pattern: String.raw`^(?![./])(?!.+\/[./])(?!.*\/$)[^:\\\u0000-\u001f]+$` };
+const part = num(0, 31);
+add(15, 'replyFile', { index, file: replyPath, part });
+const location = { index, file: replyPath, digest, size: nat };
+export const replyFileSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  ...location,
+  part,
+  image: nullable(
+    record({
+      type: choice('image/png', 'image/jpeg', 'image/webp'),
+      data: { ...text(174764), pattern: '^[A-Za-z0-9+/]+={0,2}$' },
+    }),
+  ),
+});
+// WB 1.24. The browser can identify a task and request a retry, never
+// replace the approved objective, tool or parent of a temporary assignment.
+export const twentyFourth = catalogue.slice();
+add(12, 'developmentTeam', { session, run });
+add(10, 'retrySubagent', { session, run, subagent: uuid, revision }, true);
+for (const [i, cmd] of twentyFourth.entries()) {
+  if (!['workerSession', 'create'].includes(cmd.action)) continue;
+  const properties = { ...cmd.schema.properties };
+  if (cmd.action === 'workerSession') properties['workerId'] = uuid;
+  else properties['worker'] = record({ ...workerSource, workerId: uuid }, ['workerId']);
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties } };
+}
+export const developmentTeamSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  session,
+  run,
+  members: list(
+    record({ workerId: uuid, module: text(96), files: list(file, 128), history: list(run, 32) }),
+    4,
+  ),
+  steps: list(
+    record({
+      id: uuid,
+      workerId: uuid,
+      role: choice('worker', 'subagent'),
+      title: text(256),
+      files: list(file, 128),
+      state: choice('running', 'completed', 'interrupted', 'failed', 'cancelled'),
+      revision: pos,
+      summary: text(2048, 0),
+      attempt: pos,
+      started: until,
+      retryUntil: num(0, Number.MAX_SAFE_INTEGER),
+    }),
+    16,
+  ),
+});
+export const workerSessionSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  ...workerSource,
+  id: nullable(session),
+});
+export const turnPreviewSchema = record({
+  kind: choice('inspect', 'change'),
+  files: list(file, 128),
+  writable: list(file, 128),
+  required: list(file, 128),
+  check: choice('none', 'file', 'suite', 'service', 'terminal'),
+  covered: list(file, 128),
+  tools: nat,
+  available: nat,
+  requests: nat,
+  tokens: nat,
+  cost: amount,
+  environment: choice('snapshot', 'container', 'bridge', 'unavailable'),
+  issue: choice(
+    'none',
+    'scope',
+    'coverage',
+    'budget',
+    'environment',
+    'model',
+    'ambiguous',
+    'exists',
+    'limit',
+    'stale',
+  ),
+});
+const workTool = choice('read', 'edit', 'test', 'skill', 'symbols', 'mcp_query', 'other');
+export const workerStepSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  ...step,
+  name: workTool,
+  file: nullable(file),
+  at: amount,
+  status: choice('requested', 'returned', 'passed', 'failed'),
+  source: nullable(text(8192, 0)),
+  patch: nullable(text(16384)),
+  aggregate: yes,
+  created: yes,
+  command: nullable(text(3072)),
+  exit: nullable(num(0, 255)),
+});
+const workerMessages = record({
+  assignment: nullable(record({ objective: text(8192), criteria: text(2048, 0), at: amount })),
+  report: nullable(record({ summary: text(8192), at: amount })),
+});
+export const workerThreadSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  session,
+  run,
+  created: amount,
+  state: turn.properties['state'],
+  mode: choice('build', 'work'),
+  input: text(8000, 0),
+  developer: workerMessages,
+  reviewer: nullable(workerMessages),
+  calls: { type: 'array', maxItems: 32, items: record({ name: workTool, at: amount, file: nullable(file) }) },
+  operations: {
+    type: 'array',
+    maxItems: 64,
+    items: record({ name: workTool, test: nullable(choice('passed', 'failed')) }),
+  },
+  files: list(file, 128),
+});
+export const previousModelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
   ready: yes,
@@ -549,6 +781,23 @@ export const modelConnectionsSchema = record({
     16,
   ),
 });
+export const modelConnectionsSchema = record(
+  {
+    ...previousModelConnectionsSchema.properties,
+    permission: record(
+      {
+        session,
+        revision: nat,
+        mode: permissionMode,
+        connection: uuid,
+        provider: providerId,
+        model: modelName,
+      },
+      ['connection', 'provider', 'model'],
+    ),
+  },
+  ['permission'],
+);
 export const modelCatalogueSchema = record({
   providers: list(
     record({
@@ -782,7 +1031,7 @@ export const executionSchema = record({
     48,
   ),
 });
-export const threadPageSchema = record(
+export const previousThreadPageSchema = record(
   {
     current,
     total: nat,
@@ -794,6 +1043,37 @@ export const threadPageSchema = record(
   },
   ['branchCount'],
 );
+export const deliveryThreadPageSchema = {
+  ...previousThreadPageSchema,
+  properties: {
+    ...previousThreadPageSchema.properties,
+    items: {
+      type: 'array',
+      maxItems: 4,
+      items: {
+        ...turn,
+        properties: {
+          ...turn.properties,
+          delivery: choice('ask', 'working', 'saved', 'stopped', 'conflict', 'uncertain', 'undone'),
+        },
+      },
+    },
+  },
+};
+const turns = deliveryThreadPageSchema.properties.items;
+export const threadPageSchema = {
+  ...deliveryThreadPageSchema,
+  properties: {
+    ...deliveryThreadPageSchema.properties,
+    items: {
+      ...turns,
+      items: {
+        ...turns.items,
+        properties: { ...turns.items.properties, webPage: record(location) },
+      },
+    },
+  },
+};
 export const branchPageSchema = record({
   total: num(0, 12),
   cursor: nat,
@@ -925,7 +1205,27 @@ export const thirteenthRequest = wire('1.12.0', thirteenth);
 export const thirteenthIPC = local(thirteenth);
 export const fourteenthRequest = wire('1.13.0', fourteenth);
 export const fourteenthIPC = local(fourteenth);
-export const requestSchema = wire('1.14.0', catalogue);
+export const fifteenthRequest = wire('1.14.0', fifteenth);
+export const fifteenthIPC = local(fifteenth);
+export const sixteenthRequest = wire('1.15.0', sixteenth);
+export const sixteenthIPC = local(sixteenth);
+export const seventeenthRequest = wire('1.16.0', seventeenth);
+export const seventeenthIPC = local(seventeenth);
+export const eighteenthRequest = wire('1.17.0', eighteenth);
+export const eighteenthIPC = local(eighteenth);
+export const nineteenthRequest = wire('1.18.0', nineteenth);
+export const nineteenthIPC = local(nineteenth);
+export const twentiethRequest = wire('1.19.0', twentieth);
+export const twentiethIPC = local(twentieth);
+export const twentyFirstRequest = wire('1.20.0', twentyFirst);
+export const twentyFirstIPC = local(twentyFirst);
+export const twentySecondRequest = wire('1.21.0', twentySecond);
+export const twentySecondIPC = local(twentySecond);
+export const twentyThirdRequest = wire('1.22.0', twentyThird);
+export const twentyThirdIPC = local(twentyThird);
+export const twentyFourthRequest = wire('1.23.0', twentyFourth);
+export const twentyFourthIPC = local(twentyFourth);
+export const requestSchema = wire('1.24.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

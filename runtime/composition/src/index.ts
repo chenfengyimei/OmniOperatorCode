@@ -1,3 +1,4 @@
+import { readers } from './fact-binding.js';
 import { wall, mark, status } from './shared.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -175,6 +176,10 @@ export function createRuntime(options: RuntimeConfig): RuntimeHost {
         });
         return stopped;
       },
+    });
+    readers.set(client, (run) => {
+      active();
+      return { run: get(book.read(), run), storage: options.memory ? 'memory' : 'persistent' };
     });
     sessions.set(id, { agent: host.id, client });
     runner.wake();

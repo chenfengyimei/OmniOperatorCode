@@ -20,6 +20,7 @@ export function fixture(
   requireToolUse = false,
   toolNames: string[] = ['read'],
   requiredTools?: string[],
+  parameters: Record<string, string> = {},
 ) {
   const store = memory();
   store.create(fresh(session, 'bind'));
@@ -42,7 +43,7 @@ export function fixture(
     },
     catalog: new Catalog(
       toolNames.map((name) => ({
-        spec: { ...tool, name },
+        spec: { ...tool, name, parameters: parameters[name] ?? tool.parameters },
         workspace: 'w',
         identity: 'test',
         mode: 'read' as const,

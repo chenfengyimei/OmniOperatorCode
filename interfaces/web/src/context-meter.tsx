@@ -143,15 +143,22 @@ export function ContextMeter({
             </small>
           )}
           {provider && (
-            <small>
-              {provider === 'local'
-                ? en
-                  ? 'Check local forwarding settings.'
-                  : '请核实本机服务的转发设置。'
-                : en
-                  ? 'The external model may receive the message, history and selected references.'
-                  : '外部模型可能收到消息、历史和所选引用。'}
-            </small>
+            <>
+              <small>
+                {en
+                  ? 'Requests can include your text, selected references and up to 12 previous exchanges, including branch context.'
+                  : '请求可能包含当前文本、所选引用和最近至多 12 轮对话（含分支上下文）。'}
+              </small>
+              <small>
+                {provider === 'local'
+                  ? en
+                    ? 'The local service receives the request on submit. Check its forwarding settings.'
+                    : '提交后由本机服务接收，请核对转发设置。'
+                  : en
+                    ? 'External requests require approval. Check the destination and scope before authorizing.'
+                    : '外发需授权，请先核对模型地址和披露范围。'}
+              </small>
+            </>
           )}
           {engineeringMode(mode) && (
             <small>

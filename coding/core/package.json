@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./refs-v1": {
+      "types": "./src/refs-v1.ts",
+      "import": "./dist/refs-v1.js"
     }
   },
   "scripts": {

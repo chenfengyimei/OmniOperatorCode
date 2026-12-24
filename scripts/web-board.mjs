@@ -12,6 +12,8 @@ import { openJournal } from '@omnioperator/product-store';
 import { boardPages } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
+import { interruptionReply } from '../product/composition/dist/build-recovery.js';
+import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { checkBoardOverview } from '../tests/web/contrast.ts';
 
@@ -45,6 +47,7 @@ let daemon,
   sample,
   followUp,
   selectedTask,
+  stoppedWorker = false,
   synthetic = false,
   stale = false,
   pending = false;
@@ -86,6 +89,8 @@ async function launch() {
   const grant = web.prepareLaunch(project.id, () => rmSync(file, { force: true }));
   writeFileSync(file, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
   await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
+  await page.locator('main .composer textarea').waitFor();
+  await nav('工作台');
   await page.getByTestId('workbench-overview').waitFor();
   await page.locator('.wb-timeline,.wb-home .wb-empty b').first().waitFor();
 }
@@ -202,6 +207,45 @@ try {
       db.event({ kind: 'tool.observed', subject: run, run, revision: 3 });
       db.event({ kind: 'run.completed', subject: run, run, session, revision: 3 });
     });
+    const target = 'src/search/index.ts';
+    const observe = observeMessages(db, run, [target]);
+    const assignment = (objective, criteria) => ({
+      messages: [
+        { role: 'user', content: JSON.stringify({ objective, criteria, format: 'json', inputs: [] }) },
+      ],
+    });
+    const report = (summary) => [
+      {
+        kind: 'text',
+        text: JSON.stringify({ summary, requests: [], artifacts: [], risks: [], remaining: [] }),
+      },
+      { kind: 'end', finish: 'stop' },
+      { kind: 'done' },
+    ];
+    const plan = assignment(
+      '请修改搜索索引，只重新读取新增或内容有变化的文件，并移除已删除的路径。',
+      '重新搜索时应复用未变更文件的索引。',
+    );
+    observe('developer', plan);
+    for (const name of ['read', 'edit', 'test'])
+      observe('developer', plan, [
+        {
+          kind: 'call',
+          index: 0,
+          name,
+          arguments: JSON.stringify(name === 'test' ? { suite: 'unit' } : { file: target }),
+        },
+        { kind: 'end', finish: 'tool_calls' },
+        { kind: 'done' },
+      ]);
+    observe(
+      'developer',
+      plan,
+      report('已在 `index.ts` 中按文件摘要复用索引，补充了删除和重命名文件的测试。'),
+    );
+    const reviewPlan = assignment('核对增量搜索的回归风险。', '覆盖文件重命名。');
+    observe('reviewer', reviewPlan);
+    observe('reviewer', reviewPlan, report('建议验证重命名后只能搜到新路径。'));
     db.checkpoint();
   } finally {
     db.close();
@@ -233,6 +277,12 @@ try {
     actions.push(body.action);
     if (body.action === 'tasks' && body.task) selectedTask = body;
     const send = (result) => route.fulfill({ json: { ok: true, request, result } });
+    if (stoppedWorker && body.action === 'workerThread') {
+      const response = await route.fetch();
+      const { result } = await response.json();
+      return send({ ...result, state: 'failed', developer: { ...result.developer, report: null } });
+    }
+    if (stoppedWorker) assert.notEqual(body.action, 'toolTrace');
     // Language and theme are real, revision-checked profile writes since WB 1.11.
     if (body.action === 'setPreferences' || (body.action === 'save' && body.session === session))
       return route.continue();
@@ -609,14 +659,14 @@ try {
   await page.locator('html[data-theme=dark]').waitFor();
   accessibility.push({ width: 1280, theme: 'dark', ...(await checkBoardOverview(page)) });
   await capture('dark');
-  await nav('核查与环境');
+  await nav('项目状态');
   await button('English').click();
   await nav('Workbench');
   await page.getByTestId('workbench-overview').waitFor();
   await checkLayout(640);
   await capture('english');
   await checkLayout(1280);
-  await nav('Checks & environment');
+  await nav('Project status');
   await button('简体中文').click();
   await button('English').waitFor();
   await button('Theme').click();
@@ -650,6 +700,7 @@ try {
   await confirm('仅批准本次');
   await page.locator('.wb-decisions .wb-row').filter({ hasText: '待复验' }).click();
   await checkLayout(1280);
+  await button('测试与交付').click();
   await confirm('复验原候选');
   await button('准备写回').click();
   await confirm('确认写回');
@@ -780,13 +831,14 @@ try {
   assert.equal(await pane.getByLabel('合并连续事件').inputValue(), 'run');
   assert.equal(await pane.evaluate((node) => node.scrollTop), offset);
   await button('返回快捷入口', inspector).click();
-  await cards.filter({ hasText: '变更' }).click();
+  await cards.filter({ hasText: '项目变更' }).click();
   await pane.locator('.wb-row').first().waitFor();
   await checkPane('results');
   await pane.locator('.wb-row').first().click();
   await pane.locator('.review-files').waitFor();
   await capture('inspector-review');
   await checkPane('results');
+  await button('更多选项', pane).click();
   await button('返回快捷入口', inspector).click();
   await inspector.locator('.inspector-recommendation').filter({ hasText: '本地连接' }).click();
   await pane.locator('.support').waitFor();
@@ -812,8 +864,14 @@ try {
   assert.deepEqual(writes, ['decide', 'verify', ...review.tickets.flatMap(() => ['prepare', 'confirm'])]);
   // Use the real thread envelope, with a response and patches only for the visual fixture.
   const diffs = [
-    ['src/search/index.ts', '@@ -4,2 +4,3 @@\n-old\n-line\n+new\n+index\n+cache\n'],
-    ['src/search/ranking.ts', '@@ -1,1 +1,2 @@\n-before\n+after\n+sort\n'],
+    [
+      'src/search/index.ts',
+      '@@ -4,3 +4,4 @@\n-const items = readFiles(root);\n-const index = new Map();\n-return buildIndex(items);\n+const items = readChanges(root);\n+const index = new Map();\n+const cache = loadIndex(root);\n+return updateIndex(items, cache);\n',
+    ],
+    [
+      'src/search/ranking.ts',
+      '@@ -12,1 +12,2 @@\n-return results;\n+const ranked = results.sort(byMatch);\n+return ranked;\n',
+    ],
     ['tests/search/incremental.test.ts', '@@ -0,0 +1,1 @@\n+check()\n\\ No newline at end of file\n'],
     ['docs/search.md', '@@ -8,1 +8,0 @@\n-old\n'],
   ];
@@ -823,20 +881,19 @@ try {
   };
   const card = page.locator('main .change-summary');
   const turn = page.locator('main .feed [data-turn="' + run + '"]');
-  const checkTraceToggle = async () => {
-    const trace = turn.getByRole('button', { name: '工具轨迹', exact: true });
-    const inspect = turn.getByRole('button', { name: '审查差异与证据', exact: true });
-    const panel = turn.locator('.tool-observation');
-    const start = actions.length;
-    for (let i = 0; i < 4; i++) {
-      await trace.click();
-      await panel.locator('strong').first().waitFor();
-      assert.equal(await inspect.count(), 1);
-      await trace.click();
-      await panel.waitFor({ state: 'detached' });
-      assert.equal(await inspect.count(), 1);
-    }
-    assert(!actions.slice(start).includes('review'));
+  const workerLink = turn.getByRole('button', { name: '查看 Worker 会话', exact: true });
+  const checkWorkerLink = async () => {
+    const reply = await turn.locator(':scope > .text').boundingBox();
+    const link = await workerLink.boundingBox();
+    const changes = await card.boundingBox();
+    assert(reply && link && changes);
+    assert(link.y > reply.y + reply.height && link.y + link.height < changes.y);
+    assert.equal(link.x, reply.x);
+  };
+  const checkActions = async () => {
+    assert.equal(await turn.getByRole('button', { name: /工具轨迹|核查工程记录/ }).count(), 0);
+    assert.equal(await turn.locator('.tool-observation').count(), 0);
+    assert.equal(await turn.getByRole('button', { name: '审查差异与证据', exact: true }).count(), 1);
   };
   const revisit = async () => {
     await page.locator('.rail .new').click();
@@ -890,34 +947,109 @@ try {
   assert(await editor.evaluate((el) => el === document.activeElement));
   await editor.fill('');
   await card.waitFor();
-  const activity = page.locator('main .feed').getByTestId('tool-activity');
-  const toggle = activity.locator('summary');
-  const chevron = toggle.locator('.tool-activity-chevron');
-  const outline = (locator) => locator.evaluate((el) => getComputedStyle(el).outlineStyle);
-  assert.equal(await activity.getAttribute('open'), null);
-  await toggle.click();
-  await activity.getByText('主会话返回分工方案', { exact: true }).waitFor();
-  await activity.getByText('Work · 读取文件', { exact: true }).waitFor();
-  await capture('tool-activity-open');
-  assert.equal(await outline(toggle), 'none');
-  assert.equal(await activity.evaluate((el) => getComputedStyle(el).borderWidth), '0px');
-  assert.equal(await outline(chevron), 'none');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Shift+Tab');
-  assert(await toggle.evaluate((el) => el === document.activeElement));
-  assert.equal(await outline(toggle), 'none');
-  assert.equal(await outline(chevron), 'solid');
-  await capture('tool-activity-keyboard');
-  await page.keyboard.press('Enter');
-  assert.equal(await activity.getAttribute('open'), null);
+  const activity = turn.locator('.tool-disclosure');
+  await activity.filter({ hasText: /派发 2 项任务.*收到 2 份回复/ }).waitFor();
+  assert.equal(await activity.getAttribute('aria-expanded'), 'false');
+  await activity.click();
+  const trace = turn.locator('.tool-activity');
+  assert.equal(await trace.locator('.tool-step code').count(), 0);
+  assert.doesNotMatch(await trace.textContent(), /运行测试|读取文件|编辑文件|测试通过/);
+  for (const [who, objective] of [
+    ['开发 Worker', '请修改搜索索引'],
+    ['评审 Worker', '核对增量搜索的回归风险'],
+  ]) {
+    const row = trace.locator('.tool-activity-row').filter({ hasText: '已派发给' + who });
+    await row.locator('.tool-step').click();
+    await row.locator('.tool-detail p').filter({ hasText: objective }).waitFor();
+    await row.locator('.tool-step').click();
+  }
+  await activity.click();
   assert(!(await page.locator('main .feed').textContent()).includes(session.slice(0, 10)));
   assert.equal(await card.locator('li').count(), 3);
   assert.equal(await card.locator('header .change-counts').textContent(), '+6−4');
   assert.deepEqual(await card.locator('li .change-counts').allTextContents(), ['+3−2', '+2−1', '+1−0']);
+  await checkWorkerLink();
   await page.mouse.move(350, 340);
   await capture('conversation-example');
+  await editor.fill('保留主会话草稿');
+  await workerLink.click();
+  const worker = inspector.locator('.pane-worker:visible .chat');
+  await worker
+    .getByText(/已在.*按文件摘要复用索引/)
+    .last()
+    .waitFor();
+  const workerUrl = page.url();
+  assert(workerUrl.endsWith('/c/' + session + '/worker/' + run));
+  assert.equal(
+    await worker.locator('.feed .turn .question').textContent(),
+    '请修改搜索索引，只重新读取新增或内容有变化的文件，并移除已删除的路径。',
+  );
+  assert.match(await worker.locator('.message-sender').textContent(), /^Main/);
+  const workerEditor = worker.locator('.composer textarea');
+  assert(await workerEditor.isEditable());
+  assert.equal(await button('Work', worker).getAttribute('aria-pressed'), 'true');
+  await workerEditor.fill('只保留在开发会话中的草稿');
+  assert.equal(await editor.inputValue(), '保留主会话草稿');
+  assert.equal(await worker.locator('.worker-additional').count(), 0);
+  await worker
+    .locator('.tool-disclosure')
+    .filter({ hasText: /已请求.*读取 1 次.*编辑 1 次.*测试 1 次/ })
+    .click();
+  assert.match(await worker.locator('.tool-outcome').textContent(), /未收到可确认的执行结果/);
+  assert.deepEqual(await worker.locator('.tool-step bdi').allTextContents(), [
+    'src/search/index.ts',
+    'src/search/index.ts',
+  ]);
+  await worker.locator('.tool-step').filter({ hasText: '编辑文件' }).click();
+  await worker.getByText('这次编辑没有可核实的代码差异。').waitFor();
+  assert.equal(await worker.locator('.tool-patch').count(), 0);
+  await worker.locator('.tool-step').filter({ hasText: '编辑文件' }).click();
+  assert.equal(await worker.locator('.tool-activity-row bdi').count(), 2);
+  await button('复制回答', worker).waitFor();
+  assert(await turn.isVisible());
+  assert(!(await worker.textContent()).includes('private-'));
+  await capture('worker-dialog');
+  assert(!/验收标准|重新搜索时应复用未变更文件的索引。/.test(await worker.textContent()));
+  await button('切换到评审', worker).click();
+  await worker.getByText('建议验证重命名后只能搜到新路径。').waitFor();
+  assert.equal(await worker.locator('.tool-activity').count(), 0);
+  assert.equal(await workerEditor.inputValue(), '');
+  assert.equal(await button('Work', worker).count(), 0);
+  await button('切换到开发', worker).click();
+  await worker.locator('.worker-speaker').filter({ hasText: 'Worker' }).waitFor();
+  assert.equal(await workerEditor.inputValue(), '只保留在开发会话中的草稿');
+  await workerEditor.fill('');
+  await worker.locator('.tool-disclosure[aria-expanded=true]').waitFor();
+  for (const width of [1120, 320, 1280]) {
+    await checkLayout(width);
+    assert(
+      await worker.evaluate((el) =>
+        [el, ...el.querySelectorAll('.scroll,.feed,.turn,.composer')].every(
+          (n) => n.scrollWidth <= n.clientWidth + 1,
+        ),
+      ),
+      'Worker layout ' + width,
+    );
+    if (width === 320) await capture('worker-320');
+  }
+  await button('返回主会话', worker).click();
+  await inspector.waitFor({ state: 'hidden' });
+  assert.equal(await editor.inputValue(), '保留主会话草稿');
+  await workerLink.click();
+  await worker.waitFor();
+  assert.equal(
+    await inspector
+      .locator('.inspector-tab-list button[aria-pressed]')
+      .filter({ hasText: 'Worker 会话' })
+      .count(),
+    1,
+  );
+  await button('关闭标签页 Worker 会话', inspector).click();
+  if (await inspector.isVisible()) await button('Inspector', chatHeader).click();
+  await editor.fill('');
+  assert(actions.includes('workerThread') && actions.includes('workerSession'));
   await button('再显示 1 个文件', card).click();
-  await checkTraceToggle();
+  await checkActions();
   assert.equal(await card.locator('li').count(), 4);
   await button('收起', card).click();
   await button('Theme').click();
@@ -931,6 +1063,8 @@ try {
   await page.keyboard.press('Escape');
   await sessionMenu.waitFor({ state: 'hidden' });
   await checkLayout(320);
+  await workerLink.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkWorkerLink();
   assert(
     await card.evaluate(
       (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
@@ -941,6 +1075,73 @@ try {
   await button('审查差异与证据', card).click();
   await inspector.locator('.review-files:visible').waitFor();
   await capture('conversation-review');
+  const changesPane = inspector.locator('.review-files:visible');
+  const actionInChanges = (name) => button(name, changesPane).click();
+  await checkLayout(2160);
+  await changesPane.locator('.patch-pair').first().waitFor();
+  await changesPane.locator('.tree-leaf').first().waitFor();
+  assert.equal(await changesPane.locator('.diff-file').count(), 4);
+  assert.equal(await changesPane.locator('.diff-delivery').count(), 0);
+  assert.equal(await changesPane.locator('.diff-scope .change-counts').textContent(), '+6−4');
+  const firstPatch = changesPane.locator('.patch-pair').first();
+  const [left, right] = await firstPatch
+    .locator('.diff-line:first-child')
+    .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().width));
+  assert(Math.abs(left - right) <= 1);
+  assert.equal(await firstPatch.locator('.context').count(), 2);
+  assert.equal(await firstPatch.locator('.context button').count(), 0);
+  assert((await firstPatch.locator('mark').count()) >= 2);
+  await capture('changes-wide');
+  await actionInChanges('变更范围');
+  await capture('changes-scope');
+  await page.keyboard.press('Escape');
+  await actionInChanges('隐藏文件');
+  await capture('changes-code');
+  assert.equal(await changesPane.locator('.diff-tree').count(), 0);
+  await actionInChanges('显示文件');
+  await actionInChanges('全部折叠');
+  assert.equal(await changesPane.locator('.patch').count(), 0);
+  await button('src', changesPane).click();
+  assert.equal(await changesPane.locator('.tree-leaf').count(), 2);
+  await button('src', changesPane).click();
+  await changesPane.locator('.tree-leaf').filter({ hasText: 'ranking.ts' }).click();
+  await changesPane.locator('.diff-file[data-active=true] .plus').first().waitFor();
+  await actionInChanges('标记为已审查 · src/search/ranking.ts');
+  await actionInChanges('变更范围');
+  await actionInChanges('已审查');
+  assert.equal(await changesPane.locator('.diff-file').count(), 1);
+  await actionInChanges('清除筛选');
+  const changeSearch = changesPane.getByRole('searchbox', { name: '筛选文件' });
+  await changeSearch.fill('incremental');
+  await changesPane.getByText('末行无换行').waitFor();
+  assert.equal(await changesPane.locator('.diff-file').count(), 1);
+  await changeSearch.fill('unmatched');
+  await changesPane.getByText('没有匹配的文件').waitFor();
+  await changeSearch.clear();
+  await actionInChanges('差异布局');
+  await actionInChanges('统一');
+  await changesPane.locator('.patch-one').first().waitFor();
+  const chipInMain = page.locator('main .composer .chip');
+  await actionInChanges('引用基准 L4');
+  await chipInMain.filter({ hasText: '基准 · src/search/index.ts · L4' }).click();
+  await actionInChanges('引用候选 L7');
+  await chipInMain.filter({ hasText: '候选 · src/search/index.ts · L7' }).click();
+  await actionInChanges('差异布局');
+  await actionInChanges('自动');
+  await actionInChanges('文件操作 · src/search/index.ts');
+  await actionInChanges('仅展开此文件');
+  await actionInChanges('测试与交付');
+  await changesPane.getByText('隔离环境中的检查').waitFor();
+  await actionInChanges('返回代码');
+  await actionInChanges('隐藏文件');
+  await checkLayout(320);
+  await changesPane.locator('.patch-one').first().waitFor();
+  assert(await changesPane.locator('.diff-tools').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('changes-320');
+  await actionInChanges('显示文件');
+  await changesPane.locator('.tree-leaf').filter({ hasText: 'ranking.ts' }).click();
+  assert.equal(await changesPane.locator('.diff-tree').count(), 0);
+  await capture('changes-320-selected');
   await checkLayout(1120);
   const strip = inspector.locator('.inspector-tab-list');
   const tabs = strip.locator('button[aria-pressed]');
@@ -950,7 +1151,7 @@ try {
     await pane.and(page.locator('[data-pane="' + kind + '"]')).waitFor();
   };
   await button('关闭标签页 快捷入口', strip).click();
-  assert.deepEqual(await tabs.allTextContents(), ['差异']);
+  assert.deepEqual(await tabs.allTextContents(), ['变更']);
   await newPane('任务进度', 'tasks');
   await pane.getByRole('heading', { name: '任务进度' }).waitFor();
   const topic = '优化一下项目搜索，看看能不能只更新改动过的文件。';
@@ -994,29 +1195,166 @@ try {
     .getByText(/隔离环境中的检查/)
     .first()
     .waitFor();
-  assert.deepEqual(await tabs.allTextContents(), ['差异', '任务进度', '证据']);
-  await button('差异', strip).dragTo(button('任务进度', strip));
-  assert.deepEqual(await tabs.allTextContents(), ['任务进度', '差异', '证据']);
+  assert.deepEqual(await tabs.allTextContents(), ['变更', '任务进度', '证据']);
+  await button('变更', strip).dragTo(button('任务进度', strip));
+  assert.deepEqual(await tabs.allTextContents(), ['任务进度', '变更', '证据']);
   await button('审查差异与证据', card).click();
   await inspector.locator('.review-files:visible').waitFor();
   assert.equal(await tabs.count(), 3, 'reopening a review should reuse its tab');
   await capture('conversation-tabs-1120');
-  await button('差异', strip).press('ArrowRight');
+  await button('变更', strip).press('ArrowRight');
   assert.equal(await strip.locator('.active').textContent(), '证据');
   await button('证据', strip).press('ArrowLeft');
   await button('任务进度', strip).click({ button: 'middle' });
-  assert.equal(await strip.locator('.active').textContent(), '差异');
-  await button('差异', strip).press('Delete');
+  assert.equal(await strip.locator('.active').textContent(), '变更');
+  await button('变更', strip).press('Delete');
   assert.equal(await strip.locator('.active').textContent(), '证据');
   await button('关闭标签页 证据', strip).click();
   await inspector.waitFor({ state: 'hidden' });
   await button('Inspector', chatHeader).click();
   await inspector.locator('.inspector-start').waitFor();
   assert.equal(await tabs.count(), 1);
-  await button('差异', inspector.locator('.inspector-start')).click();
+  await button('变更', inspector.locator('.inspector-start')).click();
   await inspector.locator('.review-files:visible').waitFor();
   await button('Inspector', chatHeader).click();
   await checkLayout(1280);
+  // A longer fixture covers file/tree scrolling and a single-line HTML change.
+  const small = sample.changes;
+  const changeFixture = (file, old, next, start = 1) => {
+    const from = old.split('\n'),
+      to = next.split('\n');
+    return {
+      ...small[0],
+      file,
+      patch:
+        '@@ -' +
+        start +
+        ',' +
+        from.length +
+        ' +' +
+        start +
+        ',' +
+        to.length +
+        ' @@\n-' +
+        from.join('\n-') +
+        '\n+' +
+        to.join('\n+') +
+        '\n',
+    };
+  };
+  const longHtml =
+    '<main class="project-search"><section class="results" aria-live="polite"><h1>项目搜索</h1><p>按名称查找项目中的文件和目录</p></section></main>';
+  sample.changes = [
+    changeFixture(
+      'docs/search.md',
+      '每次查询都重新读取所有文件。',
+      '查询会按摘要复用已有索引。\n重命名后的文件只显示新路径。',
+      7,
+    ),
+    changeFixture('docs/shortcuts.md', '打开文件', '快速打开文件', 19),
+    changeFixture(
+      'src/search/cache.ts',
+      'export function getIndex(root: string) {\n  const files = readFiles(root);\n  return files.map(parse);\n}',
+      'export function getIndex(root: string, cache: Cache) {\n  const files = readFiles(root);\n  return files.map(file => {\n    const previous = cache.get(file.digest);\n    if (previous) return previous;\n    const entry = parse(file);\n    cache.set(file.digest, entry);\n    return entry;\n  });\n}',
+      28,
+    ),
+    small[0],
+    small[1],
+    changeFixture('src/search/paths.ts', 'const separator = "/";', 'const separator = path.sep;', 15),
+    changeFixture(
+      'src/search/query.ts',
+      'const value = query.trim();',
+      'const value = query.trim().normalize();',
+      6,
+    ),
+    changeFixture(
+      'src/search/types.ts',
+      'type Entry = { path: string };',
+      'type Entry = {\n  path: string;\n  digest: string;\n};',
+      28,
+    ),
+    changeFixture(
+      'src/views/Results.tsx',
+      'return <List data={items} />;',
+      'return <List data={ranked} />;',
+      8,
+    ),
+    changeFixture('src/views/Search.tsx', '<SearchBox />', '<SearchBox autoFocus />', 92),
+    changeFixture(
+      'src/views/search.css',
+      '.result { padding: 4px; }',
+      '.result {\n  padding: 6px 12px;\n  display: flex;\n}',
+      28,
+    ),
+    changeFixture(
+      'src/views/index.html',
+      longHtml,
+      longHtml.replace('项目搜索', '搜索项目文件').replace('按名称', '按路径'),
+      2,
+    ),
+    changeFixture(
+      'src/main.ts',
+      'const index = await createIndex(project);',
+      'const cache = new Map();\nconst index = await createIndex(project, cache);',
+      63,
+    ),
+    changeFixture('tests/search/cache.test.ts', 'expect(reads).toEqual(2);', 'expect(reads).toEqual(1);', 48),
+    small[2],
+    changeFixture(
+      'tests/search/query.test.ts',
+      'expect(matches).toHaveLength(2);',
+      'expect(matches).toHaveLength(1);',
+      37,
+    ),
+    changeFixture(
+      'tests/views/results.test.tsx',
+      'render(<Results />);',
+      'render(<Results items={ranked} />);',
+      54,
+    ),
+    changeFixture('README.md', '按路径搜索', '按文件名、路径和内容搜索', 23),
+  ];
+  await revisit();
+  await card.getByText(/18 个文件/).waitFor();
+  await page.setViewportSize({ width: 2496, height: 1070 });
+  await button('审查差异与证据', card).click();
+  const demo = changesPane.locator('.diff-file');
+  await demo.nth(17).waitFor();
+  await changesPane.locator('.tree-leaf').filter({ hasText: 'cache.ts' }).first().click();
+  await actionInChanges('文件操作 · src/search/cache.ts');
+  await actionInChanges('仅展开此文件');
+  await changesPane.locator('.diff-scroll').evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.mouse.move(202, 46);
+  const captureInspector = async (name) => {
+    if (screenshot) await inspector.screenshot({ path: join(screenshot, name + '.png') });
+  };
+  await captureInspector('changes-panel');
+  await actionInChanges('变更范围');
+  await captureInspector('changes-menu');
+  await page.keyboard.press('Escape');
+  await actionInChanges('隐藏文件');
+  await captureInspector('changes-full');
+  await actionInChanges('显示文件');
+  await changesPane.locator('.tree-leaf').filter({ hasText: 'index.html' }).click();
+  const html = demo.filter({ hasText: 'index.html' });
+  const lines = html.locator('.diff-line');
+  assert.deepEqual(await html.locator('.plus mark').allTextContents(), ['搜索项目文件', '路径']);
+  const heights = await lines.evaluateAll((rows) => rows.map((r) => r.offsetHeight));
+  assert.equal(heights.length, 2);
+  assert(heights[0] > 21 && heights[0] === heights[1]);
+  await actionInChanges('自动换行');
+  assert(
+    await html
+      .locator('.patch')
+      .first()
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  );
+  await actionInChanges('自动换行');
+  await checkLayout(1280);
+  await button('Inspector', chatHeader).click();
+  sample.changes = small;
   sample.changes[0].patch = 'unrecognised range';
   await revisit();
   await card.waitFor();
@@ -1030,7 +1368,7 @@ try {
     revisit(),
   ]);
   await turn.locator('.change-link').waitFor();
-  await checkTraceToggle();
+  await checkActions();
   await capture('conversation-trace-closed');
   sample.changes = review.changes;
   sample.decision = { ...sample.decision, id: randomUUID() };
@@ -1085,6 +1423,61 @@ try {
   await option.click();
   assert.equal(await editor.inputValue(), '我选择方案 B： 文件名优先，正文其次');
   assert(await editor.evaluate((el) => el === document.activeElement));
+  await editor.fill('');
+  await checkLayout(1280);
+  const original = '优化增量搜索';
+  followUp = {
+    mode: 'build',
+    state: 'failed',
+    reason: 'BRIDGE_LOST',
+    input: original,
+    answer: interruptionReply(original),
+    review: false,
+  };
+  await revisit();
+  await turn.getByText('已中断', { exact: true }).waitFor();
+  await turn.getByText(/本次任务未完成，原请求没有重发/).waitFor();
+  await page.locator('main .composer[data-draft-ready=true]').waitFor();
+  await workerLink.waitFor();
+  const editOriginal = button('编辑原需求', turn);
+  assert.equal(await turn.getByRole('button', { name: /工具轨迹|核查工程记录/ }).count(), 0);
+  assert.equal(await card.count(), 0);
+  await editor.fill('保留这份草稿');
+  assert(await editOriginal.isDisabled());
+  await button('回复', turn).click();
+  assert(await editor.evaluate((el) => el === document.activeElement));
+  assert.equal(await editor.inputValue(), '保留这份草稿');
+  await editor.fill('');
+  await editOriginal.click();
+  assert.equal(await editor.inputValue(), original);
+  await editor.fill('');
+  followUp = { ...followUp, state: 'review', answer: '' };
+  await revisit();
+  await turn.getByText('结果未确认', { exact: true }).waitFor();
+  await turn.getByText(/为避免重复修改，我已暂停操作/).waitFor();
+  assert.equal(await editOriginal.count(), 0);
+  assert.equal(await card.count(), 0);
+  assert(!actions.includes('submit'));
+  followUp = undefined;
+  await page.goto(workerUrl);
+  await worker.waitFor();
+  await page.reload();
+  await worker
+    .getByText(/已在.*按文件摘要复用索引/)
+    .last()
+    .waitFor();
+  assert(page.url() === workerUrl && (await turn.isVisible()));
+  await capture('worker-restored');
+  stoppedWorker = true;
+  await page.reload();
+  await worker.getByText(/这次任务未完成，Worker 没有返回最终回复。/).waitFor();
+  await worker
+    .locator('.tool-disclosure')
+    .filter({ hasText: /已停止.*已请求/ })
+    .click();
+  assert.equal(await worker.locator('.tool-activity-row bdi').count(), 2);
+  assert.match(await worker.locator('.tool-outcome').textContent(), /未收到可确认的执行结果/);
+  assert.equal(await button('复制回答', worker).count(), 0);
   assert(!actions.includes('submit') && !actions.includes('feedback'));
   assert.deepEqual(errors, []);
   console.log(
@@ -1094,9 +1487,12 @@ try {
       tasks: 503,
       chats: 2,
       edges,
-      layouts: [320, 640, 960, 1280],
+      layouts: [320, 640, 960, 1280, 2160, 2496],
+      changes:
+        'split, unified, inline highlights, tree, search, review flags, line references, long HTML, delivery',
       accessibility,
       delivery: 'simulated',
+      worker: 'local journal, assignment, calls, report, reviewer, draft retention, reload',
       conversation: 'simulated patches, totals, disclosure, review, unrecognised range and mismatched run',
       writes,
       externalModel: false,

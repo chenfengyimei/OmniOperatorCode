@@ -344,3 +344,16 @@ test('publication of a local archival tag is create-only and cannot overwrite fr
     db.close();
   }
 });
+
+import { protectedName, snapshots } from '@omnioperator/cp-core/refs-v1';
+test('all six archived snapshots stay frozen across case variants, branches and tags', () => {
+  expect(snapshots).toEqual(['microkernel', 'sandbox', 'agent-runtime', 'owa', 'coding-pack', 'omnicode']);
+  for (const name of snapshots) {
+    for (const short of [name, name.toUpperCase()]) {
+      expect(protectedName(short)).toBe(true);
+      expect(() => refName('refs/heads/' + short)).toThrow('PROTECTED');
+      expect(() => refName('refs/tags/' + short, true)).toThrow('PROTECTED');
+    }
+  }
+  expect(refName('refs/heads/omnicode-fix')).toBe('refs/heads/omnicode-fix');
+});

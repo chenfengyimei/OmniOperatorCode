@@ -1,0 +1,161 @@
+import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
+import { requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+
+export type Member = { workerId: string; module: string; files: string[] };
+export type Roster = { project: string; trust: number; session: string; run: string; members: Member[] };
+type Stored = { roster: Roster; seal: string };
+
+export function roster(db: Journal, trust: number, run: string) {
+  const entry = db.get<Stored>('worker-roster', run);
+  if (!entry) return;
+  const r = entry.roster;
+  requireThat(
+    r.run === run && r.project === db.project && r.trust === trust && entry.seal === digest(r),
+    'DENIED',
+  );
+  return r;
+}
+
+export function workerHistory(db: Journal, trust: number, session?: string) {
+  return db
+    .list<Stored>('worker-roster')
+    .reverse()
+    .flatMap(({ roster: r, seal }) => {
+      if (
+        r.trust !== trust ||
+        r.project !== db.project ||
+        (session && r.session !== session) ||
+        digest(r) !== seal
+      )
+        return [];
+      const job = db.get<ProductRun>('run', r.run);
+      if (
+        !job ||
+        job.session !== r.session ||
+        job.project !== r.project ||
+        db.get<{ trust: number }>('binding', job.id)?.trust !== trust ||
+        db.get<Conversation>('conversation', r.session)?.state !== 'open' ||
+        !db.get('worker-thread', job.id)
+      )
+        return [];
+      return r.members.map((member) => ({ member, job }));
+    });
+}
+
+const topics = [
+  ['auth', /登录|登陆|注册|验证码|鉴权|认证|\b(?:auth|login|register|authentication)\b/i],
+  ['frontend', /前端|页面|界面|布局|样式|\b(?:ui|frontend|layout|style)\b/i],
+  ['database', /数据[库表]|存储|\b(?:db|sql|database|storage)\b/i],
+  ['backend', /后端|接口|服务端|\b(?:api|backend|server)\b/i],
+  ['payment', /支付|付款|\b(?:pay|payment)\b/i],
+  ['settings', /设置|配置|\b(?:settings|config)\b/i],
+] as const;
+
+export function moduleName(file: string, text = '') {
+  const parts = file.split('/');
+  const path =
+    parts.length > 1
+      ? parts
+          .slice(0, -1)
+          .filter((s) => !['src', 'lib', 'app'].includes(s))
+          .join('/')
+      : '';
+  return (
+    path ||
+    topics.find(([, regex]) => regex.test(file))?.[0] ||
+    topics.find(([, regex]) => regex.test(text))?.[0] ||
+    file ||
+    'project'
+  ).slice(0, 96);
+}
+
+// Workstream affinity is a hint only. File scope is always derived from the
+// current approved build, never from an older workstream or model output.
+export function chooseWorkers(
+  db: Journal,
+  trust: number,
+  job: ProductRun,
+  text: string,
+  groups: string[][],
+  linked?: string,
+) {
+  const existing = roster(db, trust, job.id);
+  if (existing) {
+    requireThat(
+      existing.session === job.session && digest(existing.members.map((m) => m.files)) === digest(groups),
+      'CONFLICT',
+    );
+    return existing;
+  }
+  const history = workerHistory(db, trust);
+  const preferred =
+    linked ??
+    /(?:@worker[:：]|worker\s+)([a-f0-9]{8}(?:-[a-f0-9-]{27})?)(?![a-z0-9-])/i.exec(text)?.[1]?.toLowerCase();
+  const selected = new Set<string>();
+  const members = groups.map((files, i) => {
+    const name = moduleName(files[0] ?? '', groups.length === 1 ? text : '');
+    const explicit = i === 0 ? preferred : undefined;
+    const matches = history.filter(
+      ({ member: m, job: previous }) =>
+        !selected.has(m.workerId) &&
+        (previous.session === job.session ||
+          (previous.state === 'completed' &&
+            ['applied', 'committed'].includes(
+              db.get<{ state: string }>('applied', previous.id)?.state ?? '',
+            ))),
+    );
+    const candidates = matches.filter(({ member: m }) => (explicit ? m.workerId.startsWith(explicit) : true));
+    if (explicit && !linked)
+      requireThat(
+        new Set(candidates.filter((c) => c.job.session === job.session).map((c) => c.member.workerId))
+          .size === 1,
+        'DENIED',
+      );
+    const next = /新任务|另外一个|另开|重新派|new (?:task|worker)/i.test(text);
+    const follow = /^(?:请)?(?:继续|接着|再试|重试|接下来|刚才|上次|continue\b|retry\b)/i.test(text.trim());
+    let best = 0,
+      id = linked && !i ? linked : undefined;
+    if (!id && (!next || explicit))
+      for (const { member: m, job: old } of candidates) {
+        const local = job.session === old.session;
+        const overlap = m.files.filter((f) => files.includes(f)).length;
+        const exact = overlap === files.length && files.length === m.files.length;
+        const switched =
+          topics.some(([id]) => id === name) && topics.some(([id]) => id === m.module) && name !== m.module;
+        if (!explicit && switched && !follow) continue;
+        if (!explicit && !overlap && m.module !== name && !(follow && local && groups.length === 1)) continue;
+        const score =
+          (local ? 100 : 0) + (m.module === name ? 20 : 0) + (exact ? 40 : 0) + Math.min(10, overlap);
+        if (score > best) {
+          best = score;
+          id = m.workerId;
+        }
+      }
+    const workerId = id ?? db.id();
+    selected.add(workerId);
+    return { workerId, module: name, files };
+  });
+  return { project: db.project, trust, session: job.session, run: job.id, members };
+}
+
+export function saveRoster(db: Journal, r: Roster) {
+  const old = roster(db, r.trust, r.run);
+  requireThat(!old || digest(old) === digest(r), 'CONFLICT');
+  db.put('worker-roster', r.run, { roster: r, seal: digest(r) });
+}
+
+export function memberFor(
+  db: Journal,
+  trust: number,
+  source: { session: string; run: string; role: string; workerId?: string },
+) {
+  const r = roster(db, trust, source.run);
+  if (!r || source.role !== 'developer') {
+    requireThat(!source.workerId, 'DENIED');
+    return;
+  }
+  const member = source.workerId ? r.members.find((m) => m.workerId === source.workerId) : r.members[0];
+  requireThat(r.session === source.session && member, 'DENIED');
+  return member;
+}

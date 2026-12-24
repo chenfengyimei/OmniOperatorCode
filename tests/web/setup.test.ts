@@ -23,7 +23,7 @@ import type {
 } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
 import { expect, test, vi } from 'vitest';
-import { lab } from '../product/fixture.js';
+import { lab, localModel } from '../product/fixture.js';
 
 const assets = resolve('interfaces/cli/dist/web');
 async function open(root: string, project: string, trust: number) {
@@ -128,17 +128,35 @@ test('personal profile is private, revisioned and shared across trusted projects
     }
   }));
 
+test('legacy preferences preserve explicit Chat and missing permissions never grant approval', () =>
+  lab(async ({ root, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const file = join(root, 'preferences.json');
+    for (const revision of [0, 2]) {
+      const prior = { revision, mode: 'ask', send: 'modifier', theme: 'dark', language: 'zh', compact: true };
+      const original = JSON.stringify(prior);
+      writeFileSync(file, original, { mode: 0o600 });
+      expect(await call({ action: 'preferences' })).toEqual({
+        ...prior,
+        mode: revision === 0 ? 'build' : 'ask',
+        permission: 'ask',
+      });
+      expect(readFileSync(file, 'utf8')).toBe(original);
+    }
+  }));
+
 test('profile preferences and connections survive a restart, stale writes fail and budgets stay local', () =>
   lab(async ({ root, path, p, client, stop }) => {
     const first = await open(root, p.id, p.info.revision);
     const defaults = await first<Preferences>({ action: 'preferences' });
     expect(defaults).toEqual({
       revision: 0,
-      mode: 'ask',
+      mode: 'build',
       send: 'enter',
       language: 'zh',
       theme: 'system',
       compact: false,
+      permission: 'ask',
     });
     const next = {
       ...defaults,
@@ -146,6 +164,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
       send: 'modifier',
       theme: 'dark',
       compact: true,
+      permission: 'full',
       action: 'setPreferences',
       key: randomUUID(),
     } as const;
@@ -187,6 +206,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
         send: 'modifier',
         theme: 'dark',
         compact: true,
+        permission: 'full',
       });
       expect(await reopened({ action: 'modelConnections' })).toMatchObject({
         ready: true,
@@ -481,6 +501,18 @@ test('automatic build setup scans once, binds a source check and renews only its
       suite: { program: 'node', args: ['--check', './src/index.js'], shell: false },
     });
     expect(await call({ action: 'readiness' })).toMatchObject({ state: 'declared', model: 'matched' });
+    const group = { action: 'turnPreview', mode: 'build', text: '修改 a.js 和 src/index.js' } as const;
+    expect(await call(group)).toMatchObject({
+      issue: 'none',
+      files: ['a.js', 'src/index.js'],
+      writable: ['a.js', 'src/index.js'],
+      covered: ['a.js', 'src/index.js'],
+      tools: 5,
+    });
+    for (const other of ['src/index.test.js', 'missing.js', 'check.mjs']) {
+      expect(await call({ ...group, text: '修改 a.js 和 ' + other })).toMatchObject({ issue: 'scope' });
+    }
+    expect(read().files).toEqual(['src/index.js']);
     expect(await p.approvals()).toEqual([]);
     await call({ action: 'scan', key: randomUUID() });
     const refreshed = await status();
@@ -545,7 +577,6 @@ test.each(['fresh', 'indexed', 'README'])(
         ['用 Rust 写一个小程序', 'main.rs', 'rustc'],
         ['用 Go 写一个小程序', 'main.go', 'python'],
         ['使用 TypeScript 做一个倒计时', 'index.ts', 'node'],
-        ['写入 ../../nested/app.js', 'app.js', 'node'],
       ] as const) {
         const run = await submit(text);
         expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
@@ -568,6 +599,48 @@ test.each(['fresh', 'indexed', 'README'])(
         await p.decide(run.id, held.revision, 'reject');
       }
       expect(readdirSync(path)).toEqual(before);
+      async function refused(text: string, reason: string) {
+        const run = await submit(text);
+        expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'failed', reason });
+        expect(await p.approvals()).toEqual([]);
+      }
+      await refused('写入 ../../nested/app.js', 'TARGET_SCOPE');
+      await refused('创建 ../qwq.txt 文件', 'TARGET_SCOPE');
+      await refused('创建 qwq.txt 和 note.txt', 'TARGET_AMBIGUOUS');
+      await refused('创建 qwq.txt 写 10000 行', 'TARGET_LIMIT');
+      await refused('修改 index.js', 'TARGET_SCOPE');
+      const request = '创建一个qwq.txt文件，然后写10行文本，随意内容';
+      const named = async () => {
+        const task = await submit(request);
+        expect(await task.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+        const [held] = await p.approvals();
+        expect(held).toMatchObject({
+          id: task.id,
+          action: 'execute',
+          scope: {
+            prompt: request,
+            spec: {
+              files: ['qwq.txt'],
+              writable: ['qwq.txt'],
+              target: { file: 'qwq.txt', create: true, lines: 10 },
+              suite: {
+                program: 'node',
+                args: ['-e', expect.stringContaining('TextDecoder'), './qwq.txt', '10'],
+                shell: false,
+              },
+            },
+          },
+        });
+        if (!held) throw Error('missing approval');
+        expect(JSON.stringify(held.scope)).not.toContain('index.html');
+        expect(JSON.stringify(held.scope)).not.toContain('mainReport'); // A native run has no Web recipient.
+        expect(await call({ action: 'inbox', after: 0, watermark: 0 })).toMatchObject({
+          items: [{ scope: { create: 'qwq.txt', lines: 10 } }],
+        });
+        await p.decide(task.id, held.revision, 'reject');
+      };
+      await named();
+      expect(readdirSync(path)).toEqual(before);
       if (kind !== 'indexed') return;
       const target = join(path, 'index.html');
       const blocked = async () => {
@@ -586,6 +659,17 @@ test.each(['fresh', 'indexed', 'README'])(
       await prepare();
       const options = await call<BuildOptions>({ action: 'buildOptions' });
       expect(options).toMatchObject({ files: [0], writable: [0], check: 0, changed: false });
+      await named();
+      const newText = join(path, 'qwq.txt');
+      if (process.platform !== 'win32') {
+        symlinkSync(path + '-missing', newText);
+        await refused(request, 'TARGET_EXISTS');
+        unlinkSync(newText);
+      }
+      writeFileSync(newText, 'user text');
+      await refused(request, 'TARGET_EXISTS');
+      expect(readFileSync(newText, 'utf8')).toBe('user text');
+      unlinkSync(newText);
       expect(readFileSync(target, 'utf8')).toContain('Already here');
       await call({
         action: 'configureBuild',
@@ -596,6 +680,7 @@ test.each(['fresh', 'indexed', 'README'])(
         check: 0,
         duration: 'day',
       });
+      await refused(request, 'TARGET_SCOPE');
       unlinkSync(target);
       await scan();
       expect((await status()).state).toBe('manual');
@@ -616,4 +701,338 @@ test('automatic setup does not treat unsupported existing files as a new project
     expect((await status()).state).toBe('empty');
     expect(await call({ action: 'readiness' })).toEqual({ state: 'absent' });
     expect(readdirSync(path)).toEqual(['image.dat']);
+  }));
+
+test('read-only Super selects all named files, never starts engineering and reopens twice without replay', () =>
+  lab(async ({ root, path, p, client, stop }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      const a = 'throw Error("never execute this input");\n';
+      const b = 'export const second = 42;\n';
+      writeFileSync(join(path, 'a.js'), a);
+      writeFileSync(join(path, 'b.js'), b);
+      writeFileSync(join(path, 'c.js'), 'throw Error("unselected");');
+      const text = '只读分析 a.js、b.js 比较行为';
+      const query = { action: 'turnPreview', mode: 'build', text, binding: { revision: 1 } } as const;
+      await call({ action: 'scan', key: randomUUID() });
+      const snapshot = { action: 'snapshot', watermark: 0, after: 0 } as const;
+      const before = await call(snapshot);
+      expect(before).toMatchObject({ total: 0, usage: { requests: 0, tokens: 0 } });
+      for (const prompt of [
+        text,
+        '/inspect a.js, b.js explain',
+        '只读分析 a.js，b.js，解释区别',
+        '请只读查看 a.js 和 b.js',
+      ]) {
+        const preview = await call({ ...query, text: prompt });
+        expect(preview).toMatchObject({
+          kind: 'inspect',
+          environment: 'snapshot',
+          issue: 'none',
+          files: ['a.js', 'b.js'],
+          writable: [],
+          check: 'none',
+          requests: 1,
+          tools: 0,
+          tokens: 16384,
+        });
+        expect(JSON.stringify(preview)).not.toContain('never execute');
+      }
+      for (const prompt of [
+        'a.js、absent.js',
+        'a.js， ../b.js',
+        'a.js,b.js,',
+        'a.js、a.js',
+        'a.js b.js',
+        '/a.js',
+        'https://test/a.js',
+        '"a.js"',
+        'a.js\n\n[Source reference {}]\nb.js',
+      ]) {
+        expect(await call({ ...query, text: '只读分析 ' + prompt })).toMatchObject({
+          kind: 'inspect',
+          issue: 'scope',
+          files: [],
+        });
+      }
+      expect(await call({ ...query, binding: { revision: 2 } })).toMatchObject({ issue: 'stale' });
+      expect(await call(snapshot)).toEqual(before);
+      expect(model.received).toHaveLength(0);
+      const c = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: 'Inspect',
+        key: randomUUID(),
+      });
+      const submit = {
+        ...query,
+        action: 'submit',
+        session: c.id,
+        revision: c.revision,
+        key: randomUUID(),
+      } as const;
+      const { id } = await call<{ id: string }>(submit);
+      const run = p.run(id);
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+      const [ticket] = await p.approvals();
+      if (!ticket) throw Error('missing investigation approval');
+      const { revision, digest } = ticket;
+      const approval = { id, revision, digest };
+      expect(await call({ action: 'modelScope', approval })).toMatchObject({
+        approval: { ...approval, mode: 'build' },
+      });
+      expect(await call({ action: 'inbox', after: 0, watermark: 0 })).toMatchObject({
+        items: [{ id, scope: { inspect: true, files: ['a.js', 'b.js'], writable: [] } }],
+      });
+      expect(model.received).toHaveLength(0);
+      await call({
+        action: 'decide',
+        approval: id,
+        revision,
+        digest,
+        decision: 'approve',
+        key: randomUUID(),
+      });
+      const result = await run.result(AbortSignal.timeout(5000));
+      expect(result).toMatchObject({
+        state: 'completed',
+        answer: '回答内容\n\n只读分析了 a.js、b.js。未运行项目程序或写入文件。',
+      });
+      const transmitted = model.received[0] ?? '';
+      expect(transmitted).toContain('never execute');
+      expect(transmitted).toContain('second = 42');
+      expect(transmitted).not.toContain('unselected');
+      expect(JSON.parse(transmitted).tools ?? []).toEqual([]);
+      const thread = { action: 'thread', session: c.id, after: 0, watermark: 0 } as const;
+      const expected = {
+        items: [
+          { id, state: 'completed', review: false, terminal: false, input: text, answer: result.answer },
+        ],
+      };
+      expect(await call(thread)).toMatchObject(expected);
+      await expect(call({ action: 'workerThread', session: c.id, run: id })).rejects.toThrow('DENIED');
+      const usage = await call({ action: 'usage' });
+      expect(usage).toMatchObject({ usage: { tokens: 21, requests: 1, reserved: 0, unknown: 0 } });
+      await stop();
+      for (let i = 0; i < 2; i++) {
+        const daemon = await startDaemon(root);
+        try {
+          const reopened = await open(root, p.id, p.info.revision);
+          expect(await reopened(thread)).toMatchObject(expected);
+          expect(await reopened(submit)).toMatchObject({ id, duplicate: true });
+          expect(await reopened({ action: 'usage' })).toEqual(usage);
+        } finally {
+          await daemon.close();
+        }
+      }
+      expect(model.received).toHaveLength(1);
+      const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+      try {
+        for (const name of [
+          'execution-ref',
+          'execution-evidence',
+          'bridge-intent',
+          'task-view',
+          'worker-view',
+          'review',
+          'candidate',
+          'terminal',
+          'delivery-intent',
+          'ticket',
+        ])
+          expect(db.list(name)).toEqual([]);
+      } finally {
+        db.close();
+      }
+      expect(readdirSync(path).sort()).toEqual(['a.js', 'b.js', 'c.js']);
+      expect(readFileSync(join(path, 'a.js'), 'utf8')).toBe(a);
+      expect(readFileSync(join(path, 'b.js'), 'utf8')).toBe(b);
+    } finally {
+      model.close();
+    }
+  }));
+
+test('a changed Work inspection input invalidates approval without contacting the model', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      writeFileSync(join(path, 'a.js'), 'before');
+      await call({ action: 'scan', key: randomUUID() });
+      const c = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: 'Read',
+        key: randomUUID(),
+      });
+      const text = '/inspect a.js explain';
+      const { id } = await call<{ id: string }>({
+        action: 'submit',
+        mode: 'work',
+        session: c.id,
+        revision: c.revision,
+        text,
+        key: randomUUID(),
+      });
+      const run = p.run(id);
+      expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      const [ticket] = await p.approvals();
+      if (!ticket) throw Error('missing investigation approval');
+      const { revision, digest } = ticket;
+      expect(await call({ action: 'modelScope', approval: { id, revision, digest } })).toMatchObject({
+        approval: { mode: 'work' },
+      });
+      writeFileSync(join(path, 'a.js'), 'new input');
+      expect(await call({ action: 'turnPreview', mode: 'work', text })).toMatchObject({ issue: 'stale' });
+      await p.decide(id, revision, 'approve');
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'failed',
+        reason: 'CONFLICT',
+      });
+      expect(model.received).toEqual([]);
+      expect(readFileSync(join(path, 'a.js'), 'utf8')).toBe('new input');
+    } finally {
+      model.close();
+    }
+  }));
+
+test('preview and admission both reject insufficient product allowance before disclosure', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p, true, 10000);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      writeFileSync(join(path, 'a.js'), 'example');
+      await call({ action: 'scan', key: randomUUID() });
+      const query = { action: 'turnPreview', mode: 'build', text: '只读分析 a.js' } as const;
+      expect(await call(query)).toMatchObject({ kind: 'inspect', tokens: 16384, issue: 'budget' });
+      const c = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: 'Budget',
+        key: randomUUID(),
+      });
+      const { id } = await call<{ id: string }>({
+        ...query,
+        action: 'submit',
+        session: c.id,
+        revision: c.revision,
+        key: randomUUID(),
+      });
+      expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'failed',
+        reason: 'BUDGET',
+      });
+      expect(await p.approvals()).toEqual([]);
+      expect(model.received).toEqual([]);
+    } finally {
+      model.close();
+    }
+  }));
+
+test('a file check cannot cover a second target and a four-file plan needs nine tools', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    await call(local());
+    const files = ['a.js', 'b.js', 'c.js', 'd.js', 'test.js'];
+    for (const file of files) writeFileSync(join(path, file), 'throw Error("not run");');
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call({ action: 'scan', key: randomUUID() });
+    const options = () => call<BuildOptions>({ action: 'buildOptions' });
+    if ((await options()).platform === 'other') return;
+    const c = await call<{ id: string; revision: number }>({
+      action: 'create',
+      title: 'Scope',
+      key: randomUUID(),
+    });
+    for (const [check, text, issue, reason, tools] of [
+      [0, '修改 a.js 和 b.js', 'coverage', 'TARGET_COVERAGE', 5],
+      [4, '修改 a.js、b.js、c.js、d.js', 'budget', 'TARGET_BUDGET', 9],
+    ] as const) {
+      await call({
+        action: 'configureBuild',
+        duration: 'hour',
+        key: randomUUID(),
+        stamp: (await options()).stamp,
+        files: [0, 1, 2, 3, 4],
+        writable: [0, 1, 2, 3],
+        check,
+      });
+      const query = { action: 'turnPreview', text, mode: 'build' } as const;
+      expect(await call({ ...query, text: '创建 a.js' })).toMatchObject({ issue: 'exists' });
+      const preview = await call(query);
+      expect(preview).toMatchObject({
+        kind: 'change',
+        files,
+        issue,
+        tools,
+        available: 8,
+        covered: check === 0 ? ['a.js'] : [],
+        required: files.slice(0, check === 0 ? 2 : 4),
+      });
+      const { id } = await call<{ id: string }>({
+        ...query,
+        action: 'submit',
+        session: c.id,
+        revision: c.revision,
+        key: randomUUID(),
+      });
+      expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'failed', reason });
+      expect(await p.approvals()).toEqual([]);
+    }
+    expect(await call({ action: 'usage' })).toMatchObject({ usage: { tokens: 0, requests: 0, reserved: 0 } });
+  }));
+
+test('an interrupted inspection preserves usage and recovery without inventing a project write', () =>
+  lab(async ({ root, path, p, client, stop }) => {
+    const model = await localModel(client, p, false);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      writeFileSync(join(path, 'a.js'), 'example');
+      await call({ action: 'scan', key: randomUUID() });
+      const c = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: 'Read interruption',
+        key: randomUUID(),
+      });
+      const { id } = await call<{ id: string }>({
+        action: 'submit',
+        mode: 'build',
+        text: '只读分析 a.js',
+        session: c.id,
+        revision: c.revision,
+        key: randomUUID(),
+      });
+      const run = p.run(id);
+      expect((await run.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      await p.decide(id, 1, 'approve');
+      expect((await run.result(AbortSignal.timeout(5000))).state).toBe('review');
+      const check = async (read: typeof call, busy: boolean) => {
+        expect(await read({ action: 'usage' })).toMatchObject({
+          usage: { requests: 1, unknown: 16384, reserved: 0 },
+        });
+        expect(await read({ action: 'buildOptions' })).toMatchObject({ busy });
+        expect(await p.checkpoint()).toMatchObject({ unresolved: [id] });
+        expect(model.received).toHaveLength(1);
+      };
+      await check(call, false);
+      await stop();
+      for (const damaged of [false, true]) {
+        if (damaged) {
+          const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+          try {
+            db.atomic(() => db.put('execution-evidence', id, { proofs: [] }));
+          } finally {
+            db.close();
+          }
+        }
+        const daemon = await startDaemon(root);
+        try {
+          await check(await open(root, p.id, p.info.revision), damaged);
+        } finally {
+          await daemon.close();
+        }
+      }
+    } finally {
+      model.close();
+    }
   }));

@@ -26,6 +26,10 @@
     "./isolated": {
       "types": "./src/isolated.ts",
       "import": "./dist/isolated.js"
+    },
+    "./coordinated-v1": {
+      "types": "./src/coordinated-v1.ts",
+      "import": "./dist/coordinated-v1.js"
     }
   },
   "scripts": {

@@ -344,7 +344,9 @@ export async function approvalKeys({ browser, engine, web, getCode, p, client, w
     // The rail precedes the page heading. Traversing backwards avoids
     // depending on a browser wrapping focus from its last stop to its first.
     if (width === 320) await press(button('Menu'), 'menu', true);
-    const inbox = page.locator('.rail button').filter({ hasText: en ? 'Approvals' : '审批中心' });
+    const inbox = page
+      .locator('.rail button')
+      .filter({ hasText: en ? /My inbox|Approvals/ : /待我处理|审批中心/ });
     await inbox.locator('.badge').filter({ hasText: /^2$/ }).waitFor();
     await press(inbox, 'inbox', width !== 320);
     const reject = en ? 'Reject' : '拒绝';
@@ -371,9 +373,16 @@ export async function approvalKeys({ browser, engine, web, getCode, p, client, w
         assert.equal(await page.locator('dialog[open]').count(), 0);
       } else {
         await page
-          .getByText(en ? 'No requests awaiting approval' : '暂无待审批操作', { exact: true })
+          .getByText(
+            en
+              ? /No pending decisions\.|No requests awaiting approval/
+              : /当前没有需要你处理的操作。|暂无待审批操作/,
+          )
           .waitFor();
-        await focused('return to chat', button('Chat'));
+        await focused(
+          'return to chat',
+          page.locator('.top').getByRole('button', { name: 'Chat', exact: true }),
+        );
         await key('Enter');
         await page.locator('.composer textarea').waitFor();
       }

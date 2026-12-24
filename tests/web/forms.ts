@@ -114,7 +114,17 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
     expect(await pairing.textContent()).toBe(code);
     await page.getByRole('button', { name: 'EN', exact: true }).click();
     host.allow(code, phase === 'recover' ? 'read' : 'collab', [scope.id]);
-    await page.getByRole('button', { name: 'Collaboration', exact: true }).first().click();
+    await page.locator('.rail').waitFor();
+    const dashboard = await page
+      .locator('.rail .links')
+      .getByRole('button', { name: 'Workbench', exact: true })
+      .count();
+    async function collaboration() {
+      await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).click();
+      if (dashboard)
+        await page.getByRole('button', { name: 'Advanced collaboration settings', exact: true }).click();
+    }
+    await collaboration();
     const ui = page.locator('section.arcs');
     const form = ui.locator('form.fields');
     const cuts = new Set(['publish', 'intervene']);
@@ -132,6 +142,7 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
     async function recover(original: string) {
       if (phase !== 'recover') throw Error('Expected a new read-only page');
       const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+      if (dashboard) await button('Project status').click();
       await button('Recovery').click();
       const row = page.locator('.recent-row button.nav[data-intent="' + original + '"]');
       await row.waitFor();
@@ -144,7 +155,7 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
         .getByTestId('intent-detail')
         .locator('.receipt-result[data-intent="' + original + '"]')
         .waitFor();
-      await button('Collaboration').click();
+      await collaboration();
       return data.result.intent;
     }
     async function fill(data: Record<string, unknown>, prefix = '') {
@@ -292,11 +303,14 @@ export async function browserEditor(root: string, path: string, phase?: 'interru
             return original;
           }
           // Changing workspace tabs must not bypass an unconfirmed edit.
-          await page.locator('.links').getByRole('button', { name: 'Intervention', exact: true }).click();
+          await page.getByRole('button', { name: 'Intervention', exact: true }).first().click();
           await check.waitFor();
           await ui.getByRole('button', { name: 'intervene', exact: true }).first().click();
           expect(await form.locator('button[type=submit]').isDisabled()).toBe(true);
-          await page.locator('.links').getByRole('button', { name: 'Collaboration', exact: true }).click();
+          await page
+            .getByRole('button', { name: dashboard ? 'Relationships' : 'Collaboration', exact: true })
+            .first()
+            .click();
           await check.waitFor();
           // This view opens on ar.list. Pending edits do not block authorized reads.
           expect(await form.getByRole('button', { name: 'Query', exact: true }).isEnabled()).toBe(true);

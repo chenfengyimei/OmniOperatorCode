@@ -45,7 +45,8 @@ export async function approvalPointer({ browser, web, getCode, p, client, width,
     await pin.waitFor();
     assert.equal(await pin.textContent(), getCode());
     if (en) await button('EN').click();
-    web.allow(getCode(), 'work', [p.id]);
+    // A chat-only grant can cancel a pending run but cannot approve it.
+    web.allow(getCode(), 'chat', [p.id]);
     if (width === 320) await button('Menu').click();
     const link = page.locator('.rail').getByTitle(title, { exact: true });
     await Promise.all([page.waitForRequest(scoped), link.click()]);
@@ -53,7 +54,9 @@ export async function approvalPointer({ browser, web, getCode, p, client, width,
     const trigger = turn.getByRole('button', { name: en ? 'Cancel run' : '取消运行', exact: true });
     await trigger.hover();
     assert(await trigger.isEnabled());
-    const summary = turn.locator('.timeline summary').filter({ hasText: /· [1-9]/ });
+    const summary = turn
+      .locator('.history-trigger:enabled')
+      .or(turn.locator('.timeline summary').filter({ hasText: /· [1-9]/ }));
     assert.equal(await summary.count(), 0);
     const before = await trigger.boundingBox();
     assert(before);

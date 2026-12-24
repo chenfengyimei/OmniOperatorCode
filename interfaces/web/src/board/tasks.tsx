@@ -61,6 +61,33 @@ export function useTasks(c: Board, session: string, run: string, start = 0) {
   return response?.key === key ? response : undefined;
 }
 
+export function WorkerLink({ c, t }: { c: Board; t: Task }) {
+  const { session, run } = t;
+  const match = (w: Work) => w.run === run && w.session === session;
+  const known = c.overview?.items.find(match);
+  const enabled = !!c.worker && t.mode === 'build' && t.workers.length > 0;
+  const selected = usePage(c, { action: 'overview', session, run }, enabled && !known);
+  const work = known ?? selected.data?.items.find(match);
+  if (!enabled || !work) return null;
+  // A verification job has its own task, but no second delegation.
+  const origin = work.recheck;
+  return (
+    <button
+      type="button"
+      className="outline worker-link"
+      onClick={() => c.worker?.({ session, run: origin ?? run }, origin ? 'developer' : t.profile)}
+    >
+      <Icon name="chat" size={15} />
+      {origin
+        ? c.en
+          ? 'Original Worker conversation'
+          : '查看原 Worker 会话'
+        : c.en
+          ? 'View Worker conversation'
+          : '查看 Worker 会话'}
+    </button>
+  );
+}
 export function Decision({ c, w }: { c: Board; w: Work }) {
   const { en } = c;
   const r = w.result;
@@ -215,6 +242,7 @@ function TaskLine({
             <button type="button" onClick={() => details(3)}>
               {en ? 'Work session details' : '工作会话详情'}
             </button>
+            <WorkerLink c={c} t={t} />
             {t.proofs > 0 && (
               <button type="button" onClick={() => details(4)}>
                 {en ? 'View checks' : '检查结果'}

@@ -27,7 +27,8 @@ type Data = {
 };
 const platforms = { linux: 'Linux · Docker', vz: 'macOS · Lima VZ', wsl2: 'Windows · WSL2', other: '—' };
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$/i;
+const checkable =
+  /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
 const usable = (item: Entry) => item.size > 0 && item.size < 3600;
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
@@ -48,7 +49,11 @@ function recommend(entries: Entry[]) {
   const test = source.find((item) => testEntry.test(item.file));
   const code = source
     .filter((item) => !testEntry.test(item.file))
-    .sort((a, b) => Number(b.file.startsWith('src/')) - Number(a.file.startsWith('src/')));
+    .sort(
+      (a, b) =>
+        Number(/\.txt$/i.test(a.file)) - Number(/\.txt$/i.test(b.file)) ||
+        Number(b.file.startsWith('src/')) - Number(a.file.startsWith('src/')),
+    );
   const first = code[0];
   return {
     files: [...(first ? [first.id] : []), ...(test ? [test.id] : [])],
@@ -283,7 +288,7 @@ export function EnvironmentSettings({
             {project.name} ·{' '}
             {en
               ? 'A Worker edits a copy and runs checks. Review changes before applying.'
-              : 'Worker 在隔离副本里修改、测试，写回前由你确认。'}
+              : 'Worker 在隔离副本里修改、测试。新任务按会话权限保存到当前项目。'}
           </p>
         </div>
         <button type="button" className="outline" disabled={!!busy} onClick={() => void run('read')}>
@@ -475,13 +480,13 @@ export function EnvironmentSettings({
                 <>
                   <p>
                     {en
-                      ? 'In Super or Work, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. A file name and a matching check are chosen automatically.'
-                      : '在 Super 或 Work 里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。系统会自动选择文件名和检查方式。'}
+                      ? 'In Super or Work, describe a webpage or specify JavaScript, TypeScript, Python, C, C++, Rust or Go. You can also name one root-level .txt file and specify its line count.'
+                      : '在 Super 或 Work 里描述要做的网页，或指定 JavaScript、TypeScript、Python、C、C++、Rust、Go。也可指定根目录下的一个 .txt 文件和行数。'}
                   </p>
                   <small>
                     {en
                       ? 'The first build creates one file under 3,600 bytes. It is indexed after you apply it. Rescan if you add files yourself.'
-                      : '首次构建生成一个小于 3,600 字节的文件，确认写回后自动纳入项目。自行添加文件后可重新扫描。'}
+                      : '首次构建生成一个小于 3,600 字节的文件，通过检查并保存后自动纳入项目。自行添加文件后可重新扫描。'}
                   </small>
                 </>
               ) : !options.index ? (
@@ -592,8 +597,8 @@ export function EnvironmentSettings({
                   {!check && (
                     <small>
                       {en
-                        ? 'Select an HTML, JS, TS, Python, C/C++, Rust or Go file for a fixed check.'
-                        : '勾选 HTML、JS、TS、Python、C/C++、Rust 或 Go 文件作为固定检查入口。'}
+                        ? 'Select HTML, JS, TS, Python, C/C++, Rust, Go or a root-level .txt file for a fixed check.'
+                        : '勾选 HTML、JS、TS、Python、C/C++、Rust、Go 或根目录下的 .txt 文件作为固定检查入口。'}
                     </small>
                   )}
                 </>

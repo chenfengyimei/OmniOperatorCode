@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./workload-v1": {
+      "types": "./src/workload-v1.ts",
+      "import": "./dist/workload-v1.js"
+    },
     "./lease-v1": {
       "types": "./src/lease-v1.ts",
       "import": "./dist/lease-v1.js"

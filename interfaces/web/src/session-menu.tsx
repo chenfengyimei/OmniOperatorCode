@@ -6,14 +6,20 @@ export type SessionMenuState = {
   toggle: (open: boolean) => void;
 };
 
-// Anchor to the header, but keep the commands with their own conversation,
-// draft revision and preview. Replacing the session dismisses the menu.
+// Keep the menu near its trigger, even in a scrolled rail or a short window.
 export function SessionMenu({
   trigger,
   toggle,
   en,
   children,
-}: Pick<SessionMenuState, 'trigger' | 'toggle'> & { en: boolean; children: ReactNode }) {
+  id = 'session-actions',
+  label,
+}: Pick<SessionMenuState, 'trigger' | 'toggle'> & {
+  en: boolean;
+  children: ReactNode;
+  id?: string;
+  label?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -21,7 +27,12 @@ export function SessionMenu({
     if (!menu || !button) return;
     const place = () => {
       const bounds = button.getBoundingClientRect();
-      menu.style.top = bounds.bottom + 4 + 'px';
+      const height = menu.offsetHeight;
+      if (!bounds.width || bounds.bottom < 0 || bounds.top > innerHeight) return toggle(false);
+      const below = bounds.bottom + 4;
+      const top =
+        below + height > innerHeight - 8 && bounds.top >= height + 12 ? bounds.top - height - 4 : below;
+      menu.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + 'px';
       menu.style.left = Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) + 'px';
     };
     const outside = (event: Event) => {
@@ -30,14 +41,17 @@ export function SessionMenu({
     };
     const observer = new ResizeObserver(place);
     observer.observe(button.parentElement ?? button);
+    observer.observe(menu);
     place();
     (menu.querySelector<HTMLButtonElement>('button:enabled') ?? menu).focus({ preventScroll: true });
     window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside, true);
     };
@@ -45,8 +59,9 @@ export function SessionMenu({
   return (
     <div
       role="menu"
-      id="session-actions"
-      aria-label={en ? 'Conversation actions' : '会话操作'}
+      id={id}
+      className="session-actions"
+      aria-label={label ?? (en ? 'Conversation actions' : '会话操作')}
       tabIndex={-1}
       ref={ref}
       onKeyDown={(e) => {

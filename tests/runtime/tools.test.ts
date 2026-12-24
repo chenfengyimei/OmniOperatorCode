@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest';
 import { Catalog, type Binding } from '@omnioperator/rt-tools';
 import { attach, project } from '@omnioperator/rt-tools/projection-v2';
+import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { HistoryEntry } from '@omnioperator/rt-contracts';
 import { port, tool, settled } from './fixtures.ts';
 function binding(name: string, mode: Binding['mode'] = 'read'): Binding {
@@ -42,7 +43,14 @@ test('project preserves a read across a test and reminder, even with a reused ca
   if (!older) throw Error('missing history');
   history.unshift({ ...older, runId: 'older' });
   history.push({ runId: 'r', message: { role: 'user', content: 'continue' } });
-  const view = project(catalog, history, 'r', intents);
+  expect(project(catalog, history, 'r', intents)).toEqual(history);
+  const view = projectRun(catalog, history, 'r', intents, ['read', 'test'], 8192);
+  expect(projectRun(catalog, history, 'r', intents, ['test'], 8192)).toEqual(history);
+  expect(projectRun(catalog, history, 'r', intents, ['read'], 1)).toEqual(history);
+  expect(() => projectRun(catalog, history, 'r', intents.slice(1), ['read'], 8192)).toThrow('CORRUPT');
+  expect(() => projectRun(catalog, history, 'r', [...intents, ...intents], ['read'], 8192)).toThrow(
+    'CORRUPT',
+  );
   const projected = view[2];
   expect(projected).toBeDefined();
   if (!projected) throw Error('missing projected read');
@@ -54,7 +62,50 @@ test('project preserves a read across a test and reminder, even with a reused ca
   expect(corrupted).toBeDefined();
   if (!corrupted) throw Error('missing corruptible history');
   corrupted.message.content = '{}';
-  expect(() => project(catalog, history, 'r', intents)).toThrow('CORRUPT');
+  expect(() => projectRun(catalog, history, 'r', intents, ['read', 'test'], 8192)).toThrow('CORRUPT');
+});
+test('whole-run projection checks every pair before reading, respects revocation and prefers the newest bytes', () => {
+  const reader = { ...port };
+  let live = true;
+  const reads: string[] = [];
+  attach(reader, ({ key }) => {
+    reads.push(key);
+    return live ? key + '新'.repeat(100) : undefined;
+  });
+  const catalog = new Catalog([{ ...binding('read'), port: reader }]);
+  const history: HistoryEntry[] = [];
+  const intents = [1, 2].map((step) => {
+    const [intent] = catalog.plan([call('read', 0)], ['read'], 'r', step);
+    if (!intent) throw Error();
+    const result = {
+      callId: 'c0',
+      status: 'ok' as const,
+      effect: 'none' as const,
+      digest: String(step).repeat(64),
+    };
+    history.push(
+      { runId: 'r', message: { role: 'assistant', calls: [intent.call], content: '' } },
+      { runId: 'r', message: { role: 'tool', callId: 'c0', content: JSON.stringify(result) } },
+    );
+    return { ...intent, state: 'settled' as const, operationId: 'op' + step, result };
+  });
+  const keys = intents.map((t) => t.key);
+  expect(() => projectRun(catalog, history, 'r', intents.slice().reverse(), ['read'], 8192)).toThrow(
+    'CORRUPT',
+  );
+  expect(reads).toEqual([]);
+  const all = projectRun(catalog, history, 'r', intents, ['read'], 8192);
+  expect(reads).toEqual(keys.slice().reverse());
+  for (const [index, key] of keys.entries()) expect(all[2 * index + 1]?.message.content).toContain(key);
+  const bytes = Buffer.byteLength(JSON.stringify(all[3]?.message));
+  const latest = projectRun(catalog, history, 'r', intents, ['read'], bytes);
+  expect(latest[3]).toEqual(all[3]);
+  expect(latest[1]).toBe(history[1]);
+  expect(projectRun(catalog, history, 'r', intents, ['read'], bytes - 1)).toEqual(history);
+  live = false;
+  expect(projectRun(catalog, history, 'r', intents, ['read'], 8192)).toEqual(history);
+  expect(projectRun(new Catalog([binding('read')]), history, 'r', intents, ['read'], 8192)).toEqual(history);
+  expect(JSON.stringify(history)).not.toContain('新');
 });
 test('reject full batch before any dispatch, including authority and duplicate keys', () => {
   const catalog = new Catalog([binding('one')]);

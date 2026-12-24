@@ -54,7 +54,7 @@ export interface Execution {
   };
   close(): P.Reply<void>;
 }
-type Ports = Pick<Assembly, 'provider' | 'inspector' | 'resourceId'>;
+type Ports = Pick<Assembly, 'provider' | 'inspector' | 'resourceId'> & { readonly workspace: S.Workspace };
 
 async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
   const { source } = plan;
@@ -64,7 +64,12 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
     if (!opened.ok) return opened;
     const { provider, resourceId, inputDigest, identity } = opened.value;
     if (inputDigest !== plan.inputDigest || identity !== plan.identity) return P.fail('STALE');
-    return P.ok({ provider, resourceId, inspector: containerInspector(settings) });
+    return P.ok({
+      provider,
+      resourceId,
+      inspector: containerInspector(settings),
+      workspace: opened.value.workspace,
+    });
   }
   if (source.kind !== 'macos-seatbelt') return P.fail('ISOLATION');
   const candidate = await openNative({ ...source.options, bootId });
@@ -76,6 +81,7 @@ async function qualify(plan: ExecutionPlan, bootId: string): P.Reply<Ports> {
         return P.fail('BLOCKED');
       },
     },
+    workspace: candidate.value.workspace,
   });
 }
 type Ticket = {
@@ -404,6 +410,12 @@ export async function openExecution(
     const development = configuration ? catalog(configuration, snapshot, profile.value, now) : undefined;
     const candidate = await bounded(qualify(p, bootId), 15000);
     if (!candidate.ok) return candidate;
+    if (
+      candidate.value.workspace.targetId !== p.policy.workspace.targetId ||
+      candidate.value.workspace.revision !== p.policy.workspace.revision ||
+      candidate.value.workspace.identity !== p.policy.workspace.identity
+    )
+      return P.fail('STALE');
     const active = new Map<string, Ticket>();
     const journal: Assembly['journal'] = {
       load: () => p.journal.load(),

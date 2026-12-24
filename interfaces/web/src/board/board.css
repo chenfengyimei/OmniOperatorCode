@@ -1,12 +1,12 @@
-.modern{
+.shell{
  --rail-width:clamp(232px,16vw,256px);--panel-pad:clamp(16px,2vw,24px);
  --rail-ink:#49494d;--rail-active:#eeebea;--rail-hover:#f2f0ef;--bar-height:40px
 }
-:root[data-theme=dark] .modern{--rail-ink:#d0d0d3;--rail-active:#323235;--rail-hover:#29292c}
-.modern .rail{flex-basis:var(--rail-width);width:var(--rail-width);background:var(--nav);padding:0 8px;border:0;color:var(--rail-ink);scrollbar-width:thin}
-.modern .top{height:var(--bar-height);gap:5px;padding:0 12px 0 16px;container-type:inline-size}
-.modern .top .alert{margin-left:0}
-.modern .top .wb-project{min-width:0;flex:0 1 auto}
+:root[data-theme=dark] .shell{--rail-ink:#d0d0d3;--rail-active:#323235;--rail-hover:#29292c}
+.shell .rail{flex-basis:var(--rail-width);width:var(--rail-width);background:var(--nav);padding:0 8px;border:0;color:var(--rail-ink);scrollbar-width:thin}
+.shell .top{height:var(--bar-height);gap:5px;padding:0 12px 0 16px;container-type:inline-size}
+.shell .top .alert{margin-left:0}
+.shell .top .wb-project{min-width:0;flex:0 1 auto}
 .wb-project span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:19vw}
 .top>.wb-state{flex:none;white-space:nowrap}
 @container (max-width:900px){.top .wb-chat-action{display:none}}
@@ -115,8 +115,8 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .wb-work-activity h4{font-size:14px;margin:0}
 .wb-work-activity .muted{font-size:12px;line-height:1.6;margin:0}
 .wb-work-activity .wb-event .wb-row{padding-inline:0}
-.modern.compact .wb-card{padding:12px}
-.modern.compact .wb-row{padding-block:6px}
+.shell.compact .wb-card{padding:12px}
+.shell.compact .wb-row{padding-block:6px}
 @media(max-width:1100px){
  .wb-metrics>button{padding-inline:12px;gap:10px}
  .wb-metrics>button>svg,.wb-phase{display:none}
@@ -157,9 +157,9 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-event:not(:last-child):before{left:14px}
  .wb-event .wb-state{max-width:34%}
  .wb-bottom .nav{font-size:11px}
- .modern .top{height:50px;gap:2px;padding:0 6px}
- .modern .top button{padding:4px}
- .modern .top .wb-key,.modern .top button[title=Chat]{display:none}
+ .shell .top{height:50px;gap:2px;padding:0 6px}
+ .shell .top button{padding:4px}
+ .shell .top .wb-key{display:none}
  .wb-filters>*{flex:1 1 128px}
  .wb-content{padding-inline:12px}
  .wb-detail .wb-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -185,7 +185,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
 .wb-phase small{margin-right:10px}
 @media(max-width:740px){
  .wb-scope select{font-size:12px}
- .modern .top .alert{padding:3px;gap:2px}
+ .shell .top .alert{padding:3px;gap:2px}
  .wb-progress{gap:6px 14px;margin-inline:8px}
  .wb-progress,.wb-metrics strong{font-size:12px}
 }
@@ -195,74 +195,97 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-phase .wb-goal{max-width:14vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-width:740px){
- .modern .top .wb-none{display:none}
- .modern .top b{font-size:13px}
+ .shell .top .wb-none{display:none}
+ .shell .top b{font-size:13px}
 }
 
 /* The project and its conversations are one group, with a common text edge. */
-.modern .rail button:focus-visible{outline-offset:-2px}
-.modern .brand{min-height:52px;gap:2px;padding:0 1px 0 6px}
-.modern .brand strong{font-size:15px;letter-spacing:-.55px;min-width:0;flex:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modern .brand button{margin:0;padding:4px;min-width:30px}
-.modern .brand button svg{width:16px}
-.modern .links{display:grid;gap:0;padding:0 0 14px;border:0}
-.modern .rail :is(.new,.nav,.project){
+.shell .rail button:focus-visible{outline-offset:-2px}
+.shell .brand{min-height:52px;gap:2px;padding:0 1px 0 6px}
+.shell .brand strong{font-size:15px;letter-spacing:-.55px;min-width:0;flex:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell .brand button{margin:0;padding:4px;min-width:30px}
+.shell .brand button svg{width:16px}
+.shell .links{display:grid;gap:0;padding:0 0 14px;border:0}
+.shell .rail :is(.new,.nav,.project){
  justify-content:flex-start;gap:9px;padding:4px 7px;min-height:32px;
  color:var(--rail-ink);font-size:13.5px;font-weight:400;border:0;border-radius:9px
 }
-.modern .rail :is(.new,.project){background:none;box-shadow:none;margin:0}
-.modern .rail :is(.nav,.project,.new):hover:not(:disabled),.modern .rail>header button:hover:not(:disabled){background:var(--rail-hover);color:var(--text)}
-.modern .rail .links svg,.modern .project svg{color:inherit;width:16px;height:16px}
-.modern .project>.cube{width:16px;height:auto;background:none;color:inherit}
-.modern .project b,.modern .label b,.modern .profile-trigger b{font-weight:500}
-.modern .project small,.modern .profile-trigger small{display:none}
-.modern .project>svg{color:var(--muted);width:13px;margin-inline-end:4px}
-.modern .rail .label{padding:0 0 2px 7px;font-size:12.5px;flex:none}
-.modern .label button{gap:4px;color:var(--muted)}
-.modern .sessions{scrollbar-width:thin;scrollbar-color:var(--rail-active) transparent;overscroll-behavior:contain}
-.modern .sessions .nav{position:relative;padding-left:32px}
-.modern .sessions .nav>svg{position:absolute;left:8px;color:var(--muted)}
-.modern .sessions p,.modern .sessions>button:not(.nav){padding-left:32px}
-.modern .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
-.modern .sessions .session-signal svg{color:var(--brand)}
-.modern .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck]) svg{color:var(--warn)}
-.modern .sessions .session-signal[data-state=checkFailed] svg{color:var(--red)}
-.modern .rail .nav:is(.active,.selected){background:var(--rail-active);color:var(--text);font-weight:500}
-.modern.conversation-view .rail:has(.sessions .active) .links .selected{background:transparent}
-.modern .rail>footer{padding:6px 0 9px;gap:2px;margin-top:3px;border-top:0;flex-shrink:0}
-.modern .rail>footer>[role=status]{font-size:12px;color:var(--muted);padding-inline:10px 8px}
-.modern .profile-dock{flex:1}
-.modern .profile-trigger{padding:5px 7px;font-size:13px;color:var(--rail-ink)}
-.modern .profile-trigger .profile-avatar{max-width:25px;max-height:25px;font-size:10px;border-radius:50%}
-.modern .top>button{min-height:32px}
-.modern .wb-key{padding-inline:7px;border-color:transparent}
-.modern .wb-key kbd{font-size:11px}
-.modern .top>b{font-size:13.5px;letter-spacing:-.01em}
-.modern .top>button svg{width:16px;height:16px}
+.shell .rail :is(.new,.project){background:none;box-shadow:none;margin:0}
+.shell .rail :is(.nav,.project,.new):hover:not(:disabled),.shell .rail>header button:hover:not(:disabled){background:var(--rail-hover);color:var(--text)}
+.shell .rail .links svg,.shell .project svg{color:inherit;width:16px;height:16px}
+.shell .project>.cube{width:16px;height:auto;background:none;color:inherit}
+.shell .project b,.shell .label b,.shell .profile-trigger b{font-weight:500}
+.shell .project small,.shell .profile-trigger small{display:none}
+.shell .project-row,.shell .session-row{display:flex;align-items:center;min-width:0;border-radius:9px}
+.shell .project-row{flex:none}
+.shell .project-row .project{width:auto;min-width:0;flex:1}
+.shell .rail :is(.rail-more,.project-new){flex:none;min-height:26px;min-width:26px;padding:4px;color:var(--muted);border-radius:7px}
+.shell .rail .project-new{margin-right:3px;color:var(--rail-ink)}
+.shell .rail :is(.rail-more,.project-new):is(:hover,[aria-expanded=true]){background:var(--rail-active);color:var(--text)}
+.shell .rail .session-row .rail-more{position:relative;margin-left:-30px}
+.shell .session-row:has(.rail-more:is(:hover,[aria-expanded=true])){background:var(--rail-hover)}
+.shell .sessions .session-row .nav{padding-right:34px}
+.shell .sessions .session-row[data-pinned] .nav>svg{color:var(--rail-ink)}
+.shell .sessions .rail-more svg{color:inherit}
+.shell .rail .session-actions{width:min(194px,calc(100vw - 16px))}
+.shell .rail .rail-more[data-review]{color:var(--warn);border-color:currentColor}
+.shell .session-row .session-actions button:last-child{position:relative;margin-top:7px}
+.shell .session-row .session-actions button:last-child::before{content:"";position:absolute;top:-5px;left:4px;right:4px;border-top:1px solid var(--line)}
+.session-rename input{display:block;width:100%;font-size:14px}
+.session-rename footer{display:flex;justify-content:flex-end;gap:6px}
+.rail dialog:has(.session-rename){max-width:min(400px,94%)}
+.session-copied{position:fixed;inset:auto auto 24px 50%;transform:translateX(-50%);z-index:18;display:flex;gap:6px;align-items:center;color:var(--bg);background:var(--text);padding:8px 14px;border-radius:10px;white-space:nowrap;font-size:13px}
+@media(pointer:coarse){
+ .shell .rail :is(.rail-more,.project-new,.session-actions button){min-height:44px;min-width:44px}
+ .shell .rail .session-row .rail-more{margin-left:-44px}
+ .shell .sessions .session-row .nav{padding-right:46px}
+}
+.shell .rail .label{padding:0 0 2px 7px;font-size:12.5px;flex:none}
+.shell .label button{gap:4px;color:var(--muted)}
+.shell .sessions{scrollbar-width:thin;scrollbar-color:var(--rail-active) transparent;overscroll-behavior:contain}
+.shell .sessions .nav{position:relative;padding-left:32px}
+.shell .sessions .nav>svg{position:absolute;left:8px;color:var(--muted)}
+.shell .sessions p,.shell .sessions>button:not(.nav){padding-left:32px}
+.shell .sessions .session-signal{flex:none;margin-left:auto;line-height:0}
+.shell .sessions .session-signal svg{color:var(--brand)}
+.shell .sessions .session-signal:is([data-state=interrupted],[data-state=needsCheck]) svg{color:var(--warn)}
+.shell .sessions .session-signal[data-state=checkFailed] svg{color:var(--red)}
+.shell .rail .nav:is(.active,.selected){background:var(--rail-active);color:var(--text);font-weight:500}
+.shell.conversation-view .rail:has(.sessions .active) .links .selected{background:transparent}
+.shell .rail>footer{padding:6px 0 9px;gap:2px;margin-top:3px;border-top:0;flex-shrink:0}
+.shell .rail>footer>[role=status]{font-size:12px;color:var(--muted);padding-inline:10px 8px}
+.shell .profile-dock{flex:1}
+.shell .profile-trigger{padding:5px 7px;font-size:13px;color:var(--rail-ink)}
+.shell .profile-trigger .profile-avatar{max-width:25px;max-height:25px;font-size:10px;border-radius:50%}
+.shell .top>button{min-height:32px}
+.shell .wb-key{padding-inline:7px;border-color:transparent}
+.shell .wb-key kbd{font-size:11px}
+.shell .top>b{font-size:13.5px;letter-spacing:-.01em}
+.shell .top>button svg{width:16px;height:16px}
 @media(min-width:960px){
- .modern:not(.collapsed) .top :is(.chat-project,.wb-key,.wb-none){display:none}
+ .shell:not(.collapsed) .top :is(.chat-project,.wb-key,.wb-none){display:none}
 }
 @media(max-width:959px){
- .modern{--bar-height:44px;--rail-width:258px}
- .modern .top{padding-inline:6px;gap:2px}
+ .shell{--bar-height:44px;--rail-width:258px}
+ .shell .top{padding-inline:6px;gap:2px}
 }
 @media(pointer:coarse){
- .modern .rail :is(.new,.project,.nav),.modern .brand button{min-height:44px}
+ .shell .rail :is(.new,.project,.nav),.shell .brand button{min-height:44px}
 }
 @media(pointer:fine) and (min-width:960px){
- .modern.compact .rail :is(.new,.project,.nav){min-height:28px;font-size:13px}
+ .shell.compact .rail :is(.new,.project,.nav){min-height:28px;font-size:13px}
 }
 /* An open inspector narrows the chat independently of the viewport. */
-.modern .top .wb-phase{overflow:hidden}
+.shell .top .wb-phase{overflow:hidden}
 @container (max-width:820px){
- .modern .top .wb-phase,.modern .top .wb-key kbd,.modern .top .desktop{display:none}
+ .shell .top .wb-phase,.shell .top .wb-key kbd,.shell .top .desktop{display:none}
 }
-.modern .wb-tabs{gap:clamp(8px,1.5vw,24px);padding-top:5px}
-.modern .wb-tabs button{min-height:42px;padding-block:8px}
-.modern .wb-content{gap:16px}
-.modern .wb-card{box-shadow:0 4px 14px #17223d0a}
+.shell .wb-tabs{gap:clamp(8px,1.5vw,24px);padding-top:5px}
+.shell .wb-tabs button{min-height:42px;padding-block:8px}
+.shell .wb-content{gap:16px}
+.shell .wb-card{box-shadow:0 4px 14px #17223d0a}
 @media(max-width:959px){
- .modern .rail{padding-inline:10px}
+ .shell .rail{padding-inline:10px}
 }
 @media(min-width:960px) and (max-height:800px){
  .wb-content,.wb-home{gap:14px}
@@ -271,7 +294,7 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .wb-hero h1{font-size:29px;margin:8px 0}
  .wb-hero .wb-cta{margin-top:16px}
  .wb-metrics{padding:5px 10px}
- .modern .wb-card{padding:17px 20px}
+ .shell .wb-card{padding:17px 20px}
  .wb-card>h3{margin-top:12px;padding-top:12px}
 }
 
@@ -403,5 +426,5 @@ dialog:has(.wb-detail){position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;ma
  .flow-progress .wb-state{font-size:11px;padding:3px 5px}
  .flow-progress .wb-state svg{display:none}
 }
-.modern .sessions .session-signal:is([data-state=approval],[data-state=waiting],[data-state=intervention],[data-state=unknown]) svg{color:var(--warn)}
-.modern .sessions .session-signal[data-state=acceptance] svg{color:var(--green)}
+.shell .sessions .session-signal:is([data-state=approval],[data-state=waiting],[data-state=intervention],[data-state=unknown]) svg{color:var(--warn)}
+.shell .sessions .session-signal[data-state=acceptance] svg{color:var(--green)}

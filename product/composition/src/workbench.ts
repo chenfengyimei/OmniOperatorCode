@@ -20,22 +20,36 @@ import {
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
-import { buildReviewRequiresInspection, checkpointHasRecovery } from './build-recovery.js';
+import { creationTarget } from './build-files.js';
+import {
+  buildReviewRequiresInspection,
+  checkpointHasRecovery,
+  interruptedBuild,
+  interruptionReply,
+} from './build-recovery.js';
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { diffReference } from './feedback.js';
-import { branchHistory, webConversation } from './history.js';
+import { branchHistory, createConversation, recordTitle, webConversation } from './history.js';
 import { interventions } from './interventions.js';
+import type { Inspection } from './investigation.js';
+import { buildReply } from './main-report.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
-import { buildResult, recentBuilds, recentReviews } from './review.js';
+import { checkSave, saveInstruction, saveResult } from './project-save.js';
+import { readReplyFile } from './reply-file.js';
+import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { modelCheck } from './settings.js';
+import { requestRetry, viewTeam } from './team-records.js';
+import { approvalDigest } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
+import { readWorkerStep } from './worker-steps.js';
+import { linkedWorker, linkWorker, readWorkerThread } from './worker-thread.js';
 import { readItem } from './workspace.js';
 
 type Params = WorkbenchRequest['params'];
@@ -90,7 +104,9 @@ export async function dispatch(
   directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
   models: Connections,
-  send: (input: ProductInput, binding: Selection, direct: boolean) => ProductRun,
+  send: (input: ProductInput, binding: Selection, direct: boolean, saveToProject?: number) => ProductRun,
+  approveSave: (command: Extract<Params['body'], { action: 'decide' }>) => ProductRun,
+  wake: () => void,
 ) {
   function publicRun(r: ProductRun) {
     const { id, session, revision, state, created, reason } = r;
@@ -120,6 +136,7 @@ export async function dispatch(
       'modelScope',
       'readiness',
       'submit',
+      'feedback',
       'verify',
       'buildOptions',
       'buildDefaults',
@@ -206,6 +223,12 @@ export async function dispatch(
             !(b.action === 'prepareBuild' && row.key === b.key),
         ),
     );
+  function automaticStarter(run: string, revision: number) {
+    const original = visible(run);
+    requireThat(models.automatic(original, trust, revision) === 'full', 'DENIED');
+    const review = recentReviews(db, trust, run)[0];
+    requireThat(review?.create && !/\.txt$/i.test(review.create) && review.changes.length === 1, 'DENIED');
+  }
   async function execute(): Promise<unknown> {
     switch (b.action) {
       case 'overview':
@@ -218,6 +241,14 @@ export async function dispatch(
       case 'snapshot': {
         matches(b.watermark, b.after);
         const rows = db.list<Conversation>('conversation').reverse();
+        const pins = new Set<string>();
+        if (b.pinFirst) {
+          for (const pin of db.list<{ session: string; trust: number }>('session-pin'))
+            if (pin.trust === trust) pins.add(pin.session);
+          // Stable within both groups. The page cursor changes on every pin,
+          // so a client cannot splice two different orders into one list.
+          if (pins.size) rows.sort((a, b) => Number(pins.has(b.id)) - Number(pins.has(a.id)));
+        }
         const visiblePage = page(rows, b.after);
         const approvals = db
           .list<ProductApproval>('approval')
@@ -226,7 +257,9 @@ export async function dispatch(
           cursor,
           index: db.get('workspace', 'index') ? index : 0,
           ...visiblePage,
-          items: visiblePage.items.map(display),
+          items: visiblePage.items.map((c) =>
+            pins.has(c.id) && c.state !== 'cleared' ? { ...display(c), pinned: true } : display(c),
+          ),
           pending: approvals.length,
           ...usage(),
         };
@@ -280,6 +313,10 @@ export async function dispatch(
         return prepareDefaults(db, p, directory, b, verify, defaults, () => pd('workspace.scan'));
       case 'configureBuild':
         return configureBuild(db, p, directory, b, verify);
+      case 'turnPreview': {
+        const { previewTurn } = await import('./turn-preview.js');
+        return previewTurn(db, verify(), directory, models, pd('usage.get') as ProductUsage, b);
+      }
       case 'readiness':
         return environmentView(
           directory,
@@ -290,6 +327,23 @@ export async function dispatch(
           index,
           db.get('workspace', 'delivered-config'),
         );
+      case 'developmentTeam':
+      case 'retrySubagent': {
+        const job = visible(b.run);
+        requireThat(job.id === b.run && job.session === b.session, 'DENIED');
+        readWorkerThread(db, job, trust, b.session);
+        if (b.action === 'developmentTeam') return viewTeam(db, job, trust);
+        return requestRetry(db, job, trust, b.subagent, b.revision);
+      }
+      case 'workerSession':
+        return linkedWorker(db, trust, b);
+      case 'workerStep':
+      case 'workerThread': {
+        const run = visible(b.run);
+        requireThat(run.id === b.run, 'DENIED');
+        const thread = readWorkerThread(db, run, trust, b.session);
+        return b.action === 'workerStep' ? readWorkerStep(db, thread, b.ordinal) : thread;
+      }
       case 'toolTrace': {
         const run = visible(b.run);
         requireThat(run.id === b.run && run.mode === 'build' && run.project === p.id, 'DENIED');
@@ -298,7 +352,9 @@ export async function dispatch(
       case 'modelConnections':
         if (b.session)
           requireThat(db.need<Conversation>('conversation', b.session).state !== 'cleared', 'CONFLICT');
-        return models.list(trust, b.session);
+        return models.list(trust, b.session, b.includePermission);
+      case 'setSessionPermission':
+        return models.setPermission(b, trust);
       case 'modelCatalogue':
         return models.catalogue();
       case 'modelDiscover':
@@ -316,10 +372,13 @@ export async function dispatch(
           const { id, revision, digest: expected } = b.approval;
           const run = visible(id);
           const a = db.need<ProductApproval>('approval', id);
-          const d = db.need<{ prompt: string; model: string; endpoint: string; spec?: Plan['spec'] }>(
-            'disclosure',
-            id,
-          );
+          const d = db.need<{
+            prompt: string;
+            model: string;
+            endpoint: string;
+            spec?: Plan['spec'];
+            inspection?: Inspection;
+          }>('disclosure', id);
           requireThat(
             setting &&
               setting.project === p.id &&
@@ -334,10 +393,12 @@ export async function dispatch(
               a.expires > db.now() &&
               a.digest === expected &&
               db.need<{ model: number }>('binding', id).model === setting.revision &&
-              (d.spec?.direct === true) === (conversationMode(db, run) === 'work') &&
+              ((d.spec?.direct ?? d.inspection?.direct) === true) ===
+                (conversationMode(db, run) === 'work') &&
               d.model === setting.model &&
               d.endpoint === setting.endpoint &&
-              a.digest === digest([id, run.session, d.prompt, setting, trust, d.spec ?? null]),
+              !(d.spec && d.inspection) &&
+              a.digest === approvalDigest(run, d.prompt, setting, trust, d.spec ?? d.inspection ?? null),
             'CONFLICT',
           );
           const input = db.need<ProductInput>('input', id);
@@ -437,12 +498,21 @@ export async function dispatch(
           const input = db.need<ProductInput>('input', r.id);
           requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
           const result = buildResult(db, r);
+          const delivery = saveResult(db, r);
           const noChange = result === 'empty';
-          const shown = noChange ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' } : r;
+          const interrupted = interruptedBuild(db, r);
+          const shown = interrupted
+            ? { ...r, state: 'failed' as const, reason: 'BRIDGE_LOST' }
+            : noChange
+              ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' }
+              : r;
           return {
             ...publicRun(shown),
+            ...(delivery && { delivery }),
             input: input.text,
-            answer: noChange ? '' : (r.answer ?? ''),
+            ...(!interrupted && !noChange && result === 'candidate'
+              ? buildReply(db, r, input, trust, true, delivery)
+              : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),
             review: result === 'candidate',
             terminal: !!db.get('terminal', r.id),
           };
@@ -498,7 +568,7 @@ export async function dispatch(
         };
       case 'lookup':
         return { intent: intent(b.intent) ?? null };
-      case 'diagnostics':
+      case 'diagnostics': {
         const checkpoint = db.get<{ unresolved?: string[] }>('checkpoint', 'latest');
         return {
           cursor,
@@ -515,6 +585,7 @@ export async function dispatch(
             .map(publicRun)
             .slice(-32),
         };
+      }
       case 'organization': {
         const tasks = db.list<Trace>('task-view').filter(scoped),
           workers = db.list<Trace>('worker-view').filter(scoped);
@@ -553,42 +624,92 @@ export async function dispatch(
           ...rows,
           cursor,
           items: rows.items.map((a) => {
-            const d = db.need<{ prompt: string; model: string; spec?: Plan['spec'] }>('disclosure', a.id);
+            const d = db.need<{
+              prompt: string;
+              model: string;
+              spec?: Plan['spec'];
+              inspection?: Inspection;
+            }>('disclosure', a.id);
             const s = d.spec;
+            const create = s && creationTarget(s);
             return {
               ...a,
               prompt: d.prompt,
               model: d.model,
               provider: runModel(db, a.id)?.provider,
-              scope: s
-                ? {
-                    files: s.files,
-                    writable: s.writable,
-                    ...(s.create && { create: s.create }),
-                    base: s.base,
-                    image: s.image,
-                    program: s.suite.program,
-                    suite: digest(s.suite),
-                    bridge: !!s.bridge,
-                  }
-                : null,
+              scope: d.inspection
+                ? { inspect: true, files: d.inspection.files, writable: [], base: d.inspection.base }
+                : s
+                  ? {
+                      files: s.files,
+                      writable: s.writable,
+                      ...(create && { create }),
+                      ...(s.target?.lines && { lines: s.target.lines }),
+                      ...(s.mainReport && { mainReport: true }),
+                      base: s.base,
+                      image: s.image,
+                      program: s.suite.program,
+                      suite: digest(s.suite),
+                      bridge: !!s.bridge,
+                    }
+                  : null,
             };
           }),
         };
       }
       case 'decide': {
-        visible(b.approval);
+        const run = visible(b.approval);
         const a = db.need<ProductApproval>('approval', b.approval);
         requireThat(
           a.digest === b.digest && ['execute', 'disclose'].includes(a.action) && a.expires > db.now(),
           'CONFLICT',
         );
-        const { action: _, digest: __, ...fields } = b;
+        const { action: _, digest: __, automatic, saveToProject, ...fields } = b;
+        if (saveToProject) {
+          const request = saveInstruction(db, run.id);
+          requireThat(
+            b.decision === 'approve' &&
+              automatic === undefined &&
+              request &&
+              !request.full &&
+              !request.approved &&
+              a.action === 'execute' &&
+              !!db.get<{ spec?: unknown }>('disclosure', run.id)?.spec,
+            'DENIED',
+          );
+          checkSave(db, p, models, run, request);
+          return publicRun(approveSave(b));
+        }
+        if (automatic !== undefined) {
+          requireThat(b.decision === 'approve', 'DENIED');
+          const recheck = db.get<{ run: string }>('recheck', run.id);
+          if (recheck) automaticStarter(recheck.run, automatic);
+          else {
+            const mode = models.automatic(run, trust, automatic);
+            const d = db.need<{ prompt: string; spec?: Plan['spec']; inspection?: Inspection }>(
+              'disclosure',
+              run.id,
+            );
+            requireThat(!d.spec?.writable.some((file) => /\.txt$/i.test(file)), 'DENIED');
+            requireThat(
+              mode === 'full' || (a.action === 'disclose' && !/\[(Source|Diff) reference /i.test(d.prompt)),
+              'DENIED',
+            );
+          }
+        }
         return publicRun(pd('approvals.decide', fields) as ProductRun);
       }
       case 'create': {
-        const { action: _, ...fields } = b;
-        return display(pd('conversations.create', fields) as Conversation);
+        const { action: _, worker, ...fields } = b;
+        if (!worker) return display(pd('conversations.create', fields) as Conversation);
+        requireThat(!b.parent, 'INVALID');
+        const id = db.command(b.key, [p.id, trust, b], () => {
+          verify();
+          const c = createConversation(db, trust, b.title);
+          linkWorker(db, trust, worker, c.id);
+          return c.id;
+        });
+        return display(db.need<Conversation>('conversation', id));
       }
       case 'clearPreview':
         return preview(db.need<Conversation>('conversation', b.session), b);
@@ -608,6 +729,29 @@ export async function dispatch(
             },
           ) as Conversation,
         );
+      case 'pinSession':
+      case 'renameSession': {
+        const id = db.command(b.key, [p.id, trust, b], () => {
+          verify();
+          const c = db.need<Conversation>('conversation', b.session);
+          requireThat(c.project === p.id && c.id === b.session, 'DENIED');
+          requireThat(c.state !== 'cleared' && c.revision === b.revision, 'CONFLICT');
+          const revision = c.revision + 1;
+          const next = { ...c, revision };
+          if (b.action === 'renameSession') {
+            requireThat(!/[\r\n\u2028\u2029]/u.test(b.title), 'INVALID');
+            next.title = cleanText(b.title.trim());
+            recordTitle(db, next, trust);
+          } else if (b.pinned) db.put('session-pin', c.id, { session: c.id, trust });
+          else db.remove('session-pin', c.id);
+          db.put('conversation', c.id, validate('pd08', next));
+          const kind = b.action === 'renameSession' ? 'renamed' : b.pinned ? 'pinned' : 'unpinned';
+          db.event({ kind: 'conversation.' + kind, subject: c.id, session: c.id, revision });
+          // Command receipts retain the identifier only, never the old title.
+          return c.id;
+        });
+        return display(db.need<Conversation>('conversation', id));
+      }
       case 'change':
         return display(
           pd('conversations.change', {
@@ -647,7 +791,9 @@ export async function dispatch(
             lines.slice(a.line - 1, a.end).join('\n');
         }
         requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
-        if (b.binding || b.mode === 'work')
+        if (b.saveToProject !== undefined)
+          requireThat(b.binding && (b.mode === 'work' || b.mode === 'build'), 'DENIED');
+        if (b.binding || b.mode === 'work' || b.mode === 'build')
           return publicRun(
             send(
               validate('pd09', {
@@ -659,6 +805,7 @@ export async function dispatch(
               }),
               b.binding,
               b.mode === 'work',
+              b.saveToProject,
             ),
           );
         return publicRun(
@@ -670,6 +817,8 @@ export async function dispatch(
         const { action, ...fields } = b;
         return op(action, fields);
       }
+      case 'replyFile':
+        return readReplyFile(db, p.path, trust, b);
       case 'files': {
         requireThat(index === b.index, 'CONFLICT');
         return page(db.need<WorkspaceItem[]>('workspace', 'index'), b.after, 80);
@@ -710,7 +859,9 @@ export async function dispatch(
         const proof = verification(db, b.run, trust);
         const eligible =
           recentBuilds(db, trust).some((r) => r.decision.id === b.run) &&
-          !!buildEvidence(db, b.run, trust, proof);
+          !!buildEvidence(db, b.run, trust, proof) &&
+          (db.get<{ state: string }>('applied', b.run)?.state === 'applied' ||
+            !candidateFacts(db, b.run).mismatch);
         return {
           ...review,
           proof,
@@ -720,10 +871,15 @@ export async function dispatch(
       }
       case 'verify': {
         visible(b.run);
+        if (b.automatic !== undefined) automaticStarter(b.run, b.automatic);
         return publicRun(verifyCandidate(db, verify(), b.run, b.candidate, b.key, enqueue));
       }
       case 'prepare': {
         visible(b.run);
+        if (b.automatic !== undefined) {
+          requireThat(b.kind === 'apply', 'DENIED');
+          automaticStarter(b.run, b.automatic);
+        }
         const v = verification(db, b.run, trust);
         requireThat(v?.state === 'passed' && v.digest === b.proof && b.candidate === v.candidate, 'REVIEW');
         return op('prepare', { run: b.run, kind: b.kind, key: b.key });
@@ -734,6 +890,10 @@ export async function dispatch(
         visible(t.run);
         requireThat(t.trust === trust, 'DENIED');
         if (b.action === 'ticket') return op('inspect', { ticket: b.ticket });
+        if (b.automatic !== undefined) {
+          requireThat(t.kind === 'apply' && b.decision === 'approve', 'DENIED');
+          automaticStarter(t.run, b.automatic);
+        }
         if (b.decision !== 'reject') {
           const v = verification(db, t.run, trust);
           requireThat(v?.state === 'passed' && t.candidate === v.candidate, 'REVIEW');
@@ -798,7 +958,10 @@ export async function dispatch(
     hash,
     state: 'checking',
     at: db.now(),
-    ...(b.action === 'clearSession'
+    ...(b.action === 'clearSession' ||
+    b.action === 'pinSession' ||
+    b.action === 'renameSession' ||
+    b.action === 'setSessionPermission'
       ? { reference: b.session }
       : 'run' in b
         ? { reference: b.run }
@@ -839,6 +1002,7 @@ export async function dispatch(
     throw Error('REVIEW');
   }
   try {
+    if ('saveToProject' in b) wake();
     return projectReply(out);
   } catch (e) {
     if (e instanceof Error && e.message === 'BUDGET') throw Error('REVIEW');

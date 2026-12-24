@@ -1,5 +1,5 @@
 import { engineeringMode } from '../mode-info.ts';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { Access, ChangeAnchor, Channel, Tools } from '../channel.js';
 import { ReviewPane } from '../inspect.js';
 import { ToolObservation } from '../observations.js';
@@ -31,113 +31,135 @@ type Props = {
   delivery: ReturnType<typeof useDelivery>;
   attach: (anchor: ChangeAnchor) => void;
 };
-export function Results({ c, tools, delivery, attach }: Props) {
+export function Results({ c, tools, delivery, attach, actions }: Props & { actions?: ReactNode }) {
   const { en, session, run } = c;
   const list = usePage(c, { action: 'overview', scope: 'results' });
   const selected = usePage(c, { action: 'overview', session, run }, !!run && !!session);
-  const [evidence, change] = useState(false);
+  const [deliveryRun, openDelivery] = useState('');
   const close = useRef<HTMLButtonElement>(null);
   const w = selected.data?.items.find((w) => w.run === run && w.session === session);
   const r = w?.result;
   const blocked = !w || w.attention === 'inspect' || r?.proof === 'unknown' || r?.proof === 'stale';
-  return (
-    <div className="wb-card">
-      <header className="wrap">
-        <h2>{en ? 'Code & results' : '代码与成果'}</h2>
-        <span className="spacer" />
-        <button type="button" className="outline" onClick={() => c.open('files')}>
-          <Icon name="folder" />
-          {en ? 'Browse source' : '浏览源码'}
-        </button>
-      </header>
-      {w && r ? (
-        <>
-          <div className="wb-chain">
-            <b>
-              {title(c, w.session)} · {time(w.created, en)}
-            </b>
-            <span>
-              {r.files} {en ? 'changed files' : '个文件有改动'}
-            </span>
-            <span>
-              {r.tests} {en ? 'tests' : '项测试'}
-            </span>
-            <span>
-              {en ? 'Recheck' : '复验'} · {label(r.proof, en)}
-            </span>
-            <span>
-              {en ? 'Delivery' : '交付'} ·{' '}
-              {r.delivery ? label(r.delivery, en) : en ? 'No receipt' : '暂未写回'}
-            </span>
-          </div>
-          <div className="wrap">
-            <button type="button" aria-pressed={!evidence} onClick={() => change(false)}>
-              {en ? 'Diff & feedback' : '差异与反馈'}
-            </button>
-            <button type="button" aria-pressed={evidence} onClick={() => change(true)}>
-              {en ? 'Test evidence' : '测试证据'}
-            </button>
-            <button type="button" ref={close} onClick={() => c.open('chat', w)}>
-              {en ? 'Source chat' : '来源会话'}
-            </button>
-            <button type="button" onClick={() => c.inspect(w)}>
-              {en ? 'Request details' : '请求详情'}
-            </button>
-          </div>
-          {blocked ? (
-            <p role="status" className="warning">
-              {en
-                ? 'The tree or proof could not be confirmed. Delivery is paused.'
-                : '工作树或证据无法确认，已暂停交付。'}
-              <button type="button" onClick={() => c.open('recovery', w)}>
-                {en ? 'Check original receipt' : '核查原单据'}
+  const browse = (
+    <button type="button" onClick={() => c.open('files')}>
+      <Icon name="folder" />
+      {en ? 'Browse source' : '浏览源码'}
+    </button>
+  );
+  if (w && r)
+    return (
+      <ReviewPane
+        key={w.run}
+        tools={tools}
+        closeInspector={close}
+        run={w.run}
+        delivery={delivery}
+        attach={attach}
+        epoch={c.epoch}
+        readOnly={!!blocked}
+        navigation={{
+          actions,
+          delivery: { open: deliveryRun === run, set: (on) => openDelivery(on ? run : '') },
+          history: (
+            <>
+              <button type="button" onClick={() => c.open('results')}>
+                <Icon name="history" />
+                {en ? 'Change history' : '修改记录'}
               </button>
-            </p>
+              {browse}
+              <button type="button" onClick={() => c.open('chat', w)}>
+                <Icon name="chat" />
+                {en ? 'Source chat' : '来源会话'}
+              </button>
+              <button type="button" onClick={() => c.inspect(w)}>
+                <Icon name="info" />
+                {en ? 'Request details' : '请求详情'}
+              </button>
+            </>
+          ),
+        }}
+        info={
+          <>
+            <div className="wb-chain">
+              <b>
+                {title(c, w.session)} · {time(w.created, en)}
+              </b>
+              <span>
+                {r.files} {en ? 'changed files' : '个文件有改动'}
+              </span>
+              <span>
+                {r.tests} {en ? 'tests' : '项测试'}
+              </span>
+              <span>
+                {en ? 'Recheck' : '复验'} · {label(r.proof, en)}
+              </span>
+              <span>
+                {en ? 'Delivery' : '交付'} ·{' '}
+                {r.delivery ? label(r.delivery, en) : en ? 'No receipt' : '暂未写回'}
+              </span>
+            </div>
+            <div className="wrap">
+              <button type="button" ref={close} onClick={() => c.open('chat', w)}>
+                {en ? 'Source chat' : '来源会话'}
+              </button>
+              <button type="button" onClick={() => c.inspect(w)}>
+                {en ? 'Request details' : '请求详情'}
+              </button>
+            </div>
+            {blocked ? (
+              <p role="status" className="warning">
+                {en
+                  ? 'The tree or proof could not be confirmed. Delivery is paused.'
+                  : '工作树或证据无法确认，已暂停交付。'}
+                <button type="button" onClick={() => c.open('recovery', w)}>
+                  {en ? 'Check original receipt' : '核查原单据'}
+                </button>
+              </p>
+            ) : (
+              <p className="muted">
+                {en
+                  ? 'Files checked at refresh. The host checks again before delivery.'
+                  : '已在刷新时核对工作目录，交付前宿主会再次检查。'}
+              </p>
+            )}
+          </>
+        }
+      />
+    );
+  return (
+    <>
+      {actions}
+      <div className="wb-card">
+        <header className="wrap">
+          <h2>{en ? 'Code & results' : '代码与成果'}</h2>
+          <span className="spacer" />
+          {browse}
+        </header>
+        {run && !selected.data && <Wait en={en} error={selected.error} />}
+        <h3>{en ? 'Change history' : '修改记录'}</h3>
+        {list.data ? (
+          list.data.items.length ? (
+            list.data.items.map((w) => <ResultLine key={w.run} w={w} c={c} />)
           ) : (
-            <p className="muted">
-              {en
-                ? 'Files checked at refresh. The host checks again before delivery.'
-                : '已在刷新时核对工作目录，交付前宿主会再次检查。'}
-            </p>
-          )}
-          <ReviewPane
-            key={w.run}
-            tools={tools}
-            closeInspector={close}
-            run={w.run}
-            delivery={delivery}
-            attach={attach}
-            epoch={c.epoch}
-            evidence={evidence}
-            readOnly={!!blocked}
-          />
-        </>
-      ) : run && !selected.data ? (
-        <Wait en={en} error={selected.error} />
-      ) : null}
-      <h3>{en ? 'Change history' : '修改记录'}</h3>
-      {list.data ? (
-        list.data.items.length ? (
-          list.data.items.map((w) => <ResultLine key={w.run} w={w} c={c} />)
+            <div className="wb-empty">
+              <Icon name="diff" size={28} />
+              <b>{en ? 'No changes yet' : '暂无修改'}</b>
+              <span>
+                {en
+                  ? 'Start a Super or Work request to review changes and checks here.'
+                  : '用 Super 或 Work 开发后，可在这里查看文件改动和测试结果。'}
+              </span>
+              <button type="button" className="outline" onClick={() => c.open('chat')}>
+                {en ? 'Open chat' : '进入会话'}
+              </button>
+            </div>
+          )
         ) : (
-          <div className="wb-empty">
-            <Icon name="diff" size={28} />
-            <b>{en ? 'No changes yet' : '暂无修改'}</b>
-            <span>
-              {en
-                ? 'Start a Super or Work request to review changes and checks here.'
-                : '用 Super 或 Work 开发后，可在这里查看文件改动和测试结果。'}
-            </span>
-            <button type="button" className="outline" onClick={() => c.open('chat')}>
-              {en ? 'Open chat' : '进入会话'}
-            </button>
-          </div>
-        )
-      ) : (
-        <Wait en={en} error={list.error} />
-      )}
-      <Pager page={list} en={en} />
-    </div>
+          <Wait en={en} error={list.error} />
+        )}
+        <Pager page={list} en={en} />
+      </div>
+    </>
   );
 }
 export function Workspace(props: Props & { channel: Channel; access: Access }) {

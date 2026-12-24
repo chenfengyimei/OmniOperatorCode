@@ -1,0 +1,327 @@
+import type { ProductInput, ProductRun, WorkspaceItem } from '@omnioperator/pd-contracts';
+import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+import { requestBody } from './build-target.js';
+import { checksum } from './link.js';
+import { saveInstruction, saveResult } from './project-save.js';
+import { candidateFacts } from './review.js';
+import { readSteps } from './team-records.js';
+import { buildEvidence, proofSnapshot, verification } from './verification.js';
+import { workerNote } from './worker-thread.js';
+
+type Facts = ReturnType<typeof candidateFacts>;
+// A summary may refer back to a public link supplied in this request.
+// A Worker note cannot introduce a new destination into Main's prompt.
+function allowedLinks(value: string, request: string) {
+  const addresses = (s: string) => s.match(/https?:\/\/[^\s<>"'`[\]()，。；、！？]+/gi) ?? [];
+  const supplied = new Set(addresses(request));
+  if ((value.match(/https?:\/\//gi) ?? []).length !== addresses(value).length) return false;
+  for (const address of addresses(value)) {
+    if (!supplied.has(address)) return false;
+    try {
+      const url = new URL(address);
+      if (url.username || url.password || url.search || url.hash || address.includes('\\')) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+type Report = { text: string; seal: string };
+
+// Limit Main to the original approved request, a bounded Worker note and
+// verified results. No patch, file contents, credentials or tool arguments.
+export function reportInput(db: Journal, run: ProductRun, input: ProductInput, facts: Facts) {
+  const proof = proofSnapshot(db, run.id);
+  const last = proof.operations.at(-1);
+  requireThat(
+    !facts.mismatch &&
+      proof.candidate === facts.candidate &&
+      !proof.spec.verification &&
+      !proof.spec.direct &&
+      proof.operations.some((op) => op.kind === 'edit') &&
+      last?.kind === 'test' &&
+      last.test?.candidate === facts.candidate &&
+      last.test.status === 'passed' &&
+      last.test.exit === 0,
+    'REVIEW',
+  );
+  const note = workerNote(db, run.id);
+  const request = requestBody(input.text);
+  if (
+    !note ||
+    request.length > 4000 ||
+    !request ||
+    !allowedLinks(note, request) ||
+    /\x60{3}|\/Users\/|\/home\/|[A-Z]:\\/i.test(note)
+  )
+    return;
+  const proposals = readSteps(db, run.id).flatMap((step) => {
+    if (step.role !== 'worker' || step.state !== 'completed') return [];
+    const summary = explanation(step.summary, request);
+    return summary
+      ? [
+          {
+            worker: step.workerId.slice(0, 8),
+            files: step.files,
+            summary: Array.from(summary).slice(0, 320).join(''),
+          },
+        ]
+      : [];
+  });
+  const body = JSON.stringify({
+    request,
+    ...(proposals.length && { untrustedWorkerProposals: proposals }),
+    workerNote: note,
+    verified: {
+      changed: facts.changed,
+      created: facts.created,
+      lines: facts.lines,
+      finalIsolatedCheck: 'passed',
+      delivery: 'not applied',
+    },
+  });
+  if (body.length <= 6500) return cleanText(body);
+  return;
+}
+
+// Delivery and verification are rendered from live records only. Discard a
+// generic, overlong, unsafe or contradictory reply without asking again.
+export function explanation(reply: string, request = '') {
+  const text = cleanText(reply).trim();
+  if (
+    text.length < 6 ||
+    text.length > 1200 ||
+    !allowedLinks(text, requestBody(request)) ||
+    /(?:[<>{}]|[\x60]{3}|(?:^|\s)(?:\/Users\/|\/home\/|[A-Z]:\\)|写回|提交|部署|发布|上线|推送|落盘|保存到|写入项目|已应用|验收通过|工作区|工作目录|本地磁盘|\b(?:applied|committed|deployed|published|pushed|saved|merged|writeback|workspace|repository|disk)\b)/i.test(
+      text,
+    )
+  )
+    return;
+  return text;
+}
+
+function reportSeal(db: Journal, run: ProductRun, trust: number, text: string) {
+  return digest([
+    db.project,
+    run.session,
+    run.id,
+    run.key,
+    trust,
+    run.answer,
+    db.need('build-seal', run.id),
+    text,
+  ]);
+}
+export function storeReport(db: Journal, run: ProductRun, trust: number, text: string) {
+  db.put('main-report', run.id, { text, seal: reportSeal(db, run, trust, text) });
+}
+
+function storedReport(db: Journal, run: ProductRun, trust: number, request: string) {
+  try {
+    const report = db.get<Report>('main-report', run.id);
+    if (report && report.seal === reportSeal(db, run, trust, report.text))
+      return explanation(report.text, request);
+  } catch {
+    /* An optional report cannot invalidate an independently sealed build. */
+  }
+  return;
+}
+
+function deliveryText(db: Journal, id: string, en: boolean) {
+  const row = db.get<{ id: string; run: string; state: string }>('applied', id);
+  const record = row && db.get<{ run: string; state: string }>('ticket', row.id);
+  if (
+    db
+      .list<{ run: string; state: string }>('ticket')
+      .some((t) => t.run === id && (t.state === 'review' || t.state === 'writing')) ||
+    (row && (row.run !== id || record?.run !== id || row.state !== record.state))
+  )
+    return en ? 'Delivery needs inspection.' : '写回结果待核查。';
+  if (row?.state === 'applied') return en ? 'Recorded as applied to the project.' : '记录显示已写回项目。';
+  if (row?.state === 'restored') return en ? 'The write was undone.' : '已撤销写回。';
+  if (row?.state === 'committed') return en ? 'Recorded as committed.' : '记录显示已提交。';
+  return en ? 'No project write recorded.' : '尚无项目写回记录。';
+}
+
+// A preview represents one saved page, never a guessed URL or the latest
+// unrelated index.html. An old turn loses its shortcut if the bytes change.
+function savedPage(db: Journal, id: string, changed: string[]) {
+  const pages = changed.filter((name) => /\.html?$/i.test(name) && name.length <= 512 && publicPath(name));
+  const file = pages.find((name) => /(^|\/)index\.html?$/i.test(name)) ?? pages[0];
+  if (!file) return;
+  const index = db.get<number>('workspace', 'revision');
+  const item = db.get<WorkspaceItem[]>('workspace', 'index')?.find((entry) => entry.file === file);
+  if (!index || !item || item.size > 256 * 1024) return;
+  const text = db
+    .need<{ files: [string, string][] }>('candidate', id)
+    .files.find(([name]) => name === file)?.[1];
+  if (text && text.split('\n').length <= 2000 && item.digest === checksum(text)) return { index, ...item };
+  return;
+}
+
+function fileLink(file: string) {
+  // Unusual names remain literal. Never interpolate a name into Markdown syntax unchecked.
+  if (!publicPath(file) || file.length > 512 || !/^[\p{L}\p{N}_ ./-]+$/u.test(file))
+    return file.slice(0, 200);
+  return '[' + file + '](' + file.replaceAll(' ', '%20') + ')';
+}
+
+// Never replace the PD10 candidate receipt. Derive the WB08 answer on read,
+// so a later verification, write or undo cannot leave stale delivery claims.
+function describeBuild(
+  db: Journal,
+  run: ProductRun,
+  input: ProductInput,
+  trust: number,
+  includeSummary = true,
+  status = saveResult(db, run),
+) {
+  const en = !/\p{Script=Han}/u.test(requestBody(input.text));
+  try {
+    const facts = candidateFacts(db, run.id);
+    const proof = verification(db, run.id, trust);
+    requireThat(buildEvidence(db, run.id, trust, proof), 'REVIEW');
+    const names =
+      facts.changed
+        .slice(0, 8)
+        .map((f) => f.slice(0, 200))
+        .join(en ? ', ' : '、') + (facts.changed.length > 8 ? '…' : '');
+    const delivery = deliveryText(db, run.id, en);
+    if (facts.mismatch && facts.target) {
+      const goal =
+        facts.target.file +
+        (facts.target.lines
+          ? en
+            ? ' (' + facts.target.lines + ' lines)'
+            : '（' + facts.target.lines + ' 行）'
+          : '');
+      return en
+        ? 'Request not fulfilled. Requested ' + goal + '. The actual change was ' + names + '. ' + delivery
+        : '未完成这条需求。你要求' +
+            (facts.target.create ? '创建 ' : '修改 ') +
+            goal +
+            '，实际改动为 ' +
+            names +
+            '。当时的隔离检查没有验证你要求的文件。' +
+            delivery;
+    }
+    const count = facts.lines
+      ? en
+        ? ' (' + facts.lines + ' nonblank lines)'
+        : '（' + facts.lines + ' 行非空文本）'
+      : '';
+    const change = en
+      ? (facts.created ? 'Created ' : 'Edited ') + names + count + ' in isolation.'
+      : '隔离环境中' + (facts.created ? '新建了 ' : '修改了 ') + names + count + '。';
+    const checked =
+      proof?.state === 'passed'
+        ? en
+          ? 'Independent recheck passed.'
+          : '独立复验通过。'
+        : proof?.state === 'failed'
+          ? en
+            ? 'Independent recheck failed.'
+            : '独立复验失败。'
+          : proof?.state === 'review'
+            ? en
+              ? 'Recheck needs inspection.'
+              : '复验结果待核查。'
+            : en
+              ? 'Final isolated check passed.'
+              : '最终隔离检查通过。';
+    let summary = includeSummary && storedReport(db, run, trust, input.text);
+    // Work has no second model call. Use the same bounded report in both the
+    // main editor and Worker follow-ups, never in inherited model history.
+    if (includeSummary && db.get<{ direct?: true }>('binding', run.id)?.direct) {
+      try {
+        const note = workerNote(db, run.id);
+        if (note) summary = explanation(note, input.text);
+      } catch {
+        // Optional prose cannot obscure the verified result.
+      }
+    }
+    if (status === 'working') return en ? 'Working…' : '正在处理…';
+    if (status === 'conflict')
+      return en
+        ? 'The project changed. I stopped without overwriting your files. Should I use the latest version?'
+        : '项目内容有变化，我没有覆盖你的文件。要基于最新内容继续修改吗？';
+    const instruction = status === 'stopped' && saveInstruction(db, run.id);
+    if (
+      instruction &&
+      instruction.permission !==
+        (db.get<{ revision: number }>('session-permission', run.session)?.revision ?? 0)
+    )
+      return en
+        ? 'Permission changed before I could save the changes. Your files were left alone.'
+        : '会话权限已变更，我已停止保存，原文件保持不变。';
+    if (status === 'stopped')
+      return proof?.state === 'failed'
+        ? en
+          ? 'The changes failed the checks. I did not save them.'
+          : '修改没有通过检查，未保存到项目。'
+        : en
+          ? 'I could not finish saving the changes.'
+          : '本次修改未能保存到项目。';
+    if (status === 'uncertain')
+      return en
+        ? 'I could not confirm the final file contents. I did not repeat the write.'
+        : '暂时无法确认文件的最终内容，已停止重复写入。';
+    if (status === 'undone') return en ? 'Changes undone.' : '本次修改已撤销。';
+    if (status === 'saved') {
+      const lead = en
+        ? facts.created
+          ? 'Created '
+          : 'Updated '
+        : '已在当前项目' + (facts.created ? '新建 ' : '修改 ');
+      const end = en ? ' in the current project.' : '。';
+      if (!includeSummary) return lead + names + count + end;
+      const webPage = savedPage(db, run.id, facts.changed);
+      const fileNames =
+        facts.changed
+          .slice(0, 8)
+          .map(fileLink)
+          .join(en ? ', ' : '、') + (facts.changed.length > 8 ? '…' : '');
+      const heading = webPage
+        ? en
+          ? 'Page ' + (facts.created ? 'created' : 'updated')
+          : facts.created
+            ? '网页已创建'
+            : '网页已更新'
+        : en
+          ? 'Files ' + (facts.created ? 'created' : 'updated')
+          : facts.created
+            ? '文件已创建'
+            : '修改已完成';
+      const title = summary && /^#{1,6}\s+/.test(summary) ? '' : '## ' + heading + '\n\n';
+      const verified =
+        proof?.state === 'passed'
+          ? en
+            ? '\n\n**Verification**  Project checks passed.'
+            : '\n\n**验证结果**　项目检查已通过。'
+          : '';
+      const answer = title + (summary ? summary + '\n\n' : '') + lead + fileNames + count + end + verified;
+      return { answer, ...(webPage && { webPage }) };
+    }
+    return (
+      (summary ? summary + '\n\n' : '') + change + (en ? ' ' : '') + checked + (en ? ' ' : '') + delivery
+    );
+  } catch {
+    if (status)
+      return en
+        ? 'I cannot verify the final result. I will not repeat this change.'
+        : '我无法确认最终结果，已停止重复操作。';
+    return en
+      ? 'The original verification record could not be confirmed. Inspect the changes before continuing.'
+      : '无法核实原始验证记录，请先核查变更。';
+  }
+}
+
+export function buildReply(...args: Parameters<typeof describeBuild>) {
+  const reply = describeBuild(...args);
+  return typeof reply === 'string' ? { answer: reply } : reply;
+}
+
+export function buildAnswer(...args: Parameters<typeof describeBuild>) {
+  return buildReply(...args).answer;
+}

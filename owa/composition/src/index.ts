@@ -1,4 +1,5 @@
 import { bindControls, controls } from './control-store.js';
+import { results, workSources, workStore } from './work-store.js';
 import { bindArcs, type Governance } from '@omnioperator/arcs-sdk';
 import { manifest as contracts, assess } from '@omnioperator/contract-governance';
 import { manifest as acceptance } from '@omnioperator/acceptance-governance';
@@ -31,7 +32,7 @@ import {
   move,
   type Gate,
 } from '@omnioperator/owa-core';
-import type { RuntimeAdapter, Handle } from '@omnioperator/owa-adapters';
+import type { RuntimeAdapter, Handle, Observation } from '@omnioperator/owa-adapters';
 import { evidence, type Validator } from './evidence.js';
 import { communications } from './communication.js';
 import { interventions, type Transfer } from './intervention.js';
@@ -79,6 +80,8 @@ export function openProject(options: Options, detach = () => {}) {
       budget = validate('ow24', options.budget);
     const files = vault(options.directory),
       gov = governance(db);
+    const source = workSources.get(rt);
+    const work = source && workStore(db, source, profiles, perRun, budget, options.validator);
     const project = validate('ow02', {
       id: projectId,
       owner,
@@ -86,7 +89,8 @@ export function openProject(options: Options, detach = () => {}) {
       createdAt: db.createdAt,
       revision: 1,
     });
-    db.command(owner, 'project-init', ['project', projectId, budget], (emit) => {
+    const identity = ['project', projectId, budget];
+    db.command(owner, 'project-init', work ? [...identity, 'work-v1'] : identity, (emit) => {
       db.put('project', projectId, project);
       emit('ProjectCreated', projectId, 1);
       return true;
@@ -126,6 +130,13 @@ export function openProject(options: Options, detach = () => {}) {
         p = profiles.find((p) => p.id === t.profile);
       if (
         !p ||
+        t.assignment !== a.id ||
+        t.generation !== a.generation ||
+        t.goalRevision !== c.goalRevision ||
+        t.planId !== c.planId ||
+        reg.getGoal(t.goalId).revision !== c.goalRevision ||
+        reg.getPlan(t.goalId)?.id !== c.planId ||
+        (work && !work.allowed(t)) ||
         p.workspace !== c.workspace ||
         p.model !== c.model ||
         p.role !== c.role ||
@@ -134,9 +145,31 @@ export function openProject(options: Options, detach = () => {}) {
       )
         return false;
       if (c.policies.some((k) => db.get('revoked', k))) return false;
-      return c.relations.every((id) => {
+      if (
+        t.contracts.length !== c.contracts.length ||
+        t.contracts.some(
+          (id, index) =>
+            !db
+              .list<ReturnType<typeof arcs.getContract>>('ar.version')
+              .some(
+                (v) =>
+                  v.contract === id &&
+                  v.digest === c.contracts[index] &&
+                  v.agreement.participants.includes(t.workstream),
+              ),
+        )
+      )
+        return false;
+      if (arcs.getDependencies(t.workstream).some((d) => !d.ready)) return false;
+      const pinned = db.get<number[]>('relation-revisions', a.id);
+      return c.relations.every((id, index) => {
         const r = arcs.getRelationship(id);
-        return r.state === 'active' && r.until > now();
+        return (
+          (!pinned || pinned[index] === r.revision) &&
+          r.state === 'active' &&
+          r.from <= now() &&
+          r.until > now()
+        );
       });
     }
     function gate(t: Task, p: Profile): Gate {
@@ -190,7 +223,7 @@ export function openProject(options: Options, detach = () => {}) {
           [r.source, r.target].includes(t.workstream) &&
           r.contracts.some((id) => t.contracts.includes(id))
         ) {
-          if (r.state !== 'active' || r.until <= now()) reasons.push('relationship');
+          if (r.state !== 'active' || r.from > now() || r.until <= now()) reasons.push('relationship');
           else relations.push(r.id);
         }
       for (const dep of arcs.getDependencies(t.workstream)) if (!dep.ready) reasons.push('dependency');
@@ -203,12 +236,21 @@ export function openProject(options: Options, detach = () => {}) {
           t.contracts.includes(c.candidate.contract)
         )
           reasons.push('negotiation');
-      return { policies, relations, contracts, budget: { ...perRun, tokens }, reasons };
+      const budget = { ...perRun, tokens };
+      if (work && !work.allowed(t, budget)) reasons.push('capabilities');
+      return { policies, relations, contracts, budget, reasons };
     }
-    const s = scheduler(db, profiles, budget, gate, options.concurrency),
+    const s = scheduler(db, profiles, budget, gate, options.concurrency, work?.prepare, (a) => {
+        if (a.contract.relations.length)
+          db.put(
+            'relation-revisions',
+            a.id,
+            a.contract.relations.map((id) => arcs.getRelationship(id).revision),
+          );
+      }),
       reg = s.reg;
-    const proof = evidence(db, s, files, options.validator, authorized);
-    const main = mainAgent(db, s, profiles, { ...perRun, tools: 0, steps: 1 }, rt.main);
+    const proof = evidence(db, s, files, work?.guarded ?? options.validator, authorized);
+    const main = mainAgent(db, s, profiles, { ...perRun, tools: 0, steps: 1 }, rt.main, work?.preflight);
     const transfers = interventions(db, s, workers, (a, b) => {
       const old = profiles.find((p) => p.id === a),
         next = profiles.find((p) => p.id === b);
@@ -255,10 +297,40 @@ export function openProject(options: Options, detach = () => {}) {
       h.subscribe(() => schedule());
       return h;
     }
-    function start(a: Allocation, h: Handle) {
+    async function start(a: Allocation, h: Handle) {
       ensure(authorized(a) && !db.get('frozen', a.id), 'REVOKED');
-      if (a.state === 'reserved') s.start(a.id, h.run);
+      if (a.state === 'reserved') {
+        try {
+          work?.beforeStart(reg.getTask(a.taskId), h);
+        } catch (error) {
+          if (!(error instanceof Error) || error.message !== 'BUDGET' || h.observe()) throw error;
+          s.rejectDormant(a.id);
+          workers.delete(a.id);
+          await h.release();
+          return;
+        }
+        s.start(a.id, h.run);
+      }
       h.activate();
+    }
+    function observeReport(a: Allocation, h: Handle, r: Observation) {
+      const done = ['completed', 'failed', 'cancelled'].includes(r.state);
+      const t = reg.getTask(a.taskId);
+      const live =
+        done &&
+        authorized(a) &&
+        !db.get('control', 'stop') &&
+        !db.get('frozen', a.id) &&
+        t.state !== 'cancelling' &&
+        a.contract.deadline > now();
+      const publish = done && work ? work.capture(a, t, h, r, live) : undefined;
+      // Settle the original attempt even if its authority disappeared. It cannot produce accepted output.
+      const next = s.report(
+        a.id,
+        { ...r, runId: r.id, state: done && !live ? 'cancelled' : r.state },
+        publish,
+      );
+      return done && next.state !== 'waiting-review';
     }
     async function recover() {
       proof.recover();
@@ -273,9 +345,10 @@ export function openProject(options: Options, detach = () => {}) {
           );
           if (a.state === 'reserved') ensure(!r, 'STATE');
           if (r && ['completed', 'failed', 'cancelled'].includes(r.state)) {
-            s.report(a.id, { ...r, runId: r.id });
-            await h.release();
-            workers.delete(a.id);
+            if (observeReport(a, h, r)) {
+              await h.release();
+              workers.delete(a.id);
+            }
             continue;
           }
           if (t.state === 'paused' && r?.state === 'paused' && authorized(a) && !db.get('control', 'stop'))
@@ -299,7 +372,7 @@ export function openProject(options: Options, detach = () => {}) {
           }
           ensure(t.state !== 'cancelling', 'REVIEW');
           if (t.state === 'paused') throw Error('REVIEW');
-          start(a, h);
+          await start(a, h);
         } catch {
           suspend(a, 'recovery');
         }
@@ -370,8 +443,7 @@ export function openProject(options: Options, detach = () => {}) {
               )
             )
               alert(t.id, 'stalled');
-            s.report(a.id, { ...r, runId: r.id });
-            if (['completed', 'failed', 'cancelled'].includes(r.state)) {
+            if (observeReport(a, h, r)) {
               await h.release();
               workers.delete(a.id);
               monitor.release(a.id);
@@ -384,6 +456,7 @@ export function openProject(options: Options, detach = () => {}) {
           for (const t of reg.listTasks().filter((t) => t.state === 'verifying')) {
             try {
               if (!db.get('verified', t.assignment ?? '')) proof.verify(t.id);
+              work?.confirm(t);
               processRequests(db, s, t, profiles, gate);
               proof.accept(t.id);
             } catch {
@@ -391,7 +464,8 @@ export function openProject(options: Options, detach = () => {}) {
             }
           }
         const tasks = reg.listTasks();
-        for (const t of tasks) if (t.state === 'replanning') repair(db, s, t);
+        for (const t of tasks) if (!work && t.state === 'replanning') repair(db, s, t);
+        work?.finish(s, proof.valid);
         const holds = new Map<string, string>();
         for (const a of s.pending())
           for (const p of profiles) if (p.workspace === a.contract.workspace) holds.set(p.id, a.taskId);
@@ -400,7 +474,7 @@ export function openProject(options: Options, detach = () => {}) {
           const a = s.reserve();
           if (!a) break;
           try {
-            start(a, attach(a));
+            await start(a, attach(a));
           } catch {
             suspend(db.need('allocation', a.id), 'launch');
           }
@@ -428,12 +502,23 @@ export function openProject(options: Options, detach = () => {}) {
     }
     function report(id: string): Report {
       const tasks = reg.listTasks(id);
+      const plan = reg.getPlan(id);
+      const current = tasks.filter((t) => t.planId === plan?.id);
+      const summary = db.get<{ summary: string }>('summary', id);
+      const facts =
+        work && plan?.goalRevision === reg.getGoal(id).revision
+          ? work.describe(s, proof.valid, id)
+          : undefined;
+      const text =
+        summary && current.length && current.every(proof.valid)
+          ? summary.summary
+          : (facts?.answer ?? facts?.notice);
       return {
         goal: reg.getGoal(id),
         tasks,
         usage: s.accounts.usage(id),
         acceptance: db.list<Acceptance>('acceptance').filter((v) => tasks.some((t) => t.id === v.taskId)),
-        ...db.get<{ summary: string }>('summary', id),
+        ...(text ? { summary: text } : {}),
       };
     }
     const submit: ProjectClient['submit'] = async (key, input, spec) => {
@@ -517,14 +602,25 @@ export function openProject(options: Options, detach = () => {}) {
     }
     async function summarize(key: string, goalId: string) {
       const r = report(goalId);
+      const plan = reg.getPlan(goalId);
       ensure(
-        r.goal.state === 'completed' &&
+        plan &&
+          plan.goalRevision === r.goal.revision &&
+          r.goal.state === 'completed' &&
           r.acceptance.length &&
           r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
         'STATE',
       );
+      const once = fingerprint(['summary', goalId, r.goal.revision, plan.id, plan.revision]);
+      db.command(owner, fingerprint(['summary-request', key]), ['summary-request', once], (emit) => {
+        emit('SummaryRequested', goalId, r.goal.revision);
+        return true;
+      });
+      const saved = db.get<{ summary: string }>('summary', goalId);
+      if (saved) return saved.summary;
+      work?.maySummarize(s, r.goal, plan);
       const text = await main.ask(
-        key,
+        once,
         JSON.stringify({
           kind: 'summary',
           objective: r.goal.objective,
@@ -538,7 +634,7 @@ export function openProject(options: Options, detach = () => {}) {
         r.goal.deadline,
         r.goal,
       );
-      return db.command(owner, fingerprint(['summary', key]), ['summary', goalId], (emit) => {
+      return db.command(owner, once, ['summary', goalId, plan.id], (emit) => {
         ensure(
           !db.get('control', 'stop') &&
             r.tasks.filter((t) => t.planId === reg.getPlan(goalId)?.id).every(proof.valid),
@@ -558,6 +654,7 @@ export function openProject(options: Options, detach = () => {}) {
           .then(() => rt.close())
           .finally(() => {
             controls.delete(host);
+            results.delete(host);
             workers.clear();
             db.checkpoint();
             db.close();
@@ -604,6 +701,7 @@ export function openProject(options: Options, detach = () => {}) {
       goals: () => db.list<Goal>('goal'),
     });
     controls.set(host, bindControls(db, proof));
+    if (work) results.set(host, (id) => work.describe(s, proof.valid, id));
     return host;
   } catch (e) {
     db.close();

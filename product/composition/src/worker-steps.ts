@@ -1,0 +1,268 @@
+import { type FileEntry, replaceExact, textDigest } from '@omnioperator/cp-core';
+import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
+import { digest, type Journal } from '@omnioperator/product-store';
+import type { ModelSource } from '@omnioperator/rt-gateway';
+import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
+import { checkSuite, creationTarget, groupSuite, starterContent } from './build-files.js';
+import { checksum } from './link.js';
+import { hunk, recentReviews } from './review.js';
+import { proofSnapshot } from './verification.js';
+
+type Scope = Parameters<typeof creationTarget>[0] & {
+  project: string;
+  files: string[];
+  writable: string[];
+  suite: unknown;
+};
+type Call = WorkerThread['calls'][number];
+type Request = Parameters<ModelSource['stream']>[0];
+type Recorded = {
+  binding: string;
+  source?: string;
+  patch?: string;
+  created?: true;
+  test?: string;
+  auxiliary?: true;
+};
+type History = { project: string; run: string; steps: Record<number, Recorded> };
+
+function safe(text: string, limit: number) {
+  requireThat(typeof text === 'string' && text.length <= limit);
+  if (text.trim()) return cleanText(text);
+  requireThat(/^[\t\n\r ]*$/.test(text));
+  return text;
+}
+
+// Join the NEXT tool response to the exact call made by this developer.
+// Keep only bounded file views. Arguments, IDs, raw output and system messages
+// are never part of the saved detail. A display failure cannot block work.
+export function stepRecorder(db: Journal, run: string) {
+  const history: History = { project: db.project, run, steps: {} };
+  const reads = new Map<string, string>();
+  let pending: { id: string; hash: string; ordinal: number; call: Call } | undefined;
+  return {
+    sent(ordinal: number, call: Call, id: string, raw: string) {
+      pending = undefined;
+      // Providers can reuse IDs in a later batch. Only the immediately
+      // following exchange can answer this ordinal, even when the ID repeats.
+      if (!id) return;
+      try {
+        pending = { id, ordinal, call, hash: digest(JSON.parse(raw)) };
+      } catch {
+        // Invalid or incomplete calls have no attributable result.
+      }
+    },
+    received(request: Request) {
+      const ref = pending;
+      pending = undefined;
+      if (!ref) return false;
+      try {
+        const output = request.messages.at(-1);
+        const previous = request.messages.at(-2);
+        const call = previous?.calls?.[0];
+        if (
+          output?.role !== 'tool' ||
+          previous?.role !== 'assistant' ||
+          previous.calls?.length !== 1 ||
+          !call ||
+          call.id !== ref.id ||
+          output.callId !== ref.id ||
+          (call.name !== ref.call.name && !(call.name === 'definition' && ref.call.name === 'symbols'))
+        )
+          return false;
+        const args = JSON.parse(call.arguments);
+        const receipt = JSON.parse(output.content);
+        if (
+          receipt.callId !== ref.id ||
+          receipt.status !== 'ok' ||
+          receipt.effect === 'unknown' ||
+          digest(args) !== ref.hash
+        )
+          return false;
+        const detail: Recorded = { binding: digest(ref.call) };
+        const file = ref.call.file;
+        if (['symbols', 'definition', 'skill', 'mcp_query'].includes(call.name)) {
+          // Results and arguments from extensions can contain arbitrary
+          // private text. Record only that the original invocation returned.
+          detail.auxiliary = true;
+          history.steps[ref.ordinal] = detail;
+          return true;
+        }
+        const result = JSON.parse(receipt.untrustedData);
+        if (call.name === 'test') {
+          if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
+          detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
+        } else if (file && publicPath(file) && args.file === file && result.file === file) {
+          if (call.name === 'read') {
+            const source = safe(result.text, 8192);
+            if (textDigest(source) !== result.digest) return false;
+            reads.set(file, source);
+            detail.source = source;
+          } else if (call.name === 'edit') {
+            const left = reads.get(file);
+            reads.delete(file);
+            if (left === undefined) return false;
+            const right = safe(
+              replaceExact(left, {
+                path: file,
+                expected: args.expected,
+                before: args.before,
+                after: args.after,
+              }),
+              8192,
+            );
+            if (textDigest(right) !== result.digest) return false;
+            const spec = db.need<{ spec: Scope }>('disclosure', run).spec;
+            if (!spec.writable.includes(file)) return false;
+            if (creationTarget(spec) === file && left === starterContent(file)) detail.created = true;
+            detail.patch = safe(hunk(detail.created ? '' : left, right), 16384);
+          } else return false;
+        } else return false;
+        history.steps[ref.ordinal] = detail;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    save() {
+      db.put('worker-steps', run, { payload: history, seal: digest(history) });
+    },
+  };
+}
+
+// Only render a pinned check when it exactly matches a known product template.
+// Custom suites can contain sensitive arguments and are never echoed.
+function commandFor(spec: Scope) {
+  const group = spec.files.every(publicPath) ? groupSuite(spec.files) : undefined;
+  for (const file of spec.files) {
+    if (!publicPath(file)) continue;
+    try {
+      const cmd =
+        group && digest(group) === digest(spec.suite)
+          ? group
+          : checkSuite(file, spec.writable.includes(file), spec.target?.lines);
+      if (digest(cmd) !== digest(spec.suite)) continue;
+      const quoted = cmd.args.map((arg) =>
+        /^[a-z0-9_./=-]+$/i.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'",
+      );
+      return safe([cmd.program, ...quoted].join(' '), 3072);
+    } catch {
+      // A different entry may be the selected test.
+    }
+  }
+  return null;
+}
+
+// An old operation can identify a snapshot by its original result digest.
+// Never substitute a file from the current working directory for that read.
+function matches(op: { key: string; digest: string }, file: string, text: string) {
+  const full = JSON.stringify({ key: op.key, result: { file, text } });
+  const compact = JSON.stringify({
+    key: op.key,
+    result: { file, bytes: Buffer.byteLength(text), sha256: checksum(text) },
+  });
+  return op.digest === checksum(full) || op.digest === checksum(compact);
+}
+
+export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: number) {
+  const { project, trust, generation, session, run, cursor, calls, operations } = thread;
+  const call = calls[ordinal - 1];
+  requireThat(call && ordinal >= 1 && ordinal <= 32, 'DENIED');
+  const result: WorkerStep = {
+    project,
+    trust,
+    generation,
+    session,
+    run,
+    cursor,
+    ordinal,
+    ...call,
+    status: 'requested',
+    source: null,
+    patch: null,
+    command: null,
+    exit: null,
+    aggregate: false,
+    created: false,
+  };
+  const stored = db.get<{ payload: History; seal: string }>('worker-steps', run);
+  if (stored)
+    requireThat(
+      stored.payload.run === run &&
+        stored.payload.project === project &&
+        digest(stored.payload) === stored.seal,
+      'REVIEW',
+    );
+  const item = stored?.payload.steps[ordinal];
+  if (item) requireThat(item.binding === digest(call), 'CONFLICT');
+  const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
+  if (!spec || spec.project !== project || spec.verification) return workerStep(result);
+  const file = call.file;
+  if (file) requireThat(publicPath(file) && spec.files.includes(file), 'DENIED');
+  if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
+  if (call.name === 'test') result.command = commandFor(spec);
+  if (file && call.name === 'read' && item?.source !== undefined) {
+    result.source = safe(item.source, 8192);
+    result.status = 'returned';
+  }
+  if (file && call.name === 'edit' && item?.patch && spec.writable.includes(file)) {
+    result.patch = safe(item.patch, 16384);
+    result.created = !!item.created;
+    result.status = 'returned';
+  }
+  // readWorkerThread has already checked the original receipt set. A single
+  // matching test or an exact returned test digest is required for an exit.
+  if (!operations.length || result.status === 'returned') return workerStep(result);
+  const proof = proofSnapshot(db, run);
+  const sameKind = proof.operations.filter((op) => op.kind === call.name);
+  const single = calls.filter((c) => c.name === call.name).length === 1 && sameKind.length === 1;
+  if (call.name === 'test') {
+    const tests = sameKind.filter(
+      ({ test }) =>
+        test &&
+        (item?.test
+          ? item.test === digest([test.candidate, test.status, test.exit, test.outputDigest])
+          : single),
+    );
+    const checked = tests.length === 1 && tests[0]?.test;
+    if (
+      checked &&
+      (checked.status === 'passed' || checked.status === 'failed') &&
+      checked.exit !== null &&
+      Number.isSafeInteger(checked.exit) &&
+      checked.exit >= 0 &&
+      checked.exit <= 255 &&
+      (checked.status === 'passed') === (checked.exit === 0)
+    ) {
+      result.exit = checked.exit;
+      result.status = checked.status;
+    }
+  } else if (file && !item && single && call.name === 'read') {
+    const undo = db.get<{ original: FileEntry[]; candidate: string }>('undo', run);
+    const original = undo?.candidate === proof.candidate ? new Map(undo.original).get(file) : undefined;
+    const final = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
+    const old =
+      creationTarget(spec) === file
+        ? starterContent(file)
+        : original !== undefined
+          ? Buffer.from(original, 'base64').toString('utf8')
+          : undefined;
+    for (const text of [old, final]) {
+      if (text === undefined || !sameKind[0] || !matches(sameKind[0], file, text)) continue;
+      result.source = safe(text, 8192);
+      result.status = 'returned';
+      break;
+    }
+  } else if (file && !item && call.name === 'edit' && spec.writable.includes(file)) {
+    const review = recentReviews(db, trust, run)[0];
+    const change = review?.changes.find((c) => c.file === file);
+    if (change && change.patch.length <= 16384) {
+      result.patch = safe(change.patch, 16384);
+      result.created = review?.create === file;
+      const text = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
+      result.aggregate = !(single && text !== undefined && sameKind[0] && matches(sameKind[0], file, text));
+      if (!result.aggregate) result.status = 'returned';
+    }
+  }
+  return workerStep(result);
+}

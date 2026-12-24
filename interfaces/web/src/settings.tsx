@@ -575,7 +575,7 @@ export function ProviderSettings({
         <p>
           {en
             ? 'Open the full workbench from the updated local launcher to manage connections.'
-            : '请从新版启动器打开完整工作台管理连接。'}
+            : '请从本机启动器直连工作台管理连接。'}
         </p>
       ) : busy ? (
         <p role="status">{en ? 'Checking the saved connection…' : '正在保存并核对连接…'}</p>
@@ -1306,13 +1306,13 @@ function ConversationSettings({
             <button
               type="button"
               key={mode}
-              aria-pressed={activeMode(p.value?.mode ?? 'ask') === mode}
+              aria-pressed={activeMode(p.value?.mode ?? 'build') === mode}
               disabled={!p.value || p.busy || (mode === 'work' && !p.workMode)}
               onClick={() => void p.change({ mode })}
             >
               <b>
                 {textModes[mode]}
-                {activeMode(p.value?.mode ?? 'ask') === mode && <Icon name="check" size={14} />}
+                {activeMode(p.value?.mode ?? 'build') === mode && <Icon name="check" size={14} />}
               </b>
               <span>{modeInfo[mode][i]}</span>
             </button>
@@ -1343,18 +1343,34 @@ function ConversationSettings({
         )}
       </div>
       <div className="settings-card settings-fields">
-        <h3>{en ? 'Conversation permissions' : '会话权限'}</h3>
+        <h3>{en ? 'Default permission for new chats' : '新会话默认权限'}</h3>
         <p className="muted">
           {en
-            ? 'Choose beside the mode selector in each chat. New conversations ask first.'
-            : '在会话输入框的模式旁选择权限。新会话默认请求批准，切换项目不会沿用授权。'}
+            ? 'This setting is used when a new chat is created. Existing chats keep their own saved permission.'
+            : '只影响新建会话，已有会话继续使用各自保存的权限。'}
         </p>
-        {(['ask', 'assist', 'full'] as const).map((m) => (
-          <div key={m}>
-            <b>{permissionLabels[m][i]}</b>
-            <p className="muted">{permissionDescriptions[m][i]}</p>
-          </div>
-        ))}
+        <div className="permission-help-grid">
+          {(['ask', 'assist', 'full'] as const).map((m) => (
+            <button
+              type="button"
+              key={m}
+              aria-pressed={(p.value?.permission ?? 'ask') === m}
+              disabled={!p.value || p.busy}
+              onClick={() => void p.change({ permission: m })}
+            >
+              <b>
+                {permissionLabels[m][i]}
+                {(p.value?.permission ?? 'ask') === m && <Icon name="check" size={14} />}
+              </b>
+              <span>{permissionDescriptions[m][i]}</span>
+            </button>
+          ))}
+        </div>
+        <small className="settings-note">
+          {en
+            ? 'You can still choose a different permission in an individual chat. Changing models resets that chat to ask first.'
+            : '你仍可在单个会话中选择其他权限。切换模型后，该会话会恢复为逐次请求批准。'}
+        </small>
       </div>
     </div>
   );
@@ -1431,7 +1447,7 @@ function UsageSettings({
   );
 }
 
-export function SettingsPage({
+function SettingsPage({
   personal,
   project,
   en,
@@ -1679,12 +1695,7 @@ export function SettingsPage({
   );
 }
 
-/**
- * Settings are a task interruption rather than a route. Keep the current
- * conversation mounted behind this native dialog so its draft, selection and
- * scroll position survive closing the window. The classic settings route still
- * renders SettingsPage directly for old links.
- */
+// Keep the current conversation and its draft mounted while settings are open.
 export function SettingsOverlay({ close, ...props }: SettingsProps & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useDismissBackdrop(close);

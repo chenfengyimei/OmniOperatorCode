@@ -2,6 +2,116 @@ import { test, expect } from 'vitest';
 import { RuntimeFault, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
 import { mock, answer, calls, port, settled } from './fixtures.ts';
 import { fixture } from './runner.ts';
+
+const editParameters = {
+  edit: JSON.stringify({
+    type: 'object',
+    properties: { after: { type: 'string', maxLength: 2048 } },
+    required: ['after'],
+    additionalProperties: false,
+  }),
+};
+function replacement(after: string) {
+  const frames = calls('edit');
+  frames[0] = { kind: 'call', id: 'edit', name: 'edit', index: 0, arguments: JSON.stringify({ after }) };
+  return frames;
+}
+
+test('an oversized required edit is corrected before admission and only the valid edit is submitted', async () => {
+  const attempts: ModelRequest[] = [];
+  const submitted: unknown[] = [];
+  const plan = [calls('read'), replacement('x'.repeat(2049)), replacement('short'), calls('test'), answer()];
+  const f = fixture(
+    mock((request) => {
+      attempts.push(request);
+      return plan.shift() ?? answer();
+    }),
+    {
+      ...port,
+      async submit(_, id, args) {
+        submitted.push(args);
+        return settled(id);
+      },
+    },
+    {},
+    true,
+    ['read', 'edit', 'test'],
+    ['edit', 'test'],
+    editParameters,
+  );
+  try {
+    const id = f.runner.submit('build an HTML page');
+    await f.runner.idle();
+    const run = f.run(id);
+    expect(run.view.state).toBe('completed');
+    expect(run.intents.map((i) => i.call.name)).toEqual(['read', 'edit', 'test']);
+    expect(submitted).toEqual([{}, { after: 'short' }, {}]);
+    expect(run.charges.map((c) => c.status)).toEqual(Array(5).fill('known'));
+    expect(attempts[2]?.messages.at(-1)?.content).toContain('maxLength');
+    expect(JSON.stringify(attempts[2]?.messages)).not.toContain('x'.repeat(2049));
+  } finally {
+    await f.close();
+  }
+});
+
+test('an unmetered earlier read prevents an edit correction even when the edit usage is known', async () => {
+  const read = calls('read').filter((frame) => frame.kind !== 'usage');
+  const plan = [read, replacement('x'.repeat(2049)), replacement('short')];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    port,
+    {},
+    true,
+    ['read', 'edit'],
+    ['edit'],
+    editParameters,
+  );
+  try {
+    const id = f.runner.submit('build');
+    await f.runner.idle();
+    const run = f.run(id);
+    expect(run.view.reason).toBe('INVALID');
+    expect(run.intents.map((i) => i.call.name)).toEqual(['read']);
+    expect(run.charges.map((c) => c.status)).toEqual(['unknown', 'known']);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(['invalid', 'unknown usage', 'ordinary', 'batch', 'unauthorized'] as const)(
+  'invalid calls never reach a tool and correction stays bounded: %s',
+  async (scenario) => {
+    const frames = replacement('x'.repeat(2049));
+    if (scenario === 'unknown usage') frames.splice(2, 1);
+    if (scenario === 'batch')
+      frames.splice(1, 0, { kind: 'call', id: 'two', name: 'edit', index: 1, arguments: '{}' });
+    if (scenario === 'unauthorized')
+      frames[0] = { kind: 'call', id: 'other', name: 'other', index: 0, arguments: '{}' };
+    const f = fixture(
+      mock(() => frames),
+      port,
+      {},
+      scenario !== 'ordinary',
+      ['edit'],
+      ['edit'],
+      editParameters,
+    );
+    try {
+      const id = f.runner.submit('build');
+      await f.runner.idle();
+      const run = f.run(id);
+      expect(run.intents).toHaveLength(0);
+      expect(run.attempts).toHaveLength(scenario === 'invalid' ? 2 : 1);
+      expect(run.view.reason).toBe(
+        scenario === 'invalid' ? 'NO_PROGRESS' : scenario === 'unauthorized' ? 'DENIED' : 'INVALID',
+      );
+      if (scenario === 'unknown usage') expect(run.charges[0]?.status).toBe('unknown');
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 test('serialized turns, tool feedback in order, duplicate submit, safe pause and steer', async () => {
   const requests: ModelRequest[] = [];
   const f = fixture(

@@ -1,6 +1,7 @@
 import {
   type HistoryEntry,
   type Message,
+  type ModelRequest,
   type Summary,
   type ToolSpec,
   ensure,
@@ -32,6 +33,7 @@ interface Group {
   start: number;
   messages: Message[];
   current: boolean;
+  runId: string;
 }
 function groupHistory(input: ContextInput) {
   const groups: Group[] = [];
@@ -41,10 +43,7 @@ function groupHistory(input: ContextInput) {
       prior = groups.at(-1);
     ensure(m.role !== 'system', 'DENIED');
     if (m.role === 'tool') {
-      ensure(
-        prior && pending.shift() === m.callId && prior.current === (item.runId === input.runId),
-        'CORRUPT',
-      );
+      ensure(prior && pending.shift() === m.callId && prior.runId === item.runId, 'CORRUPT');
       prior.messages.push(m);
       continue;
     }
@@ -58,7 +57,7 @@ function groupHistory(input: ContextInput) {
       input.history[i - 1]?.runId === item.runId
     )
       continue;
-    groups.push({ start: i, messages: [m], current: item.runId === input.runId });
+    groups.push({ start: i, messages: [m], current: item.runId === input.runId, runId: item.runId });
   }
   ensure(!pending.length, 'CORRUPT');
   return groups;
@@ -132,8 +131,20 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   // Make room by removing only whole, optional exchanges.
   for (const g of groups) {
     const withSummary = [fixed, note, ...groups.filter((x) => chosen.has(x)).flatMap((x) => x.messages)];
-    if (fits(withSummary)) return finish(withSummary, dropped, summary);
+    if (fits(withSummary))
+      return finish(
+        withSummary,
+        groups.filter((g) => !chosen.has(g)).reduce((n, g) => n + g.messages.length, 0),
+        summary,
+      );
     if (!mandatory.includes(g)) chosen.delete(g);
   }
   return finish(messages, dropped);
+}
+
+/** Validate the fully assembled RT06 envelope, including the model name and tool definitions. */
+export function requestSize(raw: ModelRequest) {
+  const request = validate('rt06', raw);
+  for (const m of request.messages) validate('rt04', m);
+  return Math.max(estimate(request.messages, request.tools), bytes.encode(JSON.stringify(request)).length);
 }

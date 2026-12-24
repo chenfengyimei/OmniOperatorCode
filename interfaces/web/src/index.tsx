@@ -1,4 +1,3 @@
-import { conversationName } from './request-text.js';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -14,6 +13,7 @@ import {
 } from './board/data.js';
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
+import { workStatus } from './board/progress.js';
 import { BrowserPending } from './browser-access.ts';
 import { useBuildDefaults } from './build-defaults.js';
 import {
@@ -34,7 +34,7 @@ import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
-import { Files, Inbox, type Item, Organization, Recovery } from './inspect.js';
+import { Files, Inbox, type Item, Recovery } from './inspect.js';
 import { InspectorDivider } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
@@ -46,20 +46,19 @@ import { usePreferences } from './preferences.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
+import { conversationName } from './request-text.js';
 import { ConversationMatches } from './search.js';
-import { ProfileMenu, SettingsOverlay, SettingsPage, type SettingsSection } from './settings.js';
-import { workStatus } from './board/progress.js';
+import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
+import { RailMenu, SessionOptions } from './sidebar.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
 
-const nav: [Page, IconName, string, string][] = [
-  ['chat', 'chat', '对话', 'Chat'],
-  ['approval', 'bell', '审批中心', 'Approvals'],
+const commandsList: [Page, IconName, string, string][] = [
+  ...destinations,
+  ...sections.filter(([page]) => !destinations.some(([key]) => key === page)),
   ['files', 'folder', '项目源码', 'Source'],
-  ['organization', 'graph', 'OWA 工作台', 'Orchestration'],
-  ['collaboration', 'arcs', 'ARCS 协作', 'Collaboration'],
   ['intervention', 'branch', '动态介入', 'Intervention'],
   ['recovery', 'history', '核查与恢复', 'Recovery'],
-  ['health', 'shield', '环境与用量', 'Health & usage'],
+  ['team', 'arcs', '团队观察', 'Team observation'],
 ];
 
 function LaunchHelp({ en, projectId }: { en: boolean; projectId?: string | undefined }) {
@@ -157,9 +156,6 @@ function ProjectView({
   theme: (value: boolean) => void;
 }) {
   const { session, page, panel, run } = view;
-  const [enabled, toggleBoard] = useState(
-    channel.direct || sections.some(([p]) => p === page) || page === 'team',
-  );
   const [trail, focus] = useState<Focus[]>([]);
   const [snapshot, set] = useState<Snapshot>(),
     [epoch, bump] = useState(0),
@@ -188,6 +184,7 @@ function ProjectView({
   }
   const bookmarks = useRef(new Map<string, Bookmark>()).current;
   const drafts = useRef(new Map<string, ComposerDraft>()).current;
+  const [chatBusy, setChatBusy] = useState(false);
   const [composerMode, setComposerMode] = useState<Run['mode']>('ask');
   const modes = useRef(new Map<string, Run['mode']>()).current;
   const permissions = useRef(new Map<string, Grant>()).current;
@@ -222,8 +219,8 @@ function ProjectView({
   const profile = usePreferences(project, request, channel.setup && access.mode === 'work');
   const build = useBuildDefaults(
     request,
-    channel.defaults && profile.enabled && online && !covered,
-    snapshot,
+    channel.defaults && profile.enabled,
+    online && !covered ? snapshot : undefined,
     profile,
     refresh,
   );
@@ -256,22 +253,22 @@ function ProjectView({
   // so switching tabs cannot select a review again on a later refresh.
   const openPanel = useEffectEvent(() => {
     if (!inspectorOpen) return;
+    if (panel === 'worker' && !channel.workerThread) return navigate({ ...home, session }, true);
     if (panel && panel !== 'tabs') shortcuts.openView(panel, { session, run });
     else if (!shortcuts.current) shortcuts.append();
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: process the initial locator and subsequent history visits once.
   useLayoutEffect(() => openPanel(), [inspectorOpen, panel, session, run]);
-  const modern = enabled && channel.board;
   const overview = usePage(
     { request, project, generation, epoch, cursor: snapshot?.cursor ?? 0 },
     { action: 'overview' },
-    modern && !covered,
+    !covered,
   );
   const total = overview.data?.pending ?? snapshot?.pending ?? 0;
   const selectedApproval = usePage(
     { request, project, generation, epoch, cursor: snapshot?.cursor ?? 0 },
     { action: 'overview', session, run },
-    modern && !covered && page === 'approval' && !!run && !!session,
+    !covered && page === 'approval' && !!run && !!session,
   );
   const [loading, load] = useState(false);
   const error = useCallback((e: unknown) => warn(describe(e, en)), [en]);
@@ -284,8 +281,21 @@ function ProjectView({
     session,
     snapshot?.model?.revision ?? 0,
     refresh,
+    channel.sessionPermissions,
+    events,
   );
-  const controls = { project, request, lang: en, error, refresh, allow };
+  const controls = {
+    project,
+    generation,
+    request,
+    lang: en,
+    error,
+    refresh,
+    allow,
+    projectResults: channel.projectResults,
+    teams: channel.teams,
+    workerStep: channel.workerStep,
+  };
   const edits = useOperationReceipt(controls);
   const scan = useOperationReceipt(controls);
   const branch = useBranchCreation(controls, session);
@@ -319,6 +329,7 @@ function ProjectView({
   const railHidden = narrow ? !menuOpen : collapsed;
   const hiddenBefore = useRef(railHidden);
   const railFocus = useRef(false);
+  const focusOnLaunch = useRef(channel.direct && page === 'chat' && !session && !panel);
   useLayoutEffect(() => {
     const track = (e: FocusEvent) => {
       railFocus.current = navigation.current?.contains(e.target as Node) ?? false;
@@ -375,7 +386,6 @@ function ProjectView({
   const showInspector = () => navigate({ ...home, session, run: threadRun, panel: 'tabs' });
   const route = (v: Page) => {
     if (
-      modern &&
       page === 'chat' &&
       (v === 'tree' ||
         v === 'agents' ||
@@ -391,14 +401,13 @@ function ProjectView({
       showInspector();
       return;
     }
-    if (modern && v === 'collaboration' && page !== 'agents' && page !== 'intervention') v = 'agents';
-    if (channel.board && sections.some(([p]) => p === v)) toggleBoard(true);
+    if (v === 'collaboration' && page !== 'agents' && page !== 'intervention') v = 'agents';
     focus([]);
     navigate({
       ...view,
       page: v,
       point: undefined,
-      ...(modern && v !== 'chat' ? { panel: undefined, run: '' } : {}),
+      ...(v !== 'chat' ? { panel: undefined, run: '' } : {}),
     });
     drawer(false);
     show('');
@@ -420,7 +429,7 @@ function ProjectView({
       edited={() =>
         !!quote ||
         shortcuts.edited() ||
-        !!branch.pending ||
+        branch.entries.size > 0 ||
         !!commands.entries.length ||
         decisions.entries.size > 0 ||
         edits.busy ||
@@ -459,63 +468,55 @@ function ProjectView({
       navigate({ ...view, session: target });
     } else openChat(target);
   }
-  const board: Board | undefined =
-    modern && snapshot
-      ? {
-          recovery: channel.recovery,
-          project,
-          generation,
-          request,
-          epoch,
-          cursor: snapshot.cursor,
-          snapshot,
-          en,
-          name: project.name,
-          page,
-          session,
-          run,
-          overview: overview.data,
-          ...(page === 'chat' &&
-            reviews?.session === session &&
-            reviews.cursor === snapshot.cursor && { prompt: reviews.prompt, topics: reviews.topics }),
-          folders: () => show('projects'),
-          inspect: ({ run, session, task, tab }) =>
-            focus((history) => [
-              ...history.slice(-15),
-              { run, session, ...(task ? { task } : {}), ...(tab !== undefined ? { tab } : {}) },
-            ]),
-          open: (next, source) => {
-            focus([]);
-            if (source) navigate({ ...home, page: next, session: source.session, run: source.run });
-            else route(next);
+  const board: Board | undefined = snapshot
+    ? {
+        recovery: channel.recovery,
+        project,
+        generation,
+        request,
+        epoch,
+        cursor: snapshot.cursor,
+        snapshot,
+        en,
+        name: project.name,
+        page,
+        session,
+        run,
+        overview: overview.data,
+        ...(page === 'chat' &&
+          reviews?.session === session &&
+          reviews.cursor === snapshot.cursor && { prompt: reviews.prompt, topics: reviews.topics }),
+        folders: () => show('projects'),
+        ...(channel.workerThread && {
+          worker: ({ session: origin, run: id }: { session: string; run: string }, profile?: string) => {
+            shortcuts.openView('worker', { session: origin, run: id, reviewer: profile === 'reviewer' });
+            navigate({ ...home, session: origin, panel: 'tabs' });
           },
-        }
-      : undefined;
+        }),
+        inspect: ({ run, session, task, tab }) =>
+          focus((history) => [
+            ...history.slice(-15),
+            { run, session, ...(task ? { task } : {}), ...(tab !== undefined ? { tab } : {}) },
+          ]),
+        open: (next, source) => {
+          focus([]);
+          if (source) navigate({ ...home, page: next, session: source.session, run: source.run });
+          else route(next);
+        },
+      }
+    : undefined;
   const target = trail.at(-1);
   const boardPage = sections.some(([p]) => p === page) || page === 'team';
   const previousSession = useRef(session);
   const previousEditor = useRef(editorKey);
   const mounted = useRef(false);
+  const pinFirst = channel.sessionOptions;
   const selectedState = snapshot?.items.find((row) => row.id === session)?.state;
   // A restored conversation leaves the archive. Keep it visible in the
   // rail without overriding a later manual switch back to archived chats.
   useLayoutEffect(() => {
     if (selectedState === 'open') archive(false);
   }, [selectedState]);
-  useEffect(() => {
-    if (modern && overview.error === 'INVALID') {
-      toggleBoard(false);
-      if (boardPage) navigate(home, true);
-      warn(
-        en
-          ? 'Classic view opened. The project host lacks WB 1.8.'
-          : '项目宿主未提供 WB 1.8，已打开兼容界面。',
-      );
-    }
-  }, [modern, overview.error, boardPage, navigate, en]);
-  useEffect(() => {
-    if (!modern && boardPage) navigate(home, true);
-  }, [modern, boardPage, navigate]);
   useEffect(() => {
     if (covered) focus([]);
   }, [covered]);
@@ -538,11 +539,30 @@ function ProjectView({
     if (!continuing) {
       if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
       else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
-      else if (mounted.current || page !== 'board') heading.current?.focus({ preventScroll: true });
+      else if (mounted.current || (page !== 'board' && !focusOnLaunch.current))
+        heading.current?.focus({ preventScroll: true });
     }
     mounted.current = true;
     lastPanel.current = panel;
   }, [page, session, panel, editorKey]);
+  useLayoutEffect(() => {
+    if (!focusOnLaunch.current || !snapshot) return;
+    focusOnLaunch.current = false;
+    if (
+      !narrow &&
+      !covered &&
+      !modal &&
+      !settingsOpen &&
+      !document.hidden &&
+      page === 'chat' &&
+      !session &&
+      !panel &&
+      document.activeElement === document.body
+    )
+      document
+        .querySelector<HTMLTextAreaElement>('main .thread .composer textarea')
+        ?.focus({ preventScroll: true });
+  }, [snapshot, narrow, covered, modal, settingsOpen, page, session, panel]);
   useLayoutEffect(() => {
     if (!narrow && navOpen) drawer(false);
     if (covered || modal) return;
@@ -626,7 +646,12 @@ function ProjectView({
     };
     document.addEventListener('visibilitychange', stopWaiting);
     async function read() {
-      const snapshot = await request<Snapshot>({ action: 'snapshot', after: 0, watermark: 0 });
+      const snapshot = await request<Snapshot>({
+        action: 'snapshot',
+        after: 0,
+        watermark: 0,
+        ...(pinFirst && { pinFirst }),
+      });
       if (live) {
         known.current = snapshot.cursor;
         refreshed.current = tick;
@@ -707,13 +732,27 @@ function ProjectView({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [request, tick, session, error, missing, drafts, bookmarks, modes, sessionModels, permissions, forget]);
+  }, [
+    request,
+    tick,
+    session,
+    error,
+    missing,
+    drafts,
+    bookmarks,
+    modes,
+    sessionModels,
+    permissions,
+    forget,
+    pinFirst,
+  ]);
   const more = async () => {
     if (!snapshot || snapshot.next === null || loading) return;
     load(true);
     try {
       const older = await request<Snapshot>({
         action: 'snapshot',
+        ...(pinFirst && { pinFirst }),
         after: snapshot.next,
         watermark: snapshot.cursor,
       });
@@ -725,7 +764,7 @@ function ProjectView({
       load(false);
     }
   };
-  const conversation = page === 'chat' && (modern || channel.direct);
+  const conversation = page === 'chat';
   const activeGoal = snapshot?.items.find(
     (s) => s.id === overview.data?.items[0]?.session && s.state !== 'cleared',
   );
@@ -738,19 +777,7 @@ function ProjectView({
           : en
             ? 'New conversation'
             : '新对话'
-      : page === 'settings'
-        ? en
-          ? 'Settings'
-          : '设置'
-        : (modern
-            ? [
-                ...destinations,
-                ...sections,
-                ['team', 'arcs', '团队观察', 'Team observation'] as const,
-                ...nav,
-              ]
-            : nav
-          ).find((n) => n[0] === page)?.[en ? 3 : 2];
+      : commandsList.find(([key]) => key === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
   // The overview is ordered with active runs first, newest first within each group.
   // Only hint at a session's current state when that row is already available.
@@ -758,12 +785,12 @@ function ProjectView({
   for (const item of overview.data?.items ?? []) {
     if (!signals.has(item.session)) signals.set(item.session, workStatus(item, item.tasks, overview.data));
   }
-  const button = ([target, icon, zh, eng]: (typeof nav)[number]) => (
+  const button = ([target, icon, zh, eng]: (typeof commandsList)[number]) => (
     <button
       key={target}
       type="button"
-      aria-current={(modern ? parent(page) : page) === target ? 'page' : undefined}
-      className={'nav ' + ((modern ? parent(page) : page) === target ? 'selected' : '')}
+      aria-current={parent(page) === target ? 'page' : undefined}
+      className={'nav ' + (parent(page) === target ? 'selected' : '')}
       onClick={() => route(target)}
     >
       <Icon name={icon} />
@@ -771,26 +798,68 @@ function ProjectView({
       {target === 'approval' && total > 0 && <b className="badge">{total}</b>}
     </button>
   );
+  const newConversation = () => {
+    openChat('');
+    requestAnimationFrame(() => {
+      if (window.location.hash.endsWith('/c/new') && !document.hidden)
+        document
+          .querySelector<HTMLTextAreaElement>('main .composer textarea')
+          ?.focus({ preventScroll: true });
+    });
+  };
   const folderButton = (
-    <button
-      type="button"
-      className="project"
-      aria-haspopup="dialog"
-      title={en ? 'Open or switch projects' : '打开或切换项目'}
-      onClick={() => show('projects')}
-    >
-      <span className="cube">
-        <Icon name="folder" size={19} />
-      </span>
-      <span>
-        <b>{project.name}</b>
-        <small>
-          {en ? 'Projects & folders' : '工作目录 · 切换项目'}
-          {access.projects.length > 1 && ' (' + access.projects.length + ')'}
-        </small>
-      </span>
-      <Icon name="down" />
-    </button>
+    <div className="project-row">
+      <button
+        type="button"
+        className="project"
+        aria-haspopup="dialog"
+        title={en ? 'Open or switch projects' : '打开或切换项目'}
+        onClick={() => show('projects')}
+      >
+        <span className="cube">
+          <Icon name="folder" size={19} />
+        </span>
+        <span>
+          <b>{project.name}</b>
+          <small>
+            {en ? 'Projects & folders' : '工作目录 · 切换项目'}
+            {access.projects.length > 1 && ' (' + access.projects.length + ')'}
+          </small>
+        </span>
+      </button>
+      <RailMenu
+        en={en}
+        label={en ? 'Project actions' : '项目操作'}
+        items={[
+          {
+            icon: 'folder',
+            name: en ? 'Open or switch projects' : '打开或切换项目',
+            run: () => show('projects'),
+          },
+          { icon: 'code', name: en ? 'Browse project files' : '浏览项目文件', run: () => route('files') },
+          {
+            icon: older ? 'history' : 'archive',
+            name: older
+              ? en
+                ? 'Recent conversations'
+                : '最近会话'
+              : en
+                ? 'Archived conversations'
+                : '已归档会话',
+            run: () => archive(!older),
+          },
+        ]}
+      />
+      <button
+        type="button"
+        className="project-new"
+        title={en ? 'New conversation' : '新建会话'}
+        aria-label={en ? 'New conversation in this project' : '在当前项目新建会话'}
+        onClick={newConversation}
+      >
+        <Icon name="compose" size={17} />
+      </button>
+    </div>
   );
   const searchButton = (
     <button type="button" title="Ctrl / ⌘ K" aria-label="Search" onClick={() => show('search')}>
@@ -804,7 +873,6 @@ function ProjectView({
       onBlurCapture={(e) => composing.delete(e.target)}
       className={
         'shell ' +
-        (modern ? 'modern ' : '') +
         (conversation ? 'conversation-view ' : '') +
         (compact ? 'compact ' : '') +
         (menuOpen ? 'drawer ' : '') +
@@ -839,9 +907,8 @@ function ProjectView({
         inert={covered || railHidden}
       >
         <header className="brand">
-          {!modern && <Mark />}
           <strong>OmniOperatorCode</strong>
-          {modern && searchButton}
+          {searchButton}
           <button
             type="button"
             aria-label="Collapse"
@@ -854,40 +921,20 @@ function ProjectView({
             <Icon name="panel" />
           </button>
         </header>
-        {!modern && folderButton}
         <div className="bar actions">
           <button type="button" className="new" onClick={() => openChat('')}>
-            <Icon name={modern ? 'compose' : 'add'} size={modern ? 16 : 19} />
+            <Icon name="compose" size={16} />
             {en ? 'New conversation' : '新建会话'}
           </button>
-          {!modern && searchButton}
         </div>
-        <div className="links">{modern ? destinations.map(button) : nav.slice(1).map(button)}</div>
-        {!modern && channel.board && (
-          <button className="nav" type="button" onClick={() => route('board')}>
-            <Icon name="board" />
-            {en ? 'Workbench' : '工作台'}
-          </button>
-        )}
+        <div className="links">{destinations.map(button)}</div>
         <div className="bar label">
-          <b>
-            {older
-              ? en
-                ? 'Archived'
-                : '已归档'
-              : modern
-                ? en
-                  ? 'Project'
-                  : '项目'
-                : en
-                  ? 'Recent'
-                  : '最近会话'}
-          </b>
+          <b>{older ? (en ? 'Archived' : '已归档') : en ? 'Project' : '项目'}</b>
           <button type="button" onClick={() => archive(!older)}>
             {older ? (en ? 'Recent' : '最近') : en ? 'Archive' : '归档'}
           </button>
         </div>
-        {modern && folderButton}
+        {folderButton}
         <div className="sessions">
           {list.map((s) => {
             const state = signals.get(s.id);
@@ -910,33 +957,51 @@ function ProjectView({
                 ? label(state, en)
                 : undefined;
             return (
-              <button
-                type="button"
-                key={s.id}
-                data-session={s.id}
-                title={conversationName(s, en)}
-                aria-description={indicator}
-                aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
-                className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
-                onClick={() => openChat(s.id)}
-              >
-                {(s.parent || !modern) && <Icon name={s.parent ? 'branch' : 'chat'} size={15} />}
-                <span>{conversationName(s, en)}</span>
-                {indicator && (
-                  <span className="session-signal" data-state={state} title={indicator} aria-hidden="true">
-                    <Icon
-                      name={
-                        state === 'working' || state === 'running' || state === 'verifying'
-                          ? 'pulse'
-                          : state === 'acceptance' || state === 'intervention' || state === 'approval'
-                            ? 'bell'
-                            : 'history'
-                      }
-                      size={14}
-                    />
-                  </span>
+              <div className="session-row" key={s.id} data-pinned={s.pinned || undefined}>
+                <button
+                  type="button"
+                  data-session={s.id}
+                  title={conversationName(s, en)}
+                  aria-description={
+                    [s.pinned && (en ? 'Pinned' : '已置顶'), indicator].filter(Boolean).join(' · ') ||
+                    undefined
+                  }
+                  aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
+                  className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
+                  onClick={() => openChat(s.id)}
+                >
+                  {s.pinned ? <Icon name="pin" size={14} /> : s.parent && <Icon name="branch" size={15} />}
+                  <span>{conversationName(s, en)}</span>
+                  {indicator && (
+                    <span className="session-signal" data-state={state} title={indicator} aria-hidden="true">
+                      <Icon
+                        name={
+                          state === 'working' || state === 'running' || state === 'verifying'
+                            ? 'pulse'
+                            : state === 'acceptance' || state === 'intervention' || state === 'approval'
+                              ? 'bell'
+                              : 'history'
+                        }
+                        size={14}
+                      />
+                    </span>
+                  )}
+                </button>
+                {!covered && (
+                  <SessionOptions
+                    row={s}
+                    tools={controls}
+                    sessionOptions={channel.sessionOptions}
+                    commands={commands}
+                    branch={branch}
+                    followChat={followChat}
+                    current={session === s.id && page === 'chat'}
+                    blocked={
+                      s.state === 'open' && ((session === s.id && chatBusy) || !!drafts.get(s.id)?.pending)
+                    }
+                  />
                 )}
-              </button>
+              </div>
             );
           })}
           {!list.length && <p className="muted">{en ? 'No conversations yet' : '暂无会话'}</p>}
@@ -954,16 +1019,14 @@ function ProjectView({
             </div>
           )}
           <ProfileMenu en={en} profile={personal.value} openSettings={openSettings} />
-          {modern && (
-            <button
-              type="button"
-              title={en ? 'Settings' : '设置'}
-              aria-label={en ? 'Open settings' : '打开设置'}
-              onClick={() => openSettings('chat')}
-            >
-              <Icon name="settings" size={17} />
-            </button>
-          )}
+          <button
+            type="button"
+            title={en ? 'Settings' : '设置'}
+            aria-label={en ? 'Open settings' : '打开设置'}
+            onClick={() => openSettings('chat')}
+          >
+            <Icon name="settings" size={17} />
+          </button>
         </footer>
       </div>
       <main inert={covered || menuOpen} data-events-through={synced}>
@@ -982,7 +1045,7 @@ function ProjectView({
           >
             <Icon name="panel" />
           </button>
-          {page !== 'chat' && (!modern || page === 'approval' || page === 'settings') && (
+          {page === 'approval' && (
             <button
               type="button"
               ref={returnToChat}
@@ -1005,8 +1068,12 @@ function ProjectView({
             </button>
           )}
           {conversation && (
-            <span className="chat-owner" title={modeInfo[activeMode(composerMode)][en ? 1 : 0]}>
-              {roleName(composerMode, en)}
+            <span
+              className="chat-owner"
+              data-measure={roleName('work', en)}
+              title={modeInfo[activeMode(composerMode)][en ? 1 : 0]}
+            >
+              <span>{roleName(composerMode, en)}</span>
             </span>
           )}
           <b tabIndex={-1} ref={heading} title={title}>
@@ -1033,7 +1100,7 @@ function ProjectView({
               <Icon name="down" size={13} />
             </button>
           )}
-          {modern && !conversation && (
+          {!conversation && (
             <>
               <button
                 type="button"
@@ -1077,43 +1144,35 @@ function ProjectView({
             />
           )}
           <span className="spacer" />
-          {modern && (
-            <>
-              <label className="wb-scope" title={en ? 'View scope' : '视图范围'}>
-                <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
-                <select
-                  autoComplete="off"
-                  aria-label={en ? 'View scope' : '视图范围'}
-                  value={page === 'team' ? 'team' : 'project'}
-                  onChange={(e) => route(e.target.value === 'team' ? 'team' : 'board')}
-                >
-                  <option value="project">{en ? 'My work' : '我的工作'}</option>
-                  <option value="team">{en ? 'Team view' : '团队观察'}</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                className="wb-key"
-                aria-label={en ? 'Commands' : '命令面板'}
-                title={en ? 'Commands (⌘ / Ctrl K)' : '命令面板 (⌘ / Ctrl K)'}
-                onClick={() => show('search')}
-              >
-                <Icon name="search" />
-                <kbd>⌘ K</kbd>
-              </button>
-            </>
-          )}
-          {(total > 0 || modern) && page !== 'approval' && (
+          <label className="wb-scope" title={en ? 'View scope' : '视图范围'}>
+            <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
+            <select
+              autoComplete="off"
+              aria-label={en ? 'View scope' : '视图范围'}
+              value={page === 'team' ? 'team' : 'project'}
+              onChange={(e) => route(e.target.value === 'team' ? 'team' : 'board')}
+            >
+              <option value="project">{en ? 'My work' : '我的工作'}</option>
+              <option value="team">{en ? 'Team view' : '团队观察'}</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="wb-key"
+            aria-label={en ? 'Commands' : '命令面板'}
+            title={en ? 'Commands (⌘ / Ctrl K)' : '命令面板 (⌘ / Ctrl K)'}
+            onClick={() => show('search')}
+          >
+            <Icon name="search" />
+            <kbd>⌘ K</kbd>
+          </button>
+          {page !== 'approval' && (
             <button
               type="button"
-              aria-label={modern ? (en ? 'Pending items ' : '待处理事项 ') + total : undefined}
+              aria-label={(en ? 'Pending items ' : '待处理事项 ') + total}
               title={en ? 'Pending items' : '待处理事项'}
               className={total ? 'alert' : 'wb-none'}
-              onClick={() => {
-                if (!conversation || !modern) return route('approval');
-                shortcuts.openView('approval', { session, run: '' });
-                showInspector();
-              }}
+              onClick={() => route('approval')}
             >
               <Icon name="bell" />
               {total || null}
@@ -1149,20 +1208,11 @@ function ProjectView({
             </button>
           )}
         </header>
-        {modern && overview.error && (
+        {overview.error && (
           <div className="wrap warning" role="alert">
             {en ? 'Overview not synced.' : '工作台未同步。'}
             <button type="button" onClick={refresh}>
               {en ? 'Refresh' : '刷新数据'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                toggleBoard(false);
-                navigate(home);
-              }}
-            >
-              {en ? 'Open classic view' : '使用兼容界面'}
             </button>
           </div>
         )}
@@ -1190,8 +1240,10 @@ function ProjectView({
                 ? {
                     archive: en ? 'Archive' : '归档',
                     resume: en ? 'Restore' : '恢复',
-                    clear: en ? 'Clear' : '清除',
-                  }[command.action === 'clearSession' ? 'clear' : command.state]
+                    clearSession: en ? 'Clear' : '清除',
+                    pinSession: en ? 'Change pin' : '更改会话置顶',
+                    renameSession: en ? 'Rename' : '重命名',
+                  }[command.action === 'change' ? command.state : command.action]
                 : {
                     pause: en ? 'Pause' : '暂停',
                     resume: en ? 'Resume' : '继续',
@@ -1249,19 +1301,9 @@ function ProjectView({
             )}
           </div>
         )}
-        {snapshot && (
-          <div
-            className={
-              page === 'chat'
-                ? 'body talk'
-                : page === 'approval'
-                  ? 'body inbox'
-                  : page === 'settings'
-                    ? 'body settings-body'
-                    : 'body'
-            }
-          >
-            {board && boardPage && !covered && (
+        {snapshot && board && (
+          <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
+            {boardPage && !covered && (
               <Workspace
                 key={page === 'results' ? page + run : page}
                 c={board}
@@ -1275,16 +1317,25 @@ function ProjectView({
                 }}
               />
             )}
-            {board && page === 'approval' && !covered && <Decisions c={board} />}
+            {page === 'approval' && !covered && <Decisions c={board} />}
             <div hidden={page !== 'chat'} className="thread">
               <Chat
+                replyFiles={channel.replyFile && !covered}
+                openReplyFile={(kind, index, item) => {
+                  shortcuts.openFile(kind, index, item);
+                  if (!panel) showInspector();
+                }}
+                turnPreview={channel.turnPreview}
+                projectResults={channel.projectResults}
                 key={editorKey}
                 active={page === 'chat'}
                 settingsOpen={settingsOpen}
                 build={build}
                 workMode={channel.workMode}
                 onMode={setComposerMode}
-                defaultMode={preferences.value?.mode ?? 'ask'}
+                onBusy={setChatBusy}
+                defaultMode={preferences.value?.mode ?? 'build'}
+                defaultPermission={preferences.value?.permission ?? 'ask'}
                 sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}
                 targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
@@ -1297,14 +1348,8 @@ function ProjectView({
                     navigate({ ...view, run: '' }, true);
                 }}
                 environment={() => openSettings('environment')}
-                checkRun={(id) => navigate({ ...home, page: 'recovery', session, run: id })}
-                inline={modern || channel.direct}
                 preserveComposer={created?.id === session && editorKey === created.key}
-                menu={
-                  conversation
-                    ? { trigger: actionsButton, open: actionsOpen, toggle: showActions }
-                    : undefined
-                }
+                menu={{ trigger: actionsButton, open: conversation && actionsOpen, toggle: showActions }}
                 direct={channel.models}
                 permissions={permissions}
                 modes={modes}
@@ -1345,15 +1390,22 @@ function ProjectView({
                 }
                 setModelSelection={setSessionModel}
                 enterCreated={enterCreated}
-                inbox={() => {
-                  if (!modern) return route('approval');
-                  shortcuts.openView('approval', { session, run: '' });
-                  showInspector();
-                }}
-                workflow={(id) => {
-                  shortcuts.visit('execution', { session, run: id }, !!shortcuts.current?.path.length);
-                  showInspector();
-                }}
+                inbox={() => route('approval')}
+                worker={
+                  channel.workerThread
+                    ? (id, reviewer, workerId) => {
+                        if (workerId) {
+                          shortcuts.openView('worker', { session, run: id, workerId });
+                          if (!panel) showInspector();
+                        } else if (reviewer) {
+                          shortcuts.openView('worker', { session, run: id, reviewer: true });
+                          if (!panel) showInspector();
+                        } else if (panel === 'worker' && run === id)
+                          shortcuts.openView('worker', { session, run: id });
+                        else navigate({ ...home, session, run: id, panel: 'worker' });
+                      }
+                    : undefined
+                }
                 inspect={(id) => {
                   if (threadRun) {
                     shortcuts.openView('changes', { session, run: id });
@@ -1382,25 +1434,19 @@ function ProjectView({
                 }}
               />
             )}
-            {page === 'approval' &&
-              (!board || (!covered && (!run || selectedApproval.data || selectedApproval.error))) && (
-                <Inbox
-                  {...(board
-                    ? {
-                        cursor: snapshot.cursor,
-                        source: (id: string) => <ApprovalSource c={board} id={id} />,
-                      }
-                    : {})}
-                  {...(board && run ? { initial: selectedApproval.data?.items[0]?.approval ?? 0 } : {})}
-                  key={run + ':' + (selectedApproval.data?.items[0]?.approval ?? 0)}
-                  tools={controls}
-                  epoch={epoch}
-                  decisions={decisions}
-                  returnToChat={returnToChat}
-                />
-              )}
-            {board && !covered && page === 'approval' && <InterruptedTurns c={board} />}
-            {page === 'organization' && <Organization choose={openChat} tools={controls} epoch={epoch} />}
+            {page === 'approval' && !covered && (!run || selectedApproval.data || selectedApproval.error) && (
+              <Inbox
+                cursor={snapshot.cursor}
+                source={(id: string) => <ApprovalSource c={board} id={id} />}
+                {...(run ? { initial: selectedApproval.data?.items[0]?.approval ?? 0 } : {})}
+                key={run + ':' + (selectedApproval.data?.items[0]?.approval ?? 0)}
+                tools={controls}
+                epoch={epoch}
+                decisions={decisions}
+                returnToChat={returnToChat}
+              />
+            )}
+            {!covered && page === 'approval' && <InterruptedTurns c={board} />}
             {page === 'recovery' && (
               <Recovery
                 tools={controls}
@@ -1446,18 +1492,6 @@ function ProjectView({
                     : '凭证管理、环境配置、备份与公网发布请使用本机入口。'}
                 </p>
                 <footer>
-                  {channel.board && (
-                    <button
-                      type="button"
-                      className="outline"
-                      onClick={() => {
-                        toggleBoard(!modern);
-                        navigate({ ...home, page: modern ? 'chat' : 'board' });
-                      }}
-                    >
-                      {modern ? (en ? 'Classic view' : '兼容界面') : en ? 'Workbench' : '新版工作台'}
-                    </button>
-                  )}
                   <button type="button" className="outline" onClick={language}>
                     {en ? '简体中文' : 'English'}
                   </button>
@@ -1496,25 +1530,6 @@ function ProjectView({
                 </details>
               </section>
             )}
-            {page === 'settings' && (
-              <SettingsPage
-                personal={personal}
-                key={project.id + ':' + project.trust}
-                project={project}
-                en={en}
-                dark={dark}
-                request={controls.request}
-                usage={snapshot?.usage}
-                models={models}
-                snapshotModel={snapshot?.model ?? null}
-                language={language}
-                theme={theme}
-                preferences={preferences}
-                folders={folders}
-                refresh={refresh}
-                initialSection={settingsSection}
-              />
-            )}
           </div>
         )}
         {board && (
@@ -1532,7 +1547,13 @@ function ProjectView({
           close={() => focus((stack) => stack.slice(0, -1))}
         />
       )}
-      <InspectorDivider panel={details} visible={inspectorOpen} disabled={covered || menuOpen} en={en} />
+      <InspectorDivider
+        reviewing={['changes', 'results'].includes(shortcuts.current?.path[shortcuts.current.at]?.page ?? '')}
+        panel={details}
+        visible={inspectorOpen}
+        disabled={covered || menuOpen}
+        en={en}
+      />
       <aside
         id={inspectorOpen ? 'inspector' : undefined}
         className={inspectorOpen ? 'inspector' : undefined}
@@ -1544,15 +1565,15 @@ function ProjectView({
         {inspectorOpen && (
           <InspectorHeader en={en} group={shortcuts} hide={hideInspector} closeInspector={closeInspector} />
         )}
-        {snapshot && (
+        {board && (
           <InspectorPages
             visible={inspectorOpen && !covered}
             group={shortcuts}
             access={access}
             projects={projectPicker}
             main={session}
-            reply={(target) => {
-              navigate({ ...home, session, panel: 'tabs', run: target });
+            reply={(target, hidePanel) => {
+              navigate({ ...home, session, ...(hidePanel ? {} : { panel: 'tabs' as const }), run: target });
               document
                 .querySelector<HTMLTextAreaElement>('main .thread .composer textarea')
                 ?.focus({ preventScroll: true });
@@ -1560,7 +1581,7 @@ function ProjectView({
             epoch={epoch}
             synced={synced}
             tools={controls}
-            snapshot={snapshot}
+            snapshot={board.snapshot}
             channel={channel}
             board={board}
             models={models}
@@ -1603,14 +1624,7 @@ function ProjectView({
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
-              {(modern
-                ? [
-                    ...destinations,
-                    ...sections.filter(([p]) => !destinations.some(([key]) => key === p)),
-                    ...nav.filter(([p]) => !destinations.some(([key]) => key === p)),
-                  ]
-                : nav
-              )
+              {commandsList
                 .filter((n) => n.join(' ').toLowerCase().includes(query.toLowerCase()))
                 .map(button)}
               {snapshot && (
@@ -1654,7 +1668,7 @@ function App() {
   const [attempt, requestConfirmation] = useState(0);
   const [code, showCode] = useState('');
   const { hash, write } = useAddress();
-  const target = access && locate(hash, access.projects);
+  const target = access && locate(hash, access.projects, session?.direct ? 'chat' : 'board');
   const launchProjectId =
     /^#\/p\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/.exec(hash)?.[1];
   const project = target?.project;
@@ -1802,9 +1816,8 @@ function App() {
     };
   }, [session, project]);
   useLayoutEffect(() => {
-    if (bound && target?.generation === 0)
-      navigate(session?.direct && session.board ? { ...home, page: 'board' } : home, true);
-  }, [bound, target?.generation, navigate, session]);
+    if (bound && target?.generation === 0) navigate(target.view, true);
+  }, [bound, target, navigate]);
   if (!reason && !session)
     return (
       <div className="curtain" role="status">
@@ -1866,11 +1879,7 @@ function App() {
         access={access}
         updateProjects={updateProjects}
         project={project}
-        view={
-          target.generation === 0 && session.direct && session.board
-            ? { ...home, page: 'board' }
-            : target.view
-        }
+        view={target.view}
         navigate={navigate}
         select={(p) => {
           if (p.id !== project.id) write(projectPath(p));

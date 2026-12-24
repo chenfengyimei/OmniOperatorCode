@@ -5,7 +5,8 @@ import {
   validate,
 } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
-import { digest, type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
+import { approvalDigest } from './turn-approval.js';
 import { type ToolTrace, toolTrace } from '@omnioperator/wb-contracts';
 import { runModel } from './connections.js';
 import type { Plan } from './engineering.js';
@@ -37,7 +38,7 @@ function originalScope(
     d.model !== setting.model ||
     d.endpoint !== setting.endpoint ||
     d.spec.project !== p.id ||
-    a.digest !== digest([id, run.session, d.prompt, setting, p.revision, d.spec])
+    a.digest !== approvalDigest(run, d.prompt, setting, p.revision, d.spec)
   )
     return unavailable;
   const { extras, extensions } = d.spec;

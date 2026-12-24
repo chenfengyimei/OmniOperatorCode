@@ -27,6 +27,45 @@ const {
   fourteenth,
   fourteenthIPC,
   fourteenthRequest,
+  eighteenth,
+  twentieth,
+  twentyFirst,
+  twentyFirstIPC,
+  twentyFirstRequest,
+  twentySecond,
+  twentySecondRequest,
+  twentySecondIPC,
+  twentyFourth,
+  twentyFourthRequest,
+  twentyFourthIPC,
+  developmentTeamSchema,
+  twentyThird,
+  twentyThirdRequest,
+  twentyThirdIPC,
+  replyFileSchema,
+  deliveryThreadPageSchema,
+  workerStepSchema,
+  previousThreadPageSchema,
+  twentiethIPC,
+  twentiethRequest,
+  workerSessionSchema,
+  nineteenth,
+  nineteenthIPC,
+  nineteenthRequest,
+  turnPreviewSchema,
+  eighteenthIPC,
+  eighteenthRequest,
+  seventeenth,
+  seventeenthIPC,
+  seventeenthRequest,
+  previousModelConnectionsSchema,
+  sixteenth,
+  sixteenthIPC,
+  sixteenthRequest,
+  fifteenth,
+  fifteenthIPC,
+  fifteenthRequest,
+  workerThreadSchema,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -37,6 +76,7 @@ const {
   twelfthRequest,
   buildOptionsSchema,
   preferencesSchema,
+  preferencesSchema18,
   eleventh,
   eleventhIPC,
   eleventhRequest,
@@ -93,7 +133,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.14.0';
+const latest = '1.24.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -108,6 +148,16 @@ await check('1.10.0', eleventh, eleventhRequest, eleventhIPC);
 await check('1.11.0', twelfth, twelfthRequest, twelfthIPC);
 await check('1.12.0', thirteenth, thirteenthRequest, thirteenthIPC);
 await check('1.13.0', fourteenth, fourteenthRequest, fourteenthIPC);
+await check('1.14.0', fifteenth, fifteenthRequest, fifteenthIPC);
+await check('1.15.0', sixteenth, sixteenthRequest, sixteenthIPC);
+await check('1.16.0', seventeenth, seventeenthRequest, seventeenthIPC);
+await check('1.17.0', eighteenth, eighteenthRequest, eighteenthIPC);
+await check('1.18.0', nineteenth, nineteenthRequest, nineteenthIPC);
+await check('1.19.0', twentieth, twentiethRequest, twentiethIPC);
+await check('1.20.0', twentyFirst, twentyFirstRequest, twentyFirstIPC);
+await check('1.21.0', twentySecond, twentySecondRequest, twentySecondIPC);
+await check('1.22.0', twentyThird, twentyThirdRequest, twentyThirdIPC);
+await check('1.23.0', twentyFourth, twentyFourthRequest, twentyFourthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -135,8 +185,11 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     format: false,
     ignoreMinAndMaxItems: true,
   });
-  const expandedModels = ['1.9.0', '1.10.0', '1.11.0', '1.12.0', '1.13.0', latest].includes(version);
-  const projection = (schema) => (version === latest ? schema : priorProjection(schema));
+  // Keep projection order stable for each pinned WB 1.x contract.
+  assert.match(version, /^1\.\d+\.0$/);
+  const minor = Number(version.split('.')[1]);
+  const expandedModels = minor >= 9;
+  const projection = (schema) => (minor >= 14 ? schema : priorProjection(schema));
   const scope = expandedModels ? projection(modelScopeSchema) : legacyModelScopeSchema;
   const extra =
     version !== '1.0.0' && version !== '1.1.0'
@@ -147,62 +200,38 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = projection({
-    ...(expandedModels
-      ? {
-          ModelBinding: modelBindingSchema,
-          ModelConnections: modelConnectionsSchema,
-          ModelCatalogue: modelCatalogueSchema,
-          ModelDiscovery: modelDiscoverySchema,
-        }
-      : {}),
-    ...(['1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', '1.13.0', latest].includes(version)
-      ? {
-          OverviewPage: overviewSchema,
-          ActivityPage: activitySchema,
-          ExecutionPage: executionSchema,
-          TasksPage: tasksSchema,
-        }
-      : {}),
-    ...([
-      '1.4.0',
-      '1.5.0',
-      '1.6.0',
-      '1.7.0',
-      '1.8.0',
-      '1.9.0',
-      '1.10.0',
-      '1.11.0',
-      '1.12.0',
-      '1.13.0',
-      latest,
-    ].includes(version)
-      ? { ThreadPage: threadPageSchema, BranchPage: branchPageSchema }
-      : {}),
-    ...([
-      '1.5.0',
-      '1.6.0',
-      '1.7.0',
-      '1.8.0',
-      '1.9.0',
-      '1.10.0',
-      '1.11.0',
-      '1.12.0',
-      '1.13.0',
-      latest,
-    ].includes(version)
-      ? { Readiness: readinessSchema, ToolTrace: toolTraceSchema }
-      : {}),
-    ...(['1.6.0', '1.7.0', '1.8.0', '1.9.0', '1.10.0', '1.11.0', '1.12.0', '1.13.0', latest].includes(version)
-      ? { ClearPreview: clearPreviewSchema }
-      : {}),
-    ...(['1.10.0', '1.11.0', '1.12.0', '1.13.0', latest].includes(version)
-      ? { TurnPoint: turnPointSchema }
-      : {}),
-    ...(['1.13.0', latest].includes(version) ? { PersonalProfile: personalProfileSchema } : {}),
-    ...(['1.12.0', '1.13.0', latest].includes(version) ? { BuildDefaults: buildDefaultsSchema } : {}),
-    ...(['1.11.0', '1.12.0', '1.13.0', latest].includes(version)
-      ? { BuildOptions: buildOptionsSchema, Preferences: preferencesSchema }
-      : {}),
+    ...(minor >= 24 && { DevelopmentTeam: developmentTeamSchema }),
+    ...(minor >= 23 && { ReplyFile: replyFileSchema }),
+    ...(minor >= 22 && { WorkerStep: workerStepSchema }),
+    ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
+    ...(minor >= 19 && { TurnPreview: turnPreviewSchema }),
+    ...(minor >= 15 && { WorkerThread: workerThreadSchema }),
+    ...(expandedModels && {
+      ModelBinding: modelBindingSchema,
+      ModelConnections: minor >= 17 ? modelConnectionsSchema : previousModelConnectionsSchema,
+      ModelCatalogue: modelCatalogueSchema,
+      ModelDiscovery: modelDiscoverySchema,
+    }),
+    ...(minor >= 8 && {
+      OverviewPage: overviewSchema,
+      ActivityPage: activitySchema,
+      ExecutionPage: executionSchema,
+      TasksPage: tasksSchema,
+    }),
+    ...(minor >= 4 && {
+      ThreadPage:
+        minor >= 23 ? threadPageSchema : minor >= 21 ? deliveryThreadPageSchema : previousThreadPageSchema,
+      BranchPage: branchPageSchema,
+    }),
+    ...(minor >= 5 && { Readiness: readinessSchema, ToolTrace: toolTraceSchema }),
+    ...(minor >= 6 && { ClearPreview: clearPreviewSchema }),
+    ...(minor >= 10 && { TurnPoint: turnPointSchema }),
+    ...(minor >= 13 && { PersonalProfile: personalProfileSchema }),
+    ...(minor >= 12 && { BuildDefaults: buildDefaultsSchema }),
+    ...(minor >= 11 && {
+      BuildOptions: buildOptionsSchema,
+      Preferences: minor >= 18 ? preferencesSchema18 : preferencesSchema,
+    }),
   });
   const outputs = [generated, ...(extra ? [extra] : [])];
   for (const [name, def] of Object.entries(projections)) {

@@ -2,21 +2,25 @@ import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { type FileEntry, hash, treeDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { creationTarget } from './build-files.js';
 import { type CaseView, readCases } from './cases.js';
-import { BuildStopped, checkReference, type Instrument, type Plan } from './engineering.js';
+import { BuildStopped, checkReference, type Instrument, type Plan, prepareTeam } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
 import { channel, checksum, executionRenewals, type pins } from './link.js';
-import { engineeringSource } from './main.js';
+import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
+import { approvalDigest } from './turn-approval.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
+import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
 type Config = ReturnType<typeof pins>;
 type Wire = Awaited<ReturnType<typeof channel>>;
@@ -156,6 +160,7 @@ async function exchange<T>(
   cfg: Config,
   signal: AbortSignal,
   run: (wire: Wire, info: Record<string, unknown>) => Promise<T>,
+  timeoutMs = 125000,
 ) {
   signal.throwIfAborted();
   const child = launch(cfg);
@@ -168,7 +173,7 @@ async function exchange<T>(
     child.once('error', () => resolve(null));
     child.once('close', resolve);
   });
-  const timeout = setTimeout(stop, 125000);
+  const timeout = setTimeout(stop, timeoutMs);
   child.stderr.resume();
   child.stdin.on('error', stop);
   signal.addEventListener('abort', stop, { once: true });
@@ -424,7 +429,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         candidate.report.candidate,
         evidence.proofs.map((p) => p.operation),
         tests,
-        spec.create,
+        creationTarget(spec),
       );
       unchanged = !spec.verification && changes === 0;
     }
@@ -467,9 +472,25 @@ export async function remoteBuild(
     Date.now() < Math.min(spec.expires, ticket.expires) &&
     db.get('workspace', 'revision') === spec.workspaceRevision;
   const started = Date.now();
-  const source = engineeringSource(s, db.project, id, spec.extras, spec, meter.credential, meter.failure);
+  const source = engineeringSource(
+    s,
+    db.project,
+    id,
+    spec.extras,
+    spec,
+    meter.credential,
+    meter.failure,
+    spec.verification ? undefined : observeMessages(db, id, spec.files),
+    db.get<{ text: string }>('input', id)?.text ?? objective,
+    !spec.verification ? approvedWorkerHistory(db, id, objective) : undefined,
+    prepareTeam(db, id, plan, meter, s, live),
+    meter,
+  );
   const binding = await exchange(cfg, signal, async (wire, info) => {
-    requireThat(live() && ticket.digest === digest([id, run.session, objective, s, trust, spec]), 'DENIED');
+    requireThat(
+      live() && run.id === id && ticket.digest === approvalDigest(run, objective, s, trust, spec),
+      'DENIED',
+    );
     const binding = digest([ticket.digest, info, db.generation]);
     db.atomic(() => {
       requireThat(!db.get('bridge-intent', id), 'CONFLICT');
@@ -524,17 +545,15 @@ export async function remoteBuild(
         requireThat(
           req.model === s.model &&
             req.maxTokens > 0 &&
-            req.maxTokens <= (s.provider === 'go' ? 2048 : 8192) &&
+            req.maxTokens <= engineeringOutputLimit(s.provider) &&
             req.tools.every((t) => ['read', 'edit', 'test', ...spec.extras].includes(t.name)),
           'DENIED',
         );
         const frames = [];
         const prepared = await projectMcp(req, spec, db, id, live, signal);
         requireThat(live(), 'DENIED');
-        meter.started();
         for await (const frame of source.stream(prepared, signal)) {
           requireThat(live(), 'DENIED');
-          if (frame.kind === 'usage' && frame.usage) meter.usage(frame.usage.input + frame.usage.output);
           frames.push(frame);
         }
         const calls = frames.filter((f) => f.kind === 'call');
@@ -582,15 +601,44 @@ export async function remoteBuild(
   requireThat(live() && currentPins().environment.proof === cfg.environment.proof, 'DENIED');
   // Reconnect with a fresh nonce. This second endpoint can only inspect the
   // durable result, never send another execution or call the model.
-  const result = await exchange(cfg, signal, async (wire) => {
-    wire.send({ version: 2, action: 'inspect', project: db.project, id, binding, boot: cfg.boot });
-    const response = await wire.read();
-    requireThat(
-      response['type'] === 'receipt' && response['id'] === id && response['binding'] === binding,
-      'REVIEW',
-    );
-    return response['result'] as Outcome;
-  });
-  requireThat(live(), 'DENIED');
+  const bound = () =>
+    live() &&
+    currentPins().environment.proof === cfg.environment.proof &&
+    db.get<{ binding: string }>('bridge-intent', id)?.binding === binding;
+  const result = await inspectReceipt(signal, bound, () =>
+    exchange(
+      cfg,
+      signal,
+      async (wire) => {
+        requireThat(bound(), 'DENIED');
+        wire.send({ version: 2, action: 'inspect', project: db.project, id, binding, boot: cfg.boot });
+        const response = await wire.read();
+        requireThat(
+          response['type'] === 'receipt' && response['id'] === id && response['binding'] === binding,
+          'DENIED',
+        );
+        return response['result'] as Outcome;
+      },
+      10000,
+    ),
+  );
+  requireThat(bound(), 'DENIED');
   return accept(db, id, plan, ticket.digest, result);
+}
+
+// Never include execution, result acceptance, or model calls in this loop.
+// A disconnect can race the final durable receipt. Each read authenticates
+// independently, and cancellation, denial or a changed binding ends the wait.
+export async function inspectReceipt<T>(signal: AbortSignal, bound: () => boolean, read: () => Promise<T>) {
+  for (const wait of [0, 250, 1000]) {
+    signal.throwIfAborted();
+    if (wait) await delay(wait, undefined, { signal });
+    requireThat(bound(), 'DENIED');
+    try {
+      return await read();
+    } catch (e) {
+      if ((e instanceof Error && e.message === 'DENIED') || !bound() || wait === 1000) throw e;
+    }
+  }
+  throw Error('REVIEW');
 }

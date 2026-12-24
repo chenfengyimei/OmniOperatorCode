@@ -1,13 +1,13 @@
-import { conversationName } from './request-text.js';
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Focus } from './board/data.js';
 import type { Project, Reference, Snapshot } from './channel.js';
 import type { ComposerDraft } from './conversation.js';
 import type { Item } from './inspect.js';
 import type { Page, View } from './navigation.js';
+import { conversationName } from './request-text.js';
 import { Icon, type IconName, Modal } from './ui.js';
 
-export type Destination = Page | View | 'details' | 'environment' | 'projects' | 'web';
+export type Destination = Page | View | 'settings' | 'details' | 'environment' | 'projects' | 'web';
 type Selection = { index: number; item: Item };
 export type Place = {
   id: number;
@@ -15,6 +15,7 @@ export type Place = {
   source?: Focus;
   file?: Selection | undefined;
   editor?: number;
+  workerSession?: string;
   title?: string;
   drafts?: Map<string, ComposerDraft>;
   quote?: Reference | undefined;
@@ -43,15 +44,15 @@ function newTab(id: number): InspectorTab {
 const labels: Record<Destination, [IconName, string, string]> = {
   files: ['folder', '文件', 'Files'],
   web: ['globe', '网页预览', 'Web preview'],
-  changes: ['diff', '差异', 'Diff'],
+  changes: ['diff', '变更', 'Changes'],
   tasks: ['task', '任务进度', 'Task progress'],
   evidence: ['shield', '证据', 'Evidence'],
   activity: ['pulse', '活动流', 'Activity'],
   board: ['board', '工作台总览', 'Overview'],
   settings: ['key', '模型与供应商', 'Models & providers'],
   chat: ['chat', '新对话', 'New chat'],
+  worker: ['chat', 'Worker 会话', 'Worker conversation'],
   health: ['shield', '本地连接', 'Local connection'],
-  organization: ['task', '项目任务', 'Project tasks'],
   tree: ['task', '项目任务', 'Project tasks'],
   results: ['box', '项目变更', 'Project changes'],
   details: ['box', '请求详情', 'Request details'],
@@ -72,6 +73,8 @@ export function placeLabel(place: Place, en: boolean) {
     return place.page === 'web' ? (en ? 'Preview · ' : '预览 · ') + name : name;
   }
   if (place.title) return place.title;
+  if (place.page === 'worker' && place.source?.workerId)
+    return 'Worker · ' + place.source.workerId.slice(0, 8);
   if (place.page === 'details' && place.source?.task) return en ? 'Task details' : '任务详情';
   if (place.page === 'chat' && place.source?.session) return en ? 'Conversation' : '会话';
   return labels[place.page][en ? 2 : 1];
@@ -107,7 +110,7 @@ export function useInspectorTabs() {
       id: ++sequence.current,
       page,
       ...(source && { source }),
-      ...(page === 'chat' && { drafts: new Map() }),
+      ...((page === 'chat' || page === 'worker') && { drafts: new Map() }),
     };
   }
   function append(page?: Destination, source?: Focus, file?: Selection, editor?: number) {
@@ -130,7 +133,10 @@ export function useInspectorTabs() {
   }
   // A late title or first-message receipt belongs only to the original pane.
   const patch = useCallback(
-    (id: number, value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file'>>) => {
+    (
+      id: number,
+      value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession'>>,
+    ) => {
       setTabs((tabs) =>
         tabs.map((tab) =>
           tab.path.some((p) => p.id === id)
@@ -144,7 +150,9 @@ export function useInspectorTabs() {
   const forget = useCallback((session: string) => {
     setTabs((all) =>
       all.map((tab) => {
-        const matches = (p: Place) => p.page === 'chat' && p.source?.session === session;
+        const matches = (p: Place) =>
+          ((p.page === 'chat' || p.page === 'worker') && p.source?.session === session) ||
+          p.workerSession === session;
         if (!tab.path.some(matches)) return tab;
         return {
           ...tab,
@@ -154,6 +162,24 @@ export function useInspectorTabs() {
     );
   }, []);
   function visit(page: Destination, source?: Focus, separate = false) {
+    if (source && (page === 'worker' || page === 'chat')) {
+      for (const tab of tabs) {
+        const at = tab.path.findIndex(
+          (p) =>
+            p.page === 'worker' &&
+            (page === 'chat'
+              ? !!source.session && p.workerSession === source.session && !source.run
+              : p.source?.session === source.session &&
+                p.source?.run === source.run &&
+                !!p.source?.reviewer === !!source.reviewer &&
+                p.source?.workerId === source.workerId),
+        );
+        if (at < 0) continue;
+        select(tab.id);
+        update({ at }, tab.id);
+        return;
+      }
+    }
     // Do not replace an editor with a second writer for the same session.
     if (page === 'chat' && source?.session) {
       for (const tab of tabs) {
@@ -182,7 +208,13 @@ export function useInspectorTabs() {
   function openView(page: View | 'agents' | 'approval' | 'results' | 'activity', source: Focus) {
     const found = tabs.find((tab) => {
       const p = tab.path[tab.at];
-      return p?.page === page && p.source?.session === source.session && p.source.run === source.run;
+      return (
+        p?.page === page &&
+        p.source?.session === source.session &&
+        p.source.run === source.run &&
+        (page !== 'worker' ||
+          (!!p.source.reviewer === !!source.reviewer && p.source.workerId === source.workerId))
+      );
     });
     if (found) return select(found.id);
     visit(page, source, !!current && (!!current.path.length || !!current.name || !!current.query));
@@ -440,7 +472,6 @@ export function InspectorStart({
   project,
   items,
   visit,
-  board,
 }: {
   tab: InspectorTab;
   update: Tabs['update'];
@@ -448,7 +479,6 @@ export function InspectorStart({
   project: Project;
   items: Snapshot['items'];
   visit: Tabs['visit'];
-  board: boolean;
 }) {
   const [editing, edit] = useState(false);
   const needle = tab.query.trim().toLowerCase();
@@ -468,37 +498,22 @@ export function InspectorStart({
     { page: 'activity', hint: en ? 'Follow updates' : '跟进执行与回执' },
     { page: 'results', hint: en ? 'Project changes' : '浏览项目成果' },
     { page: 'settings', hint: en ? 'Manage connections' : '管理全局连接' },
-    ...(board
-      ? [
-          { page: 'agents' as const, hint: en ? 'Who is developing and reviewing' : '查看开发与评审分工' },
-          { page: 'approval' as const, hint: en ? 'Review pending decisions' : '查看需要你决定的事项' },
-          { page: 'execution' as const, hint: en ? 'Trace dependencies' : '查看任务关系和内容来源' },
-        ]
-      : []),
+    { page: 'agents' as const, hint: en ? 'Who is developing and reviewing' : '查看开发与评审分工' },
+    { page: 'approval' as const, hint: en ? 'Review pending decisions' : '查看需要你决定的事项' },
+    { page: 'execution' as const, hint: en ? 'Trace dependencies' : '查看任务关系和内容来源' },
   ] as const;
   const entries = quick.map(({ page, hint }) => ({
-    label:
-      !board && page === 'tasks'
-        ? en
-          ? 'Tasks'
-          : '任务'
-        : page === 'chat'
-          ? en
-            ? 'Chat'
-            : '会话'
-          : labels[page][en ? 2 : 1],
+    label: page === 'chat' ? (en ? 'Chat' : '会话') : labels[page][en ? 2 : 1],
     page,
     icon: labels[page][0],
     hint,
     run: () => visit(page),
   }));
-  const visible = entries
-    .filter((item) => board || item.page !== 'activity')
-    .filter((item) =>
-      needle
-        ? (item.label + ' ' + item.hint).toLowerCase().includes(needle)
-        : tab.shortcuts.includes(item.page),
-    );
+  const visible = entries.filter((item) =>
+    needle
+      ? (item.label + ' ' + item.hint).toLowerCase().includes(needle)
+      : tab.shortcuts.includes(item.page),
+  );
   return (
     <div className="inspector-start">
       <div className="inspector-start-head">
@@ -611,7 +626,7 @@ export function InspectorStart({
           <div className="inspector-section-title">
             <h3>{needle ? (en ? 'Conversations' : '匹配的会话') : en ? 'Recommended' : '推荐'}</h3>
           </div>
-          {!needle && board && (
+          {!needle && (
             <button type="button" className="inspector-recommendation" onClick={() => visit('board')}>
               <Icon name="board" size={17} />
               <span>

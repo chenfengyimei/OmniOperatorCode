@@ -26,7 +26,15 @@ export function ApprovalScope({ value, en }: { value: unknown; en: boolean }) {
     );
   return (
     <div className="review-summary">
-      <b>{en ? 'Allowed in isolation' : '允许在隔离环境中执行'}</b>
+      <b>
+        {scope['inspect'] === true
+          ? en
+            ? 'Read-only snapshot'
+            : '只读快照'
+          : en
+            ? 'Allowed in isolation'
+            : '允许在隔离环境中执行'}
+      </b>
       {typeof create === 'string' && (
         <p>
           {en ? 'Create' : '创建'} <code>{create}</code>
@@ -38,6 +46,18 @@ export function ApprovalScope({ value, en }: { value: unknown; en: boolean }) {
       <p>
         {en ? 'Edit' : '可修改'} · {writable.join('、') || (en ? 'None' : '无')}
       </p>
+      {typeof scope['lines'] === 'number' && (
+        <p>
+          {en ? 'Required nonblank lines' : '要求的非空行数'} · {scope['lines']}
+        </p>
+      )}
+      {scope['mainReport'] === true && (
+        <p>
+          {en
+            ? 'One optional metered Main summary after checks'
+            : '检查后可在本轮额度内额外调用一次 Main 总结'}
+        </p>
+      )}
       {typeof program === 'string' && (
         <p>
           {en ? 'Check with' : '检查程序'} · <code>{program}</code>
@@ -145,7 +165,7 @@ function summaryLines(lines: string[]) {
     </p>
   ));
 }
-// The compatibility view contains the whole intervention journal, including
+// The intervention journal contains internal identifiers, including
 // operation keys. Render only the counts, roles and outcomes relevant to people.
 export function WorkSummary({ value, en }: { value: unknown; en: boolean }) {
   type Job = {

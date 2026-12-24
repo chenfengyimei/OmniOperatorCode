@@ -1,0 +1,375 @@
+// Test composition only. No calls to a guest, shell or user engine.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { mock } from 'node:test';
+import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { digest } from '@omnioperator/product-store';
+import {
+  checkSuite,
+  creationTarget,
+  groupSuite,
+  starterContent,
+} from '../product/composition/dist/build-files.js';
+import * as engineering from '../product/composition/dist/engineering.js';
+import { checksum } from '../product/composition/dist/link.js';
+import { engineeringSource } from '../product/composition/dist/main.js';
+import { recordReview } from '../product/composition/dist/review.js';
+import { observeMessages } from '../product/composition/dist/worker-thread.js';
+
+export function fixtureEngine(folder, guest) {
+  const write = (name, obj) => {
+    const raw = JSON.stringify(obj);
+    writeFileSync(name, raw, { mode: 0o600 });
+    return checksum(Buffer.from(raw));
+  };
+  const hash = 'a'.repeat(64);
+  const manifest = write(join(guest, 'fixture.json'), { image: 'sha256:' + hash, executableDigest: hash });
+  const bridge = write(join(guest, 'bridge.json'), {
+    instance: 'omnicode-123456789012',
+    boot: randomUUID(),
+    machine: hash,
+    packageDigest: hash,
+    launcher: hash,
+    program: join(guest, 'unavailable'),
+  });
+  writeFileSync(join(guest, 'bridge.key'), 'b'.repeat(32), { mode: 0o600 });
+  write(join(folder, 'build-engine.json'), { path: guest, manifest, bridge, automatic: hash });
+}
+export function syntheticExecutor(options) {
+  async function receipt(...args) {
+    try {
+      return await executeFixture(...args);
+    } catch (error) {
+      options.onFailure?.(error);
+      throw error;
+    }
+  }
+  async function executeFixture(_, db, id, objective, settings, plan, meter) {
+    const { spec } = plan;
+    if (options.group && spec.files.length === 2) {
+      const { text, base, final } = options.group;
+      const recheck = !!spec.verification;
+      assert.deepEqual(spec.suite, groupSuite(spec.files));
+      assert.equal(treeDigest(recheck ? final : base), spec.base);
+      if (!recheck) {
+        assert.equal(objective, text);
+        const observe = observeMessages(db, id, spec.files, true);
+        const driver = engineering.prepareTeam(db, id, plan, meter, settings, meter.valid);
+        const source = engineeringSource(
+          settings,
+          db.project,
+          id,
+          [],
+          spec,
+          undefined,
+          undefined,
+          observe,
+          text,
+          undefined,
+          driver,
+          meter,
+        );
+        const messages = [
+          { role: 'system', content: 'Develop in the approved project.' },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              objective: text,
+              criteria: 'change both modules',
+              inputs: [],
+              format: 'json',
+            }),
+          },
+        ];
+        const tools = ['read', 'edit', 'test'].map((name) => ({
+          name,
+          description: name,
+          parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {} } }),
+        }));
+        const coordination = await Array.fromAsync(
+          source.stream(
+            { model: settings.model, maxTokens: 2048, messages, tools: [] },
+            new AbortController().signal,
+          ),
+        );
+        assert(coordination.some((frame) => frame.kind === 'text' && frame.text.includes('developer')));
+        const working = new Map(base);
+        for (const [file, original] of base) {
+          for (const name of ['read', 'edit']) {
+            const frames = await Array.fromAsync(
+              source.stream(
+                { model: settings.model, maxTokens: 2048, messages, tools },
+                new AbortController().signal,
+              ),
+            );
+            const call = frames.find((f) => f.kind === 'call');
+            assert.equal(call?.name, name);
+            const args = JSON.parse(call.arguments);
+            assert.equal(args.file, file);
+            if (name === 'edit')
+              working.set(
+                file,
+                replaceExact(original, {
+                  path: file,
+                  before: args.before,
+                  after: args.after,
+                  expected: args.expected,
+                }),
+              );
+            const data =
+              name === 'read'
+                ? { file, text: original, digest: textDigest(original) }
+                : { file, digest: textDigest(working.get(file)) };
+            messages.push(
+              { role: 'assistant', content: '', calls: [{ name, id: call.id, arguments: call.arguments }] },
+              {
+                role: 'tool',
+                callId: call.id,
+                content: JSON.stringify({
+                  callId: call.id,
+                  status: 'ok',
+                  effect: 'none',
+                  untrustedData: JSON.stringify(data),
+                }),
+              },
+            );
+          }
+        }
+        assert.deepEqual([...working], final);
+        observe('developer', { messages });
+        const args = JSON.stringify({ suite: 'unit' });
+        observe('developer', { messages }, [
+          { kind: 'call', name: 'test', index: 0, id: 'group-check', arguments: args },
+          { kind: 'end', finish: 'tool_calls' },
+          { kind: 'done' },
+        ]);
+        messages.push(
+          { role: 'assistant', content: '', calls: [{ id: 'group-check', name: 'test', arguments: args }] },
+          {
+            role: 'tool',
+            callId: 'group-check',
+            content: JSON.stringify({
+              callId: 'group-check',
+              status: 'ok',
+              effect: 'none',
+              untrustedData: JSON.stringify({
+                candidate: treeDigest(final),
+                status: 'passed',
+                exit: 0,
+                outputDigest: digest('test output'),
+              }),
+            }),
+          },
+        );
+        observe('developer', { messages });
+        observe('developer', { messages: [] }, [
+          {
+            kind: 'text',
+            text: JSON.stringify({
+              summary: '两个模块已完成修改。',
+              remaining: [],
+              requests: [],
+              risks: [],
+              artifacts: [],
+            }),
+          },
+          { kind: 'end', finish: 'stop' },
+          { kind: 'done' },
+        ]);
+      }
+      return record(db, id, spec, base, final);
+    }
+    const edit = options.edits?.find(
+      (e) =>
+        e.file === spec.files[0] &&
+        spec.target?.create === false &&
+        (spec.base === treeDigest([[e.file, e.original]]) ||
+          (spec.verification && spec.base === treeDigest([[e.file, e.content]]))),
+    );
+    const { text, file, note, content } = edit ?? (spec.direct && options.worker ? options.worker : options);
+    const { attempt } = options;
+    const target = edit
+      ? { file, create: false }
+      : file === 'index.html'
+        ? undefined
+        : { file, create: true, lines: 10 };
+    assert.equal(settings.provider, 'local');
+    const recheck = !!spec.verification;
+    const fault = attempt(recheck);
+    assert.deepEqual(spec.files, [file]);
+    assert.deepEqual(spec.writable, recheck ? [] : [file]);
+    assert.deepEqual(spec.target, target);
+    assert.deepEqual(spec.suite, checkSuite(file, true, target?.lines));
+    if (!recheck) {
+      if (options.worker && !edit && spec.direct) {
+        assert.equal(spec.mainReport, undefined);
+        assert(objective.includes(JSON.stringify(options.note)) && objective.includes(options.text));
+        assert(objective.endsWith(text));
+        assert(!objective.includes('仅新建 ' + options.file));
+      } else if (edit?.prior) {
+        assert(
+          objective.includes('Prior Worker exchange') &&
+            objective.includes(edit.prior) &&
+            objective.endsWith(text),
+        );
+      } else assert.equal(objective, text);
+      meter.started();
+      meter.usage(100);
+      const observe = observeMessages(db, id, spec.files, true);
+      const messages = [
+        {
+          role: 'user',
+          content: JSON.stringify({
+            format: 'json',
+            inputs: [],
+            objective: text,
+            criteria: target?.lines ? '仅新建 ' + file + '，校验 10 行非空文本。' : '检查页面结构。',
+          }),
+        },
+      ];
+      observe('developer', { messages });
+      const child = spec.direct ? options.directChild : !edit && options.child;
+      if (child) {
+        const driver = engineering.prepareTeam(
+          db,
+          id,
+          plan,
+          meter,
+          settings,
+          () => db.need('run', id).state === 'running',
+        );
+        const result = await driver({
+          source: child,
+          signal: new AbortController().signal,
+          request: { messages, tools: [] },
+          touched: new Set(),
+        });
+        assert.match(result.note, spec.direct ? /已分析本轮文件/ : /已定位待创建的文件/);
+      }
+      const original = edit?.original ?? starterContent(file);
+      for (const name of ['read', 'edit', 'test']) {
+        const callId = 'test-' + name;
+        const args = JSON.stringify(
+          name === 'test'
+            ? { suite: 'unit' }
+            : name === 'edit'
+              ? { file, expected: textDigest(original), before: original, after: content }
+              : { file },
+        );
+        observe('developer', { messages }, [
+          {
+            kind: 'call',
+            name,
+            id: callId,
+            index: 0,
+            arguments: args,
+          },
+          { kind: 'end', finish: 'tool_calls' },
+          { kind: 'done' },
+        ]);
+        if (!spec.direct) await options.afterCall?.(name, edit);
+        const data =
+          name === 'read'
+            ? { file, text: original, digest: textDigest(original) }
+            : name === 'edit'
+              ? { file, digest: textDigest(content) }
+              : {
+                  candidate: treeDigest([[file, content]]),
+                  status: 'passed',
+                  exit: 0,
+                  outputDigest: digest('test output'),
+                };
+        messages.push(
+          { role: 'assistant', content: '', calls: [{ id: callId, name, arguments: args }] },
+          {
+            role: 'tool',
+            callId,
+            content: JSON.stringify({
+              callId,
+              status: 'ok',
+              effect: 'none',
+              untrustedData: JSON.stringify(data),
+            }),
+          },
+        );
+        observe('developer', { messages });
+      }
+      observe('developer', { messages: [] }, [
+        {
+          kind: 'text',
+          text: JSON.stringify({ summary: note, requests: [], risks: [], remaining: [], artifacts: [] }),
+        },
+        { kind: 'end', finish: 'stop' },
+        { kind: 'done' },
+      ]);
+    }
+    const raw = fault === 'wrong' ? content.trim().split('\n').slice(0, 9).join('\n') : content;
+    return record(db, id, spec, [[file, edit?.original ?? starterContent(file)]], [[file, raw]]);
+  }
+  function record(db, id, spec, original, files) {
+    const recheck = !!spec.verification,
+      project = db.project,
+      candidate = treeDigest(files);
+    const ticket = db.need('approval', id);
+    const ref = {
+      version: '4.0.0',
+      project,
+      job: id,
+      snapshot: spec.base,
+      manifest: spec.manifest,
+      workspaceRevision: spec.workspaceRevision,
+      guest: digest('fixture'),
+      bootId: randomUUID(),
+      generation: db.generation,
+      toolchain: digest(spec.suite),
+      inputs: digest(spec.files),
+      outputs: digest(spec.writable),
+      delivery: digest(['candidate-only', id]),
+      approval: ticket.digest,
+      until: ticket.expires,
+    };
+    const binding = engineering.checkReference(ref);
+    const operations = (recheck ? ['test'] : [...files.flatMap(() => ['read', 'edit']), 'test']).map(
+      (kind, i) => ({
+        kind,
+        key: digest([id, kind, i]),
+        digest: digest([id, kind, i, 'result']),
+        operationId: randomUUID(),
+        ...(kind === 'test' && {
+          test: { candidate, status: 'passed', exit: 0, outputDigest: digest('test output') },
+        }),
+      }),
+    );
+    const proofs = operations.map((o) => ({
+      operation: o.operationId,
+      result: o.digest,
+      stop: digest(o.operationId),
+    }));
+    db.atomic(() => {
+      for (const o of operations) db.put('operation', o.key, { id, key: o.key, operation: o.operationId });
+      db.put('execution-ref', id, { ref, binding });
+      db.put('execution-evidence', id, { binding, proofs });
+      if (spec.bridge) db.put('bridge-stop', id, { binding, digest: digest(proofs) });
+      db.put('candidate', id, { files, base: spec.base, report: { candidate, operations } });
+      recordReview(
+        db,
+        id,
+        recheck ? files : original,
+        files,
+        spec.writable,
+        candidate,
+        proofs.map((x) => x.operation),
+        [{ operation: proofs.at(-1).operation, status: 'passed', exit: 0 }],
+        creationTarget(spec),
+      );
+    });
+    return 'Verified isolated candidate ' + candidate;
+  }
+  if (process.platform === 'linux')
+    mock.module('../product/composition/dist/engineering.js', {
+      exports: { ...engineering, build: receipt },
+    });
+  else mock.module('../product/composition/dist/bridge.js', { exports: { remoteBuild: receipt } });
+}

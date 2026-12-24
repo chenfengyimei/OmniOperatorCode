@@ -1,0 +1,241 @@
+import type { WorkerSession, WorkerThread } from '@omnioperator/wb-contracts';
+import { type ReactNode, useEffect, useState } from 'react';
+import type { Board } from './board/data.js';
+import { CopyAnswer, MessageTurn } from './conversation.js';
+import { Text } from './markdown.js';
+import { assignmentText } from './request-text.js';
+import { SubagentActivity, useTeam, WorkerIdentity } from './team-activity.js';
+import { readWorker, ToolActivity, workerTrace } from './tool-activity.js';
+import { Icon, Status, when } from './ui.js';
+
+export type WorkerSource = Pick<WorkerSession, 'session' | 'run' | 'role'> & { workerId?: string };
+export function WorkerChat({
+  supported,
+  steps,
+  teams,
+  workerId,
+  openRun,
+  editor,
+  switchRole,
+  board,
+  initialReviewer,
+  back,
+  inspect,
+}: {
+  supported: boolean;
+  steps: boolean;
+  teams: boolean;
+  workerId: string | undefined;
+  openRun: (run: string, workerId: string) => void;
+  editor: (source: WorkerSource, initial: string, intro: ReactNode) => ReactNode;
+  switchRole: () => void;
+  board: Board;
+  initialReviewer: boolean;
+  back: () => void;
+  inspect: () => void;
+}) {
+  const {
+    request,
+    en,
+    project: { id: project, trust },
+    generation,
+    session,
+    run,
+    cursor,
+  } = board;
+  const roleId = initialReviewer ? 'reviewer' : 'developer';
+  const key = JSON.stringify([project, trust, generation, session, run, roleId, workerId]);
+  const { team, pending, failed, reload } = useTeam(
+    request,
+    { project, trust, generation, session, run, cursor },
+    teams && !initialReviewer,
+  );
+  const member = workerId ? team?.members.find((m) => m.workerId === workerId) : team?.members[0];
+  const scoped = team && team.members.length > 1 && member;
+  const task = scoped
+    ? team.steps.find((s) => s.role === 'worker' && s.workerId === scoped.workerId)
+    : undefined;
+  const [view, set] = useState<{ key: string; data?: WorkerThread; initial?: string }>();
+  // Cursor changes refresh the original assignment in place. They must never
+  // remount the editor or adopt a different session during the first send.
+  const resolved = view?.key === key ? view.initial : undefined;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      const data = await readWorker(request, { project, trust, generation, run, session, cursor }, signal);
+      if (signal.aborted) return;
+      let initial = resolved;
+      if (supported && initial === undefined && data[roleId]) {
+        const link = await request<WorkerSession>(
+          { action: 'workerSession', session, run, role: roleId, ...(workerId && { workerId }) },
+          signal,
+        );
+        if (
+          link.project !== project ||
+          link.trust !== trust ||
+          link.generation !== generation ||
+          link.session !== session ||
+          link.run !== run ||
+          link.role !== roleId ||
+          link.id === session
+        )
+          throw Error('CONFLICT');
+        initial = link.id ?? '';
+      }
+      if (!signal.aborted) set({ key, data, ...(initial !== undefined && { initial }) });
+    }
+    void load().catch((e) => {
+      if (signal.aborted) return;
+      set((old) =>
+        old?.key === key && old.data && e?.message !== 'DENIED' && e?.message !== 'CONFLICT' ? old : { key },
+      );
+    });
+    return () => controller.abort();
+  }, [request, project, trust, generation, session, run, cursor, key, roleId, supported, resolved, workerId]);
+  if (view?.key !== key || pending)
+    return (
+      <p className="pane-note" role="status">
+        {en ? 'Loading conversation…' : '正在读取会话…'}
+      </p>
+    );
+  if (failed)
+    return (
+      <button type="button" className="outline worker-link" onClick={reload}>
+        {en ? 'Reload Worker' : '重新读取 Worker'}
+      </button>
+    );
+  const thread = view.data;
+  if (!thread || (workerId && !member))
+    return (
+      <div className="contents" role="status">
+        <p>{en ? 'This Worker conversation is unavailable.' : '当前请求没有可访问的 Worker 会话。'}</p>
+        <button type="button" onClick={back}>
+          {en ? 'Return to main chat' : '返回主会话'}
+        </button>
+      </div>
+    );
+  const reviewer = initialReviewer;
+  const { assignment, report } = (reviewer ? thread.reviewer : thread.developer) ?? {};
+  const active = ['queued', 'approval', 'running', 'paused'].includes(thread.state);
+  const main = thread.mode === 'build';
+  const role = reviewer ? (en ? 'Reviewer' : '独立评审') : en ? 'Development & testing' : '实现与自测';
+  const answer = scoped ? task?.summary : report?.summary;
+  const original = en ? 'Original request' : '原始需求';
+  const sender = assignment && main ? 'Main' : original;
+  const intro = (
+    <>
+      <div className="worker-heading">
+        <Icon name="person" size={16} />
+        <b>{role}</b>
+        <button type="button" className="outline" onClick={back}>
+          {en ? 'Return to main chat' : '返回主会话'}
+        </button>
+        {(thread.reviewer || initialReviewer) && (
+          <button type="button" className="outline" onClick={switchRole}>
+            {reviewer ? (en ? 'Developer' : '切换到开发') : en ? 'Reviewer' : '切换到评审'}
+          </button>
+        )}
+        {thread.state === 'review' ? (
+          <span className="status" data-state="review">
+            {en ? 'Unconfirmed outcome' : '结果未确认'}
+          </span>
+        ) : (
+          <Status state={thread.state} en={en} />
+        )}
+      </div>
+      {member && (
+        <WorkerIdentity member={member} en={en} run={run} openRun={(run) => openRun(run, member.workerId)} />
+      )}
+      <MessageTurn
+        id={thread.run}
+        sender={
+          <>
+            {sender} · {when(assignment?.at ?? thread.created)}
+          </>
+        }
+        question={
+          (scoped ? scoped.files.join(' · ') + '\n' : '') +
+          (assignment ? assignmentText(assignment.objective, en) : thread.input)
+        }
+      >
+        {!assignment && main && !active && (
+          <p className="worker-note">
+            {en
+              ? 'The Main assignment was not retained. The original user request is shown above.'
+              : '这次没有留存 Main 派工原文，上方是你的原始需求。'}
+          </p>
+        )}
+        <div className="worker-speaker">
+          <Icon name="chat" size={15} />
+          {reviewer ? 'Reviewer' : 'Worker'}
+        </div>
+        {!reviewer && (
+          <ToolActivity
+            key={thread.run}
+            trace={workerTrace(thread)}
+            state={thread.state}
+            actor="developer"
+            {...(team && { team })}
+            {...(member && { member })}
+            request={steps ? request : undefined}
+            en={en}
+          />
+        )}
+        {!reviewer && <SubagentActivity team={team} member={member} request={request} en={en} />}
+        {answer && (thread.state === 'review' || thread.state === 'failed') && (
+          <p className="worker-note" role="status">
+            {en
+              ? 'This report is unverified. No successful result has been confirmed.'
+              : '以下是 Worker 的报告，执行记录未能证实任务成功。'}
+          </p>
+        )}
+        {answer ? (
+          <Text value={answer} />
+        ) : thread.state === 'failed' && !reviewer ? (
+          <p className="worker-note" role="status">
+            {en ? 'The Worker stopped without a final reply.' : '这次任务未完成，Worker 没有返回最终回复。'}
+          </p>
+        ) : active && !reviewer && thread.calls.length ? null : (
+          <p className="worker-note" role="status">
+            {active
+              ? en
+                ? 'Waiting for the Worker report…'
+                : '等待 Worker 回报…'
+              : en
+                ? 'No Worker reply text was retained.'
+                : '这次没有留存 Worker 回复原文。'}
+          </p>
+        )}
+        <div className="response-actions">
+          {answer && <CopyAnswer text={answer} en={en} />}
+          {!reviewer && thread.files.length > 0 && (
+            <button type="button" className="outline" onClick={inspect}>
+              <Icon name="diff" />
+              {en ? 'View changes' : '查看变更'}
+            </button>
+          )}
+          {report && !scoped && <time dateTime={new Date(report.at).toISOString()}>{when(report.at)}</time>}
+        </div>
+      </MessageTurn>
+    </>
+  );
+  if (view.initial !== undefined)
+    return editor({ session, run, role: roleId, ...(workerId && { workerId }) }, view.initial, intro);
+  return (
+    <section className="chat worker-chat" aria-label={en ? 'Worker conversation' : 'Worker 会话'}>
+      <div className="scroll">
+        <div className="feed">{intro}</div>
+      </div>
+      <p className="pane-note">
+        {supported
+          ? en
+            ? 'No reviewer was assigned.'
+            : '本次没有独立评审。'
+          : en
+            ? 'Update the local gateway to reply.'
+            : '更新本机网关后可继续对话。'}
+      </p>
+    </section>
+  );
+}

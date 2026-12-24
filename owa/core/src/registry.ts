@@ -33,6 +33,7 @@ export function registry(
   actor: string,
   allowed: (p: Proposal) => boolean,
   admit?: (task: Task) => void,
+  prepare?: (goal: Goal, proposed: Plan) => Proposal[],
 ) {
   const goal = (id: string) => db.need<Goal>('goal', id),
     task = (id: string) => db.need<Task>('task', id);
@@ -98,6 +99,13 @@ export function registry(
       });
       graph(plan.tasks);
       ensure(plan.tasks.every(allowed), 'DENIED');
+      if (prepare) {
+        const proposed = prepare(g, structuredClone(plan));
+        items = validate('ow06', { ...plan, tasks: proposed }).tasks;
+        graph(items);
+        ensure(items.every(allowed), 'DENIED');
+        plan.tasks = items;
+      }
       const history = list(id);
       ensure(history.length + items.length <= 64, 'TASK_LIMIT');
       for (const t of history)

@@ -222,7 +222,7 @@ try {
     return route.continue();
   });
   await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
-  await page.getByTestId('workbench-overview').waitFor();
+  await page.locator('main .composer textarea').waitFor();
   await page.locator('.sessions').getByText('会员折扣结算', { exact: true }).click();
   await page.locator('main .turn').getByText(summary, { exact: true }).waitFor();
   await page.locator('main > header').getByRole('button', { name: '任务 2', exact: true }).click();

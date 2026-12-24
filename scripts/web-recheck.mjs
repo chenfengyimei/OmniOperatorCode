@@ -1,5 +1,6 @@
 // WF31. Only the synthetic, offline, two-file acceptance project calls this driver.
 import assert from 'node:assert/strict';
+import { reviewControls } from './web-review-controls.mjs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -85,6 +86,7 @@ export async function failedRecheck(options) {
       .getByRole('button', { name: '审查差异与证据' })
       .click();
     await page.locator('.patch').first().waitFor();
+    await reviewControls(page);
   };
   const rerun = async () => {
     const response = await responseFor('verify', () => confirm('复验原候选'));
@@ -163,6 +165,7 @@ export async function failedRecheck(options) {
   stage('explicit-correction');
   await click('Engineering acceptance');
   await inspect(run);
+  await reviewControls(page, false);
   await feedback.select();
   assert.equal(feedback.body.change.candidate, previous.candidate);
   assert.equal(feedback.body.change.base, review.decision.base);

@@ -5,6 +5,7 @@ import type {
   BuildDefaults,
   BuildOptions,
   ClearPreview,
+  DevelopmentTeam,
   ExecutionPage,
   ModelBinding,
   ModelCatalogue,
@@ -15,11 +16,16 @@ import type {
   PersonalProfile,
   Preferences,
   Readiness,
+  ReplyFile,
   TasksPage,
   ThreadPage,
   ToolTrace,
   TurnPoint,
+  TurnPreview,
   WebCommand,
+  WorkerSession,
+  WorkerStep,
+  WorkerThread,
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
@@ -29,14 +35,14 @@ import {
   buildOptionsSchema,
   catalogue,
   clearPreviewSchema,
+  developmentTeamSchema,
+  eighteenth,
   eighth,
-  fourteenth,
-  thirteenth,
-  personalProfileSchema,
-  twelfth,
   eleventh,
   executionSchema,
+  fifteenth,
   fifth,
+  fourteenth,
   fourth,
   local,
   modelBindingSchema,
@@ -44,23 +50,40 @@ import {
   modelConnectionsSchema,
   modelDiscoverySchema,
   modelScopeSchema,
+  nineteenth,
   ninth,
   original,
   overviewSchema,
+  personalProfileSchema,
   preferencesSchema,
+  preferencesSchema18,
   readinessSchema,
+  replyFileSchema,
   replySchema,
   routed,
   second,
+  seventeenth,
   seventh,
+  sixteenth,
   sixth,
   tasksSchema,
   tenth,
   third,
+  thirteenth,
   threadPageSchema,
   toolTraceSchema,
   turnPointSchema,
+  turnPreviewSchema,
+  twelfth,
+  twentieth,
+  twentyFirst,
+  twentyFourth,
+  twentySecond,
+  twentyThird,
   wire,
+  workerSessionSchema,
+  workerStepSchema,
+  workerThreadSchema,
 } from './schema.js';
 
 export type {
@@ -69,6 +92,7 @@ export type {
   BuildDefaults,
   BuildOptions,
   ClearPreview,
+  DevelopmentTeam,
   ExecutionPage,
   ModelBinding,
   ModelCatalogue,
@@ -79,11 +103,16 @@ export type {
   PersonalProfile,
   Preferences,
   Readiness,
+  ReplyFile,
   TasksPage,
   ThreadPage,
   ToolTrace,
   TurnPoint,
+  TurnPreview,
   WebCommand,
+  WorkerSession,
+  WorkerStep,
+  WorkerThread,
 };
 export type Envelope = {
   version:
@@ -101,7 +130,17 @@ export type Envelope = {
     | '1.11.0'
     | '1.12.0'
     | '1.13.0'
-    | '1.14.0';
+    | '1.14.0'
+    | '1.15.0'
+    | '1.16.0'
+    | '1.17.0'
+    | '1.18.0'
+    | '1.19.0'
+    | '1.20.0'
+    | '1.21.0'
+    | '1.22.0'
+    | '1.23.0'
+    | '1.24.0';
   request: string;
   build: string;
   instance: string;
@@ -187,11 +226,36 @@ const v110 = byAction<Envelope>(eleventh, '1.10.0');
 const v111 = byAction<Envelope>(twelfth, '1.11.0');
 const v112 = byAction<Envelope>(thirteenth, '1.12.0');
 const v113 = byAction<Envelope>(fourteenth, '1.13.0');
-const current = byAction<Envelope>(catalogue, '1.14.0');
+const v114 = byAction<Envelope>(fifteenth, '1.14.0');
+const v115 = byAction<Envelope>(sixteenth, '1.15.0');
+const v116 = byAction<Envelope>(seventeenth, '1.16.0');
+const v117 = byAction<Envelope>(eighteenth, '1.17.0');
+const v118 = byAction<Envelope>(nineteenth, '1.18.0');
+const v119 = byAction<Envelope>(twentieth, '1.19.0');
+const v120 = byAction<Envelope>(twentyFirst, '1.20.0');
+const v121 = byAction<Envelope>(twentySecond, '1.21.0');
+const v122 = byAction<Envelope>(twentyThird, '1.22.0');
+const v123 = byAction<Envelope>(twentyFourth, '1.23.0');
+const current = byAction<Envelope>(catalogue, '1.24.0');
+export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema);
+export const turnPreview = checker<TurnPreview>(turnPreviewSchema);
+
+// WB 1.19 reserves these prefixes only at the start of an engineering turn.
+// The gateway checks client capability. The project host alone selects files.
+export function inspectionPrefix(text: string) {
+  return /^(?:\/inspect(?=\s|[:：]|$)|(?:请\s*)?(?:只读(?:调查|分析|查看|检查|解释|审查)?|(?:仅|只)(?:查看|分析|调查|解释))|read[- ]only(?:\s+(?:inspect|review|analy[sz]e))?\b)/i.exec(
+    text.trimStart(),
+  )?.[0];
+}
+export const workerSession = checker<WorkerSession>(workerSessionSchema);
+export const replyFile = checker<ReplyFile>(replyFileSchema);
+export const workerStep = checker<WorkerStep>(workerStepSchema);
+export const workerThread = checker<WorkerThread>(workerThreadSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
-export const preferences = checker<Preferences>(preferencesSchema);
+export const legacyPreferences = checker<Preferences>(preferencesSchema);
+export const preferences = checker<Preferences>(preferencesSchema18);
 const point = checker<TurnPoint>(turnPointSchema);
 export function turnPoint(raw: unknown) {
   const view = point(raw);
@@ -250,6 +314,14 @@ export function modelScope(value: unknown) {
 }
 export function envelope(raw: unknown) {
   if (raw && typeof raw === 'object' && 'version' in raw) {
+    if (raw.version === '1.23.0') return v123(raw);
+    if (raw.version === '1.24.0') return current(raw);
+    if (raw.version === '1.22.0') return v122(raw);
+    if (raw.version === '1.21.0') return v121(raw);
+    if (raw.version === '1.20.0') return v120(raw);
+    if (raw.version === '1.19.0') return v119(raw);
+    if (raw.version === '1.18.0') return v118(raw);
+    if (raw.version === '1.17.0') return v117(raw);
     if (raw.version === '1.0.0') return first(raw);
     if (raw.version === '1.1.0') return prior(raw);
     if (raw.version === '1.2.0') return v12(raw);
@@ -257,6 +329,9 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.4.0') return v14(raw);
     if (raw.version === '1.5.0') return v15(raw);
     if (raw.version === '1.6.0') return v16(raw);
+    if (raw.version === '1.16.0') return v116(raw);
+    if (raw.version === '1.15.0') return v115(raw);
+    if (raw.version === '1.14.0') return v114(raw);
     if (raw.version === '1.13.0') return v113(raw);
     if (raw.version === '1.12.0') return v112(raw);
     if (raw.version === '1.11.0') return v111(raw);

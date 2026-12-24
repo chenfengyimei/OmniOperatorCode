@@ -52,6 +52,21 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     assert(new URL(req.url()).origin === web.origin);
     if (req.method() !== 'POST') return route.continue();
     const { request, body } = req.postDataJSON();
+    // Simulate a delayed chat update. The inbox already has an approval,
+    // but this chat still shows the cancellable running state. A current
+    // approval card only offers reject/approve, never a second cancel action.
+    if (controls && body.action === 'thread') {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+      try {
+        const data = await response.json();
+        for (const item of data.result?.items ?? []) {
+          if (item.state === 'approval') item.state = 'running';
+        }
+        return await route.fulfill({ response, json: data });
+      } finally {
+        await response.dispose();
+      }
+    }
     if (controls && body.action === 'control') {
       // Disconnect before dispatch. The approval must stay pending even
       // though cancelling this run would otherwise reject it.
@@ -109,7 +124,13 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
   }
   async function inbox(count) {
     if (width === 320) await button('Menu').click();
-    const open = page.locator('.rail button').filter({ hasText: en ? 'Approvals' : '审批中心' });
+    const rail = page.locator('.rail');
+    const home = rail.getByRole('button', { name: en ? 'Workbench' : '工作台', exact: true });
+    if ((await home.isVisible()) && (await page.locator('.conversation-view').count())) {
+      await home.click();
+      if (width === 320) await button('Menu').click();
+    }
+    const open = rail.locator('button').filter({ hasText: en ? /My inbox|Approvals/ : /待我处理|审批中心/ });
     await open
       .locator('.badge')
       .filter({ hasText: new RegExp('^' + count + '$') })
@@ -168,7 +189,7 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     stage = 'in-flight';
     await Promise.all([page.waitForRequest((r) => command(r, 'decide')), submit()]);
     locks.inFlight = await locked();
-    await button('Chat').click();
+    await page.locator('.top').getByRole('button', { name: 'Chat', exact: true }).click();
     if (controls) {
       cross.decisionBlocksCancel = await (await chat(0)).isDisabled();
       cross.independent = await (await chat(1)).isEnabled();
@@ -210,13 +231,13 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     assert(found.reference === jobs[0].ticket.id);
     await lookup.waitFor({ state: 'detached' });
     stage = 'before-dispatch';
-    await button('Chat').click();
+    await page.locator('.top').getByRole('button', { name: 'Chat', exact: true }).click();
     await prepare(2);
     await inbox(1);
     await card(2);
     await Promise.all([page.waitForEvent('requestfailed', (r) => command(r, 'decide')), submit()]);
     await lookup.waitFor();
-    await button('Chat').click();
+    await page.locator('.top').getByRole('button', { name: 'Chat', exact: true }).click();
     await inbox(1);
     await card(2);
     assert.equal(await check(), null);
@@ -226,7 +247,7 @@ export async function approvalReceipts({ browser, web, getCode, p, client, width
     assert.equal(lookups.length, probes.length + 2);
     assert.equal((await jobs[2].job.status()).state, 'approval');
     if (controls) {
-      await button('Chat').click();
+      await page.locator('.top').getByRole('button', { name: 'Chat', exact: true }).click();
       cross.unknownBlocksCancel = await (await chat(2)).isDisabled();
     }
     // No automatic replay. The independent local client settles the outstanding card.

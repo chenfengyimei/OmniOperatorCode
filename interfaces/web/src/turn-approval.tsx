@@ -17,6 +17,7 @@ export function TurnApproval({
   cursor,
   epoch,
   decisions,
+  projectResults,
   grant,
 }: {
   tools: Tools;
@@ -24,6 +25,7 @@ export function TurnApproval({
   cursor: number;
   epoch: number;
   decisions: Decisions;
+  projectResults: boolean;
   grant: Grant | undefined;
 }) {
   const { request, lang: en, project } = tools;
@@ -51,19 +53,28 @@ export function TurnApproval({
       live = false;
     };
   }, [request, project, run, cursor, version]);
-  function decide(decision: 'reject' | 'approve') {
+  function decide(decision: 'reject' | 'approve', automatic?: number) {
     if (!row || blocked || document.hidden || row.expires <= Date.now()) return;
     // An attempt consumes the one-shot instruction, including a failed dispatch.
     grant?.runs.delete(id);
-    void decisions.decide(id, { approval: row.id, digest: row.digest, revision: row.revision, decision });
+    void decisions.decide(id, {
+      approval: row.id,
+      digest: row.digest,
+      revision: row.revision,
+      decision,
+      ...(automatic && { automatic }),
+      ...(decision === 'approve' &&
+        projectResults &&
+        run.delivery === 'ask' && { saveToProject: true as const }),
+    });
   }
   const apply = useEffectEvent((original: Grant, check: Verified) => {
     if (original !== grant || verified !== check || !original.runs.has(id) || !tools.allow('work')) return;
-    decide('approve');
+    if (original.permissionRevision) decide('approve', original.permissionRevision);
   });
   const awaiting = grant?.runs.get(id);
   useEffect(() => {
-    if (!grant || !awaiting || !verified || blocked) return;
+    if (run.delivery || !grant || !awaiting || !verified || blocked) return;
     let live = true;
     void canApproveSubmission(request, grant, run, verified).then(
       (ok) => {
@@ -105,6 +116,13 @@ export function TurnApproval({
     typeof row.scope.create === 'string'
       ? row.scope.create
       : undefined;
+  const details =
+    row.scope && typeof row.scope === 'object' ? (row.scope as Record<string, unknown>) : undefined;
+  const lines = details?.['lines'];
+  const inspect = details?.['inspect'] === true;
+  const inputs = inspect && Array.isArray(details?.['files']) ? details['files'].join('、') : '';
+  const save = projectResults && run.delivery === 'ask' && build && !inspect;
+  const targets = Array.isArray(details?.['writable']) ? details['writable'].join('、') : '';
   const includesReference = /\[(Source|Diff) reference /i.test(row.prompt);
   const count = format(Array.from(row.prompt).length);
   return (
@@ -112,13 +130,21 @@ export function TurnApproval({
       <div className="approval-strip">
         <Icon name="shield" size={16} />
         <strong>
-          {build
+          {save
             ? en
-              ? 'Allow isolated execution?'
-              : '允许在隔离环境中执行？'
-            : en
-              ? 'Send to this model?'
-              : '允许发送给外部模型？'}
+              ? 'Allow changes and save to this project?'
+              : '允许本次修改并保存到当前项目？'
+            : inspect
+              ? en
+                ? 'Allow read-only analysis?'
+                : '允许只读分析？'
+              : build
+                ? en
+                  ? 'Allow isolated execution?'
+                  : '允许在隔离环境中执行？'
+                : en
+                  ? 'Send to this model?'
+                  : '允许发送给外部模型？'}
         </strong>
         <small>
           {expired
@@ -134,48 +160,83 @@ export function TurnApproval({
         </small>
       </div>
       <div className="approval-body">
-        <b>{row.model}</b>
-        {build && (
-          <span>
-            {run.mode === 'work'
-              ? en
-                ? ' · Work edits here'
-                : ' · Work 在当前会话直接执行'
-              : en
-                ? ' · Super delegates to Work'
-                : ' · Super 由主会话派工'}
-          </span>
-        )}
-        <span> · {scope.model?.origin}</span>
-        <p>
-          {en ? `Request · ${count} characters` : `请求正文 ${count} 字符`}
-          {includesReference
-            ? en
-              ? ' · Includes file references'
-              : ' · 含文件引用'
-            : scope.approval?.contextUnits
-              ? en
-                ? ' · Includes history or instructions'
-                : ' · 含历史对话或指令'
-              : en
-                ? ' · Current message only'
-                : ' · 仅本条消息'}
-        </p>
-        {build && (
+        {save ? (
           <p>
-            {create ? (
-              <>
-                {en ? 'Create and check ' : '在隔离环境中创建并检查 '}
-                <code>{create}</code>
+            {create ? (en ? 'Create ' : '新建 ') : en ? 'Edit ' : '修改 '}
+            <code>{create ?? targets}</code>
+            {typeof lines === 'number' &&
+              (en ? ' (' + lines + ' nonblank lines)' : '（' + lines + ' 行非空文本）')}
+            <br />
+            {en ? 'Share the request and relevant content with ' : '向所选模型发送本次需求和相关内容 · '}
+            {row.model} · {scope.model?.origin}
+          </p>
+        ) : (
+          <>
+            <b>{row.model}</b>
+            {inspect && (
+              <p>
                 {en
-                  ? ' in isolation. Saving to the project requires your confirmation.'
-                  : '，写回项目时还需你确认。'}
-              </>
-            ) : en ? (
-              'Allows file access and isolated tests. Applying changes needs separate approval.'
-            ) : (
-              '允许按清单访问文件和运行隔离测试，写回项目需单独确认。'
+                  ? 'Send only these files and this message to the selected model. No execution or changes.'
+                  : '本轮只向所选模型发送以下文件和当前消息，不执行程序、不修改项目。'}{' '}
+                {inputs}
+              </p>
             )}
+            {build && !inspect && (
+              <span>
+                {run.mode === 'work'
+                  ? en
+                    ? ' · Work edits here'
+                    : ' · Work 在当前会话直接执行'
+                  : en
+                    ? ' · Super delegates to Work'
+                    : ' · Super 由主会话派工'}
+              </span>
+            )}
+            <span> · {scope.model?.origin}</span>
+            <p>
+              {en ? `Request · ${count} characters` : `请求正文 ${count} 字符`}
+              {inspect
+                ? en
+                  ? ' · Includes the listed snapshots'
+                  : ' · 含上述文件快照'
+                : includesReference
+                  ? en
+                    ? ' · Includes file references'
+                    : ' · 含文件引用'
+                  : scope.approval?.contextUnits
+                    ? en
+                      ? ' · Includes history or instructions'
+                      : ' · 含历史对话或指令'
+                    : en
+                      ? ' · Current message only'
+                      : ' · 仅本条消息'}
+            </p>
+            {build && !inspect && (
+              <p>
+                {create ? (
+                  <>
+                    {en ? 'Create and check ' : '在隔离环境中创建并检查 '}
+                    <code>{create}</code>
+                    {typeof lines === 'number' &&
+                      (en ? ' (' + lines + ' nonblank lines)' : '（' + lines + ' 行非空文本）')}
+                    {en
+                      ? ' in isolation. Saving to the project requires your confirmation.'
+                      : '，写回项目时还需你确认。'}
+                  </>
+                ) : en ? (
+                  'Allows file access and isolated tests. Applying changes needs separate approval.'
+                ) : (
+                  '允许按清单访问文件和运行隔离测试，写回项目需单独确认。'
+                )}
+              </p>
+            )}
+          </>
+        )}
+        {!save && details?.['mainReport'] === true && (
+          <p>
+            {en
+              ? 'After verification, Main may make one additional metered request with this message, a short Worker report and check results.'
+              : '检查通过后，Main 可在本轮额度内额外调用一次模型，根据本条需求、Worker 简报和检查结果总结。'}
           </p>
         )}
         <details
@@ -185,6 +246,13 @@ export function TurnApproval({
         >
           <summary>{en ? 'Review scope and budget' : '查看审批范围与额度'}</summary>
           <div className="approval-details">
+            {save && details?.['mainReport'] === true && (
+              <p>
+                {en
+                  ? 'Main may use one more model call to summarize results.'
+                  : 'Main 可在本轮额度内额外调用一次模型总结结果。'}
+              </p>
+            )}
             <BudgetView scope={scope} en={en} />
             <strong>{en ? 'Request and context' : '请求正文与上下文'}</strong>
             <pre>{requestText(row.prompt, en)}</pre>
@@ -208,7 +276,7 @@ export function TurnApproval({
           {en ? 'Reject' : '拒绝'}
         </button>
         <button type="button" className="primary" disabled={blocked} onClick={() => decide('approve')}>
-          {en ? 'Approve once' : '仅批准本次'}
+          {save ? (en ? 'Allow and save' : '允许并保存') : en ? 'Approve once' : '仅批准本次'}
         </button>
       </footer>
     </section>

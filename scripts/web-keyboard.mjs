@@ -192,7 +192,19 @@ async function journey(width, height, en) {
       await button('中文').waitFor();
     }
     web.allow(code, 'chat', [project]);
+    if (!kit) {
+      if (width === 320) {
+        await reach('menu', button('Menu'));
+        await key('Enter');
+      }
+      await reach('new conversation', page.locator('.rail .new'), width === 320);
+      await key('Enter');
+    }
     const editor = page.locator('.composer textarea');
+    const reference = kit
+      ? button(en ? 'Reference source' : '引用源码')
+      : page.locator('.composer .context-trigger');
+    const completed = page.locator(kit ? '.turn .status[data-state=completed]' : '.turn .response-actions');
     await reach('compose', editor);
     await page.keyboard.type('Explain');
     await key('Shift+Enter');
@@ -217,7 +229,7 @@ async function journey(width, height, en) {
       const after = await state();
       await page.keyboard.type('reply');
       const appended = (await editor.inputValue()) === text + 'reply';
-      await reach('leave draft', button(en ? 'Reference source' : '引用源码'));
+      await reach('leave draft', reference);
       await reach('resume draft', editor, true);
       await page.keyboard.type('after');
       const edited = await editor.inputValue();
@@ -313,7 +325,7 @@ async function journey(width, height, en) {
       assert(await selectedControl(editor));
       // Interrupt composition with a real focus change and no compositionend.
       await editor.dispatchEvent('compositionstart');
-      await reach('leave draft', button(en ? 'Reference source' : '引用源码'));
+      await reach('leave draft', reference);
       await reach('resume draft', editor, true);
       await key('Control+k');
       await page.locator('input[data-search]').waitFor();
@@ -322,7 +334,7 @@ async function journey(width, height, en) {
       assert(await selectedControl(editor));
       // Re-enter with Tab so the interrupted composition is measured
       // independently of a browser losing its caret on dialog close.
-      await reach('leave search trigger', button(en ? 'Reference source' : '引用源码'));
+      await reach('leave search trigger', reference);
       await reach('return to editing', editor, true);
       await page.keyboard.type('ready');
       const { ready, newline } = await editor.evaluate((el) => ({
@@ -332,7 +344,7 @@ async function journey(width, height, en) {
       assert(ready.includes('ready'));
       await key('Enter');
       const insertedLine = (await editor.inputValue()) === newline;
-      if (!insertedLine) await page.locator('.turn .status[data-state=completed]').waitFor();
+      if (!insertedLine) await completed.waitFor();
       await readWrites();
       const sessions = await p.conversations.list();
       assert.deepEqual(writes, insertedLine ? [] : ['create', 'submit']);
@@ -368,8 +380,12 @@ async function journey(width, height, en) {
     await key('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
     assert(await selectedControl(editor));
-    await reach('reference', button(en ? 'Reference source' : '引用源码'));
+    await reach('reference', reference);
     await key('Enter');
+    if (!kit) {
+      await reach('source', page.getByRole('menuitem', { name: en ? /^Reference source/ : /^引用源码/ }));
+      await key('Enter');
+    }
     await reach('scan', button(en ? 'Scan' : '扫描'));
     await key('Enter');
     await reach('folder', page.locator('summary[title="src/"]'));
@@ -392,9 +408,10 @@ async function journey(width, height, en) {
     assert.equal(await editor.inputValue(), text);
     assert.equal(received.length, 0);
     await key('Enter');
-    const clear = button(en ? 'Clear' : '清除');
-    const completed = page.locator('.turn .status[data-state=completed]');
-    const readyToReview = clear.and(page.locator(':enabled'));
+    const clear = kit ? button(en ? 'Clear' : '清除') : page.locator('.session-trigger');
+    const readyToReview = kit
+      ? clear.and(page.locator(':enabled'))
+      : page.locator('.composer[data-draft-ready=true]');
     let stream;
     if (follow) {
       const running = page.locator('.turn .status[data-state=running]');
@@ -403,13 +420,13 @@ async function journey(width, height, en) {
       // stream open while waiting for the control to enter the tab order.
       const initiallyDisabled = await clear.isDisabled();
       await readyToReview.waitFor();
-      await reach('clear during stream', clear);
+      await reach('clear during stream', clear, !kit);
       assert(await running.isVisible());
       const read = () =>
         clear.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-          const pane = el.closest('.scroll');
+          const pane = el.closest('.scroll') ?? document.querySelector('.thread .scroll');
           return {
             active: el === document.activeElement,
             visible: !!hit && el.contains(hit),
@@ -439,14 +456,22 @@ async function journey(width, height, en) {
         return { width, language: en ? 'en' : 'zh', stream, writes, requests: received.length };
       }
       assert(after.visible, 'Streaming pushed a focused action out of view');
-      await page.locator('.latest').waitFor();
+      // The menu trigger is pinned in the header, so a focused trigger can
+      // follow the reply all the way down without requiring a jump button.
+      if (kit || after.remaining >= 72) await page.locator('.latest').waitFor();
+      else assert(after.scroll > 0);
     } else {
       await page.locator('.turn').getByText(answer, { exact: true }).waitFor();
       await completed.waitFor();
     }
     const disabledAtCompletion = await clear.isDisabled();
     await readyToReview.waitFor();
-    await reach('clear', clear);
+    await reach(kit ? 'clear' : 'actions', clear, !kit && !stream);
+    if (!kit) {
+      await key('ArrowDown');
+      await key('End');
+      await reach('clear', page.getByRole('menuitem', { name: en ? 'Clear' : '清除', exact: true }));
+    }
     await key('Enter');
     await page.getByRole('dialog').waitFor();
     await reach('cancel', button('取消 / Cancel'));
@@ -456,11 +481,14 @@ async function journey(width, height, en) {
     if (stream) {
       await reach('after cancel', clear);
       // Tabbing to the last turn can itself reach the bottom and hide Latest.
-      await reach('timeline', page.locator('.turn .timeline summary'));
+      await reach('timeline', page.locator(kit ? '.turn .timeline summary' : '.turn .history-trigger'));
       const gap = await page
         .locator('.scroll')
         .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
-      assert(gap < stream.after.remaining, 'Keyboard did not reach the end of the reply');
+      assert(
+        stream.after.remaining >= 72 ? gap < stream.after.remaining : gap < 72,
+        'Keyboard did not reach the end of the reply',
+      );
       stream.timelineGap = gap;
     }
     await reach('draft', editor);

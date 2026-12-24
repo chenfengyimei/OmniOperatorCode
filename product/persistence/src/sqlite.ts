@@ -212,6 +212,22 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     }
     return { ordinal: Number(result['ordinal']), partial };
   }
+  // Older runs retain the time and kind of each model step, but no messages.
+  // Read only the selected run without scanning other sessions into memory.
+  function modelSteps(session: string, run: string) {
+    const rows = prepare(
+      `SELECT body FROM events WHERE session=? AND json_extract(body,'$.run')=?
+        AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq LIMIT 64`,
+    ).all(session, run);
+    return rows.map((row) => {
+      const e = validate('pd11', JSON.parse(String(row['body'])));
+      requireThat(
+        e.project === project && e.session === session && e.subject === run && e.run === run,
+        'REVIEW',
+      );
+      return { kind: e.kind, at: e.at };
+    });
+  }
   function atomic<T>(fn: () => T): T {
     heads.clear();
     db.exec('BEGIN IMMEDIATE');
@@ -365,6 +381,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     latestRecheck,
     sessionRuns,
     turnPoint,
+    modelSteps,
     put,
     remove,
     redact,

@@ -8,10 +8,11 @@ import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { build, BuildStopped, type Plan } from './engineering.js';
+import { BuildStopped, build, type Plan } from './engineering.js';
 import { channel, checksum, executionReady, restricted } from './link.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
+import { approvalDigest } from './turn-approval.js';
 import type { FailedTest } from './verification.js';
 
 const base = resolve(import.meta.dirname, '../../../../..');
@@ -117,7 +118,7 @@ async function run() {
       typeof trust === 'number' &&
       trust > 0 &&
       typeof objective === 'string' &&
-      ticket.digest === digest([id, record.session, objective, settings, trust, spec]) &&
+      ticket.digest === approvalDigest(record, objective, settings, trust, spec) &&
       ticket.action === 'execute' &&
       ticket.state === 'approved' &&
       ticket.expires > Date.now() &&
@@ -146,7 +147,7 @@ async function run() {
   mkdirSync(cache, { mode: 0o700, recursive: true });
   requireThat(realpathSync(cache) === cache, 'DENIED');
   for (const entry of content) {
-    requireThat(entry.size >= 0 && entry.size < 3600 && entry.parts.length <= 1, 'DENIED');
+    requireThat(entry.size >= 0 && entry.size < 7400 && entry.parts.length <= 1, 'DENIED');
     const part = entry.parts[0];
     if (!part) {
       requireThat(entry.size === 0);

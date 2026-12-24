@@ -174,6 +174,11 @@ async function journey(width, en) {
     web.allow(code, 'collab', [project.id]);
     await page.locator('.shell main:not([inert])').waitFor();
     async function navigate(name) {
+      if (!kit && name !== collab) {
+        await press(page.locator('.wb-sub').getByRole('button', { name, exact: true }), 'navigate', true);
+        await heading.waitFor();
+        return;
+      }
       // Both the menu and the desktop rail precede the current page.
       // Do not require Tab to wrap through the browser's own controls.
       if (width === 320) await press(button('Menu'), 'menu', true);
@@ -182,9 +187,10 @@ async function journey(width, en) {
         'navigate',
         width !== 320,
       );
+      if (!kit) await press(button(en ? 'Advanced collaboration settings' : '高级协作设置'), 'advanced');
       await heading.waitFor();
     }
-    const collab = en ? 'Collaboration' : 'ARCS 协作';
+    const collab = en ? 'Collaboration' : kit ? 'ARCS 协作' : '协作';
     await navigate(collab);
     const subject = ui.getByRole('button', { name: en ? 'subject' : '登记主体', exact: true });
     await press(subject, 'subject');

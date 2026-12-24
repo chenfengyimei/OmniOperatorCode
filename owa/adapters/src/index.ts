@@ -4,6 +4,7 @@ import { hash, ensure } from '@omnioperator/rt-contracts';
 import type { Budget, ExecutionContract } from '@omnioperator/ow-contracts';
 import type { Client } from '@omnioperator/sdk';
 import type { Subject } from '@omnioperator/protocols';
+import { capacities } from './capacity.js';
 export { bindKernel } from '@omnioperator/rt-adapters';
 export type { HostConfig };
 export interface MainRequest {
@@ -22,7 +23,13 @@ export function runtimeAdapter(
     const input = resolve(c.assignmentId, profile, c.workspace);
     ensure(input.config.definition.model === c.model, 'DENIED');
     const limits = input.config.limits;
-    return host.openDormant(
+    const budget = {
+      tokens: Math.min(c.budget.tokens, limits.tokens),
+      costMicros: Math.min(c.budget.costMicros, limits.costMicros),
+      steps: Math.min(c.budget.steps, limits.steps),
+      tools: Math.min(c.budget.tools, limits.tools),
+    };
+    const handle = host.openDormant(
       { ...input, id: c.assignmentId },
       {
         assignmentId: c.assignmentId,
@@ -35,15 +42,11 @@ export function runtimeAdapter(
         inputReferences: c.inputs,
         deadline: c.deadline,
         outputContract: 'json',
-        budget: {
-          ...limits,
-          tokens: Math.min(c.budget.tokens, limits.tokens),
-          costMicros: Math.min(c.budget.costMicros, limits.costMicros),
-          steps: Math.min(c.budget.steps, limits.steps),
-          tools: Math.min(c.budget.tools, limits.tools),
-        },
+        budget: { ...limits, ...budget },
       },
     );
+    capacities.set(handle, budget);
+    return handle;
   }
   async function main(r: MainRequest) {
     const workspace = hash(['main', r.projectId]),

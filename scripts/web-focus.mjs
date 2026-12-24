@@ -138,6 +138,11 @@ try {
     assert.equal(await page.getByTestId('pairing').textContent(), code);
     web.allow(code, audit ? 'chat' : 'read');
     await page.locator('.top').waitFor();
+    if (!kit) {
+      if (width === 320) await activate('.toggle');
+      await activate('.rail .new');
+      await page.locator('.conversation-view').waitFor();
+    }
     await fits('.top');
     if (audit) {
       checks.push(...(frames ? await audit.themeFrames(page, en) : await audit.contrast(page, en)));

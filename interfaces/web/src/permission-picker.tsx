@@ -16,25 +16,31 @@ const concise = {
   full: labels.full,
 };
 const descriptions = {
-  ask: ['模型外发和隔离执行前，由你逐次决定。', 'Ask before sending data or running isolated builds.'],
+  ask: [
+    '每次发送给模型前先询问。开发任务确认一次，通过检查后自动保存到当前项目。',
+    'Ask before sending data or running isolated builds.',
+  ],
   assist: [
     '自动批准 Chat 的普通消息。文件引用、Super 和 Work 仍需确认。',
     'Approve ordinary Chat requests. Ask for references, Super and Work.',
   ],
   full: [
-    '自动批准模型外发、文件引用和隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',
-    'Approve requests, references and builds. The first file in an empty project is rechecked and written automatically. Confirm undo and Git separately.',
+    '自动批准模型外发、文件引用和隔离构建。只读分析也会发送选中文件。新开发任务通过检查后自动保存到当前项目，撤销和 Git 操作仍需确认。',
+    'Approve requests, references and builds. Read-only analysis sends the selected files too. Save new changes to this project automatically after checks pass. Confirm undo and Git separately.',
   ],
 };
 const localDescriptions = {
-  ask: ['隔离构建前，由你逐次决定。', 'Ask before each isolated build.'],
+  ask: [
+    '只读分析和开发任务开始前询问。开发任务通过检查后自动保存到当前项目。',
+    'Ask before each read-only analysis or isolated build.',
+  ],
   assist: [
     '本机 Chat 无需审批，Super 和 Work 仍需确认。',
     'Local Chat needs no approval. Ask before Super and Work.',
   ],
   full: [
-    '自动批准隔离构建。空项目首文件会自动复验并写回，撤销和 Git 操作仍需确认。',
-    'Approve isolated builds. The first file in an empty project is rechecked and written automatically. Confirm undo and Git separately.',
+    '只读分析自动把选中文件发给本机模型。自动批准隔离构建。新开发任务通过检查后自动保存到当前项目，撤销和 Git 操作仍需确认。',
+    'Send selected files to the local model for read-only analysis and approve isolated builds. Save new changes to this project automatically after checks pass. Confirm undo and Git separately.',
   ],
 };
 const glyphs = { ask: 'shield', assist: 'check', full: 'unlock' } as const;
@@ -47,6 +53,8 @@ export function PermissionPicker({
   open,
   toggle,
   disabled,
+  newChat,
+  saving,
   destination,
   local,
 }: {
@@ -58,6 +66,8 @@ export function PermissionPicker({
   open: boolean;
   toggle: (open: boolean) => void;
   disabled: boolean;
+  newChat: boolean;
+  saving: boolean;
   destination: string;
   local: boolean;
 }) {
@@ -77,6 +87,7 @@ export function PermissionPicker({
         type="button"
         className="permission-trigger"
         data-mode={selected}
+        aria-busy={saving}
         ref={trigger}
         aria-label={(en ? 'Permission mode · ' : '权限模式 · ') + labels[selected][i]}
         title={labels[selected][i]}
@@ -87,7 +98,7 @@ export function PermissionPicker({
         onClick={() => toggle(!open)}
       >
         <Icon name={glyphs[selected]} size={16} />
-        <span>{concise[selected][i]}</span>
+        <span>{saving ? (en ? 'Saving…' : '保存中…') : concise[selected][i]}</span>
         <Icon name="down" size={13} />
       </button>
       {open && (
@@ -142,8 +153,10 @@ export function PermissionPicker({
           )}
           <p>
             {en
-              ? 'Only for this chat and model in this window. Refreshing or changing models resets the mode. Pending approvals are unchanged.'
-              : '仅限本窗口当前会话和模型。刷新或切换模型后恢复逐次审批。已有待办仍需确认。'}
+              ? (newChat ? 'Saved on this device with your first message. ' : 'Saved on this device. ') +
+                'Applies to new messages in this chat after a refresh or restart. Changing models resets the mode. Pending approvals still need your review.'
+              : (newChat ? '首条消息受理后保存在本机。' : '保存在本机。') +
+                '刷新或重启后，对本会话的新消息仍生效。切换模型后恢复逐次审批，已有待办仍需确认。'}
           </p>
           <footer>
             <button type="button" onClick={() => ask(undefined)}>

@@ -336,6 +336,7 @@ async function lab(seq) {
     index = 0;
   let checkInFlight, takeover, probeFailure, extension, link, handoff;
   let correction = false;
+  let reports = 0;
   let independentReviews = 0;
   // A fixed time-sensitive regression. Only the test process reads the clock.
   // No project, suite, binding, host time or receipt is edited between checks.
@@ -368,7 +369,19 @@ async function lab(seq) {
       !body.tools &&
       body.messages.some((m) => m.role === 'system' && m.content.includes('Independent reviewer.'));
     if (billing && reviewer) independentReviews++;
-    const summary = e20 && !body.tools && !reviewer ? e20.localSummary(body.messages) : undefined;
+    const reporting = body.messages.some(
+      (m) => m.role === 'system' && m.content.includes('reporting a verified isolated candidate'),
+    );
+    if (reporting) {
+      assert(!body.tools && !reviewer);
+      assert(text.includes('finalIsolatedCheck'));
+      reports++;
+    }
+    const summary = reporting
+      ? 'The arithmetic expression now computes the requested total.'
+      : e20 && !body.tools && !reviewer
+        ? e20.localSummary(body.messages)
+        : undefined;
     const result = reviewer
       ? {
           summary: billing
@@ -858,7 +871,7 @@ async function lab(seq) {
           assert.deepEqual(await client.call('workers.list', { project }), workers);
           assert.equal(seen, before.requests);
         }
-        assert.equal(seen, 11);
+        assert.equal(seen, 11 + reports);
         console.log(
           JSON.stringify({
             ...before,

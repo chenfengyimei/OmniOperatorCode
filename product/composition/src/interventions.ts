@@ -1,7 +1,7 @@
 import type { ProductApproval, ProductRun, TerminalLease } from '@omnioperator/pd-contracts';
 import { pending } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
-import { buildReviewRequiresInspection } from './build-recovery.js';
+import { interruptedBuild } from './build-recovery.js';
 import { type CaseView, readCases } from './cases.js';
 
 type Related = { id: string; run: string; state: string; generation: number };
@@ -39,9 +39,10 @@ export function interventions(db: Journal, trust: number, runs: ProductRun[]) {
       expires,
     }));
     const https = db.get<{ state: string; revision: number; generation: number }>('https-mcp', id);
+    const interrupted = interruptedBuild(db, run);
     const unresolved =
       https?.state === 'pending' ||
-      (state === 'review' && (mode !== 'build' || buildReviewRequiresInspection(db, run))) ||
+      (state === 'review' && !interrupted) ||
       charge?.state === 'unknown' ||
       decisions.some((d) => ['writing', 'sending', 'partial', 'review'].includes(d.state));
     const actions: string[] = [];
@@ -56,7 +57,7 @@ export function interventions(db: Journal, trust: number, runs: ProductRun[]) {
     const row = {
       run: id,
       mode,
-      state,
+      state: interrupted ? 'failed' : state,
       revision,
       reason,
       actions,

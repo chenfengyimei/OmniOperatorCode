@@ -12,6 +12,7 @@ import {
 } from '@omnioperator/wb-contracts';
 import { checkable, checkSuite, starterProject, testEntry } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
+import { plainName } from './build-target.js';
 import {
   declaration,
   managedDeclaration,
@@ -115,7 +116,7 @@ export function configureBuild(
   const identities = db.need<string[]>('workspace', 'identities');
   const file = (i: number) => {
     const row = items[i];
-    requireThat(row && row.size > 0 && row.size < 3600, 'CONFLICT');
+    requireThat(row && row.size > 0 && row.size < 7400, 'CONFLICT');
     return row.file;
   };
   requireThat(!b.writable.some((i) => testEntry.test(file(i))), 'DENIED');
@@ -134,6 +135,12 @@ export function configureBuild(
 }
 
 type DefaultBuild = { hash: string; engine: string; fromStarter?: boolean };
+export function ownsDefault(db: Journal, directory: string, raw: Buffer) {
+  const prior = db.get<DefaultBuild>('settings', 'default-build');
+  return (
+    !!prior && prior.hash === checksum(raw) && prior.engine === registeredEngine(directory)?.installation
+  );
+}
 
 function saveScope(
   db: Journal,
@@ -203,13 +210,15 @@ function entry(items: WorkspaceItem[]) {
     const name = item.file;
     if (
       !item.size ||
-      item.size >= 3600 ||
+      item.size >= 7400 ||
       !checkable.test(name) ||
+      (/\.txt$/i.test(name) && (!plainName(name) || /^(?:readme|licen[cs]e)\./i.test(name))) ||
       testEntry.test(name) ||
       /(?:^|\/)(?:tests?|fixtures?|vendor|build|generated|out)\/|(?:\.d|\.config|_test)\.[^/]+$/i.test(name)
     )
       continue;
     const rank =
+      (/\.txt$/i.test(name) ? 0 : 8) +
       Number(/(?:^|\/)src\//.test(name)) * 4 +
       Number(/(?:^|\/)(?:index|main|app|server|lib)\.[^/]+$/i.test(name)) * 2 +
       Number(!name.includes('/'));

@@ -98,7 +98,24 @@ try {
       errors.push('unexpected location');
   });
   page.on('pageerror', () => errors.push('page error'));
-  const ready = () => page.getByRole('heading', { name: '今天想完成什么？' }).waitFor();
+  const ready = async (tab = page) => {
+    await tab.locator('main .composer textarea').waitFor();
+    await tab.locator('main .welcome h1').waitFor();
+    assert.match(tab.url(), /\/c\/new$/);
+    assert.equal(await tab.getByTestId('workbench-overview').count(), 0);
+    assert.equal(
+      await tab.getByRole('button', { name: 'Super', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    );
+  };
+  // pagehide sends a signed keepalive. Advance the simulated gateway clock
+  // only after the gateway has actually seen the closing tab leave.
+  const expireHandoff = async (remaining) => {
+    const claimed = () => web.list().filter((row) => row.claimed).length;
+    for (let i = 0; i < 100 && claimed() > remaining; i++) await new Promise((done) => setTimeout(done, 20));
+    assert.equal(claimed(), remaining);
+    offset += 11000;
+  };
   const closed = async (tab) => {
     await tab.getByRole('heading', { name: '连接本机工作台', exact: true }).waitFor();
     assert.equal(await tab.locator('[data-testid=pairing],.rail,.composer').count(), 0);
@@ -113,25 +130,34 @@ try {
       await closed(early);
       assert.equal(web.list().length, 0);
       await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
-      await early.getByTestId('workbench-overview').waitFor();
+      await ready(early);
       assert(early.url().startsWith(origin + '/#/p/' + a.id + '/'));
       assert.equal(
         await early.evaluate(() => performance.getEntriesByType('navigation')[0].type),
         'navigate',
       );
       assert.equal(prompts, 0);
+      await ready();
+      assert.equal(web.list().filter((row) => row.claimed).length, 2);
       await early.goto('about:blank');
       await early.close();
       await page.bringToFront();
-      offset += 11000;
+      await expireHandoff(1);
     }
     await ready();
-    await page.getByTestId('workbench-overview').waitFor();
+    const field = page.locator('main .composer textarea');
+    await page.locator('.model-picker-trigger').filter({ hasText: '连接模型' }).waitFor();
+    assert.equal(await page.locator('.build-preflight,.turn-preview').count(), 0);
+    if (!app) assert(await field.evaluate((el) => document.activeElement === el));
     if (process.env.OMNI_WEB_SCREENSHOTS) {
       mkdirSync(process.env.OMNI_WEB_SCREENSHOTS, { recursive: true });
-      await page.locator('.wb-home .wb-empty b').waitFor();
       await page.screenshot({ path: join(process.env.OMNI_WEB_SCREENSHOTS, 'start.png') });
     }
+    await field.fill('请做个主页');
+    await page.getByText(/请先在输入框右下角连接模型/).waitFor();
+    await field.press('Enter');
+    assert.equal(await field.inputValue(), '请做个主页');
+    await field.fill('');
     assert(!existsSync(file));
     assert.equal(await page.getByTestId('pairing').count(), 0);
     assert(page.url().startsWith(origin + '/#/p/' + a.id + '/'));
@@ -141,6 +167,17 @@ try {
     );
     const id = web.list()[0].id;
     assert(sequenced.has(id));
+    const original = page.url();
+    assert.match(original, /\/c\/new$/);
+    for (const removed of ['owa', 'settings']) {
+      await page.goto(original.replace('/c/', '/' + removed + '/'));
+      await page.getByText('此链接不可用', { exact: true }).waitFor();
+      assert.equal(await page.locator('.shell').count(), 0);
+      await page.getByRole('button', { name: '打开授权项目' }).click();
+      await ready(page);
+      assert.equal(page.url(), original);
+      assert.equal(web.list()[0]?.id, id);
+    }
     // A browser may place the tab in the back/forward cache. This pagehide
     // must not revoke a direct grant that will return to the same window.
     await page.evaluate(() => {
@@ -181,18 +218,18 @@ try {
     }
     const copy = await context.newPage();
     await copy.goto(page.url());
-    await copy.getByTestId('workbench-overview').waitFor();
+    await ready(copy);
     assert.equal(copy.url(), page.url());
     assert.equal(web.list().filter((row) => row.claimed).length, 2);
     await copy.goto('about:blank');
     await copy.close();
     await page.bringToFront();
-    offset += 11000;
+    await expireHandoff(1);
     assert.equal(prompts, 0);
     // Leave the browser with no workbench tabs, expire all navigation
     // transfers, then enter through the plain address and a fresh page key.
     await page.goto(origin + '/info');
-    offset += 11000;
+    await expireHandoff(0);
     await page.goto(origin);
     await ready();
     assert.equal(web.list().filter((p) => p.claimed).length, 1);
@@ -272,7 +309,7 @@ try {
     await page.unroute(origin + '/workbench/v1', dropOpen);
     const connected = web.list().find((row) => row.claimed);
     assert(connected?.mode === 'work');
-    await page.getByRole('button', { name: '核查与环境', exact: true }).click();
+    await page.getByRole('button', { name: '项目状态', exact: true }).click();
     await page.locator('.connection-summary[data-scope=work]').waitFor();
     assert(!(await page.locator('main').textContent()).includes(connected.id));
     const disconnect = (target) => target.getByRole('button', { name: '断开此窗口', exact: true });
@@ -329,9 +366,9 @@ try {
         Object.defineProperty(window, 'navigation', { value: undefined }),
       );
       await noNavigation.goto(origin);
-      await noNavigation.getByTestId('workbench-overview').waitFor();
+      await ready(noNavigation);
       await noNavigation.reload();
-      await noNavigation.getByTestId('workbench-overview').waitFor();
+      await ready(noNavigation);
       await noNavigation.close();
       const isolated = await browser.newContext();
       await isolated.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
@@ -339,7 +376,7 @@ try {
       const once = web.prepareLaunch(a.id, () => rmSync(file, { force: true }));
       writeFileSync(file, launchDocument(origin, once.token), { flag: 'wx', mode: 0o600 });
       await blocked.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
-      await blocked.getByTestId('workbench-overview').waitFor();
+      await ready(blocked);
       const empty = await isolated.newPage();
       await empty.goto(origin);
       await closed(empty);
@@ -354,6 +391,7 @@ try {
         version: context.browser().version(),
         app,
         direct: 'work',
+        landing: 'Super, no conversation created',
         copy: 'same browser only',
         reopen: 'plain address after last tab',
         expiredHandoff: 'recovered',

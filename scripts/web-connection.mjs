@@ -1,4 +1,5 @@
 // Two independent browser connections to an expendable loopback profile.
+import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync } from 'node:fs';
@@ -40,7 +41,6 @@ const events = [],
   checks = [];
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 const title = 'Synthetic link test';
-const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function paired(existing) {
   const ctx =
     existing ??
@@ -69,7 +69,7 @@ async function paired(existing) {
   assert.equal(await pin.textContent(), code);
   web.allow(code, 'chat');
   await page.locator('.sessions').getByText(title, { exact: true }).click();
-  await button(page, '清除').waitFor();
+  await page.locator('.composer[data-draft-ready=true], .feed .tools').first().waitFor();
   return page;
 }
 // Inspect the gateway instead of inferring revocation from a closing tab.
@@ -95,13 +95,13 @@ async function pageExit(other, interrupt) {
   const retained = web.list().some((item) => item.id === grant.id);
   if (retained) web.revoke(grant.id);
   assert.deepEqual(web.list(), [peer]);
-  assert(await button(other, '清除').isEnabled());
+  assert(await sessionActionEnabled(other, '清除'));
   assert.equal(locks, 1, 'Did not observe one page lock');
   assert.equal(retained, interrupt, 'Page grant retention differed from the controlled lock delivery');
   return { interrupt, locks, retained, revokedLocally: retained, peerStillAuthorized: true };
 }
 async function disconnect(page) {
-  await button(page, '清除').click();
+  await (await sessionAction(page, '清除')).click();
   await page.getByRole('dialog').waitFor();
   await page.context().setOffline(true);
   await page.locator('.curtain').waitFor();
@@ -146,11 +146,11 @@ try {
   const second = await paired(controlled?.context);
   assert.equal(web.list().length, 2);
   await disconnect(first);
-  assert(await button(second, '清除').isEnabled());
+  assert(await sessionActionEnabled(second, '清除'));
   await first.context().setOffline(false);
   await first.locator('.curtain').waitFor({ state: 'hidden' });
   assert.equal(await first.locator('dialog[open]').count(), 0);
-  assert(await button(first, '清除').isEnabled());
+  assert(await sessionActionEnabled(first, '清除'));
   checks.push('disconnect-covered+dialog-dismissed+fresh-read');
   await disconnect(first);
   web.revoke(a.id);
@@ -159,7 +159,7 @@ try {
   assert.equal(await first.locator('.rail,.composer,dialog[open]').count(), 0);
   assert.equal(await first.getByText(title, { exact: true }).count(), 0);
   assert.equal(web.list().length, 1);
-  assert(await button(second, '清除').isEnabled());
+  assert(await sessionActionEnabled(second, '清除'));
   assert.deepEqual(events, []);
   assert.deepEqual(errors, []);
   assert.deepEqual(await p.conversations.list(), initial);

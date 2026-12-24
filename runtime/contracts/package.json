@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./facts-v1": {
+      "types": "./src/facts-v1.ts",
+      "import": "./dist/facts-v1.js"
+    },
     "./tool-policy-v1": {
       "types": "./src/tool-policy-v1.ts",
       "import": "./dist/tool-policy-v1.js"

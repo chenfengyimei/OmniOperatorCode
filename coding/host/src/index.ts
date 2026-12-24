@@ -1,11 +1,13 @@
 import { lstatSync, realpathSync } from 'node:fs';
-import { staging } from './staging.js';
+import { createHash } from 'node:crypto';
+import { staging, observations } from './staging.js';
 import { readResult } from './result.js';
 export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
 import { validate } from '@omnioperator/cp-contracts';
 import {
   treeDigest,
+  textDigest,
   openTree,
   must,
   pathOf,
@@ -26,6 +28,8 @@ type Pending = {
   binding: string;
   files: FileEntry[];
   file?: string;
+  suite?: string;
+  compact?: boolean;
   change?: Change;
   patch?: string;
   revision: number;
@@ -76,6 +80,7 @@ export function createCodingHost(input: Options) {
   must(input.entries.every(([path]) => matches(pathOf(path), false)));
   const tree = openTree(scope.workspace, scope.actor, input.entries, (p, w) => live() && matches(p, w));
   if (ledger) ledger.check(scope.workspace, tree.digest());
+  const targets = new Map<string, string>();
   const pending = new Map<string, Pending>(),
     results = new Map<string, Proof & { view: string; kind: Name }>();
   const fileEntries = () => tree.list().map((p) => [p, tree.read(p)] as const);
@@ -100,6 +105,7 @@ export function createCodingHost(input: Options) {
       if (kind === 'test') {
         const suite = args['suite'] ?? '';
         must(Object.hasOwn(suites, suite));
+        info.suite = suite;
         const command = validate('cp12', suites[suite]);
         must(
           command.cwd === '.' &&
@@ -134,20 +140,23 @@ export function createCodingHost(input: Options) {
           plan['updated'] = new Map(preview.files).get(file);
         }
       }
+      if (kind !== 'test') {
+        const file = info.file;
+        must(file);
+        const text = new Map(info.files).get(file);
+        must(text !== undefined);
+        if (Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000) {
+          // A compact stopped receipt must still agree with the exact authorized snapshot.
+          if (kind === 'read')
+            must(
+              Buffer.byteLength(JSON.stringify({ file, digest: textDigest(text), text })) <= 8192,
+              'LIMIT',
+            );
+          plan['receipt'] = 'sha256-v1';
+          info.compact = true;
+        }
+      }
       const arg = JSON.stringify(plan);
-      if (kind !== 'test')
-        must(
-          Buffer.byteLength(
-            JSON.stringify({
-              key,
-              result: {
-                file: plan['file'],
-                text: kind === 'read' ? tree.read(pathOf(args['file'] ?? '')) : plan['updated'],
-              },
-            }),
-          ) <= 4000,
-          'LIMIT',
-        );
       must(Buffer.byteLength(arg) < 24000, 'LIMIT');
       const chunks = arg.match(/.{1,1800}/gu);
       must(chunks && chunks.join('') === arg);
@@ -222,7 +231,14 @@ export function createCodingHost(input: Options) {
     } else {
       const file = p.file;
       must(file);
-      exact(raw, { file, text: new Map(p.files).get(file) });
+      const text = new Map(p.files).get(file);
+      must(text !== undefined);
+      exact(
+        raw,
+        p.compact
+          ? { file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') }
+          : { file, text },
+      );
       if (p.change && p.patch) tree.commit(key, [p.change], p.revision, p.patch);
       const observation = tree.observe(file);
       view = JSON.stringify({
@@ -232,6 +248,9 @@ export function createCodingHost(input: Options) {
       });
     }
     ledger?.settle(key, guard.binding, proof.operationId, proof.digest, tree.digest());
+    const target = p.file ?? p.suite;
+    must(target);
+    targets.set(key, target);
     results.set(key, { ...proof, view, kind });
     pending.delete(key);
     host.retire(key);
@@ -265,7 +284,7 @@ export function createCodingHost(input: Options) {
         },
       }),
     );
-  return {
+  const job = {
     bindings,
     facts(): {
       test?: { status: string; candidate: string; exit: number | null; outputDigest: string };
@@ -299,4 +318,6 @@ export function createCodingHost(input: Options) {
       return { files: fileEntries(), digest: tree.digest(), revision: tree.revision() };
     },
   };
+  observations.set(job, targets);
+  return job;
 }

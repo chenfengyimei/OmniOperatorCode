@@ -1,9 +1,10 @@
+import { Text } from './markdown.js';
 import { engineeringMode } from './mode-info.ts';
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Run, Tools } from './channel.js';
 import { continuation, readPoint, reasonText, referenceStart } from './turn-recovery.js';
-import { Icon, Text } from './ui.js';
+import { Icon } from './ui.js';
 
 export type Restore = {
   enabled: boolean;
