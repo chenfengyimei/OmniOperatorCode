@@ -1,5 +1,7 @@
 {
   "name": "omnioperator-code",
+  "description": "Local AI coding workbench with Super orchestration, reusable Worker chats and code review.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",

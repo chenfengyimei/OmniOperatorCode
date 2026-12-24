@@ -1,146 +1,122 @@
 # OmniOperatorCode
 
-**第七阶段本地候选**　[启动工作台](docs/specifications/WEB.md) · [验收证据与未测项](docs/acceptance/WEB.md) ·　[本地 Web 工作台、跨平台与发行准备](docs/roadmap/PHASE7.md) · [交互规格](docs/roadmap/phase7/WORKBENCH.md) · [架构](docs/roadmap/phase7/ARCHITECTURE.md) · [操作与协议](docs/roadmap/phase7/CONTRACTS.md) · [平台矩阵](docs/roadmap/phase7/PLATFORMS.md) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [源码参考](docs/roadmap/phase7/REFERENCES.md)
+**OmniOperatorCode 是一款在本机运行、支持多智能体协作的 AI 编程工作台。** 把需求交给 Super，主会话负责拆分任务和汇总结果。你可以打开各个 Worker 的会话，查看它读了什么、改了哪几行、做了哪些检查，也可以直接追问。
 
-## 打开工作台
+[快速开始](#快速开始) · [完整开发示例](docs/showcase/README.md) · [使用手册](docs/specifications/WEB.md) · [参与开发](#参与开发) · [English](README.en.md) · [MIT](LICENSE)
 
-源码版按[工程规范](docs/development/ENGINEERING.md)装好依赖后，在仓库根目录运行 **`pnpm start`**。浏览器自动打开当前项目的新会话，直接输入需求即可。首次默认 Super，可从侧栏「工作台」查看总览。首次打开陌生目录时，在本机窗口核对路径，选择「信任并打开」。以后启动该项目可直接进入。
+![湾岸单车项目的工作台，左侧为 Super 的两次派工和汇总，右侧为库存 Worker 的代码差异和子代理回报](docs/showcase/images/workbench.png)
 
-向 Main 描述需求，完成后在原会话查看结果。展开 Main 的派工可查看任务和接收人。点「查看 Worker 会话」可逐条展开读取、编辑、测试等[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也可以直接与 Worker 交流。点「查看变更」看完整代码差异。按 **Cmd/Ctrl + K** 搜索会话或页面。详见[使用工作台](docs/specifications/WEB.md#使用工作台)。
+*本机工作台截图。示例使用预设模型回复和模拟执行器，两个文件实际保存到了临时项目。*
 
-点左上角的项目名或首页的「工作目录」，打开[项目与工作目录](docs/specifications/WEB.md#切换和移除项目)。点「添加本机项目」后在系统窗口选择文件夹，确认后在当前页打开。也可以查看目录、切换项目、浏览源码或检查待审批事项。
+## 一次开发是怎样完成的
 
-| 界面 | 从源码运行 | 安装含此功能的版本后 |
-| --- | --- | --- |
-| 浏览器 | `pnpm start` 或 `pnpm run web` | `omnicode web` |
-| 桌面窗口 | `pnpm run desktop` | `omnicode desktop` |
-| 终端交互 | `pnpm run cli` | `omnicode` 或 `omnicode cli` |
+> 给湾岸单车做早高峰调度。跨模块修改 balance.js 和 routes.js。少于 4 辆的站补到 6 辆，调出站至少留 8 辆。先补缺车最多的站，就近调车，车不够时列出缺口。
 
-保留首个启动终端。要在独立窗口打开其他项目，可以运行 `pnpm start --project "/项目目录"`。桌面入口优先使用浏览器的应用模式。系统确认窗口不可用时按终端提示核对目录。无法自动开窗时，在同机浏览器打开终端提供的一次性文件。
+**Super** 把库存规则和路线分配交给两名 Worker，并在原会话汇总两份回报。点「查看 Worker 会话」，可以追问“恰好 4 辆要补车吗？”点「查看变更」，可以直接核对边界条件和两个文件的补丁。
 
-启动终端会显示本次的**工作台地址**。用启动器打开过的同一浏览器访问该地址，新开标签、刷新或关掉全部页面后重开都会自动连接。换浏览器或清除站点数据后，点「连接此浏览器」，在系统窗口核对地址、核对码和目录后允许即可。无需输入命令或核对码。重启后使用新地址。
+把保存的两个函数放进八站点演示页后，车源充足时可分 4 趟调动 12 辆车。切到「车源不足」，就能看到还有哪两个站点各缺 3 辆。
 
-短暂断线后工作台会自动重连。共享电脑上离开前可在「项目状态 → 连接管理」确认断开，停用关联的自动连接。已打开的其他窗口和正在执行的任务会保留。
+[按步骤看派工、回复和代码差异](docs/showcase/README.md) · [打开演示文件](docs/showcase/baycycle.html)（下载后用浏览器打开，无需安装或密钥）
 
-每个直连窗口默认获得所选项目的 `work` 权限。新会话首次默认 Super 和请求批准。直连工作台的新开发任务确认一次后自动检查并保存到当前项目。完全权限下无需逐次确认。撤销和 Git 操作另行决定。只想了解源码时，可输入「只读分析 a.js、b.js 比较行为」。所选文件会发给当前模型。参见[核对执行范围](docs/specifications/WEB.md#发送前核对范围和只读分析)和[授权与撤销](docs/specifications/WEB.md#授权与撤销)。旧网关仍在运行时，在原终端输入 `stop` 后再启动。R35 及以前的安装包保留原流程。原生 Linux x64 桌面验收保留。
+![湾岸单车离线示例，地图展示八个站点，右侧清单按顺序列出四趟调度](docs/showcase/images/baycycle.png)
 
-## 第一至第六阶段串行优化
+## 快速开始
 
-[六份架构评审与实测结果](docs/reviews/README.md) · [按阶段查看目标和验收记录](docs/roadmap/PHASE1-6-OPTIMIZATION.md)。本轮工作在开发线上进行，六个永久技术快照保留原指向。
-
-## 已归档阶段
-
-**第六阶段本地开发预览已验收**　[最终复验与交付包清单](docs/acceptance/N162-close/README.md) · [真实模型及三端验收报告](docs/acceptance/N162-candidate/README.md) · [节点与进度](docs/roadmap/PHASE6.md) · [产品架构](docs/architecture/PRODUCT.md) · [参考取舍](docs/legacy/PRODUCT_MATRIX.md) · [PD 协议](docs/protocols/product/README.md) · [预览版操作手册](docs/specifications/PRODUCT.md) · [本地验收证据](docs/acceptance/PRODUCT.md)
-
-本地运行可用 `pnpm run product:build` 和 `pnpm exec omnicode help`。自包含包在本机生成。真实隔离、外部模型和远端验收各自独立，默认检查仅用离线输入。
-
-**前六阶段均已验收。** `microkernel` 保留 [Microkernel V1.0](docs/acceptance/N04.md)，`sandbox` 保留 [Independent Foundation Systems V1.0](docs/acceptance/N17.md)，`agent-runtime` 保留 [Agent Runtime V1.0](docs/acceptance/N32.md) 和一层 Worker，`owa` 保留 [OWA V1.0 与 ARCS V1.0](docs/acceptance/N64.md) 及两个领域治理包，`coding-pack` 保留[模型与编程能力系统 V1.0](docs/acceptance/N112.md)，`omnicode` 保留[产品组装与正式入口 V1.0 本地开发预览](docs/acceptance/PRODUCT.md#n162)。原 `createKernel` 保持模拟边界，实际隔离经[可信联调入口](docs/specifications/ISOLATED_RUNTIME.md)显式启用。
-
-**[第二阶段归档](docs/roadmap/PHASE2.md)** · [第一阶段归档](docs/roadmap/PHASE1.md) · [N00 验收记录](docs/acceptance/N00.md) · [风险登记](docs/risks/REGISTER.md)
-
-## 第五阶段 · 模型与编程能力系统
-
-[第五阶段归档](docs/roadmap/PHASE5.md) · [工程架构](docs/architecture/ENGINEERING.md) · [编程参考矩阵](docs/legacy/CODING_MATRIX.md) · [装配和恢复手册](docs/specifications/CODING.md) · [场景复验](docs/acceptance/CODING_SCENARIOS.md) · [阶段验收记录](docs/acceptance/N112.md)
-
-`pnpm run coding:smoke` 在本机完成一次内存候选修改、语义诊断和选测。`pnpm run test:engineering` 覆盖模型和工程契约。隔离联调只在受信 Linux 环境显式进行。
-
-## Agent Runtime V1.0
-
-[第三阶段归档](docs/roadmap/PHASE3.md) · [信任边界](docs/architecture/RUNTIME.md) · [固定参考](docs/legacy/RUNTIME_MATRIX.md) · [RT 协议](docs/protocols/runtime/README.md) · [独立运行手册](docs/specifications/AGENT_RUNTIME.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [技术验收报告](docs/acceptance/N32.md)
-
-## N05 独立基础系统架构
-
-[第二阶段研发与验收计划](docs/roadmap/PHASE2.md) 按节点列出独立交付与验收条件。[N05 复核记录](docs/acceptance/N05.md) 区分设计检查与运行时证据。
-
-| 要核对的内容 | 依据 |
-| --- | --- |
-| 请求从受理、执行到清理如何衔接 | [总体架构和时序](docs/architecture/EXECUTION.md) |
-| 谁持有授权、工作区、进程和执行证据 | [Sandbox 职责与协议归属](docs/specifications/SANDBOX.md) |
-| 哪些情况必须停止、拒绝或进入核查 | [执行隔离与威胁模型](docs/architecture/ISOLATION.md) |
-| 包可以导入哪些公开端口 | [系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) |
-| 各平台具备哪些已实测能力 | [跨平台隔离能力矩阵](docs/architecture/PROVIDERS.md) |
-| 借鉴哪些上游机制，如何复验 | [成熟 Agent 项目参考矩阵](docs/legacy/AGENT_MATRIX.md) |
-| 如何保护微内核基线并评审后续接入 | [兼容性与冻结规范](docs/specifications/KERNEL_COMPATIBILITY.md) |
-
-## 独立沙盒协议
-
-[SB01–SB12 规格与示例](docs/protocols/sandbox/README.md) · [N06 技术验收](docs/acceptance/N06.md)。`pnpm run check:sandbox` 检查生成物及独立兼容锁，`pnpm run test:sandbox` 单独构建公共协议与沙盒契约并运行测试。Mock 没有任何真实隔离能力。
-
-## 独立 Sandbox
-
-查看[接口清单](docs/specifications/FOUNDATION_API.md)，从[可信装配与 SDK 手册](docs/specifications/SANDBOX_RUNTIME.md)开始。Linux ARM64 的[本地容器](docs/development/CONTAINER.md)用于完整候选验证，macOS 原生实验限受信固定系统程序。普通回归会列出未运行的真实试验，`pnpm run test:isolation` 和 `pnpm run sandbox:smoke` 缺合格后端时拒绝。开发时优先运行相关单元测试，必要时用 `pnpm run sandbox:stability` 连跑三轮。长稳留到[正式上线验证](docs/development/SANDBOX_BASELINE.md)。
-
-## 本地验证
-
-使用 Node.js 24.16.0 和 pnpm 11.25.0，在仓库根目录运行。
+当前提供**源码开发预览**。准备 Git、[Node.js 24.16.0](.node-version) 和 [pnpm 11.25.0](package.json)。以下命令会在仓库旁边创建一个空目录，方便第一次试用。
 
 ```sh
+git clone https://github.com/chenfengyimei/OmniOperatorCode.git
+cd OmniOperatorCode
 pnpm install --frozen-lockfile --ignore-scripts
-pnpm run verify
+mkdir ../omni-demo
+pnpm start --project ../omni-demo
 ```
 
-日常验证在本地完成。需要三平台联验时，先检查目标提交的运行记录，再到 [GitHub Actions](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 手动启动。推送和拉取请求不会触发 CI。
+也可从 [Gitee](https://gitee.com/chenfengloveyuri/OmniOperatorCode) 克隆。在仓库根目录直接运行 `pnpm start` 会打开仓库本身。桌面窗口用 `pnpm run desktop`，终端会话用 `pnpm run cli`。
 
-查看 [开发与测试规范](docs/development/ENGINEERING.md)、[工具链与升级记录](docs/development/TOOLCHAIN.md) 和 [N02 验收证据](docs/acceptance/N02.md)。
+首次安装时，若仅提示 `Failed to create bin`，且指向尚未构建的 `interfaces/cli/dist/index.js`，可以继续运行 `pnpm start`。启动器会自动构建所需文件。
 
-[微内核接口与可扩展性复核](docs/specifications/KERNEL_BASELINE.md) 说明稳定接口、三份上游参考和验证结果。新增能力可参考[独立接入用例](tests/integration/extension.test.ts)。
+1. **打开项目。** 首次构建完成后，核对本机窗口显示的目录，选择「信任并打开」。没有弹窗时，按终端提示核对目录并输入 `trust`，在同机浏览器打开一次性入口。保持启动终端开启。
+2. **连接模型。** 点输入框右下角「连接模型」。选择 DeepSeek 等供应商，填写模型 ID 和密钥。使用 Ollama、LM Studio 或 vLLM 等本机服务时，先启动服务，再填写端口和模型 ID。保存后可分别切换模型和推理强度。[连接说明](docs/specifications/WEB.md#设置模型并发送消息)
+3. **发出第一条需求。** 新会话默认 Super。可以试试「做一个自包含的个人主页，标题为春日书架，列出三本书」。在默认权限下核对文件范围后点「允许并保存」。
+4. **看结果。** 回复中会显示实际改动的文件。点「查看变更」审阅代码，或在项目目录打开 `index.html`。保存文件后，Git 提交和推送仍由你决定。
 
-## N04 独立运行
+**首次运行提示**　工程任务需要专用执行环境，初次准备可能联网下载依赖。macOS ARM64 使用 Lima/VZ，Windows x64 需要 WSL2 和 systemd，Linux 需要准备专用引擎。准备期间可先用 Chat。之后可从「工作目录」[切换项目](docs/specifications/WEB.md#切换和移除项目)。在启动终端输入 `stop` 可关闭工作台网关。
 
-安装工作区后执行 `pnpm run kernel:smoke`。驱动通过 SDK 绑定测试主体、授予精确权限并执行一次模拟计数，核对回执和关闭残留。真实隔离请求保持拒绝。
+## 选择工作方式
 
-[运行手册](docs/specifications/RUNTIME.md) 给出装配参数、调用边界和恢复操作。[N04 验收记录](docs/acceptance/N04.md) 包含本机及三平台 CI 的内存、SQLite、强制退出和固定负载结果。当前结论见节点表。
+| 模式 | 适合什么 | 执行时可以做什么 |
+| --- | --- | --- |
+| **Super** | 让主会话 Main 协调一个或多个开发 Worker | 随时问进度或补充需求。Main 判断是交给原 Worker 继续，还是另行安排 |
+| **Work** | 直接和开发会话一起改代码 | 连续发送多条需求，拖动排序，或点「引导」在下一次合适的执行步骤补充要求 |
+| **Chat** | 讨论设计、解释贴进来的代码 | 只对话，不派工、不使用工具、不改动项目 |
 
-## N03 可执行协议
+首条消息受理后，Super 保持独立，Work 和 Chat 之间仍可切换。需要换到另一类会话时，点「新建会话」。
 
-从 [协议实现与样例](docs/protocols/IMPLEMENTATION.md) 查阅 P01–P20 的 Schema、进程内端口、校验规则和复用方式。工作区包 `@omnioperator/protocols` 独立于上层实现，`@omnioperator/testing` 只提供测试数据、替身和契约。证据和未测范围见 [N03 复核记录](docs/acceptance/N03.md)。
+- **追踪一次改动**　[主会话](docs/specifications/WEB.md#super-的派工和回复)展示派工和回报。进入 [Worker 会话](docs/specifications/WEB.md#查看-worker-会话)可逐条展开[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也能从[代码差异](docs/specifications/WEB.md#在变更中看代码)引用某一行继续讨论。
+- **延续任务**　同一个任务优先复用之前的 Worker。复杂调查可以交给[临时子代理](docs/specifications/WEB.md#worker-复用和临时子代理)，子代理只向 Worker 回报，不能编辑文件或继续派工。
+- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)管理并发、请求、Token 和费用。默认最多同时派出 5 个 Worker，每个 Worker 最多同时运行 5 个子代理。临时提额由用户决定。
+- **调整会话**　模型及推理强度可分别选择。上下文滑条有四档，设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
 
-```sh
-pnpm run check:protocols
-pnpm run test:contracts
-```
+## 权限与当前边界
 
-## N01 基础协议
+- 工作台和项目服务运行在本机。使用远端模型会把获准的消息、文件内容或历史上下文发给所选供应商，可能产生费用。本机模型服务也可能转发数据。请核对发送范围，不要在对话中粘贴密钥。
+- 想先读代码，可以在 Super 或 Work 中输入 `只读分析 a.js、b.js 比较行为`。这会把选中文件发给模型，不运行项目程序。[只读分析和发送范围](docs/specifications/WEB.md#发送前核对范围和只读分析)
+- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，首轮只创建一个小于 3,600 字节的自包含文件。自动配置下，多文件开发支持点名 2 至 8 个已收录且可用同类检查的 JS/TS、Python 或 C/C++ 源文件。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
+- 遇到文件冲突、权限变化或写入结果不明时，工作台会暂停保存。先核对原操作，避免重复发送。请勿分享一次性入口或转发本机端口。[授权与重连](docs/specifications/WEB.md#授权与撤销) · [构建环境](docs/specifications/WEB.md#会话模式与构建环境) · [平台验证进度](docs/acceptance/WEB.md)
 
-从 [20 份协议规格](docs/protocols/README.md) 开始，或直接查看 [受控请求的示例、故障切点与状态路径](docs/protocols/SCENARIOS.md)。[N01 复核记录](docs/acceptance/N01.md) 区分已执行的静态检查与后续运行时验收。
+## 代码导览
 
-## 阅读顺序
+项目使用 TypeScript 和 pnpm 工作区。微内核管理权限、任务与恢复，模型适配、调度、编程能力和界面通过各自的公开接口接入。
 
-| 需要回答的问题 | 权威文档 |
+| 从哪里读 | 负责什么 | 深入了解 |
+| --- | --- | --- |
+| `interfaces/`、`services/` | React 工作台、终端、SDK、本机网关和后台服务 | [工作台架构](docs/roadmap/phase7/ARCHITECTURE.md) · [浏览器协议](docs/roadmap/phase7/CONTRACTS.md) |
+| `product/` | 会话、项目、审批、变更与交付 | [产品架构](docs/architecture/PRODUCT.md) · [产品协议](docs/protocols/product/README.md) |
+| `owa/`、`arcs/`、`domains/` | 任务编排、协作和领域规则 | [OWA 调度](docs/architecture/OWA.md) · [ARCS 协作](docs/architecture/ARCS.md) |
+| `runtime/`、`models/`、`coding/`、`extensions/` | 模型接入、上下文、工具调用与编程扩展 | [运行时](docs/architecture/RUNTIME.md) · [工程能力](docs/architecture/ENGINEERING.md) |
+| `sandbox/`、`infrastructure/` | 工作区、执行环境、存储和平台适配 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
+| `kernel/`、`protocols/` | 微内核职责与基础协议 | [内核边界](docs/specifications/MICROKERNEL.md) · [协议目录](docs/protocols/README.md) |
+| `testing/`、`tests/`、`scripts/` | 测试装配、集成场景和本地检查 | [工程规范](docs/development/ENGINEERING.md) · [工具链](docs/development/TOOLCHAIN.md) |
+
+## 参与开发
+
+欢迎通过 [Issues](https://github.com/chenfengyimei/OmniOperatorCode/issues) 报告问题，或提交带有复现步骤和验证结果的 Pull Request。反馈界面问题时请写明操作系统、启动方式、会话模式和预期结果，并遮盖密钥、私有路径和项目内容。
+
+| 本地命令 | 用途 |
 | --- | --- |
-| 一次调用怎样经过内核，故障时谁负责恢复？ | [总体基础架构规格书](docs/architecture/FOUNDATION.md) |
-| K01 到 K16 各自可以改变哪些事实？ | [微内核职责与边界](docs/specifications/MICROKERNEL.md) |
-| 新组件放在哪一层，能引用哪些实现？ | [系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) |
-| 谁能授权，何时需要拒绝或挂起？ | [基础安全模型](docs/architecture/SECURITY.md) |
-| P01 到 P20 如何分工和演进？ | [协议设计与版本规范](docs/protocols/GOVERNANCE.md) |
-| 哪些决定来自项目所有者，哪些还在评审？ | [架构决策登记表](docs/decisions/README.md) |
-| 哪些旧版经验值得保留，如何复验？ | [旧项目核心机制参考矩阵](docs/legacy/CORE_MATRIX.md) |
-| 第一阶段各节点的验收条件是什么？ | [第一阶段研发与验收计划](docs/roadmap/PHASE1.md) |
+| `pnpm run check:docs` | 检查首页链接和基础设计文档 |
+| `pnpm run test:web` | 构建网页并运行工作台测试 |
+| `pnpm run web:build` 后运行 `pnpm run test:web-main` | 用本机模拟服务验证 Super 与 Worker。需要 Playwright 对应的 Chromium |
+| `pnpm run verify` | 运行仓库的综合检查，不调用收费模型 |
 
-## 复核架构资料
+开始修改前请阅读 [AGENTS.md](AGENTS.md)、[系统分层与依赖规则](docs/architecture/DEPENDENCIES.md) 和 [安全模型](docs/architecture/SECURITY.md)。日常检查在本地执行，[跨平台 CI](https://github.com/chenfengyimei/OmniOperatorCode/actions/workflows/ci.yml) 按需手动启动。
 
-在仓库根目录用 Node.js 运行，脚本只读取文档和本地 Git 对象，无需安装项目依赖。
+[当前路线图](docs/roadmap/PHASE7.md) · [架构决定](docs/decisions/README.md) · [已知风险](docs/risks/REGISTER.md) · [六阶段架构评审](docs/reviews/README.md)
 
-```sh
-node scripts/check-n00.mjs
-node scripts/check-n01.mjs
-node scripts/check-n05.mjs
-```
+<details>
+<summary>按阶段查阅设计、接口与验收记录</summary>
 
-有旧工程副本时可额外核验固定提交中的代码与测试位置。
+前六阶段的技术快照已归档。最新开发使用 `dev`，与 `main` 同步。第七阶段已完成基本验收，正式归档与发行验证仍在进行。
 
-```sh
-node scripts/check-n00.mjs --legacy ../OmniOperator
-```
+| 阶段与计划 | 设计与接口 | 运行与证据 |
+| --- | --- | --- |
+| [一 · 微内核](docs/roadmap/PHASE1.md) | [基础架构](docs/architecture/FOUNDATION.md) · [协议治理](docs/protocols/GOVERNANCE.md) · [接入边界](docs/specifications/KERNEL_BASELINE.md) · [参考矩阵](docs/legacy/CORE_MATRIX.md) | [运行手册](docs/specifications/RUNTIME.md) · [验收](docs/acceptance/N04.md) |
+| [二 · 执行隔离](docs/roadmap/PHASE2.md) | [职责](docs/specifications/SANDBOX.md) · [协议](docs/protocols/sandbox/README.md) · [兼容性](docs/specifications/KERNEL_COMPATIBILITY.md) · [参考矩阵](docs/legacy/AGENT_MATRIX.md) | [运行手册](docs/specifications/SANDBOX_RUNTIME.md) · [平台矩阵](docs/architecture/PROVIDERS.md) · [验收](docs/acceptance/N17.md) |
+| [三 · Agent Runtime](docs/roadmap/PHASE3.md) | [协议](docs/protocols/runtime/README.md) · [公开接口](docs/specifications/RUNTIME_API.md) · [参考矩阵](docs/legacy/RUNTIME_MATRIX.md) | [运行手册](docs/specifications/AGENT_RUNTIME.md) · [验收](docs/acceptance/N32.md) |
+| [四 · 调度与协作](docs/roadmap/PHASE4.md) | [OW](docs/protocols/owa/README.md) · [AR](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [兼容性](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md) | [运行手册](docs/specifications/OWA_RUNTIME.md) · [验收](docs/acceptance/N64.md) |
+| [五 · 模型与编程](docs/roadmap/PHASE5.md) | [模型](docs/protocols/models/README.md) · [编程](docs/protocols/coding/README.md) · [扩展](docs/protocols/extensions/README.md) · [参考矩阵](docs/legacy/CODING_MATRIX.md) | [运行手册](docs/specifications/CODING.md) · [场景](docs/acceptance/CODING_SCENARIOS.md) · [验收](docs/acceptance/N112.md) |
+| [六 · 产品集成](docs/roadmap/PHASE6.md) | [入口参考](docs/legacy/PRODUCT_MATRIX.md) · [模型与平台报告](docs/acceptance/N162-candidate/README.md) · [交付清单](docs/acceptance/N162-close/README.md) | [预览手册](docs/specifications/PRODUCT.md) · [验收记录](docs/acceptance/PRODUCT.md) · [结论](docs/acceptance/PRODUCT.md#n162) |
+| [七 · 本机工作台](docs/roadmap/PHASE7.md) | [交互设计](docs/roadmap/phase7/WORKBENCH.md) · [平台计划](docs/roadmap/phase7/PLATFORMS.md) · [参考矩阵](docs/roadmap/phase7/REFERENCES.md) | [操作手册](docs/specifications/WEB.md#使用工作台) · [验收计划](docs/roadmap/phase7/ACCEPTANCE.md) · [实测](docs/acceptance/WEB.md) |
 
-本地已有三份固定参考副本时，可用 `node scripts/check-n05.mjs --references xuexi` 只读核对引用。上述检查仅验证设计资料。协议实现、运行时和三平台测试的实际结果按节点单独记录。参与开发前请读 [AGENTS.md](AGENTS.md)。
+**基础验证**　[设计](docs/acceptance/N00.md) · [协议](docs/acceptance/N01.md) · [工具链](docs/acceptance/N02.md) · [协议实现](docs/acceptance/N03.md) · [隔离设计](docs/acceptance/N05.md) · [隔离契约](docs/acceptance/N06.md) · [阶段优化](docs/roadmap/PHASE1-6-OPTIMIZATION.md)
 
-`pnpm run test:isolation` 在支持的平台运行[真实候选的固定负载](docs/development/SANDBOX_BASELINE.md)。缺少合格后端时该命令失败。[平台矩阵](docs/architecture/PROVIDERS.md)列出实测范围和未验证项。
+**扩展与隔离**　[协议样例](docs/protocols/IMPLEMENTATION.md) · [跨协议场景](docs/protocols/SCENARIOS.md) · [接入用例](tests/integration/extension.test.ts) · [执行接口](docs/specifications/FOUNDATION_API.md) · [真实隔离联调](docs/specifications/ISOLATED_RUNTIME.md) · [容器环境](docs/development/CONTAINER.md) · [上线专项](docs/development/SANDBOX_BASELINE.md)
 
-## 第四阶段 · OWA V1.0 与 ARCS V1.0
+维护者已有对应的参考副本时，可用 `node scripts/check-n00.mjs --legacy ../OmniOperator` 和 `node scripts/check-n05.mjs --references xuexi` 只读核对历史引用。普通开发无需准备这些副本。
 
-[第四阶段归档](docs/roadmap/PHASE4.md) · [OWA 架构](docs/architecture/OWA.md) · [ARCS](docs/architecture/ARCS.md) · [兼容评审](docs/specifications/MANAGED_RUNTIME.md) · [参考矩阵](docs/legacy/OWA_MATRIX.md)
+</details>
 
-[OW 协议](docs/protocols/owa/README.md) · [AR 协议](docs/protocols/arcs/README.md) · [公开接口](docs/specifications/OWA_API.md) · [运行与恢复](docs/specifications/OWA_RUNTIME.md) · [N64 技术报告](docs/acceptance/N64.md)
+## 许可证
 
-冻结安装后，`pnpm run arcs:smoke` 独立验证协作关系，`pnpm run owa:smoke` 离线运行 Main 和两名 Worker，`pnpm run owa:baseline` 复现开发短测。默认验证不调用外部模型。真实隔离和外部模型分别留证。
+OmniOperatorCode 采用 [MIT License](LICENSE)。允许使用、修改、分发和商用，请保留原版权及许可声明。第三方依赖沿用各自的许可证。
