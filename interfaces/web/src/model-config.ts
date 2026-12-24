@@ -7,6 +7,7 @@ import type {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { key, NotSent, type Project, type Request, type Timeline, uuid } from './channel.js';
 import { bindWrite, type RecentIntent, verifiedIntent, type WriteBinding } from './intent.js';
+import { windowChoice, windowPresets } from './prompt-size.js';
 
 type PermissionChange = Extract<WebCommand, { action: 'setSessionPermission' }>;
 type PermissionReceipt = Pick<PermissionChange, 'action' | 'key'> & {
@@ -334,7 +335,7 @@ export function useModels(
 export type Models = ReturnType<typeof useModels>;
 
 type SavedTuning = NonNullable<ModelConnections['selectedTuning']>;
-type Tuning = Pick<SavedTuning, 'reasoning' | 'contextWindow'>;
+type Tuning = Pick<SavedTuning, 'reasoning' | 'contextWindow' | 'contextPreset'>;
 export type Reasoning = NonNullable<Tuning['reasoning']>;
 // Provider metadata is preferred. When a provider does not publish effort
 // levels, keep the control usable with the common ordered vocabulary. The
@@ -355,20 +356,29 @@ export function effortLabel(level: Reasoning | undefined, en: boolean) {
 // Keep drafts separate from model identity: changing intensity must not
 // revoke a permission or pin a conversation following the global default.
 export function useTuning(
-  session: string,
-  directory: ModelConnections | undefined,
-  active: { provider: string; model: string } | null | undefined,
+  editor: string,
+  models: Models,
+  fallback: { provider: string; model: string } | null | undefined,
   selected: SessionModel | undefined,
+  supportsPresets: boolean,
 ) {
+  const directory = models.data;
+  const visible = directory ?? models.display;
+  const row = visible?.items.find((item) => item.id === (selected?.connection ?? visible.current));
+  const selectedModel =
+    selected && row && (row.model === selected.model || row.models?.includes(selected.model))
+      ? { ...row, model: selected.model }
+      : undefined;
+  const active = selected ? selectedModel : fallback;
   const [draft, setDraft] = useState<{ scope: string; value: Tuning }>();
   const scope = JSON.stringify([
-    session,
-    directory?.revision,
-    selected?.connection ?? directory?.current,
+    editor,
+    visible?.revision,
+    selected?.connection ?? visible?.current,
     active?.provider,
     active?.model,
   ]);
-  const profile = directory?.capabilities?.find(
+  const profile = visible?.capabilities?.find(
     (p) => p.provider === active?.provider && p.model === active.model,
   );
   const saved = directory?.selectedTuning;
@@ -378,40 +388,62 @@ export function useTuning(
     saved.model === active.model &&
     (directory?.selected ?? directory?.current) === (selected?.connection ?? directory?.current);
   const options = draft?.scope === scope ? draft.value : matches ? saved : undefined;
-  const maximum = profile?.window ?? directory?.fallbackWindow ?? 32768;
-  const reported = directory?.items
-    .find(
-      (item) => item.id === (selected?.connection ?? directory.current) && item.provider === active?.provider,
-    )
-    ?.reportedEfforts?.find((entry) => entry.model === active?.model)?.efforts;
+  const maximum = profile?.window ?? visible?.fallbackWindow ?? 32768;
+  const reported = row?.reportedEfforts?.find((entry) => entry.model === active?.model)?.efforts;
   const levels = reported ?? profile?.efforts;
   const enabled = !!(active && directory?.fallbackWindow);
-  const efforts = enabled ? (levels?.length ? levels : genericEfforts) : [];
-  const effortSource = levels?.length ? 'provider' : 'generic';
+  // The initial send promotes a draft to a named session. Keep the same
+  // editor's labels stable while the session's own directory is loading.
+  const efforts = levels?.length ? levels : genericEfforts;
   const reasoning =
-    enabled && options?.reasoning && (efforts.includes(options.reasoning) || options.reasoning === 'off')
+    options?.reasoning && (efforts.includes(options.reasoning) || options.reasoning === 'off')
       ? options.reasoning
       : undefined;
-  const contextWindow =
-    enabled && options?.contextWindow && options.contextWindow <= maximum ? options.contextWindow : undefined;
-  const binding = { ...(reasoning && { reasoning }), ...(contextWindow && { contextWindow }) };
+  const { contextWindow, contextPreset, sliderWindow, customWindow } = windowChoice(
+    maximum,
+    options?.contextWindow,
+    options?.contextPreset,
+  );
+  const windowOptions = {
+    ...(contextWindow && { contextWindow }),
+    ...(contextPreset && { contextPreset }),
+  };
+  const effort = reasoning ? { reasoning } : {};
+  const binding = enabled
+    ? {
+        ...effort,
+        ...(contextWindow && { contextWindow }),
+        ...(supportsPresets && contextPreset && { contextPreset }),
+      }
+    : {};
   return {
     scope,
     enabled,
     maximum,
-    known: !!profile,
-    effortSource,
+    activeModel: active,
+    selectedModel,
+    selected,
     efforts,
     reasoning,
     contextWindow,
+    sliderWindow,
+    customWindow,
     binding,
     setReasoning: (level?: Reasoning) =>
       setDraft({
         scope,
-        value: { ...(contextWindow && { contextWindow }), ...(level && { reasoning: level }) },
+        value: { ...windowOptions, ...(level && { reasoning: level }) },
       }),
-    setWindow: (value?: number) =>
-      setDraft({ scope, value: { ...(reasoning && { reasoning }), ...(value && { contextWindow: value }) } }),
+    setWindow: (value: number) => setDraft({ scope, value: { ...effort, contextWindow: value } }),
+    setCustomWindow: (value: number) =>
+      setDraft({
+        scope,
+        value: {
+          ...effort,
+          contextWindow: value || sliderWindow,
+          ...(value && { contextPreset: windowPresets(maximum).indexOf(sliderWindow) + 1 }),
+        },
+      }),
   };
 }
 export type ModelTuning = ReturnType<typeof useTuning>;

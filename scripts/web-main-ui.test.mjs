@@ -347,6 +347,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert(data.includes(editing.note));
     } else if (follow) {
       assert.match(body.messages[0].content, /developer conversation/);
+      assert.equal(body.reasoning_effort, 'high');
       assert(data.includes(note) && data.includes(text) && !data.includes(summary));
       assert(!data.includes('仅新建 rain.txt'));
       assert.equal(++calls, 3);
@@ -532,7 +533,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         assert(['super', 'direct'].includes(body.family));
         if (body.family === 'super') assert(!body.followUp);
       }
-      if (body.action === 'routeMessage' && ++routes === 1) {
+      if (body.action === 'routeMessage' && body.mode === 'steer' && ++routes === 1) {
         lostRoute = body.key;
         const result = await (await route.fetch({ maxRetries: 0 })).json();
         assert(result.ok && result.result.id === body.run);
@@ -879,6 +880,13 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.match(await workTurn.textContent(), /已在当前项目新建 cloud.txt/s);
     assert.equal(await editor.inputValue(), '主会话草稿');
     await button('Chat', composer).click();
+    await composer.locator('.effort-value').click();
+    await composer.locator('[data-effort="high"]').click();
+    await composer.locator('.window-trigger').click();
+    await composer.getByRole('slider').press('ArrowLeft');
+    assert.equal(await composer.locator('.window-limit output').textContent(), '24,576 上下文');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('main .composer .effort-value').textContent(), '默认');
     await workerEditor.fill(workerQuestion);
     const follow = await click('submit', composer.locator('.send:enabled'));
     assert.equal(follow.session, direct.session);
@@ -891,6 +899,10 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await page.reload();
     await worker.getByText(workerAnswer, { exact: true }).first().waitFor();
     await worker.getByText(note, { exact: true }).first().waitFor();
+    await composer.locator('.effort-value').filter({ hasText: '高' }).waitFor();
+    await composer.locator('.window-trigger').click();
+    assert.equal(await composer.locator('.window-limit output').textContent(), '24,576 上下文');
+    await page.keyboard.press('Escape');
     assert.equal((await linked()).id, direct.session);
     const history = await call({ action: 'thread', session: direct.session, after: 0, watermark: 0 });
     assert.deepEqual(
@@ -988,6 +1000,20 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await capture('10-main-updates');
     await button('查看 Worker 会话', opening.turn).click();
     await button('Work', composer).click();
+    // A differently tuned follow-up may queue, but cannot take over a
+    // running task. Align future messages before exercising live steering.
+    await workerEditor.fill('下一项，修改 rain.txt 的最后一句。');
+    const separate = await click('submit', composer.locator('.send:enabled'));
+    await row(separate).getByText('已排队', { exact: true }).waitFor();
+    assert.equal(await button('引导', row(separate)).count(), 0);
+    await click('routeMessage', button('移出队列', row(separate)));
+    await row(separate).waitFor({ state: 'detached' });
+    await composer.locator('.effort-value').click();
+    await composer.locator('[data-effort="default"]').click();
+    await composer.locator('.window-trigger').click();
+    await composer.getByRole('slider').press('End');
+    assert.equal(await composer.locator('.window-limit output').textContent(), '32,768 上下文');
+    await page.keyboard.press('Escape');
     const longMessage = '下一项，修改 rain.txt。' + '内容'.repeat(280) + '全文结束';
     await workerEditor.fill(longMessage);
     const cancel = { job: await click('submit', composer.locator('.send:enabled')) };

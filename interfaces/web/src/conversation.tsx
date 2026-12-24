@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -65,7 +66,14 @@ import {
 import { Text } from './markdown.js';
 import { MessageQueue } from './message-queue.js';
 import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
-import { type Models, providerName, type SessionModel, effortLabel, useTuning } from './model-config.js';
+import {
+  type Models,
+  providerName,
+  type SessionModel,
+  effortLabel,
+  type ModelTuning,
+} from './model-config.js';
+import { ModelMenu, EffortMenu } from './model-picker.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
@@ -166,7 +174,7 @@ type Props = {
   projects: () => void;
   connectModel: () => void;
   models: Models;
-  modelSelection: SessionModel | undefined;
+  tuning: ModelTuning;
   setModelSelection: (id: SessionModel | undefined) => void;
   enterCreated: (target: string, title?: string) => void;
   events: Timeline['events'];
@@ -1316,11 +1324,9 @@ function ChatBody(props: Props) {
     );
     return () => window.clearTimeout(timer);
   }, [buildCheck, checkBuild]);
-  const modelOptions =
-    (props.models.data ?? props.models.display)?.items.flatMap((row) =>
-      [...new Set([row.model, ...(row.models ?? [])])].map((model) => ({ ...row, model })),
-    ) ?? [];
-  const [modelOpen, setModelOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState<'model' | 'effort'>();
+  const pickerId = useId();
+  const effortButton = useRef<HTMLButtonElement>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
   const permissionButton = useRef<HTMLButtonElement>(null);
@@ -1365,15 +1371,18 @@ function ChatBody(props: Props) {
   }, [anchor]);
   useLayoutEffect(() => {
     if (!modelOpen && !contextOpen && !permissionOpen) return;
-    const trigger = modelOpen
-      ? modelButton.current
-      : permissionOpen
-        ? permissionButton.current
-        : contextButton.current;
+    const trigger =
+      modelOpen === 'effort'
+        ? effortButton.current
+        : modelOpen
+          ? modelButton.current
+          : permissionOpen
+            ? permissionButton.current
+            : contextButton.current;
     const menu = modelOpen ? picker.current : permissionOpen ? permissionMenu.current : contextMenu.current;
     if (!trigger || !menu) return;
     function dismiss() {
-      setModelOpen(false);
+      setModelOpen(undefined);
       setContextOpen(false);
       setPermissionOpen(false);
     }
@@ -1396,29 +1405,35 @@ function ChatBody(props: Props) {
       }
     };
     place();
-    const buttons = () => Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled'));
-    const initial =
-      menu.querySelector<HTMLButtonElement>(':scope > [aria-checked=true]:enabled') ??
-      menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ??
-      buttons()[0];
-    initial?.focus({ preventScroll: true });
+    const search = menu.querySelector<HTMLInputElement>('input[type=search]');
+    const buttons = () =>
+      Array.from(
+        menu.querySelectorAll<HTMLButtonElement>(search ? '[role=menuitemradio]:enabled' : 'button:enabled'),
+      );
+    const initial = menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? buttons()[0];
+    (search ?? initial)?.focus({ preventScroll: true });
     initial?.scrollIntoView({ block: 'nearest' });
     const close = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         dismiss();
         trigger.focus({ preventScroll: true });
-      } else if (modelOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      } else if (modelOpen === 'effort' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         const levels = buttons().filter((button) => button.hasAttribute('data-effort'));
         const n = levels.indexOf(document.activeElement as HTMLButtonElement);
         if (n < 0) return;
         e.preventDefault();
         levels[(n + (e.key === 'ArrowLeft' ? -1 : 1) + levels.length) % levels.length]?.focus();
       } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        if (search && e.target === search && (e.key === 'Home' || e.key === 'End')) return;
         e.preventDefault();
         const items = buttons();
+        if (search && e.target === search) {
+          (e.key === 'ArrowDown' ? items[0] : items.at(-1))?.focus();
+          return;
+        }
         const n = items.indexOf(document.activeElement as HTMLButtonElement);
         const target =
           e.key === 'Home'
@@ -1831,18 +1846,11 @@ function ChatBody(props: Props) {
   const waitingForDraft = !!session && (!current || rev === undefined || failedRead === session);
   const source = anchor && !('run' in anchor) ? anchor : undefined;
   const expired = source && (props.expired || source.index !== snapshot.index);
-  const selectedModel = props.modelSelection
-    ? modelOptions.find(
-        (option) =>
-          option.id === props.modelSelection?.connection && option.model === props.modelSelection.model,
-      )
-    : undefined;
-  const activeModel = props.modelSelection ? selectedModel : snapshot.model;
-  const { models } = props;
-  const tuning = useTuning(session, models.data, activeModel, props.modelSelection);
-  const hasModelMenu = !!modelOptions.length || (tuning.enabled && !!tuning.efforts.length);
+  const { models, tuning } = props;
+  const { activeModel, selectedModel } = tuning;
+  const hasModelMenu = !!(models.data ?? models.display)?.items.length;
   const modelOverride =
-    !!props.modelSelection &&
+    !!props.tuning.selected &&
     !!snapshot.model &&
     (activeModel?.provider !== snapshot.model.provider || activeModel?.model !== snapshot.model.model);
   const queue =
@@ -1909,7 +1917,7 @@ function ChatBody(props: Props) {
           action: 'turnPreview',
           text: value,
           mode: sendMode,
-          ...(models.data && { binding: { revision: models.data.revision, ...props.modelSelection } }),
+          ...(models.data && { binding: { revision: models.data.revision, ...props.tuning.selected } }),
         }
       : undefined,
     JSON.stringify([
@@ -1968,9 +1976,15 @@ function ChatBody(props: Props) {
   const needsSetup = models.enabled && !!models.data && !ready && !models.pending && !models.busy;
   const { permissions } = props;
   const chosen = permissions.get(session);
-  const connection = props.modelSelection?.connection ?? (models.data ?? models.display)?.current ?? null;
+  const connection = props.tuning.selected?.connection ?? (models.data ?? models.display)?.current ?? null;
   const saved = models.data?.permission;
   const savingPermission = models.savingPermission || models.permissionPending;
+  const pickerDisabled =
+    unavailable ||
+    !models.enabled ||
+    models.busy ||
+    savingPermission ||
+    ((!!session || hasModelMenu) && !models.data);
   const bound =
     saved?.session === session &&
     saved.revision > 0 &&
@@ -2093,7 +2107,7 @@ function ChatBody(props: Props) {
       void models
         .savePermission({
           mode: next,
-          binding: { revision: models.data.revision, ...props.modelSelection },
+          binding: { revision: models.data.revision, ...props.tuning.selected },
         })
         .catch(error);
       return;
@@ -2113,7 +2127,7 @@ function ChatBody(props: Props) {
   function changeModel(next: SessionModel | undefined) {
     if (
       savingPermission ||
-      (props.modelSelection?.connection === next?.connection && props.modelSelection?.model === next?.model)
+      (props.tuning.selected?.connection === next?.connection && props.tuning.selected?.model === next?.model)
     )
       return;
     if (session && models.data && saved && saved.mode !== 'ask')
@@ -2164,7 +2178,7 @@ function ChatBody(props: Props) {
       !models.busy && {
         chooseModel: () => {
           modelButton.current?.focus({ preventScroll: true });
-          if (hasModelMenu) setModelOpen(true);
+          if (hasModelMenu) setModelOpen('model');
           else props.connectModel();
         },
       }),
@@ -2233,9 +2247,8 @@ function ChatBody(props: Props) {
     props.defaultFollowUp,
     value,
     anchor,
-    props.modelSelection,
-    tuning.reasoning,
-    tuning.contextWindow,
+    props.tuning.selected,
+    tuning.binding,
     models.data?.revision,
     grant?.mode,
     grant?.permissionRevision,
@@ -2477,7 +2490,7 @@ function ChatBody(props: Props) {
         ...(models.data && {
           binding: {
             revision: models.data.revision,
-            ...props.modelSelection,
+            ...props.tuning.selected,
             ...tuning.binding,
             ...(!session && grant && { initialPermission: grant.mode }),
           },
@@ -3353,7 +3366,6 @@ function ChatBody(props: Props) {
                   text={value}
                   mode={mode}
                   reference={!!anchor}
-                  provider={activeModel?.provider}
                   request={request}
                 />
                 {!props.direct && session && (
@@ -3374,16 +3386,10 @@ function ChatBody(props: Props) {
                     ref={modelButton}
                     className="model-picker-trigger"
                     aria-label={en ? 'Choose model for this conversation' : '选择本会话模型'}
-                    aria-haspopup={hasModelMenu ? 'menu' : 'dialog'}
-                    aria-expanded={modelOpen}
-                    aria-controls={modelOpen ? 'conversation-model-menu' : undefined}
-                    disabled={
-                      unavailable ||
-                      !models.enabled ||
-                      models.busy ||
-                      savingPermission ||
-                      (!!session && !models.data)
-                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={modelOpen === 'model'}
+                    aria-controls={modelOpen === 'model' ? pickerId : undefined}
+                    disabled={pickerDisabled}
                     title={
                       activeModel
                         ? (selectedModel?.name ?? providerName(activeModel.provider, en, models.catalogue)) +
@@ -3394,11 +3400,10 @@ function ChatBody(props: Props) {
                           : '连接模型'
                     }
                     onClick={() => {
-                      if (hasModelMenu) setModelOpen((open) => !open);
+                      if (hasModelMenu) setModelOpen(modelOpen === 'model' ? undefined : 'model');
                       else props.connectModel();
                     }}
                   >
-                    {!needsSetup && <Icon name="bolt" size={14} />}
                     <span>
                       {needsSetup
                         ? activeModel
@@ -3410,125 +3415,60 @@ function ChatBody(props: Props) {
                             : '连接模型'
                         : (activeModel?.model ?? (en ? 'Choose model' : '选择模型'))}
                     </span>
-                    {tuning.reasoning && (
-                      <small className="effort-value">{effortLabel(tuning.reasoning, en)}</small>
+                    {models.enabled && (!activeModel || needsSetup || !models.display?.fallbackWindow) && (
+                      <Icon name="down" size={13} />
                     )}
-                    {models.enabled && <Icon name="down" size={14} />}
                   </button>
-                  {modelOpen && (
-                    <div
-                      ref={picker}
-                      id="conversation-model-menu"
-                      className="model-picker-menu"
-                      role="menu"
-                      aria-label={en ? 'Conversation model' : '会话模型'}
+                  {activeModel && !needsSetup && models.display?.fallbackWindow && (
+                    <button
+                      type="button"
+                      className="effort-value"
+                      ref={effortButton}
+                      aria-label={
+                        (en ? 'Reasoning effort · ' : '推理强度 · ') + effortLabel(tuning.reasoning, en)
+                      }
+                      title={en ? 'Reasoning effort' : '推理强度'}
+                      aria-haspopup="menu"
+                      aria-expanded={modelOpen === 'effort'}
+                      aria-controls={modelOpen === 'effort' ? pickerId : undefined}
+                      disabled={pickerDisabled || !tuning.enabled}
+                      onClick={() => setModelOpen(modelOpen === 'effort' ? undefined : 'effort')}
                     >
-                      {tuning.enabled && (
-                        <fieldset className="effort-picker" aria-label={en ? 'Reasoning effort' : '推理强度'}>
-                          <strong>{en ? 'Reasoning effort' : '推理强度'}</strong>
-                          <small className="effort-hint">
-                            {tuning.effortSource === 'provider'
-                              ? en
-                                ? 'Available levels for this model.'
-                                : '此模型支持的档位。'
-                              : en
-                                ? 'Generic adaptive levels. Higher choices stop at the model maximum.'
-                                : '供应商未返回档位，使用通用自适应档位，超过模型能力时取最高可用档。'}
-                          </small>
-                          {tuning.efforts.length ? (
-                            <div>
-                              {[undefined, ...tuning.efforts].map((level) => (
-                                <button
-                                  key={level ?? 'default'}
-                                  type="button"
-                                  role="menuitemradio"
-                                  data-effort={level ?? 'default'}
-                                  aria-checked={tuning.reasoning === level}
-                                  onClick={() => {
-                                    tuning.setReasoning(level);
-                                    setModelOpen(false);
-                                    modelButton.current?.focus({ preventScroll: true });
-                                  }}
-                                >
-                                  {effortLabel(level, en)}
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <small>{en ? 'Model default only' : '此模型仅使用默认强度'}</small>
-                          )}
-                        </fieldset>
-                      )}
-                      <strong className="model-picker-heading">
-                        {en ? 'Conversation model' : '会话模型'}
-                      </strong>
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={!props.modelSelection}
-                        className={!props.modelSelection ? 'selected' : undefined}
-                        onClick={() => {
-                          changeModel(undefined);
-                          setModelOpen(false);
-                          modelButton.current?.focus({ preventScroll: true });
-                        }}
-                      >
-                        <span>
-                          <b>{en ? 'Follow global default' : '跟随全局默认'}</b>
-                          <small>
-                            {snapshot.model?.model ?? '—'}
-                            {!models.data?.ready && (en ? ' · Unavailable' : ' · 不可用')}
-                          </small>
-                        </span>
-                        {!props.modelSelection && <Icon name="check" size={15} />}
-                      </button>
-                      {modelOptions.map((option) => (
-                        <button
-                          data-model={option.model}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={
-                            props.modelSelection?.connection === option.id &&
-                            props.modelSelection.model === option.model
-                          }
-                          className={
-                            props.modelSelection?.connection === option.id &&
-                            props.modelSelection.model === option.model
-                              ? 'selected'
-                              : undefined
-                          }
-                          key={option.id + option.model}
-                          onClick={() => {
-                            if (option.ready) changeModel({ connection: option.id, model: option.model });
-                            else props.connectModel();
-                            setModelOpen(false);
-                            modelButton.current?.focus({ preventScroll: true });
-                          }}
-                        >
-                          <span>
-                            <b>{option.model}</b>
-                            <small>
-                              {option.name}
-                              {!option.ready && (en ? ' · Reconnect' : ' · 重新连接')}
-                            </small>
-                          </span>
-                          {props.modelSelection?.connection === option.id &&
-                            props.modelSelection.model === option.model && <Icon name="check" size={15} />}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="model-picker-settings"
-                        onClick={() => {
-                          setModelOpen(false);
-                          props.connectModel();
-                        }}
-                      >
-                        <Icon name="settings" size={15} />
-                        {en ? 'Manage connections' : '管理模型连接'}
-                      </button>
-                    </div>
+                      {effortLabel(tuning.reasoning, en)}
+                      <Icon name={modelOpen === 'effort' ? 'up' : 'down'} size={13} />
+                    </button>
+                  )}
+                  {modelOpen === 'model' && (
+                    <ModelMenu
+                      menu={picker}
+                      id={pickerId}
+                      en={en}
+                      models={models}
+                      selected={tuning.selected}
+                      choose={(next) => {
+                        changeModel(next);
+                        setModelOpen(undefined);
+                        modelButton.current?.focus({ preventScroll: true });
+                      }}
+                      settings={() => {
+                        setModelOpen(undefined);
+                        modelButton.current?.focus({ preventScroll: true });
+                        props.connectModel();
+                      }}
+                    />
+                  )}
+                  {modelOpen === 'effort' && (
+                    <EffortMenu
+                      menu={picker}
+                      id={pickerId}
+                      en={en}
+                      tuning={tuning}
+                      choose={(level) => {
+                        tuning.setReasoning(level);
+                        setModelOpen(undefined);
+                        effortButton.current?.focus({ preventScroll: true });
+                      }}
+                    />
                   )}
                 </div>
                 <button

@@ -2,10 +2,17 @@ import type { BudgetCenter, ModelScope, Preferences } from '@omnioperator/wb-con
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
 import { activeMode, modeInfo, modes, textModes } from './mode-info.js';
-import { type ModelOption, type Models, type ProviderId, providerName } from './model-config.js';
+import {
+  type ModelOption,
+  type Models,
+  type ModelTuning,
+  type ProviderId,
+  providerName,
+} from './model-config.js';
 import { permissionDescriptions, permissionLabels } from './permission-picker.js';
 import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from './personal-profile.js';
 import type { ProfileControls } from './preferences.js';
+import { minimumWindow, parseCustomWindow, presetLabel } from './prompt-size.js';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon, type IconName, useDismissBackdrop } from './ui.js';
 
@@ -151,6 +158,7 @@ type SettingsProps = {
   dark: boolean;
   request: Request;
   models: Models;
+  tuning: ModelTuning;
   usage: Snapshot['usage'] | undefined;
   snapshotModel: Snapshot['model'];
   language: () => void;
@@ -1584,11 +1592,70 @@ function BudgetSettings({
   );
 }
 
+function ContextSetting({ en, tuning }: Pick<SettingsProps, 'en' | 'tuning'>) {
+  const [draft, setDraft] = useState<string>();
+  const current = tuning.customWindow;
+  const preset = presetLabel(tuning.sliderWindow, tuning.maximum);
+  const input = draft ?? String(current);
+  const parsed = parseCustomWindow(input, tuning.maximum);
+  const invalid = parsed === undefined;
+  const fmt = (value: number) => value.toLocaleString('en-US');
+  function commit() {
+    if (draft === undefined || invalid) return;
+    if (parsed !== current) tuning.setCustomWindow(parsed);
+    setDraft(undefined);
+  }
+  return (
+    <div className="settings-card settings-fields">
+      <h3>{en ? 'Context window for this chat' : '本会话上下文长度'}</h3>
+      <Field
+        label={tuning.activeModel?.model ?? ''}
+        hint={
+          en
+            ? `0 follows the chat slider (${preset}). For a custom limit, enter a number or 55.5k.`
+            : `0 跟随会话滑条（${preset}）。自定义可填整数或 55.5k。`
+        }
+      >
+        <div className="context-setting">
+          <input
+            aria-label={en ? 'Custom token count' : '自定义 Token 数'}
+            autoComplete="off"
+            type="text"
+            inputMode="decimal"
+            maxLength={16}
+            spellCheck={false}
+            value={input}
+            aria-invalid={invalid}
+            placeholder="0"
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === 'Escape') e.currentTarget.blur();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (!invalid) e.currentTarget.blur();
+              }
+            }}
+          />
+          <span>/ {fmt(tuning.maximum)} Token</span>
+        </div>
+        {invalid && (
+          <small role="alert">
+            {en ? 'Enter 0 or a whole token count within ' : '请输入 0 或范围内的整数 Token 数 '}
+            {fmt(minimumWindow)} – {fmt(tuning.maximum)}
+          </small>
+        )}
+      </Field>
+    </div>
+  );
+}
 function ConversationSettings({
   en,
   preferences: p,
+  tuning,
   build,
-}: Pick<SettingsProps, 'en' | 'preferences'> & { build: () => void }) {
+}: Pick<SettingsProps, 'en' | 'preferences' | 'tuning'> & { build: () => void }) {
   const i = en ? 1 : 0;
   return (
     <div className="settings-section">
@@ -1655,6 +1722,7 @@ function ConversationSettings({
           </Field>
         )}
       </div>
+      {tuning.enabled && <ContextSetting key={tuning.scope} en={en} tuning={tuning} />}
       <div className="settings-card settings-fields">
         <h3>{en ? 'Default permission for new chats' : '新会话默认权限'}</h3>
         <p className="muted">
@@ -1761,6 +1829,7 @@ function UsageSettings({
 }
 
 function SettingsPage({
+  tuning,
   personal,
   project,
   en,
@@ -1861,7 +1930,12 @@ function SettingsPage({
             </div>
           )}
           {section === 'chat' && (
-            <ConversationSettings en={en} preferences={preferences} build={() => setSection('environment')} />
+            <ConversationSettings
+              en={en}
+              tuning={tuning}
+              preferences={preferences}
+              build={() => setSection('environment')}
+            />
           )}
           {section === 'profile' && <ProfileSettings en={en} personal={personal} />}
           {section === 'providers' && (

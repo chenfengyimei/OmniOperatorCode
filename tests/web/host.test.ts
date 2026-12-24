@@ -785,6 +785,46 @@ test('WB 1.29 keeps discovered effort lists scoped to the saved account and hide
       server.closeAllConnections();
     }
   }));
+test('WB 1.30 retains the slider position separately and projects only the effective window to earlier pages', () =>
+  lab(async ({ root, path, p, client }) => {
+    browserAssets(path);
+    const model = await localModel(client, p);
+    const host = await startWeb({ root, assets: path });
+    try {
+      const reg = await host.register(path);
+      const { call, packet } = await signedPage(host, path, () => '', 'direct', reg, '1.30.0');
+      const { id: session } = await p.conversations.create({ title: 'Exact window' });
+      const send = {
+        action: 'submit',
+        family: 'direct',
+        mode: 'ask',
+        session,
+        revision: 1,
+        text: 'hello',
+        key: randomUUID(),
+        binding: { revision: 1, contextWindow: 25991, contextPreset: 2 },
+      } as const;
+      const reply = await call(send);
+      expect(reply.ok).toBe(true);
+      expect(await p.run(reply.result.id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+      });
+      const read = { action: 'modelConnections', session } as const;
+      expect(await call(read)).toMatchObject({
+        result: { selectedTuning: { contextWindow: 25991, contextPreset: 2 } },
+      });
+      for (const version of ['1.29.0', '1.28.0']) {
+        const prior = await packet(read, '', version)();
+        expect(prior).toMatchObject({ ok: true, result: { selectedTuning: { contextWindow: 25991 } } });
+        expect(prior.result).not.toHaveProperty('selectedTuning.contextPreset');
+      }
+      expect(model.received).toHaveLength(1);
+      expect(JSON.stringify(model.received)).not.toContain('contextPreset');
+    } finally {
+      await host.close();
+      model.close();
+    }
+  }));
 test('WB 1.27 omits tuning and usage on the wire while WB 1.28 restores them for the same session', () =>
   lab(async ({ root, path, p, client }) => {
     browserAssets(path);

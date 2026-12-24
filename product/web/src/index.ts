@@ -51,7 +51,7 @@ import {
   local,
   modelBindingSchema,
   modelCatalogueSchema,
-  modelConnectionsSchema29,
+  modelConnectionsSchema30,
   modelDiscoverySchema,
   modelScopeSchema,
   nineteenth,
@@ -86,6 +86,7 @@ import {
   twentySecond,
   twentyEighth,
   twentyNinth,
+  thirtieth,
   twentySeventh,
   twentySixth,
   twentyThird,
@@ -156,7 +157,8 @@ export type Envelope = {
     | '1.26.0'
     | '1.27.0'
     | '1.28.0'
-    | '1.29.0';
+    | '1.29.0'
+    | '1.30.0';
   request: string;
   build: string;
   instance: string;
@@ -257,7 +259,8 @@ const v125 = byAction<Envelope>(twentySixth, '1.25.0');
 const v126 = byAction<Envelope>(twentySeventh, '1.26.0');
 const v127 = byAction<Envelope>(twentyEighth, '1.27.0');
 const v128 = byAction<Envelope>(twentyNinth, '1.28.0');
-const current = byAction<Envelope>(catalogue, '1.29.0');
+const v129 = byAction<Envelope>(thirtieth, '1.29.0');
+const current = byAction<Envelope>(catalogue, '1.30.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -294,7 +297,7 @@ export function turnPoint(raw: unknown) {
 export const modelBinding = checker<ModelBinding>(modelBindingSchema);
 export const modelCatalogue = checker<ModelCatalogue>(modelCatalogueSchema);
 export const modelDiscovery = checker<ModelDiscovery>(modelDiscoverySchema);
-export const modelConnections = checker<ModelConnections>(modelConnectionsSchema29);
+export const modelConnections = checker<ModelConnections>(modelConnectionsSchema30);
 export const boardPages = {
   overview: checker<OverviewPage>(overviewSchema),
   activity: checker<ActivityPage>(activitySchema),
@@ -345,7 +348,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.26.0') return v126(raw);
     if (raw.version === '1.27.0') return v127(raw);
     if (raw.version === '1.28.0') return v128(raw);
-    if (raw.version === '1.29.0') return current(raw);
+    if (raw.version === '1.29.0') return v129(raw);
+    if (raw.version === '1.30.0') return current(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);
     if (raw.version === '1.20.0') return v120(raw);

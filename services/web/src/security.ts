@@ -105,7 +105,8 @@ const supportsSetup = (e: Envelope) =>
   e.version === '1.26.0' ||
   e.version === '1.27.0' ||
   e.version === '1.28.0' ||
-  e.version === '1.29.0';
+  e.version === '1.29.0' ||
+  e.version === '1.30.0';
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
@@ -504,7 +505,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0',
+          e.version === '1.29.0' ||
+          e.version === '1.30.0',
         'VERSION',
       );
       ensure(p.direct?.sequence && p.mode === 'work' && e.body.action === 'submit' && !e.body.anchor);
@@ -514,7 +516,10 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       'budgetPrompt' in e.body
     ) {
       ensure(
-        (e.version === '1.27.0' || e.version === '1.28.0' || e.version === '1.29.0') &&
+        (e.version === '1.27.0' ||
+          e.version === '1.28.0' ||
+          e.version === '1.29.0' ||
+          e.version === '1.30.0') &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -526,7 +531,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         (e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0') &&
+          e.version === '1.29.0' ||
+          e.version === '1.30.0') &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -534,7 +540,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       (e.version === '1.26.0' ||
         e.version === '1.27.0' ||
         e.version === '1.28.0' ||
-        e.version === '1.29.0') &&
+        e.version === '1.29.0' ||
+        e.version === '1.30.0') &&
       (e.body.action === 'submit' || e.body.action === 'feedback')
     ) {
       if (e.body.family === 'super') ensure(e.body.mode === 'build' || e.body.mode === 'ask');
@@ -548,7 +555,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0') &&
+          e.version === '1.29.0' ||
+          e.version === '1.30.0') &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -565,7 +573,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0') &&
+          e.version === '1.29.0' ||
+          e.version === '1.30.0') &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -596,7 +605,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0',
+          e.version === '1.29.0' ||
+          e.version === '1.30.0',
       );
     if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
       ensure(
@@ -616,7 +626,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
           e.version === '1.28.0' ||
-          e.version === '1.29.0',
+          e.version === '1.29.0' ||
+          e.version === '1.30.0',
       );
     if (
       [
@@ -655,7 +666,8 @@ export function pairing(build: string, now: () => number, notice?: (code: string
             e.version === '1.26.0' ||
             e.version === '1.27.0' ||
             e.version === '1.28.0' ||
-            e.version === '1.29.0'),
+            e.version === '1.29.0' ||
+            e.version === '1.30.0'),
       );
     if (
       e.body.action === 'modelConfigure' ||

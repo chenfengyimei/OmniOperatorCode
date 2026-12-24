@@ -591,7 +591,7 @@ test('discovery is read-only and stale, duplicated and unsupported requests cann
     }
   }));
 
-test('WB 1.28 validates the binding, meters a full Super consultation and restores its choices on restart', () =>
+test('WB 1.30 restores the Super context limit, slider position and effort after restart', () =>
   lab(async ({ root, p, stop }) => {
     await stop();
     const dir = join(root, 'projects', p.id);
@@ -643,7 +643,7 @@ test('WB 1.28 validates the binding, meters a full Super consultation and restor
       ).rejects.toThrow('INVALID');
       expect(modelConnections(await call(read)).selectedTuning).toBeUndefined();
       for (const override of [false, true]) {
-        const tuning = override ? { reasoning: 'high' as const, contextWindow: 55501 } : {};
+        const tuning = override ? { reasoning: 'high' as const, contextWindow: 55501, contextPreset: 2 } : {};
         const run = await call<Saved>({ ...submit, key: randomUUID(), binding: { ...choice, ...tuning } });
         const ticket = await vi.waitFor(async () => {
           const rows = await call<{ items: (Saved & { digest: string })[] }>({
@@ -700,6 +700,7 @@ test('WB 1.28 validates the binding, meters a full Super consultation and restor
         provider: 'deepseek',
         model: config.model,
         contextWindow: 55501,
+        contextPreset: 2,
         reasoning: 'high',
       });
     } finally {

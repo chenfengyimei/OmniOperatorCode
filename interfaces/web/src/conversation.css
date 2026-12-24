@@ -247,7 +247,6 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 :root[data-theme=dark] .conversation-view .permission-trigger[data-mode=full]{color:#ffac7b}
 .conversation-view .composer-actions .context-meter svg{width:15px;height:15px}
 .conversation-view .model-picker-trigger{font-size:13px;color:var(--text)}
-.conversation-view .model-picker-trigger>svg:first-child{fill:currentColor;stroke-width:1.3}
 .conversation-view .model-picker-trigger>svg:last-child{color:var(--muted)}
 .conversation-view .build-preflight{display:flex;align-items:center;gap:5px;margin:0 0 7px;padding:0 4px;font-size:12px;line-height:1.5;background:transparent;color:var(--muted)}
 .conversation-view .build-preflight>svg{color:var(--warn)}

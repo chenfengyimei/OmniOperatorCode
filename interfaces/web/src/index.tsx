@@ -39,7 +39,7 @@ import { InspectorDivider } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
 import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
 import { activeMode, modeInfo, roleName } from './mode-info.js';
-import { type SessionModel, useModels } from './model-config.js';
+import { type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
@@ -248,10 +248,6 @@ function ProjectView({
     system.addEventListener('change', apply);
     return () => system.removeEventListener('change', apply);
   }, [appearance, locale, setLanguage, setTheme]);
-  const folders = () => {
-    setSettingsOpen(false);
-    show('projects');
-  };
   const shortcuts = useInspectorTabs();
   const { forget } = shortcuts;
   const inspectorOpen = page === 'chat' && !!panel;
@@ -289,6 +285,13 @@ function ProjectView({
     refresh,
     channel.sessionPermissions,
     events,
+  );
+  const tuning = useTuning(
+    editorKey,
+    models,
+    snapshot?.model,
+    sessionModels.has(session) ? (sessionModels.get(session) ?? undefined) : models.selected,
+    channel.contextPresets,
   );
   const controls = {
     project,
@@ -871,6 +874,31 @@ function ProjectView({
       </button>
     </div>
   );
+  function renderSettings(editor: ModelTuning, section: SettingsSection, close: () => void) {
+    return (
+      <SettingsOverlay
+        tuning={editor}
+        personal={personal}
+        project={project}
+        en={en}
+        dark={dark}
+        request={controls.request}
+        usage={snapshot?.usage}
+        models={models}
+        snapshotModel={snapshot?.model ?? null}
+        language={language}
+        theme={theme}
+        preferences={preferences}
+        folders={() => {
+          close();
+          show('projects');
+        }}
+        refresh={refresh}
+        initialSection={section}
+        close={close}
+      />
+    );
+  }
   const searchButton = (
     <button type="button" title="Ctrl / ⌘ K" aria-label="Search" onClick={() => show('search')}>
       <Icon name="search" />
@@ -1397,9 +1425,7 @@ function ProjectView({
                 }}
                 connectModel={() => openSettings('providers')}
                 models={models}
-                modelSelection={
-                  sessionModels.has(session) ? (sessionModels.get(session) ?? undefined) : models.selected
-                }
+                tuning={tuning}
                 setModelSelection={setSessionModel}
                 enterCreated={enterCreated}
                 inbox={() => route('approval')}
@@ -1583,6 +1609,7 @@ function ProjectView({
             group={shortcuts}
             access={access}
             projects={projectPicker}
+            modelSettings={(editor, close) => renderSettings(editor, 'providers', close)}
             main={session}
             reply={(target, hidePanel) => {
               navigate({ ...home, session, ...(hidePanel ? {} : { panel: 'tabs' as const }), run: target });
@@ -1646,25 +1673,7 @@ function ProjectView({
           )}
         </Modal>
       )}
-      {settingsOpen && !covered && (
-        <SettingsOverlay
-          personal={personal}
-          project={project}
-          en={en}
-          dark={dark}
-          request={controls.request}
-          usage={snapshot?.usage}
-          models={models}
-          snapshotModel={snapshot?.model ?? null}
-          language={language}
-          theme={theme}
-          preferences={preferences}
-          folders={folders}
-          refresh={refresh}
-          initialSection={settingsSection}
-          close={closeSettings}
-        />
-      )}
+      {settingsOpen && !covered && renderSettings(tuning, settingsSection, closeSettings)}
     </div>
   );
 }

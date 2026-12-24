@@ -21,7 +21,7 @@ import { Chat } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, Recovery, ReviewPane } from './inspect.js';
 import { InspectorStart, type InspectorTab, type Place, placeLabel, type Tabs } from './inspector-tabs.js';
-import { type Models, type SessionModel, useModels } from './model-config.js';
+import { type Models, type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { isPage, type Page } from './navigation.js';
 import type { ProfileControls } from './preferences.js';
 import { Health } from './privacy.js';
@@ -47,6 +47,7 @@ type Context = {
   projects: (go: (page: Page) => void, embedded: boolean) => ReactNode;
   board: Board;
   models: Models;
+  modelSettings: (editor: ModelTuning, close: () => void) => ReactNode;
   preferences: ProfileControls;
   scan: ReturnType<typeof useOperationReceipt>;
   edits: ReturnType<typeof useOperationReceipt>;
@@ -595,6 +596,7 @@ function Pane(props: LivePane) {
 // Each tab owns its draft, one-shot approvals, scroll bookmark and model selection.
 function SideChat({
   tools,
+  modelSettings,
   group,
   place,
   main,
@@ -632,6 +634,7 @@ function SideChat({
   const [bookmarks] = useState(() => new Map<string, Bookmark>());
   const [permissions] = useState(() => new Map<string, Grant>());
   const [model, select] = useState<SessionModel | null>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [expired, expire] = useState<Reference>();
   const [timeline, setEvents] = useState<Timeline['events']>([]);
   const branch = useBranchCreation(tools, session);
@@ -644,6 +647,13 @@ function SideChat({
     refresh,
     channel.sessionPermissions,
     timeline,
+  );
+  const tuning = useTuning(
+    String(id),
+    models,
+    snapshot.model,
+    model === undefined ? models.selected : (model ?? undefined),
+    channel.contextPresets,
   );
   const { forget } = group;
   const unavailable = useCallback(() => forget(session), [forget, session]);
@@ -701,7 +711,7 @@ function SideChat({
         snapshot={snapshot}
         events={mirror ? events : timeline}
         active={active && !mirror}
-        settingsOpen={false}
+        settingsOpen={settingsOpen}
         direct={channel.models}
         preserveComposer
         recovery={channel.recovery}
@@ -729,7 +739,7 @@ function SideChat({
         reviews={ignoreReviews}
         unavailable={unavailable}
         models={models}
-        modelSelection={model === undefined ? models.selected : (model ?? undefined)}
+        tuning={tuning}
         setModelSelection={(choice) => {
           permissions.clear();
           select(choice ?? null);
@@ -762,10 +772,11 @@ function SideChat({
         }
         projects={() => visit('projects')}
         files={() => visit('files')}
-        connectModel={() => visit('settings')}
+        connectModel={() => setSettingsOpen(true)}
         environment={() => visit('environment')}
         inspect={(run) => visit('results', origin(run))}
       />
+      {active && settingsOpen && modelSettings(tuning, () => setSettingsOpen(false))}
     </>
   );
 }

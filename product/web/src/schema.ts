@@ -906,6 +906,29 @@ export const modelConnectionsSchema29 = {
     ),
   },
 };
+// WB 1.30. An exact override retains the preceding slider position. The
+// effective token limit remains the only window used for execution.
+export const twentyNinth = catalogue.slice();
+export const thirtieth = catalogue.slice();
+function withPreset(schema: ReturnType<typeof record>) {
+  return {
+    ...schema,
+    properties: { ...schema.properties, contextPreset: num(1, 4) },
+    dependentRequired: { contextPreset: ['contextWindow'] },
+  };
+}
+for (const [i, cmd] of thirtieth.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
+  const binding = withPreset(cmd.schema.properties['binding'] as ReturnType<typeof record>);
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, binding } } };
+}
+export const modelConnectionsSchema30 = {
+  ...modelConnectionsSchema29,
+  properties: {
+    ...modelConnectionsSchema29.properties,
+    selectedTuning: withPreset(modelConnectionsSchema28.properties.selectedTuning),
+  },
+};
 export const modelCatalogueSchema = record({
   providers: list(
     record({
@@ -1431,10 +1454,11 @@ export const twentySeventhRequest = wire('1.26.0', twentySeventh);
 export const twentySeventhIPC = local(twentySeventh);
 export const twentyEighthRequest = wire('1.27.0', twentyEighth);
 export const twentyEighthIPC = local(twentyEighth);
-export const twentyNinth = catalogue.slice();
 export const twentyNinthRequest = wire('1.28.0', twentyNinth);
 export const twentyNinthIPC = local(twentyNinth);
-export const requestSchema = wire('1.29.0', catalogue);
+export const thirtiethRequest = wire('1.29.0', thirtieth);
+export const thirtiethIPC = local(thirtieth);
+export const requestSchema = wire('1.30.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

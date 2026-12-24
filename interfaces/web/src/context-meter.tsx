@@ -2,15 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Request, Thread } from './channel.js';
 import { checkPage } from './history.js';
 import type { ModelTuning } from './model-config.js';
-import {
-  minimumWindow,
-  parseWindow,
-  presetLabel,
-  promptSize,
-  windowLabel,
-  windowPresets,
-} from './prompt-size.js';
-import { format } from './ui.js';
+import { presetLabel, promptSize, windowIndex, windowPresets } from './prompt-size.js';
+import { format, Icon } from './ui.js';
 
 export function ContextMeter({
   en,
@@ -18,7 +11,6 @@ export function ContextMeter({
   text,
   mode,
   reference,
-  provider,
   request,
   tuning,
 }: {
@@ -27,7 +19,6 @@ export function ContextMeter({
   text: string;
   mode: import('./channel.js').Run['mode'];
   reference: boolean;
-  provider: string | undefined;
   request: Request;
   tuning: ModelTuning;
 }) {
@@ -38,9 +29,15 @@ export function ContextMeter({
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(false);
   const [extended, store] = useState<Thread>();
-  const [draft, setDraft] = useState('');
   const limit = tuning.contextWindow ?? tuning.maximum;
-  const parsed = parseWindow(draft, tuning.maximum);
+  const presets = windowPresets(tuning.maximum);
+  const index = windowIndex(limit, presets);
+  const length = presetLabel(limit, tuning.maximum);
+  const selected = en ? length + ' context' : length + ' 上下文';
+  const apply = (next: number) => {
+    const value = presets[next];
+    if (value !== undefined && (value !== limit || tuning.customWindow)) tuning.setWindow(value);
+  };
   const show = open || peek;
 
   // Lazy, snapshot-bound expansion. The host's last request measurement
@@ -70,22 +67,16 @@ export function ContextMeter({
 
   const view =
     extended && extended.cursor === head?.cursor && extended.current.id === head.current.id ? extended : head;
-  const preview = open && parsed ? parsed : limit;
-  const size = promptSize(text, mode === 'plan', view, preview);
+  const size = promptSize(text, mode === 'plan', view, limit);
   const last = head?.contextUsage;
   const ratio = size.ratio;
-  const percent = ratio > 0 && ratio < 0.01 ? '<1%' : Math.round(ratio * 100) + '%';
+  const percent = ratio > 0 && ratio < 0.01 ? '<1%' : Math.round(ratio * 1000) / 10 + '%';
   const name = en ? 'Context window' : '上下文窗口';
   const label = (en ? 'Estimated context usage · ' : '上下文预计占用 · ') + percent;
   const close = () => {
     trigger.current?.focus({ preventScroll: true });
     setOpen(false);
     setPeek(false);
-  };
-  const apply = () => {
-    if (!parsed) return;
-    tuning.setWindow(parsed);
-    close();
   };
   useLayoutEffect(() => {
     if (!show || !anchor.current || !bubble.current) return;
@@ -156,7 +147,6 @@ export function ContextMeter({
         onClick={() => {
           if (open) close();
           else if (tuning.enabled) {
-            setDraft(String(limit));
             setOpen(true);
             setPeek(false);
           }
@@ -191,47 +181,58 @@ export function ContextMeter({
           className={'context-bubble' + (open ? ' window-panel' : '')}
           ref={bubble}
         >
-          <div className="window-row">
-            <b>{en ? 'Context usage' : '上下文占用'}</b>
+          <div className="window-row window-title">
+            <span>{en ? 'Context usage' : '上下文用量'}</span>
+            {open && (
+              <button type="button" aria-label={en ? 'Close' : '关闭'} onClick={close}>
+                <Icon name="close" size={16} />
+              </button>
+            )}
+          </div>
+          <div className="window-usage">
             <strong>{percent}</strong>
-          </div>
-          <div className="window-row">
             <span>
-              {preview !== limit ? (en ? 'Preview' : '调整后预估') : en ? 'Estimated text' : '文本预估'}
+              {en ? 'Est. ' : '预估 '}
+              {format(size.total)} / {format(limit)} Token
             </span>
-            <b aria-live="polite">
-              {format(size.total)} / {format(preview)} Token
-            </b>
           </div>
-          <div className="window-track">
-            <span style={{ width: ratio * 100 + '%' }} />
+          <div className="window-track" aria-hidden="true">
+            <span style={{ width: Math.min(1, size.history / limit) * 100 + '%' }} />
+            <span style={{ width: Math.min(1, size.draft / limit) * 100 + '%' }} />
           </div>
           <div className="window-row">
-            <span>
+            <span className="window-key">
               {en ? 'History' : '近期对话'} · {size.turns}
               {en ? ' turns' : ' 轮'}
             </span>
             <span>{format(size.history)}</span>
           </div>
           <div className="window-row">
-            <span>{en ? 'Draft' : '当前输入'}</span>
+            <span className="window-key window-draft">{en ? 'Draft' : '当前输入'}</span>
             <span>{format(size.draft)}</span>
           </div>
-          {size.total >= preview && (
+          {size.total >= limit && (
             <small className="window-warning">
-              {size.draft >= preview
+              {size.draft >= limit
                 ? en
-                  ? 'The draft alone may exceed this window. Increase it or shorten the message.'
-                  : '当前输入可能已超出窗口，请调大窗口或缩短消息。'
+                  ? 'Increase the window or shorten your draft.'
+                  : '请调大窗口或缩短消息。'
                 : en
-                  ? 'Older exchanges will be shortened. Your original chat stays intact.'
-                  : '发送时会压缩较早的问答，会话原文保留。'}
+                  ? 'Older messages will be compressed.'
+                  : '发送时会压缩较早的问答。'}
             </small>
           )}
-          {last && (
-            <>
-              <div className="window-row window-last">
-                <b>{en ? 'Last request' : '上次请求'}</b>
+          {(reference || size.partial) && (
+            <small>
+              {en
+                ? 'Unloaded history and pending references excluded.'
+                : '未计入未加载的历史或待拼接的引用。'}
+            </small>
+          )}
+          {open && last && (
+            <details className="window-last">
+              <summary>
+                {en ? 'Last request' : '上次请求'}
                 <span>
                   {last.input === undefined
                     ? en
@@ -239,7 +240,7 @@ export function ContextMeter({
                       : '估算'
                     : (en ? 'Input ' : '实际输入 ') + format(last.input)}
                 </span>
-              </div>
+              </summary>
               <small>
                 {en ? 'Estimated · System ' : '估算 · 系统 '}
                 {format(last.system)} · {en ? 'Tools ' : '工具 '}
@@ -258,113 +259,36 @@ export function ContextMeter({
                 {en ? ' excerpts' : ' 轮摘录'} · {last.omitted}
                 {en ? ' omitted' : ' 轮未带入'}
               </small>
-            </>
-          )}
-          {(reference || size.partial) && (
-            <small>
-              {en
-                ? 'Excludes unloaded history and pending references.'
-                : '未计入未加载的历史或待拼接的引用。'}
-            </small>
+            </details>
           )}
           {open && (
-            <>
-              <div className="window-row window-limit">
-                <b>{en ? 'Compression threshold' : '自动压缩阈值'}</b>
-                <span>
-                  {tuning.known ? (en ? 'Maximum ' : '上限 ') : en ? 'Conservative limit ' : '保守上限 '}
-                  {windowLabel(tuning.maximum)}
-                </span>
-              </div>
-              <div className="window-presets">
-                {windowPresets(tuning.maximum).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    title={format(n) + ' Token'}
-                    aria-pressed={parsed === n}
-                    onClick={() => setDraft(String(n))}
-                  >
-                    {presetLabel(n, tuning.maximum)}
-                  </button>
-                ))}
-              </div>
+            <div className="window-limit">
+              <output aria-live="polite" htmlFor={id + '-range'}>
+                {selected}
+              </output>
               <input
                 type="range"
-                min={minimumWindow}
-                max={tuning.maximum}
+                id={id + '-range'}
+                min={0}
+                max={presets.length - 1}
                 step={1}
-                value={parsed ?? limit}
-                aria-label={en ? 'Adjust window' : '调整上下文长度'}
+                value={index}
                 autoComplete="off"
-                onChange={(e) => setDraft(e.currentTarget.value)}
+                aria-label={en ? 'Adjust window' : '调整上下文长度'}
+                aria-valuetext={selected}
+                style={{ backgroundSize: (index * 100) / (presets.length - 1) + '% 100%' }}
+                onChange={(e) => apply(e.currentTarget.valueAsNumber)}
+                onPointerUp={(e) => apply(e.currentTarget.valueAsNumber)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     e.stopPropagation();
-                    apply();
                   }
+                  if (e.key === 'Home') apply(0);
+                  if (e.key === 'End') apply(presets.length - 1);
                 }}
               />
-              <label className="window-number">
-                <input
-                  autoComplete="off"
-                  type="text"
-                  inputMode="decimal"
-                  spellCheck={false}
-                  maxLength={16}
-                  placeholder="55.5k"
-                  value={draft}
-                  aria-invalid={!parsed}
-                  aria-label={en ? 'Custom token count' : '自定义 Token 数'}
-                  onChange={(e) => setDraft(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (!e.nativeEvent.isComposing) apply();
-                    }
-                  }}
-                />
-                <span>Token</span>
-              </label>
-              {parsed ? (
-                <small>
-                  {en
-                    ? 'Use an integer or 55.5k. History is shortened first to reserve output and tools.'
-                    : '可输入整数或 55.5k。预留回复与工具空间后，优先压缩较早的问答。'}
-                </small>
-              ) : (
-                <small className="window-error" role="alert">
-                  {en ? 'Enter a whole token count in ' : '请输入范围内的整数 Token 数 '}
-                  {format(minimumWindow)} – {format(tuning.maximum)}
-                </small>
-              )}
-              <div className="window-row window-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    tuning.setWindow();
-                    close();
-                  }}
-                >
-                  {en ? 'Use model default' : '恢复模型默认'}
-                </button>
-                <button className="primary" type="button" disabled={!parsed} onClick={apply}>
-                  {en ? 'Apply' : '应用'}
-                </button>
-              </div>
-            </>
-          )}
-          {!open && tuning.enabled && (
-            <small>{en ? 'Click to adjust the context window.' : '点击调整上下文长度。'}</small>
-          )}
-          {provider && (
-            <small>
-              {en
-                ? 'Text estimates use UTF-8 bytes and message overhead. Actual token counts and billing depend on the provider.'
-                : '按 UTF-8 字节和消息开销保守估算，实际 Token 数和费用以供应商为准。'}
-            </small>
+            </div>
           )}
         </div>
       )}

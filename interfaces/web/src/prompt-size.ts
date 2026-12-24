@@ -6,6 +6,33 @@ export function windowPresets(maximum: number) {
     ? [300000, 600000, 800000, maximum]
     : [1, 2, 3, 4].map((n) => Math.floor((n * maximum) / 4));
 }
+// Exact choices live in settings. Opening the slider must preserve them
+// until the user actually selects one of the four positions.
+export function windowIndex(value: number, presets: number[]) {
+  return presets.reduce(
+    (best, current, i) =>
+      Math.abs(current - value) < Math.abs((presets[best] ?? current) - value) ? i : best,
+    0,
+  );
+}
+// Older chats contain only the effective length. Retain non-preset
+// lengths as overrides and use the model default as their reset point.
+export function windowChoice(maximum: number, value?: number, prior?: number) {
+  const presets = windowPresets(maximum);
+  const valid =
+    value !== undefined && Number.isSafeInteger(value) && value >= minimumWindow && value <= maximum;
+  const custom = valid && (prior !== undefined || !presets.includes(value));
+  const preset = custom ? (prior ?? presets.length) : presets.indexOf(valid ? value : maximum) + 1;
+  return {
+    sliderWindow: presets[preset - 1] ?? maximum,
+    customWindow: custom ? value : 0,
+    contextWindow: valid ? value : undefined,
+    contextPreset: custom ? preset : undefined,
+  };
+}
+export function parseCustomWindow(raw: string, maximum: number) {
+  return !raw.trim() || raw.trim() === '0' ? 0 : parseWindow(raw, maximum);
+}
 export function parseWindow(raw: string, maximum: number) {
   const parts = /^(\d+)(?:\.(\d+))?\s*([km]?)$/i.exec(raw.trim());
   if (!parts) return;
@@ -24,7 +51,7 @@ export function windowLabel(value: number) {
 // names short and show the exact number in the editor and usage preview.
 export function presetLabel(value: number, maximum: number) {
   if (value === maximum && maximum >= 1000000) return '1M';
-  if (maximum === 262144) return value / 1024 + 'k';
+  if (maximum === 262144 && value % 1024 === 0) return value / 1024 + 'k';
   return windowLabel(value);
 }
 

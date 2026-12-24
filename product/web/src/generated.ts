@@ -96,6 +96,7 @@ export type WebCommand =
         initialPermission?: 'assist' | 'full';
         reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
         contextWindow?: number;
+        contextPreset?: number;
       };
       saveToProject?: number;
       followUp?: {
@@ -669,6 +670,7 @@ export type WebCommand =
         initialPermission?: 'assist' | 'full';
         reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
         contextWindow?: number;
+        contextPreset?: number;
       };
       saveToProject?: number;
       family?: 'super' | 'direct';
@@ -2259,6 +2261,7 @@ export interface ModelConnections {
     model: string;
     reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     contextWindow?: number;
+    contextPreset?: number;
   };
 }
 

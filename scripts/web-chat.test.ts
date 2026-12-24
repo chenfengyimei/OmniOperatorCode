@@ -31,6 +31,9 @@ import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web
 import {
   promptSize,
   windowPresets,
+  windowIndex,
+  windowChoice,
+  parseCustomWindow,
   parseWindow,
   windowLabel,
   presetLabel,
@@ -360,6 +363,32 @@ test('window presets scale with model, and decimal shorthand is exact to one tok
       ['300k', '600k', '800k', '1M'],
     );
   assert.deepEqual(windowPresets(32768), [8192, 16384, 24576, 32768]);
+  const presets = windowPresets(1000000);
+  assert.deepEqual(
+    presets.map((n) => windowIndex(n, presets)),
+    [0, 1, 2, 3],
+  );
+  assert.equal(windowIndex(55500, presets), 0);
+  assert.equal(windowIndex(659999, presets), 1);
+  assert.equal(windowIndex(700001, presets), 2);
+  assert.equal(windowIndex(999999, presets), 3);
+  assert.equal(parseCustomWindow('0', 1000000), 0);
+  assert.equal(parseCustomWindow('', 1000000), 0);
+  assert.equal(parseCustomWindow('55.5k', 1000000), 55500);
+  assert.equal(parseCustomWindow('8191', 1000000), undefined);
+  assert.equal(windowChoice(1000000).customWindow, 0);
+  assert.equal(windowChoice(1000000, 600000).customWindow, 0);
+  assert.deepEqual(windowChoice(1000000, 55500, 2), {
+    sliderWindow: 600000,
+    customWindow: 55500,
+    contextWindow: 55500,
+    contextPreset: 2,
+  });
+  assert.equal(windowChoice(1000000, 800000, 2).customWindow, 800000);
+  assert.equal(windowChoice(1000000, 55500).sliderWindow, 1000000);
+  assert.equal(windowChoice(1000000, 55500).customWindow, 55500);
+  assert.equal(windowChoice(256000, 600000, 1).contextWindow, undefined);
+  assert.equal(windowChoice(256000, 0).contextWindow, undefined);
   assert.equal(windowLabel(1000000), '1M');
   assert.equal(parseWindow('55.5k', 256000), 55500);
   assert.equal(parseWindow('55.501K', 256000), 55501);

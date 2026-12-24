@@ -542,6 +542,9 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
             model: target.model,
             provider: target.provider,
             ...(choice.contextWindow && { contextWindow: choice.contextWindow }),
+            // Remember the slider only in session preferences, never in the
+            // turn snapshot used for model calls and queue matching.
+            ...(choice.contextPreset && { contextPreset: choice.contextPreset }),
             ...(tuning.reasoning && {
               reasoning: ordinal ? (choice.reasoning ?? tuning.reasoning) : tuning.reasoning,
             }),

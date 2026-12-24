@@ -62,9 +62,20 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const current = { ...command(body), version: '1.29.0' };
-    expect(envelope({ ...current, version: '1.28.0' }).body).toEqual(body);
+    const current = { ...command(body), version: '1.30.0' };
     expect(envelope(current)).toEqual(current);
+    if ((body.action === 'submit' || body.action === 'feedback') && body.binding) {
+      expect(() => envelope({ ...current, version: '1.29.0' })).toThrow('INVALID');
+      const { contextWindow: _, ...missing } = body.binding;
+      for (const binding of [
+        missing,
+        ...[0, 5, 1.5].map((contextPreset) => ({ ...body.binding, contextPreset })),
+      ]) {
+        expect(() => envelope({ ...current, body: { ...body, binding } })).toThrow('INVALID');
+      }
+      delete body.binding.contextPreset;
+    }
+    for (const version of ['1.29.0', '1.28.0']) expect(envelope({ ...current, version }).body).toEqual(body);
     const v127 = { ...current, version: '1.27.0' };
     if ((body.action === 'submit' || body.action === 'feedback') && body.binding) {
       expect(() => envelope(v127)).toThrow('INVALID');
