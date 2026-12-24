@@ -55,6 +55,7 @@ import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue
 import { readWorkerStep } from './worker-steps.js';
 import { linkedWorker, linkWorker, readWorkerThread } from './worker-thread.js';
 import { readItem } from './workspace.js';
+import { readWorkbenchLayout, saveWorkbenchLayout } from './workbench-layout.js';
 
 type Params = WorkbenchRequest['params'];
 type Trace = { run: string; id: string; generation: number };
@@ -243,6 +244,10 @@ export async function dispatch(
         return board(db, p, b);
       case 'open':
         return { generation: db.generation, trust, cursor };
+      case 'layout':
+        return readWorkbenchLayout(db, p.id, trust, generation);
+      case 'setLayout':
+        return saveWorkbenchLayout(db, p.id, trust, generation, b);
       case 'snapshot': {
         matches(b.watermark, b.after);
         const rows = db.list<Conversation>('conversation').reverse();

@@ -28,6 +28,8 @@ import type {
   WorkerSession,
   WorkerStep,
   WorkerThread,
+  Layout,
+  LayoutView,
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
@@ -94,6 +96,9 @@ import {
   workerSessionSchema,
   workerStepSchema,
   workerThreadSchema,
+  layoutSchema,
+  layoutViewSchema,
+  thirtyFirst,
 } from './schema.js';
 
 export type {
@@ -125,6 +130,8 @@ export type {
   WorkerSession,
   WorkerStep,
   WorkerThread,
+  Layout,
+  LayoutView,
 };
 export type Envelope = {
   version:
@@ -158,7 +165,8 @@ export type Envelope = {
     | '1.27.0'
     | '1.28.0'
     | '1.29.0'
-    | '1.30.0';
+    | '1.30.0'
+    | '1.31.0';
   request: string;
   build: string;
   instance: string;
@@ -260,7 +268,8 @@ const v126 = byAction<Envelope>(twentySeventh, '1.26.0');
 const v127 = byAction<Envelope>(twentyEighth, '1.27.0');
 const v128 = byAction<Envelope>(twentyNinth, '1.28.0');
 const v129 = byAction<Envelope>(thirtieth, '1.29.0');
-const current = byAction<Envelope>(catalogue, '1.30.0');
+const v130 = byAction<Envelope>(thirtyFirst, '1.30.0');
+const current = byAction<Envelope>(catalogue, '1.31.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -279,6 +288,8 @@ export const workerSession = checker<WorkerSession>(workerSessionSchema);
 export const replyFile = checker<ReplyFile>(replyFileSchema);
 export const workerStep = checker<WorkerStep>(workerStepSchema);
 export const workerThread = checker<WorkerThread>(workerThreadSchema);
+export const layout = checker<Layout>(layoutSchema);
+export const layoutView = checker<LayoutView>(layoutViewSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
@@ -349,7 +360,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.27.0') return v127(raw);
     if (raw.version === '1.28.0') return v128(raw);
     if (raw.version === '1.29.0') return v129(raw);
-    if (raw.version === '1.30.0') return current(raw);
+    if (raw.version === '1.31.0') return current(raw);
+    if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);
     if (raw.version === '1.20.0') return v120(raw);

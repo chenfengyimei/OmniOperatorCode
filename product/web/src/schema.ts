@@ -929,6 +929,101 @@ export const modelConnectionsSchema30 = {
     selectedTuning: withPreset(modelConnectionsSchema28.properties.selectedTuning),
   },
 };
+// WB 1.31 stores only the project-scoped workbench layout. The payload is a
+// presentation projection. It deliberately excludes drafts, model bindings,
+// permissions and execution state. Panel identities are stable references
+// that the host validates again when a layout is restored.
+const layoutPage = choice(
+  'board',
+  'activity',
+  'execution',
+  'tree',
+  'agents',
+  'results',
+  'team',
+  'chat',
+  'files',
+  'approval',
+  'collaboration',
+  'recovery',
+  'health',
+  'intervention',
+  'changes',
+  'tasks',
+  'evidence',
+  'worker',
+  'settings',
+  'details',
+  'environment',
+  'projects',
+  'web',
+);
+const layoutPanelSchema = record(
+  {
+    id,
+    page: layoutPage,
+    session,
+    run,
+    workerId: uuid,
+    role: choice('developer', 'reviewer'),
+    workerSession: session,
+    index: nat,
+    file: text(512),
+    digest,
+    title: text(256),
+    name: text(120),
+    query: text(256),
+    scroll: nat,
+  },
+  [
+    'session',
+    'run',
+    'workerId',
+    'role',
+    'workerSession',
+    'index',
+    'file',
+    'digest',
+    'title',
+    'name',
+    'query',
+    'scroll',
+  ],
+);
+const layoutGroupSchema = record(
+  {
+    id,
+    tabs: list(layoutPanelSchema, 32, 1),
+    active: id,
+    scroll: nat,
+  },
+  ['active', 'scroll'],
+);
+const layoutSplitSchema = record({
+  id,
+  parent: id,
+  axis: choice('horizontal', 'vertical'),
+  ratio: num(15, 85),
+});
+export const layoutSchema = record({
+  root: id,
+  groups: list(layoutGroupSchema, 8, 1),
+  splits: list(layoutSplitSchema, 8),
+});
+export const layoutViewSchema = record({
+  project: id,
+  trust: pos,
+  generation: pos,
+  cursor: nat,
+  revision: nat,
+  layout: nullable(layoutSchema),
+});
+// WB 1.31 keeps the previous wire shape intact and adds project layout
+// persistence as two explicit actions.
+export const thirtyFirst = catalogue.slice();
+add(4, 'layout');
+add(4, 'setLayout', { revision: nat, layout: layoutSchema }, true);
+
 export const modelCatalogueSchema = record({
   providers: list(
     record({
@@ -1458,7 +1553,9 @@ export const twentyNinthRequest = wire('1.28.0', twentyNinth);
 export const twentyNinthIPC = local(twentyNinth);
 export const thirtiethRequest = wire('1.29.0', thirtieth);
 export const thirtiethIPC = local(thirtieth);
-export const requestSchema = wire('1.30.0', catalogue);
+export const thirtyFirstRequest = wire('1.30.0', thirtyFirst);
+export const thirtyFirstIPC = local(thirtyFirst);
+export const requestSchema = wire('1.31.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

@@ -1122,6 +1122,79 @@ export type WebCommand =
       run: string;
       revision: number;
       decision: 'approve' | 'decline';
+    }
+  | {
+      action: 'layout';
+    }
+  | {
+      action: 'setLayout';
+      key: string;
+      revision: number;
+      layout: {
+        root: string;
+        /**
+         * @minItems 1
+         * @maxItems 8
+         */
+        groups: {
+          id: string;
+          /**
+           * @minItems 1
+           * @maxItems 32
+           */
+          tabs: {
+            id: string;
+            page:
+              | 'board'
+              | 'activity'
+              | 'execution'
+              | 'tree'
+              | 'agents'
+              | 'results'
+              | 'team'
+              | 'chat'
+              | 'files'
+              | 'approval'
+              | 'collaboration'
+              | 'recovery'
+              | 'health'
+              | 'intervention'
+              | 'changes'
+              | 'tasks'
+              | 'evidence'
+              | 'worker'
+              | 'settings'
+              | 'details'
+              | 'environment'
+              | 'projects'
+              | 'web';
+            session?: string;
+            run?: string;
+            workerId?: string;
+            role?: 'developer' | 'reviewer';
+            workerSession?: string;
+            index?: number;
+            file?: string;
+            digest?: string;
+            title?: string;
+            name?: string;
+            query?: string;
+            scroll?: number;
+          }[];
+          active?: string;
+          scroll?: number;
+        }[];
+        /**
+         * @minItems 0
+         * @maxItems 8
+         */
+        splits: {
+          id: string;
+          parent: string;
+          axis: 'horizontal' | 'vertical';
+          ratio: number;
+        }[];
+      };
     };
 
 export interface ModelScope {
@@ -1314,6 +1387,145 @@ export interface BudgetPolicy {
   subagents: number;
   requests: number;
   ask: boolean;
+}
+
+export interface Layout {
+  root: string;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  groups: {
+    id: string;
+    /**
+     * @minItems 1
+     * @maxItems 32
+     */
+    tabs: {
+      id: string;
+      page:
+        | 'board'
+        | 'activity'
+        | 'execution'
+        | 'tree'
+        | 'agents'
+        | 'results'
+        | 'team'
+        | 'chat'
+        | 'files'
+        | 'approval'
+        | 'collaboration'
+        | 'recovery'
+        | 'health'
+        | 'intervention'
+        | 'changes'
+        | 'tasks'
+        | 'evidence'
+        | 'worker'
+        | 'settings'
+        | 'details'
+        | 'environment'
+        | 'projects'
+        | 'web';
+      session?: string;
+      run?: string;
+      workerId?: string;
+      role?: 'developer' | 'reviewer';
+      workerSession?: string;
+      index?: number;
+      file?: string;
+      digest?: string;
+      title?: string;
+      name?: string;
+      query?: string;
+      scroll?: number;
+    }[];
+    active?: string;
+    scroll?: number;
+  }[];
+  /**
+   * @minItems 0
+   * @maxItems 8
+   */
+  splits: {
+    id: string;
+    parent: string;
+    axis: 'horizontal' | 'vertical';
+    ratio: number;
+  }[];
+}
+
+export interface LayoutView {
+  project: string;
+  trust: number;
+  generation: number;
+  cursor: number;
+  revision: number;
+  layout: {
+    root: string;
+    /**
+     * @minItems 1
+     * @maxItems 8
+     */
+    groups: {
+      id: string;
+      /**
+       * @minItems 1
+       * @maxItems 32
+       */
+      tabs: {
+        id: string;
+        page:
+          | 'board'
+          | 'activity'
+          | 'execution'
+          | 'tree'
+          | 'agents'
+          | 'results'
+          | 'team'
+          | 'chat'
+          | 'files'
+          | 'approval'
+          | 'collaboration'
+          | 'recovery'
+          | 'health'
+          | 'intervention'
+          | 'changes'
+          | 'tasks'
+          | 'evidence'
+          | 'worker'
+          | 'settings'
+          | 'details'
+          | 'environment'
+          | 'projects'
+          | 'web';
+        session?: string;
+        run?: string;
+        workerId?: string;
+        role?: 'developer' | 'reviewer';
+        workerSession?: string;
+        index?: number;
+        file?: string;
+        digest?: string;
+        title?: string;
+        name?: string;
+        query?: string;
+        scroll?: number;
+      }[];
+      active?: string;
+      scroll?: number;
+    }[];
+    /**
+     * @minItems 0
+     * @maxItems 8
+     */
+    splits: {
+      id: string;
+      parent: string;
+      axis: 'horizontal' | 'vertical';
+      ratio: number;
+    }[];
+  } | null;
 }
 
 export interface DevelopmentTeam {

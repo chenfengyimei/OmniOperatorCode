@@ -92,6 +92,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.31.0',
       '1.30.0',
       '1.29.0',
       '1.28.0',
@@ -375,6 +376,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     teams: minor >= 24,
     families: minor >= 26,
     contextPresets: direct && minor >= 30,
+    layout: direct && minor >= 31,
     routing: direct && minor >= 25,
     budgets: direct && minor >= 27,
     workerStep: minor >= 22,
@@ -456,6 +458,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
               'buildOptions',
               'modelConnections',
               'modelCatalogue',
+              'layout',
             ].includes(cmd.action);
           for (let attempt = 0; ; attempt++) {
             try {

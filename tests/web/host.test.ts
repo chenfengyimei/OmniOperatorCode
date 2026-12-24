@@ -17,6 +17,7 @@ import type {
   ThreadPage,
   WebCommand,
   WorkbenchRequest,
+  Layout,
   WorkerThread,
 } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -219,6 +220,45 @@ test('IPC rechecks revision and generation and reconciles the original command',
     expect(await call({ action: 'events', after: events.cursor })).toMatchObject({ events: [] });
     await p.trust(false);
     await expect(call({ action: 'draft', session: c.id })).rejects.toThrow('DENIED');
+  }));
+test('WB31 stores only the project layout and rejects stale or unsafe replacements', () =>
+  lab(async ({ root, p }) => {
+    const call = await session(root, p.id, p.info.revision);
+    expect(await call({ action: 'layout' })).toMatchObject({ revision: 0, layout: null });
+    const layout: Layout = {
+      root: 'main',
+      groups: [
+        {
+          id: 'main',
+          active: 'chat',
+          tabs: [{ id: 'chat', page: 'chat', session: 'session-1', run: 'run-1', title: '对话' }],
+        },
+      ],
+      splits: [],
+    };
+    const key = randomUUID();
+    const saved = await call<{ revision: number; layout: Layout }>({
+      action: 'setLayout',
+      key,
+      revision: 0,
+      layout,
+    });
+    expect(saved.revision).toBe(1);
+    expect(saved.layout).toEqual(layout);
+    expect(await call({ action: 'setLayout', key, revision: 0, layout })).toMatchObject({ duplicate: true });
+    await expect(call({ action: 'setLayout', key: randomUUID(), revision: 0, layout })).rejects.toThrow('CONFLICT');
+    await expect(
+      call({
+        action: 'setLayout',
+        key: randomUUID(),
+        revision: 1,
+        layout: {
+          ...layout,
+          groups: [{ ...layout.groups[0], tabs: [{ ...layout.groups[0].tabs[0], file: '/tmp/secret' }] }],
+        },
+      }),
+    ).rejects.toThrow('INVALID');
+    expect(await call({ action: 'layout' })).toMatchObject({ revision: 1, layout });
   }));
 test('WF13–16 an old snapshot cannot skip intervening events or advance beyond the journal', () =>
   lab(async ({ root, p }) => {

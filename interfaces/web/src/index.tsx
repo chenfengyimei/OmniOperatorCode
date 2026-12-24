@@ -43,6 +43,7 @@ import { type ModelTuning, type SessionModel, useModels, useTuning } from './mod
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
+import { useWorkbenchLayout } from './workspace-layout.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
@@ -249,6 +250,14 @@ function ProjectView({
     return () => system.removeEventListener('change', apply);
   }, [appearance, locale, setLanguage, setTheme]);
   const shortcuts = useInspectorTabs();
+  useWorkbenchLayout({
+    enabled: channel.layout,
+    project,
+    generation,
+    request,
+    tabs: shortcuts,
+    refresh,
+  });
   const { forget } = shortcuts;
   const inspectorOpen = page === 'chat' && !!panel;
   // Only a navigation opens a deep link. Ordinary tab changes are page-local,

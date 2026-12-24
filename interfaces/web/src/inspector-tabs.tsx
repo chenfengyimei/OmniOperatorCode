@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { Layout } from '@omnioperator/wb-contracts';
 import type { Focus } from './board/data.js';
 import type { Project, Reference, Snapshot } from './channel.js';
 import type { ComposerDraft } from './conversation.js';
@@ -30,6 +31,130 @@ export type InspectorTab = {
   path: Place[];
   at: number;
 };
+
+const layoutPages = new Set<Destination>([
+  'board',
+  'activity',
+  'execution',
+  'tree',
+  'agents',
+  'results',
+  'team',
+  'chat',
+  'files',
+  'approval',
+  'collaboration',
+  'recovery',
+  'health',
+  'intervention',
+  'changes',
+  'tasks',
+  'evidence',
+  'worker',
+  'settings',
+  'details',
+  'environment',
+  'projects',
+  'web',
+]);
+function stableId(value: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return 'p' + (hash >>> 0).toString(16).padStart(8, '0');
+}
+function panelKey(tab: InspectorTab, place: Place | undefined, index: number) {
+  return stableId(
+    JSON.stringify({
+      index,
+      name: tab.name,
+      page: place?.page ?? 'board',
+      session: place?.source?.session,
+      run: place?.source?.run,
+      workerId: place?.source?.workerId,
+      reviewer: place?.source?.reviewer,
+      workerSession: place?.workerSession,
+      file: place?.file?.item.file,
+      digest: place?.file?.item.digest,
+    }),
+  );
+}
+
+export function serializeInspectorLayout(tabs: InspectorTab[], selected: number): Layout {
+  const rows = tabs.map((tab, index) => {
+    const place = tab.path[tab.at];
+    const id = panelKey(tab, place, index);
+    const page = place?.page ?? 'board';
+    const panel: Layout['groups'][number]['tabs'][number] = {
+      id,
+      page,
+      ...(place?.source?.session && { session: place.source.session }),
+      ...(place?.source?.run && { run: place.source.run }),
+      ...(place?.source?.workerId && { workerId: place.source.workerId }),
+      ...(place?.source?.reviewer && { role: 'reviewer' as const }),
+      ...(place?.workerSession && { workerSession: place.workerSession }),
+      ...(place?.file && {
+        index: place.file.index,
+        file: place.file.item.file,
+        digest: place.file.item.digest,
+      }),
+      ...(place?.title && { title: place.title }),
+      ...(tab.name && { name: tab.name }),
+      ...(tab.query && { query: tab.query }),
+    };
+    return { id, panel };
+  });
+  const active = rows.find((_, index) => tabs[index]?.id === selected)?.id ?? rows[0]?.id;
+  return {
+    root: 'main',
+    groups: [
+      {
+        id: 'main',
+        tabs: rows.map((row) => row.panel),
+        ...(active && { active }),
+      },
+    ],
+    splits: [],
+  };
+}
+
+export function restoreInspectorLayout(layout: Layout): { tabs: InspectorTab[]; selected: number } {
+  const group = layout.groups.find((item) => item.id === layout.root) ?? layout.groups[0];
+  if (!group) return { tabs: [newTab(1)], selected: 1 };
+  let sequence = 0;
+  const tabs = group.tabs.map((panel, index) => {
+    const tab = newTab(index + 1);
+    tab.name = panel.name ?? '';
+    tab.query = panel.query ?? '';
+    const source =
+      panel.session
+        ? {
+            session: panel.session,
+            run: panel.run ?? '',
+            ...(panel.workerId && { workerId: panel.workerId }),
+            ...(panel.role === 'reviewer' && { reviewer: true }),
+          }
+        : undefined;
+    const place: Place = {
+      id: ++sequence,
+      page: layoutPages.has(panel.page) ? panel.page : 'board',
+      ...(source && { source }),
+      ...(panel.workerSession && { workerSession: panel.workerSession }),
+      ...(panel.title && { title: panel.title }),
+      ...(panel.file && panel.digest && {
+        file: { index: panel.index ?? 0, item: { file: panel.file, digest: panel.digest } },
+      }),
+      ...((panel.page === 'chat' || panel.page === 'worker') && { drafts: new Map() }),
+    };
+    tab.path = [place];
+    tab.at = 0;
+    return tab;
+  });
+  const selected = tabs.find((_, index) => group.tabs[index]?.id === group.active)?.id ?? tabs[0]?.id ?? 1;
+  return { tabs: tabs.length ? tabs : [newTab(1)], selected };
+}
 function newTab(id: number): InspectorTab {
   return {
     id,
@@ -105,6 +230,7 @@ export function useInspectorTabs() {
   const serial = useRef(1);
   const sequence = useRef(0);
   const current = tabs.find((tab) => tab.id === selected);
+  const restored = useRef(false);
   function place(page: Destination, source?: Focus): Place {
     return {
       id: ++sequence.current,
@@ -243,6 +369,18 @@ export function useInspectorTabs() {
       return rest;
     });
   }
+  const restore = useCallback((layout: Layout) => {
+    if (restored.current) return;
+    const next = restoreInspectorLayout(layout);
+    restored.current = true;
+    serial.current = Math.max(1, ...next.tabs.map((tab) => tab.id));
+    sequence.current = Math.max(0, ...next.tabs.flatMap((tab) => tab.path.map((place) => place.id)));
+    setTabs(next.tabs);
+    select(next.selected);
+  }, []);
+  const markRestored = useCallback(() => {
+    restored.current = true;
+  }, []);
   return {
     tabs,
     current,
@@ -255,6 +393,10 @@ export function useInspectorTabs() {
     openFile,
     openView,
     move,
+    restore,
+    markRestored,
+    restored,
+    serialize: () => serializeInspectorLayout(tabs, selected),
     forget,
     edited: () => tabs.some((tab) => tab.path.some(unsaved)),
   };
