@@ -74,7 +74,7 @@ pnpm run verify
 - `https://github.com/chenfengyimei/OmniOperatorCode.git`
 - `https://gitee.com/chenfengloveyuri/OmniOperatorCode.git`
 
-日常开发在 `dev` 上提交。每次推送都将同一提交同步到 `main`。提交前对照姓名和邮箱，提交后核实两个地址、分支历史和预检输出。以下命令在 `dev` 上执行。
+日常开发在 `dev` 上提交。每次推送都将同一提交同步到 `main`。每完成一项改动、模块或功能节点，立即提交并双仓推送到 `dev`、`main`，不积压未提交改动。提交前对照姓名和邮箱，提交后核实两个地址、分支历史和预检输出。以下命令在 `dev` 上执行。
 
 ```sh
 git var GIT_AUTHOR_IDENT
