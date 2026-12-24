@@ -1,90 +1,160 @@
 import type { Layout, LayoutView } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
-import { key, type Project, type Request } from './channel.js';
+import { key, type Project, type Request } from './channel.ts';
 import type { Tabs } from './inspector-tabs.js';
-import { bindWrite, recoverIntent } from './intent.js';
+import { bindWrite, recoverIntent } from './intent.ts';
+import type { Location } from './navigation.js';
+import { encodeDesk } from './workspace-model.ts';
 
-type Options = {
+type Owner = { project: Project; generation: number; request: Request };
+type Options = Owner & {
+  restoreHome: boolean;
   enabled: boolean;
-  project: Project;
-  generation: number;
-  request: Request;
   tabs: Tabs;
-  refresh?: () => void;
+  view: Location;
+  collapsed: boolean;
+  navigate: (view: Location, replace: boolean) => void;
+  hide: (value: boolean) => void;
+  editing: () => boolean;
+  failed: () => void;
 };
+function revisionOf({ project, generation }: Owner, view: LayoutView) {
+  if (
+    view.project !== project.id ||
+    view.trust !== project.trust ||
+    view.generation !== generation ||
+    !Number.isSafeInteger(view.revision) ||
+    view.revision < 0
+  )
+    throw Error('CONFLICT');
+  return view.revision;
+}
+// Only a confirmed write advances the base. Collapse changes made while a
+// write is running into the most recent snapshot, including an undo to A
+// while B is in flight. A conflict or an unknown outcome stops the writer.
+export function layoutWriter(owner: Owner, revision: number, saved: string, failed: () => void) {
+  let pending: Layout | undefined,
+    running = false,
+    stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const { request, project } = owner;
+  async function flush() {
+    clearTimeout(timer);
+    if (running || stopped) return;
+    running = true;
+    try {
+      while (pending) {
+        const layout = pending;
+        pending = undefined;
+        const signature = JSON.stringify(layout);
+        if (signature === saved) continue;
+        const command = { action: 'setLayout' as const, key: key(), revision, layout };
+        const binding = bindWrite(project, command);
+        const result = await request<LayoutView>(command)
+          .then((view) => revisionOf(owner, view))
+          .catch(async () => {
+            const receipt = await recoverIntent(request, command, binding);
+            return receipt?.state === 'accepted' ? receipt.revision : undefined;
+          });
+        if (result !== revision + 1) throw Error('CONFLICT');
+        revision = result;
+        saved = signature;
+      }
+    } catch {
+      stopped = true;
+      failed();
+    } finally {
+      running = false;
+    }
+  }
+  return {
+    flush,
+    queue(layout: Layout) {
+      if (stopped) return;
+      pending = layout;
+      clearTimeout(timer);
+      timer = setTimeout(() => void flush(), 120);
+    },
+  };
+}
 
-// Layout is a project-scoped presentation projection. It never contains
-// drafts, credentials, model choices or an in-flight execution state.
-export function useWorkbenchLayout({ enabled, project, generation, request, tabs, refresh }: Options) {
-  const [loaded, setLoaded] = useState(false);
-  const revision = useRef(0);
-  const lastSaved = useRef('');
-  const pending = useRef<{ revision: number; layout: Layout; signature: string } | undefined>(undefined);
-  const loading = useRef(false);
-  const tabsRef = useRef(tabs);
-  tabsRef.current = tabs;
-  const signature = JSON.stringify(tabs.serialize());
-
+export function useWorkbenchLayout(options: Options) {
+  const { enabled, project, generation, request, tabs, view, collapsed } = options;
+  const [loaded, ready] = useState(!enabled);
+  const writer = useRef<ReturnType<typeof layoutWriter> | undefined>(undefined);
+  const latest = useRef(options);
+  latest.current = options;
+  const layout = encodeDesk(tabs.desk, view.session, !!view.panel, collapsed);
+  const signature = JSON.stringify(layout);
+  // ProjectView is keyed by project, trust and generation. A slow initial read
+  // must not replace edits, navigation or a deep link made in the meantime.
   useEffect(() => {
-    if (!enabled || loading.current) return;
-    loading.current = true;
+    if (!enabled) return;
+    const owner = { project, generation, request };
+    const first = latest.current;
     let live = true;
+    const failed = () => {
+      if (live) latest.current.failed();
+    };
     void request<LayoutView>({ action: 'layout' })
-      .then((view) => {
-        if (!live || view.project !== project.id || view.trust !== project.trust || view.generation !== generation)
-          throw Error('CONFLICT');
-        revision.current = view.revision;
-        if (view.layout) {
-          tabsRef.current.restore(view.layout);
-          lastSaved.current = JSON.stringify(view.layout);
-        } else {
-          tabsRef.current.markRestored();
-          lastSaved.current = JSON.stringify(tabsRef.current.serialize());
-        }
-        if (live) setLoaded(true);
-      })
-      .catch(() => {
+      .then((result) => {
         if (!live) return;
-        tabsRef.current.markRestored();
-        setLoaded(true);
+        const revision = revisionOf(owner, result);
+        const now = latest.current;
+        const target = now.view;
+        const saved = result.layout;
+        if (
+          saved &&
+          first.tabs.desk === now.tabs.desk &&
+          first.collapsed === now.collapsed &&
+          !now.tabs.edited() &&
+          !now.editing()
+        ) {
+          now.tabs.restore(saved);
+          now.hide(saved.collapsed ?? false);
+          if (
+            first.restoreHome &&
+            target.page === 'chat' &&
+            !target.session &&
+            !target.panel &&
+            !target.run &&
+            !first.view.session &&
+            !first.view.panel &&
+            first.view.page === 'chat'
+          ) {
+            const session =
+              saved.groups.flatMap((g) => g.tabs).find((t) => t.kind === 'primary')?.session ?? '';
+            if (session || saved.visible !== false)
+              now.navigate({ ...target, session, panel: saved.visible === false ? undefined : 'tabs' }, true);
+          }
+        }
+        const baseline =
+          saved ?? encodeDesk(first.tabs.desk, first.view.session, !!first.view.panel, first.collapsed);
+        writer.current = layoutWriter(owner, revision, JSON.stringify(baseline), failed);
       })
+      .catch(failed)
       .finally(() => {
-        loading.current = false;
+        if (live) ready(true);
       });
+    const flush = () => {
+      void writer.current?.flush();
+    };
+    document.addEventListener('visibilitychange', flush);
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+      writer.current = undefined;
     };
-  }, [enabled, generation, project.id, project.trust, request]);
-
+  }, [enabled, generation, project, request]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature excludes local editor state.
   useEffect(() => {
-    if (!enabled || !loaded || !tabsRef.current.restored.current) return;
-    const layout = tabsRef.current.serialize();
-    const encoded = JSON.stringify(layout);
-    if (encoded === lastSaved.current) return;
-    pending.current = { revision: revision.current, layout, signature: encoded };
-    const timer = window.setTimeout(() => {
-      const item = pending.current;
-      if (!item) return;
-      pending.current = undefined;
-      const command = { action: 'setLayout' as const, key: key(), revision: item.revision, layout: item.layout };
-      const binding = bindWrite({ id: project.id, trust: project.trust }, command);
-      void request<LayoutView>(command)
-        .then((view) => {
-          if (view.project !== project.id || view.trust !== project.trust || view.generation !== generation)
-            throw Error('CONFLICT');
-          revision.current = view.revision;
-          lastSaved.current = item.signature;
-        })
-        .catch(async () => {
-          const receipt = await recoverIntent(request, command, binding).catch(() => undefined);
-          if (receipt?.state === 'accepted' && receipt.revision !== undefined) {
-            revision.current = receipt.revision;
-            lastSaved.current = item.signature;
-          } else refresh?.();
-        });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [enabled, generation, loaded, project.id, project.trust, request, refresh, signature]);
-
-  return { loaded };
+    if (loaded && enabled && view.page === 'chat') writer.current?.queue(layout);
+  }, [enabled, loaded, signature, view.page]);
+  return {
+    loaded,
+    flushLayout: () => {
+      void writer.current?.flush();
+    },
+  };
 }

@@ -512,16 +512,31 @@ test('product clients cannot acquire a host or private kernel, lower layers cann
 
 test('the browser accepts UI imports and rejects platform and privileged SDK entry points', async () => {
   const allowed = await check({
-    'interfaces/web/src/demo.ts': "export { icon } from './icons.js'",
+    'node_modules/react-dom/package.json': JSON.stringify({
+      name: 'react-dom',
+      types: './index.d.ts',
+      exports: './index.d.ts',
+    }),
+    'node_modules/react-dom/index.d.ts': 'export declare function createPortal(): void;',
+    'interfaces/web/src/demo.ts':
+      "import {createPortal as portal} from 'react-dom'; export { icon } from './icons.js'",
     'interfaces/web/src/icons.ts': 'export const icon=1;',
   });
   expect(allowed.status, allowed.stderr).toBe(0);
   const denied = await check({
-    'interfaces/web/src/demo.ts': "import 'node:fs'; import '@omnioperator/product-sdk/workbench-v1';",
+    'node_modules/react-dom/package.json': JSON.stringify({
+      name: 'react-dom',
+      types: './index.d.ts',
+      exports: './index.d.ts',
+    }),
+    'node_modules/react-dom/index.d.ts': 'export declare function createPortal(): void;',
+    'interfaces/web/src/demo.ts':
+      "import 'node:fs'; import '@omnioperator/product-sdk/workbench-v1';import {createPortal,flushSync} from 'react-dom';",
   });
   expect(denied.status).not.toBe(0);
   expect(denied.stderr).toContain('[browser]');
   expect(denied.stderr).toContain('workbench-v1');
+  expect(denied.stderr).toContain('react-dom');
 });
 
 test('only the local launcher can use the native directory picker, guest bootstrap or desktop opener', async () => {

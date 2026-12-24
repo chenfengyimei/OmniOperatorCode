@@ -13,11 +13,11 @@ import { digest as journalDigest, openJournal } from '@omnioperator/product-stor
 import type {
   BranchPage,
   ClearPreview,
+  Layout,
   ReplyFile,
   ThreadPage,
   WebCommand,
   WorkbenchRequest,
-  Layout,
   WorkerThread,
 } from '@omnioperator/wb-contracts';
 import { startWeb } from '@omnioperator/web-gateway';
@@ -246,7 +246,9 @@ test('WB31 stores only the project layout and rejects stale or unsafe replacemen
     expect(saved.revision).toBe(1);
     expect(saved.layout).toEqual(layout);
     expect(await call({ action: 'setLayout', key, revision: 0, layout })).toMatchObject({ duplicate: true });
-    await expect(call({ action: 'setLayout', key: randomUUID(), revision: 0, layout })).rejects.toThrow('CONFLICT');
+    await expect(call({ action: 'setLayout', key: randomUUID(), revision: 0, layout })).rejects.toThrow(
+      'CONFLICT',
+    );
     await expect(
       call({
         action: 'setLayout',
@@ -259,6 +261,24 @@ test('WB31 stores only the project layout and rejects stale or unsafe replacemen
       }),
     ).rejects.toThrow('INVALID');
     expect(await call({ action: 'layout' })).toMatchObject({ revision: 1, layout });
+    const second = { id: 'detail', tabs: [{ id: 'tab-2', page: 'files' as const }] };
+    const link = { id: 'detail', parent: 'main', axis: 'vertical' as const, ratio: 54 };
+    const split = { ...layout, groups: [...layout.groups, second], splits: [link] };
+    const save = (layout: Layout) => call({ action: 'setLayout', key: randomUUID(), revision: 1, layout });
+    for (const invalid of [
+      { ...split, splits: [] },
+      { ...split, splits: [{ ...link, parent: 'detail' }] },
+      { ...split, splits: [{ ...link, id: 'main', parent: 'detail' }] },
+      { ...split, active: 'missing' },
+      { ...split, groups: [...layout.groups, { ...second, tabs: [{ id: 'chat', page: 'chat' as const }] }] },
+      ...['C:/project/a', 'a/../b', '../outside', 'a//b'].map((file) => ({
+        ...layout,
+        groups: [{ id: 'main', tabs: [{ id: 'a', page: 'files' as const, file }] }],
+      })),
+    ])
+      await expect(save(invalid)).rejects.toThrow('INVALID');
+    expect(await save(split)).toMatchObject({ revision: 2, layout: split });
+    expect(await call({ action: 'layout' })).toMatchObject({ revision: 2, layout: split });
   }));
 test('WF13–16 an old snapshot cannot skip intervening events or advance beyond the journal', () =>
   lab(async ({ root, p }) => {

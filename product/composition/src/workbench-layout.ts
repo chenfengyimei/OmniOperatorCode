@@ -1,9 +1,9 @@
 import { requireThat } from '@omnioperator/product-core';
-import { type Journal } from '@omnioperator/product-store';
+import type { Journal } from '@omnioperator/product-store';
 import {
-  layout as validateLayout,
   type Layout,
   type LayoutView,
+  layout as validateLayout,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
 
@@ -14,11 +14,17 @@ type StoredLayout = {
   layout: Layout;
 };
 
-function checked(value: Layout, project: string) {
+function checked(raw: Layout) {
+  const value = validateLayout(raw);
+  let primary = 0;
+  const writers = new Set<string>();
   const groups = new Set<string>();
   const panels = new Set<string>();
   requireThat(value.groups.length > 0 && value.groups.length <= 8, 'INVALID');
-  requireThat(value.groups.some((group) => group.id === value.root), 'INVALID');
+  requireThat(
+    value.groups.some((group) => group.id === value.root),
+    'INVALID',
+  );
   for (const group of value.groups) {
     requireThat(!groups.has(group.id), 'INVALID');
     groups.add(group.id);
@@ -27,19 +33,34 @@ function checked(value: Layout, project: string) {
       requireThat(!tabs.has(panel.id) && !panels.has(panel.id), 'INVALID');
       tabs.add(panel.id);
       panels.add(panel.id);
-      if (panel.file) requireThat(!panel.file.startsWith('/') && !panel.file.includes('\\'), 'INVALID');
+      if (panel.file) {
+        requireThat(
+          !/^[a-z]:/i.test(panel.file) &&
+            !/[\\\p{Cc}]/u.test(panel.file) &&
+            panel.file.split('/').every((part) => part && part !== '.' && part !== '..'),
+          'INVALID',
+        );
+      }
+      if (panel.kind === 'primary') requireThat(panel.page === 'chat' && ++primary === 1, 'INVALID');
+      if (!panel.kind && (panel.page === 'worker' || panel.page === 'chat')) {
+        const target = panel.page === 'worker' ? panel.workerSession : panel.session;
+        if (target) {
+          requireThat(!writers.has(target), 'INVALID');
+          writers.add(target);
+        }
+      }
       if (panel.digest) requireThat(!!panel.file, 'INVALID');
     }
     if (group.active) requireThat(tabs.has(group.active), 'INVALID');
   }
-  const splits = new Set<string>();
+  // Each step divides one live leaf, preserving its id for the first child.
+  const reached = new Set([value.root]);
   for (const split of value.splits) {
-    requireThat(!splits.has(split.id), 'INVALID');
-    splits.add(split.id);
-    requireThat(groups.has(split.id) || split.id === value.root, 'INVALID');
-    requireThat(groups.has(split.parent), 'INVALID');
+    requireThat(reached.has(split.parent) && groups.has(split.id) && !reached.has(split.id), 'INVALID');
+    reached.add(split.id);
   }
-  return validateLayout(value);
+  requireThat(reached.size === groups.size && (!value.active || reached.has(value.active)), 'INVALID');
+  return value;
 }
 
 export function readWorkbenchLayout(
@@ -50,9 +71,12 @@ export function readWorkbenchLayout(
 ): LayoutView {
   const saved = db.get<StoredLayout>('workbench-layout', 'current');
   let valid: Layout | null = null;
+  let revision = 0;
   if (saved && saved.project === project && saved.trust === trust) {
     try {
-      valid = validateLayout(saved.layout);
+      requireThat(Number.isSafeInteger(saved.revision) && saved.revision >= 0, 'INVALID');
+      revision = saved.revision;
+      valid = checked(saved.layout);
     } catch {
       // A damaged presentation record must fall back to the default layout.
       // It never becomes a source of project or execution state.
@@ -64,7 +88,7 @@ export function readWorkbenchLayout(
     trust,
     generation,
     cursor: db.cursor(),
-    revision: valid && saved ? saved.revision : 0,
+    revision,
     layout: valid,
   };
 }
@@ -76,10 +100,9 @@ export function saveWorkbenchLayout(
   generation: number,
   command: Extract<WebCommand, { action: 'setLayout' }>,
 ) {
-  const previous = db.get<StoredLayout>('workbench-layout', 'current');
-  const revision = previous && previous.project === project && previous.trust === trust ? previous.revision : 0;
+  const { revision } = readWorkbenchLayout(db, project, trust, generation);
   requireThat(command.revision === revision, 'CONFLICT');
-  const layout = checked(command.layout, project);
+  const layout = checked(command.layout);
   const next: StoredLayout = { project, trust, revision: revision + 1, layout };
   db.atomic(() => db.put('workbench-layout', 'current', next));
   return {

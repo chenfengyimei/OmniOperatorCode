@@ -20,7 +20,7 @@ import { Collaboration, type GraphRequest } from './collaboration.js';
 import { Chat } from './conversation.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, Recovery, ReviewPane } from './inspect.js';
-import { InspectorStart, type InspectorTab, type Place, placeLabel, type Tabs } from './inspector-tabs.js';
+import { type GroupTabs, InspectorStart, placeLabel } from './inspector-tabs.js';
 import { type Models, type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { isPage, type Page } from './navigation.js';
 import type { ProfileControls } from './preferences.js';
@@ -36,6 +36,7 @@ import { ProviderSettings } from './settings.js';
 import { EnvironmentSettings } from './settings-build.js';
 import { describe, Icon } from './ui.js';
 import { WorkerChat, type WorkerSource } from './worker-chat.js';
+import type { InspectorTab, Place } from './workspace-model.js';
 
 type Context = {
   tools: Tools;
@@ -53,7 +54,7 @@ type Context = {
   edits: ReturnType<typeof useOperationReceipt>;
   commands: ReturnType<typeof useChatCommands>;
   delivery: ReturnType<typeof useDelivery>;
-  group: Tabs;
+  group: GroupTabs;
   main: string;
   reply: (run: string, hidePanel?: boolean) => void;
   events: Timeline['events'];
@@ -284,7 +285,7 @@ function Pane(props: LivePane) {
     place.editor ?? tab.path.slice(0, tab.at).findLast((p) => p.page === 'chat' || p.page === 'worker')?.id;
   const attach = (ref: Reference) => {
     if (!editorId) return props.attach(ref);
-    const owner = group.tabs.find((t) => t.path.some((p) => p.id === editorId));
+    const owner = group.allTabs.find((t) => t.path.some((p) => p.id === editorId));
     const at = owner?.path.findIndex((p) => p.id === editorId) ?? -1;
     const editor = owner?.path[at];
     if (!owner || !editor || editor.cleared) {

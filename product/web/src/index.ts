@@ -9,6 +9,8 @@ import type {
   ClearPreview,
   DevelopmentTeam,
   ExecutionPage,
+  Layout,
+  LayoutView,
   ModelBinding,
   ModelCatalogue,
   ModelConnections,
@@ -28,8 +30,6 @@ import type {
   WorkerSession,
   WorkerStep,
   WorkerThread,
-  Layout,
-  LayoutView,
 } from './generated.js';
 import origins from './provider-ids.json' with { type: 'json' };
 import {
@@ -50,6 +50,9 @@ import {
   fifth,
   fourteenth,
   fourth,
+  layoutSchema,
+  layoutViewSchema,
+  layoutViewSchema31,
   local,
   modelBindingSchema,
   modelCatalogueSchema,
@@ -76,19 +79,21 @@ import {
   tenth,
   third,
   thirteenth,
+  thirtieth,
+  thirtyFirst,
+  thirtySecond,
   threadPageSchema28,
   toolTraceSchema,
   turnPointSchema,
   turnPreviewSchema,
   twelfth,
   twentieth,
+  twentyEighth,
   twentyFifth,
   twentyFirst,
   twentyFourth,
-  twentySecond,
-  twentyEighth,
   twentyNinth,
-  thirtieth,
+  twentySecond,
   twentySeventh,
   twentySixth,
   twentyThird,
@@ -96,9 +101,6 @@ import {
   workerSessionSchema,
   workerStepSchema,
   workerThreadSchema,
-  layoutSchema,
-  layoutViewSchema,
-  thirtyFirst,
 } from './schema.js';
 
 export type {
@@ -111,6 +113,8 @@ export type {
   ClearPreview,
   DevelopmentTeam,
   ExecutionPage,
+  Layout,
+  LayoutView,
   ModelBinding,
   ModelCatalogue,
   ModelConnections,
@@ -130,8 +134,6 @@ export type {
   WorkerSession,
   WorkerStep,
   WorkerThread,
-  Layout,
-  LayoutView,
 };
 export type Envelope = {
   version:
@@ -166,7 +168,8 @@ export type Envelope = {
     | '1.28.0'
     | '1.29.0'
     | '1.30.0'
-    | '1.31.0';
+    | '1.31.0'
+    | '1.32.0';
   request: string;
   build: string;
   instance: string;
@@ -269,7 +272,8 @@ const v127 = byAction<Envelope>(twentyEighth, '1.27.0');
 const v128 = byAction<Envelope>(twentyNinth, '1.28.0');
 const v129 = byAction<Envelope>(thirtieth, '1.29.0');
 const v130 = byAction<Envelope>(thirtyFirst, '1.30.0');
-const current = byAction<Envelope>(catalogue, '1.31.0');
+const v131 = byAction<Envelope>(thirtySecond, '1.31.0');
+const current = byAction<Envelope>(catalogue, '1.32.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -289,6 +293,7 @@ export const replyFile = checker<ReplyFile>(replyFileSchema);
 export const workerStep = checker<WorkerStep>(workerStepSchema);
 export const workerThread = checker<WorkerThread>(workerThreadSchema);
 export const layout = checker<Layout>(layoutSchema);
+export const layoutView31 = checker<LayoutView>(layoutViewSchema31);
 export const layoutView = checker<LayoutView>(layoutViewSchema);
 export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
@@ -360,7 +365,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.27.0') return v127(raw);
     if (raw.version === '1.28.0') return v128(raw);
     if (raw.version === '1.29.0') return v129(raw);
-    if (raw.version === '1.31.0') return current(raw);
+    if (raw.version === '1.31.0') return v131(raw);
+    if (raw.version === '1.32.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);

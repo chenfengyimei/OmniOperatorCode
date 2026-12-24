@@ -156,7 +156,7 @@ try {
   const dialog = page.locator('dialog.settings-dialog');
   const section = (name) =>
     dialog.locator('.settings-nav').getByRole('button', { name, exact: true }).click();
-  const field = page.locator('.composer textarea');
+  const field = page.locator('main .composer textarea');
   const open = async (project) => {
     const file = join(root, 'launch.html');
     const grant = web.prepareLaunch(project.id, () => rmSync(file, { force: true }));
@@ -164,7 +164,7 @@ try {
     await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' });
     await page.locator('.rail .project b').filter({ hasText: project.name }).waitFor();
     await field.waitFor();
-    await page.locator('.model-picker-trigger').filter({ hasText: 'offline' }).waitFor();
+    await page.locator('main .model-picker-trigger').filter({ hasText: 'offline' }).waitFor();
   };
   await open(a);
   stage = 'build setup';
@@ -485,6 +485,61 @@ try {
   await main.locator('.composer .chip').filter({ hasText: 'check.mjs' }).waitFor();
   assert.equal(page.url(), original);
   assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
+  stage = 'workspace splits and moving tabs';
+  const panes = page.locator('.inspector-group:visible');
+  const paneMenu = async (i, label) => {
+    const pane = panes.nth(i);
+    await pane.getByRole('button', { name: '分屏与布局' }).click();
+    await pane.locator('.pane-options-list button').filter({ hasText: label }).click();
+  };
+  await paneMenu(1, '向下拆分');
+  await panes.nth(2).locator('.inspector-quick-card').filter({ hasText: '会话' }).click();
+  const draft = panes.nth(2).locator('.composer textarea');
+  await draft.fill('分屏草稿只在当前窗口');
+  const originalDraft = await draft.elementHandle();
+  await paneMenu(0, '向右拆分');
+  await panes.nth(2).locator('button.active').dragTo(panes.nth(3).locator('.inspector-tab-list'));
+  await page.waitForFunction(() => document.querySelectorAll('.inspector-group:not([hidden])').length === 3);
+  assert.equal(await originalDraft.evaluate((el) => el.isConnected && el.value), '分屏草稿只在当前窗口');
+  await paneMenu(2, '关闭面板');
+  await button('保留标签页').click();
+  await paneMenu(2, '放大面板');
+  await main.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await main.waitFor();
+  await paneMenu(0, /移到 3/);
+  assert.equal(await panes.count(), 2);
+  await panes.nth(1).getByRole('button', { name: '新对话', exact: true }).click();
+  await main.waitFor({ state: 'hidden' });
+  assert.equal(await originalDraft.evaluate((el) => el.isConnected && el.value), '分屏草稿只在当前窗口');
+  await panes.nth(1).getByRole('button', { name: '主会话', exact: true }).click();
+  assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
+  await paneMenu(0, '向下拆分');
+  await panes.nth(2).locator('.inspector-quick-card').filter({ hasText: '文件' }).click();
+  await panes.nth(2).getByTitle('main.js', { exact: true }).waitFor();
+  await capture('workspace');
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/workbench/v1') &&
+      r.request().postDataJSON().body.action === 'setLayout' &&
+      r.request().postDataJSON().body.layout.groups.length === 3 &&
+      r.request().postDataJSON().body.layout.splits[1].ratio !== 50,
+  );
+  await page.getByRole('separator', { name: '调整分屏比例' }).press('ArrowUp');
+  const final = await saved;
+  const write = final.request().postDataJSON().body;
+  assert(!JSON.stringify(write).includes('分屏草稿只在当前窗口'));
+  assert.equal(final.status(), 200);
+  const names = () => panes.locator('header.tabs button.active').allTextContents();
+  const selected = await names();
+  const restorable = async () => {
+    await panes.nth(2).getByTitle('main.js', { exact: true }).waitFor();
+    assert.deepEqual(await names(), selected);
+    assert.equal(await panes.nth(1).getByRole('button', { name: '新对话', exact: true }).count(), 1);
+  };
+  stage = 'restore after reload';
+  await page.reload();
+  await restorable();
   stage = 'restart';
   await page.goto('about:blank');
   client.close();
@@ -493,6 +548,10 @@ try {
   await daemon.close();
   daemon = await startDaemon(root);
   web = await startWeb(opts);
+  stage = 'restore after host restart';
+  await open(a);
+  await restorable();
+  await page.goto('about:blank');
   stage = 'automatic installation and project defaults';
   const engine = JSON.parse(readFileSync(join(root, 'build-engine.json'), 'utf8'));
   save(join(root, 'build-engine.json'), JSON.stringify({ ...engine, automatic: hash }));
@@ -500,6 +559,7 @@ try {
     save(join(root, 'build-default.json'), JSON.stringify({ path: guest, state, at: Date.now() }));
   progress('installing');
   await open(b);
+  assert.equal(await panes.count(), 0);
   await page.locator('html[data-theme=dark]').waitFor();
   await page.locator('.seg [aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
   await page.locator('.composer .permission-trigger[data-mode=assist]:enabled').waitFor();
@@ -551,6 +611,16 @@ try {
   await page.locator('.folder-row.current').filter({ hasText: '岛屿笔记' }).waitFor();
   assert.equal(await page.locator('.folder-row').count(), 2);
   await capture('restored');
+  if (!empty) {
+    stage = 'workspace project switch';
+    await page.locator('button.folder-row').filter({ hasText: a.name }).click();
+    await restorable();
+    await page.locator('.rail .project').click();
+    await page.locator('button.folder-row').filter({ hasText: b.name }).click();
+    await page.locator('.rail .project b').filter({ hasText: b.name }).waitFor();
+    await field.waitFor();
+    assert.equal(await panes.count(), 0);
+  }
   if (empty) {
     stage = 'first build request';
     await page.keyboard.press('Escape');
@@ -581,21 +651,25 @@ try {
     await page.locator('.composer textarea[placeholder^=描述任务]').waitFor();
   }
   assert.deepEqual(errors, []);
-  assert.deepEqual(writes, [
-    'scan',
-    'configureBuild',
-    'setPreferences',
-    'setPreferences',
-    'setPreferences',
-    'setPreferences',
-    'setBudgetPolicy',
-    'setBudgetPolicy',
-    'setBudget',
-    'setPreferences',
-    'setPreferences',
-    'prepareBuild',
-    ...(empty ? ['create', 'submit', 'decide', 'scan', 'prepareBuild'] : []),
-  ]);
+  assert(writes.includes('setLayout'));
+  assert.deepEqual(
+    writes.filter((name) => name !== 'setLayout'),
+    [
+      'scan',
+      'configureBuild',
+      'setPreferences',
+      'setPreferences',
+      'setPreferences',
+      'setPreferences',
+      'setBudgetPolicy',
+      'setBudgetPolicy',
+      'setBudget',
+      'setPreferences',
+      'setPreferences',
+      'prepareBuild',
+      ...(empty ? ['create', 'submit', 'decide', 'scan', 'prepareBuild'] : []),
+    ],
+  );
   console.log({
     browser: browser.version(),
     build: web.build,

@@ -1180,6 +1180,39 @@ export type WebCommand =
             name?: string;
             query?: string;
             scroll?: number;
+            kind?: 'primary' | 'start' | 'unavailable';
+            /**
+             * @minItems 0
+             * @maxItems 23
+             */
+            shortcuts?: (
+              | 'board'
+              | 'activity'
+              | 'execution'
+              | 'tree'
+              | 'agents'
+              | 'results'
+              | 'team'
+              | 'chat'
+              | 'files'
+              | 'approval'
+              | 'collaboration'
+              | 'recovery'
+              | 'health'
+              | 'intervention'
+              | 'changes'
+              | 'tasks'
+              | 'evidence'
+              | 'worker'
+              | 'settings'
+              | 'details'
+              | 'environment'
+              | 'projects'
+              | 'web'
+            )[];
+            editor?: string;
+            task?: string;
+            tab?: number;
           }[];
           active?: string;
           scroll?: number;
@@ -1194,6 +1227,10 @@ export type WebCommand =
           axis: 'horizontal' | 'vertical';
           ratio: number;
         }[];
+        active?: string;
+        visible?: boolean;
+        collapsed?: boolean;
+        automatic?: boolean;
       };
     };
 
@@ -1439,6 +1476,39 @@ export interface Layout {
       name?: string;
       query?: string;
       scroll?: number;
+      kind?: 'primary' | 'start' | 'unavailable';
+      /**
+       * @minItems 0
+       * @maxItems 23
+       */
+      shortcuts?: (
+        | 'board'
+        | 'activity'
+        | 'execution'
+        | 'tree'
+        | 'agents'
+        | 'results'
+        | 'team'
+        | 'chat'
+        | 'files'
+        | 'approval'
+        | 'collaboration'
+        | 'recovery'
+        | 'health'
+        | 'intervention'
+        | 'changes'
+        | 'tasks'
+        | 'evidence'
+        | 'worker'
+        | 'settings'
+        | 'details'
+        | 'environment'
+        | 'projects'
+        | 'web'
+      )[];
+      editor?: string;
+      task?: string;
+      tab?: number;
     }[];
     active?: string;
     scroll?: number;
@@ -1453,6 +1523,10 @@ export interface Layout {
     axis: 'horizontal' | 'vertical';
     ratio: number;
   }[];
+  active?: string;
+  visible?: boolean;
+  collapsed?: boolean;
+  automatic?: boolean;
 }
 
 export interface LayoutView {
@@ -1511,6 +1585,39 @@ export interface LayoutView {
         name?: string;
         query?: string;
         scroll?: number;
+        kind?: 'primary' | 'start' | 'unavailable';
+        /**
+         * @minItems 0
+         * @maxItems 23
+         */
+        shortcuts?: (
+          | 'board'
+          | 'activity'
+          | 'execution'
+          | 'tree'
+          | 'agents'
+          | 'results'
+          | 'team'
+          | 'chat'
+          | 'files'
+          | 'approval'
+          | 'collaboration'
+          | 'recovery'
+          | 'health'
+          | 'intervention'
+          | 'changes'
+          | 'tasks'
+          | 'evidence'
+          | 'worker'
+          | 'settings'
+          | 'details'
+          | 'environment'
+          | 'projects'
+          | 'web'
+        )[];
+        editor?: string;
+        task?: string;
+        tab?: number;
       }[];
       active?: string;
       scroll?: number;
@@ -1525,6 +1632,10 @@ export interface LayoutView {
       axis: 'horizontal' | 'vertical';
       ratio: number;
     }[];
+    active?: string;
+    visible?: boolean;
+    collapsed?: boolean;
+    automatic?: boolean;
   } | null;
 }
 

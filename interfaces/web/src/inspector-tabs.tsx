@@ -1,170 +1,28 @@
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Layout } from '@omnioperator/wb-contracts';
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Focus } from './board/data.js';
-import type { Project, Reference, Snapshot } from './channel.js';
-import type { ComposerDraft } from './conversation.js';
+import type { Project, Snapshot } from './channel.js';
 import type { Item } from './inspect.js';
-import type { Page, View } from './navigation.js';
+import type { View } from './navigation.js';
 import { conversationName } from './request-text.js';
 import { Icon, type IconName, Modal } from './ui.js';
-
-export type Destination = Page | View | 'settings' | 'details' | 'environment' | 'projects' | 'web';
-type Selection = { index: number; item: Item };
-export type Place = {
-  id: number;
-  page: Destination;
-  source?: Focus;
-  file?: Selection | undefined;
-  editor?: number;
-  workerSession?: string;
-  title?: string;
-  drafts?: Map<string, ComposerDraft>;
-  quote?: Reference | undefined;
-  cleared?: true;
-  refresh?: number;
-};
-export type InspectorTab = {
-  id: number;
-  name: string;
-  query: string;
-  shortcuts: Destination[];
-  path: Place[];
-  at: number;
-};
-
-const layoutPages = new Set<Destination>([
-  'board',
-  'activity',
-  'execution',
-  'tree',
-  'agents',
-  'results',
-  'team',
-  'chat',
-  'files',
-  'approval',
-  'collaboration',
-  'recovery',
-  'health',
-  'intervention',
-  'changes',
-  'tasks',
-  'evidence',
-  'worker',
-  'settings',
-  'details',
-  'environment',
-  'projects',
-  'web',
-]);
-function stableId(value: string) {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return 'p' + (hash >>> 0).toString(16).padStart(8, '0');
-}
-function panelKey(tab: InspectorTab, place: Place | undefined, index: number) {
-  return stableId(
-    JSON.stringify({
-      index,
-      name: tab.name,
-      page: place?.page ?? 'board',
-      session: place?.source?.session,
-      run: place?.source?.run,
-      workerId: place?.source?.workerId,
-      reviewer: place?.source?.reviewer,
-      workerSession: place?.workerSession,
-      file: place?.file?.item.file,
-      digest: place?.file?.item.digest,
-    }),
-  );
-}
-
-export function serializeInspectorLayout(tabs: InspectorTab[], selected: number): Layout {
-  const rows = tabs.map((tab, index) => {
-    const place = tab.path[tab.at];
-    const id = panelKey(tab, place, index);
-    const page = place?.page ?? 'board';
-    const panel: Layout['groups'][number]['tabs'][number] = {
-      id,
-      page,
-      ...(place?.source?.session && { session: place.source.session }),
-      ...(place?.source?.run && { run: place.source.run }),
-      ...(place?.source?.workerId && { workerId: place.source.workerId }),
-      ...(place?.source?.reviewer && { role: 'reviewer' as const }),
-      ...(place?.workerSession && { workerSession: place.workerSession }),
-      ...(place?.file && {
-        index: place.file.index,
-        file: place.file.item.file,
-        digest: place.file.item.digest,
-      }),
-      ...(place?.title && { title: place.title }),
-      ...(tab.name && { name: tab.name }),
-      ...(tab.query && { query: tab.query }),
-    };
-    return { id, panel };
-  });
-  const active = rows.find((_, index) => tabs[index]?.id === selected)?.id ?? rows[0]?.id;
-  return {
-    root: 'main',
-    groups: [
-      {
-        id: 'main',
-        tabs: rows.map((row) => row.panel),
-        ...(active && { active }),
-      },
-    ],
-    splits: [],
-  };
-}
-
-export function restoreInspectorLayout(layout: Layout): { tabs: InspectorTab[]; selected: number } {
-  const group = layout.groups.find((item) => item.id === layout.root) ?? layout.groups[0];
-  if (!group) return { tabs: [newTab(1)], selected: 1 };
-  let sequence = 0;
-  const tabs = group.tabs.map((panel, index) => {
-    const tab = newTab(index + 1);
-    tab.name = panel.name ?? '';
-    tab.query = panel.query ?? '';
-    const source =
-      panel.session
-        ? {
-            session: panel.session,
-            run: panel.run ?? '',
-            ...(panel.workerId && { workerId: panel.workerId }),
-            ...(panel.role === 'reviewer' && { reviewer: true }),
-          }
-        : undefined;
-    const place: Place = {
-      id: ++sequence,
-      page: layoutPages.has(panel.page) ? panel.page : 'board',
-      ...(source && { source }),
-      ...(panel.workerSession && { workerSession: panel.workerSession }),
-      ...(panel.title && { title: panel.title }),
-      ...(panel.file && panel.digest && {
-        file: { index: panel.index ?? 0, item: { file: panel.file, digest: panel.digest } },
-      }),
-      ...((panel.page === 'chat' || panel.page === 'worker') && { drafts: new Map() }),
-    };
-    tab.path = [place];
-    tab.at = 0;
-    return tab;
-  });
-  const selected = tabs.find((_, index) => group.tabs[index]?.id === group.active)?.id ?? tabs[0]?.id ?? 1;
-  return { tabs: tabs.length ? tabs : [newTab(1)], selected };
-}
-function newTab(id: number): InspectorTab {
-  return {
-    id,
-    name: '',
-    query: '',
-    shortcuts: ['files', 'web', 'changes', 'tasks', 'evidence', 'chat', 'activity', 'results'],
-    path: [],
-    at: -1,
-  };
-}
+import {
+  choose,
+  type Destination,
+  decodeDesk,
+  divide,
+  type Group,
+  type InspectorTab,
+  initialDesk,
+  moveTab,
+  neighbor,
+  newTab,
+  type Place,
+  removeGroup,
+  removeTab,
+  type Selection,
+  type Split,
+} from './workspace-model.js';
 
 const labels: Record<Destination, [IconName, string, string]> = {
   files: ['folder', '文件', 'Files'],
@@ -205,6 +63,7 @@ export function placeLabel(place: Place, en: boolean) {
   return labels[place.page][en ? 2 : 1];
 }
 function tabLabel(tab: InspectorTab, en: boolean) {
+  if (!tab.id) return en ? 'Main' : '主会话';
   const place = tab.path[tab.at];
   return (
     tab.name.trim() ||
@@ -222,15 +81,97 @@ function unsaved(place: Place) {
   return !!place.quote || (!!place.drafts && [...place.drafts.values()].some((d) => d.pending || d.dirty));
 }
 
-// Tab history belongs to this project, trust revision and host generation.
-// Neither URLs nor persistent browser storage carry source, draft or session data.
 export function useInspectorTabs() {
-  const [tabs, setTabs] = useState(() => [newTab(1)]);
-  const [selected, select] = useState(1);
-  const serial = useRef(1);
-  const sequence = useRef(0);
-  const current = tabs.find((tab) => tab.id === selected);
-  const restored = useRef(false);
+  const [desk, setDesk] = useState(initialDesk);
+  const serial = useRef(1),
+    sequence = useRef(0);
+  const dragged = useRef<number | undefined>(undefined);
+  const { groups: states, active: activeGroup } = desk;
+  const allTabs = states.flatMap((g) => g.tabs);
+  const [full, limit] = useState(false);
+  function focusGroup(group: string) {
+    if (group !== activeGroup) setDesk((d) => choose(d, group));
+  }
+  const select = useCallback((id: number) => {
+    setDesk((d) => {
+      const g = d.groups.find((item) => item.tabs.some((t) => t.id === id));
+      return g ? choose(d, g.id, id) : d;
+    });
+  }, []);
+  const update = useCallback((id: number, patch: Partial<Omit<InspectorTab, 'id'>>) => {
+    setDesk((d) => ({
+      ...d,
+      groups: d.groups.map((g) => ({
+        ...g,
+        tabs: g.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      })),
+    }));
+  }, []);
+  // Receipts, file references and titles always follow their original place,
+  // including a tab moved to another group while an async call was in flight.
+  const patch = useCallback(
+    (
+      id: number,
+      value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession'>>,
+    ) => {
+      setDesk((d) => {
+        let changed = false;
+        const groups = d.groups.map((g) => ({
+          ...g,
+          tabs: g.tabs.map((t) => {
+            const original = t.path.find((p) => p.id === id);
+            if (
+              !original ||
+              Object.keys(value).every((k) => original[k as keyof Place] === value[k as keyof typeof value])
+            )
+              return t;
+            changed = true;
+            return { ...t, path: t.path.map((p) => (p === original ? { ...p, ...value } : p)) };
+          }),
+        }));
+        return changed ? { ...d, groups } : d;
+      });
+    },
+    [],
+  );
+  const forget = useCallback((session: string) => {
+    if (!session) return;
+    setDesk((d) => ({
+      ...d,
+      groups: d.groups.map((g) => ({
+        ...g,
+        tabs: g.tabs.map((t) => ({
+          ...t,
+          path: t.path.map(
+            (p): Place =>
+              ((p.page === 'chat' || p.page === 'worker') && p.source?.session === session) ||
+              p.workerSession === session
+                ? { id: p.id, page: 'chat', cleared: true }
+                : p,
+          ),
+        })),
+      })),
+    }));
+  }, []);
+  const restore = useCallback((layout: Layout) => {
+    const result = decodeDesk(layout);
+    serial.current = result.serial;
+    sequence.current = result.sequence;
+    setDesk(result.desk);
+  }, []);
+  function splitGroup(axis: Split['axis'], parent: string) {
+    const tab = newTab(++serial.current);
+    setDesk((d) => divide(d, parent, axis, tab));
+  }
+  function resizeSplit(id: string, ratio: number, automatic = false) {
+    setDesk((d) => ({
+      ...d,
+      automatic: id === d.splits[0]?.id ? automatic : d.automatic,
+      splits: d.splits.map((s) =>
+        s.id === id ? { ...s, ratio: Math.max(15, Math.min(85, Math.round(ratio))) } : s,
+      ),
+    }));
+  }
   function place(page: Destination, source?: Focus): Place {
     return {
       id: ++sequence.current,
@@ -239,201 +180,297 @@ export function useInspectorTabs() {
       ...((page === 'chat' || page === 'worker') && { drafts: new Map() }),
     };
   }
-  function append(page?: Destination, source?: Focus, file?: Selection, editor?: number) {
-    const tab = newTab(++serial.current);
-    if (page) {
-      tab.path.push({ ...place(page, source), ...(file && { file }), ...(editor && { editor }) });
-      tab.at = 0;
+  function viewFor(group: Group) {
+    const current = group.tabs.find((t) => t.id === group.selected);
+    function amend(values: Partial<Omit<InspectorTab, 'id'>>, id = group.selected) {
+      update(id, values);
     }
-    setTabs((tabs) => [...tabs, tab]);
-    select(tab.id);
-  }
-  function close(id: number) {
-    const index = tabs.findIndex((tab) => tab.id === id);
-    const rest = tabs.filter((tab) => tab.id !== id);
-    setTabs(rest);
-    if (id === selected) select(rest[index]?.id ?? rest.at(-1)?.id ?? 0);
-  }
-  function update(patch: Partial<Omit<InspectorTab, 'id'>>, id = selected) {
-    setTabs((tabs) => tabs.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab)));
-  }
-  // A late title or first-message receipt belongs only to the original pane.
-  const patch = useCallback(
-    (
-      id: number,
-      value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession'>>,
-    ) => {
-      setTabs((tabs) =>
-        tabs.map((tab) =>
-          tab.path.some((p) => p.id === id)
-            ? { ...tab, path: tab.path.map((p) => (p.id === id ? { ...p, ...value } : p)) }
-            : tab,
+    function append(page?: Destination, source?: Focus, file?: Selection, editor?: number) {
+      const tab = newTab(++serial.current);
+      if (page) {
+        tab.path = [
+          { ...place(page, source), ...(file && { file }), ...(editor !== undefined && { editor }) },
+        ];
+        tab.at = 0;
+      }
+      const target = group.tabs.length < 32 ? group : states.find((g) => g.tabs.length < 32);
+      if (!target) {
+        if (states.length < 8) setDesk((d) => divide(d, group.id, 'horizontal', tab));
+        else limit(true);
+        return;
+      }
+      setDesk((d) =>
+        choose(
+          {
+            ...d,
+            groups: d.groups.map((g) =>
+              g.id === target.id ? { ...g, tabs: [...g.tabs, tab], selected: tab.id } : g,
+            ),
+          },
+          target.id,
         ),
       );
-    },
-    [],
-  );
-  const forget = useCallback((session: string) => {
-    setTabs((all) =>
-      all.map((tab) => {
-        const matches = (p: Place) =>
-          ((p.page === 'chat' || p.page === 'worker') && p.source?.session === session) ||
-          p.workerSession === session;
-        if (!tab.path.some(matches)) return tab;
-        return {
-          ...tab,
-          path: tab.path.map((p): Place => (matches(p) ? { id: p.id, page: 'chat', cleared: true } : p)),
-        };
-      }),
-    );
-  }, []);
-  function visit(page: Destination, source?: Focus, separate = false) {
-    if (source && (page === 'worker' || page === 'chat')) {
-      for (const tab of tabs) {
-        const at = tab.path.findIndex(
-          (p) =>
-            p.page === 'worker' &&
-            (page === 'chat'
-              ? !!source.session && p.workerSession === source.session && !source.run
-              : p.source?.session === source.session &&
-                p.source?.run === source.run &&
-                !!p.source?.reviewer === !!source.reviewer &&
-                p.source?.workerId === source.workerId),
-        );
-        if (at < 0) continue;
-        select(tab.id);
-        update({ at }, tab.id);
-        return;
+    }
+    function visit(page: Destination, source?: Focus, separate = false) {
+      if (source?.session && (page === 'chat' || page === 'worker')) {
+        for (const tab of allTabs) {
+          const at = tab.path.findIndex((p) => {
+            if (page === 'chat')
+              return (
+                (p.page === 'chat' && p.source?.session === source.session) ||
+                (p.page === 'worker' && p.workerSession === source.session && !source.run)
+              );
+            return (
+              p.page === 'worker' &&
+              p.source?.session === source.session &&
+              p.source.run === source.run &&
+              !!p.source.reviewer === !!source.reviewer &&
+              p.source.workerId === source.workerId
+            );
+          });
+          if (at < 0) continue;
+          select(tab.id);
+          const existing = tab.path[at];
+          if (existing?.page === 'chat') patch(existing.id, { source });
+          amend({ at }, tab.id);
+          return;
+        }
       }
-    }
-    // Do not replace an editor with a second writer for the same session.
-    if (page === 'chat' && source?.session) {
-      for (const tab of tabs) {
-        const at = tab.path.findIndex((p) => p.page === 'chat' && p.source?.session === source.session);
-        if (at < 0) continue;
-        select(tab.id);
-        setTabs((all) =>
-          all.map((t) =>
-            t.id !== tab.id ? t : { ...t, at, path: t.path.map((p, i) => (i === at ? { ...p, source } : p)) },
-          ),
-        );
-        return;
+      if (!current?.id || separate || current.path.slice(current.at + 1).some(unsaved))
+        return append(page, source);
+      const path = current.path.slice(0, current.at + 1);
+      if (path.length >= 10) {
+        if (path[0] && unsaved(path[0])) return append(page, source);
+        path.shift();
       }
+      amend({ path: [...path, place(page, source)], at: path.length });
     }
-    if (!current || separate) return append(page, source);
-    const path = current.path.slice(0, current.at + 1);
-    if (current.path.slice(current.at + 1).some(unsaved)) return append(page, source);
-    const next = place(page, source);
-    // Bound retained work per tab without evicting an unfinished editor.
-    if (path.length >= 10) {
-      if (path[0] && unsaved(path[0])) return append(page, source);
-      path.shift();
+    function openView(page: View | 'agents' | 'approval' | 'results' | 'activity', source: Focus) {
+      const found = allTabs.find((tab) => {
+        const p = tab.path[tab.at];
+        return (
+          p?.page === page &&
+          p.source?.session === source.session &&
+          p.source.run === source.run &&
+          (page !== 'worker' ||
+            (!!p.source.reviewer === !!source.reviewer && p.source.workerId === source.workerId))
+        );
+      });
+      if (found) return select(found.id);
+      visit(page, source, !!current && (!!current.path.length || !!current.name || !!current.query));
     }
-    update({ path: [...path, next], at: path.length });
+    function openFile(page: 'files' | 'web', index: number, item: Item, editor?: number) {
+      const found = allTabs.find((tab) => {
+        const p = tab.path[tab.at];
+        return (
+          p?.page === page &&
+          p.editor === editor &&
+          p.file?.index === index &&
+          p.file.item.file === item.file &&
+          p.file.item.digest === item.digest
+        );
+      });
+      if (found) return select(found.id);
+      append(page, undefined, { index, item }, editor);
+    }
+    return {
+      id: group.id,
+      tabs: group.tabs,
+      allTabs,
+      current,
+      select,
+      append,
+      update: amend,
+      patch,
+      visit,
+      openFile,
+      openView,
+      forget,
+    };
   }
-  function openView(page: View | 'agents' | 'approval' | 'results' | 'activity', source: Focus) {
-    const found = tabs.find((tab) => {
-      const p = tab.path[tab.at];
-      return (
-        p?.page === page &&
-        p.source?.session === source.session &&
-        p.source.run === source.run &&
-        (page !== 'worker' ||
-          (!!p.source.reviewer === !!source.reviewer && p.source.workerId === source.workerId))
-      );
-    });
-    if (found) return select(found.id);
-    visit(page, source, !!current && (!!current.path.length || !!current.name || !!current.query));
-  }
-  function openFile(page: 'files' | 'web', index: number, item: Item, editor?: number) {
-    const found = tabs.find((tab) => {
-      const p = tab.path[tab.at];
-      return (
-        p?.page === page &&
-        p.editor === editor &&
-        p.file?.index === index &&
-        p.file.item.file === item.file &&
-        p.file.item.digest === item.digest
-      );
-    });
-    if (found) return select(found.id);
-    append(page, undefined, { index, item }, editor);
-  }
-  function move(id: number, target: number) {
-    setTabs((all) => {
-      const item = all.find((t) => t.id === id);
-      const at = all.findIndex((t) => t.id === target);
-      if (!item || at < 0 || id === target) return all;
-      const rest = all.filter((t) => t !== item);
-      rest.splice(at, 0, item);
-      return rest;
-    });
-  }
-  const restore = useCallback((layout: Layout) => {
-    if (restored.current) return;
-    const next = restoreInspectorLayout(layout);
-    restored.current = true;
-    serial.current = Math.max(1, ...next.tabs.map((tab) => tab.id));
-    sequence.current = Math.max(0, ...next.tabs.flatMap((tab) => tab.path.map((place) => place.id)));
-    setTabs(next.tabs);
-    select(next.selected);
-  }, []);
-  const markRestored = useCallback(() => {
-    restored.current = true;
-  }, []);
+  const groups = states.map(viewFor);
+  const active = groups.find((g) => g.id === activeGroup) ?? groups[0];
+  const unzoom = useCallback(() => setDesk((d) => (d.zoom ? { ...d, zoom: '' } : d)), []);
+  if (!active) throw Error('INVALID');
+  // Main launches a new view in the last useful pane, keeping Main visible.
+  const target = active.current?.id ? active : (groups.find((g) => g.current?.id) ?? active);
   return {
-    tabs,
-    current,
-    select,
-    append,
-    close,
-    update,
-    patch,
-    visit,
-    openFile,
-    openView,
-    move,
+    ...target,
+    desk,
+    groups,
+    activeGroup,
+    dragged,
+    focusGroup,
+    splitGroup,
+    resizeSplit,
     restore,
-    markRestored,
-    restored,
-    serialize: () => serializeInspectorLayout(tabs, selected),
-    forget,
-    edited: () => tabs.some((tab) => tab.path.some(unsaved)),
+    full,
+    clearLimit: () => limit(false),
+    zoom: (id: string) => setDesk((d) => ({ ...d, active: id, zoom: d.zoom === id ? '' : id })),
+    unzoom,
+    close: (id: number) => setDesk((d) => removeTab(d, id)),
+    closeGroup: (id: string, merge = false) => setDesk((d) => removeGroup(d, id, merge)),
+    move: (id: number, to: string, before?: number) => {
+      if (states.some((g) => g.id === to && g.tabs.length >= 32 && !g.tabs.some((t) => t.id === id)))
+        return limit(true);
+      setDesk((d) => moveTab(d, id, to, before));
+    },
+    edited: () => allTabs.some((t) => t.path.some(unsaved)),
   };
 }
-
 export type Tabs = ReturnType<typeof useInspectorTabs>;
+export type GroupTabs = Tabs['groups'][number];
+function PaneMenu({
+  en,
+  workspace: w,
+  group,
+  close,
+}: {
+  en: boolean;
+  workspace: Tabs;
+  group: GroupTabs;
+  close: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const button = (icon: IconName, label: string, click: () => void, disabled = false) => (
+    <button
+      key={label}
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        setOpen(false);
+        click();
+      }}
+    >
+      <Icon name={icon} size={15} />
+      {label}
+    </button>
+  );
+  const id = group.id,
+    zoomed = w.desk.zoom === id;
+  const other = w.groups.find((g) => g.id === neighbor(w.desk, id));
+  useLayoutEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return (
+    <div className="pane-options" ref={root}>
+      <button
+        type="button"
+        title={en ? 'Pane layout' : '分屏与布局'}
+        aria-label={en ? 'Pane layout' : '分屏与布局'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        ref={trigger}
+      >
+        <Icon name="split" size={16} />
+      </button>
+      {open && (
+        <div className="pane-options-list">
+          {button(
+            'split',
+            en ? 'Split right' : '向右拆分',
+            () => w.splitGroup('vertical', id),
+            w.groups.length >= 8,
+          )}
+          {button(
+            'unified',
+            en ? 'Split down' : '向下拆分',
+            () => w.splitGroup('horizontal', id),
+            w.groups.length >= 8,
+          )}
+          {button(
+            zoomed ? 'fold' : 'unfold',
+            zoomed ? (en ? 'Restore panes' : '还原分屏') : en ? 'Maximize pane' : '放大面板',
+            () => w.zoom(id),
+            !other,
+          )}
+          {other &&
+            button(
+              'panel',
+              en ? 'Merge with adjacent pane' : '合并到相邻面板',
+              () => w.closeGroup(id, true),
+              other.tabs.length + group.tabs.length > 32,
+            )}
+          {other && group.tabs.some((t) => !!t.id) && button('close', en ? 'Close pane' : '关闭面板', close)}
+          {w.groups.map(
+            (g, i) =>
+              g.id !== id &&
+              button(
+                'arrow',
+                (en ? 'Move to ' : '移到 ') + (i + 1) + ' · ' + (g.current ? tabLabel(g.current, en) : ''),
+                () => group.current && w.move(group.current.id, g.id),
+                g.tabs.length >= 32,
+              ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 export function InspectorHeader({
   en,
   group,
+  workspace,
   hide,
   closeInspector,
 }: {
   en: boolean;
-  group: Tabs;
+  group: GroupTabs;
+  workspace: Tabs;
   hide: () => void;
-  closeInspector: RefObject<HTMLButtonElement | null>;
+  closeInspector: RefObject<HTMLButtonElement | null> | undefined;
 }) {
   const active = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
-  const dragged = useRef<number | undefined>(undefined);
-  const [drop, mark] = useState<number>();
+  const dragged = workspace.dragged;
+  const [drop, mark] = useState<string>();
   const selected = group.current?.id;
   const selectedIndex = group.tabs.findIndex((t) => t.id === selected);
   const [closing, confirmClose] = useState<number>();
   function close(id: number) {
     confirmClose(undefined);
-    group.close(id);
-    if (group.tabs.length === 1) hide();
+    if (id === -1) workspace.closeGroup(group.id);
+    else workspace.close(id);
+    if (
+      workspace.groups
+        .flatMap((g) => g.tabs)
+        .every((t) => !t.id || (id === -1 ? group.tabs.includes(t) : t.id === id))
+    )
+      hide();
     else if (selected !== id) active.current?.focus({ preventScroll: true });
   }
+  function closeGroup() {
+    if (group.tabs.some((t) => t.path.some(unsaved))) confirmClose(-1);
+    else close(-1);
+  }
   function requestClose(tab: InspectorTab) {
+    if (!tab.id) return;
     if (tab.path.some(unsaved)) confirmClose(tab.id);
     else close(tab.id);
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: keep the active tab visible when adding or closing tabs.
   useLayoutEffect(() => {
-    active.current?.focus({ preventScroll: true });
+    if (workspace.activeGroup === group.id) active.current?.focus({ preventScroll: true });
     const list = strip.current;
     const item = active.current?.closest('.inspector-tab') ?? active.current;
     if (!list || !item) return;
@@ -452,6 +489,16 @@ export function InspectorHeader({
     <header className="tabs">
       <div
         className="inspector-tab-list"
+        onDragOver={(e) => {
+          if (dragged.current !== undefined) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (dragged.current === undefined) return;
+          e.preventDefault();
+          workspace.move(dragged.current, group.id);
+          dragged.current = undefined;
+          mark(undefined);
+        }}
         ref={strip}
         role="toolbar"
         aria-label={en ? 'Inspector tabs' : '右栏标签页'}
@@ -486,7 +533,11 @@ export function InspectorHeader({
           const label = tabLabel(tab, en);
           const target = tab.path[tab.at];
           return (
-            <div key={tab.id} className="inspector-tab" data-drop={drop === tab.id || undefined}>
+            <div
+              key={tab.id}
+              className="inspector-tab"
+              data-drop={drop === group.id + ':' + tab.id || undefined}
+            >
               <button
                 type="button"
                 ref={current ? active : undefined}
@@ -497,21 +548,23 @@ export function InspectorHeader({
                 onDragStart={(event) => {
                   dragged.current = tab.id;
                   event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('text/plain', '');
+                  event.dataTransfer.setData('application/x-omni-inspector-tab', 'move');
                 }}
-                onDragOver={(event) => {
+                onDragOver={(e) => {
                   if (dragged.current === undefined) return;
-                  event.preventDefault();
-                  mark(dragged.current === tab.id ? undefined : tab.id);
+                  e.preventDefault();
+                  mark(group.id + ':' + tab.id);
                 }}
                 onDragLeave={() => mark(undefined)}
                 onDragEnd={() => {
                   dragged.current = undefined;
                   mark(undefined);
                 }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragged.current !== undefined) group.move(dragged.current, tab.id);
+                onDrop={(e) => {
+                  if (dragged.current === undefined) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  workspace.move(dragged.current, group.id, tab.id);
                   dragged.current = undefined;
                   mark(undefined);
                 }}
@@ -538,15 +591,17 @@ export function InspectorHeader({
                 />
                 <span>{label}</span>
               </button>
-              <button
-                type="button"
-                className="inspector-close-tab"
-                aria-label={(en ? 'Close tab ' : '关闭标签页 ') + label}
-                title={en ? 'Close tab' : '关闭标签页'}
-                onClick={() => requestClose(tab)}
-              >
-                <Icon name="close" size={13} />
-              </button>
+              {!!tab.id && (
+                <button
+                  type="button"
+                  className="inspector-close-tab"
+                  aria-label={(en ? 'Close tab ' : '关闭标签页 ') + label}
+                  title={en ? 'Close tab' : '关闭标签页'}
+                  onClick={() => requestClose(tab)}
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              )}
             </div>
           );
         })}
@@ -577,17 +632,36 @@ export function InspectorHeader({
       >
         <Icon name="add" size={16} />
       </button>
-      <button
-        type="button"
-        ref={closeInspector}
-        aria-label="Close"
-        title={en ? 'Hide side panel' : '收起侧栏'}
-        onClick={hide}
-      >
-        <Icon name="arrow" size={15} />
-      </button>
+      <PaneMenu workspace={workspace} en={en} group={group} close={closeGroup} />
+      {workspace.desk.zoom === group.id && (
+        <button type="button" aria-label={en ? 'Restore panes' : '还原分屏'} onClick={workspace.unzoom}>
+          <Icon name="fold" size={16} />
+        </button>
+      )}
+      {selected !== 0 && (
+        <button
+          type="button"
+          ref={closeInspector}
+          aria-label="Close"
+          title={en ? 'Hide side panel' : '收起侧栏'}
+          onClick={hide}
+        >
+          <Icon name="arrow" size={15} />
+        </button>
+      )}
       {closing !== undefined && (
-        <Modal title={en ? 'Close this tab?' : '关闭此标签页？'} close={() => confirmClose(undefined)}>
+        <Modal
+          title={
+            closing === -1
+              ? en
+                ? 'Close this pane?'
+                : '关闭此面板？'
+              : en
+                ? 'Close this tab?'
+                : '关闭此标签页？'
+          }
+          close={() => confirmClose(undefined)}
+        >
           <p>
             {en
               ? 'This tab contains an unsaved draft, a reference or an unconfirmed request. Closing discards local edits and hides pending receipts.'

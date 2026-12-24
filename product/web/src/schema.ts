@@ -1005,23 +1005,56 @@ const layoutSplitSchema = record({
   axis: choice('horizontal', 'vertical'),
   ratio: num(15, 85),
 });
-export const layoutSchema = record({
+export const layoutSchema31 = record({
   root: id,
   groups: list(layoutGroupSchema, 8, 1),
   splits: list(layoutSplitSchema, 8),
 });
-export const layoutViewSchema = record({
+export const layoutViewSchema31 = record({
   project: id,
   trust: pos,
   generation: pos,
   cursor: nat,
   revision: nat,
-  layout: nullable(layoutSchema),
+  layout: nullable(layoutSchema31),
 });
 // WB 1.31 keeps the previous wire shape intact and adds project layout
 // persistence as two explicit actions.
 export const thirtyFirst = catalogue.slice();
 add(4, 'layout');
+add(4, 'setLayout', { revision: nat, layout: layoutSchema31 }, true);
+
+// WB 1.32 adds presentation-only fields. A WB 1.31 layout remains readable.
+export const thirtySecond = catalogue.slice();
+const panel32 = record({
+  ...layoutPanelSchema.properties,
+  kind: choice('primary', 'start', 'unavailable'),
+  shortcuts: list(layoutPage, 23),
+  editor: id,
+  task: id,
+  tab: nat,
+});
+panel32.required = layoutPanelSchema.required;
+const group32 = {
+  ...layoutGroupSchema,
+  properties: { ...layoutGroupSchema.properties, tabs: list(panel32, 32, 1) },
+};
+export const layoutSchema = record(
+  {
+    ...layoutSchema31.properties,
+    groups: list(group32, 8, 1),
+    active: id,
+    visible: yes,
+    collapsed: yes,
+    automatic: yes,
+  },
+  ['active', 'visible', 'collapsed', 'automatic'],
+);
+export const layoutViewSchema = {
+  ...layoutViewSchema31,
+  properties: { ...layoutViewSchema31.properties, layout: nullable(layoutSchema) },
+};
+catalogue.pop();
 add(4, 'setLayout', { revision: nat, layout: layoutSchema }, true);
 
 export const modelCatalogueSchema = record({
@@ -1555,7 +1588,9 @@ export const thirtiethRequest = wire('1.29.0', thirtieth);
 export const thirtiethIPC = local(thirtieth);
 export const thirtyFirstRequest = wire('1.30.0', thirtyFirst);
 export const thirtyFirstIPC = local(thirtyFirst);
-export const requestSchema = wire('1.31.0', catalogue);
+export const thirtySecondRequest = wire('1.31.0', thirtySecond);
+export const thirtySecondIPC = local(thirtySecond);
+export const requestSchema = wire('1.32.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

@@ -35,15 +35,14 @@ import { Chat, type ComposerDraft } from './conversation.js';
 import { panelSemantics, useNarrow, wrapTab } from './focus.js';
 import { type Bookmark, mergeTimeline } from './history.js';
 import { Files, Inbox, type Item, Recovery } from './inspect.js';
-import { InspectorDivider } from './inspector-divider.js';
+import { InspectorGroupLayout, usePaneFrames } from './inspector-divider.js';
 import { InspectorPages } from './inspector-pages.js';
-import { InspectorHeader, useInspectorTabs } from './inspector-tabs.js';
+import { useInspectorTabs } from './inspector-tabs.js';
 import { activeMode, modeInfo, roleName } from './mode-info.js';
 import { type ModelTuning, type SessionModel, useModels, useTuning } from './model-config.js';
 import { home, type Location, locate, type Page, pathFor, projectPath, useAddress } from './navigation.js';
 import { usePersonalProfile } from './personal-profile.js';
 import { usePreferences } from './preferences.js';
-import { useWorkbenchLayout } from './workspace-layout.js';
 import { Health } from './privacy.js';
 import { Projects } from './projects.js';
 import { useBranchCreation, useChatCommands, useDelivery, useOperationReceipt } from './receipt.js';
@@ -52,6 +51,7 @@ import { ConversationMatches } from './search.js';
 import { ProfileMenu, SettingsOverlay, type SettingsSection } from './settings.js';
 import { RailMenu, SessionOptions } from './sidebar.js';
 import { Confirm, describe, Icon, type IconName, Mark, Modal } from './ui.js';
+import { useWorkbenchLayout } from './workspace-layout.js';
 
 const commandsList: [Page, IconName, string, string][] = [
   ...destinations,
@@ -128,6 +128,7 @@ function Reconnect({ en, direct, retry }: { en: boolean; direct: boolean; retry:
 }
 
 function ProjectView({
+  startAtHome,
   generation,
   channel,
   access,
@@ -142,6 +143,7 @@ function ProjectView({
   dark,
   theme: setTheme,
 }: {
+  startAtHome: boolean;
   generation: number;
   channel: Channel;
   access: Access;
@@ -250,26 +252,38 @@ function ProjectView({
     return () => system.removeEventListener('change', apply);
   }, [appearance, locale, setLanguage, setTheme]);
   const shortcuts = useInspectorTabs();
-  useWorkbenchLayout({
-    enabled: channel.layout,
+  const { loaded, flushLayout } = useWorkbenchLayout({
+    restoreHome: useRef(startAtHome).current,
+    enabled: channel.layout && access.mode === 'work',
     project,
     generation,
     request,
     tabs: shortcuts,
-    refresh,
+    view,
+    collapsed,
+    navigate,
+    hide,
+    editing: () => !!quote || [...drafts.values()].some((d) => !!d.text || d.pending || d.dirty),
+    failed: () =>
+      warn(
+        en
+          ? 'Layout was not saved. Reload to use the latest project layout.'
+          : '工作区布局未同步，刷新可读取项目最新布局。',
+      ),
   });
   const { forget } = shortcuts;
   const inspectorOpen = page === 'chat' && !!panel;
+  const frames = usePaneFrames(shortcuts, inspectorOpen);
   // Only a navigation opens a deep link. Ordinary tab changes are page-local,
   // so switching tabs cannot select a review again on a later refresh.
   const openPanel = useEffectEvent(() => {
-    if (!inspectorOpen) return;
+    if (!inspectorOpen || !loaded) return;
     if (panel === 'worker' && !channel.workerThread) return navigate({ ...home, session }, true);
     if (panel && panel !== 'tabs') shortcuts.openView(panel, { session, run });
-    else if (!shortcuts.current) shortcuts.append();
+    else if (shortcuts.allTabs.length === 1) shortcuts.splitGroup('vertical', shortcuts.desk.root);
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: process the initial locator and subsequent history visits once.
-  useLayoutEffect(() => openPanel(), [inspectorOpen, panel, session, run]);
+  useLayoutEffect(() => openPanel(), [inspectorOpen, panel, session, run, loaded]);
   const overview = usePage(
     { request, project, generation, epoch, cursor: snapshot?.cursor ?? 0 },
     { action: 'overview' },
@@ -345,7 +359,7 @@ function ProjectView({
   const lastPanel = useRef(panel);
   const menuButton = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
-  const details = useRef<HTMLElement>(null);
+  const { select: selectTab, unzoom } = shortcuts;
   const narrow = useNarrow(959);
   const menuOpen = narrow && navOpen;
   const railHidden = narrow ? !menuOpen : collapsed;
@@ -362,11 +376,12 @@ function ProjectView({
   const openChat = useCallback(
     (s: string) => {
       if (!s) archive(false);
-      navigate({ ...home, session: s });
+      selectTab(0);
+      navigate({ ...home, session: s, panel: inspectorOpen ? 'tabs' : undefined });
       drawer(false);
       show('');
     },
-    [navigate],
+    [navigate, selectTab, inspectorOpen],
   );
   // Only the original visit may follow a branch or leave an archived chat. A user can open and
   // dismiss an overlay before a reply arrives, leaving the same URL.
@@ -403,8 +418,9 @@ function ProjectView({
   // A review deep link targets its own pane and must not scroll the thread on close.
   const threadRun = !panel || panel === 'tabs' ? run : '';
   const hideInspector = useCallback(() => {
+    unzoom();
     navigate({ ...home, session, run: threadRun });
-  }, [navigate, session, threadRun]);
+  }, [navigate, session, threadRun, unzoom]);
   const showInspector = () => navigate({ ...home, session, run: threadRun, panel: 'tabs' });
   const route = (v: Page) => {
     if (
@@ -446,7 +462,10 @@ function ProjectView({
       update={updateProjects}
       select={(next) => {
         if (!embedded) show('');
-        if (next.id !== project.id) select(next);
+        if (next.id !== project.id) {
+          flushLayout();
+          select(next);
+        }
       }}
       edited={() =>
         !!quote ||
@@ -560,7 +579,10 @@ function ProjectView({
     document.querySelector('.body')?.scrollTo(0, 0);
     if (!continuing) {
       if (!panel && lastPanel.current && page === 'chat') inspector.current?.focus();
-      else if (panel && page === 'chat') document.querySelector<HTMLButtonElement>('.tabs .active')?.focus();
+      else if (panel && page === 'chat')
+        document
+          .querySelector<HTMLButtonElement>('.inspector-group[data-active=true] .tabs .active')
+          ?.focus();
       else if (mounted.current || (page !== 'board' && !focusOnLaunch.current))
         heading.current?.focus({ preventScroll: true });
     }
@@ -631,7 +653,10 @@ function ProjectView({
       }
       if (e.key === 'Escape') {
         if (menuOpen) drawer(false);
-        else if (page === 'chat' && panel) hideInspector();
+        else if (page === 'chat' && panel) {
+          if (shortcuts.desk.zoom) unzoom();
+          else hideInspector();
+        }
       }
     }
     function visible() {
@@ -656,7 +681,7 @@ function ProjectView({
       window.removeEventListener('offline', visible);
       window.removeEventListener('online', visible);
     };
-  }, [refresh, menuOpen, page, panel, hideInspector, covered, composing]);
+  }, [refresh, menuOpen, page, panel, hideInspector, covered, composing, shortcuts.desk.zoom, unzoom]);
   useEffect(() => {
     let live = true,
       timer: number,
@@ -1076,515 +1101,592 @@ function ProjectView({
           </button>
         </footer>
       </div>
-      <main inert={covered || menuOpen} data-events-through={synced}>
-        <header className="top">
-          <button
-            type="button"
-            className="toggle"
-            ref={menuButton}
-            aria-expanded={!railHidden}
-            aria-controls="projects-nav"
-            aria-label="Menu"
-            onClick={() => {
-              hide(false);
-              drawer(narrow);
-            }}
-          >
-            <Icon name="panel" />
-          </button>
-          {page === 'approval' && (
+      <div className="workspace-frame" ref={frames.frame}>
+        <main
+          hidden={!frames.showMain}
+          style={frames.mainStyle}
+          inert={covered || menuOpen}
+          data-events-through={synced}
+        >
+          <header className="top">
             <button
               type="button"
-              ref={returnToChat}
-              title={en ? 'Chat' : '会话'}
-              aria-label="Chat"
-              onClick={() => route('chat')}
-            >
-              <Icon name="chat" />
-            </button>
-          )}
-          {conversation && (
-            <button
-              type="button"
-              className="chat-project"
-              onClick={() => show('projects')}
-              title={project.name}
-              aria-label={(en ? 'Switch project · ' : '切换项目 · ') + project.name}
-            >
-              <Icon name="folder" size={16} />
-            </button>
-          )}
-          {conversation && (
-            <span
-              className="chat-owner"
-              data-measure={roleName('work', en)}
-              title={modeInfo[activeMode(composerMode)][en ? 1 : 0]}
-            >
-              <span>{roleName(composerMode, en)}</span>
-            </span>
-          )}
-          <b tabIndex={-1} ref={heading} title={title}>
-            {title}
-          </b>
-          {conversation && session && (
-            <button
-              type="button"
-              ref={actionsButton}
-              className="session-trigger"
-              aria-label={en ? 'Conversation actions' : '会话操作'}
-              title={en ? 'Conversation actions' : '会话操作'}
-              aria-haspopup="menu"
-              aria-expanded={actionsOpen}
-              aria-controls={actionsOpen ? 'session-actions' : undefined}
-              onClick={() => showActions((v) => !v)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  showActions(true);
-                }
+              className="toggle"
+              ref={menuButton}
+              aria-expanded={!railHidden}
+              aria-controls="projects-nav"
+              aria-label="Menu"
+              onClick={() => {
+                hide(false);
+                drawer(narrow);
               }}
-            >
-              <Icon name="down" size={13} />
-            </button>
-          )}
-          {!conversation && (
-            <>
-              <button
-                type="button"
-                className="wb-project"
-                onClick={() => show('projects')}
-                title={project.name}
-              >
-                <Icon name="folder" size={15} />
-                <span>{project.name}</span>
-              </button>
-              <span className="wb-phase">
-                <small>
-                  <span className="dot" /> {online ? (en ? 'Connected' : '已连接') : en ? 'Offline' : '离线'}
-                </small>
-                {page === 'board' && overview.data?.items[0] && (
-                  <>
-                    <Badge state={workStatus(overview.data.items[0], undefined, overview.data)} en={en} />
-                    <small className="wb-goal">{activeGoal && conversationName(activeGoal, en)}</small>
-                  </>
-                )}
-              </span>
-            </>
-          )}
-          {board && conversation && session && !covered && (
-            <ChatStatus
-              main={composerMode === 'build'}
-              c={{
-                ...board,
-                open: (next, link) => {
-                  if (link && (next === 'tree' || next === 'results')) {
-                    if (next === 'results' && !reviewIds.includes(link.run))
-                      shortcuts.visit('results', { session: link.session, run: link.run }, true);
-                    else
-                      shortcuts.openView(next === 'tree' ? 'tasks' : 'changes', {
-                        session: link.session,
-                        run: next === 'tree' ? '' : link.run,
-                      });
-                    showInspector();
-                  } else board.open(next, link);
-                },
-              }}
-            />
-          )}
-          <span className="spacer" />
-          <label className="wb-scope" title={en ? 'View scope' : '视图范围'}>
-            <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
-            <select
-              autoComplete="off"
-              aria-label={en ? 'View scope' : '视图范围'}
-              value={page === 'team' ? 'team' : 'project'}
-              onChange={(e) => route(e.target.value === 'team' ? 'team' : 'board')}
-            >
-              <option value="project">{en ? 'My work' : '我的工作'}</option>
-              <option value="team">{en ? 'Team view' : '团队观察'}</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            className="wb-key"
-            aria-label={en ? 'Commands' : '命令面板'}
-            title={en ? 'Commands (⌘ / Ctrl K)' : '命令面板 (⌘ / Ctrl K)'}
-            onClick={() => show('search')}
-          >
-            <Icon name="search" />
-            <kbd>⌘ K</kbd>
-          </button>
-          {page !== 'approval' && (
-            <button
-              type="button"
-              aria-label={(en ? 'Pending items ' : '待处理事项 ') + total}
-              title={en ? 'Pending items' : '待处理事项'}
-              className={total ? 'alert' : 'wb-none'}
-              onClick={() => route('approval')}
-            >
-              <Icon name="bell" />
-              {total || null}
-            </button>
-          )}
-          <button
-            type="button"
-            title={en ? 'Refresh' : '刷新'}
-            aria-label="Refresh"
-            onClick={() => {
-              warn('');
-              refresh();
-            }}
-          >
-            <Icon name="refresh" />
-          </button>
-          <button type="button" aria-label="Theme" title={en ? 'Change theme' : '切换主题'} onClick={theme}>
-            <Icon name={dark ? 'sun' : 'moon'} />
-          </button>
-          {page === 'chat' && (
-            <button
-              type="button"
-              ref={inspector}
-              aria-label="Inspector"
-              title={panel ? (en ? 'Hide side panel' : '收起右栏') : en ? 'Show side panel' : '展开右栏'}
-              aria-expanded={!!panel}
-              aria-controls={panel ? 'inspector' : undefined}
-              aria-pressed={!!panel}
-              onClick={panel ? hideInspector : showInspector}
             >
               <Icon name="panel" />
-              <span className="desktop">{en ? 'Inspector' : '详情'}</span>
             </button>
-          )}
-        </header>
-        {overview.error && (
-          <div className="wrap warning" role="alert">
-            {en ? 'Overview not synced.' : '工作台未同步。'}
-            <button type="button" onClick={refresh}>
-              {en ? 'Refresh' : '刷新数据'}
-            </button>
-          </div>
-        )}
-        {board && ['files', 'health', 'recovery', 'collaboration', 'intervention'].includes(page) && (
-          <Subnav c={board} />
-        )}
-        {problem && (
-          <div className="bar warning" role="alert">
-            {problem}
-            <span className="spacer" />
-            <button type="button" onClick={() => route('recovery')}>
-              {en ? 'Inspect' : '核查'}
-            </button>
-            <button type="button" aria-label="Dismiss" onClick={() => warn('')}>
-              <Icon name="close" />
-            </button>
-          </div>
-        )}
-        {(commands.entries.length > 0 || commands.receipt) && (
-          <div className="command-receipts" role="status">
-            {commands.entries.map((entry) => {
-              const { command, phase } = entry;
-              const chat = command.action !== 'control';
-              const label = chat
-                ? {
-                    archive: en ? 'Archive' : '归档',
-                    resume: en ? 'Restore' : '恢复',
-                    clearSession: en ? 'Clear' : '清除',
-                    pinSession: en ? 'Change pin' : '更改会话置顶',
-                    renameSession: en ? 'Rename' : '重命名',
-                  }[command.action === 'change' ? command.state : command.action]
-                : {
-                    pause: en ? 'Pause' : '暂停',
-                    resume: en ? 'Resume' : '继续',
-                    cancel: en ? 'Cancel run' : '取消运行',
-                  }[command.command];
-              return (
-                <div
-                  className="wrap warning"
-                  key={entry.key}
-                  data-intent={entry.key}
-                  data-testid="command-receipt"
+            {page === 'approval' && (
+              <button
+                type="button"
+                ref={returnToChat}
+                title={en ? 'Chat' : '会话'}
+                aria-label="Chat"
+                onClick={() => route('chat')}
+              >
+                <Icon name="chat" />
+              </button>
+            )}
+            {conversation && (
+              <button
+                type="button"
+                className="chat-project"
+                onClick={() => show('projects')}
+                title={project.name}
+                aria-label={(en ? 'Switch project · ' : '切换项目 · ') + project.name}
+              >
+                <Icon name="folder" size={16} />
+              </button>
+            )}
+            {conversation && (
+              <span
+                className="chat-owner"
+                data-measure={roleName('work', en)}
+                title={modeInfo[activeMode(composerMode)][en ? 1 : 0]}
+              >
+                <span>{roleName(composerMode, en)}</span>
+              </span>
+            )}
+            <b tabIndex={-1} ref={heading} title={title}>
+              {title}
+            </b>
+            {conversation && session && (
+              <button
+                type="button"
+                ref={actionsButton}
+                className="session-trigger"
+                aria-label={en ? 'Conversation actions' : '会话操作'}
+                title={en ? 'Conversation actions' : '会话操作'}
+                aria-haspopup="menu"
+                aria-expanded={actionsOpen}
+                aria-controls={actionsOpen ? 'session-actions' : undefined}
+                onClick={() => showActions((v) => !v)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    showActions(true);
+                  }
+                }}
+              >
+                <Icon name="down" size={13} />
+              </button>
+            )}
+            {!conversation && (
+              <>
+                <button
+                  type="button"
+                  className="wb-project"
+                  onClick={() => show('projects')}
+                  title={project.name}
                 >
+                  <Icon name="folder" size={15} />
+                  <span>{project.name}</span>
+                </button>
+                <span className="wb-phase">
+                  <small>
+                    <span className="dot" />{' '}
+                    {online ? (en ? 'Connected' : '已连接') : en ? 'Offline' : '离线'}
+                  </small>
+                  {page === 'board' && overview.data?.items[0] && (
+                    <>
+                      <Badge state={workStatus(overview.data.items[0], undefined, overview.data)} en={en} />
+                      <small className="wb-goal">{activeGoal && conversationName(activeGoal, en)}</small>
+                    </>
+                  )}
+                </span>
+              </>
+            )}
+            {board && conversation && session && !covered && (
+              <ChatStatus
+                main={composerMode === 'build'}
+                c={{
+                  ...board,
+                  open: (next, link) => {
+                    if (link && (next === 'tree' || next === 'results')) {
+                      if (next === 'results' && !reviewIds.includes(link.run))
+                        shortcuts.visit('results', { session: link.session, run: link.run }, true);
+                      else
+                        shortcuts.openView(next === 'tree' ? 'tasks' : 'changes', {
+                          session: link.session,
+                          run: next === 'tree' ? '' : link.run,
+                        });
+                      showInspector();
+                    } else board.open(next, link);
+                  },
+                }}
+              />
+            )}
+            <span className="spacer" />
+            <label className="wb-scope" title={en ? 'View scope' : '视图范围'}>
+              <Icon name={page === 'team' ? 'arcs' : 'person'} size={15} />
+              <select
+                autoComplete="off"
+                aria-label={en ? 'View scope' : '视图范围'}
+                value={page === 'team' ? 'team' : 'project'}
+                onChange={(e) => route(e.target.value === 'team' ? 'team' : 'board')}
+              >
+                <option value="project">{en ? 'My work' : '我的工作'}</option>
+                <option value="team">{en ? 'Team view' : '团队观察'}</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="wb-key"
+              aria-label={en ? 'Commands' : '命令面板'}
+              title={en ? 'Commands (⌘ / Ctrl K)' : '命令面板 (⌘ / Ctrl K)'}
+              onClick={() => show('search')}
+            >
+              <Icon name="search" />
+              <kbd>⌘ K</kbd>
+            </button>
+            {page !== 'approval' && (
+              <button
+                type="button"
+                aria-label={(en ? 'Pending items ' : '待处理事项 ') + total}
+                title={en ? 'Pending items' : '待处理事项'}
+                className={total ? 'alert' : 'wb-none'}
+                onClick={() => route('approval')}
+              >
+                <Icon name="bell" />
+                {total || null}
+              </button>
+            )}
+            <button
+              type="button"
+              title={en ? 'Refresh' : '刷新'}
+              aria-label="Refresh"
+              onClick={() => {
+                warn('');
+                refresh();
+              }}
+            >
+              <Icon name="refresh" />
+            </button>
+            <button type="button" aria-label="Theme" title={en ? 'Change theme' : '切换主题'} onClick={theme}>
+              <Icon name={dark ? 'sun' : 'moon'} />
+            </button>
+            {page === 'chat' && (
+              <button
+                type="button"
+                ref={inspector}
+                aria-label="Inspector"
+                title={panel ? (en ? 'Hide side panel' : '收起右栏') : en ? 'Show side panel' : '展开右栏'}
+                aria-expanded={!!panel}
+                aria-controls={panel ? 'inspector' : undefined}
+                aria-pressed={!!panel}
+                onClick={panel ? hideInspector : showInspector}
+              >
+                <Icon name="panel" />
+                <span className="desktop">{en ? 'Inspector' : '详情'}</span>
+              </button>
+            )}
+          </header>
+          {overview.error && (
+            <div className="wrap warning" role="alert">
+              {en ? 'Overview not synced.' : '工作台未同步。'}
+              <button type="button" onClick={refresh}>
+                {en ? 'Refresh' : '刷新数据'}
+              </button>
+            </div>
+          )}
+          {board && ['files', 'health', 'recovery', 'collaboration', 'intervention'].includes(page) && (
+            <Subnav c={board} />
+          )}
+          {problem && (
+            <div className="bar warning" role="alert">
+              {problem}
+              <span className="spacer" />
+              <button type="button" onClick={() => route('recovery')}>
+                {en ? 'Inspect' : '核查'}
+              </button>
+              <button type="button" aria-label="Dismiss" onClick={() => warn('')}>
+                <Icon name="close" />
+              </button>
+            </div>
+          )}
+          {(commands.entries.length > 0 || commands.receipt) && (
+            <div className="command-receipts" role="status">
+              {commands.entries.map((entry) => {
+                const { command, phase } = entry;
+                const chat = command.action !== 'control';
+                const label = chat
+                  ? {
+                      archive: en ? 'Archive' : '归档',
+                      resume: en ? 'Restore' : '恢复',
+                      clearSession: en ? 'Clear' : '清除',
+                      pinSession: en ? 'Change pin' : '更改会话置顶',
+                      renameSession: en ? 'Rename' : '重命名',
+                    }[command.action === 'change' ? command.state : command.action]
+                  : {
+                      pause: en ? 'Pause' : '暂停',
+                      resume: en ? 'Resume' : '继续',
+                      cancel: en ? 'Cancel run' : '取消运行',
+                    }[command.command];
+                return (
+                  <div
+                    className="wrap warning"
+                    key={entry.key}
+                    data-intent={entry.key}
+                    data-testid="command-receipt"
+                  >
+                    <span>
+                      {label} ·{' '}
+                      {phase === 'unresolved'
+                        ? en
+                          ? 'Still unconfirmed'
+                          : '仍待核查'
+                        : en
+                          ? 'Reply unconfirmed'
+                          : '回信待核查'}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="outline"
+                      disabled={phase === 'checking'}
+                      onClick={() => void commands.inspect(entry)}
+                    >
+                      {en ? 'Check original request' : '核查原请求'}
+                    </button>
+                  </div>
+                );
+              })}
+              {commands.receipt && (
+                <div className="wrap warning">
                   <span>
-                    {label} ·{' '}
-                    {phase === 'unresolved'
+                    {commands.receipt.state === 'accepted'
                       ? en
-                        ? 'Still unconfirmed'
-                        : '仍待核查'
+                        ? 'Request accepted. Check current status.'
+                        : '原请求已受理，请核对当前状态。'
                       : en
-                        ? 'Reply unconfirmed'
-                        : '回信待核查'}
+                        ? 'Request declined'
+                        : '原请求被拒绝'}
                   </span>
 
                   <button
                     type="button"
-                    className="outline"
-                    disabled={phase === 'checking'}
-                    onClick={() => void commands.inspect(entry)}
+                    aria-label={en ? 'Dismiss receipt' : '关闭回执'}
+                    onClick={commands.dismiss}
                   >
-                    {en ? 'Check original request' : '核查原请求'}
+                    <Icon name="close" />
                   </button>
                 </div>
-              );
-            })}
-            {commands.receipt && (
-              <div className="wrap warning">
-                <span>
-                  {commands.receipt.state === 'accepted'
-                    ? en
-                      ? 'Request accepted. Check current status.'
-                      : '原请求已受理，请核对当前状态。'
-                    : en
-                      ? 'Request declined'
-                      : '原请求被拒绝'}
-                </span>
-
-                <button
-                  type="button"
-                  aria-label={en ? 'Dismiss receipt' : '关闭回执'}
-                  onClick={commands.dismiss}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {snapshot && board && (
-          <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
-            {boardPage && !covered && (
-              <Workspace
-                key={page === 'results' ? page + run : page}
-                c={board}
-                channel={channel}
-                access={access}
-                tools={controls}
-                delivery={delivery}
-                attach={(a) => {
-                  attach(a);
-                  openChat(session);
-                }}
-              />
-            )}
-            {page === 'approval' && !covered && <Decisions c={board} />}
-            <div hidden={page !== 'chat'} className="thread">
-              <Chat
-                replyFiles={channel.replyFile && !covered}
-                openReplyFile={(kind, index, item) => {
-                  shortcuts.openFile(kind, index, item);
-                  if (!panel) showInspector();
-                }}
-                turnPreview={channel.turnPreview}
-                projectResults={channel.projectResults}
-                key={editorKey}
-                active={page === 'chat'}
-                settingsOpen={settingsOpen}
-                build={build}
-                workMode={channel.workMode}
-                onMode={setComposerMode}
-                onBusy={setChatBusy}
-                defaultMode={preferences.value?.mode ?? 'build'}
-                defaultPermission={preferences.value?.permission ?? 'ask'}
-                defaultFollowUp={preferences.value?.followUp ?? 'queue'}
-                sendKey={preferences.value?.send ?? 'enter'}
-                recovery={channel.recovery}
-                targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
-                releaseTarget={() => {
-                  if (
-                    window.location.hash.endsWith(
-                      '/c/' + session + '/' + (panel ?? 'closed') + '/' + threadRun,
-                    )
-                  )
-                    navigate({ ...view, run: '' }, true);
-                }}
-                environment={() => openSettings('environment')}
-                preserveComposer={created?.id === session && editorKey === created.key}
-                menu={{ trigger: actionsButton, open: conversation && actionsOpen, toggle: showActions }}
-                direct={channel.models}
-                permissions={permissions}
-                modes={modes}
-                drafts={drafts}
-                branch={branch}
-                followChat={followChat}
-                commands={commands}
-                delivery={delivery}
-                bookmarks={bookmarks}
-                unavailable={missing}
-                title={setTitle}
-                reviews={available}
-                session={session}
-                epoch={epoch}
-                snapshot={snapshot}
-                tools={controls}
-                events={events}
-                anchor={quote?.session === session ? quote.value : undefined}
-                expired={quote?.session === session && !!quote.expired}
-                expire={(source, target) =>
-                  setQuote((current) =>
-                    current?.session === session && current.value === source
-                      ? { session: target, value: source, expired: true }
-                      : current,
-                  )
-                }
-                clear={() => setQuote(undefined)}
-                choose={openChat}
-                projects={() => show('projects')}
-                files={() => {
-                  shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
-                  showInspector();
-                }}
-                connectModel={() => openSettings('providers')}
-                models={models}
-                tuning={tuning}
-                setModelSelection={setSessionModel}
-                enterCreated={enterCreated}
-                inbox={() => route('approval')}
-                worker={
-                  channel.workerThread
-                    ? (id, reviewer, workerId) => {
-                        if (workerId) {
-                          shortcuts.openView('worker', { session, run: id, workerId });
-                          if (!panel) showInspector();
-                        } else if (reviewer) {
-                          shortcuts.openView('worker', { session, run: id, reviewer: true });
-                          if (!panel) showInspector();
-                        } else if (panel === 'worker' && run === id)
-                          shortcuts.openView('worker', { session, run: id });
-                        else navigate({ ...home, session, run: id, panel: 'worker' });
-                      }
-                    : undefined
-                }
-                inspect={(id) => {
-                  if (threadRun) {
-                    shortcuts.openView('changes', { session, run: id });
-                    if (!panel) showInspector();
-                  } else if (panel === 'changes' && id === run)
-                    shortcuts.openView('changes', { session, run: id });
-                  else navigate({ ...view, run: id, panel: 'changes' });
-                }}
-              />
+              )}
             </div>
-            {page === 'files' && (
-              <Files
-                projects={() => show('projects')}
-                scan={scan}
-                key={snapshot.index}
-                index={snapshot.index}
-                file={
-                  location?.page === 'files' && location.index === snapshot.index ? location.item : undefined
-                }
-                expired={!!view.point && (location?.page !== 'files' || location.index !== snapshot.index)}
-                open={(item) => remember(item ? { page: 'files', index: snapshot.index, item } : undefined)}
-                tools={controls}
-                attach={(a) => {
-                  attach(a);
-                  route('chat');
-                }}
-              />
-            )}
-            {page === 'approval' && !covered && (!run || selectedApproval.data || selectedApproval.error) && (
-              <Inbox
-                cursor={snapshot.cursor}
-                source={(id: string) => <ApprovalSource c={board} id={id} />}
-                {...(run ? { initial: selectedApproval.data?.items[0]?.approval ?? 0 } : {})}
-                key={run + ':' + (selectedApproval.data?.items[0]?.approval ?? 0)}
-                tools={controls}
-                epoch={epoch}
-                decisions={decisions}
-                returnToChat={returnToChat}
-              />
-            )}
-            {!covered && page === 'approval' && <InterruptedTurns c={board} />}
-            {page === 'recovery' && (
-              <Recovery
-                tools={controls}
-                epoch={epoch}
-                delivery={delivery}
-                board={board}
-                selected={run ? { session, run } : undefined}
-                openChat={(session, id) => navigate({ ...home, session, run: id })}
-              />
-            )}
-            {(page === 'collaboration' || page === 'intervention') && (
-              <Collaboration
-                edits={edits}
-                key={page + (view.point ?? '')}
-                initial={
-                  page === 'intervention' ? 'pending' : location?.page === 'collaboration' ? 'graph' : 'list'
-                }
-                start={location?.page === 'collaboration' ? location.query : undefined}
-                expired={!!view.point && location?.page !== 'collaboration'}
-                locate={(query) => remember({ page: 'collaboration', query })}
-                tools={controls}
-                session={session}
-              />
-            )}
-            {page === 'health' && (
-              <section className="contents">
-                <h2>{en ? 'Local connection' : '当前连接'}</h2>
-                <Health tools={controls} epoch={epoch} snapshot={snapshot} synced={synced} />
-                <p className="connection-summary" data-scope={access.mode}>
-                  {project.name} ·{' '}
-                  {synced >= snapshot.cursor ? (en ? 'Up to date' : '已同步') : en ? 'Syncing…' : '正在同步…'}
-                </p>
-                {access.mode === 'chat' && (
-                  <p>
-                    {en
-                      ? 'This tab can chat. Run the local launcher again to open the full workbench.'
-                      : '本页仅可对话。重新运行本机启动命令即可打开完整工作台。'}
-                  </p>
+          )}
+          {snapshot && board && (
+            <div className={page === 'chat' ? 'body talk' : page === 'approval' ? 'body inbox' : 'body'}>
+              {boardPage && !covered && (
+                <Workspace
+                  key={page === 'results' ? page + run : page}
+                  c={board}
+                  channel={channel}
+                  access={access}
+                  tools={controls}
+                  delivery={delivery}
+                  attach={(a) => {
+                    attach(a);
+                    openChat(session);
+                  }}
+                />
+              )}
+              {page === 'approval' && !covered && <Decisions c={board} />}
+              <div hidden={page !== 'chat'} className="thread">
+                <Chat
+                  replyFiles={channel.replyFile && !covered}
+                  openReplyFile={(kind, index, item) => {
+                    shortcuts.openFile(kind, index, item);
+                    if (!panel) showInspector();
+                  }}
+                  turnPreview={channel.turnPreview}
+                  projectResults={channel.projectResults}
+                  key={editorKey}
+                  active={page === 'chat'}
+                  settingsOpen={settingsOpen}
+                  build={build}
+                  workMode={channel.workMode}
+                  onMode={setComposerMode}
+                  onBusy={setChatBusy}
+                  defaultMode={preferences.value?.mode ?? 'build'}
+                  defaultPermission={preferences.value?.permission ?? 'ask'}
+                  defaultFollowUp={preferences.value?.followUp ?? 'queue'}
+                  sendKey={preferences.value?.send ?? 'enter'}
+                  recovery={channel.recovery}
+                  targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
+                  releaseTarget={() => {
+                    if (
+                      window.location.hash.endsWith(
+                        '/c/' + session + '/' + (panel ?? 'closed') + '/' + threadRun,
+                      )
+                    )
+                      navigate({ ...view, run: '' }, true);
+                  }}
+                  environment={() => openSettings('environment')}
+                  preserveComposer={created?.id === session && editorKey === created.key}
+                  menu={{ trigger: actionsButton, open: conversation && actionsOpen, toggle: showActions }}
+                  direct={channel.models}
+                  permissions={permissions}
+                  modes={modes}
+                  drafts={drafts}
+                  branch={branch}
+                  followChat={followChat}
+                  commands={commands}
+                  delivery={delivery}
+                  bookmarks={bookmarks}
+                  unavailable={missing}
+                  title={setTitle}
+                  reviews={available}
+                  session={session}
+                  epoch={epoch}
+                  snapshot={snapshot}
+                  tools={controls}
+                  events={events}
+                  anchor={quote?.session === session ? quote.value : undefined}
+                  expired={quote?.session === session && !!quote.expired}
+                  expire={(source, target) =>
+                    setQuote((current) =>
+                      current?.session === session && current.value === source
+                        ? { session: target, value: source, expired: true }
+                        : current,
+                    )
+                  }
+                  clear={() => setQuote(undefined)}
+                  choose={openChat}
+                  projects={() => show('projects')}
+                  files={() => {
+                    shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
+                    showInspector();
+                  }}
+                  connectModel={() => openSettings('providers')}
+                  models={models}
+                  tuning={tuning}
+                  setModelSelection={setSessionModel}
+                  enterCreated={enterCreated}
+                  inbox={() => route('approval')}
+                  worker={
+                    channel.workerThread
+                      ? (id, reviewer, workerId) => {
+                          if (workerId) {
+                            shortcuts.openView('worker', { session, run: id, workerId });
+                            if (!panel) showInspector();
+                          } else if (reviewer) {
+                            shortcuts.openView('worker', { session, run: id, reviewer: true });
+                            if (!panel) showInspector();
+                          } else if (panel === 'worker' && run === id)
+                            shortcuts.openView('worker', { session, run: id });
+                          else navigate({ ...home, session, run: id, panel: 'worker' });
+                        }
+                      : undefined
+                  }
+                  inspect={(id) => {
+                    if (threadRun) {
+                      shortcuts.openView('changes', { session, run: id });
+                      if (!panel) showInspector();
+                    } else if (panel === 'changes' && id === run)
+                      shortcuts.openView('changes', { session, run: id });
+                    else navigate({ ...view, run: id, panel: 'changes' });
+                  }}
+                />
+              </div>
+              {page === 'files' && (
+                <Files
+                  projects={() => show('projects')}
+                  scan={scan}
+                  key={snapshot.index}
+                  index={snapshot.index}
+                  file={
+                    location?.page === 'files' && location.index === snapshot.index
+                      ? location.item
+                      : undefined
+                  }
+                  expired={!!view.point && (location?.page !== 'files' || location.index !== snapshot.index)}
+                  open={(item) => remember(item ? { page: 'files', index: snapshot.index, item } : undefined)}
+                  tools={controls}
+                  attach={(a) => {
+                    attach(a);
+                    route('chat');
+                  }}
+                />
+              )}
+              {page === 'approval' &&
+                !covered &&
+                (!run || selectedApproval.data || selectedApproval.error) && (
+                  <Inbox
+                    cursor={snapshot.cursor}
+                    source={(id: string) => <ApprovalSource c={board} id={id} />}
+                    {...(run ? { initial: selectedApproval.data?.items[0]?.approval ?? 0 } : {})}
+                    key={run + ':' + (selectedApproval.data?.items[0]?.approval ?? 0)}
+                    tools={controls}
+                    epoch={epoch}
+                    decisions={decisions}
+                    returnToChat={returnToChat}
+                  />
                 )}
-                <p>
-                  {en
-                    ? 'Manage credentials, environment setup, backups and publication in the local CLI.'
-                    : '凭证管理、环境配置、备份与公网发布请使用本机入口。'}
-                </p>
-                <footer>
-                  <button type="button" className="outline" onClick={language}>
-                    {en ? '简体中文' : 'English'}
-                  </button>
-                  <button
-                    type="button"
-                    className="outline"
-                    onClick={() =>
-                      preferences.enabled ? void preferences.change({ compact: !compact }) : density(!compact)
-                    }
-                  >
-                    {compact ? '舒适 / Regular' : '紧凑 / Compact'}
-                  </button>
-                </footer>
-                <details className="connection-settings">
-                  <summary>{en ? 'Connection settings' : '连接管理'}</summary>
-                  <p>
-                    {channel.direct
+              {!covered && page === 'approval' && <InterruptedTurns c={board} />}
+              {page === 'recovery' && (
+                <Recovery
+                  tools={controls}
+                  epoch={epoch}
+                  delivery={delivery}
+                  board={board}
+                  selected={run ? { session, run } : undefined}
+                  openChat={(session, id) => navigate({ ...home, session, run: id })}
+                />
+              )}
+              {(page === 'collaboration' || page === 'intervention') && (
+                <Collaboration
+                  edits={edits}
+                  key={page + (view.point ?? '')}
+                  initial={
+                    page === 'intervention'
+                      ? 'pending'
+                      : location?.page === 'collaboration'
+                        ? 'graph'
+                        : 'list'
+                  }
+                  start={location?.page === 'collaboration' ? location.query : undefined}
+                  expired={!!view.point && location?.page !== 'collaboration'}
+                  locate={(query) => remember({ page: 'collaboration', query })}
+                  tools={controls}
+                  session={session}
+                />
+              )}
+              {page === 'health' && (
+                <section className="contents">
+                  <h2>{en ? 'Local connection' : '当前连接'}</h2>
+                  <Health tools={controls} epoch={epoch} snapshot={snapshot} synced={synced} />
+                  <p className="connection-summary" data-scope={access.mode}>
+                    {project.name} ·{' '}
+                    {synced >= snapshot.cursor
                       ? en
-                        ? 'This browser reconnects at the local address while the launcher runs. Disconnect to stop automatic access.'
-                        : '启动器运行期间，用这个浏览器再次打开本机地址会自动连接。主动断开可停用自动连接。'
+                        ? 'Up to date'
+                        : '已同步'
                       : en
-                        ? 'Disconnect to end access in this window.'
-                        : '可在此结束本窗口的访问。'}
+                        ? 'Syncing…'
+                        : '正在同步…'}
                   </p>
-                  <Confirm
-                    label={en ? 'Disconnect this window' : '断开此窗口'}
-                    title={en ? 'End access in this window?' : '要断开此窗口吗？'}
-                    run={() => channel.lock().catch(error)}
-                  >
+                  {access.mode === 'chat' && (
                     <p>
                       {en
-                        ? 'Unsaved edits may be lost. Running tasks and other windows will continue. You will need to confirm access again.'
-                        : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。再次连接时需要重新确认。'}
+                        ? 'This tab can chat. Run the local launcher again to open the full workbench.'
+                        : '本页仅可对话。重新运行本机启动命令即可打开完整工作台。'}
                     </p>
-                  </Confirm>
-                </details>
-              </section>
-            )}
-          </div>
-        )}
+                  )}
+                  <p>
+                    {en
+                      ? 'Manage credentials, environment setup, backups and publication in the local CLI.'
+                      : '凭证管理、环境配置、备份与公网发布请使用本机入口。'}
+                  </p>
+                  <footer>
+                    <button type="button" className="outline" onClick={language}>
+                      {en ? '简体中文' : 'English'}
+                    </button>
+                    <button
+                      type="button"
+                      className="outline"
+                      onClick={() =>
+                        preferences.enabled
+                          ? void preferences.change({ compact: !compact })
+                          : density(!compact)
+                      }
+                    >
+                      {compact ? '舒适 / Regular' : '紧凑 / Compact'}
+                    </button>
+                  </footer>
+                  <details className="connection-settings">
+                    <summary>{en ? 'Connection settings' : '连接管理'}</summary>
+                    <p>
+                      {channel.direct
+                        ? en
+                          ? 'This browser reconnects at the local address while the launcher runs. Disconnect to stop automatic access.'
+                          : '启动器运行期间，用这个浏览器再次打开本机地址会自动连接。主动断开可停用自动连接。'
+                        : en
+                          ? 'Disconnect to end access in this window.'
+                          : '可在此结束本窗口的访问。'}
+                    </p>
+                    <Confirm
+                      label={en ? 'Disconnect this window' : '断开此窗口'}
+                      title={en ? 'End access in this window?' : '要断开此窗口吗？'}
+                      run={() => channel.lock().catch(error)}
+                    >
+                      <p>
+                        {en
+                          ? 'Unsaved edits may be lost. Running tasks and other windows will continue. You will need to confirm access again.'
+                          : '未保存的输入可能丢失。正在执行的任务和其他窗口不受影响。再次连接时需要重新确认。'}
+                      </p>
+                    </Confirm>
+                  </details>
+                </section>
+              )}
+            </div>
+          )}
+          {board && (
+            <nav className="wb-bottom" aria-label={en ? 'Quick navigation' : '底部导航'}>
+              {destinations.slice(0, 5).map(button)}
+            </nav>
+          )}
+        </main>
         {board && (
-          <nav className="wb-bottom" aria-label={en ? 'Quick navigation' : '底部导航'}>
-            {destinations.slice(0, 5).map(button)}
-          </nav>
+          <InspectorGroupLayout
+            workspace={shortcuts}
+            frames={frames}
+            visible={inspectorOpen}
+            blocked={covered || menuOpen}
+            hide={hideInspector}
+            closeInspector={closeInspector}
+            en={en}
+            render={(group, active) => (
+              <InspectorPages
+                visible={active && !covered}
+                group={group}
+                access={access}
+                projects={projectPicker}
+                modelSettings={(editor, close) => renderSettings(editor, 'providers', close)}
+                main={session}
+                reply={(target, hidePanel) => {
+                  shortcuts.select(0);
+                  navigate({
+                    ...home,
+                    session,
+                    ...(hidePanel ? {} : { panel: 'tabs' as const }),
+                    run: target,
+                  });
+                  document
+                    .querySelector<HTMLTextAreaElement>('main .thread .composer textarea')
+                    ?.focus({ preventScroll: true });
+                }}
+                epoch={epoch}
+                synced={synced}
+                tools={controls}
+                snapshot={board.snapshot}
+                channel={channel}
+                board={board}
+                models={models}
+                preferences={preferences}
+                commands={commands}
+                delivery={delivery}
+                scan={scan}
+                edits={edits}
+                events={events}
+                reviewIds={reviewIds}
+                candidate={reviewIds.includes(run) ? run : (reviewIds[0] ?? '')}
+                attach={(a) => {
+                  attach(a);
+                  shortcuts.select(0);
+                }}
+                close={closeInspector}
+              />
+            )}
+          />
         )}
-      </main>
+      </div>
       {board && target && !covered && (
         <Details
           key={trail.length + target.run + target.task}
@@ -1594,58 +1696,6 @@ function ProjectView({
           close={() => focus((stack) => stack.slice(0, -1))}
         />
       )}
-      <InspectorDivider
-        reviewing={['changes', 'results'].includes(shortcuts.current?.path[shortcuts.current.at]?.page ?? '')}
-        panel={details}
-        visible={inspectorOpen}
-        disabled={covered || menuOpen}
-        en={en}
-      />
-      <aside
-        id={inspectorOpen ? 'inspector' : undefined}
-        className={inspectorOpen ? 'inspector' : undefined}
-        hidden={!inspectorOpen}
-        ref={details}
-        aria-label={en ? 'Inspector' : '会话侧栏'}
-        inert={covered || menuOpen || !inspectorOpen}
-      >
-        {inspectorOpen && (
-          <InspectorHeader en={en} group={shortcuts} hide={hideInspector} closeInspector={closeInspector} />
-        )}
-        {board && (
-          <InspectorPages
-            visible={inspectorOpen && !covered}
-            group={shortcuts}
-            access={access}
-            projects={projectPicker}
-            modelSettings={(editor, close) => renderSettings(editor, 'providers', close)}
-            main={session}
-            reply={(target, hidePanel) => {
-              navigate({ ...home, session, ...(hidePanel ? {} : { panel: 'tabs' as const }), run: target });
-              document
-                .querySelector<HTMLTextAreaElement>('main .thread .composer textarea')
-                ?.focus({ preventScroll: true });
-            }}
-            epoch={epoch}
-            synced={synced}
-            tools={controls}
-            snapshot={board.snapshot}
-            channel={channel}
-            board={board}
-            models={models}
-            preferences={preferences}
-            commands={commands}
-            delivery={delivery}
-            scan={scan}
-            edits={edits}
-            events={events}
-            reviewIds={reviewIds}
-            candidate={reviewIds.includes(run) ? run : (reviewIds[0] ?? '')}
-            attach={attach}
-            close={closeInspector}
-          />
-        )}
-      </aside>
       {modal && !covered && (
         <Modal
           title={
@@ -1902,6 +1952,7 @@ function App() {
       );
     return (
       <ProjectView
+        startAtHome={target.generation === 0}
         key={project.id + ':' + project.trust + ':' + bound.generation}
         channel={session}
         generation={bound.generation}

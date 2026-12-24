@@ -151,7 +151,7 @@
     "web:live": "node scripts/product-candidate.mjs --web --live",
     "web:check-candidate": "node tests/web/check-candidate.ts",
     "web:release-rehearsal": "node scripts/web-rehearsal.mjs",
-    "check:web": "node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs && node scripts/web-receipt.test.mjs && node scripts/web-chat.test.ts && node scripts/web-amount.test.mjs && node scripts/web-key-failure.test.mjs && node scripts/web-wsl-handoff.test.mjs && node scripts/web-continuity-probe.test.mjs && node scripts/check-architecture.ts",
+    "check:web": "node scripts/web-contracts.mjs && node scripts/web-directory.test.mjs && node scripts/web-receipt.test.mjs && node scripts/web-workspace.test.mjs && node scripts/web-chat.test.ts && node scripts/web-amount.test.mjs && node scripts/web-key-failure.test.mjs && node scripts/web-wsl-handoff.test.mjs && node scripts/web-continuity-probe.test.mjs && node scripts/check-architecture.ts",
     "web:contrast": "node scripts/web-focus.mjs --contrast",
     "web:keyboard": "node scripts/web-keyboard.mjs",
     "web:focus": "node scripts/web-focus.mjs",

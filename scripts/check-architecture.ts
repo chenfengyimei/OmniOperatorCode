@@ -196,12 +196,23 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       })
     );
   }
+  function portalImport(node: ts.Node) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
+    const bindings = node.importClause?.namedBindings;
+    return (
+      !!bindings &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.length === 1 &&
+      bindings.elements.every((entry) => (entry.propertyName ?? entry.name).text === 'createPortal')
+    );
+  }
   function connect(spec: string, offset: number, node: ts.Node) {
     const location = at(offset);
     checkLibrary(layer, spec, location);
     if (
       layer.name === 'web-ui' &&
       !spec.startsWith('.') &&
+      !(spec === 'react-dom' && portalImport(node)) &&
       !['react', 'react-dom/client', '@omnioperator/wb-contracts'].includes(spec)
     )
       failures.add('[browser] ' + location + ' ' + spec);
