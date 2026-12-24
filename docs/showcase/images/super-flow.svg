@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="344" viewBox="0 0 960 344" role="img" aria-labelledby="title description">
+  <title id="title">Super · BayCycle</title>
+  <desc id="description">Main assigns balance.js and routes.js to separate Workers. Their proposals are merged and checked together. The reply shows the changes, checks and the project's save status.</desc>
+  <rect width="960" height="344" rx="18" fill="#f5f8fc"/>
+
+  <!-- Parallel assignments share a starting snapshot and converge before the save. -->
+  <g stroke="#57718d" stroke-width="2.5" fill="none" stroke-linejoin="round">
+    <path d="M196 115h19q10 0 10-10V72q0-10 10-10h12M215 115q10 0 10 10v33q0 10 10 10h12"/>
+    <path d="M458 62h17q10 0 10 10v33q0 10 10 10h18M458 168h17q10 0 10-10v-33q0-10 10-10"/>
+    <path d="M694 115h51"/>
+  </g>
+  <path fill="#57718d" d="M244 56l10 6-10 6zM244 162l10 6-10 6zM510 109l10 6-10 6zM742 109l10 6-10 6z"/>
+  <path d="M607 173v64q0 10-10 10H203" stroke="#4964b2" stroke-width="2.5" fill="none"/>
+  <path d="M844 173v115q0 10-10 10H203" stroke="#087c69" stroke-width="2.5" fill="none"/>
+  <path fill="#4964b2" d="M206 241l-10 6 10 6z"/>
+  <path fill="#087c69" d="M206 292l-10 6 10 6z"/>
+
+  <g font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#19324b">
+    <rect x="24" y="57" width="172" height="116" rx="14" fill="#284a99"/>
+    <g fill="none" stroke="#c9dcff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M110 81v6m-13 6v-6h26v6m-13-6v6"/>
+      <circle cx="110" cy="77" r="4"/><circle cx="97" cy="96" r="3"/><circle cx="110" cy="96" r="3"/><circle cx="123" cy="96" r="3"/>
+    </g>
+    <g fill="white" text-anchor="middle">
+      <text x="110" y="129" font-size="24" font-weight="700">Main</text>
+      <text x="110" y="154" font-size="17">派工 · Dispatch</text>
+    </g>
+
+    <g fill="white" stroke="#b9ccdf" stroke-width="1.5">
+      <rect x="254" y="21" width="204" height="82" rx="13"/>
+      <rect x="254" y="127" width="204" height="82" rx="13"/>
+      <rect x="520" y="57" width="174" height="116" rx="14"/>
+    </g>
+    <g fill="#eaf0fd">
+      <circle cx="290" cy="62" r="21"/><circle cx="290" cy="168" r="21"/>
+    </g>
+    <g fill="none" stroke="#3456a6" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M284 56l-6 6 6 6m12-12 6 6-6 6m-4-15-4 18M284 162l-6 6 6 6m12-12 6 6-6 6m-4-15-4 18"/>
+      <path d="M594 75v9q0 7 7 7h6m13-16v9q0 7-7 7h-6v8m-5-5 5 5 5-5"/>
+    </g>
+    <g font-weight="650" font-size="20">
+      <text x="324" y="57">Worker A</text><text x="324" y="163">Worker B</text>
+    </g>
+    <g font-family="ui-monospace, Menlo, Consolas, monospace" fill="#40556d" font-size="17">
+      <text x="324" y="82">balance.js</text><text x="324" y="188">routes.js</text>
+    </g>
+
+    <rect x="752" y="57" width="184" height="116" rx="14" fill="#e2f5ef" stroke="#86c6b6" stroke-width="1.5"/>
+    <path d="M828 98V76h12l4 5h16v17zm10-9 4 4 8-8" fill="none" stroke="#087566" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="24" y="224" width="172" height="97" rx="14" fill="#e8eefb" stroke="#adbee8" stroke-width="1.5"/>
+    <g text-anchor="middle">
+      <g font-weight="650" font-size="20">
+        <text x="607" y="129">整合与检查</text>
+        <text x="844" y="129" fill="#075e52">本机保存</text>
+        <text x="110" y="267" fill="#284a99">主会话回复</text>
+      </g>
+      <g font-size="17">
+        <text x="607" y="154" fill="#40556d">Merge &amp; check</text>
+        <text x="844" y="154" fill="#075e52">Save to project</text>
+        <text x="110" y="294" fill="#284a99">Final reply</text>
+        <text x="408" y="237" fill="#304f98">改动与检查结果 · Changes &amp; checks</text>
+        <text x="525" y="288" fill="#076757">保存状态 · Save status</text>
+      </g>
+    </g>
+  </g>
+</svg>

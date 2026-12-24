@@ -12,23 +12,78 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
+  <a href="#能力提升">能力提升</a> ·
+  <a href="#架构创新">架构创新</a> ·
   <a href="docs/showcase/README.md">示例</a> ·
   <a href="docs/specifications/WEB.md">使用手册</a> ·
   <a href="#参与开发">参与开发</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-把需求交给 **Super**，主会话负责拆分任务和汇总结果。打开任意一个 **Worker** 的会话，就能看到它读了什么、改了哪几行、做了哪些检查，也可以直接追问。
+**在 OmniOperatorCode 里，你可以把跨模块的改动交给一组 AI 开发者，下一轮再找原班人马接着做。** 在 **Super** 里说出目标，主会话 **Main** 负责分工和汇总。各个 **Worker** 开发时，你可以继续向 Main 提问、调整需求，也可以打开某个 Worker 的会话，查看它读过的文件、提出的修改和执行的检查。
+
+工作台采用**统一微内核和插件化扩展**。OWA 编排本轮任务，ARCS 管理模块之间的长期协作关系，微内核统一管理授权与执行记录。每轮修改都要重新核对文件版本、权限和检查结果，最终回复会告诉你哪些文件已经保存到本机。
 
 ![湾岸单车项目的工作台，左侧为 Super 的两次派工和汇总，右侧为库存 Worker 的代码差异和子代理回报](docs/showcase/images/workbench.png)
 
 *本机工作台截图。示例使用预设模型回复和模拟执行器，两个文件实际保存到了临时项目。*
 
+## 能力提升
+
+| 当前本机直连工作台 | [早期工作台](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L19-L20) |
+| --- | --- |
+| **按模块派工**　一次可点名 2 至 8 个符合条件的已有源文件。独立任务可并行，有前置要求的任务依次执行 | Super 分配 1 个开发会话，可另设独立评审 |
+| **开发中随时沟通**　Main 展示派工与汇总。每名 Worker 都有独立会话，可以追问、引导当前修改或安排下一项工作 | 在主回复的「工具活动」中查看分工和回报 |
+| **调节上下文**　按模型选择四档窗口或精确到单个 Token。压缩时保留当前任务，将工具调用和对应结果放在一起 | [上下文圆环](https://github.com/chenfengyimei/OmniOperatorCode/blob/8ca8a11b8e67e78e799058a16b7834ad63355217/docs/specifications/WEB.md#L122)只显示估算占用 |
+| **一次授权完成保存**　默认权限下点一次「允许并保存」，本机服务负责检查和保存。文件被其他程序改过时保留外部修改 | 已有项目通常需重新测试、验收并核对文件、确认写回 |
+
+**六个模块的一次实测**　Main 默认最多同时调度 5 名 Worker。[浏览器测试](docs/acceptance/WEB.md#预算中心与临时提额)在 Super 中要求把六个模块的版本号从 1 改成 2。同意本轮临时提额后，**6 名 Worker 同时开发**。测试逐一核对了六个文件的新内容和对应的 Worker，项目上限仍为 5。拒绝提额时，调度器按原上限分批执行。
+
+[这项测试](scripts/web-main-ui.test.mjs)实际运行了 Chromium、本机网关和调度器，并读写了临时项目文件。模型回复和工程检查结果由测试程序模拟，实际开发的耗时与费用取决于模型服务和任务。
+
+## 架构创新
+
+一次跨文件开发会留下三种有用的信息。**任务**记录这次要做什么，**协作关系**记录谁负责什么，**执行记录**说明实际发生了什么。三者各自保存，因而可以换会话继续合作，也可以从一条回复追到具体代码。
+
+### 一次任务与长期协作
+
+[OWA](docs/architecture/OWA.md) 在每个项目里设置一个逻辑 Main 和一个调度器。Main 理解需求、提出计划并解释结果。调度器核对任务依赖、权限与预算，决定哪些工作可以开始。Main 自身没有开发工具，派工后就可以按顺序回答你接着发来的问题。
+
+[ARCS](docs/architecture/ARCS.md) 单独记录模块、角色、依赖和接口约定。以单车调度为例，库存模块需要向路线模块说明「负数代表缺车」。只要这个约定保持稳定，两边就能分别开发。若改成用正数表示缺口，路线模块也需要一同调整，即使两份文件单独都能通过语法检查。
+
+工作台通过 [Worker 目录](product/composition/src/worker-directory.ts)记录模块归属。同一任务优先找原 Worker。同一受信项目的另一个主会话也能复用已交付过该模块的 Worker 身份，聊天记录、权限和队列各自独立。一次性的代码检索和固定检查可以交给[临时子代理](docs/specifications/WEB.md#worker-复用和临时子代理)，它只向发起者回报，不能改文件或继续派工。
+
+### 多份修改如何成为一次交付
+
+![Main 把库存和路线分别交给两名 Worker，方案合并检查后由本机服务保存。主回复分别呈现修改与检查结果、实际保存状态](docs/showcase/images/super-flow.svg)
+
+1. **按同一份代码分工。** [开发团队](product/composition/src/development-team.ts)以同一份项目快照为起点。每名 Worker 只为分配到的文件提出替换方案，标明原文和新内容。整合时核对原文、版本和修改范围。
+2. **检查合并后的代码。** 在隔离副本里应用修改，针对最终内容统一检查。继续编辑会使之前的检查失效。比如要求新建含 10 行非空文本的文件，即使工具回报通过，[只有 9 行的结果也会被拒绝](docs/acceptance/WEB.md#super-调度与结果回报)。
+3. **分别确认改动和保存。** [Main 的总结](product/composition/src/main-report.ts)依据原需求、Worker 回报、实际改动的文件清单和检查结果生成。[本机项目服务](product/composition/src/project-save.ts)确认保存后，界面才显示「已在当前项目修改」。总结中断时仍能查看文件和检查结果。
+
+**关掉浏览器会怎样？** 只要本机项目服务仍在运行，已经授权的任务就可以[继续检查和保存](docs/acceptance/WEB.md#本轮修改和保存)。审批回信丢失时，工作台会查询原决定。写入结果不明时，系统会暂停后续写入，避免同一个修改执行两次。
+
+### 一个微内核，多种扩展
+
+微内核把身份、授权、资源占用、执行、审计和恢复等工作划分为 [16 项职责](docs/specifications/MICROKERNEL.md)，通过 [20 组基础协议](docs/protocols/GOVERNANCE.md)协作。界面、模型适配器和编程工具都在内核之外。新增工具可以沿用已有的授权、去重和恢复机制，无需为每个插件重新实现一套。
+
+工作台通过[本机网关](docs/roadmap/phase7/ARCHITECTURE.md)访问项目服务，浏览器不持有宿主凭证。项目服务负责选择受信实现，[扩展协议](docs/protocols/extensions/README.md)定义插件的版本、依赖、启停和工具绑定。插件声明所需的权限，实际授权仍由微内核核对。
+
+- **接入模型**　[Agent Runtime](docs/architecture/RUNTIME.md) 管理会话、上下文、工具调用与用量。每次调用都能关联到具体步骤和原操作。模型连接中断且用量未知时保留预算，重开会话不会自动重发。
+- **接入执行环境**　[隔离执行层](docs/architecture/EXECUTION.md)管理工作副本、进程和资源限制。缺少必需的隔离能力时，工程任务会停止，仍可使用 Chat 讨论方案。
+- **接入新工具**　宿主通过[公开接口](docs/specifications/KERNEL_BASELINE.md#稳定边界)装配能力，调用方使用绑定身份的 SDK。[只读扩展示例](tests/integration/extension.test.ts)只引用协议、装配和 SDK 三个包。测试用模拟后端验证了授权前不可见、错误输入被拒绝、同一请求重复提交只执行一次。
+
 ## 一次开发是怎样完成的
 
 > 给湾岸单车做早高峰调度。跨模块修改 balance.js 和 routes.js。少于 4 辆的站补到 6 辆，调出站至少留 8 辆。先补缺车最多的站，就近调车，车不够时列出缺口。
 
-**Super** 把库存规则和路线分配交给两名 Worker，并在原会话汇总两份回报。点「查看 Worker 会话」，可以追问“恰好 4 辆要补车吗？”点「查看变更」，可以直接核对边界条件和两个文件的补丁。
+**Super** 把库存规则和路线分配交给两名 Worker，并在原会话汇总两份回报。我们在「查看 Worker 会话」里追问「恰好 4 辆要补车吗？」库存 Worker 回答不用。打开「查看变更」，两个文件合计 **新增 20 行，删除 2 行**，可以直接核对这条规则。
+
+| 站点库存 | `balance.js` 的返回值 | `routes.js` 如何处理 |
+| --- | --- | --- |
+| 3 辆 | `-3` | 列入缺车站，补 3 辆到 6 辆 |
+| 4 辆 | `0` | 保留现有库存 |
+| 9 辆 | `1` | 最多调出 1 辆，留足 8 辆 |
 
 把保存的两个函数放进八站点演示页后，车源充足时可分 4 趟调动 12 辆车。切到「车源不足」，就能看到还有哪两个站点各缺 3 辆。
 
@@ -70,20 +125,20 @@ pnpm start --project ../omni-demo
 首条消息受理后，Super 保持独立，Work 和 Chat 之间仍可切换。需要换到另一类会话时，点「新建会话」。
 
 - **追踪一次改动**　[主会话](docs/specifications/WEB.md#super-的派工和回复)展示派工和回报。进入 [Worker 会话](docs/specifications/WEB.md#查看-worker-会话)可逐条展开[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也能从[代码差异](docs/specifications/WEB.md#在变更中看代码)引用某一行继续讨论。
-- **延续任务**　同一个任务优先复用之前的 Worker。复杂调查可以交给[临时子代理](docs/specifications/WEB.md#worker-复用和临时子代理)，子代理只向 Worker 回报，不能编辑文件或继续派工。
-- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)管理并发、请求、Token 和费用。默认最多同时派出 5 个 Worker，每个 Worker 最多同时运行 5 个子代理。临时提额由用户决定。
-- **调整会话**　模型及推理强度可分别选择。上下文滑条有四档，设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
+- **延续任务**　在原主会话用 `@worker:前八位ID` 指定已有 Worker，或说「新任务」另派。想调整正在进行的工作，可以[引导下一步](docs/specifications/WEB.md#运行中发送消息)，已提交的工具操作会继续执行。
+- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结共享每轮 12 次模型请求。临时增加并发不会提高请求、Token 或费用上限。
+- **调整会话**　推理强度优先使用供应商提供的档位。1M 模型的上下文滑条提供 300k、600k、800k 和 1M 四档。设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
 
 ## 权限与当前边界
 
 - 工作台和项目服务运行在本机。使用远端模型会把获准的消息、文件内容或历史上下文发给所选供应商，可能产生费用。本机模型服务也可能转发数据。请核对发送范围，不要在对话中粘贴密钥。
 - 想先读代码，可以在 Super 或 Work 中输入 `只读分析 a.js、b.js 比较行为`。这会把选中文件发给模型，不运行项目程序。[只读分析和发送范围](docs/specifications/WEB.md#发送前核对范围和只读分析)
-- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，首轮只创建一个小于 3,600 字节的自包含文件。自动配置下，多文件开发支持点名 2 至 8 个已收录且可用同类检查的 JS/TS、Python 或 C/C++ 源文件。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
+- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，首轮只创建一个小于 3,600 字节的自包含文件。自动配置下，多文件开发支持点名 2 至 8 个已收录且可用同类检查的 JS/TS、Python 或 C/C++ 源文件，每个文件也须小于 3,600 字节。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
 - 遇到文件冲突、权限变化或写入结果不明时，工作台会暂停保存。先核对原操作，避免重复发送。请勿分享一次性入口或转发本机端口。[授权与重连](docs/specifications/WEB.md#授权与撤销) · [构建环境](docs/specifications/WEB.md#会话模式与构建环境) · [平台验证进度](docs/acceptance/WEB.md)
 
 ## 代码导览
 
-项目使用 TypeScript 和 pnpm 工作区。微内核管理权限、任务与恢复，模型适配、调度、编程能力和界面通过各自的公开接口接入。
+项目使用 TypeScript 和 pnpm 工作区。要跟踪一条 Super 消息，可以从[补充消息的去向](product/composition/src/work-queue.ts)读到[团队调度](product/composition/src/team-tasks.ts)，再看[本机保存](product/composition/src/project-save.ts)。
 
 | 从哪里读 | 负责什么 | 深入了解 |
 | --- | --- | --- |
@@ -94,6 +149,8 @@ pnpm start --project ../omni-demo
 | `sandbox/`、`infrastructure/` | 工作区、执行环境、存储和平台适配 | [执行架构](docs/architecture/EXECUTION.md) · [隔离模型](docs/architecture/ISOLATION.md) |
 | `kernel/`、`protocols/` | 微内核职责与基础协议 | [内核边界](docs/specifications/MICROKERNEL.md) · [协议目录](docs/protocols/README.md) |
 | `testing/`、`tests/`、`scripts/` | 测试装配、集成场景和本地检查 | [工程规范](docs/development/ENGINEERING.md) · [工具链](docs/development/TOOLCHAIN.md) |
+
+**底层能力可以独立验证。** [调度测试](docs/acceptance/PHASE4-OPTIMIZATION.md)中，四个文件至少需要 4 次读取、4 次编辑和 1 次检查。只剩 8 次工具调用时，调度器在发起模型请求前就指出缺口。[编程扩展测试](docs/acceptance/PHASE5-OPTIMIZATION.md)在一个 5,000 行的 Unicode 文件上同时预览首尾两处补丁，保留原来的 BOM 和换行符。这是独立的补丁预览，工作台自动开发仍遵循上述文件限制。
 
 ## 参与开发
 
