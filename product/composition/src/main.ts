@@ -4,8 +4,7 @@ import { openProject } from '@omnioperator/owa-composition';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
-import { chat } from '@omnioperator/rt-providers';
-import { providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
+import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
 
 import type { TurnTuning } from './connections.js';
@@ -76,7 +75,11 @@ export function engineeringSource(
   },
 ): ModelSource {
   modelCheck(s);
-  const local = s.provider === 'local' ? chat({ model: s.model, base: s.endpoint, local: true }) : undefined;
+  const tuning = meter?.context?.tuning;
+  const local =
+    s.provider === 'local'
+      ? localSession(s.endpoint, s.model, tuning?.reasoning, tuning?.reported)
+      : undefined;
   const updates: ReturnType<import('./team-tasks.js').Guidance['take']> = [];
   const agent = (role: string): ModelSource => {
     // Work already buffers a whole turn before binding an edit. DeepSeek can
@@ -91,7 +94,8 @@ export function engineeringSource(
         credential ?? (() => ''),
         { project, session, agent: role },
         stream,
-        meter?.context?.tuning.reasoning,
+        tuning?.reasoning,
+        tuning?.reported,
       );
     return {
       model: s.model,
@@ -669,7 +673,7 @@ function createMain(projectId: string, reservation = 16384) {
     const { settings: s, signal, session } = current;
     const actual =
       s.provider === 'local'
-        ? chat({ base: s.endpoint, model: s.model, local: true })
+        ? localSession(s.endpoint, s.model, current.tuning?.reasoning, current.tuning?.reported)
         : providerSession(
             s.provider,
             s.model,
@@ -681,6 +685,7 @@ function createMain(projectId: string, reservation = 16384) {
             },
             true,
             current.tuning?.reasoning,
+            current.tuning?.reported,
           );
     let removed = 0;
     const source: ModelSource = {

@@ -105,7 +105,10 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return budgetCenter(value);
     case 'developmentTeam': {
       const result = developmentTeam(value);
-      ensure(version === '1.27.0' || version === '1.28.0' || result.members.length <= 4, 'VERSION');
+      ensure(
+        version === '1.27.0' || version === '1.28.0' || version === '1.29.0' || result.members.length <= 4,
+        'VERSION',
+      );
       ensure(
         result.session === body.session &&
           result.run === body.run &&
@@ -164,6 +167,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       if (
         version === '1.27.0' ||
         version === '1.28.0' ||
+        version === '1.29.0' ||
         version === '1.26.0' ||
         version === '1.25.0' ||
         !value ||
@@ -175,7 +179,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return previous;
     }
     case 'preferences': {
-      if (version === '1.27.0' || version === '1.28.0' || version === '1.26.0' || version === '1.25.0')
+      if (
+        version === '1.27.0' ||
+        version === '1.28.0' ||
+        version === '1.29.0' ||
+        version === '1.26.0' ||
+        version === '1.25.0'
+      )
         return preferences(value);
       if (value && typeof value === 'object' && 'followUp' in value) {
         const { followUp: _, ...previous } = value;
@@ -203,8 +213,10 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           : !result.permission,
         'CONFLICT',
       );
-      if (version === '1.28.0') return result;
-      const { capabilities: _cap, fallbackWindow: _fallback, selectedTuning: _tuning, ...prior } = result;
+      if (version === '1.29.0') return result;
+      const page28 = { ...result, items: result.items.map(({ reportedEfforts: _, ...row }) => row) };
+      if (version === '1.28.0') return page28;
+      const { capabilities: _cap, fallbackWindow: _fallback, selectedTuning: _tuning, ...prior } = page28;
       return prior;
     }
     case 'modelCatalogue':
@@ -225,7 +237,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
     }
     case 'thread': {
       const page28 = threadPage(value);
-      if (version === '1.28.0') return page28;
+      if (version === '1.28.0' || version === '1.29.0') return page28;
       const { contextUsage: _context, ...page27 } = page28;
       if (version === '1.27.0') return page27;
       const { budgetRequest: _budget, ...latest } = page27;
@@ -476,6 +488,7 @@ export async function startWeb(options: {
               '1.26.0',
               '1.27.0',
               '1.28.0',
+              '1.29.0',
             ],
             build,
           });
@@ -562,7 +575,8 @@ export async function startWeb(options: {
               e.version === '1.25.0' ||
               e.version === '1.26.0' ||
               e.version === '1.27.0' ||
-              e.version === '1.28.0') &&
+              e.version === '1.28.0' ||
+              e.version === '1.29.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -825,6 +839,7 @@ export async function startWeb(options: {
         e.version !== '1.26.0' &&
         e.version !== '1.27.0' &&
         e.version !== '1.28.0' &&
+        e.version !== '1.29.0' &&
         e.version !== '1.19.0' &&
         e.version !== '1.18.0' &&
         e.version !== '1.16.0' &&
@@ -875,7 +890,8 @@ export async function startWeb(options: {
           e.version === '1.25.0' ||
           e.version === '1.26.0' ||
           e.version === '1.27.0' ||
-          e.version === '1.28.0'
+          e.version === '1.28.0' ||
+          e.version === '1.29.0'
           ? checked
           : previousModes(command.action, checked),
       );

@@ -514,6 +514,7 @@ export function transport(
     timeoutMs?: number;
     reasoning?: Effort;
     nativeThinking?: boolean;
+    disableThinking?: boolean;
   },
   protocol: ProviderProtocol = 'openai-completions',
 ): ModelSource {
@@ -561,7 +562,9 @@ export function transport(
           const converted = anthropicMessages(request);
           body = {
             model,
-            ...(reasoning && { output_config: { effort: reasoning } }),
+            ...(reasoning === 'off'
+              ? { thinking: { type: 'disabled' } }
+              : reasoning && { output_config: { effort: reasoning } }),
             max_tokens: request.maxTokens,
             stream,
             ...(converted.system ? { system: converted.system } : {}),
@@ -576,7 +579,10 @@ export function transport(
             ...(request.tools.length ? { tools: geminiTools(request) } : {}),
             generationConfig: {
               maxOutputTokens: request.maxTokens,
-              ...(reasoning && { thinkingConfig: { thinkingLevel: reasoning.toUpperCase() } }),
+              ...(reasoning && {
+                thinkingConfig:
+                  reasoning === 'off' ? { thinkingBudget: 0 } : { thinkingLevel: reasoning.toUpperCase() },
+              }),
             },
           };
         } else {
@@ -586,10 +592,14 @@ export function transport(
             model,
             stream,
             ...(stream ? { stream_options: { include_usage: true } } : {}),
-            ...(reasoning === 'off' || (nativeThinking === undefined && session && model === go.model)
+            ...((reasoning === 'off' && config.disableThinking) ||
+            (nativeThinking === undefined && session && model === go.model)
               ? { thinking: { type: 'disabled' } }
               : reasoning
-                ? { reasoning_effort: reasoning, ...(nativeThinking && { thinking: { type: 'enabled' } }) }
+                ? {
+                    reasoning_effort: reasoning === 'off' ? 'none' : reasoning,
+                    ...(nativeThinking && reasoning !== 'off' && { thinking: { type: 'enabled' } }),
+                  }
                 : {}),
             ...(url.hostname === 'api.openai.com'
               ? { max_completion_tokens: request.maxTokens }

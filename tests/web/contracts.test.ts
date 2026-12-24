@@ -62,7 +62,8 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const current = { ...command(body), version: '1.28.0' };
+    const current = { ...command(body), version: '1.29.0' };
+    expect(envelope({ ...current, version: '1.28.0' }).body).toEqual(body);
     expect(envelope(current)).toEqual(current);
     const v127 = { ...current, version: '1.27.0' };
     if ((body.action === 'submit' || body.action === 'feedback') && body.binding) {

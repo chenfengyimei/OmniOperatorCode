@@ -1,7 +1,15 @@
 import { check as contract, hash } from '@omnioperator/rt-contracts';
 import { type ProviderId, providerDefinition } from './catalogue.js';
-import { type Effort, modelCapabilities } from './capabilities.js';
-export { type Effort, modelCapabilities, fallbackWindow } from './capabilities.js';
+import { type Effort, modelCapabilities, reportedEfforts, resolveEffort } from './capabilities.js';
+export {
+  adaptiveEffort,
+  type Effort,
+  genericEfforts,
+  modelCapabilities,
+  modelEfforts,
+  resolveEffort,
+  fallbackWindow,
+} from './capabilities.js';
 import { sessions } from './session.js';
 import { providerHeaders, transport } from './transport.js';
 
@@ -18,25 +26,36 @@ export function providerSession(
   scope: { project: string; agent: string; session: string },
   stream = true,
   reasoning?: Effort,
+  reported?: readonly Effort[],
 ) {
   const definition = providerDefinition(id);
   check(definition && !definition.local && validModel(model, definition.protocol), 'DENIED');
   const profile = modelCapabilities(id, model);
-  check(reasoning === undefined || profile?.efforts.includes(reasoning), 'INVALID');
+  const selected = reasoning === undefined ? undefined : resolveEffort(id, model, reasoning, reported);
+  check(reasoning === undefined || selected !== undefined, 'INVALID');
   const config = {
     base: definition.base,
     model,
     credential,
     stream,
     timeoutMs: 50000,
-    ...(reasoning && { reasoning }),
+    ...(selected && { reasoning: selected }),
     nativeThinking: profile?.nativeThinking === true,
+    disableThinking: id === 'deepseek' || id === 'go',
   };
   if (id === 'go') {
     for (const value of [scope.project, scope.agent, scope.session]) contract('Id', value);
     sessions.set(config, hash(['go-v1', scope.project, scope.agent, scope.session]));
   }
   return transport(config, definition.protocol);
+}
+// The original ChatConfig stays frozen. The catalogue entry accepts the
+// same per-turn effort for a local OpenAI-compatible endpoint, without a key.
+export function localSession(base: string, model: string, reasoning?: Effort, reported?: readonly Effort[]) {
+  check(validModel(model, 'openai-completions'), 'DENIED');
+  const selected = reasoning === undefined ? undefined : resolveEffort('local', model, reasoning, reported);
+  check(reasoning === undefined || selected !== undefined);
+  return transport({ base, model, local: true, ...(selected && { reasoning: selected }) });
 }
 export function validModel(id: string, protocol: string) {
   return (
@@ -118,6 +137,7 @@ export async function discoverModels(id: ProviderId, key?: string, port?: number
     const raw = page['data'] ?? page['models'];
     check(Array.isArray(raw) && raw.length <= 8192);
     const found = new Set<string>();
+    const levels: { model: string; efforts: Effort[] }[] = [];
     let truncated = !!page['nextPageToken'] || page['has_more'] === true;
     for (const item of raw) {
       const fields = item && typeof item === 'object' && !Array.isArray(item) ? item : undefined;
@@ -134,9 +154,11 @@ export async function discoverModels(id: ProviderId, key?: string, port?: number
         break;
       }
       found.add(model);
+      const efforts = reportedEfforts(fields);
+      if (efforts.length) levels.push({ model, efforts });
     }
     check(found.size > 0);
-    return { models: [...found], truncated };
+    return { models: [...found], truncated, ...(levels.length && { reportedEfforts: levels }) };
   } finally {
     await response?.body?.cancel().catch(() => {});
   }

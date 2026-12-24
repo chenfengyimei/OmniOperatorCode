@@ -512,6 +512,7 @@ test.each([
   '1.26.0',
   '1.27.0',
   '1.28.0',
+  '1.29.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -582,7 +583,8 @@ test.each([
       version !== '1.25.0' &&
       version !== '1.26.0' &&
       version !== '1.27.0' &&
-      version !== '1.28.0'
+      version !== '1.28.0' &&
+      version !== '1.29.0'
     )
       delete (commands[3] as { permission?: string }).permission;
     const inspect = {
@@ -603,7 +605,8 @@ test.each([
       version === '1.25.0' ||
       version === '1.26.0' ||
       version === '1.27.0' ||
-      version === '1.28.0'
+      version === '1.28.0' ||
+      version === '1.29.0'
     )
       commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
     if (version === '1.18.0') expect(() => tab.ordered(++n, inspect, target)).toThrow('VERSION');
@@ -619,7 +622,8 @@ test.each([
       version === '1.25.0' ||
       version === '1.26.0' ||
       version === '1.27.0' ||
-      version === '1.28.0'
+      version === '1.28.0' ||
+      version === '1.29.0'
     )
       commands.push(
         { action: 'modelConnections', session: randomUUID(), includePermission: true },
@@ -663,6 +667,7 @@ test.each([
       version === '1.26.0' ||
       version === '1.27.0' ||
       version === '1.28.0' ||
+      version === '1.29.0' ||
       version === '1.13.0' ||
       version === '1.14.0' ||
       version === '1.15.0' ||
@@ -692,7 +697,8 @@ test.each([
       version === '1.25.0' ||
       version === '1.26.0' ||
       version === '1.27.0' ||
-      version === '1.28.0'
+      version === '1.28.0' ||
+      version === '1.29.0'
     ) {
       const save = { ...inspect, text: '更新首页', saveToProject: 1, binding: { revision: 1 } };
       const confirm = {
@@ -705,7 +711,7 @@ test.each([
         saveToProject: true,
       } as const;
       commands.push(save, confirm);
-      if (version === '1.27.0' || version === '1.28.0') {
+      if (version === '1.27.0' || version === '1.28.0' || version === '1.29.0') {
         commands.push(
           { action: 'budgetCenter' },
           {
@@ -731,9 +737,15 @@ test.each([
           tab.ordered(++n, { ...save, budgetPrompt: true, family: 'direct', mode: 'work' }, target),
         ).toThrow('DENIED');
       }
-      if (version === '1.25.0' || version === '1.26.0' || version === '1.27.0' || version === '1.28.0') {
+      if (
+        version === '1.25.0' ||
+        version === '1.26.0' ||
+        version === '1.27.0' ||
+        version === '1.28.0' ||
+        version === '1.29.0'
+      ) {
         const followUp = { mode: 'steer' as const, target: randomUUID() };
-        if (version === '1.26.0' || version === '1.27.0' || version === '1.28.0') {
+        if (version === '1.26.0' || version === '1.27.0' || version === '1.28.0' || version === '1.29.0') {
           const run = randomUUID(),
             over = randomUUID();
           commands.push(

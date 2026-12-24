@@ -336,6 +336,10 @@ export type Models = ReturnType<typeof useModels>;
 type SavedTuning = NonNullable<ModelConnections['selectedTuning']>;
 type Tuning = Pick<SavedTuning, 'reasoning' | 'contextWindow'>;
 export type Reasoning = NonNullable<Tuning['reasoning']>;
+// Provider metadata is preferred. When a provider does not publish effort
+// levels, keep the control usable with the common ordered vocabulary. The
+// omitted value remains the provider's own default.
+const genericEfforts: readonly Reasoning[] = ['off', 'low', 'medium', 'high', 'xhigh', 'max'];
 const effortLabels = {
   off: ['关闭', 'Off'],
   low: ['低', 'Low'],
@@ -375,10 +379,19 @@ export function useTuning(
     (directory?.selected ?? directory?.current) === (selected?.connection ?? directory?.current);
   const options = draft?.scope === scope ? draft.value : matches ? saved : undefined;
   const maximum = profile?.window ?? directory?.fallbackWindow ?? 32768;
-  const efforts = profile?.efforts ?? [];
+  const reported = directory?.items
+    .find(
+      (item) => item.id === (selected?.connection ?? directory.current) && item.provider === active?.provider,
+    )
+    ?.reportedEfforts?.find((entry) => entry.model === active?.model)?.efforts;
+  const levels = reported ?? profile?.efforts;
   const enabled = !!(active && directory?.fallbackWindow);
+  const efforts = enabled ? (levels?.length ? levels : genericEfforts) : [];
+  const effortSource = levels?.length ? 'provider' : 'generic';
   const reasoning =
-    enabled && options?.reasoning && efforts.includes(options.reasoning) ? options.reasoning : undefined;
+    enabled && options?.reasoning && (efforts.includes(options.reasoning) || options.reasoning === 'off')
+      ? options.reasoning
+      : undefined;
   const contextWindow =
     enabled && options?.contextWindow && options.contextWindow <= maximum ? options.contextWindow : undefined;
   const binding = { ...(reasoning && { reasoning }), ...(contextWindow && { contextWindow }) };
@@ -387,6 +400,7 @@ export function useTuning(
     enabled,
     maximum,
     known: !!profile,
+    effortSource,
     efforts,
     reasoning,
     contextWindow,

@@ -53,6 +53,13 @@ function checked(state: State): State {
   );
   for (const row of connections) {
     const provider = providerDefinition(row.provider);
+    if (row.reportedEfforts) {
+      const ids = row.reportedEfforts.map((entry) => entry.model);
+      requireThat(
+        new Set(ids).size === ids.length && ids.every((id) => id === row.model || row.models?.includes(id)),
+        'REVIEW',
+      );
+    }
     requireThat(
       provider &&
         uuid.test(row.slot) &&

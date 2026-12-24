@@ -47,6 +47,9 @@ const {
   twentyEighth,
   twentyEighthRequest,
   twentyEighthIPC,
+  twentyNinth,
+  twentyNinthRequest,
+  twentyNinthIPC,
   twentySeventh,
   twentySeventhIPC,
   twentySeventhRequest,
@@ -117,6 +120,7 @@ const {
   modelBindingSchema,
   modelConnectionsSchema,
   modelConnectionsSchema28,
+  modelConnectionsSchema29,
   modelCatalogueSchema,
   modelDiscoverySchema,
   legacyModelScopeSchema,
@@ -154,7 +158,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.28.0';
+const latest = '1.29.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -183,6 +187,7 @@ await check('1.24.0', twentyFifth, twentyFifthRequest, twentyFifthIPC);
 await check('1.25.0', twentySixth, twentySixthRequest, twentySixthIPC);
 await check('1.26.0', twentySeventh, twentySeventhRequest, twentySeventhIPC);
 await check('1.27.0', twentyEighth, twentyEighthRequest, twentyEighthIPC);
+await check('1.28.0', twentyNinth, twentyNinthRequest, twentyNinthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -235,11 +240,13 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
       ModelConnections:
-        minor >= 28
-          ? modelConnectionsSchema28
-          : minor >= 17
-            ? modelConnectionsSchema
-            : previousModelConnectionsSchema,
+        minor >= 29
+          ? modelConnectionsSchema29
+          : minor >= 28
+            ? modelConnectionsSchema28
+            : minor >= 17
+              ? modelConnectionsSchema
+              : previousModelConnectionsSchema,
       ModelCatalogue: modelCatalogueSchema,
       ModelDiscovery: modelDiscoverySchema,
     }),

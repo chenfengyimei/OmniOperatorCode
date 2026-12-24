@@ -2,9 +2,12 @@ import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, pending, privateText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
+  adaptiveEffort,
   discoverModels,
+  type Effort,
   fallbackWindow,
   modelCapabilities,
+  resolveEffort,
   providerDefinition,
   providers,
   validModel,
@@ -33,17 +36,25 @@ export type Selection = Extract<WebCommand, { action: 'submit' }>['binding'];
 type SavedTuning = {
   trust: number;
   destination: string;
+  modelKey?: string;
+  ordinal?: true;
   options: NonNullable<ModelConnections['selectedTuning']>;
 };
-export type TurnTuning = { window: number; reasoning?: NonNullable<NonNullable<Selection>['reasoning']> };
-export function turnTuning(model: Pick<ModelSettings, 'provider' | 'model'>, choice?: Selection): TurnTuning {
-  const profile = modelCapabilities(model.provider, model.model);
-  const maximum = profile?.window ?? fallbackWindow;
+export type TurnTuning = { window: number; reasoning?: Effort; reported?: Effort[] };
+export function turnTuning(
+  model: Pick<ModelSettings, 'provider' | 'model'>,
+  choice?: Selection,
+  reported?: Effort[],
+): TurnTuning {
+  const maximum = modelCapabilities(model.provider, model.model)?.window ?? fallbackWindow;
   const window = choice?.contextWindow ?? maximum;
-  const reasoning = choice?.reasoning;
+  const reasoning =
+    choice?.reasoning === undefined
+      ? undefined
+      : resolveEffort(model.provider, model.model, choice.reasoning, reported);
+  requireThat(choice?.reasoning === undefined || reasoning !== undefined, 'INVALID');
   requireThat(Number.isSafeInteger(window) && window >= 8192 && window <= maximum, 'INVALID');
-  requireThat(reasoning === undefined || profile?.efforts.includes(reasoning), 'INVALID');
-  return { window, ...(reasoning && { reasoning }) };
+  return { window, ...(reasoning && { reasoning, ...(reported && { reported }) }) };
 }
 // Only provisioning a fresh slot can raise this. No project binding has
 // changed at this point, even if the platform left an orphaned item.
@@ -58,6 +69,9 @@ export function runModel(db: Journal, run: string) {
 export function connections(db: Journal, vault: Vault | undefined, shared: GlobalModels) {
   const secrets = new Map<string, string>();
   const discovering = new Set<string>();
+  // A discovery alone never edits a connection. Only a matching save can
+  // promote these bounded values to the shared, revisioned directory.
+  const discovered = new Map<string, { revision: number; slot: string; models: Map<string, Effort[]> }>();
   const current = () => db.get<string>('settings', 'connection');
   const settings = () => db.get<ModelSettings>('settings', 'model');
   // Read before opening a journal transaction. The profile is authoritative.
@@ -165,6 +179,10 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
         : providerDefinition(provider)?.local === true ||
           (provider === 'go' && !!process.env['OPENCODE_GO_API_KEY']),
       destination: digest([state.revision, id, row?.slot ?? null, model, provider, endpoint]),
+      // Only non-authorizing display preferences can survive refreshing
+      // the same account. Permissions still require the exact revision.
+      modelKey: digest([id, row?.slot ?? null, model, provider, endpoint]),
+      reported: row?.reportedEfforts?.find((entry) => entry.model === model)?.efforts,
     };
   }
   function select(session: string, choice: NonNullable<Selection>) {
@@ -252,21 +270,32 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
         (!selectedModel ||
           selectedRow.model === selectedModel ||
           selectedRow.models?.includes(selectedModel)));
-    const selectedTuning =
-      currentOptions?.trust === trust &&
-      match &&
-      currentOptions.destination ===
-        resolve(
-          state,
-          {
-            revision: state.revision,
-            ...(selected && { connection: selected }),
-            ...(selectedModel && { model: selectedModel }),
-          },
-          () => false,
-        )?.destination
-        ? currentOptions.options
-        : undefined;
+    let selectedTuning: ModelConnections['selectedTuning'];
+    if (currentOptions?.trust === trust && match) {
+      const target = resolve(
+        state,
+        {
+          revision: state.revision,
+          ...(selected && { connection: selected }),
+          ...(selectedModel && { model: selectedModel }),
+        },
+        () => false,
+      );
+      if (
+        target &&
+        (currentOptions.destination === target.destination || currentOptions.modelKey === target.modelKey)
+      ) {
+        const { reasoning, ...options } = currentOptions.options;
+        const levels = target.reported ?? modelCapabilities(target.provider, target.model)?.efforts;
+        let restored = reasoning;
+        if (reasoning && levels?.length) {
+          restored = currentOptions.ordinal
+            ? adaptiveEffort(reasoning, levels)
+            : resolveEffort(target.provider, target.model, reasoning, levels);
+        }
+        selectedTuning = { ...options, ...(restored && { reasoning: restored }) };
+      }
+    }
     return {
       revision: state.revision,
       capabilities,
@@ -315,7 +344,18 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
         requireThat(!key || ![name, ...models].some((value) => value.includes(key)), 'DENIED');
       }
       for (const item of models) requireThat(validModel(cleanText(item), definition.protocol), 'INVALID');
+      const reportedEfforts: NonNullable<Connection['reportedEfforts']> = [];
+      if (previous && previous.slot === slot && previous.port === b.port) {
+        const pending = discovered.get(previous.id);
+        const fresh = pending?.slot === slot && pending.revision === revision ? pending.models : undefined;
+        for (const id of models) {
+          const efforts =
+            fresh?.get(id) ?? previous.reportedEfforts?.find((entry) => entry.model === id)?.efforts;
+          if (efforts?.length) reportedEfforts.push({ model: id, efforts });
+        }
+      }
       const identity = {
+        ...(reportedEfforts.length && { reportedEfforts }),
         id: previous?.id ?? db.id(),
         ...(!credential && previous?.legacyProject ? { legacyProject: previous.legacyProject } : {}),
         name,
@@ -447,13 +487,25 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     );
     requireThat(!discovering.has(id) && discovering.size < 4, 'CONFLICT');
     discovering.add(id);
+    discovered.delete(id);
     try {
       const result = await discoverModels(row.provider, key, row.port);
       const latest = read(id);
       requireThat(latest.slot === row.slot && shared.read().revision === expectedRevision, 'CONFLICT');
       const models = result.models.filter((item) => !privateText(item));
       requireThat(models.length);
-      return { connection: id, provider: row.provider, revision: expectedRevision, ...result, models };
+      const entries = new Map(models.map((model) => [model, [] as Effort[]]));
+      for (const { model, efforts } of result.reportedEfforts ?? []) {
+        if (entries.has(model)) entries.set(model, efforts);
+      }
+      discovered.set(id, { slot: row.slot, revision: expectedRevision, models: entries });
+      return {
+        connection: id,
+        provider: row.provider,
+        revision: expectedRevision,
+        truncated: result.truncated,
+        models,
+      };
     } finally {
       discovering.delete(id);
     }
@@ -473,18 +525,26 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
   function bind(run: string, session: string, choice: Selection, trust: number) {
     const target = resolve(shared.read(), choice);
     if (!target) return;
-    const tuning = turnTuning(target, choice);
+    const tuning = turnTuning(target, choice, target.reported);
     if (choice) {
       select(session, choice);
       if (choice.contextWindow !== undefined || choice.reasoning !== undefined) {
+        const ordinal =
+          choice.reasoning &&
+          !target.reported &&
+          !modelCapabilities(target.provider, target.model)?.efforts.length;
         db.put('session-tuning', session, {
           trust,
           destination: target.destination,
+          modelKey: target.modelKey,
+          ...(ordinal && { ordinal: true }),
           options: {
             model: target.model,
             provider: target.provider,
             ...(choice.contextWindow && { contextWindow: choice.contextWindow }),
-            ...(choice.reasoning && { reasoning: choice.reasoning }),
+            ...(tuning.reasoning && {
+              reasoning: ordinal ? (choice.reasoning ?? tuning.reasoning) : tuning.reasoning,
+            }),
           },
         } satisfies SavedTuning);
       } else db.remove('session-tuning', session);
@@ -561,7 +621,10 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     discover,
     sync,
     setInTransaction,
-    clear: () => secrets.clear(),
+    clear: () => {
+      secrets.clear();
+      discovered.clear();
+    },
   };
 }
 export type Connections = ReturnType<typeof connections>;

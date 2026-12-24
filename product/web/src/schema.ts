@@ -843,28 +843,23 @@ export const workerThreadSchema = record({
   },
   files: list(file, 128),
 });
+const connectionFields = {
+  id: uuid,
+  name: connectionName,
+  model: modelName,
+  models: list(modelName, 64),
+  provider: providerId,
+  storage: choice('system', 'temporary', 'local'),
+  ready: yes,
+  port,
+};
 export const previousModelConnectionsSchema = record({
   revision: nat,
   current: nullable(uuid),
   ready: yes,
   selected: nullable(uuid),
   selectedModel: nullable(modelName),
-  items: list(
-    record(
-      {
-        id: uuid,
-        name: connectionName,
-        model: modelName,
-        models: list(modelName, 64),
-        provider: providerId,
-        storage: choice('system', 'temporary', 'local'),
-        ready: yes,
-        port,
-      },
-      ['port', 'models'],
-    ),
-    16,
-  ),
+  items: list(record(connectionFields, ['port', 'models']), 16),
 });
 export const modelConnectionsSchema = record(
   {
@@ -891,6 +886,24 @@ export const modelConnectionsSchema28 = {
     capabilities: list(record({ ...modelKey, window: windowSize, efforts: list(effort, 6) }), 256),
     fallbackWindow: windowSize,
     selectedTuning: record({ ...modelKey, ...tuning }, ['reasoning', 'contextWindow']),
+  },
+};
+// WB 1.29 keeps discovery scoped to a saved connection. Two accounts
+// serving the same model ID can expose different reasoning controls.
+export const modelConnectionsSchema29 = {
+  ...modelConnectionsSchema28,
+  properties: {
+    ...modelConnectionsSchema28.properties,
+    items: list(
+      record(
+        {
+          ...connectionFields,
+          reportedEfforts: list(record({ model: modelName, efforts: list(effort, 6, 1) }), 64, 1),
+        },
+        ['port', 'models', 'reportedEfforts'],
+      ),
+      16,
+    ),
   },
 };
 export const modelCatalogueSchema = record({
@@ -1418,7 +1431,10 @@ export const twentySeventhRequest = wire('1.26.0', twentySeventh);
 export const twentySeventhIPC = local(twentySeventh);
 export const twentyEighthRequest = wire('1.27.0', twentyEighth);
 export const twentyEighthIPC = local(twentyEighth);
-export const requestSchema = wire('1.28.0', catalogue);
+export const twentyNinth = catalogue.slice();
+export const twentyNinthRequest = wire('1.28.0', twentyNinth);
+export const twentyNinthIPC = local(twentyNinth);
+export const requestSchema = wire('1.29.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

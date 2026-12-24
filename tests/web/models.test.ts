@@ -291,8 +291,14 @@ test('WB11 exposes the closed provider catalogue and reads a bounded upstream mo
       return new Response(
         JSON.stringify({
           data: [
-            { id: 'deepseek-chat' },
-            { id: 'deepseek-reasoner' },
+            {
+              id: 'deepseek-chat',
+              supported_reasoning_efforts: ['HIGH', 'low', 'low', credential, 'unknown'],
+            },
+            {
+              id: 'deepseek-reasoner',
+              supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'max' }],
+            },
             { id: 'bad model name' },
             { id: 'deepseek-chat' },
           ],
@@ -360,6 +366,9 @@ test('WB11 exposes the closed provider catalogue and reads a bounded upstream mo
         provider: 'deepseek',
         origin: 'https://api.deepseek.com',
       });
+      expect(
+        modelConnections(await call({ action: 'modelConnections' })).items[0]?.reportedEfforts,
+      ).toBeUndefined();
       expect(modelConnections(await call({ action: 'modelConnections' })).items[0]?.models).toEqual([
         'deepseek-chat',
       ]);
@@ -378,9 +387,36 @@ test('WB11 exposes the closed provider catalogue and reads a bounded upstream mo
       expect(modelConnections(await call({ action: 'modelConnections' })).items[0]).toMatchObject({
         ready: true,
         models: ['custom-model', 'deepseek-chat', 'deepseek-reasoner'],
+        reportedEfforts: [
+          { model: 'deepseek-chat', efforts: ['low', 'high'] },
+          { model: 'deepseek-reasoner', efforts: ['medium', 'max'] },
+        ],
       });
       await call({ action: 'modelDiscover', connection: saved.id });
       expect(requests[1]).toEqual(requests[0]);
+      await call({
+        action: 'modelConfigure',
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+        name: 'Other',
+        key: randomUUID(),
+        revision: 2,
+        storage: 'temporary',
+        credential: 'test-' + randomUUID(),
+      });
+      const items = modelConnections(await call({ action: 'modelConnections' })).items;
+      expect(items[0]?.reportedEfforts).toHaveLength(2);
+      expect(items[1]?.reportedEfforts).toBeUndefined();
+      await call({
+        ...edit,
+        key: randomUUID(),
+        revision: 3,
+        storage: 'temporary',
+        credential: 'test-' + randomUUID(),
+      });
+      expect(
+        modelConnections(await call({ action: 'modelConnections' })).items[0]?.reportedEfforts,
+      ).toBeUndefined();
       await expect(call({ action: 'modelDiscover', connection: randomUUID() })).rejects.toThrow('DENIED');
     } finally {
       await host.close();
@@ -600,13 +636,11 @@ test('WB 1.28 validates the binding, meters a full Super consultation and restor
         model: config.model,
         provider: 'deepseek',
         window: 1000000,
-        efforts: ['off', 'low', 'high', 'max'],
+        efforts: ['low', 'high', 'max'],
       });
-      for (const patch of [{ contextWindow: 1000001 }, { reasoning: 'medium' as const }]) {
-        await expect(
-          call({ ...submit, key: randomUUID(), binding: { ...choice, ...patch } }),
-        ).rejects.toThrow('INVALID');
-      }
+      await expect(
+        call({ ...submit, key: randomUUID(), binding: { ...choice, contextWindow: 1000001 } }),
+      ).rejects.toThrow('INVALID');
       expect(modelConnections(await call(read)).selectedTuning).toBeUndefined();
       for (const override of [false, true]) {
         const tuning = override ? { reasoning: 'high' as const, contextWindow: 55501 } : {};

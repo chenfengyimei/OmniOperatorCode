@@ -1840,7 +1840,7 @@ function ChatBody(props: Props) {
   const activeModel = props.modelSelection ? selectedModel : snapshot.model;
   const { models } = props;
   const tuning = useTuning(session, models.data, activeModel, props.modelSelection);
-  const hasModelMenu = !!modelOptions.length || !!tuning.efforts.length;
+  const hasModelMenu = !!modelOptions.length || (tuning.enabled && !!tuning.efforts.length);
   const modelOverride =
     !!props.modelSelection &&
     !!snapshot.model &&
@@ -3426,6 +3426,15 @@ function ChatBody(props: Props) {
                       {tuning.enabled && (
                         <fieldset className="effort-picker" aria-label={en ? 'Reasoning effort' : '推理强度'}>
                           <strong>{en ? 'Reasoning effort' : '推理强度'}</strong>
+                          <small className="effort-hint">
+                            {tuning.effortSource === 'provider'
+                              ? en
+                                ? 'Available levels for this model.'
+                                : '此模型支持的档位。'
+                              : en
+                                ? 'Generic adaptive levels. Higher choices stop at the model maximum.'
+                                : '供应商未返回档位，使用通用自适应档位，超过模型能力时取最高可用档。'}
+                          </small>
                           {tuning.efforts.length ? (
                             <div>
                               {[undefined, ...tuning.efforts].map((level) => (

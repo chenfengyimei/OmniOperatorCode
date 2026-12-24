@@ -1810,6 +1810,18 @@ export interface ModelConnections {
     storage: 'system' | 'temporary' | 'local';
     ready: boolean;
     port?: number;
+    /**
+     * @minItems 1
+     * @maxItems 64
+     */
+    reportedEfforts?: {
+      model: string;
+      /**
+       * @minItems 1
+       * @maxItems 6
+       */
+      efforts: ('off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max')[];
+    }[];
   }[];
   permission?: {
     session: string;

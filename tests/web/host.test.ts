@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { linkSync, mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { request as http } from 'node:http';
+import { createServer, request as http } from 'node:http';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -708,6 +708,83 @@ async function signedPage(
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB 1.29 keeps discovered effort lists scoped to the saved account and hides them from older pages', () =>
+  lab(async ({ root, path, p }) => {
+    browserAssets(path);
+    const server = createServer((req, res) => {
+      if (req.url === '/v1/chat/completions' && req.method === 'POST') {
+        req.resume();
+        return res
+          .writeHead(200, { 'content-type': 'text/event-stream' })
+          .end(
+            'data: ' +
+              JSON.stringify({ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] }) +
+              '\n\n' +
+              'data: ' +
+              JSON.stringify({ choices: [], usage: { prompt_tokens: 15, completion_tokens: 6 } }) +
+              '\n\ndata: [DONE]\n\n',
+          );
+      }
+      if (req.url !== '/v1/models' || req.method !== 'GET') return res.writeHead(400).end();
+      return res
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ data: [{ id: 'model', reasoning_efforts: ['MAX', 'LOW', 'HIGH'] }] }));
+    });
+    const host = await startWeb({ root, assets: path });
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw Error('No port');
+      const reg = await host.register(path);
+      const { call, packet } = await signedPage(host, path, () => '', 'direct', reg, '1.29.0');
+      const config = {
+        action: 'modelConfigure',
+        name: 'local test',
+        provider: 'local',
+        port: address.port,
+        model: 'model',
+      } as const;
+      const first = await call({ ...config, revision: 0, key: randomUUID() });
+      expect(first.ok).toBe(true);
+      const connection = first.result.id;
+      const { id: session } = await p.conversations.create({ title: 'Adaptive' });
+      const initial = await call({
+        action: 'submit',
+        mode: 'ask',
+        session,
+        family: 'direct',
+        revision: 1,
+        text: 'hello',
+        key: randomUUID(),
+        binding: { revision: 1, connection, model: 'model', reasoning: 'high' },
+      });
+      expect(initial.ok).toBe(true);
+      expect(await p.run(initial.result.id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+      });
+      const read = { action: 'modelConnections', session } as const;
+      expect(await call(read)).toMatchObject({ result: { selectedTuning: { reasoning: 'high' } } });
+      expect((await call({ action: 'modelDiscover', connection })).ok).toBe(true);
+      expect((await call({ ...config, replace: connection, revision: 1, key: randomUUID() })).ok).toBe(true);
+      expect(await call(read)).toMatchObject({
+        ok: true,
+        result: {
+          items: [{ id: connection, reportedEfforts: [{ model: 'model', efforts: ['low', 'high', 'max'] }] }],
+          selectedTuning: { reasoning: 'max' },
+        },
+      });
+      for (const version of ['1.28.0', '1.27.0']) {
+        const prior = await packet(read, '', version)();
+        expect(prior).toMatchObject({ ok: true, result: { items: [{ id: connection }] } });
+        expect(JSON.stringify(prior)).not.toContain('reportedEfforts');
+      }
+    } finally {
+      await host.close();
+      server.close();
+      server.closeAllConnections();
+    }
+  }));
 test('WB 1.27 omits tuning and usage on the wire while WB 1.28 restores them for the same session', () =>
   lab(async ({ root, path, p, client }) => {
     browserAssets(path);

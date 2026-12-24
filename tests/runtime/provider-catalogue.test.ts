@@ -1,6 +1,9 @@
 import { gateway } from '@omnioperator/rt-gateway';
 import {
+  adaptiveEffort,
   discoverModels,
+  genericEfforts,
+  modelEfforts,
   providerFailure,
   providerSession,
   providers,
@@ -83,6 +86,20 @@ test('all catalogue routes use configured origins, valid model IDs, fixed protoc
   }
   await expect(discoverModels('local', secret, 11434)).rejects.toThrow('DENIED');
   await expect(discoverModels('openai', undefined)).rejects.toThrow('DENIED');
+});
+
+test('adaptive effort maps unsupported generic levels to the ordered provider levels', () => {
+  expect(modelEfforts('go', 'hy3')).toEqual(genericEfforts);
+  expect(adaptiveEffort('low', ['low', 'high', 'max'])).toBe('low');
+  expect(adaptiveEffort('medium', ['low', 'high', 'max'])).toBe('high');
+  expect(adaptiveEffort('high', ['low', 'high', 'max'])).toBe('max');
+  expect(adaptiveEffort('low', ['off', 'medium', 'high'])).toBe('medium');
+  expect(adaptiveEffort('max', ['low', 'medium', 'high'])).toBe('high');
+  expect(adaptiveEffort('max', ['off'])).toBeUndefined();
+  expect(adaptiveEffort('off', ['low'])).toBeUndefined();
+  expect(adaptiveEffort('xhigh', ['low', 'high', 'max'])).toBe('max');
+  expect(adaptiveEffort('max', ['low', 'high', 'max'])).toBe('max');
+  expect(adaptiveEffort('medium', ['low', 'medium', 'high'])).toBe('medium');
 });
 test('Chat Completions presets pass the runtime gate and only address the configured provider', async () => {
   const post = vi.fn(async (_url: URL, _init: RequestInit) =>
@@ -433,6 +450,14 @@ test('only explicit supported effort reaches the native JSON fields', async () =
   vi.stubGlobal('fetch', post);
   for (const [provider, model, effort, expected] of [
     ['openai', 'gpt-5.4', 'xhigh', { reasoning_effort: 'xhigh' }],
+    ['openai', 'gpt-5.4', 'max', { reasoning_effort: 'xhigh' }],
+    ['deepseek', 'deepseek-flash', 'medium', { reasoning_effort: 'high' }],
+    ['deepseek', 'deepseek-flash', 'high', { reasoning_effort: 'high' }],
+    ['deepseek', 'deepseek-flash', 'xhigh', { reasoning_effort: 'max' }],
+    ['openrouter', 'deepseek-flash', 'high', { reasoning_effort: 'high' }],
+    ['google', 'unnamed', 'max', { generationConfig: { thinkingConfig: { thinkingLevel: 'HIGH' } } }],
+    ['google', 'unnamed', 'off', { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }],
+    ['anthropic', 'unnamed', 'off', { thinking: { type: 'disabled' } }],
     ['deepseek', 'deepseek-flash', 'low', { thinking: { type: 'enabled' }, reasoning_effort: 'low' }],
     ['go', 'deepseek-v4.1-flash', 'max', { thinking: { type: 'enabled' }, reasoning_effort: 'max' }],
     ['deepseek', 'deepseek-v4-pro', 'off', { thinking: { type: 'disabled' } }],
@@ -463,13 +488,26 @@ test('only explicit supported effort reaches the native JSON fields', async () =
       if (choice === 'off') expect(body.reasoning_effort).toBeUndefined();
     }
   }
-  expect(() => providerSession('deepseek', 'deepseek-flash', () => secret, scope, false, 'medium')).toThrow(
+  expect(() => providerSession('openai', 'o3', () => secret, scope, true, 'off')).toThrow('INVALID');
+  expect(post).toHaveBeenCalledTimes(28);
+});
+
+test('reported levels override a known model and cannot inject an invalid name', async () => {
+  const post = vi.fn(async (_url: URL, _init: RequestInit) => new Response(null, { status: 403 }));
+  vi.stubGlobal('fetch', post);
+  const model = 'deepseek-flash';
+  const source = providerSession('deepseek', model, () => secret, scope, true, 'medium', ['low', 'medium']);
+  await expect(
+    source
+      .stream({ ...request, model }, signal)
+      [Symbol.asyncIterator]()
+      .next(),
+  ).rejects.toThrow('DENIED');
+  expect(JSON.parse(String(post.mock.calls[0]?.[1].body)).reasoning_effort).toBe('medium');
+  expect(() => providerSession('deepseek', model, () => secret, scope, true, 'invalid' as never)).toThrow(
     'INVALID',
   );
-  expect(() => providerSession('openrouter', 'deepseek-flash', () => secret, scope, true, 'high')).toThrow(
-    'INVALID',
-  );
-  expect(post).toHaveBeenCalledTimes(12);
+  expect(post).toHaveBeenCalledTimes(1);
 });
 
 test.each([true, false])(

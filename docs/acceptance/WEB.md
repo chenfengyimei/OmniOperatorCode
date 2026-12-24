@@ -3594,3 +3594,13 @@ Chromium 149.0.7827.55 的 `pnpm run web:board` 在 1280 和 320 像素下核对
 - 长会话验证了完整问答优先、工具链保持成组、当前任务保留、旧摘录带不可信标记。缩小窗口会压缩早期历史，调大窗口可以重新带回原文。等待批准的新消息不会覆盖上一次实际输入统计。
 
  pnpm run generate、pnpm run check:protocols、pnpm run test:contracts（253 项）、pnpm run check:web、pnpm run test:web-main、pnpm run test:web-arcs、pnpm run check:product-api 和 git diff --check 均通过。真实供应商能力、真实计费、其他平台和全阶段验收仍需单独验证。
+
+### 推理强度供应商优先与通用自适应修正
+
+2026-12-24 · ADR-256。macOS ARM64，Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。[WB 1.29 兼容锁](../../product/web/1.29.0.lock.json)，工作台构建前缀 `c47774f75f18`。
+
+- `pnpm run web:model` 在临时项目中通过网页保存含上游档位的本机连接，核对 DeepSeek Flash、通用和上游三档菜单。回环模型收到默认省略、通用 `medium`、原生 `max`，页面刷新后恢复选择。未调用外部收费模型。
+- `pnpm run generate`、`check:protocols`、`test:contracts`（253 项）、`check:runtime`、`check:product-api`、`check:web`、`test:web`（362 项）、`web:smoke`、`test:web-arcs` 和 `test:web-main` 通过。协作浏览器脚本只选择 1 项，另外 4 项不在本次范围。运行时目录 16 项覆盖默认、关闭、原生与按序号映射的请求编码。
+- 追加会话恢复规则后复测宿主，确认同一账号原先的通用“高”在三档资料更新后对应 `max`，1.27 与 1.28 页面收不到新增字段。切换凭据不沿用上次发现的能力。类型检查曾发现测试使用了超出目标版本的数组方法，改用现有迭代接口后通过。
+
+真实供应商、费用与其他平台未测。历史阶段结论和 N222 门槛不变。

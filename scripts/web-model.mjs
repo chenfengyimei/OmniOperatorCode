@@ -40,7 +40,7 @@ const model = createServer(async (req, res) => {
       JSON.stringify({
         data: [
           { id: 'model-a' },
-          { id: 'model-alt' },
+          { id: 'model-alt', reasoning_efforts: ['max', 'low', 'high'] },
           { id: 'model-alt' },
           { id: 'bad model' },
           ...Array.from({ length: 63 }, (_, n) => ({ id: 'batch-' + n })),
@@ -368,6 +368,9 @@ try {
   stage = 'reasoning and custom window';
   await picker.click();
   const effort = page.locator('.effort-picker');
+  const effortKeys = () =>
+    effort.locator('[data-effort]').evaluateAll((nodes) => nodes.map((node) => node.dataset.effort));
+  assert.deepEqual(await effortKeys(), ['default', 'low', 'high', 'max']);
   assert.equal(await effort.locator('[data-effort=default]').getAttribute('aria-checked'), 'true');
   await capture('effort');
   await effort.locator('[data-effort=low]').press('ArrowRight');
@@ -562,12 +565,25 @@ try {
   assert.equal(submitted.at(-1).binding.contextWindow, 20001);
   assert(!('reasoning' in submitted.at(-1).binding));
   assert(!('reasoning_effort' in received[0]));
+  await picker.click();
+  const genericEffort = page.locator('.effort-picker');
+  assert.deepEqual(
+    await genericEffort
+      .locator('[data-effort]')
+      .evaluateAll((nodes) => nodes.map((node) => node.dataset.effort)),
+    ['default', 'off', 'low', 'medium', 'high', 'xhigh', 'max'],
+  );
+  assert.match(await genericEffort.textContent(), /通用自适应档位/);
+  await page.keyboard.press('Escape');
   stage = 'local B';
   await local('model-b');
+  await picker.click();
+  await effort.locator('[data-effort=medium]').click();
   await field.fill('Continue this chat');
   await send.click();
   await page.getByText('Local reply model-b 2', { exact: true }).first().waitFor();
   assert(JSON.stringify(received[1]).includes('Keep this context'));
+  assert.equal(received[1].reasoning_effort, 'medium');
   stage = 'session switch';
   await picker.click();
   const modelMenu = page.getByRole('menu', { name: '会话模型' });
@@ -582,6 +598,9 @@ try {
   await windowButton.click();
   await custom.fill('25991');
   await panel.getByText('应用', { exact: true }).click();
+  await picker.click();
+  assert.deepEqual(await effortKeys(), ['default', 'low', 'high', 'max']);
+  await effort.locator('[data-effort=max]').click();
   await field.fill('Use A again');
   await send.click();
   await page.getByText('Local reply model-alt 3', { exact: true }).first().waitFor();
@@ -589,12 +608,14 @@ try {
     received.map((r) => r.model),
     ['model-a', 'model-b', 'model-alt'],
   );
+  assert.equal(received[2].reasoning_effort, 'max');
   assert.equal((await client.call('model.get', { project: p.id })).model, 'model-b');
   stage = 'reload';
   await page.reload();
   await picker.filter({ hasText: 'model-alt' }).waitFor();
   await windowButton.click();
   assert.equal(await custom.inputValue(), '25991');
+  assert.equal(await picker.locator('.effort-value').textContent(), '最高');
   assert.match(await panel.textContent(), /实际输入 20/);
   await page.keyboard.press('Escape');
   await open();
