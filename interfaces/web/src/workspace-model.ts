@@ -13,6 +13,8 @@ export type Place = {
   file?: Selection | undefined;
   editor?: number;
   workerSession?: string;
+  restoredSession?: string;
+  memberId?: string;
   title?: string;
   drafts?: Map<string, ComposerDraft>;
   quote?: Reference | undefined;
@@ -186,7 +188,9 @@ export function encodeDesk(d: Desk, session: string, visible: boolean, collapsed
       ...(source?.reviewer && { role: 'reviewer' as const }),
       ...(source?.task && { task: source.task }),
       ...(source?.tab !== undefined && { tab: source.tab }),
-      ...(p?.workerSession && { workerSession: p.workerSession }),
+      ...((p?.workerSession ?? p?.restoredSession) && {
+        workerSession: p?.workerSession ?? p?.restoredSession,
+      }),
       ...(p?.file && { index: p.file.index, file: p.file.item.file, digest: p.file.item.digest }),
       ...(editor && { editor }),
       ...(t.name && { name: t.name.slice(0, 120) }),
@@ -235,7 +239,7 @@ export function decodeDesk(layout: Layout) {
             ...(panel.tab !== undefined && { tab: panel.tab }),
           },
         }),
-        ...(panel.workerSession && { workerSession: panel.workerSession }),
+        ...(panel.workerSession && { restoredSession: panel.workerSession }),
         ...(panel.file &&
           panel.digest && {
             file: { index: panel.index ?? 0, item: { file: panel.file, digest: panel.digest } },
@@ -276,4 +280,91 @@ export function decodeDesk(layout: Layout) {
     zoom: '',
   };
   return { desk, serial, sequence };
+}
+
+// One writable conversation per Worker within a Main session. A later
+// assignment changes the inspected run, never the owner of the draft.
+export function sameWorker(p: Place, source: Focus) {
+  const prior = p.source;
+  return (
+    p.page === 'worker' &&
+    prior?.session === source.session &&
+    !!prior.reviewer === !!source.reviewer &&
+    ((prior.workerId === source.workerId && prior.run === source.run) ||
+      (!!source.workerId && (prior.workerId ?? p.memberId) === source.workerId))
+  );
+}
+
+// Reuse visible space first, then split the least subdivided Worker pane.
+// Preserve other tabs and never discard a draft just to open a team.
+export function tileWorkers(desk: Desk, wanted: InspectorTab[]) {
+  let next = { ...desk, zoom: '' };
+  const occupied = new Set<string>();
+  for (const tab of wanted) {
+    const group = next.groups.find((g) => g.tabs.some((t) => t.id === tab.id));
+    const spare = (g: Group) => !occupied.has(g.id) && g.selected !== 0;
+    const free = next.groups.find(
+      (g) => spare(g) && g.tabs.length < 32 && g.tabs.every((t) => !t.path.length && !t.name && !t.query),
+    );
+    let dest = group && spare(group) ? group : free;
+    if (!dest && next.groups.length < 8) {
+      const choices = next.groups.filter((g) => occupied.has(g.id));
+      const parent =
+        choices.sort((a, b) => depth(next, a.id) - depth(next, b.id))[0] ??
+        next.groups.find(spare) ??
+        next.groups[0];
+      if (!parent) return;
+      const axis = choices.length === 1 ? 'horizontal' : 'vertical';
+      if (group)
+        next = {
+          ...next,
+          groups: next.groups.map((g) =>
+            g === group
+              ? {
+                  ...g,
+                  tabs: g.tabs.filter((t) => t.id !== tab.id),
+                  selected:
+                    g.selected === tab.id ? (g.tabs.find((t) => t.id !== tab.id)?.id ?? 0) : g.selected,
+                }
+              : g,
+          ),
+        };
+      next = divide(next, parent.id, axis, tab);
+      occupied.add(next.active);
+      continue;
+    }
+    dest ??=
+      next.groups.find((g) => spare(g) && g.tabs.length < 32) ??
+      next.groups.find((g) => g.selected === 0 && g.tabs.length < 32);
+    if (!dest) return;
+    if (group && group !== dest) next = moveTab(next, tab.id, dest.id);
+    const to = dest.id;
+    next = choose(
+      {
+        ...next,
+        groups: next.groups.map((g) =>
+          g.id !== to
+            ? g
+            : {
+                ...g,
+                tabs: group ? g.tabs.map((t) => (t.id === tab.id ? tab : t)) : [...g.tabs, tab],
+              },
+        ),
+      },
+      to,
+      tab.id,
+    );
+    occupied.add(to);
+  }
+  return next;
+}
+function depth(desk: Desk, id: string) {
+  let leaf = id,
+    n = 0;
+  for (const split of [...desk.splits].reverse()) {
+    if (split.id !== leaf && split.parent !== leaf) continue;
+    leaf = split.parent;
+    n++;
+  }
+  return n;
 }

@@ -22,6 +22,8 @@ import {
   removeTab,
   type Selection,
   type Split,
+  sameWorker,
+  tileWorkers,
 } from './workspace-model.js';
 
 const labels: Record<Destination, [IconName, string, string]> = {
@@ -56,6 +58,7 @@ export function placeLabel(place: Place, en: boolean) {
     return place.page === 'web' ? (en ? 'Preview · ' : '预览 · ') + name : name;
   }
   if (place.title) return place.title;
+  if (place.page === 'worker' && place.source?.reviewer) return en ? 'Reviewer' : '评审 Worker';
   if (place.page === 'worker' && place.source?.workerId)
     return 'Worker · ' + place.source.workerId.slice(0, 8);
   if (place.page === 'details' && place.source?.task) return en ? 'Task details' : '任务详情';
@@ -112,7 +115,9 @@ export function useInspectorTabs() {
   const patch = useCallback(
     (
       id: number,
-      value: Partial<Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession'>>,
+      value: Partial<
+        Pick<Place, 'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession' | 'memberId'>
+      >,
     ) => {
       setDesk((d) => {
         let changed = false;
@@ -180,6 +185,22 @@ export function useInspectorTabs() {
       ...((page === 'chat' || page === 'worker') && { drafts: new Map() }),
     };
   }
+  function openTeam(session: string, run: string, members: { workerId: string; module: string }[]) {
+    const wanted = members.map(({ workerId, module }, index) => {
+      const source = { session, run, workerId };
+      for (const tab of allTabs) {
+        const at = tab.path.findIndex(
+          (p) => sameWorker(p, source) || (index === 0 && sameWorker(p, { session, run })),
+        );
+        if (at < 0) continue;
+        return { ...tab, at, path: tab.path.map((p, i) => (i === at ? { ...p, source, title: module } : p)) };
+      }
+      return { ...newTab(++serial.current), at: 0, path: [{ ...place('worker', source), title: module }] };
+    });
+    const result = tileWorkers(desk, wanted);
+    if (result) setDesk(result);
+    else limit(true);
+  }
   function viewFor(group: Group) {
     const current = group.tabs.find((t) => t.id === group.selected);
     function amend(values: Partial<Omit<InspectorTab, 'id'>>, id = group.selected) {
@@ -220,18 +241,12 @@ export function useInspectorTabs() {
                 (p.page === 'chat' && p.source?.session === source.session) ||
                 (p.page === 'worker' && p.workerSession === source.session && !source.run)
               );
-            return (
-              p.page === 'worker' &&
-              p.source?.session === source.session &&
-              p.source.run === source.run &&
-              !!p.source.reviewer === !!source.reviewer &&
-              p.source.workerId === source.workerId
-            );
+            return sameWorker(p, source);
           });
           if (at < 0) continue;
           select(tab.id);
           const existing = tab.path[at];
-          if (existing?.page === 'chat') patch(existing.id, { source });
+          if (existing) patch(existing.id, { source });
           amend({ at }, tab.id);
           return;
         }
@@ -285,6 +300,7 @@ export function useInspectorTabs() {
       visit,
       openFile,
       openView,
+      openTeam,
       forget,
     };
   }

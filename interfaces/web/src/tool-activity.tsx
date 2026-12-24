@@ -340,7 +340,14 @@ function executionRows(
   const scoped = team && team.members.length > 1 && member;
   const all = [...saved, ...partial.slice(saved.length)];
   const included = all.flatMap((call, i) => {
-    if (scoped && !(call.file ? scoped.files.includes(call.file) : team?.members[0] === scoped)) return [];
+    // A shared integration command without a unique file owner cannot be attributed to a module.
+    if (
+      scoped &&
+      (!call.file ||
+        !scoped.files.includes(call.file) ||
+        team?.members.some((m) => m.workerId !== scoped.workerId && m.files.includes(call.file ?? '')))
+    )
+      return [];
     return [{ i, call }];
   });
   const calls = included.map(({ call }) => call);

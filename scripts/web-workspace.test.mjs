@@ -12,6 +12,8 @@ import {
   newTab,
   removeGroup,
   removeTab,
+  sameWorker,
+  tileWorkers,
 } from '../interfaces/web/src/workspace-model.ts';
 
 function check(desk) {
@@ -139,3 +141,29 @@ await conflict.flush();
 assert.deepEqual(attempts, ['setLayout', 'lookup']);
 assert.equal(failed, 1);
 console.log('Workbench split, move, merge, restore and single-writer checks passed');
+
+const assigned = Array.from({ length: 8 }, (_, i) => ({
+  ...newTab(i + 10),
+  at: 0,
+  path: [{ id: i + 100, page: 'worker', source: { workerId: randomUUID(), session, run: randomUUID() } }],
+}));
+for (let n = 2; n <= 8; n++) {
+  const selected = assigned.slice(0, n);
+  const tiled = tileWorkers(initialDesk(), selected);
+  check(tiled);
+  assert.equal(tiled.groups.filter((g) => g.selected).length, n);
+  assert.deepEqual(tileWorkers(tiled, selected).groups, tiled.groups);
+  const roundTrip = decodeDesk(encodeDesk(tiled, session, true, false)).desk;
+  check(roundTrip);
+  const visible = (layout) =>
+    layout.groups
+      .filter((g) => g.selected)
+      .map((g) => g.tabs.find((t) => t.id === g.selected).path[0].source.workerId);
+  assert.deepEqual(visible(roundTrip), visible(tiled));
+  assert.deepEqual(visible(tiled).sort(), selected.map((t) => t.path[0].source.workerId).sort());
+}
+const worker = assigned[0].path[0];
+assert(sameWorker(worker, { ...worker.source, run: randomUUID() }));
+for (const patch of [{ session: randomUUID() }, { reviewer: true }, { workerId: randomUUID() }]) {
+  assert(!sameWorker(worker, { ...worker.source, ...patch }));
+}

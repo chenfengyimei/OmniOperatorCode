@@ -950,3 +950,7 @@ dialog:has(.project-manager){max-width:min(546px,94%);padding-bottom:14px}
 .budget-balances progress{display:block;width:100%;height:6px;margin:6px 0 4px;accent-color:var(--brand)}
 .budget-balances small{font-size:11px;font-variant-numeric:tabular-nums}
 @media(max-width:540px){.budget-center .settings-section-head{gap:8px;flex-wrap:wrap}.budget-center .settings-card{padding:14px}}
+.open-workers{padding:6px 0 9px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.open-workers>small{display:block;margin:0 10px 5px;color:var(--muted);font-size:11px}
+.open-workers .nav code{margin-left:auto;color:var(--muted);font-size:10.5px}
+.open-workers .nav[aria-pressed=true]{background:var(--tint);color:var(--brand)}

@@ -6,14 +6,13 @@ import {
   type ChatLinks,
   destinations,
   type Focus,
-  label,
   parent,
   sections,
   usePage,
 } from './board/data.js';
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
-import { workStatus } from './board/progress.js';
+import { decisionText, workStatus } from './board/progress.js';
 import { BrowserPending } from './browser-access.ts';
 import { useBuildDefaults } from './build-defaults.js';
 import {
@@ -826,11 +825,21 @@ function ProjectView({
             : '新对话'
       : commandsList.find(([key]) => key === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
-  // The overview is ordered with active runs first, newest first within each group.
-  // Only hint at a session's current state when that row is already available.
+  // Only actionable host decisions get a badge. Routine progress belongs in the conversation.
   const signals = new Map<string, string>();
   for (const item of overview.data?.items ?? []) {
-    if (!signals.has(item.session)) signals.set(item.session, workStatus(item, item.tasks, overview.data));
+    if (!item.attention || item.attention === 'failed' || signals.has(item.session)) continue;
+    signals.set(item.session, decisionText(item, en));
+  }
+  const openWorkers = shortcuts.allTabs.flatMap((tab) => {
+    const place = tab.path[tab.at];
+    if (!place || place.page !== 'worker' || !place.source || place.cleared) return [];
+    return [{ tab, place, source: place.source }];
+  });
+  function focusWorker(id: number) {
+    shortcuts.select(id);
+    if (!inspectorOpen || panel !== 'tabs') showInspector();
+    drawer(false);
   }
   const button = ([target, icon, zh, eng]: (typeof commandsList)[number]) => (
     <button
@@ -1008,26 +1017,38 @@ function ProjectView({
         </div>
         {folderButton}
         <div className="sessions">
+          {!older && openWorkers.length > 0 && (
+            <section className="open-workers" aria-label={en ? 'Open Workers' : '打开的 Worker'}>
+              <small>{en ? 'Open Workers' : '已打开的 Worker'}</small>
+              {openWorkers.map(({ tab, place, source }) => {
+                const id = source.workerId ?? place.memberId;
+                const signal = place.workerSession && signals.get(place.workerSession);
+                const name = place.title || (source.reviewer ? (en ? 'Reviewer' : '评审') : 'Worker');
+                return (
+                  <button
+                    type="button"
+                    key={tab.id}
+                    className="nav"
+                    title={signal || name}
+                    aria-description={signal || undefined}
+                    aria-pressed={
+                      inspectorOpen &&
+                      shortcuts.groups.some((g) => g.id === shortcuts.activeGroup && g.current?.id === tab.id)
+                    }
+                    onClick={() => focusWorker(tab.id)}
+                  >
+                    <Icon name="branch" size={14} />
+                    <span>{name}</span>
+                    <code>{(id ?? source.run).slice(0, 8)}</code>
+                    {signal && <Icon name="bell" size={14} />}
+                  </button>
+                );
+              })}
+            </section>
+          )}
           {list.map((s) => {
-            const state = signals.get(s.id);
-            const indicator =
-              state &&
-              [
-                'interrupted',
-                'running',
-                'working',
-                'intervention',
-                'acceptance',
-                'checkFailed',
-                'incomplete',
-                'needsCheck',
-                'verifying',
-                'waiting',
-                'unknown',
-                'approval',
-              ].includes(state)
-                ? label(state, en)
-                : undefined;
+            const indicator = signals.get(s.id);
+            const linked = openWorkers.find((w) => w.place.workerSession === s.id);
             return (
               <div className="session-row" key={s.id} data-pinned={s.pinned || undefined}>
                 <button
@@ -1040,22 +1061,18 @@ function ProjectView({
                   }
                   aria-current={session === s.id && page === 'chat' ? 'page' : undefined}
                   className={'nav ' + (session === s.id && page === 'chat' ? 'active' : '')}
-                  onClick={() => openChat(s.id)}
+                  onClick={() => (linked ? focusWorker(linked.tab.id) : openChat(s.id))}
                 >
                   {s.pinned ? <Icon name="pin" size={14} /> : s.parent && <Icon name="branch" size={15} />}
                   <span>{conversationName(s, en)}</span>
                   {indicator && (
-                    <span className="session-signal" data-state={state} title={indicator} aria-hidden="true">
-                      <Icon
-                        name={
-                          state === 'working' || state === 'running' || state === 'verifying'
-                            ? 'pulse'
-                            : state === 'acceptance' || state === 'intervention' || state === 'approval'
-                              ? 'bell'
-                              : 'history'
-                        }
-                        size={14}
-                      />
+                    <span
+                      className="session-signal"
+                      data-state="approval"
+                      title={indicator}
+                      aria-hidden="true"
+                    >
+                      <Icon name="bell" size={14} />
                     </span>
                   )}
                 </button>
@@ -1470,6 +1487,10 @@ function ProjectView({
                   setModelSelection={setSessionModel}
                   enterCreated={enterCreated}
                   inbox={() => route('approval')}
+                  openTeam={(run, members) => {
+                    shortcuts.openTeam(session, run, members);
+                    showInspector();
+                  }}
                   worker={
                     channel.workerThread
                       ? (id, reviewer, workerId) => {

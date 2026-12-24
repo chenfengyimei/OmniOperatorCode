@@ -67,13 +67,13 @@ import { Text } from './markdown.js';
 import { MessageQueue } from './message-queue.js';
 import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
 import {
+  effortLabel,
   type Models,
+  type ModelTuning,
   providerName,
   type SessionModel,
-  effortLabel,
-  type ModelTuning,
 } from './model-config.js';
-import { ModelMenu, EffortMenu } from './model-picker.js';
+import { EffortMenu, ModelMenu } from './model-picker.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
@@ -82,7 +82,7 @@ import { type OpenReplyFile, ReplyPage, ReplyResources } from './reply-resources
 import { conversationName, discussion, requestText } from './request-text.js';
 import { type Restore, ResumeTurn } from './resume-turn.js';
 import { SessionMenu, type SessionMenuState } from './session-menu.js';
-import { SubagentActivity } from './team-activity.js';
+import { type Member, SubagentActivity, WorkerLinks } from './team-activity.js';
 import { ToolActivity, toolEvent, useTurnTrace } from './tool-activity.js';
 import { TurnApproval } from './turn-approval.js';
 import { Preview, useTurnPreview } from './turn-preview.js';
@@ -169,6 +169,7 @@ type Props = {
   inspect: (id: string) => void;
   reviews: (r: ChatLinks) => void;
   inbox: () => void;
+  openTeam: (run: string, members: Member[]) => void;
   worker: ((run: string, reviewer?: boolean, workerId?: string) => void) | undefined;
   files: () => void;
   projects: () => void;
@@ -352,13 +353,14 @@ function Turn({
   environment,
   inbox,
   worker,
+  openTeam,
   canApprove,
   projectResults,
   summary,
   cursor,
   epoch,
   grant,
-}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'commands' | 'epoch'> & {
+}: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'openTeam' | 'commands' | 'epoch'> & {
   children: ReactNode;
   guidance: Run[] | undefined;
   waitingForBudget: boolean;
@@ -776,20 +778,12 @@ function Turn({
         !teamPending &&
         !teamFailed &&
         (team && team.members.length > 1 ? (
-          <div className="worker-links">
-            {team.members.map((m) => (
-              <button
-                type="button"
-                className="outline worker-link"
-                key={m.workerId}
-                onClick={() => worker(run.id, false, m.workerId)}
-              >
-                <Icon name="chat" size={15} />
-                {en ? 'View Worker conversation' : '查看 Worker 会话'} · {m.module} · {m.workerId.slice(0, 8)}
-                <Icon name="arrow" size={13} />
-              </button>
-            ))}
-          </div>
+          <WorkerLinks
+            team={team}
+            en={en}
+            open={(id) => worker(run.id, false, id)}
+            compare={() => openTeam(run.id, team.members)}
+          />
         ) : (
           <button type="button" className="outline worker-link" onClick={() => worker(run.id)}>
             <Icon name="chat" size={15} />
@@ -2705,6 +2699,7 @@ function ChatBody(props: Props) {
               tools={tools}
               inbox={props.inbox}
               worker={props.worker}
+              openTeam={props.openTeam}
               projectResults={props.projectResults}
               canApprove={props.active && tools.allow('approval')}
               summary={props.active && r.id === reviewRun}

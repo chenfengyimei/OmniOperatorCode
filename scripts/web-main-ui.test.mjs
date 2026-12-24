@@ -1165,7 +1165,59 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       assert.equal(stepReads.at(-1).ordinal, i * 2 + 2);
       await capture('13-module-' + i);
     }
-    await button('返回主会话', worker).click();
+    const compare = button('并排查看', groupJob.turn);
+    const tiledSave = page.waitForResponse((r) => {
+      if (!r.url().endsWith('/workbench/v1')) return false;
+      const body = r.request().postDataJSON().body;
+      return (
+        body.action === 'setLayout' &&
+        body.layout.groups.filter((g) =>
+          g.tabs.some((t) => t.id === g.active && t.page === 'worker' && t.run === groupJob.job.id),
+        ).length === 2
+      );
+    });
+    await compare.click();
+    const pair = page.locator('.inspector-group:visible .pane-worker:visible .chat');
+    const panelFor = (m) =>
+      pair.filter({ has: page.locator('.worker-identity button[title="' + m.workerId + '"]') });
+    const [left, right] = roster.members.map(panelFor);
+    await left.locator('textarea').waitFor();
+    await right.locator('textarea').waitFor();
+    assert.equal(await pair.count(), 2);
+    const count = await page.locator('.inspector-tab').count();
+    await left.locator('textarea').fill('仅第一个模块');
+    await right.locator('textarea').fill('仅第二个模块');
+    await compare.click();
+    assert.equal(await page.locator('.inspector-tab').count(), count);
+    assert.equal(await left.locator('textarea').inputValue(), '仅第一个模块');
+    assert.equal(await right.locator('textarea').inputValue(), '仅第二个模块');
+    for (const [index, member] of roster.members.entries()) {
+      await page
+        .locator('.open-workers button')
+        .filter({ hasText: member.workerId.slice(0, 8) })
+        .click();
+      await panelFor(member).locator('.tool-activity').waitFor();
+      const activity = panelFor(member).locator('.tool-activity');
+      const disclosure = activity.locator('.tool-disclosure');
+      if ((await disclosure.getAttribute('aria-expanded')) === 'false') await disclosure.click();
+      assert.equal(
+        await activity
+          .locator('.tool-step')
+          .filter({ hasText: roster.members[1 - index].files[0] })
+          .count(),
+        0,
+      );
+      assert.equal(await panelFor(member).locator('.subagent-task').count(), 1);
+      await panelFor(member).locator('textarea').fill('');
+    }
+    assert.equal(await groupJob.turn.locator('.tool-patch,.subagent-task').count(), 0);
+    await capture('13-tiled');
+    assert.equal((await (await tiledSave).json()).ok, true);
+    await page.reload();
+    await left.locator('textarea').waitFor();
+    await right.locator('textarea').waitFor();
+    assert.equal(await pair.count(), 2);
+    await button('返回主会话', left).click();
     async function newSession() {
       await button('在当前项目新建会话').click();
       await page.waitForURL(/\/c\/new$/);

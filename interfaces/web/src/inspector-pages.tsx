@@ -302,6 +302,10 @@ function Pane(props: LivePane) {
     group.update({ at }, owner.id);
     patch(editor.id, { quote: ref });
   };
+  const identify = useCallback(
+    (memberId: string, title: string) => patch(place.id, { memberId, title }),
+    [patch, place.id],
+  );
   const name = useCallback((title: string) => patch(place.id, { title }), [patch, place.id]);
   const selected = usePage(
     {
@@ -430,6 +434,7 @@ function Pane(props: LivePane) {
               steps={props.channel.workerStep}
               teams={props.channel.teams}
               workerId={source?.workerId}
+              identify={identify}
               openRun={(run, workerId) => visit('worker', { session, run, workerId })}
               switchRole={() => visit('worker', { session, run, reviewer: !source?.reviewer })}
               editor={(worker, initial, intro, workerRunning) => (
@@ -693,6 +698,14 @@ function SideChat({
   const choose = (session: string) => visit('chat', { session, run: '' });
   const origin = (run: string): Link => ({ session, run });
   if (!drafts) return null;
+  if (worker && place.restoredSession && initial !== place.restoredSession)
+    return (
+      <p className="pane-note" role="alert">
+        {en
+          ? 'The linked Worker session has changed. Reopen it from Main.'
+          : 'Worker 会话绑定已变化，请关闭标签并从主会话重新打开。'}
+      </p>
+    );
   return (
     <>
       {mirror && (
@@ -761,6 +774,7 @@ function SideChat({
         expire={(ref) => expire(ref)}
         clear={() => patch(id, { quote: undefined })}
         inbox={() => visit('approval')}
+        openTeam={(run, members) => group.openTeam(session, run, members)}
         worker={
           channel.workerThread
             ? (run, reviewer, workerId) =>

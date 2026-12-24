@@ -14,6 +14,7 @@ export function WorkerChat({
   steps,
   teams,
   workerId,
+  identify,
   openRun,
   editor,
   switchRole,
@@ -26,6 +27,7 @@ export function WorkerChat({
   steps: boolean;
   teams: boolean;
   workerId: string | undefined;
+  identify: (id: string, name: string) => void;
   openRun: (run: string, workerId: string) => void;
   editor: (source: WorkerSource, initial: string, intro: ReactNode, running: boolean) => ReactNode;
   switchRole: () => void;
@@ -51,6 +53,9 @@ export function WorkerChat({
     teams && !initialReviewer,
   );
   const member = workerId ? team?.members.find((m) => m.workerId === workerId) : team?.members[0];
+  useEffect(() => {
+    if (member && !initialReviewer) identify(member.workerId, member.module);
+  }, [member, initialReviewer, identify]);
   const scoped = team && team.members.length > 1 && member;
   const task = scoped
     ? team.steps.find((s) => s.role === 'worker' && s.workerId === scoped.workerId)
@@ -140,6 +145,8 @@ export function WorkerChat({
           <span className="status" data-state="review">
             {en ? 'Unconfirmed outcome' : '结果未确认'}
           </span>
+        ) : scoped && task ? (
+          <Status state={task.state} en={en} />
         ) : (
           <Status state={thread.state} en={en} />
         )}
@@ -207,7 +214,7 @@ export function WorkerChat({
         )}
         <div className="response-actions">
           {answer && <CopyMessage text={answer} en={en} />}
-          {!reviewer && thread.files.length > 0 && (
+          {!reviewer && thread.files.some((file) => !scoped || scoped.files.includes(file)) && (
             <button type="button" className="outline" onClick={inspect}>
               <Icon name="diff" />
               {en ? 'View changes' : '查看变更'}

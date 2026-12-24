@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { key, type Request } from './channel.js';
 import { bindWrite, recoverIntent } from './intent.js';
 import type { StepSource } from './tool-detail.js';
+import { Icon } from './ui.js';
 
 export type Member = DevelopmentTeam['members'][number];
 type Task = DevelopmentTeam['steps'][number];
@@ -215,5 +216,61 @@ export function WorkerIdentity({
         </select>
       )}
     </div>
+  );
+}
+
+export function WorkerLinks({
+  team,
+  en,
+  open,
+  compare,
+}: {
+  team: DevelopmentTeam;
+  en: boolean;
+  open: (id: string) => void;
+  compare: () => void;
+}) {
+  const steps = team.steps.filter((step) => step.role === 'worker');
+  const count = steps.filter((step) => step.state === 'completed').length;
+  return (
+    <section className="worker-roster" aria-label={en ? 'Assigned Workers' : '已派工的 Worker'}>
+      <header>
+        <strong>{team.members.length} Worker</strong>
+        <small>
+          {count}/{team.members.length} {en ? 'returned' : '已回报'}
+        </small>
+        <button type="button" onClick={compare}>
+          <Icon name="split" size={15} />
+          {en ? 'View side by side' : '并排查看'}
+        </button>
+      </header>
+      <div className="worker-links">
+        {team.members.map((member) => {
+          const step = steps.find((t) => t.workerId === member.workerId);
+          return (
+            <button
+              type="button"
+              className="worker-link"
+              key={member.workerId}
+              onClick={() => open(member.workerId)}
+              title={member.files.join(' · ')}
+              aria-label={
+                (en ? 'View Worker conversation' : '查看 Worker 会话') +
+                ' · ' +
+                member.module +
+                ' · ' +
+                member.workerId.slice(0, 8)
+              }
+            >
+              <Icon name="chat" size={15} />
+              <span>{member.module}</span>
+              <code>{member.workerId.slice(0, 8)}</code>
+              <small>{step ? states[step.state][en ? 1 : 0] : en ? 'Assigned' : '已派工'}</small>
+              <Icon name="arrow" size={13} />
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

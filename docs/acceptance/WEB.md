@@ -3623,3 +3623,10 @@ Chromium 149.0.7827.55 的 `pnpm run web:board` 在 1280 和 320 像素下核对
 - `pnpm run generate`、`pnpm run check:protocols`、`pnpm run test:contracts` 253 项、`pnpm run test:web` 369 项、架构依赖测试 25 项通过。先以失败用例复现孤组未被拒绝，修正后验证。补充分版本投影后复跑 contracts、direct 和 host 共 229 项，`pnpm run check:web` 包括旧锁、新锁、八组拆合、引用归属、写入合并、原键查证与冲突停止。
 - `node scripts/web-setup.mjs` 在独立临时项目实测 320–1280 像素宽度、键盘和拖动调比、两层拆分、移走主标签、跨组草稿保持、关闭确认、放大还原、刷新、切换项目往返与重启宿主。曾复现新建后立刻刷新时恢复了上次会话，区分首次项目入口和显式地址后，`node --experimental-test-module-mocks scripts/web-main-ui.test.mjs` 从 Super 发送到 Worker 续聊、调度及预算流程通过。
 - `pnpm run web:smoke`、`pnpm run test:web-arcs` 通过，后者只选择一个浏览器场景。临时用户目录、本机网关和产品宿主，执行回执、模型及系统对话框按各脚本离线模拟。本轮没有实网模型、真实隔离、其他桌面平台、发行包或 N222 验收结论。
+
+## 多 Worker 并排协作
+
+2026-12-25，在 `e593811` 上增量验证，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55，网页指纹 `7f99161af9cebf4cdf6c126eddf207bf65120229bc011c3aa300eadd8b8917f5`。未新增运行时命令、特权入口或内核依赖。
+
+- `pnpm --filter @omnioperator/web-ui run typecheck`、`pnpm run check:web`、`node scripts/web-workspace.test.mjs` 通过。二至八成员重排、重复展开、恢复身份和原分组顺序，跨会话、跨角色不复用。
+- `node --experimental-test-module-mocks scripts/web-main-ui.test.mjs` 通过。独立临时目录中实际点击 Super 发送、打开两个模块、并排查看、分别输入、重复展开、侧栏切换和刷新。核对 Main 无子代理详情、每个模块只显示自己的文件和子代理，编辑详情保留原调用序号。复跑子代理中断恢复、Worker 续聊和引导、并发预算与直接 Work。使用本机回环模型及模拟执行器，未联实网或真实隔离。

@@ -379,3 +379,12 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 .budget-actions small{color:var(--muted);font-size:12px}
 .budget-actions button{white-space:nowrap;font-size:13px}
 @media(max-width:540px){.budget-request{padding:12px}.budget-actions button{font-size:12px;padding-inline:9px}}
+
+.worker-roster{border:1px solid var(--line);border-radius:12px;max-width:610px;margin-top:12px;overflow:hidden}
+.worker-roster>header{padding:5px 10px 5px 14px;background:var(--sub);flex-wrap:wrap;font-size:13px}
+.worker-roster>header button{margin-left:auto;color:var(--brand);font-size:12px;min-height:28px}
+.worker-roster .worker-links{display:grid;gap:0;margin:0;grid-template-columns:minmax(0,1fr)}
+.worker-roster .worker-links button{justify-content:flex-start;gap:9px;padding:9px 13px;text-align:left;border-radius:0;border-top:1px solid var(--line)}
+.worker-roster .worker-links span{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.worker-roster .worker-links code{color:var(--muted);font-size:11px}
+.worker-roster .worker-links small{margin-left:auto;white-space:nowrap}
