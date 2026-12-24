@@ -554,3 +554,122 @@ test('discovery is read-only and stale, duplicated and unsupported requests cann
       vi.unstubAllGlobals();
     }
   }));
+
+test('WB 1.28 validates the binding, meters a full Super consultation and restores its choices on restart', () =>
+  lab(async ({ root, p, stop }) => {
+    await stop();
+    const dir = join(root, 'projects', p.id);
+    const requests: string[] = [];
+    const hostForTest = () => projectHost(root, dir, p.info);
+    let host = hostForTest();
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      expect(url.href).toBe('https://api.deepseek.com/v1/chat/completions');
+      requests.push(String(init.body));
+      return new Response(
+        [
+          { choices: [{ index: 0, delta: { content: '合成答复' }, finish_reason: 'stop' }] },
+          { choices: [], usage: { prompt_tokens: 42, completion_tokens: 4 } },
+        ]
+          .map((row) => 'data: ' + JSON.stringify(row) + '\n\n')
+          .join('') + 'data: [DONE]\n\n',
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    });
+    try {
+      const call = await openHost(host, p.id, p.info.revision);
+      const config = {
+        ...configure(),
+        provider: 'deepseek' as const,
+        name: 'Synthetic',
+        model: 'deepseek-flash',
+      };
+      const account = await call<Saved>(config);
+      const chat = await call<Saved>({ action: 'create', title: 'Tuning', key: randomUUID() });
+      const session = chat.id;
+      const choice = { revision: account.revision, connection: account.id, model: config.model };
+      const submit = {
+        action: 'submit',
+        mode: 'ask',
+        family: 'super',
+        session,
+        revision: chat.revision,
+        text: '这次只讨论一个问题',
+      } as const;
+      const read = { action: 'modelConnections', session } as const;
+      expect(modelConnections(await call(read)).capabilities).toContainEqual({
+        model: config.model,
+        provider: 'deepseek',
+        window: 1000000,
+        efforts: ['off', 'low', 'high', 'max'],
+      });
+      for (const patch of [{ contextWindow: 1000001 }, { reasoning: 'medium' as const }]) {
+        await expect(
+          call({ ...submit, key: randomUUID(), binding: { ...choice, ...patch } }),
+        ).rejects.toThrow('INVALID');
+      }
+      expect(modelConnections(await call(read)).selectedTuning).toBeUndefined();
+      for (const override of [false, true]) {
+        const tuning = override ? { reasoning: 'high' as const, contextWindow: 55501 } : {};
+        const run = await call<Saved>({ ...submit, key: randomUUID(), binding: { ...choice, ...tuning } });
+        const ticket = await vi.waitFor(async () => {
+          const rows = await call<{ items: (Saved & { digest: string })[] }>({
+            action: 'inbox',
+            after: 0,
+            watermark: 0,
+          });
+          expect(rows.items[0]?.id).toBe(run.id);
+          return rows.items[0];
+        });
+        if (override) {
+          expect(await call({ action: 'thread', session, after: 0, watermark: 0 })).toMatchObject({
+            items: expect.arrayContaining([expect.objectContaining({ id: run.id, state: 'approval' })]),
+            contextUsage: { window: 1000000, input: 42 },
+          });
+          expect(requests).toHaveLength(1);
+        }
+        if (!ticket) throw Error('missing disclosure');
+        await call({
+          action: 'decide',
+          decision: 'approve',
+          approval: ticket.id,
+          revision: ticket.revision,
+          digest: ticket.digest,
+          key: randomUUID(),
+        });
+        await vi.waitFor(async () =>
+          expect(await call({ action: 'thread', session, after: 0, watermark: 0 })).toMatchObject({
+            items: expect.arrayContaining([
+              expect.objectContaining({ id: run.id, state: 'completed', answer: '合成答复' }),
+            ]),
+            contextUsage: {
+              run: run.id,
+              window: override ? 55501 : 1000000,
+              input: 42,
+              kept: override ? 1 : 0,
+              omitted: 0,
+            },
+          }),
+        );
+      }
+      expect(requests).toHaveLength(2);
+      expect(JSON.parse(requests[0] ?? '')).not.toHaveProperty('reasoning_effort');
+      expect(JSON.parse(requests[0] ?? '')).not.toHaveProperty('thinking');
+      expect(JSON.parse(requests[1] ?? '')).toMatchObject({
+        reasoning_effort: 'high',
+        thinking: { type: 'enabled' },
+      });
+      expect(requests[1]).toContain('合成答复');
+      await host.close();
+      host = hostForTest();
+      const reopened = await openHost(host, p.id, p.info.revision);
+      expect(modelConnections(await reopened(read)).selectedTuning).toEqual({
+        provider: 'deepseek',
+        model: config.model,
+        contextWindow: 55501,
+        reasoning: 'high',
+      });
+    } finally {
+      await host.close();
+      vi.unstubAllGlobals();
+    }
+  }));

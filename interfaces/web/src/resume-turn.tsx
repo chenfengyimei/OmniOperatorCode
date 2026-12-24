@@ -1,8 +1,8 @@
-import { Text } from './markdown.js';
-import { engineeringMode } from './mode-info.ts';
 import type { TurnPoint } from '@omnioperator/wb-contracts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Run, Tools } from './channel.js';
+import { Text } from './markdown.js';
+import { engineeringMode } from './mode-info.ts';
 import { continuation, readPoint, reasonText, referenceStart } from './turn-recovery.js';
 import { Icon } from './ui.js';
 
@@ -179,13 +179,7 @@ export function ResumeTurn({
                 disabled={disabled}
                 onClick={() => restore.insert(run, original)}
               >
-                {requiresSuper
-                  ? en
-                    ? 'Restore in Super'
-                    : '恢复到 Super'
-                  : en
-                    ? 'Restore to composer'
-                    : '恢复到输入框'}
+                {en ? 'Restore to composer' : '恢复到输入框'}
               </button>
               {!requiresSuper && restore.chooseModel && (
                 <button type="button" className="outline" onClick={restore.chooseModel}>

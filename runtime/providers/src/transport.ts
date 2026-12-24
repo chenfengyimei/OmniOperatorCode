@@ -7,6 +7,7 @@ import {
   validate,
 } from '@omnioperator/rt-contracts';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import type { Effort } from './capabilities.js';
 import { go, type ProviderProtocol } from './catalogue.js';
 import { sessions } from './session.js';
 export function providerHeaders(protocol: ProviderProtocol, key?: string): Record<string, string> {
@@ -97,10 +98,11 @@ function object(x: unknown): Obj {
   ensure(x && typeof x === 'object' && !Array.isArray(x));
   return x as Obj;
 }
-function messages(m: Message) {
+function messages(m: Message, replay?: Map<string, string>) {
   return {
     role: m.role,
     content: m.content,
+    ...(m.calls?.[0] && replay?.has(m.calls[0].id) && { reasoning_content: replay.get(m.calls[0].id) }),
     ...(m.callId ? { tool_call_id: m.callId } : {}),
     ...(m.calls
       ? {
@@ -113,7 +115,7 @@ function messages(m: Message) {
       : {}),
   };
 }
-function parse(data: string, stream: boolean) {
+function parse(data: string, stream: boolean, collect?: (part: string) => void) {
   const body = object(JSON.parse(data)),
     choices = body['choices'],
     usage = body['usage'];
@@ -126,6 +128,7 @@ function parse(data: string, stream: boolean) {
     ensure(
       c['index'] === 0 && (!d['role'] || d['role'] === 'assistant') && !d['refusal'] && !d['function_call'],
     );
+    if (collect && typeof d['reasoning_content'] === 'string') collect(d['reasoning_content']);
     const text = d['content'];
     if (text != null) out.push(validate('rt07', { kind: 'text', text }));
     const calls = d['tool_calls'];
@@ -207,7 +210,7 @@ function anthropicMessages(request: ModelRequest) {
   }
   return { system, messages };
 }
-function geminiContents(request: ModelRequest) {
+function geminiContents(request: ModelRequest, signatures: Map<string, string>) {
   const names = new Map<string, string>();
   const contents = request.messages
     .filter((m) => m.role !== 'system')
@@ -221,7 +224,10 @@ function geminiContents(request: ModelRequest) {
         if (m.content || !m.calls) parts.push({ text: m.content });
         for (const call of m.calls ?? []) {
           names.set(call.id, call.name);
-          parts.push({ functionCall: { name: call.name, args: object(JSON.parse(call.arguments)) } });
+          parts.push({
+            ...(signatures.has(call.id) && { thoughtSignature: signatures.get(call.id) }),
+            functionCall: { name: call.name, args: object(JSON.parse(call.arguments)) },
+          });
         }
       }
       return { role: m.role === 'assistant' ? 'model' : 'user', parts };
@@ -384,7 +390,7 @@ function anthropicParser(stream: boolean): EventParser {
     return [];
   };
 }
-function geminiParser(): EventParser {
+function geminiParser(signatures?: Map<string, string>): EventParser {
   let calls = 0,
     finished = false;
   return (data) => {
@@ -403,11 +409,14 @@ function geminiParser(): EventParser {
       if (part['text'] !== undefined) out.push(validate('rt07', { kind: 'text', text: part['text'] }));
       else {
         const fn = object(part['functionCall']);
+        const id = fn['id'] ?? 'gemini-' + crypto.randomUUID();
+        if (typeof id === 'string' && typeof part['thoughtSignature'] === 'string')
+          signatures?.set(id, part['thoughtSignature']);
         out.push(
           validate('rt07', {
             kind: 'call',
             index: calls++,
-            id: fn['id'] ?? 'gemini-' + crypto.randomUUID(),
+            id,
             name: fn['name'],
             arguments: JSON.stringify(object(fn['args'] ?? {})),
           }),
@@ -449,6 +458,8 @@ async function* decode(
   response: Response,
   stream: boolean,
   protocol: ProviderProtocol,
+  collect?: (part: string) => void,
+  signatures?: Map<string, string>,
 ): AsyncGenerator<Frame> {
   ensure(response.body, 'INTERRUPTED');
   const read = response.body.getReader(),
@@ -457,8 +468,8 @@ async function* decode(
     protocol === 'anthropic-messages'
       ? anthropicParser(stream)
       : protocol === 'gemini'
-        ? geminiParser()
-        : (data) => parse(data, stream);
+        ? geminiParser(signatures)
+        : (data) => parse(data, stream, collect);
   let buffer = '',
     bytes = 0;
   try {
@@ -501,12 +512,18 @@ export function transport(
     local?: boolean;
     stream?: boolean;
     timeoutMs?: number;
-    disableToolThinking?: boolean;
+    reasoning?: Effort;
+    nativeThinking?: boolean;
   },
   protocol: ProviderProtocol = 'openai-completions',
 ): ModelSource {
   const { base, model, credential, stream = true, timeoutMs = 30000, local = false } = config;
   const session = sessions.get(config);
+  // A source is private to a single role in one turn. Provider-only replay
+  // metadata never becomes a text frame, tool argument or journal entry.
+  const { reasoning, nativeThinking } = config;
+  const replay = new Map<string, string>();
+  const signatures = new Map<string, string>();
   const url = new URL(base);
   ensure(!url.username && !url.password && !url.search && !url.hash, 'DENIED');
   ensure(
@@ -544,6 +561,7 @@ export function transport(
           const converted = anthropicMessages(request);
           body = {
             model,
+            ...(reasoning && { output_config: { effort: reasoning } }),
             max_tokens: request.maxTokens,
             stream,
             ...(converted.system ? { system: converted.system } : {}),
@@ -551,29 +569,32 @@ export function transport(
             ...(request.tools.length ? { tools: toolDefinitions(request) } : {}),
           };
         } else if (protocol === 'gemini') {
-          const converted = geminiContents(request);
+          const converted = geminiContents(request, signatures);
           body = {
             ...(converted.system ? { systemInstruction: { parts: [{ text: converted.system }] } } : {}),
             contents: converted.contents,
             ...(request.tools.length ? { tools: geminiTools(request) } : {}),
-            generationConfig: { maxOutputTokens: request.maxTokens },
+            generationConfig: {
+              maxOutputTokens: request.maxTokens,
+              ...(reasoning && { thinkingConfig: { thinkingLevel: reasoning.toUpperCase() } }),
+            },
           };
         } else {
-          // The host hides all tools after the final test. Its report still
-          // carries tool history without reasoning_content. Keep the same
-          // thinking mode until the entire tool conversation is complete.
-          const toolTurn = request.tools.length > 0 || request.messages.some((m) => m.role === 'tool');
+          // The legacy Go-only entry point retains its fixed mode. The
+          // catalogue entry leaves both parameters absent for model defaults.
           body = {
             model,
             stream,
             ...(stream ? { stream_options: { include_usage: true } } : {}),
-            ...((session && model === go.model) || (config.disableToolThinking && toolTurn)
+            ...(reasoning === 'off' || (nativeThinking === undefined && session && model === go.model)
               ? { thinking: { type: 'disabled' } }
-              : {}),
+              : reasoning
+                ? { reasoning_effort: reasoning, ...(nativeThinking && { thinking: { type: 'enabled' } }) }
+                : {}),
             ...(url.hostname === 'api.openai.com'
               ? { max_completion_tokens: request.maxTokens }
               : { max_tokens: request.maxTokens }),
-            messages: request.messages.map(messages),
+            messages: request.messages.map((m) => messages(m, replay)),
             ...(request.tools.length
               ? {
                   tools: request.tools.map((t) => ({
@@ -606,7 +627,19 @@ export function transport(
             (stream ? 'text/event-stream' : 'application/json'),
           'INVALID',
         );
-        yield* decode(response, stream, protocol);
+        let privateParts = '',
+          firstCall = '';
+        const collect =
+          nativeThinking && reasoning !== 'off' && request.tools.length
+            ? (part: string) => {
+                privateParts += part;
+              }
+            : undefined;
+        for await (const frame of decode(response, stream, protocol, collect, signatures)) {
+          if (frame.kind === 'call' && frame.index === 0 && frame.id) firstCall = frame.id;
+          if (frame.kind === 'done' && firstCall && privateParts) replay.set(firstCall, privateParts);
+          yield frame;
+        }
       } catch (e) {
         if (signal.aborted) throw new RuntimeFault('ABORTED');
         if (timeout.aborted) throw new RuntimeFault('TIMEOUT');

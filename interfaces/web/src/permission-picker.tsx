@@ -141,8 +141,8 @@ export function PermissionPicker({
           <p>{description(confirm)}</p>
           <p>
             {en
-              ? 'Requests may include your message and up to 12 prior exchanges. Charges may apply.'
-              : '可能发送消息正文和最近 12 轮对话，供应商可能收取费用。'}
+              ? 'Requests may include your message and prior exchanges within the context window. Charges may apply.'
+              : '可能发送消息正文和上下文窗口内的历史对话，供应商可能收取费用。'}
           </p>
           {confirm === 'full' && (
             <p className="warning">

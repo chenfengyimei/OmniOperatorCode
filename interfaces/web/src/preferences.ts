@@ -13,6 +13,7 @@ type Change = Extract<
       | 'scan'
       | 'setPreferences'
       | 'setPersonalProfile'
+      | 'setBudgetPolicy'
       | 'setBudget';
   }
 >;
@@ -122,4 +123,9 @@ export function usePreferences(project: Project, request: Request, enabled: bool
   }
   return { enabled, value, problem, busy: busy || pending, change, write, check, pending, epoch };
 }
-export type ProfileControls = ReturnType<typeof usePreferences> & { build: AutoBuild; workMode: boolean };
+export type ProfileControls = ReturnType<typeof usePreferences> & {
+  build: AutoBuild;
+  workMode: boolean;
+  routing: boolean;
+  budgets: boolean;
+};

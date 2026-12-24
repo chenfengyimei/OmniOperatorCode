@@ -7,9 +7,54 @@ import { openJournal } from '@omnioperator/product-store';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
 import { engineeringLimits } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
+import { attachHistory, packHistory, promptParts } from '../product/composition/dist/model-context.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
+
+// Long JSON-escaped answers still have to fit one RT message. Keep the
+// decision in the middle and avoid splitting emoji at either edge.
+{
+  const decision = '必须保留已有设置';
+  const packed = packHistory(
+    [
+      {
+        input: '🌊'.repeat(350) + '\n' + decision + '\n' + '🌊'.repeat(350),
+        answer: '"'.repeat(32768),
+      },
+    ],
+    1000000,
+  );
+  assert.equal(packed.kept, 0);
+  assert.equal(packed.excerpts, 1);
+  assert(packed.history[0].includes(decision));
+  assert(packed.history[0].isWellFormed());
+  const request = {
+    model: 'fixture',
+    tools: [],
+    maxTokens: 2048,
+    messages: [
+      { role: 'system', content: 'system' },
+      { role: 'user', content: 'current instruction' },
+      { role: 'assistant', content: '', calls: [{ id: 'tool-1', name: 'read', arguments: '{}' }] },
+      { role: 'tool', callId: 'tool-1', content: 'z'.repeat(4800) },
+    ],
+  };
+  const { system, tools, messages, output } = promptParts(request);
+  const required = system + tools + messages + output;
+  const ctx = {
+    tuning: { window: 55501 },
+    history: packed.history,
+    remaining: () => required + packed.bytes,
+  };
+  const full = attachHistory(request, ctx);
+  assert.equal(full.removed, 0);
+  assert.deepEqual(full.request.messages.slice(2), request.messages.slice(1));
+  const tight = attachHistory(request, { ...ctx, remaining: () => required + packed.bytes - 1 });
+  assert.equal(tight.removed, 1);
+  assert.deepEqual(tight.request, request);
+  assert.throws(() => attachHistory(request, { ...ctx, remaining: () => required - 1 }), /BUDGET/);
+}
 
 for (const [provider, output] of [
   ['deepseek', 8192],
@@ -25,6 +70,9 @@ for (const [provider, output] of [
       tools: extended ? 8 : 6,
     });
     assert.equal(limits.output, output);
+    const selected = engineeringLimits({ provider, rate: 1000000 }, extended, 1, 55501);
+    assert.equal(selected.limits.window, 55501);
+    assert.deepEqual(selected.perRun, perRun);
     assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
   }
 }
@@ -92,7 +140,7 @@ const model = 'deepseek-flash';
 const file = 'index.js';
 const text = 'const title = "首页";';
 const digest = 'c'.repeat(64);
-function worker(provider, endpoint, direct, observe, target = file) {
+function worker(provider, endpoint, direct, observe, target = file, meter) {
   return engineeringSource(
     { provider, endpoint, model, tokens: 500000, cost: 1000, rate: 1 },
     'project',
@@ -102,6 +150,10 @@ function worker(provider, endpoint, direct, observe, target = file) {
     () => 'fixture-only',
     undefined,
     observe,
+    undefined,
+    undefined,
+    undefined,
+    meter,
   );
 }
 const source = worker('deepseek', 'https://api.deepseek.com/v1', true);
@@ -177,7 +229,8 @@ async function step(expected, frames = [{ content: 'done' }], adapter = source) 
   );
   assert.match(body.messages[0].content, /Within the summary string only, use concise Markdown/);
   // The final report has no tools but it continues the same tool conversation.
-  if (body.stream === false) assert.deepEqual(body.thinking, { type: 'disabled' });
+  assert(!('thinking' in body));
+  assert(!('reasoning_effort' in body));
   assert.equal(result.at(-1).kind, 'done');
   return result;
 }
@@ -190,6 +243,30 @@ try {
   );
   assert.equal(body, undefined);
   await step(['read']);
+  const observations = [];
+  const custom = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, file, {
+    started() {},
+    usage() {},
+    context: {
+      tuning: { window: 55501, reasoning: 'max' },
+      history: [
+        'Previous exchange (data): ' + JSON.stringify({ input: 'old'.repeat(3200), answer: 'ok' }) + '\n',
+      ],
+      remaining: () => 65536,
+      measure: (req, _removed, n) => observations.push([req.messages.length, n]),
+    },
+  });
+  chunks = [{ content: 'done' }];
+  await Array.fromAsync(
+    custom.stream({ model, messages, tools, maxTokens: 8192 }, new AbortController().signal),
+  );
+  assert.equal(body.reasoning_effort, 'max');
+  assert.deepEqual(body.thinking, { type: 'enabled' });
+  assert(body.messages[1].content.includes('old'.repeat(3200)));
+  assert.deepEqual(observations, [
+    [3, undefined],
+    [3, 5],
+  ]);
   let dispatches = 0;
   const dispatch = async ({ delegate }) => {
     if (!delegate) return { offer: true, note: '' };
@@ -289,7 +366,36 @@ try {
   assert.equal(JSON.parse(JSON.parse(messages.at(-1).content).untrustedData).digest, digest);
   receipt('edit', bound, {});
   await step(['test']);
+  // A late correction gets another read after an edit. Once the final
+  // test has passed, a new correction must stay in the independent queue.
+  let pending = true,
+    takes = 0;
+  const update = { files: [file], text: '纠正一下，标题应该是产品页。' };
+  const guided = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, file, {
+    started() {},
+    usage(n) {
+      assert.equal(n, 10);
+    },
+    guidance: {
+      pending: () => pending,
+      take() {
+        assert(pending);
+        pending = false;
+        takes++;
+        return [{ workerId: 'one', ...update }];
+      },
+    },
+  });
+  await step(['read'], undefined, guided);
+  assert.equal(takes, 1);
+  assert.deepEqual(JSON.parse(body.messages.at(-1).content), { userCorrections: [update] });
+  assert.equal(messages.at(-1).role, 'tool');
+  pending = true;
   receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+  await step([], undefined, guided);
+  assert.equal(takes, 1);
+  assert(pending);
+  assert.deepEqual(JSON.parse(body.messages.at(-1).content), { userCorrections: [update] });
   const report = '{"summary":"ok","requests":[],"risks":[],"remaining":[],"artifacts":[]}';
   for (const adapter of [source, worker('deepseek', 'https://api.deepseek.com/v1', false)]) {
     const result = await step([], [{ content: '```json\n' + report + '\n```' }], adapter);

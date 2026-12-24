@@ -229,7 +229,12 @@ const gemini = [
   },
   {
     candidates: [
-      { content: { parts: [{ functionCall: { name: 'read', args: { n: 2 } } }] }, finishReason: 'STOP' },
+      {
+        content: {
+          parts: [{ thoughtSignature: 'signature-fixture', functionCall: { name: 'read', args: { n: 2 } } }],
+        },
+        finishReason: 'STOP',
+      },
     ],
     usageMetadata: {
       promptTokenCount: 8,
@@ -262,6 +267,7 @@ test('Gemini uses a stable URL across turns, omits thoughts and returns one fina
     expect(String(init.body)).not.toContain(secret);
   }
   const body = JSON.parse(String(fetch.mock.calls[1]?.[1].body));
+  expect(body.contents.at(-2).parts.at(-1).thoughtSignature).toBe('signature-fixture');
   expect(body.contents.at(-1).parts).toEqual([
     { functionResponse: { name: 'read', response: { result: 'ok' } } },
   ]);
@@ -331,7 +337,8 @@ test('DeepSeek tool calls fit the same response cap without SSE framing and neve
     usage: { input: 100, output: 17 },
   });
   const body = JSON.parse(String(post.mock.calls[1]?.[1].body));
-  expect(body).toMatchObject({ stream: false, max_tokens: 8192, thinking: { type: 'disabled' } });
+  expect(body).toMatchObject({ stream: false, max_tokens: 8192 });
+  expect(body).not.toHaveProperty('thinking');
   expect(body).not.toHaveProperty('stream_options');
   await decide(false, 'custom-model');
   expect(JSON.parse(String(post.mock.calls[2]?.[1].body)).thinking).toBeUndefined();
@@ -378,7 +385,8 @@ test('DeepSeek keeps the same thinking mode for the tool-free report after a tes
       signal,
     );
     const body = JSON.parse(String(post.mock.calls.at(-1)?.[1].body));
-    expect(body.thinking).toEqual(model === 'custom-model' ? undefined : { type: 'disabled' });
+    expect(body.thinking).toBeUndefined();
+    expect(body.reasoning_effort).toBeUndefined();
     expect(body).not.toHaveProperty('tools');
     expect(body.messages.at(-1)).toEqual({ role: 'tool', tool_call_id: call.id, content: 'passed' });
   }
@@ -419,3 +427,85 @@ test('provider failures expose categories only, distinguishing rejection from un
     .catch((e: unknown) => e);
   expect(providerFailure(partial)).toEqual({ reason: 'MODEL_QUOTA', rejected: false });
 });
+
+test('only explicit supported effort reaches the native JSON fields', async () => {
+  const post = vi.fn(async (_url: URL, _init: RequestInit) => new Response(null, { status: 403 }));
+  vi.stubGlobal('fetch', post);
+  for (const [provider, model, effort, expected] of [
+    ['openai', 'gpt-5.4', 'xhigh', { reasoning_effort: 'xhigh' }],
+    ['deepseek', 'deepseek-flash', 'low', { thinking: { type: 'enabled' }, reasoning_effort: 'low' }],
+    ['go', 'deepseek-v4.1-flash', 'max', { thinking: { type: 'enabled' }, reasoning_effort: 'max' }],
+    ['deepseek', 'deepseek-v4-pro', 'off', { thinking: { type: 'disabled' } }],
+    ['anthropic', 'claude-sonnet-4-6', 'medium', { output_config: { effort: 'medium' } }],
+    [
+      'google',
+      'gemini-3-flash-preview',
+      'high',
+      { generationConfig: { thinkingConfig: { thinkingLevel: 'HIGH' } } },
+    ],
+  ] as const) {
+    for (const choice of [undefined, effort]) {
+      const source = providerSession(provider, model, () => secret, scope, true, choice);
+      await expect(
+        source
+          .stream({ ...request, model }, signal)
+          [Symbol.asyncIterator]()
+          .next(),
+      ).rejects.toThrow('DENIED');
+      const body = JSON.parse(String(post.mock.calls.at(-1)?.[1].body));
+      if (choice) expect(body).toMatchObject(expected);
+      else {
+        expect(body.thinking).toBeUndefined();
+        expect(body.reasoning_effort).toBeUndefined();
+        expect(body.output_config).toBeUndefined();
+        expect(body.generationConfig?.thinkingConfig).toBeUndefined();
+      }
+      if (choice === 'off') expect(body.reasoning_effort).toBeUndefined();
+    }
+  }
+  expect(() => providerSession('deepseek', 'deepseek-flash', () => secret, scope, false, 'medium')).toThrow(
+    'INVALID',
+  );
+  expect(() => providerSession('openrouter', 'deepseek-flash', () => secret, scope, true, 'high')).toThrow(
+    'INVALID',
+  );
+  expect(post).toHaveBeenCalledTimes(12);
+});
+
+test.each([true, false])(
+  'DeepSeek tool reasoning is replayed only in the same source, stream=%s',
+  async (stream) => {
+    const model = 'deepseek-flash';
+    const call = { id: 'call-id', type: 'function', function: { name: 'read', arguments: '{}' }, index: 0 };
+    const reply = { reasoning_content: 'private-fixture', tool_calls: [call] };
+    const post = vi.fn(async (_url: URL, _init: RequestInit) =>
+      stream
+        ? response([{ choices: [{ index: 0, delta: reply, finish_reason: 'tool_calls' }] }, '[DONE]'])
+        : Response.json({ choices: [{ index: 0, message: reply, finish_reason: 'tool_calls' }] }),
+    );
+    vi.stubGlobal('fetch', post);
+    const create = () =>
+      gateway(
+        providerSession('deepseek', model, () => secret, scope, stream),
+        { binding: 'test', allow: () => true },
+      );
+    const g = create();
+    const result = await g.decide({ ...request, model }, signal);
+    expect(JSON.stringify(result)).not.toContain('private-fixture');
+    const next = {
+      ...request,
+      model,
+      messages: [
+        ...request.messages,
+        result.message,
+        { role: 'tool' as const, callId: call.id, content: 'ok' },
+      ],
+    };
+    await g.decide(next, signal);
+    expect(JSON.parse(String(post.mock.calls[1]?.[1].body)).messages.at(-2).reasoning_content).toBe(
+      'private-fixture',
+    );
+    await create().decide(next, signal);
+    expect(String(post.mock.calls[2]?.[1].body)).not.toContain('private-fixture');
+  },
+);

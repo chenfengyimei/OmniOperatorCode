@@ -1,29 +1,31 @@
 // Explicit opt-in against a dedicated guest. Disposable profile, real isolation, loopback model only.
-import { createServer } from 'node:http';
+
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
-  readFileSync,
-  readdirSync,
 } from 'node:fs';
-import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
-import assert from 'node:assert/strict';
-import { reviewControls } from './web-review-controls.mjs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { startDaemon } from '@omnioperator/product-daemon';
 import { connect } from '@omnioperator/product-sdk';
 import { workbench } from '@omnioperator/product-sdk/workbench-v1';
-import { startDaemon } from '@omnioperator/product-daemon';
 import { startWeb } from '@omnioperator/web-gateway';
 import { chromium } from 'playwright-core';
 import { launchDocument } from '../services/web/dist/desktop.js';
 import { engineRegistration } from '../services/web/dist/directory.js';
+import { reviewControls } from './web-review-controls.mjs';
+
 assert(!process.env.CI && process.env.OMNI_CONTAINER_FIXTURE && !process.env.OPENCODE_GO_API_KEY);
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'oc-defaults-'))),
   root = join(base, 'profile'),
@@ -344,9 +346,11 @@ try {
     const rejected = await ok('submit', () => page.locator('.composer .send:enabled').click());
     assert.equal((await p.run(rejected.id).result(AbortSignal.timeout(12000))).reason, 'SUPER_REQUIRED');
     assert.deepEqual(await p.approvals(), []);
-    await button('恢复到 Super').click();
-    assert.equal(await page.locator('.composer textarea').inputValue(), objective);
-    assert.equal(await button('Super', selector).getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await selector.locator('button').allTextContents(), ['Work', 'Chat']);
+    await page.getByText(/请新建 Super 会话/).waitFor();
+    await button('在当前项目新建会话').click();
+    await page.waitForURL(/\/c\/new$/);
+    await button('Super', selector).click();
   } else await button(choice, selector).click();
   await owner.filter({ hasText: direct ? '工作会话' : '主会话' }).waitFor();
   const starter = page.locator(
@@ -504,6 +508,9 @@ try {
       await page.reload();
       await page.locator('.composer .seg [aria-pressed=true]').filter({ hasText: 'Work' }).waitFor();
       await owner.filter({ hasText: '工作会话' }).waitFor();
+      assert.deepEqual(await selector.locator('button').allTextContents(), ['Work', 'Chat']);
+      await button('在当前项目新建会话').click();
+      await page.waitForURL(/\/c\/new$/);
       await button('Super', selector).click();
       await owner.filter({ hasText: '主会话' }).waitFor();
     }
@@ -529,8 +536,17 @@ try {
       assert.equal(readFileSync(target, 'utf8'), updated);
       if (mixed) {
         assert.equal(chats, 1);
-        assert.equal((await turns()).items.find((t) => t.id === next.id).mode, 'build');
-        assert.deepEqual(await page.locator('.turn .turn-mode').allTextContents(), ['Chat', 'Work', 'Super']);
+        assert.deepEqual(
+          (await turns()).items.map((t) => t.mode),
+          ['work', 'ask'],
+        );
+        const follow = (await next.result(AbortSignal.timeout(5000))).session;
+        assert.notEqual(follow, chatSession);
+        assert.equal(
+          (await call({ action: 'thread', session: follow, after: 0, watermark: 0 })).family,
+          'super',
+        );
+        assert.deepEqual(await selector.locator('button').allTextContents(), ['Super']);
       }
       await button('查看变更', nextTurn).click();
       await page.locator('#inspector .plus:visible').first().waitFor();
@@ -561,7 +577,7 @@ try {
     assert.deepEqual(errors, []);
     assert.equal(calls, expectedCalls + (twice ? 6 - 2 * Number(nextDirect) : 0));
     console.log({
-      choice: mixed ? 'Chat → Work → Super' : choice,
+      choice: mixed ? 'Chat → Work, new Super conversation' : choice,
       independent,
       twice,
       repair,

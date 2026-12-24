@@ -153,6 +153,10 @@ export function inventory({ base, platform, packages, edges, web }) {
     'product/web/1.22.0.lock.json',
     'product/web/1.23.0.lock.json',
     'product/web/1.24.0.lock.json',
+    'product/web/1.25.0.lock.json',
+    'product/web/1.26.0.lock.json',
+    'product/web/1.27.0.lock.json',
+    'product/web/1.28.0.lock.json',
   ];
   write('BUILD.json', {
     format: 1,

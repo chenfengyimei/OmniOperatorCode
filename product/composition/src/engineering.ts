@@ -32,6 +32,7 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
+import { maxTeamSize } from '@omnioperator/wb-contracts';
 import {
   checkable,
   checkSuite,
@@ -53,7 +54,8 @@ import {
   targetFiles,
 } from './build-target.js';
 import { summarizeCases } from './cases.js';
-import { teamDriver } from './development-team.js';
+import { taskGroups, teamDriver } from './development-team.js';
+import { parentRequests } from './dispatch-budget.js';
 import {
   boundEngine,
   declaration,
@@ -99,7 +101,7 @@ export function prepareBuild(
   message = '',
   delivered?: string,
   direct = false,
-  host?: { journal: Journal; mainReport: boolean },
+  host?: { journal: Journal; mainReport: boolean; tuning?: import('./connections.js').TurnTuning },
 ) {
   const journal = host?.journal;
   const requested = recheck ? recheck.target : requestedTarget(message);
@@ -234,6 +236,7 @@ export function prepareBuild(
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
   const spec = {
+    ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
     ...(direct ? { direct: true as const } : {}),
     ...(!recheck && config.starter && !fresh ? { create: target } : {}),
     ...(requested && { target: requested }),
@@ -282,7 +285,11 @@ export function prepareTeam(
   return teamDriver(db, id, plan, meter, s, proposeIntegration, live);
 }
 export type Instrument = {
+  context?: import('./model-context.js').PromptContext;
+  assigned?: () => void;
+  guidance?: import('./team-tasks.js').Guidance;
   reserve?: import('./team-tasks.js').Reserve;
+  available?: () => number;
   credential?: () => string;
   failure?: (reason: string) => void;
   started: () => void;
@@ -290,24 +297,41 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-export function engineeringLimits(s: Pick<ModelSettings, 'provider' | 'rate'>, extended: boolean) {
+export function engineeringLimits(
+  s: Pick<ModelSettings, 'provider' | 'rate'>,
+  extended: boolean,
+  files = 1,
+  window = defaults.window,
+) {
+  const tools = Math.max(extended ? 8 : 6, 2 * Math.min(files, maxTeamSize) + 2);
   // OW24 is a closed scheduling budget. Only the runtime limits carry the
   // provider's per-response cap, including for the Main planning request.
   const perRun: Options['perRun'] = {
     tokens: 65536,
     costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
-    steps: extended ? 10 : 8,
-    tools: extended ? 8 : 6,
+    steps: tools + 2,
+    tools,
   };
   const limits = {
     ...defaults,
     ...perRun,
-    output: engineeringOutputLimit(s.provider),
+    window,
+    output: Math.min(engineeringOutputLimit(s.provider), Math.floor(window / 2)),
     parallel: 1,
     batch: 1,
     retries: 0,
   };
   return { perRun, limits };
+}
+
+// Synthetic read/edit decisions consume execution steps, not provider
+// requests. Keep the guest and host on the same bounded frame allowance.
+export function decisionLimit(spec: Pick<Plan['spec'], 'writable'>) {
+  return Math.max(12, 2 * Math.min(spec.writable.length, maxTeamSize) + 6);
+}
+export function requiredRequests(spec: Plan['spec'], text: string) {
+  const groups = taskGroups(spec, text).length;
+  return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
 }
 
 // A fixed syntax check has a specific input. A project suite is not line or per-file coverage.
@@ -316,7 +340,11 @@ export function buildCapacity(
   model: Pick<ModelSettings, 'provider' | 'rate'>,
   approval: string,
 ) {
-  const { perRun } = engineeringLimits(model, spec.extras.length > 0 || spec.writable.length > 1);
+  const { perRun } = engineeringLimits(
+    model,
+    spec.extras.length > 0 || spec.writable.length > 1,
+    spec.writable.length,
+  );
   const unit = spec.suite;
   const selected = spec.files.find((file) => {
     if (!checkable.test(file) || testEntry.test(file)) return false;
@@ -352,7 +380,7 @@ export function buildCapacity(
   };
   const assessment = assessWork(scope, {
     ...perRun,
-    requests: 12,
+    requests: decisionLimit(spec),
     remainingMs: Math.max(0, spec.expires - Date.now()),
     planning: !spec.direct,
     authorized: true,
@@ -585,7 +613,12 @@ export async function build(
         until: expires,
       }),
     );
-    const { perRun, limits } = engineeringLimits(s, spec.extras.length > 0 || spec.writable.length > 1);
+    const { perRun, limits } = engineeringLimits(
+      s,
+      spec.extras.length > 0 || spec.writable.length > 1,
+      spec.writable.length,
+      spec.context?.window,
+    );
     const requests = spec.mandate?.kinds ?? [];
     const replacing = requests.includes('takeover');
     const checks = new Map<string, string>();
@@ -599,7 +632,7 @@ export async function build(
     const budget = {
       tokens: 262144,
       costMicros: 4 * perRun.costMicros,
-      steps: replacing ? Math.max(32, 4 * perRun.steps) : 32,
+      steps: Math.max(32, (replacing ? 4 : spec.independentReview ? 3 : 2) * perRun.steps),
       tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
     };
     const actual = spec.verification
@@ -613,9 +646,11 @@ export async function build(
           spec,
           instrument.credential,
           instrument.failure,
-          observeMessages(db, id, spec.files, true),
+          observeMessages(db, id, spec.files, true, instrument.assigned),
           db.get<{ text: string }>('input', id)?.text ?? objective,
-          !spec.verification ? approvedWorkerHistory(db, id, objective) : undefined,
+          !spec.verification
+            ? approvedWorkerHistory(db, id, objective.slice(spec.context?.historyUnits ?? 0))
+            : undefined,
           prepareTeam(db, id, plan, instrument, s, live),
           instrument,
         ));
@@ -636,7 +671,7 @@ export async function build(
           const prepared = upstream ? req : await projectMcp(req, spec, db, id, live, current);
           requireThat(live() && !current.aborted, 'DENIED');
           if (!spec.verification) {
-            requireThat(decisions < 12, 'BUDGET');
+            requireThat(decisions < decisionLimit(spec), 'BUDGET');
             if (upstream) instrument.started();
             decisions++;
           }
@@ -807,7 +842,7 @@ export async function build(
                 model: s.model,
                 capabilities: [],
                 workspace: 'analysis',
-                window: 32768,
+                window: limits.window,
                 cost: 1,
                 concurrency: 1,
                 canPropose: false,
@@ -820,7 +855,7 @@ export async function build(
           model: s.model,
           capabilities: tools,
           workspace: 'candidate',
-          window: 32768,
+          window: limits.window,
           cost: 1,
           concurrency: 1,
           canPropose: false,
@@ -1053,7 +1088,7 @@ export async function build(
             available: () => ({
               authorized: live() && ticket.expires > Date.now(),
               environment: 'linux-container',
-              requests: 12 - decisions,
+              requests: decisionLimit(spec) - decisions,
             }),
             snapshot(allocation) {
               requireThat(primary && assigned === allocation.id && live(), 'REVIEW');
@@ -1117,7 +1152,7 @@ export async function build(
       }
       const goal = c.createGoal(id, {
         objective:
-          cleanText(objective) +
+          cleanText(objective.slice(spec.context?.historyUnits ?? 0)) +
           '\nScope: ' +
           JSON.stringify(spec.files) +
           '; editable: ' +

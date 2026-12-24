@@ -38,6 +38,26 @@ const {
   twentyFourth,
   twentyFourthRequest,
   twentyFourthIPC,
+  twentySixth,
+  twentySixthRequest,
+  twentySixthIPC,
+  threadPageSchema26,
+  threadPageSchema27,
+  threadPageSchema28,
+  twentyEighth,
+  twentyEighthRequest,
+  twentyEighthIPC,
+  twentySeventh,
+  twentySeventhIPC,
+  twentySeventhRequest,
+  budgetPolicySchema,
+  budgetCenterSchema,
+  developmentTeamSchema27,
+  twentyFifth,
+  twentyFifthRequest,
+  twentyFifthIPC,
+  threadPageSchema25,
+  preferencesSchema25,
   developmentTeamSchema,
   twentyThird,
   twentyThirdRequest,
@@ -96,6 +116,7 @@ const {
   local,
   modelBindingSchema,
   modelConnectionsSchema,
+  modelConnectionsSchema28,
   modelCatalogueSchema,
   modelDiscoverySchema,
   legacyModelScopeSchema,
@@ -133,7 +154,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.24.0';
+const latest = '1.28.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -158,6 +179,10 @@ await check('1.20.0', twentyFirst, twentyFirstRequest, twentyFirstIPC);
 await check('1.21.0', twentySecond, twentySecondRequest, twentySecondIPC);
 await check('1.22.0', twentyThird, twentyThirdRequest, twentyThirdIPC);
 await check('1.23.0', twentyFourth, twentyFourthRequest, twentyFourthIPC);
+await check('1.24.0', twentyFifth, twentyFifthRequest, twentyFifthIPC);
+await check('1.25.0', twentySixth, twentySixthRequest, twentySixthIPC);
+await check('1.26.0', twentySeventh, twentySeventhRequest, twentySeventhIPC);
+await check('1.27.0', twentyEighth, twentyEighthRequest, twentyEighthIPC);
 await check(latest, catalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
@@ -200,7 +225,8 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
         })
       : '';
   const projections = projection({
-    ...(minor >= 24 && { DevelopmentTeam: developmentTeamSchema }),
+    ...(minor >= 27 && { BudgetCenter: budgetCenterSchema, BudgetPolicy: budgetPolicySchema }),
+    ...(minor >= 24 && { DevelopmentTeam: minor >= 27 ? developmentTeamSchema27 : developmentTeamSchema }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
     ...(minor >= 22 && { WorkerStep: workerStepSchema }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
@@ -208,7 +234,12 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 15 && { WorkerThread: workerThreadSchema }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
-      ModelConnections: minor >= 17 ? modelConnectionsSchema : previousModelConnectionsSchema,
+      ModelConnections:
+        minor >= 28
+          ? modelConnectionsSchema28
+          : minor >= 17
+            ? modelConnectionsSchema
+            : previousModelConnectionsSchema,
       ModelCatalogue: modelCatalogueSchema,
       ModelDiscovery: modelDiscoverySchema,
     }),
@@ -220,7 +251,19 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 4 && {
       ThreadPage:
-        minor >= 23 ? threadPageSchema : minor >= 21 ? deliveryThreadPageSchema : previousThreadPageSchema,
+        minor >= 28
+          ? threadPageSchema28
+          : minor >= 27
+            ? threadPageSchema27
+            : minor >= 26
+              ? threadPageSchema26
+              : minor >= 25
+                ? threadPageSchema25
+                : minor >= 23
+                  ? threadPageSchema
+                  : minor >= 21
+                    ? deliveryThreadPageSchema
+                    : previousThreadPageSchema,
       BranchPage: branchPageSchema,
     }),
     ...(minor >= 5 && { Readiness: readinessSchema, ToolTrace: toolTraceSchema }),
@@ -230,7 +273,7 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 12 && { BuildDefaults: buildDefaultsSchema }),
     ...(minor >= 11 && {
       BuildOptions: buildOptionsSchema,
-      Preferences: minor >= 18 ? preferencesSchema18 : preferencesSchema,
+      Preferences: minor >= 25 ? preferencesSchema25 : minor >= 18 ? preferencesSchema18 : preferencesSchema,
     }),
   });
   const outputs = [generated, ...(extra ? [extra] : [])];

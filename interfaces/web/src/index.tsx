@@ -225,7 +225,13 @@ function ProjectView({
     refresh,
   );
   const personal = usePersonalProfile(request, channel.personal && profile.enabled, profile);
-  const preferences = { ...profile, build, workMode: channel.workMode };
+  const preferences = {
+    ...profile,
+    build,
+    workMode: channel.workMode,
+    budgets: channel.budgets,
+    routing: channel.routing,
+  };
   const compact = preferences.value?.compact ?? localCompact;
   const language = () =>
     preferences.enabled ? void preferences.change({ language: en ? 'zh' : 'en' }) : setLanguage(!en);
@@ -294,6 +300,10 @@ function ProjectView({
     allow,
     projectResults: channel.projectResults,
     teams: channel.teams,
+    families: channel.families,
+    budgets: channel.budgets,
+    openBudget: () => openSettings('budget'),
+    routing: channel.routing,
     workerStep: channel.workerStep,
   };
   const edits = useOperationReceipt(controls);
@@ -1126,6 +1136,7 @@ function ProjectView({
           )}
           {board && conversation && session && !covered && (
             <ChatStatus
+              main={composerMode === 'build'}
               c={{
                 ...board,
                 open: (next, link) => {
@@ -1336,6 +1347,7 @@ function ProjectView({
                 onBusy={setChatBusy}
                 defaultMode={preferences.value?.mode ?? 'build'}
                 defaultPermission={preferences.value?.permission ?? 'ask'}
+                defaultFollowUp={preferences.value?.followUp ?? 'queue'}
                 sendKey={preferences.value?.send ?? 'enter'}
                 recovery={channel.recovery}
                 targetRun={channel.recovery && page === 'chat' ? threadRun : ''}

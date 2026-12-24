@@ -15,14 +15,15 @@ import {
   type TasksPage,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
-import { saveInstruction, saveResult } from './project-save.js';
 import { failedBeforeReceipt, interruptedBuild } from './build-recovery.js';
 import { type CaseView, readCases } from './cases.js';
 import { reviewDelivery, reviewFilesCurrent } from './control.js';
 import { interventions } from './interventions.js';
+import { saveInstruction, saveResult } from './project-save.js';
 import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { buildEvidence, type Recheck, verification } from './verification.js';
+import type { WebIntent } from './web-intent.js';
 
 type Query = Extract<WebCommand, { action: keyof typeof boardPages }>;
 type Summary = OverviewPage['items'][number];
@@ -33,7 +34,6 @@ type Row = Pick<Task, 'id' | 'profile' | 'state' | 'generation' | 'revision' | '
 type Dependency = { run: string; task: string; workstream: string; planId: string; requires: string[] };
 type Edge = ExecutionPage['items'][number];
 type Node = Edge['target'];
-type WebIntent = { trust: number; state: string; action: string; reference?: string };
 function counts(rows: Row[]) {
   const has = (...states: string[]) => rows.filter((r) => states.includes(r.state)).length;
   return {
@@ -91,6 +91,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         (r) =>
           r.project === p.id &&
           sessions.has(r.session) &&
+          !(r.state === 'cancelled' && db.get('message-route', r.id)) &&
           db.get<{ trust: number }>('binding', r.id)?.trust === trust,
       )
       .map((r) => [r.id, r]),
@@ -551,6 +552,9 @@ export function board(db: Journal, p: ProductProject, q: Query) {
     const check = pendingIntents.filter(
       (i) => !q.session && !q.run && (!i.reference || !linked.has(i.reference)),
     ).length;
+    // Keep the active job above the messages waiting for its result.
+    const waiting = new Set(db.list<{ id?: string }>('run-after').map((item) => item.id));
+    const priority = (id: string) => (pending(byRun(id)) ? (waiting.has(id) ? 1 : 2) : 0);
     const list =
       q.scope === 'attention'
         ? queue
@@ -564,7 +568,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
             )
           : q.scope === 'results'
             ? all.filter((r) => r.result)
-            : [...all].sort((a, b) => Number(pending(byRun(b.run))) - Number(pending(byRun(a.run))));
+            : [...all].sort((a, b) => priority(b.run) - priority(a.run));
     const batch = q.scope === 'interventions' ? page(orders, q.after, 32) : null;
     return boardPages.overview({
       ...meta,

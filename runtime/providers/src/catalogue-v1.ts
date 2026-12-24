@@ -1,5 +1,7 @@
 import { check as contract, hash } from '@omnioperator/rt-contracts';
 import { type ProviderId, providerDefinition } from './catalogue.js';
+import { type Effort, modelCapabilities } from './capabilities.js';
+export { type Effort, modelCapabilities, fallbackWindow } from './capabilities.js';
 import { sessions } from './session.js';
 import { providerHeaders, transport } from './transport.js';
 
@@ -15,18 +17,20 @@ export function providerSession(
   credential: () => string,
   scope: { project: string; agent: string; session: string },
   stream = true,
+  reasoning?: Effort,
 ) {
   const definition = providerDefinition(id);
   check(definition && !definition.local && validModel(model, definition.protocol), 'DENIED');
+  const profile = modelCapabilities(id, model);
+  check(reasoning === undefined || profile?.efforts.includes(reasoning), 'INVALID');
   const config = {
     base: definition.base,
     model,
     credential,
     stream,
     timeoutMs: 50000,
-    // Only the official presets accept this option. Never infer support
-    // from a model name shared by a proxy or a user-supplied model ID.
-    disableToolThinking: id === 'deepseek' && !stream && definition.models.includes(model),
+    ...(reasoning && { reasoning }),
+    nativeThinking: profile?.nativeThinking === true,
   };
   if (id === 'go') {
     for (const value of [scope.project, scope.agent, scope.session]) contract('Id', value);

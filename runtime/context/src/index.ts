@@ -57,6 +57,13 @@ function groupHistory(input: ContextInput) {
       input.history[i - 1]?.runId === item.runId
     )
       continue;
+    // An older user turn and its assistant/tool steps form one exchange.
+    // Keeping its answer without the question can reverse its meaning.
+    // Active steps stay separable so the latest instruction always survives.
+    if (m.role === 'assistant' && prior && !prior.current && prior.runId === item.runId) {
+      prior.messages.push(m);
+      continue;
+    }
     groups.push({ start: i, messages: [m], current: item.runId === input.runId, runId: item.runId });
   }
   ensure(!pending.length, 'CORRUPT');
@@ -123,8 +130,11 @@ export async function context(input: ContextInput, summarize?: Summarize) {
     const sourceMessages = source.map((h) => h.message);
     if (estimate(sourceMessages) > input.available - 256 || sourceMessages.length > 1023)
       return finish(messages, dropped);
-    const text = await summarize(structuredClone(sourceMessages)).catch(() => '');
-    if (!text.trim() || text.length > 8192) return finish(messages, dropped);
+    const text = await Promise.resolve()
+      .then(() => summarize(structuredClone(sourceMessages)))
+      .catch(() => '');
+    if (typeof text !== 'string' || !text.trim() || !text.isWellFormed() || text.length > 8192)
+      return finish(messages, dropped);
     summary = validate('rt09', { from: 0, to, digest, model: input.model, text: screen(text), version: 1 });
   }
   const note: Message = { role: 'user', content: JSON.stringify({ untrustedSummary: summary.text }) };

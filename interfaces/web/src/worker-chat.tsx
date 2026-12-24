@@ -1,7 +1,7 @@
 import type { WorkerSession, WorkerThread } from '@omnioperator/wb-contracts';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Board } from './board/data.js';
-import { CopyAnswer, MessageTurn } from './conversation.js';
+import { CopyMessage, MessageTurn } from './conversation.js';
 import { Text } from './markdown.js';
 import { assignmentText } from './request-text.js';
 import { SubagentActivity, useTeam, WorkerIdentity } from './team-activity.js';
@@ -27,7 +27,7 @@ export function WorkerChat({
   teams: boolean;
   workerId: string | undefined;
   openRun: (run: string, workerId: string) => void;
-  editor: (source: WorkerSource, initial: string, intro: ReactNode) => ReactNode;
+  editor: (source: WorkerSource, initial: string, intro: ReactNode, running: boolean) => ReactNode;
   switchRole: () => void;
   board: Board;
   initialReviewer: boolean;
@@ -149,11 +149,9 @@ export function WorkerChat({
       )}
       <MessageTurn
         id={thread.run}
-        sender={
-          <>
-            {sender} · {when(assignment?.at ?? thread.created)}
-          </>
-        }
+        en={en}
+        created={assignment?.at ?? thread.created}
+        sender={sender}
         question={
           (scoped ? scoped.files.join(' · ') + '\n' : '') +
           (assignment ? assignmentText(assignment.objective, en) : thread.input)
@@ -208,7 +206,7 @@ export function WorkerChat({
           </p>
         )}
         <div className="response-actions">
-          {answer && <CopyAnswer text={answer} en={en} />}
+          {answer && <CopyMessage text={answer} en={en} />}
           {!reviewer && thread.files.length > 0 && (
             <button type="button" className="outline" onClick={inspect}>
               <Icon name="diff" />
@@ -221,7 +219,12 @@ export function WorkerChat({
     </>
   );
   if (view.initial !== undefined)
-    return editor({ session, run, role: roleId, ...(workerId && { workerId }) }, view.initial, intro);
+    return editor(
+      { session, run, role: roleId, ...(workerId && { workerId }) },
+      view.initial,
+      intro,
+      !reviewer && active,
+    );
   return (
     <section className="chat worker-chat" aria-label={en ? 'Worker conversation' : 'Worker 会话'}>
       <div className="scroll">

@@ -1,7 +1,7 @@
-import { roleName } from '../mode-info.ts';
 import type { OverviewPage } from '@omnioperator/wb-contracts';
 import { useEffect, useId, useState } from 'react';
 import type { Access, Channel, Project } from '../channel.js';
+import { roleName } from '../mode-info.ts';
 import type { Page } from '../navigation.js';
 import { projectLabel, WorkingFolder } from '../projects.js';
 import { interrupted, runState } from '../turn-recovery.js';
@@ -67,7 +67,7 @@ function ProjectArt() {
     </svg>
   );
 }
-export function ChatStatus({ c }: { c: Board }) {
+export function ChatStatus({ c, main }: { c: Board; main: boolean }) {
   const { en, session } = c;
   const { data } = usePage(c, { action: 'overview', session });
   const visible = c.run ? data?.items.find((item) => item.run === c.run) : data?.items[0];
@@ -76,7 +76,8 @@ export function ChatStatus({ c }: { c: Board }) {
   const result = data?.lastResult;
   const tasks = data?.tasks;
   // The latest reply can be complete even though earlier work in the same chat is still open.
-  const outcome = work && workStatus(work, tasks, data);
+  const observed = work && workStatus(work, tasks, data);
+  const outcome = main && observed === 'queued' ? 'working' : observed;
   const proof =
     work?.result?.proof ??
     (work?.recheck && result?.run === work.recheck && result.result?.job === work.run

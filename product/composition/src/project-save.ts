@@ -6,6 +6,7 @@ import type { Connections } from './connections.js';
 import { operate } from './control.js';
 import { candidateFacts } from './review.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
+import { acceptedIntent } from './web-intent.js';
 
 // One instruction attached to one accepted WB09 message. The ordinary run,
 // approval, verification and ticket records remain authoritative for results.
@@ -20,7 +21,6 @@ type Instruction = {
   job?: string;
   conflict?: true;
 };
-type Intent = { state: string; reference?: string; action: string; trust: number };
 type Ticket = {
   id: string;
   run: string;
@@ -62,11 +62,7 @@ export function saveInstruction(db: Journal, run: string) {
 }
 
 function accepted(db: Journal, key: string, run: ProductRun, trust: number, actions: string[]) {
-  const i = db.need<Intent>('web-intent', key);
-  requireThat(
-    i.state === 'accepted' && i.trust === trust && i.reference === run.id && actions.includes(i.action),
-    'DENIED',
-  );
+  requireThat(acceptedIntent(db, key, trust, run.id, actions), 'DENIED');
 }
 
 // No resumed job, other session, different model or revoked grant can pick

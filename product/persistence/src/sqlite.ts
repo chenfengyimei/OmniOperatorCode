@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { type EventPage, type ProductEvent, type ProductProject, validate } from '@omnioperator/pd-contracts';
-import { pageLimit, requireThat } from '@omnioperator/product-core';
+import { pageLimit, pendingStates, requireThat } from '@omnioperator/product-core';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -115,6 +115,19 @@ export function openJournal(path: string, project: string, clock = Date.now) {
       source,
     );
     return last && String(last['id']);
+  }
+  // The current build may be many turns behind the head. Avoid loading
+  // historical answers to locate it. Include internal rechecks so the host
+  // can resolve them to their original turn and validate the save request.
+  function pendingRuns(session: string, trust: number) {
+    return prepare(`SELECT r.id FROM records AS r
+      JOIN records AS b ON b.kind='binding' AND b.id=r.id
+      WHERE r.kind='run' AND json_extract(r.body,'$.session')=?
+        AND json_extract(b.body,'$.trust')=? AND json_type(b.body,'$.trust')='integer'
+        AND json_extract(r.body,'$.state') IN (SELECT value FROM json_each(?))
+      ORDER BY r.rowid`)
+      .all(session, trust, JSON.stringify(pendingStates))
+      .map((r) => String(r['id']));
   }
   // The thread window and a recovery locator must use identical trust,
   // ordering and user-facing run rules. Recheck workers are internal runs
@@ -379,6 +392,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     need,
     list,
     latestRecheck,
+    pendingRuns,
     sessionRuns,
     turnPoint,
     modelSteps,

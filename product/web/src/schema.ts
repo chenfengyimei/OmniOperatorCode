@@ -654,34 +654,119 @@ for (const [i, cmd] of twentyFourth.entries()) {
   else properties['worker'] = record({ ...workerSource, workerId: uuid }, ['workerId']);
   catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties } };
 }
-export const developmentTeamSchema = record({
-  project: id,
-  trust: pos,
-  generation: pos,
-  cursor: nat,
-  session,
-  run,
-  members: list(
-    record({ workerId: uuid, module: text(96), files: list(file, 128), history: list(run, 32) }),
-    4,
-  ),
-  steps: list(
-    record({
-      id: uuid,
-      workerId: uuid,
-      role: choice('worker', 'subagent'),
-      title: text(256),
-      files: list(file, 128),
-      state: choice('running', 'completed', 'interrupted', 'failed', 'cancelled'),
-      revision: pos,
-      summary: text(2048, 0),
-      attempt: pos,
-      started: until,
-      retryUntil: num(0, Number.MAX_SAFE_INTEGER),
-    }),
-    16,
-  ),
+// Each queued instruction is still an ordinary run. Routing may only name
+// an existing message, never replace its payload or its approved scope.
+export const twentyFifth = catalogue.slice();
+const followUp = choice('queue', 'steer');
+export const preferencesSchema25 = {
+  ...preferencesSchema18,
+  properties: { ...preferencesSchema18.properties, followUp },
+};
+for (const [i, cmd] of twentyFifth.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'setPreferences') continue;
+  const properties = { ...cmd.schema.properties };
+  properties['followUp'] =
+    cmd.action === 'submit' ? record({ target: run, mode: choice('queue', 'steer', 'auto') }) : followUp;
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties } };
+}
+add(
+  9,
+  'routeMessage',
+  { session, run, target: run, revision, mode: choice('queue', 'steer', 'remove') },
+  true,
+);
+// The public conversation family and the individual operation are distinct:
+// a Main discussion is a text operation inside a Super conversation.
+export const twentySixth = catalogue.slice();
+const family = choice('super', 'direct');
+for (const [i, cmd] of twentySixth.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, family } } };
+}
+add(
+  9,
+  'moveMessage',
+  { session, run, revision, over: run, order: list(record({ id, revision }), 64, 1) },
+  true,
+);
+// WB 1.27. A client can accept only the host's exact, one-turn offer.
+export const twentySeventh = catalogue.slice();
+export const maxTeamSize = 8;
+export const minRequests = 6;
+export const maxRequests = 32;
+const policy = {
+  revision: nat,
+  workers: num(1, maxTeamSize),
+  subagents: num(0, maxTeamSize),
+  requests: num(minRequests, maxRequests),
+  ask: yes,
+};
+export const budgetPolicySchema = record(policy);
+export const budgetCenterSchema = record({
+  policy: budgetPolicySchema,
+  defaults: budgetPolicySchema,
+  maxTeamSize: { const: maxTeamSize },
+  minRequests: { const: minRequests },
+  maxRequests: { const: maxRequests },
 });
+add(11, 'budgetCenter');
+add(11, 'setBudgetPolicy', policy, true);
+add(9, 'decideBudget', { session, run, revision, decision: choice('approve', 'decline') }, true);
+for (const [i, cmd] of twentySeventh.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
+  catalogue[i] = {
+    ...cmd,
+    schema: { ...cmd.schema, properties: { ...cmd.schema.properties, budgetPrompt: { const: true } } },
+  };
+}
+// WB 1.28. Omission delegates effort to the provider. A window is a
+// per-request ceiling, never a grant to spend additional project funds.
+export const twentyEighth = catalogue.slice();
+const effort = choice('off', 'low', 'medium', 'high', 'xhigh', 'max');
+const windowSize = num(8192, 1048576);
+const tuning = { reasoning: effort, contextWindow: windowSize };
+for (const [i, cmd] of twentyEighth.entries()) {
+  if (cmd.action !== 'submit' && cmd.action !== 'feedback') continue;
+  const binding = record({ ...selection, initialPermission: choice('assist', 'full'), ...tuning }, [
+    'connection',
+    'model',
+    'initialPermission',
+    'reasoning',
+    'contextWindow',
+  ]);
+  catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, binding } } };
+}
+const developmentTeamView = (maxMembers: number) =>
+  record({
+    project: id,
+    trust: pos,
+    generation: pos,
+    cursor: nat,
+    session,
+    run,
+    members: list(
+      record({ workerId: uuid, module: text(96), files: list(file, 128), history: list(run, 32) }),
+      maxMembers,
+    ),
+    steps: list(
+      record({
+        id: uuid,
+        workerId: uuid,
+        role: choice('worker', 'subagent'),
+        title: text(256),
+        files: list(file, 128),
+        state: choice('running', 'completed', 'interrupted', 'failed', 'cancelled'),
+        revision: pos,
+        summary: text(2048, 0),
+        attempt: pos,
+        started: until,
+        retryUntil: num(0, Number.MAX_SAFE_INTEGER),
+      }),
+      16,
+    ),
+  });
+export const developmentTeamSchema = developmentTeamView(4);
+export const developmentTeamSchema27 = developmentTeamView(maxTeamSize);
 export const workerSessionSchema = record({
   project: id,
   trust: pos,
@@ -798,6 +883,16 @@ export const modelConnectionsSchema = record(
   },
   ['permission'],
 );
+const modelKey = { provider: providerId, model: modelName };
+export const modelConnectionsSchema28 = {
+  ...modelConnectionsSchema,
+  properties: {
+    ...modelConnectionsSchema.properties,
+    capabilities: list(record({ ...modelKey, window: windowSize, efforts: list(effort, 6) }), 256),
+    fallbackWindow: windowSize,
+    selectedTuning: record({ ...modelKey, ...tuning }, ['reasoning', 'contextWindow']),
+  },
+};
 export const modelCatalogueSchema = record({
   providers: list(
     record({
@@ -1074,6 +1169,96 @@ export const threadPageSchema = {
     },
   },
 };
+const currentTurns = threadPageSchema.properties.items;
+export const threadPageSchema25 = {
+  ...threadPageSchema,
+  properties: {
+    ...threadPageSchema.properties,
+    queue: list(
+      record(
+        {
+          id,
+          target: run,
+          revision,
+          text: text(512),
+          mode: followUp,
+          canSteer: yes,
+          workerId: uuid,
+          byMain: yes,
+        },
+        ['workerId'],
+      ),
+      64,
+    ),
+    items: {
+      ...currentTurns,
+      items: {
+        ...currentTurns.items,
+        properties: {
+          ...currentTurns.items.properties,
+          routed: choice('guided', 'removed'),
+        },
+      },
+    },
+  },
+};
+const turns25 = threadPageSchema25.properties.items;
+export const threadPageSchema26 = {
+  ...threadPageSchema25,
+  properties: {
+    ...threadPageSchema25.properties,
+    family,
+    activeWork: run,
+    items: {
+      ...turns25,
+      items: {
+        ...turns25.items,
+        properties: {
+          ...turns25.items.properties,
+          dispatch: record(
+            { target: run, state: choice('scheduled', 'updating', 'included'), workerId: uuid },
+            ['workerId'],
+          ),
+        },
+      },
+    },
+  },
+};
+export const threadPageSchema27 = {
+  ...threadPageSchema26,
+  properties: {
+    ...threadPageSchema26.properties,
+    budgetRequest: record({
+      run,
+      revision,
+      current: policy.workers,
+      requested: policy.workers,
+      files: list(file, maxTeamSize, 2),
+      expires: until,
+    }),
+  },
+};
+export const threadPageSchema28 = {
+  ...threadPageSchema27,
+  properties: {
+    ...threadPageSchema27.properties,
+    contextUsage: record(
+      {
+        run,
+        window: windowSize,
+        kept: nat,
+        excerpts: nat,
+        omitted: nat,
+        system: nat,
+        tools: nat,
+        messages: nat,
+        output: nat,
+        input: nat,
+      },
+      ['input'],
+    ),
+  },
+};
 export const branchPageSchema = record({
   total: num(0, 12),
   cursor: nat,
@@ -1225,7 +1410,15 @@ export const twentyThirdRequest = wire('1.22.0', twentyThird);
 export const twentyThirdIPC = local(twentyThird);
 export const twentyFourthRequest = wire('1.23.0', twentyFourth);
 export const twentyFourthIPC = local(twentyFourth);
-export const requestSchema = wire('1.24.0', catalogue);
+export const twentyFifthRequest = wire('1.24.0', twentyFifth);
+export const twentyFifthIPC = local(twentyFifth);
+export const twentySixthRequest = wire('1.25.0', twentySixth);
+export const twentySixthIPC = local(twentySixth);
+export const twentySeventhRequest = wire('1.26.0', twentySeventh);
+export const twentySeventhIPC = local(twentySeventh);
+export const twentyEighthRequest = wire('1.27.0', twentyEighth);
+export const twentyEighthIPC = local(twentyEighth);
+export const requestSchema = wire('1.28.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

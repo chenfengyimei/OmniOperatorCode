@@ -62,7 +62,110 @@ test.each(descriptions())(
   '$protocol $action is closed, versioned and scoped',
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
-    const current = { ...command(body), version: '1.24.0' };
+    const current = { ...command(body), version: '1.28.0' };
+    expect(envelope(current)).toEqual(current);
+    const v127 = { ...current, version: '1.27.0' };
+    if ((body.action === 'submit' || body.action === 'feedback') && body.binding) {
+      expect(() => envelope(v127)).toThrow('INVALID');
+      for (const patch of [
+        { reasoning: 'automatic' },
+        { contextWindow: 8191 },
+        { contextWindow: 1048577 },
+        { contextWindow: 55500.5 },
+      ]) {
+        expect(() =>
+          envelope({ ...current, body: { ...body, binding: { ...body.binding, ...patch } } }),
+        ).toThrow('INVALID');
+      }
+      delete body.binding.contextWindow;
+      delete body.binding.reasoning;
+    }
+    expect(envelope(v127)).toEqual(v127);
+    const v126 = { ...current, version: '1.26.0' };
+    if (['budgetCenter', 'setBudgetPolicy', 'decideBudget'].includes(action)) {
+      expect(write).toBe(action !== 'budgetCenter');
+      expect(() => envelope(v126)).toThrow('INVALID');
+      const patches =
+        action === 'setBudgetPolicy'
+          ? [
+              { workers: 0 },
+              { workers: 9 },
+              { workers: 1.5 },
+              { subagents: -1 },
+              { subagents: 9 },
+              { requests: 5 },
+              { requests: 33 },
+              { ask: 1 },
+              { revision: -1 },
+            ]
+          : [{ workers: 8 }, { decision: 'automatic' }, { revision: 0 }];
+      for (const patch of patches)
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      expect(
+        workbenchRequest({
+          jsonrpc: '2.0',
+          id: randomUUID(),
+          method: 'workbench.v1',
+          params: { project: 'x', trust: 1, generation: 1, body },
+        }).params.body,
+      ).toEqual(body);
+      return;
+    }
+    if ('budgetPrompt' in body) {
+      expect(() => envelope(v126)).toThrow('INVALID');
+      delete body.budgetPrompt;
+    }
+    expect(envelope(v126)).toEqual(v126);
+    const v125 = { ...current, version: '1.25.0' };
+    if (body.action === 'moveMessage') {
+      expect(write).toBe(true);
+      expect(() => envelope(v125)).toThrow('INVALID');
+      for (const patch of [
+        { revision: 0 },
+        { over: '' },
+        { order: [] },
+        { order: [{ id: body.run, revision: 0 }] },
+        { order: Array(65).fill(body.order[0]) },
+        { text: 'replace' },
+      ])
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      return;
+    }
+    if ('family' in body) {
+      expect(() => envelope(v125)).toThrow('INVALID');
+      expect(() => envelope({ ...current, body: { ...body, family: 'chat' } })).toThrow('INVALID');
+      delete body.family;
+    }
+    expect(envelope(v125)).toEqual(v125);
+
+    const v124 = { ...current, version: '1.24.0' };
+    if (body.action === 'routeMessage') {
+      expect(write).toBe(true);
+      expect(() => envelope(v124)).toThrow('INVALID');
+      for (const patch of [
+        { revision: 0 },
+        { mode: 'send' },
+        { text: 'replace' },
+        { target: '' },
+        { workerId: randomUUID() },
+      ])
+        expect(() => envelope({ ...current, body: { ...body, ...patch } })).toThrow('INVALID');
+      expect(
+        workbenchRequest({
+          jsonrpc: '2.0',
+          id: randomUUID(),
+          method: 'workbench.v1',
+          params: { project: 'x', trust: 1, generation: 1, body },
+        }).params.body,
+      ).toEqual(body);
+      return;
+    }
+    if ('followUp' in body) {
+      expect(() => envelope(v124)).toThrow('INVALID');
+      expect(() => envelope({ ...current, body: { ...body, followUp: 'now' } })).toThrow('INVALID');
+      delete body.followUp;
+    }
+    expect(envelope(v124)).toEqual(v124);
     expect(envelope(current)).toEqual(current);
     const v123 = { ...current, version: '1.23.0' };
     if (action === 'developmentTeam' || action === 'retrySubagent') {

@@ -7,6 +7,8 @@ import { digest } from '@omnioperator/product-store';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { providerFailure } from '@omnioperator/rt-providers/catalogue-v1';
+import { maxTeamSize } from '@omnioperator/wb-contracts';
+import { auxiliaryTokens } from './turn-budget.js';
 
 export interface Assignment {
   id: string;
@@ -18,22 +20,45 @@ export interface Assignment {
   accept: (text: string) => string;
 }
 
-export type Reserve = (key: string) => { settle: (tokens: number) => void } | undefined;
+export type Update = { workerId: string; text: string; files: string[] };
+export type Guidance = {
+  pending: (file?: string) => boolean;
+  take: (workerId?: string) => Update[];
+};
+export type Reserve = (key: string, protect?: number) => { settle: (tokens: number) => void } | undefined;
 export type TeamRuntime = {
+  window?: number;
   live: () => boolean;
   until: number;
   rate: number;
   model: string;
   reserve: Reserve;
+  available?: () => number;
+  concurrency: number;
   source: (role: string) => ModelSource;
 };
 
 // A proposal is a private, untrusted result. Only the ordinary CP execution
 // actor can turn it into a file operation. No RT handles escape the host.
 export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: AbortSignal) {
-  requireThat(tasks.length > 0 && tasks.length <= 4 && ctx.live() && !signal.aborted, 'DENIED');
+  const concurrency = Math.min(tasks.length, ctx.concurrency);
+  requireThat(
+    tasks.length > 0 &&
+      tasks.length <= maxTeamSize &&
+      Number.isSafeInteger(concurrency) &&
+      concurrency > 0 &&
+      ctx.live() &&
+      !signal.aborted,
+    'DENIED',
+  );
   const projectId = randomUUID();
-  const cap = { tokens: 32768, tools: 0, steps: 1, costMicros: Math.ceil((32768 * ctx.rate) / 1e6) + 1 };
+  const window = ctx.window ?? defaults.window;
+  const cap = {
+    tokens: auxiliaryTokens,
+    tools: 0,
+    steps: 1,
+    costMicros: Math.ceil((auxiliaryTokens * ctx.rate) / 1e6) + 1,
+  };
   const budget = {
     ...cap,
     steps: tasks.length,
@@ -45,7 +70,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   const admitted = new Map<string, string>();
   const rejected = new Set<string>();
   const interrupted = new Set<string>();
-  const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (id, profile) => {
+  const runtime = runtimeAdapter({ memory: true, maxWorkers: concurrency }, (id, profile) => {
     const task = tasks.find((t) => t.id === profile);
     requireThat(task && valid(), 'DENIED');
     const gate = gateway(ctx.source(profile), {
@@ -59,7 +84,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       config: {
         definition: { id: task.role, model: ctx.model, revision: 1, tools: [], system: task.system },
         price: { revision: 1, input: ctx.rate, cached: ctx.rate, output: ctx.rate },
-        limits: { ...defaults, ...cap, retries: 0, output: 2048, requestMs: 25000 },
+        limits: { ...defaults, ...cap, window, retries: 0, output: 2048, requestMs: 25000 },
       },
       gateway: {
         ...gate,
@@ -70,9 +95,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
             inner,
             AbortSignal.timeout(Math.max(0, ctx.until - Date.now())),
           ]);
-          task.start(id);
           const hold = ctx.reserve(id);
           requireThat(hold, 'BUDGET');
+          task.start(id);
           let response: Awaited<ReturnType<typeof gate.decide>>;
           try {
             response = await gate.decide(req, combined);
@@ -108,7 +133,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
     budget,
     perRun: cap,
     runtime,
-    concurrency: 2,
+    concurrency,
     profiles: tasks.map((t) => ({
       id: t.id,
       role: t.role,
@@ -117,7 +142,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       capabilities: [],
       concurrency: 1,
       cost: 1,
-      window: 32768,
+      window,
       canPropose: false,
     })),
     authorize: (p) => valid() && tasks.some((t) => t.id === p.id),

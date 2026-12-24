@@ -30,6 +30,7 @@ import {
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
 import { currentDraft, reviewDelivery } from './control.js';
+import { budgetCenter, decideBudget, pendingBudget, setBudgetPolicy } from './dispatch-budget.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
 import { diffReference } from './feedback.js';
@@ -37,33 +38,25 @@ import { branchHistory, createConversation, recordTitle, webConversation } from 
 import { interventions } from './interventions.js';
 import type { Inspection } from './investigation.js';
 import { buildReply } from './main-report.js';
+import type { Measurement } from './model-context.js';
 import { NativeReadUnavailable } from './ntfs.js';
 import { traceView } from './observations.js';
 import { personal, profile } from './profile.js';
 import { checkSave, saveInstruction, saveResult } from './project-save.js';
 import { readReplyFile } from './reply-file.js';
 import { buildResult, candidateFacts, recentBuilds, recentReviews } from './review.js';
-import { conversationMode } from './session-mode.js';
+import { conversationMode, type Family, sessionFamily } from './session-mode.js';
 import { modelCheck } from './settings.js';
 import { requestRetry, viewTeam } from './team-records.js';
 import { approvalDigest } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
+import type { WebIntent as Intent } from './web-intent.js';
+import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue.js';
 import { readWorkerStep } from './worker-steps.js';
 import { linkedWorker, linkWorker, readWorkerThread } from './worker-thread.js';
 import { readItem } from './workspace.js';
 
 type Params = WorkbenchRequest['params'];
-type Intent = {
-  key: string;
-  action: string;
-  trust: number;
-  hash: string;
-  at: number;
-  state: 'checking' | 'accepted' | 'declined';
-  reference?: string;
-  revision?: number;
-  reason?: string;
-};
 type Trace = { run: string; id: string; generation: number };
 type Ticket = {
   id: string;
@@ -104,9 +97,21 @@ export async function dispatch(
   directory: string,
   enqueue: Parameters<typeof verifyCandidate>[5],
   models: Connections,
-  send: (input: ProductInput, binding: Selection, direct: boolean, saveToProject?: number) => ProductRun,
+  send: (
+    input: ProductInput,
+    binding: Selection,
+    direct: boolean,
+    saveToProject?: number,
+    followUp?: FollowUp,
+    family?: Family,
+    budgetPrompt?: true,
+  ) => ProductRun,
   approveSave: (command: Extract<Params['body'], { action: 'decide' }>) => ProductRun,
   wake: () => void,
+  route: (command: Extract<Params['body'], { action: 'routeMessage' | 'moveMessage' }>) => {
+    id: string;
+    revision: number;
+  },
 ) {
   function publicRun(r: ProductRun) {
     const { id, session, revision, state, created, reason } = r;
@@ -303,6 +308,12 @@ export async function dispatch(
       case 'preferences':
       case 'setPreferences':
         return profile(directory, b);
+      case 'budgetCenter':
+        return budgetCenter(db);
+      case 'setBudgetPolicy':
+        return setBudgetPolicy(db, b);
+      case 'decideBudget':
+        return decideBudget(db, trust, b);
       case 'setBudget':
         return models.budget(b, trust);
       case 'buildOptions':
@@ -499,6 +510,8 @@ export async function dispatch(
           requireThat(input.project === p.id && input.session === r.session && input.key === r.key, 'DENIED');
           const result = buildResult(db, r);
           const delivery = saveResult(db, r);
+          const routed = db.get<{ reason: 'guided' | 'removed' }>('message-route', r.id)?.reason;
+          const assignment = dispatchView(db, trust, r);
           const noChange = result === 'empty';
           const interrupted = interruptedBuild(db, r);
           const shown = interrupted
@@ -508,6 +521,7 @@ export async function dispatch(
               : r;
           return {
             ...publicRun(shown),
+            ...(assignment ? { dispatch: assignment } : routed && { routed }),
             ...(delivery && { delivery }),
             input: input.text,
             ...(!interrupted && !noChange && result === 'candidate'
@@ -518,7 +532,19 @@ export async function dispatch(
           };
         });
         const branch = b.after ? [] : branchHistory(db, b.session, trust);
+        const family = sessionFamily(db, b.session, trust);
+        const active = b.after ? undefined : activeWork(db, trust, b.session);
+        const budgetRequest = active && pendingBudget(db, active);
+        const queue = b.after || family === 'super' ? [] : queueView(db, trust, b.session);
+        const contextUsage = !b.after && total && db.get<Measurement>('context-usage', b.session);
         const page = historyPage(items, b.after, total, {
+          ...(contextUsage &&
+            bound(contextUsage.run) &&
+            visible(contextUsage.run).session === b.session && { contextUsage }),
+          ...(family && { family }),
+          ...(active && { activeWork: active.id }),
+          ...(budgetRequest && { budgetRequest }),
+          ...(queue.length && { queue }),
           cursor,
           current,
           branch: [],
@@ -772,10 +798,17 @@ export async function dispatch(
           }) as ProductRun,
         );
       }
+      case 'moveMessage':
+      case 'routeMessage':
+        visible(b.run);
+        return route(b);
       case 'feedback':
       case 'submit': {
         const c = db.need<Conversation>('conversation', b.session);
         requireThat(c.revision === b.revision && c.state === 'open', 'CONFLICT');
+        const followUp = b.action === 'submit' ? b.followUp : undefined;
+        if (followUp)
+          requireThat(b.saveToProject !== undefined && b.action === 'submit' && !b.anchor, 'DENIED');
         let text = b.text;
         if (b.action === 'feedback') {
           requireThat(visible(b.run).session === c.id, 'DENIED');
@@ -793,7 +826,7 @@ export async function dispatch(
         requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
         if (b.saveToProject !== undefined)
           requireThat(b.binding && (b.mode === 'work' || b.mode === 'build'), 'DENIED');
-        if (b.binding || b.mode === 'work' || b.mode === 'build')
+        if (b.family || b.binding || b.mode === 'work' || b.mode === 'build')
           return publicRun(
             send(
               validate('pd09', {
@@ -806,6 +839,9 @@ export async function dispatch(
               b.binding,
               b.mode === 'work',
               b.saveToProject,
+              followUp,
+              b.family,
+              b.budgetPrompt,
             ),
           );
         return publicRun(
@@ -1002,7 +1038,13 @@ export async function dispatch(
     throw Error('REVIEW');
   }
   try {
-    if ('saveToProject' in b) wake();
+    if (
+      'saveToProject' in b ||
+      b.action === 'decideBudget' ||
+      b.action === 'routeMessage' ||
+      b.action === 'moveMessage'
+    )
+      wake();
     return projectReply(out);
   } catch (e) {
     if (e instanceof Error && e.message === 'BUDGET') throw Error('REVIEW');

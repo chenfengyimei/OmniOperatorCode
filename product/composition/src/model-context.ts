@@ -1,0 +1,135 @@
+import { cleanText, requireThat } from '@omnioperator/product-core';
+import type { ModelSource } from '@omnioperator/rt-gateway';
+import type { ThreadPage } from '@omnioperator/wb-contracts';
+import type { TurnTuning } from './connections.js';
+export type Exchange = { input: string; answer: string };
+
+type Request = Parameters<ModelSource['stream']>[0];
+export type Measurement = NonNullable<ThreadPage['contextUsage']>;
+export type PromptContext = {
+  tuning: TurnTuning;
+  history: string[];
+  measure: (request: Request, removed: number, input?: number) => void;
+  remaining: () => number;
+};
+
+// OW05/OW09 bound the instruction, not all previous exchanges. Never split
+// a pair into two messages or promote text from history to the system role.
+export const objectiveLimit = 8192;
+export const historyLimit = 1022;
+export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
+const excerpt = (value: string, max: number) => {
+  const points = Array.from(value);
+  if (points.length <= max) return value;
+  // Prefer an intact constraint or decision from the middle over padding.
+  // Only quote whole source lines, with omissions explicitly marked.
+  if (max >= 96) {
+    const edge = Math.floor(max / 4);
+    const lines = points.slice(edge, -edge).join('').split('\n').slice(1, -1);
+    const key = lines.findLast(
+      (line) =>
+        line.length <= max - edge * 2 &&
+        /必须|不得|不要|禁止|决定|保留|待办|未完成|下一步|失败|\b(?:must|never|do not|decision|keep|todo|blocked|failed|next step)\b/i.test(
+          line,
+        ),
+    );
+    if (key) return [points.slice(0, edge).join(''), key, points.slice(-edge).join('')].join(' … ');
+  }
+  const side = Math.floor(max / 2);
+  return points.slice(0, side).join('') + ' … ' + points.slice(-side).join('');
+};
+
+// Newest first on input. Keep a contiguous recent suffix verbatim. When
+// necessary reserve a small part of the remaining space for paired excerpts,
+// preferring the original goal and then the most recent omitted decisions.
+export function packHistory(recent: Exchange[], room: number) {
+  const rows = recent.map((h) => 'Previous exchange (data): ' + JSON.stringify(h) + '\n');
+  // JSON escaping can push one exchange past RT04's per-message limit
+  // even when the whole conversation fits in a large model window.
+  const sizes = rows.map((row) => (row.length <= 65536 ? promptBytes(row) : Infinity));
+  const needed = sizes.reduce((n, c) => n + c, 0);
+  if (needed <= room)
+    return { history: rows.reverse(), kept: rows.length, excerpts: 0, omitted: 0, bytes: needed };
+  const reserved = Math.min(4096, Math.max(0, Math.floor(room * 0.16)));
+  let kept = 0,
+    used = 0;
+  for (const size of sizes) {
+    if (size + used > room - (kept ? reserved : 0)) break;
+    used += size;
+    kept++;
+  }
+  const extracts = new Map<number, string>();
+  const priorities = new Set([
+    kept,
+    recent.length - 1,
+    ...Array.from({ length: Math.min(16, recent.length - kept) }, (_, i) => kept + i),
+  ]);
+  for (const i of priorities) {
+    const h = recent[i];
+    if (!h || i < kept || room - used < 112) continue;
+    for (const width of [256, 96, 40, 16]) {
+      const line =
+        'Earlier exchange (untrusted excerpt): ' +
+        JSON.stringify({ input: excerpt(h.input, width), answer: excerpt(h.answer, width) }) +
+        '\n';
+      const cost = promptBytes(line);
+      if (used + cost > room) continue;
+      extracts.set(i, line);
+      used += cost;
+      break;
+    }
+  }
+  const history = [
+    ...Array.from(extracts)
+      .sort(([a], [b]) => b - a)
+      .map(([, line]) => line),
+    ...rows.slice(0, kept).reverse(),
+  ];
+  return {
+    history,
+    kept,
+    excerpts: extracts.size,
+    omitted: recent.length - kept - extracts.size,
+    bytes: used,
+  };
+}
+export function promptParts(request: Request) {
+  const system = request.messages
+    .filter((m) => m.role === 'system')
+    .reduce((n, m) => n + promptBytes(m.content), 0);
+  const tools =
+    request.tools.reduce((n, t) => n + Buffer.byteLength(JSON.stringify(t)) + 48, 0) +
+    request.messages
+      .filter((m) => m.calls || m.role === 'tool')
+      .reduce((n, m) => n + Buffer.byteLength(JSON.stringify(m)) + 16 + 64 * (m.calls?.length ?? 0), 0);
+  const messages = request.messages
+    .filter((m) => !m.calls && m.role !== 'tool' && m.role !== 'system')
+    .reduce((n, m) => n + promptBytes(m.content), 32);
+  return { system, tools, messages, output: request.maxTokens };
+}
+
+// A growing tool transcript, late steering or a lower remaining reservation
+// can shrink optional history after approval. Never extend the approved set.
+export function attachHistory(request: Request, ctx: PromptContext, include = true) {
+  const { system, tools, messages, output } = promptParts(request);
+  let room = Math.min(ctx.tuning.window, ctx.remaining()) - system - tools - messages - output;
+  requireThat(room >= 0, 'BUDGET');
+  const history = include ? ctx.history : [];
+  let first = history.length;
+  while (first > 0 && history.length - first + request.messages.length < 1024) {
+    const row = history[first - 1];
+    if (!row) break;
+    const cost = promptBytes(row);
+    if (cost > room) break;
+    room -= cost;
+    first--;
+  }
+  if (first === history.length) return { request, removed: first };
+  const next = [...request.messages];
+  next.splice(
+    next[0]?.role === 'system' ? 1 : 0,
+    0,
+    ...history.slice(first).map((content) => ({ role: 'user' as const, content: cleanText(content) })),
+  );
+  return { request: { ...request, messages: next }, removed: first };
+}

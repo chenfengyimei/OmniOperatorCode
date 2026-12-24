@@ -3,6 +3,8 @@ import { cleanText, pending, privateText, requireThat } from '@omnioperator/prod
 import { digest, type Journal } from '@omnioperator/product-store';
 import {
   discoverModels,
+  fallbackWindow,
+  modelCapabilities,
   providerDefinition,
   providers,
   validModel,
@@ -28,6 +30,21 @@ type Permission = NonNullable<ModelConnections['permission']>;
 type StoredPermission = Pick<Permission, 'revision' | 'mode'> & { trust: number; destination?: string };
 type Change = Extract<WebCommand, { action: 'modelConfigure' | 'modelDefault' }>;
 export type Selection = Extract<WebCommand, { action: 'submit' }>['binding'];
+type SavedTuning = {
+  trust: number;
+  destination: string;
+  options: NonNullable<ModelConnections['selectedTuning']>;
+};
+export type TurnTuning = { window: number; reasoning?: NonNullable<NonNullable<Selection>['reasoning']> };
+export function turnTuning(model: Pick<ModelSettings, 'provider' | 'model'>, choice?: Selection): TurnTuning {
+  const profile = modelCapabilities(model.provider, model.model);
+  const maximum = profile?.window ?? fallbackWindow;
+  const window = choice?.contextWindow ?? maximum;
+  const reasoning = choice?.reasoning;
+  requireThat(Number.isSafeInteger(window) && window >= 8192 && window <= maximum, 'INVALID');
+  requireThat(reasoning === undefined || profile?.efforts.includes(reasoning), 'INVALID');
+  return { window, ...(reasoning && { reasoning }) };
+}
 // Only provisioning a fresh slot can raise this. No project binding has
 // changed at this point, even if the platform left an orphaned item.
 export class VaultUnavailable extends Error {}
@@ -219,8 +236,42 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
     const active = items.find((row) => row.id === id);
     if (includePermission) requireThat(session, 'INVALID');
     const saved = includePermission && session ? readPermission(state, session, trust) : undefined;
+    const capabilities: NonNullable<ModelConnections['capabilities']> = [];
+    function include(provider: ModelSettings['provider'], model: string) {
+      const profile = modelCapabilities(provider, model);
+      if (!profile || capabilities.some((c) => c.provider === provider && c.model === model)) return;
+      capabilities.push({ provider, model, window: profile.window, efforts: profile.efforts });
+    }
+    if (model) include(model.provider, model.model);
+    for (const row of items) for (const id of row.models ?? [row.model]) include(row.provider, id);
+    const currentOptions = session ? db.get<SavedTuning>('session-tuning', session) : undefined;
+    const selectedRow = items.find((row) => row.id === selected);
+    const match =
+      !selected ||
+      (selectedRow &&
+        (!selectedModel ||
+          selectedRow.model === selectedModel ||
+          selectedRow.models?.includes(selectedModel)));
+    const selectedTuning =
+      currentOptions?.trust === trust &&
+      match &&
+      currentOptions.destination ===
+        resolve(
+          state,
+          {
+            revision: state.revision,
+            ...(selected && { connection: selected }),
+            ...(selectedModel && { model: selectedModel }),
+          },
+          () => false,
+        )?.destination
+        ? currentOptions.options
+        : undefined;
     return {
       revision: state.revision,
+      capabilities,
+      fallbackWindow,
+      ...(selectedTuning && { selectedTuning }),
       ...(saved && { permission: saved }),
       current: active?.id ?? null,
       ready: id
@@ -421,8 +472,24 @@ export function connections(db: Journal, vault: Vault | undefined, shared: Globa
   }
   function bind(run: string, session: string, choice: Selection, trust: number) {
     const target = resolve(shared.read(), choice);
-    if (choice) select(session, choice);
     if (!target) return;
+    const tuning = turnTuning(target, choice);
+    if (choice) {
+      select(session, choice);
+      if (choice.contextWindow !== undefined || choice.reasoning !== undefined) {
+        db.put('session-tuning', session, {
+          trust,
+          destination: target.destination,
+          options: {
+            model: target.model,
+            provider: target.provider,
+            ...(choice.contextWindow && { contextWindow: choice.contextWindow }),
+            ...(choice.reasoning && { reasoning: choice.reasoning }),
+          },
+        } satisfies SavedTuning);
+      } else db.remove('session-tuning', session);
+    }
+    db.put('turn-tuning', run, tuning);
     const { row, model, provider, endpoint, destination } = target;
     if (row) {
       requireThat(target.ready, 'CONFLICT');

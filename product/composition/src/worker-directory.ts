@@ -1,6 +1,7 @@
 import type { Conversation, ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { requestBody } from './build-target.js';
 
 export type Member = { workerId: string; module: string; files: string[] };
 export type Roster = { project: string; trust: number; session: string; run: string; members: Member[] };
@@ -52,6 +53,10 @@ const topics = [
   ['settings', /设置|配置|\b(?:settings|config)\b/i],
 ] as const;
 
+export function mentionedModules(text: string): string[] {
+  return topics.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+}
+
 export function moduleName(file: string, text = '') {
   const parts = file.split('/');
   const path =
@@ -76,7 +81,7 @@ export function chooseWorkers(
   db: Journal,
   trust: number,
   job: ProductRun,
-  text: string,
+  input: string,
   groups: string[][],
   linked?: string,
 ) {
@@ -88,6 +93,7 @@ export function chooseWorkers(
     );
     return existing;
   }
+  const text = requestBody(input);
   const history = workerHistory(db, trust);
   const preferred =
     linked ??

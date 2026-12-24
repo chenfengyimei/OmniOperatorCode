@@ -374,9 +374,7 @@ try {
     if (!kit) {
       assert(
         await page.locator('.composer-actions').evaluate((bar) => {
-          const controls = [...bar.querySelectorAll('button, .context-meter')].map((b) =>
-            b.getBoundingClientRect(),
-          );
+          const controls = [...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
           const bounds = bar.getBoundingClientRect();
           return controls.every(
             (r, i) =>

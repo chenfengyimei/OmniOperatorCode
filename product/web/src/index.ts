@@ -2,6 +2,8 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type {
   ActivityPage,
   BranchPage,
+  BudgetCenter,
+  BudgetPolicy,
   BuildDefaults,
   BuildOptions,
   ClearPreview,
@@ -31,11 +33,13 @@ import origins from './provider-ids.json' with { type: 'json' };
 import {
   activitySchema,
   branchPageSchema,
+  budgetCenterSchema,
+  budgetPolicySchema,
   buildDefaultsSchema,
   buildOptionsSchema,
   catalogue,
   clearPreviewSchema,
-  developmentTeamSchema,
+  developmentTeamSchema27,
   eighteenth,
   eighth,
   eleventh,
@@ -47,7 +51,7 @@ import {
   local,
   modelBindingSchema,
   modelCatalogueSchema,
-  modelConnectionsSchema,
+  modelConnectionsSchema28,
   modelDiscoverySchema,
   modelScopeSchema,
   nineteenth,
@@ -56,7 +60,7 @@ import {
   overviewSchema,
   personalProfileSchema,
   preferencesSchema,
-  preferencesSchema18,
+  preferencesSchema25,
   readinessSchema,
   replyFileSchema,
   replySchema,
@@ -70,15 +74,19 @@ import {
   tenth,
   third,
   thirteenth,
-  threadPageSchema,
+  threadPageSchema28,
   toolTraceSchema,
   turnPointSchema,
   turnPreviewSchema,
   twelfth,
   twentieth,
+  twentyFifth,
   twentyFirst,
   twentyFourth,
   twentySecond,
+  twentyEighth,
+  twentySeventh,
+  twentySixth,
   twentyThird,
   wire,
   workerSessionSchema,
@@ -89,6 +97,8 @@ import {
 export type {
   ActivityPage,
   BranchPage,
+  BudgetCenter,
+  BudgetPolicy,
   BuildDefaults,
   BuildOptions,
   ClearPreview,
@@ -140,7 +150,11 @@ export type Envelope = {
     | '1.21.0'
     | '1.22.0'
     | '1.23.0'
-    | '1.24.0';
+    | '1.24.0'
+    | '1.25.0'
+    | '1.26.0'
+    | '1.27.0'
+    | '1.28.0';
   request: string;
   build: string;
   instance: string;
@@ -236,8 +250,16 @@ const v120 = byAction<Envelope>(twentyFirst, '1.20.0');
 const v121 = byAction<Envelope>(twentySecond, '1.21.0');
 const v122 = byAction<Envelope>(twentyThird, '1.22.0');
 const v123 = byAction<Envelope>(twentyFourth, '1.23.0');
-const current = byAction<Envelope>(catalogue, '1.24.0');
-export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema);
+const v124 = byAction<Envelope>(twentyFifth, '1.24.0');
+const v125 = byAction<Envelope>(twentySixth, '1.25.0');
+const v126 = byAction<Envelope>(twentySeventh, '1.26.0');
+const v127 = byAction<Envelope>(twentyEighth, '1.27.0');
+const current = byAction<Envelope>(catalogue, '1.28.0');
+
+export { maxRequests, maxTeamSize, minRequests } from './schema.js';
+export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
+export const budgetCenter = checker<BudgetCenter>(budgetCenterSchema);
+export const developmentTeam = checker<DevelopmentTeam>(developmentTeamSchema27);
 export const turnPreview = checker<TurnPreview>(turnPreviewSchema);
 
 // WB 1.19 reserves these prefixes only at the start of an engineering turn.
@@ -255,7 +277,7 @@ export const personalProfile = checker<PersonalProfile>(personalProfileSchema);
 export const buildDefaults = checker<BuildDefaults>(buildDefaultsSchema);
 export const buildOptions = checker<BuildOptions>(buildOptionsSchema);
 export const legacyPreferences = checker<Preferences>(preferencesSchema);
-export const preferences = checker<Preferences>(preferencesSchema18);
+export const preferences = checker<Preferences>(preferencesSchema25);
 const point = checker<TurnPoint>(turnPointSchema);
 export function turnPoint(raw: unknown) {
   const view = point(raw);
@@ -269,7 +291,7 @@ export function turnPoint(raw: unknown) {
 export const modelBinding = checker<ModelBinding>(modelBindingSchema);
 export const modelCatalogue = checker<ModelCatalogue>(modelCatalogueSchema);
 export const modelDiscovery = checker<ModelDiscovery>(modelDiscoverySchema);
-export const modelConnections = checker<ModelConnections>(modelConnectionsSchema);
+export const modelConnections = checker<ModelConnections>(modelConnectionsSchema28);
 export const boardPages = {
   overview: checker<OverviewPage>(overviewSchema),
   activity: checker<ActivityPage>(activitySchema),
@@ -299,7 +321,7 @@ export function toolTrace(value: unknown) {
     throw Error('INVALID');
   return t;
 }
-export const threadPage = checker<ThreadPage>(threadPageSchema);
+export const threadPage = checker<ThreadPage>(threadPageSchema28);
 export const branchPage = checker<BranchPage>(branchPageSchema);
 const scope = checker<ModelScope>(modelScopeSchema);
 export function modelScope(value: unknown) {
@@ -315,7 +337,11 @@ export function modelScope(value: unknown) {
 export function envelope(raw: unknown) {
   if (raw && typeof raw === 'object' && 'version' in raw) {
     if (raw.version === '1.23.0') return v123(raw);
-    if (raw.version === '1.24.0') return current(raw);
+    if (raw.version === '1.24.0') return v124(raw);
+    if (raw.version === '1.25.0') return v125(raw);
+    if (raw.version === '1.26.0') return v126(raw);
+    if (raw.version === '1.27.0') return v127(raw);
+    if (raw.version === '1.28.0') return current(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);
     if (raw.version === '1.20.0') return v120(raw);

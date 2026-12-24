@@ -3,7 +3,15 @@
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -21,6 +29,7 @@ const edits = [
   {
     file,
     original: content,
+    prior: note,
     text: '修改 index.html 的标题为你好',
     note: '将欢迎标题改为你好。',
     content: content.replace('欢迎', '你好'),
@@ -28,6 +37,7 @@ const edits = [
   {
     file,
     original: content.replace('欢迎', '你好'),
+    prior: '标题改为',
     text: '修改 index.html 的标题为晚安',
     note: '将标题改为晚安。',
     content: content.replace('欢迎', '晚安'),
@@ -35,6 +45,7 @@ const edits = [
   {
     file,
     original: content.replace('欢迎', '晚安'),
+    prior: '将标题改为晚安。',
     text: '修改 index.html 的标题为早安',
     note: '将标题改为早安。',
     content: content.replace('欢迎', '早安'),
@@ -42,6 +53,7 @@ const edits = [
   {
     file,
     original: local,
+    prior: '将标题改为早安。',
     text: '修改 index.html 的标题为早安',
     note: '基于最新文件修改了标题。',
     content: local.replace('晚安', '早安'),
@@ -50,7 +62,15 @@ const edits = [
 if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
   assert.equal(process.cwd(), process.argv[2]);
   assert.match(process.cwd(), /web-permission-[^/\\]+[/\\]profile$/);
-  syntheticExecutor({ text, file, note, content, edits, attempt: () => '' });
+  syntheticExecutor({
+    text,
+    file,
+    note,
+    content,
+    edits,
+    attempt: () => '',
+    onFailure: (error) => writeFileSync(join(process.cwd(), '..', 'failure'), error.stack),
+  });
 } else {
   for (const name of [
     'OPENCODE_GO_API_KEY',
@@ -357,7 +377,11 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
       let view;
       for (let i = 0; i < 120; i++) {
         view = await after.call({ action: 'thread', session, after: 0, watermark: 0 });
-        if (view.items[0].delivery === state) return view.items[0];
+        if (state !== 'conflict' && view.items[0].delivery === state) return view.items[0];
+        if (state === 'conflict' && view.items[1]?.delivery === state && view.items[0].state === 'failed') {
+          assert.equal(view.items[0].reason, 'CONFLICT', JSON.stringify(view.items[0]));
+          return view.items[1];
+        }
         await new Promise((done) => setTimeout(done, 50));
       }
       assert.fail(JSON.stringify(view.items[0]));
@@ -366,7 +390,13 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
       const timeout = AbortSignal.timeout(10000);
       await Promise.race([
         pending.started.promise,
-        once(timeout, 'abort').then(() => assert.fail('Main did not receive the change')),
+        once(timeout, 'abort').then(() =>
+          assert.fail(
+            existsSync(join(base, 'failure'))
+              ? readFileSync(join(base, 'failure'), 'utf8')
+              : 'Main did not receive the change',
+          ),
+        ),
       ]);
     };
     // Closing the only page while Main is replying cannot strand a write.
@@ -416,14 +446,16 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
     await send(edits[1].text);
     await untilStarted(first);
     await page.locator('main .turn .status[data-state="running"]').first().waitFor();
-    const queued = '上一条修改保存后会自动发送这条消息。';
+    const arranged = (value) =>
+      page.locator('main .turn').filter({ hasText: value }).locator('[data-dispatch=scheduled]');
     const sentCount = () => commands.filter((c) => c.action === 'submit').length;
     const previous = sentCount();
     const external = pauseForMain();
     await send(edits[2].text);
-    await page.getByText(queued).waitFor();
+    await arranged(edits[2].text).waitFor();
+    assert.equal(await page.locator('.message-queue').count(), 0);
     await page.locator('main .composer textarea').press('Enter');
-    assert.equal(previous, sentCount());
+    assert.equal(previous + 1, sentCount());
     first.release.resolve();
     await untilStarted(external);
     assert.equal(sentCount(), previous + 1);
@@ -432,7 +464,7 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
     await page.locator('main .turn .status[data-state="running"]').first().waitFor();
     const followup = '修改 index.html 的页脚';
     await send(followup);
-    await page.getByText(queued).waitFor();
+    await arranged(followup).waitFor();
     writeFileSync(join(path, file), local);
     external.release.resolve();
     const protectedEdit = await waitForResult('conflict');
@@ -440,11 +472,13 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
     assert.match(protectedEdit.answer, /没有覆盖/);
     const revise = page.getByRole('button', { name: '调整需求', exact: true }).first();
     await revise.waitFor();
-    await page.getByText(/上一条修改没有完成/).waitFor();
-    assert.equal(await page.locator('main .composer textarea').inputValue(), followup);
-    assert.equal(sentCount(), previous + 1);
-    await page.locator('main .composer textarea').fill('');
-    await page.getByText(/上一条修改没有完成/).waitFor({ state: 'hidden' });
+    await page
+      .locator('main .turn')
+      .filter({ hasText: followup })
+      .getByText(/没有覆盖原文件/)
+      .waitFor();
+    assert.equal(await page.locator('main .composer textarea').inputValue(), '');
+    assert.equal(sentCount(), previous + 2);
     await page.locator('main > header .wb-state').filter({ hasText: '未完成' }).waitFor();
     await capture('conflict');
     assert.equal(readFileSync(join(path, file), 'utf8'), local);
@@ -455,11 +489,11 @@ if (process.send && process.env.OMNI_PERMISSION_TEST === 'temporary') {
     const field = page.locator('main .composer textarea');
     assert.equal(await field.inputValue(), edits[3].text);
     assert.equal(scans(), baseline);
-    assert.equal(sentCount(), previous + 1);
+    assert.equal(sentCount(), previous + 2);
     await field.press('Enter');
     await page.locator('main .turn').getByText(edits[3].note, { exact: true }).first().waitFor();
     assert.equal(scans(), baseline + 1);
-    assert.equal(sentCount(), previous + 2);
+    assert.equal(sentCount(), previous + 3);
     assert.equal(readFileSync(join(path, file), 'utf8'), edits[3].content);
     assert.equal(calls, 6);
     await capture('continued');

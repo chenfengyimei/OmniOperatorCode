@@ -49,7 +49,21 @@
 .conversation-view .feed,.conversation-view .composeWrap{width:min(100%,var(--chat-width))}
 .conversation-view .feed{padding-inline:var(--gap);padding-bottom:8px}
 .conversation-view .turn{font-size:14px;line-height:1.66;padding:18px 0 8px}
-.conversation-view .question{background:var(--tint);color:var(--chat-ink);border-radius:19px;box-shadow:none;padding:8px 15px;margin-bottom:25px}
+.conversation-view .question{background:var(--tint);color:var(--chat-ink);border-radius:19px;box-shadow:none;padding:8px 15px}
+/* The space below the bubble belongs to the same hover target, even for short messages. */
+.question-actions{
+ display:grid;grid-template-columns:1fr auto;justify-items:end;align-items:center;gap:8px;padding:3px 3px 1px 0;
+ font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--muted);user-select:none;transition:opacity .12s
+}
+.question-actions button{grid-area:1/2;min-height:26px;min-width:26px;padding:4px;border-radius:6px;color:inherit}
+.question-actions time,.question-actions small{grid-area:1/1;white-space:nowrap;font-size:inherit}
+.question-actions:has(small:not(:empty)) time{visibility:hidden}
+@media(hover:hover) and (pointer:fine){
+ .question-group:not(:hover,:has(:focus-visible)) .question-actions{opacity:0;pointer-events:none}
+}
+@media(pointer:coarse){
+ .question-actions button{min-width:36px;min-height:36px}
+}
 .conversation-view .turn>.text{padding:0}
 .conversation-view .turn>.text :is(h2,h3,h4,h5,h6){font-size:14px;line-height:1.5;font-weight:600;letter-spacing:-.01em;margin:1.1em 0 .4em}
 .conversation-view .turn>.text h2{font-size:18px}
@@ -257,7 +271,7 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 }
 @media(max-width:639px){
  .conversation-view .turn{padding-block:13px 7px}
- .conversation-view .question{padding:8px 12px;margin-bottom:16px}
+ .conversation-view .question{padding:8px 12px}
  .conversation-view .welcome h1{font-size:21px}
  .conversation-view .composeWrap:has(.composer){padding-block:10px max(8px,env(safe-area-inset-bottom))}
  .conversation-view .composer textarea{min-height:44px}
@@ -300,7 +314,7 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 .worker-speaker{font-weight:550;margin-bottom:4px}
 .worker-chat .message-sender,.worker-note{font-size:12px;color:var(--muted);line-height:1.6}
 .worker-chat .message-sender{text-align:right;margin-bottom:6px}
-.worker-chat .turn .question{max-width:92%;margin-bottom:14px}
+.worker-chat .question-group{max-width:92%}
 .worker-chat .response-actions{margin-inline:0}
 .worker-chat .worker-note{margin:8px 0 18px}
 
@@ -328,3 +342,41 @@ dialog>.reply-image{display:block;max-width:calc(94vw - 32px);max-height:70dvh;p
 .subagent-task summary small{margin-left:5px}
 .subagent-report{line-height:1.65;padding:4px 0 4px 14px}
 .subagent-report p{white-space:pre-wrap;margin:4px 0}
+
+.guided-message .turn{padding-top:0}
+.guided-message .message-sender small{display:flex;justify-content:flex-end;align-items:center;gap:4px;color:var(--muted);font-size:12px;margin-bottom:4px}
+
+/* Pending messages sit against the composer; long queues scroll independently. */
+.message-queue{
+ margin:0 12px -18px;padding:0 7px 18px;max-height:min(30vh,180px);overflow:auto;overscroll-behavior:contain;
+ border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;background:var(--sub)
+}
+.message-queue+.composer{position:relative;background:var(--bg)}
+.queued-message{display:flex;align-items:center;gap:3px;min-height:34px;color:var(--muted);font-size:13px}
+.queued-message+.queued-message{border-top:1px solid var(--line)}
+.queued-message>svg{margin-inline:4px;flex:none}
+.queued-message>span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.queued-message small{font-size:11px;white-space:nowrap;padding-inline:5px}
+.queued-message button{font-size:12px;gap:4px;min-width:26px;min-height:26px;padding:3px 5px;flex:none;border-radius:7px}
+.queued-message .queue-grip{cursor:grab;touch-action:none;user-select:none;color:var(--muted)}
+.queued-message[data-dragging=true]{background:var(--tint);border-radius:7px}
+.queued-message[data-dragging=true] .queue-grip{cursor:grabbing;color:var(--brand)}
+.queued-message[data-drop=before]{box-shadow:inset 0 2px var(--brand)}
+.queued-message[data-drop=after]{box-shadow:inset 0 -2px var(--brand)}
+.queued-message .guide-message{padding-inline:7px}
+.queued-message .guide-message[aria-pressed=true]{background:var(--tint);color:var(--brand)}
+.queued-message button:has(svg):hover{color:var(--text)}
+.queue-detail{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
+@media (max-width:700px){.queued-message>span+small:has(+.guide-message){display:none}}
+@container (max-width:480px){.queued-message small[title]{display:none}.message-queue{margin-inline:5px}}
+
+.budget-request{background:var(--bg);border:1px solid var(--line);border-radius:16px;margin:0 0 10px;padding:14px 17px;box-shadow:0 4px 16px #1522430a;max-height:min(40vh,320px);overflow:auto;overscroll-behavior:contain;line-height:1.55;font-size:13px}
+.budget-title,.budget-actions,.budget-files{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.budget-title svg,.budget-title strong{color:var(--brand)}
+.budget-title strong{font-size:12px;font-variant-numeric:tabular-nums;background:var(--tint);border-radius:6px;padding:2px 7px}
+.budget-request p{margin:8px 0;color:var(--text)}
+.budget-files code{background:var(--sub);font-size:12px;padding:2px 7px;border-radius:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.budget-actions{justify-content:space-between;margin-top:12px}
+.budget-actions small{color:var(--muted);font-size:12px}
+.budget-actions button{white-space:nowrap;font-size:13px}
+@media(max-width:540px){.budget-request{padding:12px}.budget-actions button{font-size:12px;padding-inline:9px}}

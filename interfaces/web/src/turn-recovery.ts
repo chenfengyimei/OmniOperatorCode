@@ -42,8 +42,8 @@ const reasons: Record<string, [string, string]> = {
   ],
   DENIED: ['请求未获许可，请检查授权和消息内容。', 'Request denied. Check permissions and message content.'],
   SUPER_REQUIRED: [
-    '项目要求独立评审。恢复到 Super 后可核对原需求，再发送给主会话。',
-    'Independent review is required. Switch to Super and resubmit.',
+    '项目要求独立评审。请新建 Super 会话并发送这条需求。',
+    'Independent review is required. Send the request in a new Super conversation.',
   ],
   TARGET_BUDGET: [
     '完成全部目标所需的工具次数或模型请求不足。请拆分任务。尚未派工。',

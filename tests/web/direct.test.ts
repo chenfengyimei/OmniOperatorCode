@@ -508,6 +508,10 @@ test.each([
   '1.22.0',
   '1.23.0',
   '1.24.0',
+  '1.25.0',
+  '1.26.0',
+  '1.27.0',
+  '1.28.0',
 ] as const)(
   'WB %s restores the target first and reserves setup for current signed direct windows',
   (version) => {
@@ -574,7 +578,11 @@ test.each([
       version !== '1.21.0' &&
       version !== '1.22.0' &&
       version !== '1.23.0' &&
-      version !== '1.24.0'
+      version !== '1.24.0' &&
+      version !== '1.25.0' &&
+      version !== '1.26.0' &&
+      version !== '1.27.0' &&
+      version !== '1.28.0'
     )
       delete (commands[3] as { permission?: string }).permission;
     const inspect = {
@@ -591,7 +599,11 @@ test.each([
       version === '1.21.0' ||
       version === '1.22.0' ||
       version === '1.23.0' ||
-      version === '1.24.0'
+      version === '1.24.0' ||
+      version === '1.25.0' ||
+      version === '1.26.0' ||
+      version === '1.27.0' ||
+      version === '1.28.0'
     )
       commands.push({ action: 'turnPreview', mode: 'build', text: inspect.text }, inspect);
     if (version === '1.18.0') expect(() => tab.ordered(++n, inspect, target)).toThrow('VERSION');
@@ -603,7 +615,11 @@ test.each([
       version === '1.21.0' ||
       version === '1.22.0' ||
       version === '1.23.0' ||
-      version === '1.24.0'
+      version === '1.24.0' ||
+      version === '1.25.0' ||
+      version === '1.26.0' ||
+      version === '1.27.0' ||
+      version === '1.28.0'
     )
       commands.push(
         { action: 'modelConnections', session: randomUUID(), includePermission: true },
@@ -643,6 +659,10 @@ test.each([
       version === '1.22.0' ||
       version === '1.23.0' ||
       version === '1.24.0' ||
+      version === '1.25.0' ||
+      version === '1.26.0' ||
+      version === '1.27.0' ||
+      version === '1.28.0' ||
       version === '1.13.0' ||
       version === '1.14.0' ||
       version === '1.15.0' ||
@@ -664,7 +684,16 @@ test.each([
         { action: 'buildDefaults' },
         { action: 'prepareBuild', key: randomUUID(), stamp: 'a'.repeat(64) },
       );
-    if (version === '1.21.0' || version === '1.22.0' || version === '1.23.0' || version === '1.24.0') {
+    if (
+      version === '1.21.0' ||
+      version === '1.22.0' ||
+      version === '1.23.0' ||
+      version === '1.24.0' ||
+      version === '1.25.0' ||
+      version === '1.26.0' ||
+      version === '1.27.0' ||
+      version === '1.28.0'
+    ) {
       const save = { ...inspect, text: '更新首页', saveToProject: 1, binding: { revision: 1 } };
       const confirm = {
         action: 'decide',
@@ -676,6 +705,80 @@ test.each([
         saveToProject: true,
       } as const;
       commands.push(save, confirm);
+      if (version === '1.27.0' || version === '1.28.0') {
+        commands.push(
+          { action: 'budgetCenter' },
+          {
+            action: 'setBudgetPolicy',
+            key: randomUUID(),
+            revision: 0,
+            workers: 5,
+            subagents: 5,
+            requests: 12,
+            ask: true,
+          },
+          { ...save, family: 'super', budgetPrompt: true },
+          {
+            action: 'decideBudget',
+            key: randomUUID(),
+            session: save.session,
+            run: randomUUID(),
+            revision: 1,
+            decision: 'approve',
+          },
+        );
+        expect(() =>
+          tab.ordered(++n, { ...save, budgetPrompt: true, family: 'direct', mode: 'work' }, target),
+        ).toThrow('DENIED');
+      }
+      if (version === '1.25.0' || version === '1.26.0' || version === '1.27.0' || version === '1.28.0') {
+        const followUp = { mode: 'steer' as const, target: randomUUID() };
+        if (version === '1.26.0' || version === '1.27.0' || version === '1.28.0') {
+          const run = randomUUID(),
+            over = randomUUID();
+          commands.push(
+            { ...save, family: 'super' },
+            {
+              action: 'moveMessage',
+              key: randomUUID(),
+              session: save.session,
+              run,
+              over,
+              revision: 1,
+              order: [
+                { id: run, revision: 1 },
+                { id: over, revision: 2 },
+              ],
+            },
+          );
+          for (const invalid of [
+            { ...save, followUp },
+            { ...save, family: 'direct' as const },
+            { ...save, mode: 'work' as const, family: 'super' as const },
+            { ...save, mode: 'work' as const, followUp: { ...followUp, mode: 'auto' as const } },
+          ])
+            expect(() => tab.ordered(++n, invalid, target)).toThrow('DENIED');
+        }
+        commands.push(
+          { ...save, mode: 'work', followUp },
+          {
+            action: 'routeMessage',
+            key: randomUUID(),
+            run: randomUUID(),
+            session: save.session,
+            target: followUp.target,
+            revision: 1,
+            mode: 'steer',
+          },
+        );
+        expect(() =>
+          tab.ordered(
+            ++n,
+            { ...save, followUp, anchor: { index: 1, digest: 'a'.repeat(64), file: 'x', line: 1, end: 1 } },
+            target,
+          ),
+        ).toThrow('DENIED');
+      }
       for (const invalid of [
         { ...save, mode: 'ask' as const },
         { ...save, text: inspect.text },

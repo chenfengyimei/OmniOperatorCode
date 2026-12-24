@@ -73,8 +73,14 @@ export function cleanText(input: string) {
   );
   return input;
 }
+export const pendingStates: readonly ProductRun['state'][] = Object.freeze([
+  'running',
+  'queued',
+  'paused',
+  'approval',
+] as const);
 export function pending(r: ProductRun) {
-  return ['running', 'queued', 'paused', 'approval'].includes(r.state);
+  return pendingStates.includes(r.state);
 }
 export function exitFor(r: ProductRun) {
   if (r.state === 'approval') return exits.APPROVAL;

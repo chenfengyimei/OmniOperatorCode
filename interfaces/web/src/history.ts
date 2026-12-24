@@ -1,6 +1,6 @@
-import { conversationName } from './request-text.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Thread, Timeline, Tools } from './channel.js';
+import { conversationName } from './request-text.js';
 import { readPoint } from './turn-recovery.js';
 
 // "after" counts from newest. Bookmarks count from oldest so appended turns
@@ -107,7 +107,11 @@ export function useHistory({
       if (rect.top < top && next && next.getBoundingClientRect().top - top < node.clientHeight / 3) continue;
       const id = element.dataset['turn'];
       if (!id) break;
-      const point = { id, top: rect.top - top, ordinal: win.total - win.offset - win.items.length + i };
+      // Queued rows live beside the editor, and removed rows are hidden.
+      // A DOM position therefore isn't a journal position.
+      const index = win.items.findIndex((item) => item.id === id);
+      if (index < 0) continue;
+      const point = { id, top: rect.top - top, ordinal: win.total - win.offset - 1 - index };
       anchor.current = point;
       bookmarks.delete(session);
       if (bookmarks.size >= 64) bookmarks.delete(bookmarks.keys().next().value ?? '');
@@ -149,15 +153,10 @@ export function useHistory({
       const head = await request<Thread>({ action: 'thread', session, after: 0, watermark: 0 });
       if (turn !== sequence.current) return;
       checkTurns(head, session, 0, head);
-      trackHead((old) => (old?.cursor === head.cursor ? old : head));
+      trackHead((old) => (old?.current.id === session && old.cursor === head.cursor ? old : head));
       const old = current.current;
-      if (returning.current) {
-        view({ ...head, offset: 0 });
-        title(conversationName(head.current, en));
-        return;
-      }
-      const jump = !!targetRun && positioned.current !== targetRun;
-      if (!jump && old && old.cursor === head.cursor) return;
+      const jump = !returning.current && !!targetRun && positioned.current !== targetRun;
+      if (!returning.current && !jump && old?.current.id === session && old.cursor === head.cursor) return;
       if (jump) {
         // Inbox links may target a much older turn, even in the open chat.
         // A stale locator must never erase the local draft or select a sibling.
@@ -180,20 +179,29 @@ export function useHistory({
       const point = anchor.current;
       const delta = old ? head.total - old.total : 0;
       const from = !follow.current && point ? Math.max(0, head.total - 1 - point.ordinal) : 0;
+      // Keep the latest two pages together when returning from an active Worker.
       const offset =
-        !follow.current && point
+        !follow.current && point && from >= 8
           ? !jump && old && delta >= 0
             ? Math.max(0, Math.min(old.offset + delta, from), from - limit + 1)
             : Math.max(0, from - 2)
           : 0;
+      const queued = new Set(head.queue?.map((item) => item.id));
+      const capacity = limit + queued.size;
       const target = Math.min(
         head.total - offset,
-        limit,
-        Math.max(head.items.length, (!jump && old?.items.length) || 0, from - offset + 2),
+        capacity,
+        Math.max(head.items.length, queued.size + 2, (!jump && old?.items.length) || 0, from - offset + 2),
       );
       const items: Thread['items'] = [];
       let next: number | null = offset;
-      while (next !== null && items.length < target) {
+      while (
+        next !== null &&
+        (items.length < target ||
+          (items.length < capacity &&
+            (!items.some((r) => r.routed !== 'removed' && !queued.has(r.id)) ||
+              (!offset && head.activeWork && !items.some((r) => r.id === head.activeWork)))))
+      ) {
         const row: Thread =
           next === 0
             ? head
@@ -203,9 +211,9 @@ export function useHistory({
         items.push(...row.items);
         next = row.next;
       }
-      if (items.length > limit) {
-        items.length = limit;
-        next = offset + limit;
+      if (items.length > capacity) {
+        items.length = capacity;
+        next = offset + capacity;
       }
       if (jump) positioned.current = targetRun;
       if (point && !follow.current && items[head.total - offset - 1 - point.ordinal]?.id !== point.id) {

@@ -282,6 +282,7 @@ try {
   // Lose both the original response and the first read. Only another
   // lookup of that same key may complete the operation.
   const intercepted = [];
+  const submitted = [];
   const plans = [];
   const sideAccepted = Promise.withResolvers();
   const releaseSide = Promise.withResolvers();
@@ -296,6 +297,7 @@ try {
   // Keep the interceptor alive across pagehide and the signed refresh handoff.
   await page.context().route('**/workbench/v1', async (route) => {
     const { body, request } = route.request().postDataJSON();
+    if (body.action === 'submit') submitted.push(body);
     if (body.action === 'submit' && body.text === '只在侧栏提问') {
       const response = await route.fetch();
       assert(response.ok());
@@ -363,6 +365,41 @@ try {
   await button('Theme').click();
   await field.click();
   await capture('go');
+  stage = 'reasoning and custom window';
+  await picker.click();
+  const effort = page.locator('.effort-picker');
+  assert.equal(await effort.locator('[data-effort=default]').getAttribute('aria-checked'), 'true');
+  await capture('effort');
+  await effort.locator('[data-effort=low]').press('ArrowRight');
+  assert(await focused(effort.locator('[data-effort=high]')));
+  await page.keyboard.press('Enter');
+  const windowButton = page.locator('.context-meter .window-trigger');
+  const panel = page.locator('.window-panel');
+  const custom = panel.getByLabel('自定义 Token 数');
+  await windowButton.click();
+  assert.deepEqual(await panel.locator('.window-presets button').allTextContents(), [
+    '300k',
+    '600k',
+    '800k',
+    '1M',
+  ]);
+  await panel.getByText('600k', { exact: true }).click();
+  assert.equal(await custom.inputValue(), '600000');
+  await custom.fill('1000001');
+  assert(await panel.getByText('应用', { exact: true }).isDisabled());
+  await custom.fill('55.5k');
+  assert.match(await panel.textContent(), /55,500 Token/);
+  await capture('custom-window');
+  await custom.press('Enter');
+  assert.equal(submitted.length, 0);
+  await windowButton.click();
+  assert.equal(await custom.inputValue(), '55500');
+  await panel.getByText('恢复模型默认', { exact: true }).click();
+  await windowButton.click();
+  assert.equal(await custom.inputValue(), '1000000');
+  await custom.fill('55500');
+  await panel.getByLabel('调整上下文长度').press('Enter');
+  assert.equal(submitted.length, 0);
   stage = 'external approval';
   await send.click();
   let ticket;
@@ -374,6 +411,12 @@ try {
   assert.equal(ticket.scope.model, 'deepseek-v4.1-flash');
   assert(!JSON.stringify(ticket).includes(secret));
   assert.equal(ticket.scope.prompt, 'Test message');
+  assert.equal(submitted[0].binding.contextWindow, 55500);
+  assert.equal(submitted[0].binding.reasoning, 'high');
+  await picker.locator('.effort-value').filter({ hasText: '高' }).waitFor();
+  await windowButton.click();
+  assert.equal(await custom.inputValue(), '55500');
+  await page.keyboard.press('Escape');
   await top.getByText('等待审批', { exact: true }).waitFor();
   await checkChatHeader();
   const approval = page.locator('.turn-approval');
@@ -508,9 +551,17 @@ try {
   await save();
   await saved();
   await close();
+  await windowButton.click();
+  assert.equal(await custom.inputValue(), '32768');
+  assert.equal(await picker.locator('.effort-value').count(), 0);
+  await custom.fill('20001');
+  await panel.getByText('应用', { exact: true }).click();
   await field.fill('Keep this context');
   await send.click();
   await page.getByText('Local reply model-a 1', { exact: true }).first().waitFor();
+  assert.equal(submitted.at(-1).binding.contextWindow, 20001);
+  assert(!('reasoning' in submitted.at(-1).binding));
+  assert(!('reasoning_effort' in received[0]));
   stage = 'local B';
   await local('model-b');
   await field.fill('Continue this chat');
@@ -528,6 +579,9 @@ try {
   await page.keyboard.press('Enter');
   assert(await focused(picker));
   await picker.filter({ hasText: 'model-alt' }).waitFor();
+  await windowButton.click();
+  await custom.fill('25991');
+  await panel.getByText('应用', { exact: true }).click();
   await field.fill('Use A again');
   await send.click();
   await page.getByText('Local reply model-alt 3', { exact: true }).first().waitFor();
@@ -539,6 +593,10 @@ try {
   stage = 'reload';
   await page.reload();
   await picker.filter({ hasText: 'model-alt' }).waitFor();
+  await windowButton.click();
+  assert.equal(await custom.inputValue(), '25991');
+  assert.match(await panel.textContent(), /实际输入 20/);
+  await page.keyboard.press('Escape');
   await open();
   await button('添加连接').click();
   await dialog.getByLabel('供应商分组').selectOption('connected');
@@ -612,7 +670,7 @@ try {
     await meter.hover();
     const tooltip = page.getByRole('tooltip');
     await tooltip.waitFor();
-    assert.match(await tooltip.textContent(), /3 \/ 12/);
+    assert.match(await tooltip.textContent(), /3 轮/);
     assert(
       await tooltip.evaluate(
         (e) =>
@@ -621,8 +679,20 @@ try {
           e.getBoundingClientRect().bottom <= innerHeight,
       ),
     );
-    assert.equal(await meter.locator('button,a').count(), 0);
+    assert.equal(await meter.locator('button,a').count(), 1);
     await capture('meter-' + width);
+    await windowButton.click();
+    assert(
+      await panel.evaluate(
+        (e) =>
+          e.scrollWidth <= e.clientWidth + 1 &&
+          e.getBoundingClientRect().left >= 0 &&
+          e.getBoundingClientRect().right <= innerWidth &&
+          e.getBoundingClientRect().top >= 0,
+      ),
+    );
+    await capture('window-' + width);
+    await page.keyboard.press('Escape');
     await field.hover();
     await tooltip.waitFor({ state: 'hidden' });
     assert.equal(await composer.locator('.permission-trigger').count(), 1);
@@ -759,8 +829,8 @@ try {
   await role.filter({ hasText: '聊天' }).waitFor();
   await mode('Work').click();
   await role.filter({ hasText: '工作会话' }).waitFor();
-  await mode('Super').click();
-  await role.filter({ hasText: '主会话' }).waitFor();
+  assert.equal(await mode('Super').count(), 0);
+  assert.equal(await mode('Work').getAttribute('aria-pressed'), 'true');
   await field.fill('草稿');
   await field.press('Control+s');
   await draftReady.waitFor();
@@ -769,7 +839,8 @@ try {
   await page.locator('.sessions').getByText('你好', { exact: true }).click();
   await draftReady.waitFor();
   assert.equal(await field.inputValue(), '草稿');
-  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Super').count(), 0);
+  assert.equal(await mode('Work').getAttribute('aria-pressed'), 'true');
   await page.locator('.rail .new').click();
   await picker.filter({ hasText: 'model-b' }).waitFor();
   stage = 'permission on first message';
@@ -1087,18 +1158,19 @@ try {
   assert.equal(await mode('Chat').getAttribute('aria-pressed'), 'true');
   responseMode = 'chosen';
   await primary.locator('.send:enabled').click();
-  await button('交给 Super 实施').waitFor();
+  await button('交给 Work 实施').waitFor();
   assert.equal(await choose.count(), 0);
   assert.equal(received.length, 18);
   assert(JSON.stringify(received.at(-1).messages).includes(selectionText));
   await button('调整计划').click();
   assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+我的补充要求是/);
   await planInput.fill('');
-  await button('交给 Super 实施').click();
+  await button('交给 Work 实施').click();
   assert.match(await planInput.inputValue(), /验证原价和折后价[\s\S]+请按这份计划/);
   assert((await planInput.inputValue()).startsWith(goal));
   await capture('build-draft');
-  assert.equal(await mode('Super').getAttribute('aria-pressed'), 'true');
+  assert.equal(await mode('Super').count(), 0);
+  assert.equal(await mode('Work').getAttribute('aria-pressed'), 'true');
   assert.equal(page.url(), here);
   assert.equal(received.length, 18);
   assert.deepEqual(errors, []);

@@ -4,6 +4,7 @@ import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
+import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { type BuildTarget, plainName } from './build-target.js';
 
 export function fixedSuite(input: unknown) {
@@ -94,7 +95,7 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
 // Paths stay separate argv entries. This fixed checker runs solely in the
 // candidate guest, with the same offline compiler and time limit as one file.
 export function groupSuite(files: string[]) {
-  if (files.length < 2 || files.length > 3 || files.some((f) => testEntry.test(f))) return;
+  if (files.length < 2 || files.length > maxTeamSize || files.some((f) => testEntry.test(f))) return;
   const targets = files.map((file) => './' + file);
   const suite = (program: string, ...args: string[]) =>
     fixedSuite({

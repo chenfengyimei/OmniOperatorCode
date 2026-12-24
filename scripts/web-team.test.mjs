@@ -7,6 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { groupSuite } from '../product/composition/dist/build-files.js';
+import {
+  dispatchView,
+  liveGuidance,
+  queueTail,
+  queueView,
+  registerFollowUp,
+  routeMessage,
+  startedWork,
+  unlink,
+} from '../product/composition/dist/work-queue.js';
 import { chooseWorkers, saveRoster, workerHistory } from '../product/composition/dist/worker-directory.js';
 import { linkedWorker, linkWorker, workerContext } from '../product/composition/dist/worker-thread.js';
 
@@ -64,6 +74,7 @@ try {
   assert.notEqual(check(), 0);
   assert.equal(groupSuite(['auth.js', 'payment.test.js']), undefined);
   assert.equal(groupSuite(['auth.js', 'payment.py']), undefined);
+  assert.equal(groupSuite(Array.from({ length: 9 }, (_, i) => 'file' + i + '.js')), undefined);
   const a = round('登录 private-text', [['login.ts']]);
   db.atomic(() => {
     db.put('conversation', chat, { id: chat, project, state: 'open' });
@@ -93,6 +104,10 @@ try {
   const fresh = round('新任务 开发支付系统', [['index.html']]);
   assert.notEqual(fresh.id, pay.id);
   assert.equal(round('@worker:' + pay.id.slice(0, 8) + ' 完善支付', [['index.html']]).id, pay.id);
+  assert.equal(
+    round('继续登录系统\n\n[Source reference {}]\n@worker:' + pay.id, [['index.html']]).id,
+    auth.id,
+  );
   assert.throws(() => round('@worker:' + pay.id + ' 继续', [['index.html']], other));
   const restored = round('新任务', [['orphan.ts']]);
   db.atomic(() => db.put('applied', restored.source.run, { state: 'restored' }));
@@ -109,6 +124,7 @@ import { runTeam } from '../product/composition/dist/team-tasks.js';
 const starts = [],
   ends = [];
 const team = {
+  concurrency: 5,
   model: 'fixture',
   rate: 1,
   until: Date.now() + 5000,
@@ -146,7 +162,7 @@ import { hash, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { prepareTeam } from '../product/composition/dist/engineering.js';
 import { readSteps } from '../product/composition/dist/team-records.js';
 
-function setup(files, text, direct = false) {
+function setup(files, text, direct = false, policy, available) {
   db = openJournal(':memory:', project);
   const job = {
     project,
@@ -167,7 +183,7 @@ function setup(files, text, direct = false) {
   const roster = chooseWorkers(db, 1, job, text, direct ? [names] : names.map((f) => [f]));
   db.atomic(() => {
     db.put('run', job.id, job);
-    db.put('binding', job.id, { trust: 1 });
+    db.put('binding', job.id, { trust: 1, ...(policy && { policy }) });
     db.put('input', job.id, { text });
     db.put('approval', job.id, { expires: Date.now() + 60000 });
     saveRoster(db, roster);
@@ -176,11 +192,207 @@ function setup(files, text, direct = false) {
     db,
     job.id,
     plan,
-    { reserve: team.reserve },
+    { reserve: team.reserve, available },
     { rate: 1, model: 'fixture' },
     () => true,
   );
   return { driver, job, roster, plan };
+}
+// Use a real temporary journal, including WB receipts and the same PD
+// predecessor links as sequential builds. No provider or guest is started.
+{
+  const { job, roster } = setup({ 'auth.js': 'a', 'payment.js': 'b' }, '修改登录和支付');
+  const [auth, payment] = roster.members;
+  const destination = { model: 'offline', revision: 1 };
+  const save = (r) => ({ key: r.key, trust: 1, generation: db.generation, permission: 0, full: 0 });
+  db.atomic(() => {
+    db.put('conversation', session, { id: session, project, state: 'open' });
+    db.put('settings', 'model', destination);
+    db.put('approval', job.id, {
+      id: job.id,
+      run: job.id,
+      project,
+      state: 'approved',
+      action: 'execute',
+      digest: 'original',
+      expires: Date.now() + 60000,
+    });
+    db.put('save-request', job.id, { ...save(job), approved: 'original' });
+  });
+  let after = job.id;
+  const accept = (key, reference, action) =>
+    db.put('web-intent', key, { state: 'accepted', reference, trust: 1, action });
+  function enqueue(text, mode = 'auto', from = session, direct = false) {
+    const run = { ...job, id: randomUUID(), key: randomUUID(), session: from, state: 'queued', revision: 1 };
+    db.atomic(() => {
+      db.put('run', run.id, run);
+      db.put('binding', run.id, { trust: 1, model: 1, ...(direct && { direct: true }) });
+      db.put('input', run.id, { session: from, mode: 'build', project, text, key: run.key });
+      db.put('save-request', run.id, save(run));
+      db.put('run-after', run.id, { id: run.id, run: after });
+      registerFollowUp(db, run, 1, { target: job.id, mode });
+      accept(run.key, run.id, 'submit');
+    });
+    after = run.id;
+    return run;
+  }
+  const cancel = (run) => {
+    unlink(db, run);
+    db.put('run', run.id, { ...run, state: 'cancelled', revision: 2 });
+    return run.id;
+  };
+  const message = (run, mode) => ({
+    action: 'routeMessage',
+    session,
+    run: run.id,
+    target: job.id,
+    key: randomUUID(),
+    revision: 1,
+    mode,
+  });
+  const list = () => queueView(db, 1, session);
+  const current = (run) => list().find((item) => item.id === run.id);
+  const mailbox = liveGuidance(db, 1, job, cancel, () => true);
+  const a = enqueue('下一步修改 auth.js，把版本改成 3。', 'queue', session, true);
+  const b = enqueue('纠正一下，修改 payment.js，把支付版本改成 2。');
+  const c = enqueue('纠正一下，修改 auth.js，登录标题换成欢迎。');
+  const d = enqueue('下一项，修改 payment.js。', 'steer');
+  assert.deepEqual(
+    list().map((item) => item.id),
+    [a.id],
+  );
+  const dispatch = (run) => dispatchView(db, 1, db.need('run', run.id));
+  assert.deepEqual(
+    [b, c, d].map((job) => dispatch(job).state),
+    ['updating', 'updating', 'scheduled'],
+  );
+  assert.equal(dispatch(b).workerId, payment.workerId);
+  assert.equal(dispatch(c).workerId, auth.workerId);
+  assert.throws(() => routeMessage(db, 1, message(d, 'steer'), cancel), /DENIED/);
+  assert.throws(() => routeMessage(db, 1, message(c, 'remove'), cancel), /DENIED/);
+  assert.throws(() => enqueue('纠正一下，修改 auth.js。', 'auto', other), /DENIED/);
+  assert.deepEqual(queueView(db, 1, other), []);
+  assert.deepEqual(queueView(db, 2, session), []);
+  const change = message(a, 'steer');
+  for (const override of [{ session: other }, { target: randomUUID() }, { revision: 2 }])
+    assert.throws(() => routeMessage(db, 1, { ...change, ...override }, cancel));
+  assert.throws(() => routeMessage(db, 2, change, cancel));
+  assert(mailbox.pending('payment.js'));
+  assert.deepEqual(mailbox.take(randomUUID()), []);
+  assert.deepEqual(
+    mailbox.take(auth.workerId).map((m) => m.files),
+    [['auth.js']],
+  );
+  assert(!mailbox.pending('auth.js'));
+  assert.equal(dispatch(c).state, 'included');
+  assert.equal(db.need('run-after', d.id).run, b.id);
+  assert.deepEqual(
+    mailbox.take(payment.workerId).map((m) => m.files),
+    [['payment.js']],
+  );
+  assert.equal(db.need('run-after', d.id).run, a.id);
+  assert.throws(() => routeMessage(db, 1, message(b, 'remove'), cancel));
+  const receipt = routeMessage(db, 1, change, cancel);
+  assert.deepEqual(routeMessage(db, 1, change, cancel), receipt);
+  assert.throws(() => routeMessage(db, 1, message(a, 'remove'), cancel), /CONFLICT/);
+  assert(!mailbox.pending()); // No WB acknowledgement for this route yet.
+  db.atomic(() => accept(change.key, a.id, 'routeMessage'));
+  assert(mailbox.pending());
+  db.atomic(() => db.put('turn-model', a.id, { ...destination, model: 'changed' }));
+  assert.deepEqual(mailbox.take(), []);
+  db.atomic(() => {
+    db.remove('turn-model', a.id);
+    db.put('session-permission', session, { trust: 1, revision: 2 });
+  });
+  assert.deepEqual(mailbox.take(), []);
+  db.atomic(() => db.remove('session-permission', session));
+  assert.deepEqual(
+    mailbox.take().map((m) => m.workerId),
+    [auth.workerId],
+  );
+  assert.equal(db.need('run-after', d.id).run, job.id);
+  assert.deepEqual(mailbox.take(), []);
+  for (const text of [
+    '纠正一下，修改 other.js。',
+    '纠正一下，登录和支付都改成新样式。',
+    '@worker:' + auth.workerId + ' @worker:' + payment.workerId + ' 补充一下。',
+    '更正一下，开头要蓝色。',
+    '新建 other.txt。',
+    '@worker:deadbeef 引导。',
+    '修改 auth.js，' + 'a'.repeat(4000),
+  ]) {
+    const outside = enqueue(text, 'steer', session, true);
+    assert.equal(current(outside).canSteer, false);
+    assert.throws(() => routeMessage(db, 1, message(outside, 'steer'), cancel));
+  }
+  const pending = () => db.list('run').filter((r) => ['running', 'queued'].includes(r.state));
+  const move = (from, to) => ({
+    action: 'moveMessage',
+    key: randomUUID(),
+    session,
+    run: from.id,
+    revision: current(from).revision,
+    over: to.id,
+    order: list().map(({ id, revision }) => ({ id, revision })),
+  });
+  const original = list();
+  const [first, middle, last] = [original[0], original[2], original.at(-1)];
+  const reorder = move(last, first);
+  const stale = move(first, middle);
+  for (const change of [
+    { order: reorder.order.slice(1) },
+    { revision: 42 },
+    { session: other },
+    { over: d.id },
+    { over: last.id },
+  ])
+    assert.throws(() => routeMessage(db, 1, { ...reorder, ...change }, cancel));
+  const result = routeMessage(db, 1, reorder, cancel);
+  assert.deepEqual(routeMessage(db, 1, reorder, cancel), result);
+  assert.throws(() => routeMessage(db, 1, stale, cancel), /CONFLICT/);
+  const expected = [last, ...original.slice(0, -1)];
+  const verifyChain = () => {
+    assert.deepEqual(
+      list().map((r) => r.id),
+      expected.map((r) => r.id),
+    );
+    let previous = d.id;
+    for (const item of expected) {
+      assert.equal(db.need('run-after', item.id).run, previous);
+      previous = item.id;
+    }
+    after = queueTail(db, pending());
+    assert.equal(after, previous);
+  };
+  verifyChain();
+  const extra = enqueue('追加一项', 'queue', session, true);
+  expected.push(extra);
+  verifyChain();
+  routeMessage(db, 1, move(first, middle), cancel);
+  expected.splice(1, 1);
+  expected.splice(3, 0, first);
+  verifyChain();
+  const remove = { ...message(middle, 'remove'), revision: current(middle).revision };
+  routeMessage(db, 1, remove, cancel);
+  expected.splice(
+    expected.findIndex((item) => item.id === middle.id),
+    1,
+  );
+  verifyChain();
+  const late = enqueue('注意，修改 payment.js。', 'steer', session, true);
+  assert(mailbox.pending());
+  db.atomic(() => db.put('run', job.id, { ...job, state: 'completed' }));
+  assert.deepEqual(mailbox.take(), []);
+  assert.equal(current(late).mode, 'queue');
+  assert.equal(current(late).canSteer, false);
+  db.atomic(() => startedWork(db, 1, { ...job, id: randomUUID() }));
+  assert.notEqual(current(late).target, job.id);
+  assert.equal(current(late).mode, 'queue');
+  assert.throws(() => routeMessage(db, 1, message(late, 'steer'), cancel));
+  db.close();
+  console.log(
+    'Worker routing, queue order, denied recipients, stale approvals, duplicate keys and late corrections passed.',
+  );
 }
 function respond(callback) {
   return (id) => ({
@@ -234,6 +446,200 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [{ name: 'test' }] },
 };
+// Exercise the real OWA runtime and measure overlapping streams, not just
+// the number of members shown in the roster.
+for (const [direct, cap, peaked] of [
+  [false, undefined, 5],
+  [false, 1, 1],
+  [false, 8, 8],
+  [true, undefined, 5],
+  [true, 2, 2],
+  [true, 8, 8],
+  [true, 0, 0],
+]) {
+  const size = cap === 8 ? 8 : 6;
+  const files = Object.fromEntries(Array.from({ length: size }, (_, i) => ['file' + i + '.js', 'let a=1;']));
+  const input = direct
+    ? '并行使用 ' + size + ' 个子代理分析调用关系'
+    : '修改 ' + Object.keys(files).join('、');
+  const { driver, job, roster } = setup(
+    files,
+    input,
+    direct,
+    cap === undefined
+      ? undefined
+      : { workers: cap || 1, subagents: cap, requests: 24, revision: 1, ask: true },
+  );
+  let peak = 0,
+    active = 0,
+    count = 0;
+  const source = respond(async (id) => {
+    peak = Math.max(peak, ++active);
+    count++;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    active--;
+    return JSON.stringify(
+      direct
+        ? { summary: 'report', action: 'finish' }
+        : {
+            summary: 'update',
+            edits: [
+              { file: roster.members.find((m) => m.workerId === id).files[0], before: '=1', after: '=2' },
+            ],
+          },
+    );
+  });
+  const result = await driver({ ...decision, source });
+  assert.equal(peak, peaked);
+  assert.equal(count, cap === 0 ? 0 : size);
+  if (cap === 0) assert.equal(result.offer, false);
+  const team = viewTeam(db, job, 1);
+  assert.equal(team.steps.length, count);
+  assert(team.steps.every((row) => row.state === 'completed'));
+  if (!direct) {
+    assert.equal(groupSuite(Object.keys(files)).args.length, 2 + size);
+    assert.equal(result.motion.name, 'read');
+  }
+  db.close();
+}
+console.log(
+  'Measured Worker peaks 5/1/8 and single-Worker Subagent peaks 5/2/8/0, including all deferred results.',
+);
+
+// Each owner is bounded separately. The remaining module calls cannot
+// become investigation slots, even when the user asks for more helpers.
+for (const [workers, slots, expected, total] of [
+  [2, 10, 4, 8],
+  [1, 10, 2, 8],
+  [2, 3, 1, 1],
+  [2, 2, 0, 0],
+]) {
+  const { driver, job, roster } = setup(
+    { 'auth.js': 'let a=1;', 'payment.js': 'let b=1;' },
+    '使用八个子代理分别分析，修改 auth.js 和 payment.js',
+    false,
+    { workers, subagents: 2, requests: 24, revision: 1, ask: true },
+    () => slots,
+  );
+  const active = new Map();
+  let peak = 0,
+    perOwner = 0;
+  const source = respond(async (id) => {
+    const member = roster.members.find((m) => m.workerId === id);
+    if (member)
+      return JSON.stringify({
+        summary: 'update',
+        edits: [{ file: member.files[0], before: '=1', after: '=2' }],
+      });
+    const owner = readSteps(db, job.id).find((step) => step.id === id).workerId;
+    active.set(id, owner);
+    peak = Math.max(peak, active.size);
+    perOwner = Math.max(perOwner, [...active.values()].filter((worker) => worker === owner).length);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    active.delete(id);
+    return JSON.stringify({ summary: 'report', action: 'finish' });
+  });
+  await driver({ ...decision, source });
+  const { steps } = viewTeam(db, job, 1);
+  assert(steps.every((s) => s.state === 'completed'));
+  assert.equal(steps.filter((s) => s.role === 'worker').length, 2);
+  assert.equal(steps.filter((s) => s.role === 'subagent').length, total);
+  assert.equal(peak, expected);
+  assert.equal(perOwner, Math.min(2, expected));
+  db.close();
+}
+console.log('Separate per-owner investigation caps and reserved module calls passed.');
+
+import {
+  budgetCenter,
+  decideBudget,
+  dispatchLimits,
+  expireBudget,
+  parentRequests,
+  pendingBudget,
+  requestWorkers,
+} from '../product/composition/dist/dispatch-budget.js';
+
+const target = { file: 'a.js', additional: ['b.js', 'c.js', 'd.js'] };
+assert.equal(parentRequests({ target }, 1), 10);
+assert.equal(parentRequests({ target, mainReport: true }, 4), 5);
+for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'legacy', 'insufficient']) {
+  let now = Date.now();
+  db = openJournal(':memory:', project, () => now);
+  const policy = { ...budgetCenter(db).policy, workers: 1, ask: choice !== 'disabled' };
+  if (choice === 'insufficient') policy.requests = 6;
+  const job = {
+    id: randomUUID(),
+    key: randomUUID(),
+    session,
+    project,
+    revision: 1,
+    mode: 'build',
+    state: 'queued',
+    created: now,
+  };
+  const r = chooseWorkers(db, 1, job, 'change', [['a.js'], ['b.js']]);
+  db.atomic(() => {
+    db.put('conversation', session, { project, id: session, state: 'open' });
+    db.put('binding', job.id, { trust: 1, policy, budgetPrompt: choice !== 'legacy' });
+    db.put('run', job.id, job);
+    saveRoster(db, r);
+  });
+  const request = () =>
+    requestWorkers(db, job, choice === 'ordered' ? '按顺序修改' : '修改\n\n[Source reference {}]\n按顺序', {
+      mainReport: true,
+      expires: now + 300000,
+    });
+  const expected = ['approve', 'decline', 'timeout'].includes(choice);
+  assert.equal(request(), expected);
+  assert.equal(request(), false);
+  if (expected) {
+    const command = {
+      action: 'decideBudget',
+      key: randomUUID(),
+      session,
+      run: job.id,
+      revision: 1,
+      decision: choice,
+    };
+    assert.equal(pendingBudget(db, job).requested, 2);
+    assert.throws(() => decideBudget(db, 1, { ...command, revision: 2 }));
+    assert.throws(() => decideBudget(db, 2, command));
+    assert.throws(() => decideBudget(db, 1, { ...command, session: other }));
+    if (choice === 'timeout') {
+      now += 120001;
+      assert.equal(pendingBudget(db, job), undefined);
+      assert.throws(() => decideBudget(db, 1, { ...command, decision: 'approve' }));
+      assert(expireBudget(db, job));
+    } else {
+      const offer = db.need('budget-offer', job.id);
+      db.atomic(() =>
+        db.put('budget-offer', job.id, { ...offer, request: { ...offer.request, requested: 8 } }),
+      );
+      assert.throws(() => decideBudget(db, 1, command));
+      db.atomic(() => db.put('budget-offer', job.id, offer));
+      const result = decideBudget(db, 1, command);
+      if (choice === 'approve') assert.throws(() => dispatchLimits(db, job.id));
+      db.atomic(() =>
+        db.put('web-intent', command.key, {
+          state: 'accepted',
+          action: command.action,
+          reference: result.id,
+          revision: result.revision,
+          trust: 1,
+        }),
+      );
+    }
+    assert.throws(() => decideBudget(db, 1, { ...command, decision: 'approve' }));
+  }
+  assert.equal(pendingBudget(db, job), undefined);
+  assert.equal(dispatchLimits(db, job.id).workers, choice === 'approve' ? 2 : 1);
+  assert.equal(db.get('charge', job.id), undefined);
+  db.close();
+}
+console.log(
+  'Single-use, scoped Worker offers, stale/expired responses, opt-out, dependencies and legacy clients passed.',
+);
 assert.throws(() => parseDelegate('{"kind":"delegate","objective":"another"}'));
 assert.throws(() => parseDelegate('{"kind":"command","objective":"check","command":"touch abc"}'));
 {

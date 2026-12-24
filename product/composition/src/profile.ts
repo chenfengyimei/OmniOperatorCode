@@ -5,8 +5,8 @@ import { requireThat } from '@omnioperator/product-core';
 import { exclusive } from '@omnioperator/product-store';
 import {
   type PersonalProfile,
-  personalProfile,
   type Preferences,
+  personalProfile,
   preferences,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
@@ -43,10 +43,12 @@ export function profile(
         language: 'zh',
         compact: false,
         permission: 'ask',
+        followUp: 'queue',
       };
     const raw: unknown = JSON.parse(restricted(file, 2048).toString('utf8'));
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('INVALID');
     const value = preferences({
+      followUp: 'queue',
       ...(raw as Record<string, unknown>),
       // WB 1.17 preference files predate the new-chat default. Preserve all
       // other saved choices and migrate only that missing field.
@@ -63,6 +65,7 @@ export function profile(
     const prior = read();
     requireThat(revision === prior.revision, 'CONFLICT');
     const next = preferences({
+      followUp: prior.followUp ?? 'queue',
       ...rest,
       permission: Object.hasOwn(rest, 'permission')
         ? (rest as Record<string, unknown>)['permission']

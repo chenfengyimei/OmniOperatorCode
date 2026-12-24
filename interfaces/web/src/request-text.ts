@@ -1,4 +1,4 @@
-// Only unambiguous discussion during an active Super job can bypass the
+// Only unambiguous discussion in a Super conversation can bypass the
 // build lane. Mixed instructions stay in the ordinary approval flow.
 export function discussion(text: string) {
   const ask = text.trim();
@@ -9,13 +9,20 @@ export function discussion(text: string) {
     )
   )
     return false;
-  if (/^(?:只讨论|先讨论|只回答|只问一下|先不改|先别改|just discuss|question only)/i.test(ask)) return true;
+  if (/^(?:你好|您好|嗨|在吗|早上好|谢谢|测试消息\s*\d*|hello|hi|hey|thanks)[！!。.？?]*$/i.test(ask))
+    return true;
+  if (
+    /^(?:只讨论|先讨论|讨论一下|我想聊|聊一聊|只回答|只问一下|先不改|先别改|just discuss|question only)/i.test(
+      ask,
+    )
+  )
+    return true;
   if (
     /修改|改一下|改下|执行一下|开发一下|做一个|做一下|写一个|写一下|补充|加上|替换|保存|提交|推送/.test(ask)
   )
     return false;
   return (
-    /^(?:请问|为什么|为何|解释一下|能否解释|现在进度|进度|目前进度|做到哪|现在做到哪|还要多久|还需多久|当前进度|怎么样了|你觉得|你认为|what(?:'s|\s)|how\s|why\s|explain\s|status\b)/i.test(
+    /^(?:请问|为什么|为何|情况怎么样|进展|目前情况|现在怎么样|完成了没|你是谁|解释一下|能否解释|现在进度|进度|目前进度|做到哪|现在做到哪|还要多久|还需多久|当前进度|怎么样了|你觉得|你认为|what(?:'s|\s)|how\s|why\s|explain\s|status\b)/i.test(
       ask,
     ) ||
     /(?:到哪一步了|进展如何|进度如何|还要多久|是怎么回事|是什么意思|怎么样了|完成了吗|在做什么|有什么区别|what is the status)[?？。!！]*$/i.test(

@@ -430,12 +430,13 @@ function Pane(props: LivePane) {
               workerId={source?.workerId}
               openRun={(run, workerId) => visit('worker', { session, run, workerId })}
               switchRole={() => visit('worker', { session, run, reviewer: !source?.reviewer })}
-              editor={(worker, initial, intro) => (
+              editor={(worker, initial, intro, workerRunning) => (
                 <SideChat
                   {...props}
                   tools={tools}
                   title={ignoreReviews}
                   worker={worker}
+                  workerRunning={workerRunning}
                   initial={initial}
                   intro={intro}
                 />
@@ -611,7 +612,14 @@ function SideChat({
   worker,
   initial,
   intro,
-}: LivePane & { title: (name: string) => void; worker?: WorkerSource; initial?: string; intro?: ReactNode }) {
+  workerRunning,
+}: LivePane & {
+  workerRunning?: boolean;
+  title: (name: string) => void;
+  worker?: WorkerSource;
+  initial?: string;
+  intro?: ReactNode;
+}) {
   const { lang: en, request, project, refresh } = tools;
   const { id, source, drafts, quote } = place;
   const session = worker ? (place.workerSession ?? initial ?? '') : (source?.session ?? '');
@@ -686,7 +694,7 @@ function SideChat({
         openReplyFile={(kind, index, item) => group.openFile(kind, index, item, id)}
         tools={mirror ? { ...tools, allow: () => false } : tools}
         mirror={mirror}
-        {...(worker && { workerSource: worker, intro })}
+        {...(worker && { workerSource: worker, workerRunning: !!workerRunning, intro })}
         retained={retained}
         session={session}
         epoch={epoch}
@@ -705,6 +713,7 @@ function SideChat({
           worker ? (worker.role === 'developer' ? 'work' : 'ask') : (preferences.value?.mode ?? 'build')
         }
         defaultPermission={preferences.value?.permission ?? 'ask'}
+        defaultFollowUp={preferences.value?.followUp ?? 'queue'}
         sendKey={preferences.value?.send ?? 'enter'}
         targetRun={!worker && channel.recovery ? (source?.run ?? '') : ''}
         releaseTarget={() => patch(id, { source: origin('') })}

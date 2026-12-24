@@ -1,7 +1,7 @@
-import type { ModelScope, Preferences } from '@omnioperator/wb-contracts';
+import type { BudgetCenter, ModelScope, Preferences } from '@omnioperator/wb-contracts';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { key, type Project, type Request, type Snapshot } from './channel.js';
-import { activeMode, modes, modeInfo, textModes } from './mode-info.js';
+import { activeMode, modeInfo, modes, textModes } from './mode-info.js';
 import { type ModelOption, type Models, type ProviderId, providerName } from './model-config.js';
 import { permissionDescriptions, permissionLabels } from './permission-picker.js';
 import { AvatarMark, initials, ProfileSettings, type usePersonalProfile } from './personal-profile.js';
@@ -17,6 +17,7 @@ export type SettingsSection =
   | 'chat'
   | 'project'
   | 'environment'
+  | 'budget'
   | 'usage'
   | 'appearance'
   | 'shortcuts'
@@ -105,6 +106,17 @@ export function ProfileMenu({
             role="menuitem"
             onClick={() => {
               close(true);
+              openSettings('budget');
+            }}
+          >
+            <Icon name="meter" />
+            {en ? 'Budget center' : '预算中心'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close(true);
               openSettings('usage');
             }}
           >
@@ -155,6 +167,7 @@ const sections: [SettingsSection, IconName, string, string][] = [
   ['chat', 'chat', '会话与权限', 'Chat & permissions'],
   ['project', 'sliders', '当前项目', 'Current project'],
   ['environment', 'shield', '构建环境', 'Build environment'],
+  ['budget', 'meter', '预算中心', 'Budget center'],
   ['usage', 'wallet', '用量与费用', 'Usage & costs'],
   ['appearance', 'palette', '外观与无障碍', 'Appearance & accessibility'],
   ['shortcuts', 'keyboard', '快捷键', 'Shortcuts'],
@@ -1099,17 +1112,313 @@ export function ProviderSettings({
 
 function ProjectSettings({
   project,
-  request,
   en,
-  refresh,
   folders,
-  preferences,
   snapshotModel,
   open,
-}: Pick<
-  SettingsProps,
-  'project' | 'request' | 'en' | 'refresh' | 'folders' | 'preferences' | 'snapshotModel'
-> & { open: (section: Section) => void }) {
+}: Pick<SettingsProps, 'project' | 'en' | 'folders' | 'snapshotModel'> & {
+  open: (section: Section) => void;
+}) {
+  return (
+    <div className="settings-section">
+      <div className="settings-card settings-links">
+        <div>
+          <Icon name="folder" />
+          <span>
+            <b>{project.name}</b>
+            <small>
+              {en
+                ? 'Trusted folders are restored when you reopen the workbench.'
+                : '重启自动恢复仍受信任的工作目录。'}
+            </small>
+          </span>
+          <button type="button" className="outline" onClick={folders}>
+            {en ? 'Manage folders' : '管理工作目录'}
+          </button>
+        </div>
+        <div>
+          <Icon name="key" />
+          <span>
+            <b>{en ? 'Global default' : '全局默认模型'}</b>
+            <small>{snapshotModel?.model ?? (en ? 'No default model' : '尚未连接模型')}</small>
+          </span>
+          <button type="button" className="outline" onClick={() => open('providers')}>
+            {en ? 'Manage models' : '管理模型'}
+          </button>
+        </div>
+        <div>
+          <Icon name="box" />
+          <span>
+            <b>{en ? 'Build environment' : '构建环境'}</b>
+            <small>
+              {en
+                ? 'Share the engine and choose files per project.'
+                : '引擎可跨项目复用，文件范围按项目单独确认。'}
+            </small>
+          </span>
+          <button type="button" className="outline" onClick={() => open('environment')}>
+            {en ? 'Configure' : '配置构建环境'}
+          </button>
+        </div>
+        <div>
+          <Icon name="meter" />
+          <span>
+            <b>{en ? 'Budget center' : '预算中心'}</b>
+            <small>
+              {en
+                ? 'Worker limits, model requests, tokens and costs'
+                : '并发调度、模型请求、Token 和费用上限'}
+            </small>
+          </span>
+          <button type="button" className="outline" onClick={() => open('budget')}>
+            {en ? 'Edit budget' : '调整预算'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DispatchSettings({
+  en,
+  request,
+  preferences,
+  refresh,
+}: Pick<SettingsProps, 'en' | 'request' | 'preferences' | 'refresh'>) {
+  const [view, setView] = useState<BudgetCenter>();
+  const [problem, warn] = useState('');
+  const [saved, confirm] = useState(false);
+  const [busy, work] = useState(false);
+  useEffect(() => {
+    if (view || problem) return;
+    let open = true;
+    void request<BudgetCenter>({ action: 'budgetCenter' }).then(
+      (data) => {
+        if (open) setView(data);
+      },
+      () => {
+        if (open) warn('UNAVAILABLE');
+      },
+    );
+    return () => {
+      open = false;
+    };
+  }, [request, view, problem]);
+  async function save(form: HTMLFormElement) {
+    if (!view || busy || preferences.busy) return;
+    const data = new FormData(form);
+    const policy = {
+      workers: Number(data.get('workers')),
+      subagents: Number(data.get('subagents')),
+      requests: Number(data.get('requests')),
+      ask: data.has('ask'),
+    };
+    work(true);
+    warn('');
+    confirm(false);
+    try {
+      const receipt = await preferences.write({
+        action: 'setBudgetPolicy',
+        key: key(),
+        revision: view.policy.revision,
+        ...policy,
+      });
+      const latest = await request<BudgetCenter>({ action: 'budgetCenter' });
+      if (
+        latest.policy.revision !== receipt.revision ||
+        latest.policy.revision !== view.policy.revision + 1 ||
+        Object.entries(policy).some(([key, value]) => latest.policy[key as keyof typeof policy] !== value)
+      )
+        throw Error('CONFLICT');
+      setView(latest);
+      confirm(true);
+      refresh();
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'REVIEW');
+    } finally {
+      work(false);
+    }
+  }
+  const lock = preferences.busy || busy || !!problem;
+  return (
+    <form
+      className="settings-card settings-fields"
+      autoComplete="off"
+      key={view?.policy.revision}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(e.currentTarget);
+      }}
+      onChange={() => confirm(false)}
+    >
+      <h3>{en ? 'Dispatch limits' : '调度预算'}</h3>
+      {view ? (
+        <>
+          <div className="budget-fields">
+            {(
+              [
+                [
+                  'workers',
+                  en ? 'Workers per Main' : 'Main 并发 Worker',
+                  1,
+                  view.maxTeamSize,
+                  en ? 'Independent modules only' : '可同时开发的独立模块数',
+                ],
+                [
+                  'subagents',
+                  en ? 'Subagents per Worker' : '每个 Worker 并发子代理',
+                  0,
+                  view.maxTeamSize,
+                  en ? 'Set to 0 to disable' : '设为 0 可关闭子代理',
+                ],
+                [
+                  'requests',
+                  en ? 'Model calls per task' : '每轮模型请求上限',
+                  view.minRequests,
+                  view.maxRequests,
+                  en ? 'Shared by the whole team' : '调度、开发、子代理和总结共用',
+                ],
+              ] as const
+            ).map(([name, label, min, max, hint]) => (
+              <Field key={name} label={label} hint={hint}>
+                <div className="limit-input">
+                  <input
+                    type="number"
+                    autoComplete="off"
+                    name={name}
+                    aria-label={label}
+                    required
+                    min={min}
+                    max={max}
+                    step={1}
+                    defaultValue={view.policy[name]}
+                    disabled={busy}
+                  />
+                  <span>
+                    {min}–{max}
+                  </span>
+                </div>
+              </Field>
+            ))}
+          </div>
+          <label className="budget-toggle">
+            <input
+              type="checkbox"
+              autoComplete="off"
+              name="ask"
+              defaultChecked={view.policy.ask}
+              disabled={busy}
+            />
+            <span>
+              <b>{en ? 'Let Main request more Workers for one task' : '允许 Main 申请临时增加 Worker'}</b>
+              <small>
+                {en
+                  ? 'You decide in chat. If you decline or skip the request, Main works in batches. Spending limits stay in place.'
+                  : '在会话中确认，仅当轮有效。关闭、拒绝或超时会按原上限分批执行，费用上限不变。'}
+              </small>
+            </span>
+          </label>
+          <div className="wrap">
+            <button className="primary" type="submit" disabled={lock}>
+              {en ? 'Save dispatch limits' : '保存调度预算'}
+            </button>
+            <button
+              type="button"
+              disabled={lock}
+              onClick={(e) => {
+                const form = e.currentTarget.form;
+                if (!form) return;
+                for (const name of ['workers', 'subagents', 'requests', 'ask'] as const) {
+                  const field = form.elements.namedItem(name);
+                  if (field instanceof HTMLInputElement) {
+                    if (name === 'ask') field.checked = view.defaults.ask;
+                    else field.value = String(view.defaults[name]);
+                  }
+                }
+                confirm(false);
+              }}
+            >
+              {en ? 'Restore defaults' : '恢复默认值'}
+            </button>
+            {saved && <span role="status">{en ? 'Dispatch limits saved' : '已保存调度预算'}</span>}
+          </div>
+        </>
+      ) : (
+        !problem && <p className="muted">{en ? 'Loading…' : '正在读取…'}</p>
+      )}
+      {problem && (
+        <div role="alert" className="settings-form-error">
+          {describe(problem, en)}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              warn('');
+              setView(undefined);
+              confirm(false);
+            }}
+          >
+            {en ? 'Reload' : '重新读取'}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function BudgetBalances({
+  en,
+  usage,
+  model,
+}: {
+  en: boolean;
+  usage: NonNullable<Snapshot['usage']>;
+  model: NonNullable<ModelScope['model']>;
+}) {
+  const format = (n: number) => n.toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 6 });
+  const held = usage.tokens + usage.reserved + usage.unknown;
+  return (
+    <div className="budget-balances">
+      {[
+        { title: en ? 'Tokens remaining' : '剩余 Token', used: held, total: model.tokens, prefix: '' },
+        {
+          title: en ? 'Estimated balance' : '预计剩余费用',
+          used: usage.cost / 1000000,
+          total: model.cost / 1000000,
+          prefix: '$',
+        },
+      ].map(({ title, total, used, prefix }) => (
+        <div key={title}>
+          <div>
+            <span>{title}</span>
+            <b>
+              {prefix}
+              {format(Math.max(0, total - used))}
+            </b>
+          </div>
+          <progress aria-label={title} value={Math.max(0, total - used)} max={total} />
+          <small>
+            {en ? 'Used and held ' : '已用及预留 '}
+            {prefix}
+            {format(used)} / {prefix}
+            {format(total)}
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BudgetSettings({
+  en,
+  project,
+  preferences,
+  request,
+  refresh,
+  usage,
+  open,
+}: Pick<SettingsProps, 'en' | 'project' | 'preferences' | 'request' | 'refresh' | 'usage'> & {
+  open: (section: Section) => void;
+}) {
   const [model, setModel] = useState<ModelScope['model']>();
   const [busy, work] = useState(false);
   const [problem, warn] = useState('');
@@ -1166,47 +1475,23 @@ function ProjectSettings({
     }
   }
   return (
-    <div className="settings-section">
-      <div className="settings-card settings-links">
+    <div className="settings-section budget-center">
+      <div className="settings-section-head">
         <div>
-          <Icon name="folder" />
-          <span>
-            <b>{project.name}</b>
-            <small>
-              {en
-                ? 'Trusted folders are restored when you reopen the workbench.'
-                : '重启自动恢复仍受信任的工作目录。'}
-            </small>
-          </span>
-          <button type="button" className="outline" onClick={folders}>
-            {en ? 'Manage folders' : '管理工作目录'}
-          </button>
+          <h2>{project.name}</h2>
+          <p>
+            {en
+              ? 'Limits apply to this project. Dispatch changes apply to new requests.'
+              : '仅对当前项目生效。调度设置从下一条新任务开始使用。'}
+          </p>
         </div>
-        <div>
-          <Icon name="key" />
-          <span>
-            <b>{en ? 'Global default' : '全局默认模型'}</b>
-            <small>{snapshotModel?.model ?? (en ? 'No default model' : '尚未连接模型')}</small>
-          </span>
-          <button type="button" className="outline" onClick={() => open('providers')}>
-            {en ? 'Manage models' : '管理模型'}
-          </button>
-        </div>
-        <div>
-          <Icon name="box" />
-          <span>
-            <b>{en ? 'Build environment' : '构建环境'}</b>
-            <small>
-              {en
-                ? 'Share the engine and choose files per project.'
-                : '引擎可跨项目复用，文件范围按项目单独确认。'}
-            </small>
-          </span>
-          <button type="button" className="outline" onClick={() => open('environment')}>
-            {en ? 'Configure' : '配置构建环境'}
-          </button>
-        </div>
+        <button type="button" className="outline" onClick={() => open('usage')}>
+          {en ? 'View usage' : '查看用量'}
+        </button>
       </div>
+      {preferences.budgets && (
+        <DispatchSettings en={en} preferences={preferences} request={request} refresh={refresh} />
+      )}
       {model && (
         <form
           autoComplete="off"
@@ -1219,10 +1504,11 @@ function ProjectSettings({
           }}
         >
           <h3>{en ? 'Project budget' : '项目预算'}</h3>
+          {usage && <BudgetBalances model={model} usage={usage} en={en} />}
           <p className="muted">
             {en
-              ? 'Cumulative limits for this project. A model change keeps past usage. Estimates use your rate, actual charges depend on the provider.'
-              : '仅当前项目生效，切换模型不会重置用量。按设置的费率估算，实际费用以供应商账单为准。'}
+              ? 'A model change keeps past usage. Pending and unconfirmed usage counts toward limits. Actual charges depend on the provider.'
+              : '切换模型不会清空用量。预留和未核实的用量仍占预算，实际费用以供应商账单为准。'}
           </p>
           <div className="budget-fields">
             <Field label={en ? 'Token limit' : 'Token 上限'}>
@@ -1262,19 +1548,26 @@ function ProjectSettings({
             </Field>
           </div>
           <div className="wrap">
-            <button type="submit" className="primary" disabled={busy || preferences.busy}>
+            <button type="submit" className="primary" disabled={busy || preferences.busy || !!problem}>
               {en ? 'Save budget' : '保存预算'}
             </button>
             {saved && <span role="status">{en ? 'Budget saved' : '已保存项目预算'}</span>}
           </div>
         </form>
       )}
+      {!preferences.enabled && (
+        <p>{en ? 'Open the local workbench to manage budgets.' : '请在本机直连工作台管理预算。'}</p>
+      )}
       {model === null && (
         <p>{en ? 'Connect a model to set a project budget.' : '连接模型后可调整项目预算。'}</p>
       )}
       {problem && (
         <div role="alert" className="settings-form-error">
-          {describe(problem, en)}{' '}
+          {problem === 'CONFLICT'
+            ? en
+              ? 'A task is pending or the limits have changed. Reload once tasks finish.'
+              : '项目有待处理的任务或预算已变更，请在任务结束后重新读取。'
+            : describe(problem, en)}{' '}
           <button
             type="button"
             onClick={() => {
@@ -1338,6 +1631,26 @@ function ConversationSettings({
             >
               <option value="enter">Enter</option>
               <option value="modifier">⌘ / Ctrl + Enter</option>
+            </select>
+          </Field>
+        )}
+        {p.enabled && p.routing && (
+          <Field
+            label={en ? 'Messages during work' : '运行中发送消息'}
+            hint={
+              en
+                ? 'For Work and Worker chats only. Queue runs after this task. Steer updates the next step.'
+                : '仅适用于 Work 和开发 Worker。排队会在当前任务后按顺序执行，引导会在下一步补充要求。'
+            }
+          >
+            <select
+              autoComplete="off"
+              value={p.value?.followUp ?? 'queue'}
+              disabled={!p.value || p.busy}
+              onChange={(e) => void p.change({ followUp: e.target.value === 'steer' ? 'steer' : 'queue' })}
+            >
+              <option value="queue">{en ? 'Queue' : '排队'}</option>
+              <option value="steer">{en ? 'Steer' : '引导'}</option>
             </select>
           </Field>
         )}
@@ -1557,11 +1870,8 @@ function SettingsPage({
           {section === 'project' && (
             <ProjectSettings
               en={en}
-              request={request}
-              preferences={preferences}
               folders={folders}
               open={setSection}
-              refresh={refresh}
               snapshotModel={snapshotModel}
               project={project}
             />
@@ -1579,13 +1889,20 @@ function SettingsPage({
               refresh={refresh}
             />
           )}
-          {section === 'usage' && (
-            <UsageSettings
+          {section === 'budget' && (
+            <BudgetSettings
+              key={project.id}
               en={en}
+              project={project}
+              preferences={preferences}
+              request={request}
               usage={usage}
-              model={snapshotModel}
-              project={() => setSection('project')}
+              refresh={refresh}
+              open={setSection}
             />
+          )}
+          {section === 'usage' && (
+            <UsageSettings en={en} usage={usage} model={snapshotModel} project={() => setSection('budget')} />
           )}
           {section === 'appearance' && (
             <div className="settings-section">

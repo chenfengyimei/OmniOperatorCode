@@ -55,11 +55,13 @@ export function useTurnPreview(request: Request, query: Query | undefined, scope
 
 export function Preview({
   view,
+  openBudget,
   en,
   automatic,
   pending,
 }: {
   view: TurnPreview | undefined;
+  openBudget: (() => void) | undefined;
   en: boolean;
   automatic: boolean;
   pending: boolean;
@@ -89,8 +91,12 @@ export function Preview({
           ? 'Too few tools for all targets. Split the task.'
           : '这次要改的内容太多。你希望先改哪一部分？'
         : en
-          ? 'Insufficient model allowance. Check your limits.'
-          : '模型额度不足，请核对用量和预算。',
+          ? 'This task needs at least ' +
+            view.requests +
+            ' model calls. Check calls, tokens and costs in Settings → Budget center.'
+          : '本轮至少需要 ' +
+            view.requests +
+            ' 次模型请求。请在「设置 → 预算中心」检查请求次数、Token 和费用上限。',
     limit: en ? 'Input exceeds the available size. Reduce the scope.' : '输入超过本轮容量，请缩小范围。',
     ambiguous: en
       ? 'Which files and how many lines do you want?'
@@ -103,10 +109,16 @@ export function Preview({
       ? 'This file exists. Edit it or use a different name?'
       : '同名文件已存在。你想修改现有文件，还是换个名字新建？',
   };
+  const changeBudget = view.issue === 'budget' && view.tools <= view.available && openBudget && (
+    <button type="button" className="outline" onClick={openBudget}>
+      {en ? 'Open budget center' : '打开预算中心'}
+    </button>
+  );
   if (!inspect && view.issue !== 'none')
     return (
       <p role="status" className="build-preflight warning">
-        {problems[view.issue]}
+        <span>{problems[view.issue]}</span>
+        {changeBudget}
       </p>
     );
   const target = view.required.length ? view.required : inspect ? view.files : view.writable;
@@ -135,6 +147,7 @@ export function Preview({
         </small>
       </summary>
       <div>
+        {changeBudget}
         <p>
           {en ? 'Read' : '读取'} · {view.files.join('、') || '—'}
         </p>

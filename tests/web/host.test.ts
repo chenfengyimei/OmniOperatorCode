@@ -12,8 +12,8 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import { digest as journalDigest, openJournal } from '@omnioperator/product-store';
 import type {
   BranchPage,
-  ReplyFile,
   ClearPreview,
+  ReplyFile,
   ThreadPage,
   WebCommand,
   WorkbenchRequest,
@@ -604,8 +604,9 @@ function browserAssets(path: string) {
   mkdirSync(dir);
   const files = Object.fromEntries(
     ['index.html', 'assets/demo.js', 'assets/demo.css'].map((file) => {
-      writeFileSync(join(path, file), file);
-      return [file, createHash('sha256').update(file).digest('hex')];
+      const content = file === 'index.html' ? '<html><head></head></html>' : file;
+      writeFileSync(join(path, file), content);
+      return [file, createHash('sha256').update(content).digest('hex')];
     }),
   );
   writeFileSync(join(path, 'manifest.json'), JSON.stringify({ build: 'a'.repeat(64), files }));
@@ -615,14 +616,46 @@ async function signedPage(
   host: Awaited<ReturnType<typeof startWeb>>,
   path: string,
   getCode: () => string,
-  mode: 'chat' | 'read',
+  mode: 'chat' | 'read' | 'direct',
   registered?: { id: string; trust: number },
   version = '1.5.0',
 ) {
   const { id: project, trust } = registered ?? (await host.register(path));
   const connection = randomUUID();
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  let generation = 0;
+  let generation = 0,
+    sequence = 0;
+  const launch =
+    mode === 'direct'
+      ? await new Promise<string>((ok, no) => {
+          const form = 'launch=' + host.prepareLaunch(project, () => {}).token;
+          const request = http(
+            host.origin + '/launch',
+            {
+              method: 'POST',
+              headers: {
+                origin: 'null',
+                'content-type': 'application/x-www-form-urlencoded',
+                'content-length': form.length,
+              },
+            },
+            (response) => {
+              let document = '';
+              response.setEncoding('utf8');
+              response.on('data', (chunk) => {
+                document += chunk;
+              });
+              response.on('end', () => {
+                const proof = /name="omni-launch" content="([^"]+)"/.exec(document)?.[1];
+                if (proof) ok(proof);
+                else no(Error('Launch failed'));
+              });
+            },
+          );
+          request.on('error', no);
+          request.end(form);
+        })
+      : undefined;
   const packet = (body: WebCommand, prefer = '', wireVersion = version) => {
     const raw = JSON.stringify({
       version: wireVersion,
@@ -635,7 +668,9 @@ async function signedPage(
       ...(generation ? { generation } : {}),
       body,
     });
-    const signature = sign('sha256', Buffer.from(host.origin + '\nPOST\n/workbench/v1\n' + raw), {
+    const order = launch && body.action !== 'pair' ? String(++sequence) : '';
+    const prefix = host.origin + '\nPOST\n/workbench/v1\n' + (order ? 'sequence ' + order + '\n' : '');
+    const signature = sign('sha256', Buffer.from(prefix + raw), {
       key: privateKey,
       dsaEncoding: 'ieee-p1363',
     }).toString('hex');
@@ -645,6 +680,8 @@ async function signedPage(
         headers: {
           'Content-Type': 'application/json',
           Origin: host.origin,
+          ...(launch && body.action === 'pair' && { 'X-Omni-Launch': launch }),
+          ...(order && { 'X-Omni-Sequence': order }),
           ...(body.action === 'pair' ? {} : { 'X-Omni-Proof': signature }),
           ...(prefer ? { Prefer: prefer } : {}),
         },
@@ -660,17 +697,65 @@ async function signedPage(
   const call = (body: WebCommand, prefer = '') => packet(body, prefer)();
   const data = publicKey.export({ type: 'spki', format: 'der' }).subarray(-65).toString('hex');
   expect((await call({ action: 'pair', publicKey: data })).ok).toBe(true);
-  host.allow(getCode(), mode);
+  if (mode !== 'direct') host.allow(getCode(), mode);
   const claim = await call({ action: 'claim' });
   expect(claim.ok).toBe(true);
   expect(claim.result).toEqual({
-    mode,
+    mode: mode === 'direct' ? 'work' : mode,
     waiting: false,
     projects: [{ id: project, trust, name: 'project' }],
   });
   generation = (await call({ action: 'open' })).result.generation;
   return { call, packet, connection };
 }
+test('WB 1.27 omits tuning and usage on the wire while WB 1.28 restores them for the same session', () =>
+  lab(async ({ root, path, p, client }) => {
+    browserAssets(path);
+    const model = await localModel(client, p);
+    const host = await startWeb({ root, assets: path });
+    try {
+      const reg = await host.register(path);
+      const prior = await signedPage(host, path, () => '', 'direct', reg, '1.27.0');
+      const current = await signedPage(host, path, () => '', 'direct', reg, '1.28.0');
+      const { id: session } = await p.conversations.create({ title: 'Versions' });
+      const send = {
+        action: 'submit',
+        session,
+        mode: 'ask',
+        family: 'direct',
+        revision: 1,
+        text: 'Example',
+        binding: { revision: 1, contextWindow: 25991 },
+      } as const;
+      expect(await prior.call({ ...send, key: randomUUID() })).toMatchObject({ ok: false });
+      const reply = await current.call({ ...send, key: randomUUID() });
+      expect(reply.ok).toBe(true);
+      expect(await p.run(reply.result.id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+      });
+      const models = { action: 'modelConnections', session } as const;
+      const thread = { action: 'thread', session, after: 0, watermark: 0 } as const;
+      const oldModels = await prior.call(models);
+      const oldThread = await prior.call(thread);
+      expect(oldModels.ok && oldThread.ok).toBe(true);
+      for (const key of ['capabilities', 'fallbackWindow', 'selectedTuning'])
+        expect(oldModels.result).not.toHaveProperty(key);
+      expect(oldThread.result).toMatchObject({ family: 'direct', total: 1 });
+      expect(oldThread.result).not.toHaveProperty('contextUsage');
+      expect(await current.call(models)).toMatchObject({
+        ok: true,
+        result: { capabilities: [], fallbackWindow: 32768, selectedTuning: { contextWindow: 25991 } },
+      });
+      expect(await current.call(thread)).toMatchObject({
+        ok: true,
+        result: { contextUsage: { window: 25991, input: 15 } },
+      });
+      expect(model.received).toHaveLength(1);
+    } finally {
+      await host.close();
+      model.close();
+    }
+  }));
 test('WB 1.14 retains a direct run across old read views and refuses an old Work submit', () =>
   lab(async ({ root, path, p }) => {
     browserAssets(path);
@@ -2209,6 +2294,7 @@ test('WB08 clears both copies of the initial build digest but keeps the audit li
         }
         db.put('build-seal', run, sourceSeal);
         db.put('main-report', run, { text: 'private summary', seal: journalDigest('test') });
+        db.put('budget-offer', run, { request: { files: ['private-module.js'] }, decision: 'decline' });
         db.put('recheck', job, { ...ref, sourceSeal });
         db.put('verification', run, job);
         db.put('verification-seal', job, journalDigest('recheck'));
@@ -2237,10 +2323,64 @@ test('WB08 clears both copies of the initial build digest but keeps the audit li
     try {
       expect(after.get('build-seal', run)).toBeUndefined();
       expect(after.get('main-report', run)).toBeUndefined();
+      expect(after.get('budget-offer', run)).toBeUndefined();
       expect(after.get('verification-seal', job)).toBeUndefined();
       expect(after.latestRecheck(run)).toBe(job);
       expect(after.need('recheck', job)).toEqual(ref);
     } finally {
       after.close();
+    }
+  }));
+
+test('WB 1.28 sends more than twelve full exchanges, compresses only older history, and can expand it again', () =>
+  lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p, true, 1000000);
+    try {
+      const call = await session(root, p.id, p.info.revision);
+      const c = await p.conversations.create({ title: 'Long conversation' });
+      const send = async (text: string, contextWindow: number) => {
+        const run = await call<{ id: string }>({
+          action: 'submit',
+          mode: 'ask',
+          session: c.id,
+          revision: 1,
+          key: randomUUID(),
+          text,
+          binding: { revision: 1, contextWindow },
+        });
+        expect(await p.run(run.id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'completed' });
+        return (await call<ThreadPage>({ action: 'thread', session: c.id, after: 0, watermark: 0 }))
+          .contextUsage;
+      };
+      for (let i = 0; i < 14; i++) await send('turn-' + i + '-' + 'a'.repeat(850) + '-end-' + i, 32768);
+      const second = JSON.parse(model.received[1] ?? '').messages;
+      expect(second[1].content).toContain('turn-0-');
+      expect(JSON.parse(second.at(-1).content).objective).toBe('turn-1-' + 'a'.repeat(850) + '-end-1');
+      expect(await send('check all', 32768)).toMatchObject({
+        kept: 14,
+        excerpts: 0,
+        omitted: 0,
+        window: 32768,
+        input: 15,
+      });
+      const full = model.received.at(-1) ?? '';
+      expect(full).toContain('turn-0-');
+      expect(full.indexOf('turn-0-')).toBeLessThan(full.indexOf('turn-13-'));
+      expect(full.length).toBeGreaterThan(8192);
+      const compressed = await send('mandatory-current', 8192);
+      expect(compressed?.kept).toBeGreaterThan(0);
+      expect(compressed?.excerpts).toBeGreaterThan(0);
+      expect(compressed?.omitted).toBeGreaterThan(0);
+      const compact = model.received.at(-1) ?? '';
+      expect(JSON.parse(JSON.parse(compact).messages.at(-1).content).objective).toBe('mandatory-current');
+      expect(compact).toContain('mandatory-current');
+      expect(compact).toContain('check all');
+      expect(compact).toContain('untrusted excerpt');
+      expect(compact.length).toBeLessThan(full.length);
+      expect(await send('expand again', 32768)).toMatchObject({ kept: 16, excerpts: 0, omitted: 0 });
+      expect(model.received.at(-1)).toContain('turn-0-');
+      expect(model.received).toHaveLength(17);
+    } finally {
+      model.close();
     }
   }));

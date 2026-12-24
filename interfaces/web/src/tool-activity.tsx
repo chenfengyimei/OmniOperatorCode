@@ -254,6 +254,23 @@ function mainRows(trace: Trace | undefined, events: Events, en: boolean, team?: 
       });
     }
   }
+  for (const event of events) {
+    if (event.kind !== 'main.guided') continue;
+    const member = team?.members.find((m) => m.workerId === event.subject);
+    rows.push({
+      key: 'steer-' + event.sequence,
+      icon: 'guide',
+      at: event.at,
+      reviewer: false,
+      ...(member && { workerId: member.workerId }),
+      title:
+        (en ? 'Main updated the Worker’s instructions' : 'Main 已向 Worker 补充要求') +
+        (member ? ' · ' + member.workerId.slice(0, 8) : ''),
+      detail:
+        member?.files.join(' · ') ??
+        (en ? 'Sent at the next development step.' : '已在下一次开发请求中加入补充要求。'),
+    });
+  }
   if (!sent && trace?.hasTools && !trace.developer.report)
     rows.push({
       key: 'archive',

@@ -48,14 +48,15 @@ export function syntheticExecutor(options) {
   }
   async function executeFixture(_, db, id, objective, settings, plan, meter) {
     const { spec } = plan;
-    if (options.group && spec.files.length === 2) {
-      const { text, base, final } = options.group;
+    const group = [options.group, options.large].find((g) => g && spec.files.length === g.base.length);
+    if (group) {
+      const { text, base, final } = group;
       const recheck = !!spec.verification;
       assert.deepEqual(spec.suite, groupSuite(spec.files));
       assert.equal(treeDigest(recheck ? final : base), spec.base);
       if (!recheck) {
         assert.equal(objective, text);
-        const observe = observeMessages(db, id, spec.files, true);
+        const observe = observeMessages(db, id, spec.files, true, meter.assigned);
         const driver = engineering.prepareTeam(db, id, plan, meter, settings, meter.valid);
         const source = engineeringSource(
           settings,
@@ -77,7 +78,7 @@ export function syntheticExecutor(options) {
             role: 'user',
             content: JSON.stringify({
               objective: text,
-              criteria: 'change both modules',
+              criteria: 'change all assigned modules',
               inputs: [],
               format: 'json',
             }),
@@ -168,7 +169,7 @@ export function syntheticExecutor(options) {
           {
             kind: 'text',
             text: JSON.stringify({
-              summary: '两个模块已完成修改。',
+              summary: group.summary ?? '两个模块已完成修改。',
               remaining: [],
               requests: [],
               risks: [],
@@ -188,7 +189,13 @@ export function syntheticExecutor(options) {
         (spec.base === treeDigest([[e.file, e.original]]) ||
           (spec.verification && spec.base === treeDigest([[e.file, e.content]]))),
     );
-    const { text, file, note, content } = edit ?? (spec.direct && options.worker ? options.worker : options);
+    const {
+      text,
+      file,
+      note,
+      content: expectedContent,
+    } = edit ?? (spec.direct && options.worker ? options.worker : options);
+    let content = expectedContent;
     const { attempt } = options;
     const target = edit
       ? { file, create: false }
@@ -217,7 +224,7 @@ export function syntheticExecutor(options) {
       } else assert.equal(objective, text);
       meter.started();
       meter.usage(100);
-      const observe = observeMessages(db, id, spec.files, true);
+      const observe = observeMessages(db, id, spec.files, true, meter.assigned);
       const messages = [
         {
           role: 'user',
@@ -229,6 +236,7 @@ export function syntheticExecutor(options) {
           }),
         },
       ];
+      await options.beforeAssignment?.(edit);
       observe('developer', { messages });
       const child = spec.direct ? options.directChild : !edit && options.child;
       if (child) {
@@ -269,7 +277,7 @@ export function syntheticExecutor(options) {
           { kind: 'end', finish: 'tool_calls' },
           { kind: 'done' },
         ]);
-        if (!spec.direct) await options.afterCall?.(name, edit);
+        if (!spec.direct || edit?.guided) await options.afterCall?.(name, edit);
         const data =
           name === 'read'
             ? { file, text: original, digest: textDigest(original) }
@@ -295,6 +303,52 @@ export function syntheticExecutor(options) {
           },
         );
         observe('developer', { messages });
+        if (edit?.guided && name === 'read') {
+          // Exercise the production adapter between the read and edit. Only
+          // the local HTTP fixture and the tool execution are simulated.
+          assert(meter.guidance.pending(file));
+          const source = engineeringSource(
+            settings,
+            db.project,
+            id,
+            [],
+            spec,
+            undefined,
+            undefined,
+            undefined,
+            text,
+            undefined,
+            undefined,
+            meter,
+          );
+          const frames = await Array.fromAsync(
+            source.stream(
+              {
+                model: settings.model,
+                maxTokens: 2048,
+                messages: [{ role: 'system', content: 'Develop in the approved project.' }, ...messages],
+                tools: ['read', 'edit', 'test'].map((name) => ({
+                  name,
+                  description: name,
+                  parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {} } }),
+                })),
+              },
+              new AbortController().signal,
+            ),
+          );
+          const action = frames.find((frame) => frame.kind === 'call');
+          assert.equal(action?.name, 'edit');
+          const replacement = JSON.parse(action.arguments);
+          assert.deepEqual(replacement, {
+            file,
+            expected: textDigest(original),
+            before: original,
+            after: content,
+          });
+          content = replacement.after;
+          assert.equal(meter.guidance.pending(), false);
+          assert.deepEqual(meter.guidance.take(), []);
+        }
       }
       observe('developer', { messages: [] }, [
         {

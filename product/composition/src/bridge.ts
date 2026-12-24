@@ -10,7 +10,14 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { creationTarget } from './build-files.js';
 import { type CaseView, readCases } from './cases.js';
-import { BuildStopped, checkReference, type Instrument, type Plan, prepareTeam } from './engineering.js';
+import {
+  BuildStopped,
+  checkReference,
+  decisionLimit,
+  type Instrument,
+  type Plan,
+  prepareTeam,
+} from './engineering.js';
 import { declaration, projectPins } from './environment.js';
 import { channel, checksum, executionRenewals, type pins } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
@@ -480,9 +487,11 @@ export async function remoteBuild(
     spec,
     meter.credential,
     meter.failure,
-    spec.verification ? undefined : observeMessages(db, id, spec.files),
+    spec.verification ? undefined : observeMessages(db, id, spec.files, false, meter.assigned),
     db.get<{ text: string }>('input', id)?.text ?? objective,
-    !spec.verification ? approvedWorkerHistory(db, id, objective) : undefined,
+    !spec.verification
+      ? approvedWorkerHistory(db, id, objective.slice(spec.context?.historyUnits ?? 0))
+      : undefined,
     prepareTeam(db, id, plan, meter, s, live),
     meter,
   );
@@ -520,7 +529,7 @@ export async function remoteBuild(
     const pending = new Set(content.flatMap((c) => c.parts));
     const renewals = executionRenewals(id, binding, !!spec.verification, live, wire.send);
     try {
-      for (let count = 0; count <= content.length + 12; count++) {
+      for (let count = 0; count <= content.length + decisionLimit(spec); count++) {
         const m = await wire.read();
         requireThat(live(), 'DENIED');
         if (m['type'] === 'committed') {

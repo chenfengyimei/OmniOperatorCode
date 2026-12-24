@@ -100,7 +100,11 @@ const supportsSetup = (e: Envelope) =>
   e.version === '1.21.0' ||
   e.version === '1.22.0' ||
   e.version === '1.23.0' ||
-  e.version === '1.24.0';
+  e.version === '1.24.0' ||
+  e.version === '1.25.0' ||
+  e.version === '1.26.0' ||
+  e.version === '1.27.0' ||
+  e.version === '1.28.0';
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
@@ -494,10 +498,48 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.21.0' ||
           e.version === '1.22.0' ||
           e.version === '1.23.0' ||
-          e.version === '1.24.0',
+          e.version === '1.24.0' ||
+          e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0',
         'VERSION',
       );
       ensure(p.direct?.sequence && p.mode === 'work' && e.body.action === 'submit' && !e.body.anchor);
+    }
+    if (
+      ['budgetCenter', 'setBudgetPolicy', 'decideBudget'].includes(e.body.action) ||
+      'budgetPrompt' in e.body
+    ) {
+      ensure((e.version === '1.27.0' || e.version === '1.28.0') && p.direct?.sequence && p.mode === 'work');
+      if ('budgetPrompt' in e.body)
+        ensure(e.body.family === 'super' && e.body.mode === 'build' && e.body.saveToProject !== undefined);
+    }
+    if (e.body.action === 'moveMessage')
+      ensure(
+        (e.version === '1.26.0' || e.version === '1.27.0' || e.version === '1.28.0') &&
+          p.direct?.sequence &&
+          p.mode === 'work',
+      );
+    if (
+      (e.version === '1.26.0' || e.version === '1.27.0' || e.version === '1.28.0') &&
+      (e.body.action === 'submit' || e.body.action === 'feedback')
+    ) {
+      if (e.body.family === 'super') ensure(e.body.mode === 'build' || e.body.mode === 'ask');
+      if (e.body.family === 'direct') ensure(e.body.mode !== 'build');
+      if (e.body.action === 'submit' && e.body.followUp)
+        ensure(e.body.mode === 'work' && e.body.followUp.mode !== 'auto');
+    }
+    if (e.body.action === 'routeMessage' || 'followUp' in e.body) {
+      ensure(
+        (e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0') &&
+          p.direct?.sequence &&
+          p.mode === 'work',
+      );
+      if (e.body.action === 'submit') ensure(e.body.saveToProject !== undefined && !e.body.anchor);
     }
     if (e.body.action === 'retrySubagent') ensure(p.mode === 'work' && p.direct?.sequence);
     if ('saveToProject' in e.body) {
@@ -505,7 +547,11 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         (e.version === '1.21.0' ||
           e.version === '1.22.0' ||
           e.version === '1.23.0' ||
-          e.version === '1.24.0') &&
+          e.version === '1.24.0' ||
+          e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0') &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -531,7 +577,11 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.21.0' ||
           e.version === '1.22.0' ||
           e.version === '1.23.0' ||
-          e.version === '1.24.0',
+          e.version === '1.24.0' ||
+          e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0',
       );
     if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
       ensure(
@@ -546,7 +596,11 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.21.0' ||
           e.version === '1.22.0' ||
           e.version === '1.23.0' ||
-          e.version === '1.24.0',
+          e.version === '1.24.0' ||
+          e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0',
       );
     if (
       [
@@ -580,7 +634,11 @@ export function pairing(build: string, now: () => number, notice?: (code: string
             e.version === '1.21.0' ||
             e.version === '1.22.0' ||
             e.version === '1.23.0' ||
-            e.version === '1.24.0'),
+            e.version === '1.24.0' ||
+            e.version === '1.25.0' ||
+            e.version === '1.26.0' ||
+            e.version === '1.27.0' ||
+            e.version === '1.28.0'),
       );
     if (
       e.body.action === 'modelConfigure' ||

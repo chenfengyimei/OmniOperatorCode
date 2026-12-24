@@ -5,6 +5,7 @@ import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { type RecordStep, readSteps, writeStep } from './team-records.js';
 import { type Assignment, runTeam, type TeamRuntime } from './team-tasks.js';
 import type { Member } from './worker-directory.js';
@@ -75,7 +76,14 @@ type Leaf = {
 // The only mutable handles below belong to the current authenticated parent.
 // A child can request a search or the exact approved suite, never supply an
 // executable, a replacement file, another agent ID or an arbitrary message.
-export function subagents(db: Journal, job: ProductRun, base: FileEntry[], input: string, members: Member[]) {
+export function subagents(
+  db: Journal,
+  job: ProductRun,
+  base: FileEntry[],
+  input: string,
+  members: Member[],
+  limit: number,
+) {
   let awaiting: { leaf: Leaf; call: string } | undefined;
   let leaves: Leaf[] = [];
   const save = (leaf: Leaf) => writeStep(db, job, leaf.record);
@@ -126,6 +134,7 @@ export function subagents(db: Journal, job: ProductRun, base: FileEntry[], input
             : 'The supplied evidence is your last completed tool result. Only finish.'),
         start() {
           row.state = 'running';
+          if (!row.revision) row.started = db.now();
           row.retryUntil = 0;
           save(leaf);
         },
@@ -151,7 +160,17 @@ export function subagents(db: Journal, job: ProductRun, base: FileEntry[], input
         },
       };
     });
-    const { answers, rejected, interrupted } = await runTeam(tasks, ctx, signal);
+    // Investigations may not consume the calls reserved for module proposals.
+    const protectedCalls = members.length > 1 ? members.length : 0;
+    const { answers, rejected, interrupted } = await runTeam(
+      tasks,
+      {
+        ...ctx,
+        concurrency: batch.length,
+        reserve: (key) => ctx.reserve(key, protectedCalls),
+      },
+      signal,
+    );
     for (const leaf of batch) {
       const row = leaf.record,
         answer = answers.get(row.id);
@@ -208,21 +227,41 @@ export function subagents(db: Journal, job: ProductRun, base: FileEntry[], input
     reports,
     async dispatch(args: Delegation, ctx: TeamRuntime, signal: AbortSignal) {
       requireThat(!leaves.length && ctx.live() && !signal.aborted, 'DENIED');
+      requireThat(limit > 0, 'DENIED');
       const split =
         /两个|2\s*(?:个|名)|并行|并发|parallel|two sub/i.test(input) ||
         (members.length > 1 && args.kind === 'explore');
-      leaves = Array.from({ length: split ? 2 : 1 }, (_, i) => {
-        const member = members[i] ?? members[0];
+      const match =
+        /([0-9]{1,3}|[一二两三四五六七八九十])\s*(?:个|名|位)?\s*(?:临时)?(?:子代理|sub[- ]?agents?)/i.exec(
+          input,
+        )?.[1];
+      const explicit = match === '两' ? 2 : Number(match) || '零一二三四五六七八九十'.indexOf(match ?? '');
+      const slots =
+        (ctx.available?.() ?? maxTeamSize + members.length) - (members.length > 1 ? members.length : 0);
+      if (slots <= 0) return;
+      const count = Math.min(
+        slots,
+        maxTeamSize,
+        explicit > 0 ? explicit : split ? Math.max(2, members.length) : 1,
+      );
+      const topics = [
+        '探索代码与调用关系',
+        '检查依赖与回归风险',
+        '检查边界条件',
+        '分析错误处理',
+        '检查测试覆盖',
+        '核对接口兼容性',
+        '排查性能风险',
+        '核对状态一致性',
+      ];
+      leaves = Array.from({ length: count }, (_, i) => {
+        const member = members[i % members.length];
         requireThat(member, 'DENIED');
         const files =
           members.length > 1
             ? member.files
-            : base.filter((_, idx) => !split || base.length === 1 || idx % 2 === i).map(([f]) => f);
-        const title = i
-          ? '检查依赖与回归风险'
-          : args.kind === 'explore'
-            ? '探索代码与调用关系'
-            : '分析并运行检查命令';
+            : base.filter((_, idx) => base.length < count || idx % count === i).map(([f]) => f);
+        const title = !i && args.kind !== 'explore' ? '分析并运行检查命令' : (topics[i] ?? '探索代码');
         return {
           objective: title + ' · ' + args.objective,
           kind: i ? 'explore' : args.kind,
@@ -242,7 +281,23 @@ export function subagents(db: Journal, job: ProductRun, base: FileEntry[], input
           },
         };
       });
-      await execute(leaves, ctx, signal);
+      // A wave includes at most the admitted number of owners and at most
+      // limit leaves for each owner. The same guards apply to retries.
+      const remaining = new Set(leaves);
+      while (remaining.size) {
+        const owners = new Map<string, number>();
+        const batch: Leaf[] = [];
+        for (const leaf of remaining) {
+          const id = leaf.record.workerId;
+          const used = owners.get(id) ?? 0;
+          if (used >= limit || (!used && owners.size >= ctx.concurrency)) continue;
+          owners.set(id, used + 1);
+          batch.push(leaf);
+          remaining.delete(leaf);
+        }
+        requireThat(batch.length > 0, 'DENIED');
+        await execute(batch, ctx, signal);
+      }
     },
     async check(req: Request, ctx: TeamRuntime, signal: AbortSignal) {
       if (awaiting) {

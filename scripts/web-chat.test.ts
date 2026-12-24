@@ -28,7 +28,13 @@ import {
 } from '../interfaces/web/src/chat-approval.ts';
 import { bindWrite, type RecentIntent } from '../interfaces/web/src/intent.ts';
 import { activeMode, engineeringMode, modes, textModes } from '../interfaces/web/src/mode-info.ts';
-import { promptSize } from '../interfaces/web/src/prompt-size.ts';
+import {
+  promptSize,
+  windowPresets,
+  parseWindow,
+  windowLabel,
+  presetLabel,
+} from '../interfaces/web/src/prompt-size.ts';
 import {
   assignmentText,
   conversationName,
@@ -320,33 +326,47 @@ function thread(items: Run[], branch: Thread['branch'] = []): Thread {
   };
 }
 
-test('context includes the plan prefix and recent completed exchanges before the newest branch data', () => {
+test('context counts loaded, completed conversation and branch text, and marks partial data', () => {
   const first = { input: '中', answer: '🙂' };
   const parent = { input: 'branch', answer: 'reply' };
   const page = thread(
     [base, { ...base, state: 'cancelled' }, { ...base, ...first, state: 'completed' }],
-    [{ input: 'x'.repeat(8200), answer: '-' }, parent],
+    [parent],
   );
-  const text =
-    [parent, first].map((x) => 'Previous exchange (data): ' + JSON.stringify(x) + '\n').join('') +
-    'Return an actionable plan only.\n任务';
-  assert.partialDeepStrictEqual(promptSize('任务', true, page), {
-    turns: 2,
-    units: text.length,
-    bytes: Buffer.byteLength(text),
-    partial: false,
-  });
+  const view = promptSize('任务', true, page);
+  assert.equal(view.turns, 2);
+  assert.equal(view.partial, false);
+  assert(view.draft > promptSize('任务', false, page).draft);
+  assert.equal(view.total, view.history + view.draft);
   assert.partialDeepStrictEqual(promptSize('任务', false, { ...page, next: 3 }), { turns: 1, partial: true });
-});
-
-test('context stops at twelve exchanges or the first length limit with no skipping', () => {
   const done: Run = { ...base, state: 'completed', answer: 'ok' };
-  const page = thread(Array.from({ length: 14 }, () => done));
-  assert.partialDeepStrictEqual(promptSize('', false, page), { turns: 12, partial: false });
-  assert.partialDeepStrictEqual(promptSize('a'.repeat(8192), false, page), { turns: 0, ratio: 1 });
-  assert.equal(promptSize('好'.repeat(5400), false).ratio, 16200 / 16384);
-  assert.equal(promptSize('', false, thread([{ ...done, answer: '好'.repeat(5500) }, done])).turns, 0);
-  assert.equal(promptSize('a'.repeat(9000), false).ratio, 1);
+  const long = thread(Array.from({ length: 14 }, () => done));
+  assert.equal(promptSize('', false, long).turns, 14);
+  assert.equal(promptSize('好'.repeat(5400), false, long, 8192).ratio, 1);
+  assert(promptSize('好'.repeat(5400), false, long, 55500).ratio < 1);
+});
+test('window presets scale with model, and decimal shorthand is exact to one token', () => {
+  assert.deepEqual(windowPresets(1000000), [300000, 600000, 800000, 1000000]);
+  assert.deepEqual(windowPresets(1048576), [300000, 600000, 800000, 1048576]);
+  assert.deepEqual(windowPresets(256000), [64000, 128000, 192000, 256000]);
+  for (const max of [256000, 262144])
+    assert.deepEqual(
+      windowPresets(max).map((n) => presetLabel(n, max)),
+      ['64k', '128k', '192k', '256k'],
+    );
+  for (const max of [1000000, 1047576, 1048576])
+    assert.deepEqual(
+      windowPresets(max).map((n) => presetLabel(n, max)),
+      ['300k', '600k', '800k', '1M'],
+    );
+  assert.deepEqual(windowPresets(32768), [8192, 16384, 24576, 32768]);
+  assert.equal(windowLabel(1000000), '1M');
+  assert.equal(parseWindow('55.5k', 256000), 55500);
+  assert.equal(parseWindow('55.501K', 256000), 55501);
+  assert.equal(parseWindow('0.055501M', 256000), 55501);
+  assert.equal(parseWindow('55501', 256000), 55501);
+  for (const invalid of ['', '-1', '55.5001k', '55500.1', '256001', '0', '8191', '1e5', 'x', 'NaN', '1M'])
+    assert.equal(parseWindow(invalid, 256000), undefined);
 });
 
 test('recovery preserves the whole question, a bounded untrusted suffix and fresh file references', () => {
@@ -735,6 +755,8 @@ test('large patches fold only equal lines and retain both source sequences', () 
 
 test('Super keeps short questions and mixed edit requests in separate lanes', () => {
   for (const ask of [
+    '你好！',
+    '测试消息 1',
     '目前进度如何？',
     '现在做到哪一步了？',
     '为什么这么设计？',

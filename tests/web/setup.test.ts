@@ -18,6 +18,7 @@ import type {
   BuildOptions,
   ModelScope,
   Preferences,
+  ThreadPage,
   WebCommand,
   WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
@@ -45,6 +46,47 @@ const local = () =>
     revision: 0,
   }) as const;
 const sha = (data: string) => createHash('sha256').update(data).digest('hex');
+
+test('first accepted web message binds a family across pages and competing clients', () =>
+  lab(async ({ root, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const peer = await open(root, p.id, p.info.revision);
+    const create = () => call<{ id: string }>({ action: 'create', key: randomUUID(), title: 'Mode test' });
+    const thread = (session: string) =>
+      peer<ThreadPage>({ action: 'thread', session, after: 0, watermark: 0 });
+    const message = (session: string) =>
+      ({ action: 'submit', mode: 'ask', text: 'Hello', session, revision: 1, key: randomUUID() }) as const;
+    const { id } = await create();
+    await expect(call({ ...message(id), family: 'super', mode: 'work' })).rejects.toThrow('DENIED');
+    expect((await thread(id)).family).toBeUndefined();
+    const initial = { ...message(id), family: 'super' } as const;
+    await call(initial);
+    await expect(peer({ ...initial, family: 'direct' })).rejects.toThrow('CONFLICT');
+    await expect(peer({ ...message(id), family: 'direct' })).rejects.toThrow('CONFLICT');
+    await expect(peer({ ...message(id), mode: 'work' })).rejects.toThrow('DENIED');
+    for (let n = 0; n < 6; n++) await peer({ ...message(id), family: 'super' });
+    expect(await thread(id)).toMatchObject({ family: 'super', total: 7 });
+    const race = await create();
+    const outcomes = await Promise.allSettled([
+      peer({ ...message(race.id), family: 'super' }),
+      call({ ...message(race.id), family: 'direct' }),
+    ]);
+    expect(outcomes.filter((row) => row.status === 'fulfilled')).toHaveLength(1);
+    expect(await thread(race.id)).toMatchObject({
+      family: outcomes[0]?.status === 'fulfilled' ? 'super' : 'direct',
+      total: 1,
+    });
+    const legacy = await create();
+    await call({ ...message(legacy.id), mode: 'build' });
+    for (let n = 0; n < 5; n++) await call(message(legacy.id));
+    expect(await thread(legacy.id)).toMatchObject({ family: 'super', total: 6 });
+    await expect(peer({ ...message(legacy.id), family: 'direct' })).rejects.toThrow('CONFLICT');
+    const chat = await create();
+    await call({ ...message(chat.id), family: 'direct' });
+    await expect(peer({ ...message(chat.id), family: 'super', mode: 'build' })).rejects.toThrow('CONFLICT');
+    await peer({ ...message(chat.id), family: 'direct', mode: 'work' });
+    expect(await thread(chat.id)).toMatchObject({ family: 'direct', total: 2 });
+  }));
 
 test('direct launch restores only trusted, unchanged directories without waking dormant projects', () =>
   lab(async ({ path, root, client, p, stop }) => {
@@ -140,6 +182,7 @@ test('legacy preferences preserve explicit Chat and missing permissions never gr
         ...prior,
         mode: revision === 0 ? 'build' : 'ask',
         permission: 'ask',
+        followUp: 'queue',
       });
       expect(readFileSync(file, 'utf8')).toBe(original);
     }
@@ -148,6 +191,22 @@ test('legacy preferences preserve explicit Chat and missing permissions never gr
 test('profile preferences and connections survive a restart, stale writes fail and budgets stay local', () =>
   lab(async ({ root, path, p, client, stop }) => {
     const first = await open(root, p.id, p.info.revision);
+    const center = { action: 'budgetCenter' } as const;
+    const limits = {
+      action: 'setBudgetPolicy',
+      revision: 0,
+      workers: 2,
+      subagents: 0,
+      requests: 15,
+      ask: false,
+      key: randomUUID(),
+    } as const;
+    expect(await first(center)).toMatchObject({
+      policy: { revision: 0, workers: 5, subagents: 5, requests: 12, ask: true },
+    });
+    await first(limits);
+    expect(await first(limits)).toMatchObject({ duplicate: true, revision: 1 });
+    await expect(first({ ...limits, key: randomUUID() })).rejects.toThrow('CONFLICT');
     const defaults = await first<Preferences>({ action: 'preferences' });
     expect(defaults).toEqual({
       revision: 0,
@@ -157,6 +216,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
       theme: 'system',
       compact: false,
       permission: 'ask',
+      followUp: 'queue',
     });
     const next = {
       ...defaults,
@@ -165,6 +225,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
       theme: 'dark',
       compact: true,
       permission: 'full',
+      followUp: 'steer',
       action: 'setPreferences',
       key: randomUUID(),
     } as const;
@@ -178,6 +239,7 @@ test('profile preferences and connections survive a restart, stale writes fail a
     expect(await client.call('model.get', { project: other.id })).toBeNull();
     const trust = (await other.trust(true)).revision;
     const second = await open(root, other.id, trust);
+    expect(await second(center)).toMatchObject({ policy: { workers: 5, subagents: 5, revision: 0 } });
     await expect(second({ ...next, key: randomUUID() })).rejects.toThrow('CONFLICT');
     const budget = {
       action: 'setBudget',
@@ -207,12 +269,16 @@ test('profile preferences and connections survive a restart, stale writes fail a
         theme: 'dark',
         compact: true,
         permission: 'full',
+        followUp: 'steer',
       });
       expect(await reopened({ action: 'modelConnections' })).toMatchObject({
         ready: true,
         items: [{ model: 'offline' }],
       });
       const original = await open(root, p.id, p.info.revision);
+      expect(await original(center)).toMatchObject({
+        policy: { revision: 1, workers: 2, subagents: 0, requests: 15, ask: false },
+      });
       expect((await original<ModelScope>({ action: 'modelScope' })).model).toMatchObject({
         tokens: 550000,
         cost: 2350000,
@@ -944,6 +1010,15 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
       title: 'Scope',
       key: randomUUID(),
     });
+    await call({
+      action: 'setBudgetPolicy',
+      revision: 0,
+      workers: 5,
+      subagents: 5,
+      requests: 6,
+      ask: true,
+      key: randomUUID(),
+    });
     for (const [check, text, issue, reason, tools] of [
       [0, '修改 a.js 和 b.js', 'coverage', 'TARGET_COVERAGE', 5],
       [4, '修改 a.js、b.js、c.js、d.js', 'budget', 'TARGET_BUDGET', 9],
@@ -965,7 +1040,7 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         files,
         issue,
         tools,
-        available: 8,
+        available: check === 0 ? 8 : 10,
         covered: check === 0 ? ['a.js'] : [],
         required: files.slice(0, check === 0 ? 2 : 4),
       });
@@ -978,6 +1053,23 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
       });
       expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'failed', reason });
       expect(await p.approvals()).toEqual([]);
+    }
+    await call({
+      action: 'setBudgetPolicy',
+      revision: 1,
+      workers: 5,
+      subagents: 5,
+      requests: 10,
+      ask: true,
+      key: randomUUID(),
+    });
+    for (const mode of ['work', 'build'] as const) {
+      expect(await call({ action: 'turnPreview', text: '修改 a.js、b.js、c.js、d.js', mode })).toMatchObject({
+        issue: 'none',
+        requests: 10,
+        tools: 9,
+        available: 10,
+      });
     }
     expect(await call({ action: 'usage' })).toMatchObject({ usage: { tokens: 0, requests: 0, reserved: 0 } });
   }));

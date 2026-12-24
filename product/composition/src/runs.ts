@@ -14,19 +14,37 @@ import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import { blocksNewBuild } from './build-recovery.js';
 import { requestedTarget, TargetError, targetFiles } from './build-target.js';
-import { type Connections, runModel, type Selection } from './connections.js';
+import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
 import { taskGroups } from './development-team.js';
+import {
+  budgetCenter,
+  dispatchLimits,
+  expireBudget,
+  parentRequests,
+  pendingBudget,
+  requestWorkers,
+} from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
 import { explanation, reportInput, storeReport } from './main-report.js';
+import {
+  type Measurement,
+  type PromptContext,
+  historyLimit,
+  objectiveLimit,
+  packHistory,
+  promptBytes,
+  promptParts,
+} from './model-context.js';
 import { checkSave, completeSave, requestSave, saveInstruction, saveResult } from './project-save.js';
 import { candidateFacts } from './review.js';
+import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest } from './turn-approval.js';
-import { turnBudget } from './turn-budget.js';
+import { auxiliaryTokens, turnBudget } from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -35,6 +53,15 @@ import {
   sealVerification,
   verification,
 } from './verification.js';
+import {
+  type FollowUp,
+  liveGuidance,
+  queueTail,
+  registerFollowUp,
+  routeMessage,
+  startedWork,
+  unlink,
+} from './work-queue.js';
 import { chooseWorkers, roster, saveRoster } from './worker-directory.js';
 import { checkWorkerMode, linkedId, workerContext, workerRole } from './worker-thread.js';
 
@@ -105,6 +132,9 @@ export function coordinator(
     direct = false,
     workbench = false,
     saveToProject?: number,
+    followUp?: FollowUp,
+    family?: Family,
+    budgetPrompt?: true,
   ) {
     cleanText(input.text);
     requireThat(input.text.length <= 8000);
@@ -113,6 +143,8 @@ export function coordinator(
     // Save follow-ups as queued PD runs. They acquire no approval or snapshot
     // until the preceding instruction has finished its independent recheck.
     const id = db.id();
+    if (!check) bindFamily(db, input.session, project().revision, input.mode, direct, family);
+    let concurrent: ProductRun | undefined;
     if (!check && input.mode === 'build') {
       const others = all().filter((r) => r.mode === 'build' && pending(r));
       const parents = others.map((r) => get(db.get<{ run: string }>('recheck', r.id)?.run ?? r.id));
@@ -122,12 +154,10 @@ export function coordinator(
         saveToProject !== undefined &&
         parents.every((r) => home(r.session) === home(input.session) && saveInstruction(db, r.id))
       ) {
-        // Journal insertion order is stable even for submissions in the
-        // same millisecond. A recheck belongs to its older original run.
-        const ids = new Set(parents.map((r) => r.id));
-        const last = all().findLast((r) => ids.has(r.id));
+        const last = queueTail(db, parents);
         requireThat(last, 'CONFLICT');
-        db.put('run-after', id, { run: last.id });
+        concurrent = parents.find((r) => !db.get('run-after', r.id)) ?? parents[0];
+        db.put('run-after', id, { id, run: last });
       } else
         requireThat(
           !others.some((r) => saveInstruction(db, db.get<{ run: string }>('recheck', r.id)?.run ?? r.id)) &&
@@ -137,6 +167,16 @@ export function coordinator(
     }
     requireThat(!direct || (input.mode === 'build' && !check), 'DENIED');
     if (!check) checkWorkerMode(db, project().revision, input, direct);
+    if (budgetPrompt)
+      requireThat(
+        workbench &&
+          !direct &&
+          !check &&
+          family === 'super' &&
+          input.mode === 'build' &&
+          saveToProject !== undefined,
+        'DENIED',
+      );
     const inspect = workbench && input.mode === 'build' && !check && isInvestigation(input.text);
     if (check) {
       direct = db.need<{ direct?: true }>('binding', check.run).direct === true;
@@ -159,6 +199,9 @@ export function coordinator(
       ...(permission && { permission, permissionGeneration: db.generation }),
       ...(direct ? { direct: true } : {}),
       ...(inspect && { inspect: true }),
+      ...(input.mode === 'build' && !inspect && !check && { policy: budgetCenter(db).policy }),
+      ...(budgetPrompt && { budgetPrompt }),
+      ...(family === 'super' && input.mode === 'ask' && { discussion: true }),
       ...(workbench && !inspect && input.mode === 'build' && !direct && !check && { mainReport: true }),
     });
     save({
@@ -174,6 +217,20 @@ export function coordinator(
     if (saveToProject !== undefined) {
       requireThat(choice && workbench && !check && !inspect, 'DENIED');
       requestSave(db, get(id), trust, saveToProject);
+      if (followUp) registerFollowUp(db, get(id), trust, followUp);
+      else if (
+        family &&
+        concurrent &&
+        (concurrent.session === input.session || home(input.session) === concurrent.session)
+      ) {
+        // A second send may beat the first thread refresh. Never depend on
+        // the browser knowing the active run to preserve the user's order.
+        const reference = /\n\n\[(Source|Diff) reference /.test(input.text);
+        registerFollowUp(db, get(id), trust, {
+          target: concurrent.id,
+          mode: !direct && !reference ? 'auto' : 'queue',
+        });
+      }
     }
     return id;
   }
@@ -259,6 +316,7 @@ export function coordinator(
   let closed = false;
   function cancel(run: ProductRun) {
     if (run.state === 'approval') return decide(run.id, 1, false);
+    unlink(db, run);
     slots.get(run.id)?.abort.abort();
     if (run.mode === 'build' && run.state === 'running') change(run, 'review', { reason: 'REVIEW' });
     else change(run, 'cancelled');
@@ -299,9 +357,11 @@ export function coordinator(
     const after = db.get<{ run: string }>('run-after', run.id);
     if (after) {
       const previous = get(after.run);
+      // Reordering while the execution modules were loading may have put
+      // a different job first. Leave this one pending for the next wake.
+      if (pending(previous)) return;
       requireThat(
-        !pending(previous) &&
-          previous.state !== 'review' &&
+        previous.state !== 'review' &&
           (previous.state !== 'completed' || saveResult(db, previous) === 'saved'),
         'CONFLICT',
       );
@@ -313,6 +373,7 @@ export function coordinator(
       trust: number;
       direct?: true;
       mainReport?: true;
+      discussion?: true;
       inspect?: true;
     }>('binding', run.id);
     requireThat(p.trusted && binding.trust === p.revision, 'DENIED');
@@ -320,6 +381,10 @@ export function coordinator(
     const s = runModel(db, run.id);
     requireThat(s && s.revision === binding.model, 'UNAVAILABLE');
     modelCheck(s);
+    const tuning = db.get<TurnTuning>('turn-tuning', run.id) ?? turnTuning(s);
+    let projection = packHistory([], 0);
+    let historyUnits = 0;
+    let consultation = 16384;
     const check = engineering ? pendingRecheck(db, run.id, p.revision) : undefined;
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
@@ -355,7 +420,7 @@ export function coordinator(
             input.text,
             db.get('workspace', 'delivered-config'),
             binding.direct,
-            { journal: db, mainReport: binding.mainReport === true },
+            { journal: db, mainReport: binding.mainReport === true, tuning },
           )
         : undefined;
     // A named target is a new assignment. Do not invite an old project
@@ -382,6 +447,7 @@ export function coordinator(
         suffix,
         work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
         work?.spec.target ? team?.members[0]?.files : undefined,
+        tuning.window - (work ? 6144 : 5632),
       );
       if (team)
         db.atomic(() => {
@@ -393,22 +459,34 @@ export function coordinator(
           (r) => r.session === run.session && r.mode === 'build' && pending(r) && !db.get('recheck', r.id),
         );
         if (active.length) {
-          const status = active.slice(0, 8).map((r) => ({
-            state: r.state,
-            workers: roster(db, p.revision, r.id)?.members.map((m) => m.workerId.slice(0, 8)) ?? [],
-          }));
+          const status = active.slice(0, 8).map((r) => {
+            const offer = pendingBudget(db, r);
+            return {
+              state: r.state,
+              workers: roster(db, p.revision, r.id)?.members.map((m) => m.workerId.slice(0, 8)) ?? [],
+              ...(offer && {
+                pendingWorkerLimit: {
+                  current: offer.current,
+                  requested: offer.requested,
+                  expires: offer.expires,
+                },
+              }),
+            };
+          });
           const progress =
             'Current work in this session (status only, no results confirmed yet): ' +
             JSON.stringify(status) +
             '\n';
           if (
-            progress.length + worker.length + text.length <= 8192 &&
-            Buffer.byteLength(progress + worker + text) <= 16384
+            progress.length + worker.length + text.length <= objectiveLimit &&
+            promptBytes(progress + worker + text) + 5632 <= tuning.window
           )
             text = progress + text;
         }
       }
-      const prior = work?.spec.target ? [] : context(run.session).reverse();
+      const prior = work?.spec.target
+        ? []
+        : conversationHistory(db, run.session, p.revision, historyLimit).reverse();
       if (
         work &&
         prior[0] &&
@@ -418,24 +496,37 @@ export function coordinator(
         if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
           throw new TargetError('TARGET_SCOPE');
       }
-      for (const h of prior) {
-        const past = 'Previous exchange (data): ' + JSON.stringify(h) + '\n';
-        if (
-          worker.length + past.length + text.length + suffix.length > 8192 ||
-          Buffer.byteLength(worker + past + text) > 16384
-        )
-          break;
-        text = past + text;
-      }
-      text = worker + text;
+      const current = worker + text;
+      const spent = usage();
+      const remaining = Math.min(
+        s.tokens - spent.tokens - spent.reserved - spent.unknown,
+        s.rate > 0 ? Math.floor(((s.cost - spent.cost) * 1000000) / s.rate) : s.tokens,
+      );
+      const cap = Math.min(tuning.window, work ? 262144 : remaining);
+      const overhead = promptBytes(current + suffix) + (work ? 12288 : 5632);
+      projection = packHistory(prior, Math.max(0, cap - overhead));
+      const past = projection.history.join('');
+      text = past + current;
+      if (!work) consultation = overhead + projection.bytes;
+      // Keep even short exchanges out of the mandatory objective. A later
+      // tool result may need the room. The full approval remains sealed.
+      historyUnits = past.length;
+      if (work?.spec.context) work.spec.context.historyUnits = historyUnits;
     }
-    if (work && engineering && !check) engineering.requireCapacity(work.spec, s);
+    const limits = dispatchLimits(db, run.id);
+    const protectedCalls = work ? parentRequests(work.spec, taskGroups(work.spec, input.text).length) : 0;
+    if (work && engineering && !check) {
+      engineering.requireCapacity(work.spec, s);
+      if (engineering.requiredRequests(work.spec, input.text) > limits.requests)
+        throw new TargetError('TARGET_BUDGET');
+    }
     const {
       tokens: reserved,
       cost,
       fits,
-    } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect');
+    } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect', consultation);
     requireThat(fits, 'BUDGET');
+    if (work && !check && requestWorkers(db, run, input.text, work.spec)) return;
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
     let credential: string | undefined;
     if (!check && s.provider !== 'local') {
@@ -455,6 +546,7 @@ export function coordinator(
     db.atomic(() => {
       db.put('charge', run.id, charge);
       const active = change(run, 'running');
+      if (work && !check && saveInstruction(db, run.id)) startedWork(db, p.revision, active);
       if (readOnly)
         db.event({
           kind: 'inspection.started',
@@ -474,7 +566,7 @@ export function coordinator(
           !db.get('execution-ref', run.id) &&
           !db.get('execution-evidence', run.id) &&
           !db.get('candidate', run.id);
-        if (!started) db.remove('charge', run.id);
+        if (!started && !auxiliary.size) db.remove('charge', run.id);
         else if (known === started && ![...auxiliary.values()].includes(null))
           db.put('charge', run.id, {
             ...charge,
@@ -555,20 +647,40 @@ export function coordinator(
       }
     }
     try {
+      const context: PromptContext = {
+        tuning,
+        history: projection.history,
+        remaining: () =>
+          reserved - tokens - [...auxiliary.values()].filter((x) => x === null).length * auxiliaryTokens,
+        measure: (request, removed, input) => {
+          const clipped = Math.max(0, removed - projection.excerpts);
+          const report: Measurement = {
+            run: run.id,
+            window: tuning.window,
+            kept: projection.kept - clipped,
+            excerpts: Math.max(0, projection.excerpts - removed),
+            omitted: projection.omitted + removed,
+            ...promptParts(request),
+            ...(input !== undefined && { input }),
+          };
+          // Pending messages and rechecks have no model usage of their own.
+          // They must not displace the last measured request in this chat.
+          db.atomic(() => db.put('context-usage', run.session, report));
+        },
+      };
       const meter = {
-        reserve: (key: string) => {
-          // Parent and children share one reservation. Reserve the outstanding
-          // edit, check and final reporting steps before starting extra work.
+        context,
+        // Planning, integration, checks and reporting use the same hold.
+        // Only start research that leaves the module proposals funded.
+        available: () => {
+          if (!work) return 0;
           const pending = [...auxiliary.values()].filter((x) => x === null).length;
-          const parent = 4 + (work?.spec.mainReport ? 1 : 0) + (work?.spec.independentReview ? 1 : 0);
-          if (
-            !work ||
-            !meter.valid() ||
-            auxiliary.has(key) ||
-            started + auxiliary.size + 1 + parent > 12 ||
-            tokens + (pending + 1) * 32768 + 81920 > reserved
-          )
-            return;
+          const calls = limits.requests - started - auxiliary.size - protectedCalls;
+          const capacity = Math.floor((reserved - tokens - 81920) / auxiliaryTokens) - pending;
+          return Math.max(0, Math.min(calls, capacity));
+        },
+        reserve: (key: string, protect = 0) => {
+          if (!meter.valid() || auxiliary.has(key) || meter.available() <= protect) return;
           auxiliary.set(key, null);
           charge.requests = started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
@@ -595,7 +707,7 @@ export function coordinator(
           project().revision === p.revision &&
           get(run.id).state === 'running',
         started: () => {
-          requireThat(started === known && started + auxiliary.size < (work ? 12 : 1), 'BUDGET');
+          requireThat(started === known && started + auxiliary.size < (work ? limits.requests : 1), 'BUDGET');
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
         },
@@ -605,6 +717,10 @@ export function coordinator(
           requireThat(known === started && tokens <= reserved, 'BUDGET');
         },
       };
+      const guidance =
+        work && !check && saveInstruction(db, run.id)
+          ? liveGuidance(db, p.revision, run, cancel, () => !abort.signal.aborted && meter.valid())
+          : undefined;
       let answer: string | FailedTest;
       if (work) {
         requireThat(engineering && bridge, 'UNAVAILABLE');
@@ -615,7 +731,7 @@ export function coordinator(
           text,
           s,
           work,
-          meter,
+          { ...meter, assigned: wake, ...(guidance && { guidance }) },
           abort.signal,
         );
         if (!check && typeof answer === 'string') {
@@ -629,7 +745,7 @@ export function coordinator(
             !binding.direct &&
             started > 0 &&
             started === known &&
-            started + auxiliary.size < 12 &&
+            started + auxiliary.size < limits.requests &&
             reserved - tokens >= 16384 &&
             !modelFailure
           ) {
@@ -641,6 +757,7 @@ export function coordinator(
                 const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(budget)]);
                 const reply = await main.consult(db.project, run.id, prompt, {
                   settings: s,
+                  tuning,
                   session: run.session,
                   workerContext: '',
                   report: true,
@@ -697,11 +814,14 @@ export function coordinator(
                 db.get('workspace', 'delivered-config'),
               ),
             );
-        answer = await main.consult(db.project, run.id, text, {
+        answer = await main.consult(db.project, run.id, text.slice(historyUnits), {
           settings: s,
+          tuning,
+          reservation: reserved,
           session: run.session,
           workerContext,
           role: workerRole(db, p.revision, run.session),
+          ...(binding.discussion && { discussion: true }),
           ...(readOnly && { inspect: true as const }),
           signal: abort.signal,
           ...meter,
@@ -746,6 +866,7 @@ export function coordinator(
       finish(undefined, e);
     }
   }
+  const awaitingBudget = new Set<string>();
   function wake() {
     if (closed || scheduled) return;
     scheduled = true;
@@ -756,11 +877,28 @@ export function coordinator(
       const seen = new Set(active.map((slot) => slot.session));
       let building = active.some((slot) => slot.build);
       const rows = all();
+      const dispatching = new Set<string>();
       for (const run of rows) {
         if (slots.size >= 2) break;
         const build = run.mode === 'build';
         const lane = (build ? 'work:' : 'talk:') + run.session;
-        if (!pending(run) || seen.has(lane)) continue;
+        if (!pending(run)) continue;
+        if (pendingBudget(db, run)) {
+          awaitingBudget.add(run.id);
+          seen.add(lane);
+          continue;
+        }
+        // Only wait for the preceding Main assignment, never its execution.
+        // The first recorded developer request wakes the discussion lane.
+        if (
+          build &&
+          (run.state === 'queued' || run.state === 'running') &&
+          !db.get('run-after', run.id) &&
+          !db.get('worker-thread', run.id) &&
+          db.get<{ mainReport?: boolean }>('binding', run.id)?.mainReport
+        )
+          dispatching.add(run.session);
+        if (seen.has(lane) || (!build && dispatching.has(run.session))) continue;
         const after = db.get<{ run: string }>('run-after', run.id);
         if (
           after &&
@@ -799,7 +937,10 @@ export function coordinator(
           .catch((e) => {
             db.atomic(() => {
               const r = get(run.id);
-              if (r.state === 'queued')
+              if (r.state === 'queued') {
+                // An unsaved predecessor must also block the rest of the
+                // chain. A failed placeholder cannot release a later task.
+                unlink(db, r);
                 change(r, 'failed', {
                   reason:
                     e instanceof TargetError
@@ -808,7 +949,7 @@ export function coordinator(
                         ? 'SUPER_REQUIRED'
                         : fault(e),
                 });
-              else if (r.state === 'running')
+              } else if (r.state === 'running')
                 change(r, 'review', {
                   reason: db.get('bridge-lost', r.id) ? 'BRIDGE_LOST' : 'REVIEW',
                 });
@@ -823,6 +964,12 @@ export function coordinator(
     });
   }
   function expire() {
+    for (const id of awaitingBudget) {
+      const run = get(id);
+      if (pendingBudget(db, run)) continue;
+      awaitingBudget.delete(id);
+      if (expireBudget(db, run)) wake();
+    }
     for (const a of approvals())
       if (a.state === 'pending' && a.expires <= db.now()) {
         db.atomic(() => decide(a.id, a.revision, false));
@@ -840,6 +987,8 @@ export function coordinator(
     settings,
     decide,
     control,
+    route: (command: Parameters<typeof routeMessage>[2]) =>
+      routeMessage(db, project().revision, command, cancel),
     revoke,
     wake,
     expire,

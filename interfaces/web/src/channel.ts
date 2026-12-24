@@ -92,6 +92,10 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.28.0',
+      '1.27.0',
+      '1.26.0',
+      '1.25.0',
       '1.24.0',
       '1.23.0',
       '1.22.0',
@@ -367,6 +371,9 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     workMode: minor >= 14,
     projectResults: direct && minor >= 21,
     teams: minor >= 24,
+    families: minor >= 26,
+    routing: direct && minor >= 25,
+    budgets: direct && minor >= 27,
     workerStep: minor >= 22,
     replyFile: minor >= 23,
     workerSession: minor >= 20,
@@ -484,7 +491,15 @@ export type Snapshot = Page<Conversation> & {
 export type Thread = ThreadPage;
 export type Run = Thread['items'][number];
 export type Timeline = {
-  events: { run?: string; sequence: number; kind: string; at: number; text?: string; session?: string }[];
+  events: {
+    run?: string;
+    subject?: string;
+    sequence: number;
+    kind: string;
+    at: number;
+    text?: string;
+    session?: string;
+  }[];
   more: boolean;
   cursor: number;
 };
@@ -514,6 +529,10 @@ export type Reference = Anchor | ChangeAnchor;
 export type Tools = {
   projectResults?: boolean;
   teams?: boolean;
+  families?: boolean;
+  routing?: boolean;
+  budgets?: boolean;
+  openBudget?: () => void;
   workerStep?: boolean;
   generation: number;
   project: Project;

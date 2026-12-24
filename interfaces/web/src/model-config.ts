@@ -332,3 +332,72 @@ export function useModels(
   };
 }
 export type Models = ReturnType<typeof useModels>;
+
+type SavedTuning = NonNullable<ModelConnections['selectedTuning']>;
+type Tuning = Pick<SavedTuning, 'reasoning' | 'contextWindow'>;
+export type Reasoning = NonNullable<Tuning['reasoning']>;
+const effortLabels = {
+  off: ['关闭', 'Off'],
+  low: ['低', 'Low'],
+  medium: ['中', 'Medium'],
+  high: ['高', 'High'],
+  xhigh: ['超高', 'Extra high'],
+  max: ['最高', 'Max'],
+};
+export function effortLabel(level: Reasoning | undefined, en: boolean) {
+  return level ? effortLabels[level][en ? 1 : 0] : en ? 'Default' : '默认';
+}
+
+// Keep drafts separate from model identity: changing intensity must not
+// revoke a permission or pin a conversation following the global default.
+export function useTuning(
+  session: string,
+  directory: ModelConnections | undefined,
+  active: { provider: string; model: string } | null | undefined,
+  selected: SessionModel | undefined,
+) {
+  const [draft, setDraft] = useState<{ scope: string; value: Tuning }>();
+  const scope = JSON.stringify([
+    session,
+    directory?.revision,
+    selected?.connection ?? directory?.current,
+    active?.provider,
+    active?.model,
+  ]);
+  const profile = directory?.capabilities?.find(
+    (p) => p.provider === active?.provider && p.model === active.model,
+  );
+  const saved = directory?.selectedTuning;
+  const matches =
+    saved &&
+    saved.provider === active?.provider &&
+    saved.model === active.model &&
+    (directory?.selected ?? directory?.current) === (selected?.connection ?? directory?.current);
+  const options = draft?.scope === scope ? draft.value : matches ? saved : undefined;
+  const maximum = profile?.window ?? directory?.fallbackWindow ?? 32768;
+  const efforts = profile?.efforts ?? [];
+  const enabled = !!(active && directory?.fallbackWindow);
+  const reasoning =
+    enabled && options?.reasoning && efforts.includes(options.reasoning) ? options.reasoning : undefined;
+  const contextWindow =
+    enabled && options?.contextWindow && options.contextWindow <= maximum ? options.contextWindow : undefined;
+  const binding = { ...(reasoning && { reasoning }), ...(contextWindow && { contextWindow }) };
+  return {
+    scope,
+    enabled,
+    maximum,
+    known: !!profile,
+    efforts,
+    reasoning,
+    contextWindow,
+    binding,
+    setReasoning: (level?: Reasoning) =>
+      setDraft({
+        scope,
+        value: { ...(contextWindow && { contextWindow }), ...(level && { reasoning: level }) },
+      }),
+    setWindow: (value?: number) =>
+      setDraft({ scope, value: { ...(reasoning && { reasoning }), ...(value && { contextWindow: value }) } }),
+  };
+}
+export type ModelTuning = ReturnType<typeof useTuning>;

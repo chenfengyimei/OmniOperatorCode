@@ -46,3 +46,16 @@ test('large tool results are replaced as a unit', async () => {
   expect(a.messages.find((m) => m.role === 'tool')?.content).toContain('digest');
   expect(tool.message.content.length).toBe(5000);
 });
+
+test('an old answer and tool chain do not outlive their question, including when the summarizer fails synchronously', async () => {
+  const prior = structuredClone(history);
+  prior.splice(3, 0, { runId: 'old', message: { role: 'assistant', content: 'old answer' } });
+  const tight = { ...input, history: prior, available: 925 };
+  const view = await context(tight, () => {
+    throw Error('offline');
+  });
+  expect(view.summary).toBeUndefined();
+  expect(view.dropped).toBe(4);
+  expect(view.messages.slice(1)).toEqual(prior.slice(4).map((h) => h.message));
+  expect(await context(tight, async () => '\ud800')).toEqual(view);
+});

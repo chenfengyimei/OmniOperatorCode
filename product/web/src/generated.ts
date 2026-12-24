@@ -94,8 +94,16 @@ export type WebCommand =
         connection?: string;
         model?: string;
         initialPermission?: 'assist' | 'full';
+        reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+        contextWindow?: number;
       };
       saveToProject?: number;
+      followUp?: {
+        target: string;
+        mode: 'queue' | 'steer' | 'auto';
+      };
+      family?: 'super' | 'direct';
+      budgetPrompt?: true;
     }
   | {
       action: 'control';
@@ -659,8 +667,12 @@ export type WebCommand =
         connection?: string;
         model?: string;
         initialPermission?: 'assist' | 'full';
+        reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+        contextWindow?: number;
       };
       saveToProject?: number;
+      family?: 'super' | 'direct';
+      budgetPrompt?: true;
     }
   | {
       action: 'modelScope';
@@ -957,6 +969,7 @@ export type WebCommand =
       language: 'zh' | 'en';
       compact: boolean;
       permission: 'ask' | 'assist' | 'full';
+      followUp?: 'queue' | 'steer';
     }
   | {
       action: 'setBudget';
@@ -1062,6 +1075,51 @@ export type WebCommand =
       run: string;
       subagent: string;
       revision: number;
+    }
+  | {
+      action: 'routeMessage';
+      key: string;
+      session: string;
+      run: string;
+      target: string;
+      revision: number;
+      mode: 'queue' | 'steer' | 'remove';
+    }
+  | {
+      action: 'moveMessage';
+      key: string;
+      session: string;
+      run: string;
+      revision: number;
+      over: string;
+      /**
+       * @minItems 1
+       * @maxItems 64
+       */
+      order: {
+        id: string;
+        revision: number;
+      }[];
+    }
+  | {
+      action: 'budgetCenter';
+    }
+  | {
+      action: 'setBudgetPolicy';
+      key: string;
+      revision: number;
+      workers: number;
+      subagents: number;
+      requests: number;
+      ask: boolean;
+    }
+  | {
+      action: 'decideBudget';
+      key: string;
+      session: string;
+      run: string;
+      revision: number;
+      decision: 'approve' | 'decline';
     };
 
 export interface ModelScope {
@@ -1228,6 +1286,34 @@ export interface ModelScope {
   } | null;
 }
 
+export interface BudgetCenter {
+  policy: {
+    revision: number;
+    workers: number;
+    subagents: number;
+    requests: number;
+    ask: boolean;
+  };
+  defaults: {
+    revision: number;
+    workers: number;
+    subagents: number;
+    requests: number;
+    ask: boolean;
+  };
+  maxTeamSize: 8;
+  minRequests: 6;
+  maxRequests: 32;
+}
+
+export interface BudgetPolicy {
+  revision: number;
+  workers: number;
+  subagents: number;
+  requests: number;
+  ask: boolean;
+}
+
 export interface DevelopmentTeam {
   project: string;
   trust: number;
@@ -1237,7 +1323,7 @@ export interface DevelopmentTeam {
   run: string;
   /**
    * @minItems 0
-   * @maxItems 4
+   * @maxItems 8
    */
   members: {
     workerId: string;
@@ -1868,6 +1954,299 @@ export interface ModelConnections {
       | 'cline-pass'
       | 'local';
     model?: string;
+  };
+  /**
+   * @minItems 0
+   * @maxItems 256
+   */
+  capabilities?: {
+    provider:
+      | 'go'
+      | 'deepseek'
+      | 'openai'
+      | 'anthropic'
+      | 'google'
+      | 'qwen'
+      | 'qwen-token-plan'
+      | 'qwen-token-plan-cn'
+      | 'qwen-token-plan-individual'
+      | 'qwen-token-plan-individual-cn'
+      | 'openrouter'
+      | 'groq'
+      | 'together'
+      | 'fireworks'
+      | 'cerebras'
+      | 'mistral'
+      | 'moonshotai'
+      | 'moonshotai-cn'
+      | 'xai'
+      | 'nvidia'
+      | 'huggingface'
+      | 'zai'
+      | 'zhipu'
+      | 'zhipu-coding-plan'
+      | 'minimax'
+      | 'minimax-cn'
+      | 'minimax-coding-plan'
+      | 'minimax-cn-coding-plan'
+      | 'kimi-coding'
+      | 'xiaomi'
+      | 'xiaomi-token-plan-cn'
+      | 'xiaomi-token-plan-sgp'
+      | 'xiaomi-token-plan-ams'
+      | 'siliconflow'
+      | 'siliconflow-cn'
+      | 'volcengine'
+      | 'volcengine-coding-plan'
+      | 'baidu-qianfan'
+      | 'tencent-hunyuan'
+      | 'tencent-coding-plan'
+      | 'tencent-token-plan'
+      | 'perplexity'
+      | 'deepinfra'
+      | 'sambanova'
+      | 'hyperbolic'
+      | 'nebius'
+      | 'novita'
+      | 'modelscope'
+      | 'stepfun'
+      | '01ai'
+      | 'baichuan'
+      | 'infini'
+      | 'vercel-ai-gateway'
+      | 'github-models'
+      | 'baseten'
+      | 'ollama-cloud'
+      | 'opencode'
+      | 'alibaba'
+      | 'alibaba-coding-plan-cn'
+      | 'alibaba-coding-plan'
+      | 'zai-coding-plan'
+      | 'kimi-coding-global'
+      | 'tencent-token-plan-intl'
+      | 'tencent-tokenhub'
+      | 'huawei-maas'
+      | 'ant-ling'
+      | 'longcat'
+      | 'qiniu-ai'
+      | 'sensenova'
+      | 'scnet-token-plan'
+      | 'kuae-cloud-coding-plan'
+      | 'stepfun-ai'
+      | 'stepfun-step-plan'
+      | 'stepfun-ai-step-plan'
+      | 'meta'
+      | 'cohere'
+      | 'inception'
+      | 'upstage'
+      | 'arcee'
+      | 'sarvam'
+      | '302ai'
+      | 'aimlapi'
+      | 'aihubmix'
+      | 'zenmux'
+      | 'venice'
+      | 'requesty'
+      | 'poe'
+      | 'helicone'
+      | 'nano-gpt'
+      | 'llmgateway'
+      | 'nearai'
+      | 'synthetic'
+      | 'byteplus'
+      | 'chutes'
+      | 'scaleway'
+      | 'digitalocean'
+      | 'ovhcloud'
+      | 'friendli'
+      | 'crusoe'
+      | 'gmicloud'
+      | 'io-net'
+      | 'inference'
+      | 'vultr'
+      | 'wandb'
+      | 'evroc'
+      | 'kilo'
+      | 'orcarouter'
+      | 'tokenrouter'
+      | 'cortecs'
+      | 'commandcode'
+      | 'tokenharbor'
+      | 'crossmodel'
+      | 'prime'
+      | 'empiriolabs'
+      | 'fastrouter'
+      | 'abacus'
+      | 'lowrouter'
+      | 'greenpt'
+      | 'jiekou'
+      | 'standardcompute'
+      | 'vivgrid'
+      | 'anyapi'
+      | 'hyper'
+      | 'respan'
+      | 'kunavo'
+      | 'phala'
+      | 'steadyrouter'
+      | 'bumo'
+      | 'boundless'
+      | 'korouter'
+      | 'sparrowcodes'
+      | 'modal'
+      | 'amd'
+      | 'tinfoil'
+      | 'cline-pass'
+      | 'local';
+    model: string;
+    window: number;
+    /**
+     * @minItems 0
+     * @maxItems 6
+     */
+    efforts: ('off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max')[];
+  }[];
+  fallbackWindow?: number;
+  selectedTuning?: {
+    provider:
+      | 'go'
+      | 'deepseek'
+      | 'openai'
+      | 'anthropic'
+      | 'google'
+      | 'qwen'
+      | 'qwen-token-plan'
+      | 'qwen-token-plan-cn'
+      | 'qwen-token-plan-individual'
+      | 'qwen-token-plan-individual-cn'
+      | 'openrouter'
+      | 'groq'
+      | 'together'
+      | 'fireworks'
+      | 'cerebras'
+      | 'mistral'
+      | 'moonshotai'
+      | 'moonshotai-cn'
+      | 'xai'
+      | 'nvidia'
+      | 'huggingface'
+      | 'zai'
+      | 'zhipu'
+      | 'zhipu-coding-plan'
+      | 'minimax'
+      | 'minimax-cn'
+      | 'minimax-coding-plan'
+      | 'minimax-cn-coding-plan'
+      | 'kimi-coding'
+      | 'xiaomi'
+      | 'xiaomi-token-plan-cn'
+      | 'xiaomi-token-plan-sgp'
+      | 'xiaomi-token-plan-ams'
+      | 'siliconflow'
+      | 'siliconflow-cn'
+      | 'volcengine'
+      | 'volcengine-coding-plan'
+      | 'baidu-qianfan'
+      | 'tencent-hunyuan'
+      | 'tencent-coding-plan'
+      | 'tencent-token-plan'
+      | 'perplexity'
+      | 'deepinfra'
+      | 'sambanova'
+      | 'hyperbolic'
+      | 'nebius'
+      | 'novita'
+      | 'modelscope'
+      | 'stepfun'
+      | '01ai'
+      | 'baichuan'
+      | 'infini'
+      | 'vercel-ai-gateway'
+      | 'github-models'
+      | 'baseten'
+      | 'ollama-cloud'
+      | 'opencode'
+      | 'alibaba'
+      | 'alibaba-coding-plan-cn'
+      | 'alibaba-coding-plan'
+      | 'zai-coding-plan'
+      | 'kimi-coding-global'
+      | 'tencent-token-plan-intl'
+      | 'tencent-tokenhub'
+      | 'huawei-maas'
+      | 'ant-ling'
+      | 'longcat'
+      | 'qiniu-ai'
+      | 'sensenova'
+      | 'scnet-token-plan'
+      | 'kuae-cloud-coding-plan'
+      | 'stepfun-ai'
+      | 'stepfun-step-plan'
+      | 'stepfun-ai-step-plan'
+      | 'meta'
+      | 'cohere'
+      | 'inception'
+      | 'upstage'
+      | 'arcee'
+      | 'sarvam'
+      | '302ai'
+      | 'aimlapi'
+      | 'aihubmix'
+      | 'zenmux'
+      | 'venice'
+      | 'requesty'
+      | 'poe'
+      | 'helicone'
+      | 'nano-gpt'
+      | 'llmgateway'
+      | 'nearai'
+      | 'synthetic'
+      | 'byteplus'
+      | 'chutes'
+      | 'scaleway'
+      | 'digitalocean'
+      | 'ovhcloud'
+      | 'friendli'
+      | 'crusoe'
+      | 'gmicloud'
+      | 'io-net'
+      | 'inference'
+      | 'vultr'
+      | 'wandb'
+      | 'evroc'
+      | 'kilo'
+      | 'orcarouter'
+      | 'tokenrouter'
+      | 'cortecs'
+      | 'commandcode'
+      | 'tokenharbor'
+      | 'crossmodel'
+      | 'prime'
+      | 'empiriolabs'
+      | 'fastrouter'
+      | 'abacus'
+      | 'lowrouter'
+      | 'greenpt'
+      | 'jiekou'
+      | 'standardcompute'
+      | 'vivgrid'
+      | 'anyapi'
+      | 'hyper'
+      | 'respan'
+      | 'kunavo'
+      | 'phala'
+      | 'steadyrouter'
+      | 'bumo'
+      | 'boundless'
+      | 'korouter'
+      | 'sparrowcodes'
+      | 'modal'
+      | 'amd'
+      | 'tinfoil'
+      | 'cline-pass'
+      | 'local';
+    model: string;
+    reasoning?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    contextWindow?: number;
   };
 }
 
@@ -2521,6 +2900,12 @@ export interface ThreadPage {
       digest: string;
       size: number;
     };
+    routed?: 'guided' | 'removed';
+    dispatch?: {
+      target: string;
+      state: 'scheduled' | 'updating' | 'included';
+      workerId?: string;
+    };
   }[];
   /**
    * @maxItems 12
@@ -2530,6 +2915,46 @@ export interface ThreadPage {
     answer: string;
   }[];
   branchCount?: number;
+  /**
+   * @minItems 0
+   * @maxItems 64
+   */
+  queue?: {
+    id: string;
+    target: string;
+    revision: number;
+    text: string;
+    mode: 'queue' | 'steer';
+    canSteer: boolean;
+    workerId?: string;
+    byMain: boolean;
+  }[];
+  family?: 'super' | 'direct';
+  activeWork?: string;
+  budgetRequest?: {
+    run: string;
+    revision: number;
+    current: number;
+    requested: number;
+    /**
+     * @minItems 2
+     * @maxItems 8
+     */
+    files: string[];
+    expires: number;
+  };
+  contextUsage?: {
+    run: string;
+    window: number;
+    kept: number;
+    excerpts: number;
+    omitted: number;
+    system: number;
+    tools: number;
+    messages: number;
+    output: number;
+    input?: number;
+  };
 }
 
 export interface BranchPage {
@@ -2670,4 +3095,5 @@ export interface Preferences {
   language: 'zh' | 'en';
   compact: boolean;
   permission: 'ask' | 'assist' | 'full';
+  followUp?: 'queue' | 'steer';
 }

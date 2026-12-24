@@ -210,11 +210,44 @@ try {
     .locator('.permission-help-grid button[aria-pressed=true]:enabled')
     .filter({ hasText: '帮我批准权限' })
     .waitFor();
-  await dialog.locator('select').selectOption('modifier');
-  await dialog.locator('select:enabled').waitFor();
+  const delivery = dialog.locator('select:has(option[value="steer"])');
+  assert.equal(await delivery.inputValue(), 'queue');
+  await delivery.selectOption('steer');
+  await dialog.locator('select:enabled:has(option[value="steer"]:checked)').waitFor();
+  await dialog.locator('select:has(option[value="modifier"])').selectOption('modifier');
+  await dialog.locator('select:enabled:has(option[value="modifier"]:checked)').waitFor();
+  assert.equal(await delivery.inputValue(), 'steer');
   await capture('modes');
   stage = 'budget';
+  await section('预算中心');
+  const limit = (name) => dialog.locator('input[name=' + name + ']');
+  await limit('workers').waitFor();
+  assert.equal(await limit('workers').inputValue(), '5');
+  assert.equal(await limit('subagents').inputValue(), '5');
+  assert.equal(await limit('requests').inputValue(), '12');
+  assert(await limit('ask').isChecked());
+  await capture('budget-center');
+  await limit('workers').fill('9');
+  assert.equal(await limit('workers').evaluate((el) => el.checkValidity()), false);
+  await limit('workers').fill('2');
+  await limit('subagents').fill('0');
+  await limit('requests').fill('20');
+  await limit('ask').uncheck();
+  await button('保存调度预算').click();
+  await dialog.getByText('已保存调度预算').waitFor();
   await section('当前项目');
+  await button('调整预算').click();
+  assert.equal(await limit('workers').inputValue(), '2');
+  assert.equal(await limit('subagents').inputValue(), '0');
+  assert.equal(await limit('requests').inputValue(), '20');
+  assert(!(await limit('ask').isChecked()));
+  await button('恢复默认值').click();
+  assert.equal(await limit('workers').inputValue(), '5');
+  assert.equal(await limit('subagents').inputValue(), '5');
+  assert.equal(await limit('requests').inputValue(), '12');
+  assert(await limit('ask').isChecked());
+  await button('保存调度预算').click();
+  await dialog.getByText('已保存调度预算').waitFor();
   await dialog.locator('input[name=cost]').fill('2.75');
   // Lose both the write reply and all automatic lookups. Changing sections must
   // preserve the receipt without dispatching the budget command a second time.
@@ -243,7 +276,7 @@ try {
   await button('核查上次保存').click();
   await button('核查上次保存').waitFor({ state: 'hidden' });
   await page.unroute('**/workbench/v1');
-  await section('当前项目');
+  await section('预算中心');
   assert.equal(await dialog.locator('input[name=cost]').inputValue(), '2.75');
   assert.equal(writes.filter((name) => name === 'setBudget').length, 1);
   await capture('project');
@@ -253,6 +286,16 @@ try {
   await page.locator('html[data-theme=dark]').waitFor();
   await dialog.locator('select').last().selectOption('compact');
   await page.locator('.compact').first().waitFor();
+  await section('预算中心');
+  await limit('requests').waitFor();
+  for (const width of [1280, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 860 : 690 });
+    assert(
+      await dialog.locator('.settings-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      'budget overflow at ' + width,
+    );
+    await capture('budget-dark-' + width);
+  }
   await section('构建环境');
   await button('确认并续期').waitFor();
   for (const width of [1280, 820, 390, 320]) {
@@ -544,6 +587,9 @@ try {
     'setPreferences',
     'setPreferences',
     'setPreferences',
+    'setPreferences',
+    'setBudgetPolicy',
+    'setBudgetPolicy',
     'setBudget',
     'setPreferences',
     'setPreferences',

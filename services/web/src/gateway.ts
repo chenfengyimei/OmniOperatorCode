@@ -8,6 +8,7 @@ import { workbench } from '@omnioperator/product-sdk/workbench-v1';
 import {
   boardPages,
   branchPage,
+  budgetCenter,
   buildDefaults,
   buildOptions,
   developmentTeam,
@@ -100,8 +101,11 @@ function refused(error: unknown) {
 type Registration = { path: string; scope: Scope };
 function projection(body: import('@omnioperator/wb-contracts').WebCommand, value: unknown, version: string) {
   switch (body.action) {
+    case 'budgetCenter':
+      return budgetCenter(value);
     case 'developmentTeam': {
       const result = developmentTeam(value);
+      ensure(version === '1.27.0' || version === '1.28.0' || result.members.length <= 4, 'VERSION');
       ensure(
         result.session === body.session &&
           result.run === body.run &&
@@ -156,7 +160,27 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return buildDefaults(value);
     case 'buildOptions':
       return buildOptions(value);
+    case 'setPreferences': {
+      if (
+        version === '1.27.0' ||
+        version === '1.28.0' ||
+        version === '1.26.0' ||
+        version === '1.25.0' ||
+        !value ||
+        typeof value !== 'object' ||
+        !('followUp' in value)
+      )
+        return value;
+      const { followUp: _, ...previous } = value;
+      return previous;
+    }
     case 'preferences': {
+      if (version === '1.27.0' || version === '1.28.0' || version === '1.26.0' || version === '1.25.0')
+        return preferences(value);
+      if (value && typeof value === 'object' && 'followUp' in value) {
+        const { followUp: _, ...previous } = value;
+        value = previous;
+      }
       if (
         version === '1.18.0' ||
         version === '1.19.0' ||
@@ -179,7 +203,9 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           : !result.permission,
         'CONFLICT',
       );
-      return result;
+      if (version === '1.28.0') return result;
+      const { capabilities: _cap, fallbackWindow: _fallback, selectedTuning: _tuning, ...prior } = result;
+      return prior;
     }
     case 'modelCatalogue':
       return modelCatalogue(value);
@@ -198,7 +224,17 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
       return result;
     }
     case 'thread': {
-      const page = threadPage(value);
+      const page28 = threadPage(value);
+      if (version === '1.28.0') return page28;
+      const { contextUsage: _context, ...page27 } = page28;
+      if (version === '1.27.0') return page27;
+      const { budgetRequest: _budget, ...latest } = page27;
+      if (version === '1.26.0') return latest;
+      const { family: _family, activeWork: _active, ...rest } = latest;
+      const current = { ...rest, items: rest.items.map(({ dispatch: _, ...turn }) => turn) };
+      if (version === '1.25.0') return current;
+      const { queue: _queue, ...prior } = current;
+      const page = { ...prior, items: prior.items.map(({ routed: _, ...turn }) => turn) };
       if (version === '1.23.0' || version === '1.24.0') return page;
       const items = page.items.map(({ webPage: _, ...row }) => row);
       if (version === '1.21.0' || version === '1.22.0') return { ...page, items };
@@ -436,6 +472,10 @@ export async function startWeb(options: {
               '1.22.0',
               '1.23.0',
               '1.24.0',
+              '1.25.0',
+              '1.26.0',
+              '1.27.0',
+              '1.28.0',
             ],
             build,
           });
@@ -518,7 +558,11 @@ export async function startWeb(options: {
               e.version === '1.21.0' ||
               e.version === '1.22.0' ||
               e.version === '1.23.0' ||
-              e.version === '1.24.0') &&
+              e.version === '1.24.0' ||
+              e.version === '1.25.0' ||
+              e.version === '1.26.0' ||
+              e.version === '1.27.0' ||
+              e.version === '1.28.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -777,6 +821,10 @@ export async function startWeb(options: {
         e.version !== '1.22.0' &&
         e.version !== '1.23.0' &&
         e.version !== '1.24.0' &&
+        e.version !== '1.25.0' &&
+        e.version !== '1.26.0' &&
+        e.version !== '1.27.0' &&
+        e.version !== '1.28.0' &&
         e.version !== '1.19.0' &&
         e.version !== '1.18.0' &&
         e.version !== '1.16.0' &&
@@ -823,7 +871,11 @@ export async function startWeb(options: {
           e.version === '1.21.0' ||
           e.version === '1.22.0' ||
           e.version === '1.23.0' ||
-          e.version === '1.24.0'
+          e.version === '1.24.0' ||
+          e.version === '1.25.0' ||
+          e.version === '1.26.0' ||
+          e.version === '1.27.0' ||
+          e.version === '1.28.0'
           ? checked
           : previousModes(command.action, checked),
       );

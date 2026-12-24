@@ -93,6 +93,44 @@ test('conversation windows paginate only matching, bound rows and never return r
   }
 });
 
+test('pending work is scoped to one trusted session, including in-flight rechecks', () => {
+  const db = openJournal(':memory:', 'lab');
+  try {
+    db.atomic(() => {
+      for (const state of [
+        'running',
+        'paused',
+        'approval',
+        'queued',
+        'completed',
+        'cancelled',
+        'review',
+        'failed',
+      ]) {
+        db.put('run', state, { session: 'target', state, answer: 'omitted' });
+        db.put('binding', state, { trust: 1 });
+      }
+      db.put('recheck', 'running', { run: 'completed', trust: 1 });
+      for (const [id, trust] of [
+        ['peer', 1],
+        ['old', 2],
+        ['flag', true],
+        ['string', '1'],
+      ] as const) {
+        db.put('run', id, { session: id === 'peer' ? 'peer' : 'target', state: 'running' });
+        db.put('binding', id, { trust });
+      }
+    });
+    expect(db.pendingRuns('target', 1)).toEqual(['running', 'paused', 'approval', 'queued']);
+    expect(db.pendingRuns('target', 2)).toEqual(['old']);
+    expect(db.pendingRuns('peer', 1)).toEqual(['peer']);
+    db.atomic(() => db.put('run', 'running', { session: 'target', state: 'completed' }));
+    expect(db.pendingRuns('target', 1)).toEqual(['paused', 'approval', 'queued']);
+  } finally {
+    db.close();
+  }
+});
+
 test('recheck worker runs stay out of conversation windows', () => {
   const db = openJournal(':memory:', 'lab');
   try {

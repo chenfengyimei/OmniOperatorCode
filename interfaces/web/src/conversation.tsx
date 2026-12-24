@@ -27,6 +27,7 @@ import {
   questionFor,
   requestHeading,
 } from './board/progress.js';
+import { BudgetRequest } from './budget-request.js';
 import {
   type AutoBuild,
   type BuildPreflightIssue,
@@ -62,8 +63,9 @@ import {
   type WriteBinding,
 } from './intent.js';
 import { Text } from './markdown.js';
+import { MessageQueue } from './message-queue.js';
 import { activeMode, engineeringMode, modes as modeChoices, modeInfo, textModes } from './mode-info.js';
-import { type Models, providerName, type SessionModel } from './model-config.js';
+import { type Models, providerName, type SessionModel, effortLabel, useTuning } from './model-config.js';
 import { ToolObservation } from './observations.js';
 import { PermissionPicker } from './permission-picker.js';
 import { WorkingFolder } from './projects.js';
@@ -93,6 +95,7 @@ type DraftOutcome = number | Save | undefined;
 type Submission = {
   key: string;
   action: 'submit' | 'feedback';
+  family?: 'super' | 'direct';
   binding: WriteBinding;
   target: string;
   text: string;
@@ -119,6 +122,8 @@ type Props = {
   build: AutoBuild;
   defaultMode: Mode;
   defaultPermission: PermissionMode;
+  defaultFollowUp: 'queue' | 'steer';
+  workerRunning?: boolean;
   workMode: boolean;
   onMode?: (mode: Mode) => void;
   onBusy?: (busy: boolean) => void;
@@ -197,7 +202,15 @@ function ModelWait({ started, en }: { started: boolean; en: boolean }) {
   );
 }
 
-export function CopyAnswer({ text, en }: { text: string; en: boolean }) {
+export function CopyMessage({
+  text,
+  en,
+  question = false,
+}: {
+  text: string;
+  en: boolean;
+  question?: boolean;
+}) {
   const [result, show] = useState<'copied' | 'failed'>();
   useEffect(() => {
     if (!result) return;
@@ -212,22 +225,21 @@ export function CopyAnswer({ text, en }: { text: string; en: boolean }) {
       show('failed');
     }
   }
-  const label = en ? 'Copy answer' : '复制回答';
+  const label = question ? (en ? 'Copy message' : '复制消息') : en ? 'Copy answer' : '复制回答';
+  const manual = question
+    ? en
+      ? 'Copy manually'
+      : '请手动复制'
+    : en
+      ? 'Select the text to copy it manually.'
+      : '复制受限，请选中文字手动复制。';
   return (
     <>
       <button type="button" aria-label={label} title={label} onClick={() => void copy()}>
         <Icon name={result === 'copied' ? 'check' : 'copy'} size={15} />
       </button>
       <small role="status">
-        {result === 'copied'
-          ? en
-            ? 'Copied'
-            : '已复制'
-          : result === 'failed'
-            ? en
-              ? 'Select the text to copy it manually.'
-              : '复制受限，请选中文字手动复制。'
-            : ''}
+        {result === 'copied' ? (en ? 'Copied' : '已复制') : result === 'failed' ? manual : ''}
       </small>
     </>
   );
@@ -252,28 +264,75 @@ function coordination(kind: string, en: boolean, mode?: Run['mode']) {
   return;
 }
 
+const messageClock = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function MessageTurn({
   id,
+  en,
+  created,
   sender,
   question,
+  reference,
   children,
 }: {
   id: string;
+  en: boolean;
+  created?: number;
   sender?: ReactNode;
-  question: ReactNode;
-  children: ReactNode;
+  question: string;
+  reference?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <article className="turn" data-turn={id}>
       {sender && <div className="message-sender">{sender}</div>}
-      <div className="question">{question}</div>
+      <div className="question-group">
+        <div className="question">
+          {question}
+          {reference}
+        </div>
+        <div className="question-actions">
+          {created !== undefined && (
+            <time dateTime={new Date(created).toISOString()} title={when(created)}>
+              {messageClock.format(created)}
+            </time>
+          )}
+          <CopyMessage text={question} en={en} question />
+        </div>
+      </div>
       {children}
     </article>
   );
 }
 
+function GuidedMessage({ run, en }: { run: Run; en: boolean }) {
+  return (
+    <div className="guided-message">
+      <MessageTurn
+        id={run.id}
+        en={en}
+        created={run.created}
+        question={run.input}
+        sender={
+          <small>
+            <Icon name="guide" size={13} />
+            {en ? 'Guidance submitted to Worker' : '已向 Worker 提交引导'}
+          </small>
+        }
+      />
+    </div>
+  );
+}
+
 function Turn({
   children,
+  guidance,
+  waitingForBudget,
+  family,
   run,
   previous,
   followUp,
@@ -293,6 +352,9 @@ function Turn({
   grant,
 }: Pick<Props, 'tools' | 'events' | 'inspect' | 'inbox' | 'worker' | 'commands' | 'epoch'> & {
   children: ReactNode;
+  guidance: Run[] | undefined;
+  waitingForBudget: boolean;
+  family: 'super' | 'direct' | undefined;
   run: Run;
   previous: Run | undefined;
   followUp: ((choice?: 'build' | 'ask', option?: string) => void) | undefined;
@@ -356,7 +418,12 @@ function Turn({
     pending: teamPending,
     failed: teamFailed,
     reload: reloadTeam,
-  } = useTurnTrace(tools, run, relevant, !!worker && engineering && (started || run.review || historical));
+  } = useTurnTrace(
+    tools,
+    run,
+    relevant,
+    !!worker && !run.routed && engineering && (started || run.review || historical),
+  );
   const hasWorker =
     engineering &&
     (bridgeStopped ||
@@ -392,6 +459,11 @@ function Turn({
         ? 'Waiting for the composer…'
         : '正在准备输入框…';
   function eventName(kind: string) {
+    if (family === 'super' && kind === 'run.queued')
+      return en ? 'Main received the message' : 'Main 已收到消息';
+    if (kind === 'main.guided')
+      return en ? 'Main updated the Worker’s instructions' : 'Main 已向 Worker 补充要求';
+    if (kind === 'message.guided') return en ? 'Guidance submitted' : '已提交引导';
     if (kind === 'inspection.started') return en ? 'Reading approved snapshots' : '开始分析已批准的文件快照';
     if (kind === 'inspection.completed') return en ? 'Read-only analysis completed' : '只读分析完成';
     const step = coordination(kind, en, run.mode);
@@ -440,30 +512,68 @@ function Turn({
   async function control(command: 'pause' | 'resume' | 'cancel') {
     await commands.control(run, command);
   }
+  if (run.dispatch) {
+    const who = run.dispatch.workerId ? 'Worker · ' + run.dispatch.workerId.slice(0, 8) : 'Worker';
+    const reply =
+      run.dispatch.state === 'included'
+        ? en
+          ? 'I passed your update to ' + who + '.'
+          : '已把补充要求交给 ' + who + '。'
+        : run.dispatch.state === 'updating'
+          ? en
+            ? 'I’ll pass this to ' + who + ' at the next step.'
+            : '我会在下一步把这条补充要求交给 ' + who + '。'
+          : en
+            ? 'I’ll arrange this as a separate task when the current work is done.'
+            : '我会在当前工作完成后，单独安排这项任务。';
+    return (
+      <MessageTurn id={run.id} en={en} created={run.created} question={requestText(run.input, en)}>
+        <div className="main-dispatch" data-dispatch={run.dispatch.state}>
+          <Text value={reply} />
+        </div>
+        <div className="response-actions">
+          <small className="turn-mode">Super</small>
+          <CopyMessage text={reply} en={en} />
+        </div>
+      </MessageTurn>
+    );
+  }
+  if (run.routed === 'guided') return <GuidedMessage run={run} en={en} />;
   return (
     <MessageTurn
       id={run.id}
-      question={
-        split < 0 ? (
-          requestText(run.input, en)
-        ) : (
-          <>
-            {run.input.slice(0, split)}
-            <details>
-              <summary>
-                {split === diff ? (en ? 'Diff reference' : '差异引用') : en ? 'Source reference' : '源码引用'}
-              </summary>
-              {requestText(run.input.slice(split + 2), en)}
-            </details>
-          </>
+      en={en}
+      created={run.created}
+      question={split < 0 ? requestText(run.input, en) : run.input.slice(0, split)}
+      reference={
+        split >= 0 && (
+          <details>
+            <summary>
+              {split === diff ? (en ? 'Diff reference' : '差异引用') : en ? 'Source reference' : '源码引用'}
+            </summary>
+            {requestText(run.input.slice(split + 2), en)}
+          </details>
         )
       }
     >
+      {guidance?.map((item) => (
+        <GuidedMessage key={item.id} run={item} en={en} />
+      ))}
       {!answered && !(activity && run.state === 'running') && (
         <header>
-          <small className="turn-mode">{textModes[run.mode]}</small>
+          <small className="turn-mode">
+            {family === 'super' && run.mode === 'ask' ? 'Super' : textModes[run.mode]}
+          </small>
           <small>{when(run.created)}</small>
-          {run.delivery === 'working' ? (
+          {waitingForBudget && run.state === 'queued' ? (
+            <span className="status" data-state="pending">
+              {en ? 'Awaiting your Worker limit decision' : '等待你确认本轮并发数'}
+            </span>
+          ) : family === 'super' && run.state === 'queued' ? (
+            <span className="status" data-state="running">
+              {en ? 'Main is processing…' : 'Main 正在处理…'}
+            </span>
+          ) : run.delivery === 'working' ? (
             <span className="status" data-state="running">
               {en ? 'Working…' : '正在处理…'}
             </span>
@@ -547,7 +657,13 @@ function Turn({
                     onClick={() => followUp('build')}
                   >
                     <Icon name="bolt" size={14} />
-                    {en ? 'Continue in Super' : '交给 Super 实施'}
+                    {family === 'direct'
+                      ? en
+                        ? 'Continue in Work'
+                        : '交给 Work 实施'
+                      : en
+                        ? 'Continue in Super'
+                        : '交给 Super 实施'}
                   </button>
                   <button type="button" disabled={!canInsert} onClick={() => followUp('ask')}>
                     {en ? 'Revise plan' : '调整计划'}
@@ -698,8 +814,10 @@ function Turn({
       <div className={answered ? 'response-actions' : 'wrap'}>
         {answered && (
           <>
-            <small className="turn-mode">{textModes[run.mode]}</small>
-            <CopyAnswer text={text} en={en} />
+            <small className="turn-mode">
+              {family === 'super' && run.mode === 'ask' ? 'Super' : textModes[run.mode]}
+            </small>
+            <CopyMessage text={text} en={en} />
             {!run.delivery && historyButton}
           </>
         )}
@@ -740,7 +858,7 @@ function Turn({
             {en ? 'View approval' : '查看审批范围'}
           </button>
         )}
-        {['queued', 'paused'].includes(run.state) && (
+        {!(family === 'super' && run.state === 'queued') && ['queued', 'paused'].includes(run.state) && (
           <button
             type="button"
             className="outline"
@@ -1135,9 +1253,17 @@ function ChatBody(props: Props) {
     if (!newPermissionTouched.current) setNewPermission(props.defaultPermission);
   }, [session, props.defaultPermission]);
   const worker = props.workerSource;
-  const allowedModes = modeChoices.filter(
-    (m) => !worker || m === 'ask' || (worker.role === 'developer' && m === 'work'),
+  const [acceptedFamily, lockFamily] = useState<{ session: string; family: 'super' | 'direct' }>();
+  const family = worker
+    ? 'direct'
+    : ((headPage?.current.id === session ? headPage.family : undefined) ??
+      (acceptedFamily?.session === session ? acceptedFamily.family : undefined));
+  const allowedModes = modeChoices.filter((m) =>
+    worker
+      ? m === 'ask' || (worker.role === 'developer' && m === 'work')
+      : !family || (family === 'super' ? m === 'build' : m !== 'build'),
   );
+  const loadingModes = !!(session && tools.families && !family && headPage?.current.id !== session);
   const preferred = activeMode(
     selectedMode ?? modes.get(session) ?? cached?.mode ?? headPage?.items[0]?.mode ?? props.defaultMode,
   );
@@ -1271,7 +1397,10 @@ function ChatBody(props: Props) {
     };
     place();
     const buttons = () => Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled'));
-    const initial = menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ?? buttons()[0];
+    const initial =
+      menu.querySelector<HTMLButtonElement>(':scope > [aria-checked=true]:enabled') ??
+      menu.querySelector<HTMLButtonElement>('[aria-checked=true]:enabled') ??
+      buttons()[0];
     initial?.focus({ preventScroll: true });
     initial?.scrollIntoView({ block: 'nearest' });
     const close = (e: KeyboardEvent) => {
@@ -1281,6 +1410,12 @@ function ChatBody(props: Props) {
         e.stopPropagation();
         dismiss();
         trigger.focus({ preventScroll: true });
+      } else if (modelOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const levels = buttons().filter((button) => button.hasAttribute('data-effort'));
+        const n = levels.indexOf(document.activeElement as HTMLButtonElement);
+        if (n < 0) return;
+        e.preventDefault();
+        levels[(n + (e.key === 'ArrowLeft' ? -1 : 1) + levels.length) % levels.length]?.focus();
       } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
         const items = buttons();
@@ -1361,7 +1496,8 @@ function ChatBody(props: Props) {
   }, [sent, session, thread]);
   function write(text: string, selection: Mode, base = rev) {
     showNotSent(undefined);
-    const choice = activeMode(selection);
+    const requested = activeMode(selection);
+    const choice = allowedModes.includes(requested) ? requested : mode;
     // Editing while the original save is in flight must not discard its key.
     const dirty = text !== value || drafts.get(session)?.dirty || !!conflict;
     const stored = savedDraft.current;
@@ -1389,7 +1525,7 @@ function ChatBody(props: Props) {
       !text.trim()
     )
       return;
-    write(text, run.mode === 'work' && run.reason === 'SUPER_REQUIRED' ? 'build' : activeMode(run.mode));
+    write(text, activeMode(run.mode));
     input.current?.focus({ preventScroll: true });
   }
   function resolve(row: Saved, keep: boolean) {
@@ -1529,6 +1665,7 @@ function ChatBody(props: Props) {
   async function accepted(command: Submission) {
     // Pin the revision at dispatch, even if the save acknowledgement was
     // overtaken by the run. A later read can describe another writer's draft.
+    if (command.family && active(command)) lockFamily({ session: command.target, family: command.family });
     const base = await command.draft;
     if (!active(command)) return;
     draftRead.current++;
@@ -1702,17 +1839,61 @@ function ChatBody(props: Props) {
     : undefined;
   const activeModel = props.modelSelection ? selectedModel : snapshot.model;
   const { models } = props;
+  const tuning = useTuning(session, models.data, activeModel, props.modelSelection);
+  const hasModelMenu = !!modelOptions.length || !!tuning.efforts.length;
   const modelOverride =
     !!props.modelSelection &&
     !!snapshot.model &&
     (activeModel?.provider !== snapshot.model.provider || activeModel?.model !== snapshot.model.model);
+  const queue =
+    tools.routing && family !== 'super' && mode !== 'build' && headPage?.current.id === session
+      ? (headPage.queue ?? []).filter((item) => !item.byMain)
+      : [];
+  // Use a recorded association only. History windows can start after the
+  // original turn, and the Worker panel can belong to another session.
+  const included = new Map(
+    events
+      .filter((e) => e.session === session && e.kind === 'message.included' && e.run && e.subject)
+      .map((e) => [e.run, e.subject]),
+  );
+  const guidance = new Map<string, Run[]>();
+  const shown = thread?.items.toReversed().filter((r) => {
+    if (r.routed === 'removed' || (r.state === 'queued' && queue.some((item) => item.id === r.id)))
+      return false;
+    const parent = family !== 'super' && r.routed === 'guided' && included.get(r.id);
+    if (!parent || !thread.items.some((t) => t.id === parent && t.session === r.session && !t.routed))
+      return true;
+    const group = guidance.get(parent) ?? [];
+    group.push(r);
+    guidance.set(parent, group);
+    return false;
+  });
+  const activeJob = (r: Run) =>
+    r.session === session &&
+    engineeringMode(r.mode) &&
+    (r.state === 'running' ||
+      r.state === 'approval' ||
+      (r.state === 'completed' && r.delivery === 'working')) &&
+    !!r.delivery;
+  const activeWork =
+    headPage?.current.id === session
+      ? (headPage.items.find(activeJob) ??
+        (thread?.cursor === headPage.cursor ? thread.items.find(activeJob) : undefined))
+      : undefined;
+  const targetWork =
+    (headPage?.current.id === session ? headPage.activeWork : undefined) ??
+    activeWork?.id ??
+    (props.workerRunning ? worker?.run : undefined) ??
+    queue[0]?.target;
   const discussing = !!(
     tools.teams &&
     mode === 'build' &&
     !worker &&
     !anchor &&
     discussion(value) &&
-    headPage?.items.some((r) => r.session === session && r.delivery === 'working')
+    (tools.families ||
+      !!targetWork ||
+      headPage?.items.some((r) => r.session === session && r.delivery === 'working'))
   );
   const sendMode = discussing ? 'ask' : mode;
   const preflight = useTurnPreview(
@@ -1734,7 +1915,7 @@ function ChatBody(props: Props) {
     JSON.stringify([
       tools.project.id,
       tools.project.trust,
-      epoch,
+      tools.routing && targetWork && !anchor ? targetWork : epoch,
       session,
       snapshot.index,
       buildState,
@@ -1744,6 +1925,18 @@ function ChatBody(props: Props) {
   const preview = preflight.view;
   const inspect = preview?.kind === 'inspect';
   const showInspection = preflight.layout?.kind === 'inspect';
+  const concurrent = !!(
+    tools.routing &&
+    targetWork &&
+    engineeringMode(sendMode) &&
+    !anchor &&
+    !inspect &&
+    models.data
+  );
+  const followUp =
+    concurrent && targetWork && sendMode === 'work'
+      ? { target: targetWork, mode: props.defaultFollowUp }
+      : undefined;
   const previewBlocked =
     preflight.pending || preview === null || (!!preview && preview.issue !== 'none') || (inspect && !!anchor);
   const buildIssue: BuildPreflightIssue | undefined = engineeringMode(sendMode)
@@ -1760,6 +1953,7 @@ function ChatBody(props: Props) {
   const buildBlocked =
     canRead &&
     engineeringMode(sendMode) &&
+    !concurrent &&
     (previewBlocked ||
       (!inspect &&
         (!!buildIssue ||
@@ -1970,7 +2164,7 @@ function ChatBody(props: Props) {
       !models.busy && {
         chooseModel: () => {
           modelButton.current?.focus({ preventScroll: true });
-          if (modelOptions.length) setModelOpen(true);
+          if (hasModelMenu) setModelOpen(true);
           else props.connectModel();
         },
       }),
@@ -2022,7 +2216,8 @@ function ChatBody(props: Props) {
         )
       : undefined;
   const queueAtHost =
-    tools.teams && !anchor && previousChange?.delivery === 'working' && preview?.issue === 'none';
+    concurrent ||
+    (tools.teams && !anchor && previousChange?.delivery === 'working' && preview?.issue === 'none');
   const waitForChange =
     !queueAtHost && previousChange?.delivery === 'working' && previousChange.state !== 'paused'
       ? previousChange.id
@@ -2035,22 +2230,37 @@ function ChatBody(props: Props) {
     worker,
     mode,
     sendMode,
+    props.defaultFollowUp,
     value,
     anchor,
     props.modelSelection,
+    tuning.reasoning,
+    tuning.contextWindow,
     models.data?.revision,
     grant?.mode,
     grant?.permissionRevision,
     saved?.revision,
     anchor ? snapshot.index : undefined,
   ]);
-  const starting = !inspect && (waitingForBuild || buildIssue === 'checking');
+  // A previous save can finish between two defaults polls. Retain this
+  // exact send while the host checks the new file state, including when
+  // the previous turn stopped to protect an external edit.
+  const staleBusy =
+    props.projectResults &&
+    !anchor &&
+    !previousChange &&
+    !concurrent &&
+    buildState === 'busy' &&
+    preview?.kind === 'change' &&
+    preview.issue === 'stale';
+  const starting = !inspect && (waitingForBuild || buildIssue === 'checking' || staleBusy);
   // A deliberate send can refresh a stale automatic scope once. Manual
   // scopes and attached source locations need their original revision.
   const canRescan =
     props.projectResults &&
     !anchor &&
     !previousChange &&
+    !concurrent &&
     !buildIssue &&
     buildState === 'ready' &&
     preview?.kind === 'change' &&
@@ -2061,8 +2271,13 @@ function ChatBody(props: Props) {
     preview !== null &&
     (preflight.pending ||
       canRescan ||
-      ((starting || waitForChange) && (!preview || ['environment', 'stale', 'none'].includes(preview.issue))))
+      (!concurrent &&
+        (starting || waitForChange) &&
+        (!preview || ['environment', 'stale', 'none'].includes(preview.issue))))
   );
+  useEffect(() => {
+    if (staleBusy && queuedSend) recheckDefaults();
+  }, [staleBusy, queuedSend, recheckDefaults]);
   const finishSend = useEffectEvent(() => void send());
   const stopWaiting = useEffectEvent((code: string) => {
     queueSend(undefined);
@@ -2169,7 +2384,7 @@ function ChatBody(props: Props) {
     let target: Conversation | undefined = current;
     let submission: Submission | undefined;
     try {
-      if (engineeringMode(sendMode) && !inspect) {
+      if (engineeringMode(sendMode) && !inspect && !concurrent) {
         if (previousChange && !queueAtHost) throw new NotSent('PREVIOUS_PENDING');
         const readiness = await checkBuild();
         const issue = buildPreflightIssue(readiness, modelOverride, !readiness);
@@ -2249,19 +2464,21 @@ function ChatBody(props: Props) {
         key: key(),
         text: value,
         mode: sendMode,
+        ...(tools.families && { family: mode === 'build' ? ('super' as const) : ('direct' as const) }),
         revision: target.revision,
         session: target.id,
         ...(props.projectResults &&
           models.data &&
-          preview?.kind === 'change' &&
-          preview.issue === 'none' &&
+          (concurrent || (preview?.kind === 'change' && preview.issue === 'none')) &&
           engineeringMode(sendMode) && {
+            ...(tools.budgets && sendMode === 'build' && { budgetPrompt: true as const }),
             saveToProject: grant?.mode === 'full' ? (session ? (grant.permissionRevision ?? 0) : 1) : 0,
           }),
         ...(models.data && {
           binding: {
             revision: models.data.revision,
             ...props.modelSelection,
+            ...tuning.binding,
             ...(!session && grant && { initialPermission: grant.mode }),
           },
         }),
@@ -2270,10 +2487,12 @@ function ChatBody(props: Props) {
       if (anchor && 'run' in anchor) {
         const { run, ...change } = anchor;
         message = { action: 'feedback', ...body, run, change };
-      } else message = { action: 'submit', ...body, ...(anchor ? { anchor } : {}) };
+      } else
+        message = { action: 'submit', ...body, ...(followUp && { followUp }), ...(anchor ? { anchor } : {}) };
       const command: Submission = {
         key: body.key,
         action: message.action,
+        ...(body.family && { family: body.family }),
         binding: bindWrite(tools.project, message),
         target: target.id,
         text: value,
@@ -2427,20 +2646,23 @@ function ChatBody(props: Props) {
           )}
           {thread && <BranchContext key={session + '-' + thread.cursor} thread={thread} tools={tools} />}
           {sent?.session === session && !thread && (
-            <article className="turn" data-turn={'pending-' + sent.session}>
-              <div className="question">{sent.text}</div>
-            </article>
+            <MessageTurn id={'pending-' + sent.session} en={en} question={sent.text} />
           )}
-          {thread?.items.toReversed().map((r) => (
+          {shown?.map((r) => (
             <Turn
               key={r.id}
+              guidance={guidance.get(r.id)}
+              waitingForBudget={headPage?.budgetRequest?.run === r.id}
+              family={family}
               run={r}
               previous={previousPlan}
               followUp={
                 props.active &&
                 !archived &&
                 (r.state === 'completed' || (r.state === 'failed' && r.reason === 'BRIDGE_LOST')) &&
-                headPage?.items[0]?.id === r.id &&
+                (headPage?.items[0]?.id === r.id ||
+                  (r.delivery === 'conflict' &&
+                    headPage?.items.find((item) => item.reason !== 'CONFLICT')?.id === r.id)) &&
                 r.session === session &&
                 tools.allow('chat')
                   ? (choice, option) => {
@@ -2460,7 +2682,7 @@ function ChatBody(props: Props) {
                           : planDraft(r, choice === 'build', en, previousPlan);
                         if (!text || !canRestore || sending.current || document.hidden || value || anchor)
                           return;
-                        write(text, choice);
+                        write(text, choice === 'build' && family === 'direct' ? 'work' : choice);
                       }
                       input.current?.focus();
                     }
@@ -2496,7 +2718,7 @@ function ChatBody(props: Props) {
                     latestBuild?.session === session &&
                     engineeringMode(latestBuild.mode) &&
                     (latestBuild.state === 'completed' || latestBuild.state === 'failed') &&
-                    thread.cursor === headPage?.cursor &&
+                    thread?.cursor === headPage?.cursor &&
                     !archived &&
                     tools.allow('chat')
                       ? {
@@ -2549,7 +2771,7 @@ function ChatBody(props: Props) {
                 </button>
               </div>
               <div className="prompts">
-                {modeChoices.map((m) => (
+                {allowedModes.map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -2651,7 +2873,7 @@ function ChatBody(props: Props) {
                 : describe(notSent, en)}
             </p>
           )}
-          {queuedSend?.after && waitForChange && (
+          {mode !== 'build' && queuedSend?.after && waitForChange && (
             <p className="muted" role="status">
               {en
                 ? 'I’ll send this when the previous change is saved.'
@@ -2664,7 +2886,7 @@ function ChatBody(props: Props) {
                 ? 'Connect a model below to send this message.'
                 : '请先在输入框右下角连接模型，再发送这条消息。'}
             </p>
-          ) : preview === null ? (
+          ) : !concurrent && preview === null ? (
             <div className="build-preflight warning" role="status">
               <span>
                 {preflight.invalid
@@ -2686,11 +2908,13 @@ function ChatBody(props: Props) {
                 : '请先移除附加引用，只读调查仅接受消息中列出的文件。'}
             </p>
           ) : (
+            !concurrent &&
             preview &&
             (showInspection || (!starting && !canRescan && preview.issue !== 'none')) &&
             (showInspection || !buildIssue) && (
               <Preview
                 view={preflight.layout ?? undefined}
+                openBudget={tools.budgets && tools.allow('work') ? tools.openBudget : undefined}
                 pending={preflight.pending}
                 en={en}
                 automatic={
@@ -2767,6 +2991,23 @@ function ChatBody(props: Props) {
                 )}
               </div>
             )}
+          {props.active &&
+            tools.budgets &&
+            !worker &&
+            family === 'super' &&
+            headPage?.current.id === session &&
+            headPage.budgetRequest &&
+            headPage.budgetRequest.run === headPage.activeWork && (
+              <BudgetRequest
+                key={headPage.budgetRequest.run}
+                session={session}
+                offer={headPage.budgetRequest}
+                tools={tools}
+              />
+            )}
+          {queue.length > 0 && (
+            <MessageQueue key={session} rows={queue} tools={tools} session={session} thread={thread} />
+          )}
           {!tools.allow('chat') ? (
             <p className="muted">{en ? 'No chat access for this page' : '当前页面未授予会话操作权限'}</p>
           ) : (
@@ -3049,24 +3290,25 @@ function ChatBody(props: Props) {
                   </div>
                 )}
                 <fieldset className="seg" aria-label={en ? 'Conversation mode' : '会话模式'}>
-                  {allowedModes.map((m) => (
-                    <button
-                      type="button"
-                      disabled={unavailable || (m === 'work' && !props.workMode)}
-                      onClick={() => write(value, m)}
-                      aria-pressed={mode === m}
-                      title={
-                        m === 'work' && !props.workMode
-                          ? en
-                            ? 'Update the local gateway to use Work.'
-                            : '请更新本机网关后使用 Work。'
-                          : modeInfo[m][enIndex]
-                      }
-                      key={m}
-                    >
-                      {textModes[m]}
-                    </button>
-                  ))}
+                  {!loadingModes &&
+                    allowedModes.map((m) => (
+                      <button
+                        type="button"
+                        disabled={unavailable || (m === 'work' && !props.workMode)}
+                        onClick={() => write(value, m)}
+                        aria-pressed={mode === m}
+                        title={
+                          m === 'work' && !props.workMode
+                            ? en
+                              ? 'Update the local gateway to use Work.'
+                              : '请更新本机网关后使用 Work。'
+                            : modeInfo[m][enIndex]
+                        }
+                        key={m}
+                      >
+                        {textModes[m]}
+                      </button>
+                    ))}
                 </fieldset>
                 <PermissionPicker
                   key={JSON.stringify([
@@ -3104,6 +3346,8 @@ function ChatBody(props: Props) {
                 />
                 <span className="spacer" />
                 <ContextMeter
+                  key={'window-' + tuning.scope}
+                  tuning={tuning}
                   en={en}
                   head={props.active ? headPage : undefined}
                   text={value}
@@ -3130,7 +3374,7 @@ function ChatBody(props: Props) {
                     ref={modelButton}
                     className="model-picker-trigger"
                     aria-label={en ? 'Choose model for this conversation' : '选择本会话模型'}
-                    aria-haspopup={modelOptions.length ? 'menu' : 'dialog'}
+                    aria-haspopup={hasModelMenu ? 'menu' : 'dialog'}
                     aria-expanded={modelOpen}
                     aria-controls={modelOpen ? 'conversation-model-menu' : undefined}
                     disabled={
@@ -3150,7 +3394,7 @@ function ChatBody(props: Props) {
                           : '连接模型'
                     }
                     onClick={() => {
-                      if (modelOptions.length) setModelOpen((open) => !open);
+                      if (hasModelMenu) setModelOpen((open) => !open);
                       else props.connectModel();
                     }}
                   >
@@ -3166,6 +3410,9 @@ function ChatBody(props: Props) {
                             : '连接模型'
                         : (activeModel?.model ?? (en ? 'Choose model' : '选择模型'))}
                     </span>
+                    {tuning.reasoning && (
+                      <small className="effort-value">{effortLabel(tuning.reasoning, en)}</small>
+                    )}
                     {models.enabled && <Icon name="down" size={14} />}
                   </button>
                   {modelOpen && (
@@ -3176,6 +3423,33 @@ function ChatBody(props: Props) {
                       role="menu"
                       aria-label={en ? 'Conversation model' : '会话模型'}
                     >
+                      {tuning.enabled && (
+                        <fieldset className="effort-picker" aria-label={en ? 'Reasoning effort' : '推理强度'}>
+                          <strong>{en ? 'Reasoning effort' : '推理强度'}</strong>
+                          {tuning.efforts.length ? (
+                            <div>
+                              {[undefined, ...tuning.efforts].map((level) => (
+                                <button
+                                  key={level ?? 'default'}
+                                  type="button"
+                                  role="menuitemradio"
+                                  data-effort={level ?? 'default'}
+                                  aria-checked={tuning.reasoning === level}
+                                  onClick={() => {
+                                    tuning.setReasoning(level);
+                                    setModelOpen(false);
+                                    modelButton.current?.focus({ preventScroll: true });
+                                  }}
+                                >
+                                  {effortLabel(level, en)}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <small>{en ? 'Model default only' : '此模型仅使用默认强度'}</small>
+                          )}
+                        </fieldset>
+                      )}
                       <strong className="model-picker-heading">
                         {en ? 'Conversation model' : '会话模型'}
                       </strong>
@@ -3253,7 +3527,25 @@ function ChatBody(props: Props) {
                   className="primary send"
                   aria-busy={!!queuedSend}
                   data-preparing={preparingSend}
-                  title={queuedSend ? (en ? 'Sending…' : '正在发送…') : undefined}
+                  title={
+                    queuedSend
+                      ? en
+                        ? 'Sending…'
+                        : '正在发送…'
+                      : followUp
+                        ? followUp.mode === 'steer'
+                          ? en
+                            ? 'Steer current task'
+                            : '引导当前任务'
+                          : en
+                            ? 'Add to queue'
+                            : '加入队列'
+                        : concurrent
+                          ? en
+                            ? 'Send to Main'
+                            : '交给 Main 调度'
+                          : undefined
+                  }
                   aria-label={en ? 'Send' : '发送'}
                   disabled={
                     unavailable ||

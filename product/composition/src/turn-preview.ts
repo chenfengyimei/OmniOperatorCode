@@ -4,7 +4,8 @@ import type { Journal } from '@omnioperator/product-store';
 import { type TurnPreview, turnPreview, type WebCommand } from '@omnioperator/wb-contracts';
 import { TargetError } from './build-target.js';
 import type { Connections } from './connections.js';
-import { buildCapacity, prepareBuild } from './engineering.js';
+import { budgetCenter } from './dispatch-budget.js';
+import { buildCapacity, prepareBuild, requiredRequests } from './engineering.js';
 import { investigation, isInvestigation } from './investigation.js';
 import { modelCheck } from './settings.js';
 import { turnBudget } from './turn-budget.js';
@@ -70,9 +71,10 @@ export function previewTurn(
         check: selected ? 'file' : spec.terminal?.port ? 'service' : spec.terminal ? 'terminal' : 'suite',
         environment: spec.bridge ? 'bridge' : 'container',
         tools: assessment.need.tools,
-        requests: assessment.need.requests,
+        requests: requiredRequests(spec, b.text),
         available: perRun.tools,
       });
+      if (view.requests > budgetCenter(db).policy.requests) view.issue = 'budget';
       if (!assessment.fits) view.issue = assessment.issues.includes('coverage') ? 'coverage' : 'budget';
     }
     if (view.issue === 'none' && !budget.fits) view.issue = 'budget';

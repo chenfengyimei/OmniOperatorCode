@@ -2,6 +2,7 @@ import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-co
 import { validate } from '@omnioperator/pd-contracts';
 import { cleanText, pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import type { Exchange } from './model-context.js';
 import { buildAnswer } from './main-report.js';
 
 // The caller owns the command transaction, including any branch or Worker binding.
@@ -20,8 +21,6 @@ export function createConversation(db: Journal, trust: number, title: string, pa
   db.event({ kind: 'conversation.created', subject: c.id, revision: 1, session: c.id });
   return c;
 }
-
-export type Exchange = { input: string; answer: string };
 
 // Web-created titles can be prefixes of a message. Treat them as content
 // even on routes that return only conversation metadata.
@@ -78,7 +77,7 @@ export function saveBranch(db: Journal, session: string, trust: number, exchange
 }
 
 // Reuse the same trust-filtered ordering as WB08. A prompt or a new branch
-// needs the last twelve completed exchanges, not every run in the project.
+// uses a separately bounded read. Only the branch snapshot is fixed at twelve.
 export function conversationHistory(db: Journal, session: string, trust: number, limit = 12) {
   const history: Exchange[] = [];
   let offset: number | null = 0;

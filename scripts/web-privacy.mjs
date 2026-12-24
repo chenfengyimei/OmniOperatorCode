@@ -179,8 +179,8 @@ try {
   const secret = 'Synthetic-example-not-for-export';
   await text.fill(secret);
   if (kit) await tab.locator('.outbound summary').click();
-  else await tab.locator('.context-meter [role=img]').focus();
-  await tab.getByText(/最近至多 12 轮/).waitFor();
+  else await tab.locator('.context-meter .window-trigger').focus();
+  await tab.getByText(kit ? /最近至多 12 轮/ : /请求可能包含历史对话与所选引用/).waitFor();
   await btn(/^(?:Chat|规划)$/, tab.locator('.composer .seg')).click();
   await btn('发送').click();
   if (kit) await btn('查看审批范围').click();

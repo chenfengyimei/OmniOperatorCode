@@ -54,16 +54,31 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             return runs.get(id);
           },
           models,
-          (input, binding, direct, saveToProject) => {
-            const intent = direct
+          (input, binding, direct, saveToProject, followUp, family, budgetPrompt) => {
+            const intent: unknown[] = direct
               ? ['work.submit', input, binding ?? null]
               : binding
                 ? ['runs.submit', input, binding]
                 : ['runs.submit', input];
+            if (family) intent.push({ family });
+            if (budgetPrompt) intent.push({ budgetPrompt });
             const id = db.command(
               input.key,
-              saveToProject === undefined ? intent : [...intent, { saveToProject }],
-              () => runs.submit(input, undefined, binding, direct, true, saveToProject),
+              saveToProject === undefined
+                ? intent
+                : [...intent, { saveToProject, ...(followUp && { followUp }) }],
+              () =>
+                runs.submit(
+                  input,
+                  undefined,
+                  binding,
+                  direct,
+                  true,
+                  saveToProject,
+                  followUp,
+                  family,
+                  budgetPrompt,
+                ),
             );
             if (saveToProject === undefined) runs.wake();
             return runs.get(id);
@@ -75,6 +90,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             return runs.get(id);
           },
           runs.wake,
+          runs.route,
         ),
       );
     if (r.method === 'collaboration.v1')
@@ -102,6 +118,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('next-intervention', c.id);
             db.remove('session-pin', c.id);
             db.remove('session-permission', c.id);
+            db.remove('session-family', c.id);
           }
           db.remove('workspace', 'index');
           db.remove('workspace', 'identities');
@@ -155,18 +172,24 @@ export function projectHost(root: string, directory: string, initial: ProductPro
           db.remove('next-intervention', c.id);
           db.remove('session-model', c.id);
           db.remove('session-model-id', c.id);
+          db.remove('session-tuning', c.id);
+          db.remove('context-usage', c.id);
           db.remove('branch', c.id);
           db.remove('branch-scope', c.id);
           db.remove('title-scope', c.id);
           db.remove('session-pin', c.id);
           db.remove('worker-source', c.id);
           db.remove('session-permission', c.id);
+          db.remove('session-family', c.id);
           db.redact(c.id);
           for (const run of all) {
             db.remove('input', run.id);
             db.remove('worker-thread', run.id);
             db.remove('worker-roster', run.id);
+            db.remove('budget-offer', run.id);
+            db.remove('turn-tuning', run.id);
             db.remove('run-after', run.id);
+            db.remove('message-route', run.id);
             db.remove('worker-memory', run.id);
             db.remove('team-steps', run.id);
             db.remove('worker-steps', run.id);

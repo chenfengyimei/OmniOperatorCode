@@ -58,22 +58,40 @@ const group = {
     ['payment.js', 'const checkoutVersion = 2;'],
   ],
 };
+const manyFiles = Array.from({ length: 6 }, (_, i) => 'part' + (i + 1) + '.js');
+const large = {
+  text: '修改 ' + manyFiles.join('、') + '，把版本从 1 改成 2。',
+  base: manyFiles.map((f, i) => [f, 'const v' + i + ' = 1;']),
+  final: manyFiles.map((f, i) => [f, 'const v' + i + ' = 2;']),
+  summary: '六个模块已完成修改。',
+};
+const budgetQuestion = '只问一下，现在需要我决定什么？';
+const budgetAnswer = '本轮可以临时增加并行的 Worker，也可以按现有额度分批处理。';
+const mainCorrection = '纠正一下，开头请用晨光。';
+const workerCorrection = '保留晨光，第二行开头改用细雨。';
+const workCorrection = '修改开头，请用日出。';
 const standalone = {
+  guided: true,
   file: 'cloud.txt',
   text: '使用子代理分析，修改 cloud.txt，把清晨改为早晨。',
   original: content.replaceAll('雨', '云'),
-  content: content.replaceAll('雨', '云').replace('清晨', '早晨'),
-  note: '云景开头改为早晨。',
+  content: content.replaceAll('雨', '云').replace('清晨', '日出'),
+  note: '云景开头改为日出。',
 };
+const chatIntro = '你好，今天想讨论一个方案。';
+const chatAnswer = '可以，我们先讨论方案。';
+const secondQuestion = '现在做到哪一步了？';
+const secondAnswer = '开发任务仍在继续，刚才的消息没有打断它。';
 const progressQuestion = '目前进度如何？';
 const progressAnswer = 'Worker 仍在处理本次请求。';
 const firstEdit = {
+  guided: true,
   file,
   original: content,
-  content: content.replace('清晨', '早晨'),
+  content: content.replace('清晨', '晨光').replace('雨点', '细雨'),
   text: '修改 rain.txt，把清晨改成早晨。',
   prior: '雨景短句',
-  note: '开头已调整为早晨。',
+  note: '前两行已调整为晨光和细雨。',
 };
 const nextEdit = {
   file,
@@ -121,6 +139,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     // Only release a step after the browser actually displays it. No fixed
     // delay can prove that the UI updates before a build returns.
     group,
+    large,
     edits: [firstEdit, nextEdit, standalone],
     directChild: () => ({
       model: 'offline',
@@ -137,10 +156,20 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       },
     }),
     onFailure: (error) => writeFileSync(join(process.cwd(), '..', 'failure'), error.stack),
+    beforeAssignment: async (edit) => {
+      if (edit?.text !== firstEdit.text) return;
+      const flag = join(process.cwd(), '..', 'release-dispatch');
+      for (let i = 0; i < 400 && !existsSync(flag); i++) await delay(25);
+      assert(existsSync(flag));
+    },
     afterCall: async (name, edit) => {
-      if (edit && edit.text === firstEdit.text && name === 'read') {
-        const flag = join(process.cwd(), '..', 'release-change');
-        for (let i = 0; i < 1000 && !existsSync(flag); i++) await delay(30);
+      if (edit?.guided && name === 'read') {
+        const flag = join(
+          process.cwd(),
+          '..',
+          edit.text === firstEdit.text ? 'release-change' : 'release-work',
+        );
+        for (let i = 0; i < 1800 && !existsSync(flag); i++) await delay(30);
         assert(existsSync(flag));
       }
       const signal = join(process.cwd(), '..', 'seen-' + name);
@@ -171,22 +200,117 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     mkdirSync(screenshot, { recursive: true });
     await page.screenshot({ path: join(screenshot, name + '.png') });
   };
-  let calls = 0;
+  const firstResponse = Promise.withResolvers();
+  const firstAsked = Promise.withResolvers();
+  let calls = 0,
+    guided = 0;
+  let moduleCalls = 0,
+    peakModules = 0,
+    developing = 0;
   const server = createServer(async (req, res) => {
     let data = '';
     for await (const chunk of req) data += chunk;
     const body = JSON.parse(data);
     assert.equal(req.url, '/v1/chat/completions');
-    assert(!req.headers.authorization && !body.tools?.length);
+    assert(!req.headers.authorization);
+    if (body.tools?.length) {
+      assert.deepEqual(
+        body.tools.map((t) => t.function.name),
+        ['edit'],
+      );
+      const message = body.messages.at(-1);
+      assert.equal(message.role, 'user');
+      const latest = JSON.parse(JSON.parse(body.messages.at(-2).content).untrustedData);
+      const corrections = JSON.parse(message.content).userCorrections;
+      const expected = ++guided === 1 ? [mainCorrection, workerCorrection] : [workCorrection];
+      assert.deepEqual(
+        corrections,
+        expected.map((text) => ({ text, files: [latest.file] })),
+      );
+      let after = latest.text;
+      for (const { text } of corrections) {
+        if (text === mainCorrection) after = after.replace('清晨', '晨光');
+        if (text === workerCorrection) after = after.replace('雨点', '细雨');
+        if (text === workCorrection) after = after.replace('清晨', '日出');
+      }
+      const args = { file: latest.file, expected: latest.digest, before: latest.text, after };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const frame of [
+        {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'guided-edit',
+                    type: 'function',
+                    function: { name: 'edit', arguments: JSON.stringify(args) },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+        { choices: [], usage: { prompt_tokens: 64, completion_tokens: 32, total_tokens: 96 } },
+      ])
+        res.write('data: ' + JSON.stringify(frame) + '\n\n');
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    const hello = data.includes(chatIntro);
     const research = body.messages[0].content.includes('disposable investigation subagent');
     const developer = body.messages[0].content.includes('module developer');
+    const question = data.includes(budgetQuestion) && body.messages[0].content.includes('Main in Super mode');
     const combined = data.includes(group.text);
+    const many = data.includes(large.text);
     let groupReply;
-    if (combined) {
+    if (question) {
+      const progress = body.messages.findLast((m) => m.content.includes('Current work in this session'));
+      const prompt = Object.values(JSON.parse(progress.content)).find(
+        (field) => typeof field === 'string' && field.includes('Current work in this session'),
+      );
+      const status = JSON.parse(prompt.match(/Current work in this session .*?: (\[.*\])/)[1]);
+      const { state, pendingWorkerLimit } = status[0];
+      assert.equal(state, 'queued');
+      assert.equal(pendingWorkerLimit.current, 5);
+      assert.equal(pendingWorkerLimit.requested, 6);
+      assert(pendingWorkerLimit.expires > Date.now());
+      assert.deepEqual(Object.keys(pendingWorkerLimit).sort(), ['current', 'expires', 'requested']);
+      groupReply = budgetAnswer;
+    } else if (many) {
+      if (data.includes('Approved worker routing')) {
+        assert(manyFiles.every((file) => data.includes(file)));
+        groupReply = JSON.stringify({ profile: 'developer', objective: large.text });
+      } else if (developer) {
+        const file = manyFiles.find((_, i) => data.includes('const v' + i + ' = 1;'));
+        assert(file);
+        moduleCalls++;
+        peakModules = Math.max(peakModules, ++developing);
+        await delay(180);
+        developing--;
+        groupReply = JSON.stringify({
+          summary: file + ' 已升级到版本 2。',
+          edits: [{ file, before: '= 1', after: '= 2' }],
+        });
+      } else {
+        assert(data.includes('untrustedWorkerProposals') && data.includes(large.summary));
+        groupReply = '六个模块的版本号都改为 2。';
+      }
+    } else if (combined) {
       if (data.includes('Approved worker routing')) {
         assert(data.includes('auth.js') && data.includes('payment.js') && data.includes('workerId'));
         groupReply = JSON.stringify({ profile: 'developer', objective: group.text });
       } else if (research || developer) {
+        if (developer) {
+          moduleCalls++;
+          peakModules = Math.max(peakModules, ++developing);
+          await new Promise((resolve) => setTimeout(resolve, 130));
+          developing--;
+        }
         const login = data.includes('loginVersion');
         assert.notEqual(login, data.includes('checkoutVersion'));
         const file = login ? 'auth.js' : 'payment.js';
@@ -205,10 +329,19 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const progress =
       (data.includes(progressQuestion) && body.messages[0].content.includes('Current work')) ||
       data.includes('Current work in this session');
+    if (progress || (hello && data.includes('请问')))
+      assert(body.messages[0].content.includes('Main in Super mode'));
     const editing = [firstEdit, nextEdit].find((e) => data.includes(e.text));
-    if (combined) assert(groupReply);
+    if (hello) assert(!body.tools?.length);
+    else if (combined || question || many) assert(groupReply);
     else if (progress) {
       assert(data.includes(progressQuestion) && data.includes('running'));
+      if (data.includes(secondQuestion)) assert(data.includes(progressAnswer));
+      else {
+        assert(existsSync(join(base, 'release-dispatch')));
+        firstAsked.resolve();
+        await firstResponse.promise;
+      }
     } else if (editing) {
       assert(body.messages[0].content.includes('reporting a verified isolated candidate'));
       assert(data.includes(editing.note));
@@ -233,17 +366,21 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
           {
             index: 0,
             delta: {
-              content: combined
-                ? groupReply
-                : progress
-                  ? progressAnswer
-                  : editing
-                    ? editing.note
-                    : follow
-                      ? workerAnswer
-                      : inspect
-                        ? analysis
-                        : '## 已完成\n\n' + summary + '\n\n- **文件** `rain.txt`\n- **内容** 10 行短句',
+              content: hello
+                ? chatAnswer
+                : combined || question || many
+                  ? groupReply
+                  : progress
+                    ? data.includes(secondQuestion)
+                      ? secondAnswer
+                      : progressAnswer
+                    : editing
+                      ? editing.note
+                      : follow
+                        ? workerAnswer
+                        : inspect
+                          ? analysis
+                          : '## 已完成\n\n' + summary + '\n\n- **文件** `rain.txt`\n- **内容** 10 行短句',
             },
             finish_reason: null,
           },
@@ -300,6 +437,45 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     page.on('pageerror', (e) => errors.push(e.message));
     page.setDefaultTimeout(10000);
     const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
+    async function checkMessage(turn, expected, name) {
+      const bubble = turn.locator('.question');
+      const actions = turn.locator('.question-actions');
+      const copy = button('复制消息', actions);
+      const opacity = () =>
+        actions.evaluate(async (el) => {
+          await Promise.all(el.getAnimations().map((animation) => animation.finished));
+          return getComputedStyle(el).opacity;
+        });
+      // Exercise the real click without changing the user's system clipboard.
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (value) => {
+              window.copiedMessage = value;
+            },
+          },
+        });
+      });
+      await bubble.scrollIntoViewIfNeeded();
+      await page.mouse.move(1, 1);
+      assert.equal(await opacity(), '0');
+      const before = await turn.boundingBox();
+      await bubble.hover();
+      assert.equal(await opacity(), '1');
+      const time = actions.locator('time');
+      assert.match(await time.textContent(), /^([01]\d|2[0-3]):[0-5]\d$/);
+      assert((await time.boundingBox()).x < (await copy.boundingBox()).x);
+      await capture(name);
+      await copy.hover();
+      assert.equal(await opacity(), '1');
+      await copy.click();
+      await actions.getByText('已复制').waitFor();
+      assert.equal(await page.evaluate(() => window.copiedMessage), expected);
+      await page.mouse.move(1, 1);
+      assert.equal(await opacity(), '0');
+      assert.equal((await turn.boundingBox()).height, before.height);
+    }
     async function click(action, locator) {
       const wait = page.waitForResponse(
         (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === action,
@@ -331,8 +507,19 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       approvals = 0,
       submits = 0;
     const stepReads = [];
+    let lostBudget,
+      decisions = 0;
+    let lostRoute,
+      routeChecks = 0,
+      routes = 0;
     await page.route('**/workbench/v1', async (route) => {
       const { request, body } = route.request().postDataJSON();
+      if (body.action === 'decideBudget' && ++decisions === 3) {
+        lostBudget = body.key;
+        const receipt = await (await route.fetch({ maxRetries: 0 })).json();
+        assert(receipt.ok && receipt.result.id === body.run);
+        return route.abort();
+      }
       if (body.action === 'workerStep') stepReads.push(body);
       if (body.action === 'create' && ++creates === 1) {
         createKey = body.key;
@@ -340,7 +527,18 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         return route.abort();
       }
       if (body.action === 'lookup' && createKey && body.intent === createKey) createChecks++;
-      if (body.action === 'submit') submits++;
+      if (body.action === 'submit') {
+        submits++;
+        assert(['super', 'direct'].includes(body.family));
+        if (body.family === 'super') assert(!body.followUp);
+      }
+      if (body.action === 'routeMessage' && ++routes === 1) {
+        lostRoute = body.key;
+        const result = await (await route.fetch({ maxRetries: 0 })).json();
+        assert(result.ok && result.result.id === body.run);
+        return route.abort();
+      }
+      if (body.action === 'lookup' && lostRoute && body.intent === lostRoute) routeChecks++;
       if (body.action === 'retrySubagent') {
         assert.equal(++retries, 1);
         retryKey = body.key;
@@ -394,6 +592,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(response.request().postDataJSON().body.saveToProject, 0);
     const submitted = (await response.json()).result;
     assert.equal(submitted.mode, 'build');
+    assert.equal(response.request().postDataJSON().body.family, 'super');
     const run = p.run(submitted.id);
     const turn = page.locator('main .thread .chat [data-turn="' + run.id + '"]');
     const approve = button('允许并保存', turn);
@@ -403,6 +602,22 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.match(await approval.textContent(), /rain\.txt.*10 行非空文本/s);
     assert.match(await approval.textContent(), /额外调用一次模型/);
     await capture('01-approval');
+    await checkMessage(turn, text, '01-message');
+    const thread = await call({ action: 'thread', session: submitted.session, after: 0, watermark: 0 });
+    assert.equal(
+      await turn.locator('.question-actions time').getAttribute('datetime'),
+      new Date(thread.items[0].created).toISOString(),
+    );
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    const copy = button('复制消息', turn);
+    assert(await copy.evaluate((el) => el.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    await turn.locator('.question-actions').getByText('请手动复制').waitFor();
+    await page.evaluate(() => {
+      delete navigator.clipboard;
+    });
     await Promise.all([
       page.waitForRequest(
         (r) =>
@@ -545,6 +760,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await capture('02-main');
     await link.click();
     await worker.getByText(note, { exact: true }).waitFor();
+    const assignment = worker.locator('[data-turn="' + run.id + '"]');
+    await checkMessage(assignment, await assignment.locator('.question').textContent(), '03-assignment');
     await worker.locator('.tool-disclosure').filter({ hasText: '测试通过' }).click();
     assert.equal(await worker.locator('.tool-activity-row bdi').count(), 2);
     assert.equal(await worker.locator('.text li code').textContent(), file);
@@ -668,6 +885,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(follow.mode, 'ask');
     await worker.getByText(workerAnswer, { exact: true }).first().waitFor();
     assert.equal(await worker.locator('[data-turn="' + follow.id + '"] .tool-activity').count(), 0);
+    await checkMessage(worker.locator('[data-turn="' + follow.id + '"]'), workerQuestion, '08-message');
+    assert.equal(await editor.inputValue(), '主会话草稿');
     await capture('08-worker-reply');
     await page.reload();
     await worker.getByText(workerAnswer, { exact: true }).first().waitFor();
@@ -697,18 +916,55 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await mainOnly();
     await button('返回主会话', worker).click();
     await button('Super', page.locator('main .composer .seg')).click();
+    const modeButtons = page.locator('main .composer .seg button');
+    const modes = async (expected) => {
+      await modeButtons.first().waitFor();
+      assert.deepEqual(await modeButtons.allTextContents(), expected);
+    };
+    await modes(['Super']);
+    let currentSession = submitted.session;
     async function sendHere(value) {
       await editor.fill(value);
       const job = await click('submit', page.locator('main .composer .send:enabled'));
-      assert.equal(job.session, submitted.session);
+      if (currentSession) assert.equal(job.session, currentSession);
+      else currentSession = job.session;
       return { job, turn: page.locator('main [data-turn="' + job.id + '"]') };
     }
     const opening = await sendHere(firstEdit.text);
     await click('decide', button('允许并保存', opening.turn));
-    await button('查看 Worker 会话', opening.turn).waitFor();
     const now = await sendHere(progressQuestion);
     assert.equal(now.job.mode, 'ask');
+    const again = await sendHere(secondQuestion);
+    const beforeDispatch = await call({
+      action: 'thread',
+      session: submitted.session,
+      after: 0,
+      watermark: 0,
+    });
+    assert.deepEqual(
+      beforeDispatch.items.slice(0, 3).map((r) => r.state),
+      ['queued', 'queued', 'running'],
+    );
+    await again.turn.locator('.question').waitFor();
+    assert.equal(await page.locator('main .message-queue').count(), 0);
+    assert(!/排队|引导/.test(await now.turn.textContent()));
+    writeFileSync(join(base, 'release-dispatch'), '');
+    await Promise.race([
+      firstAsked.promise,
+      once(AbortSignal.timeout(8000), 'abort').then(() => assert.fail('Dispatch did not wake Main')),
+    ]);
+    const concurrent = await call({ action: 'thread', session: submitted.session, after: 0, watermark: 0 });
+    assert.equal(concurrent.family, 'super');
+    assert.equal(concurrent.activeWork, opening.job.id);
+    assert.equal(concurrent.items.find((r) => r.id === now.job.id)?.state, 'running');
+    assert.equal(concurrent.items.find((r) => r.id === again.job.id)?.state, 'queued');
+    await again.turn.locator('.question').waitFor();
+    assert.equal(await page.locator('.message-queue').count(), 0);
+    assert(!/排队|引导/.test(await again.turn.textContent()));
+    firstResponse.resolve();
     await now.turn.getByText(progressAnswer, { exact: true }).waitFor();
+    await again.turn.getByText(secondAnswer, { exact: true }).waitFor();
+    await button('查看 Worker 会话', opening.turn).waitFor();
     assert.equal(
       await button('Super', page.locator('main .composer .seg')).getAttribute('aria-pressed'),
       'true',
@@ -719,10 +975,78 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(queuedThread.items.find((r) => r.id === queued.job.id).state, 'queued');
     assert.equal(queuedThread.items.find((r) => r.id === opening.job.id).state, 'running');
     assert.equal(readFileSync(join(path, file), 'utf8'), content);
-    await capture('10-discussion-and-queue');
+    const row = (job) => page.locator('[data-message="' + job.id + '"]');
+    assert.equal(queuedThread.queue, undefined);
+    assert.equal(queuedThread.items[0].dispatch.state, 'scheduled');
+    await queued.turn.locator('[data-dispatch=scheduled]').waitFor();
+    await capture('10-discussion');
+    const change = await sendHere(mainCorrection);
+    await change.turn.locator('[data-dispatch=updating]').waitFor();
+    assert.match(await change.turn.textContent(), new RegExp(stable.slice(0, 8)));
+    assert.equal(await page.locator('main .message-queue,main .guided-message').count(), 0);
+    await modes(['Super']);
+    await capture('10-main-updates');
+    await button('查看 Worker 会话', opening.turn).click();
+    await button('Work', composer).click();
+    const longMessage = '下一项，修改 rain.txt。' + '内容'.repeat(280) + '全文结束';
+    await workerEditor.fill(longMessage);
+    const cancel = { job: await click('submit', composer.locator('.send:enabled')) };
+    await button('查看排队消息', row(cancel.job)).click();
+    assert.equal(await page.locator('.queue-detail').textContent(), longMessage);
+    await page.keyboard.press('Escape');
+    await button('引导', row(cancel.job)).click();
+    await button('等待引导', row(cancel.job)).waitFor();
+    assert.equal(routes, 1);
+    assert(routeChecks >= 1);
+    await click('routeMessage', button('等待引导', row(cancel.job)));
+    await button('引导', row(cancel.job)).waitFor();
+    await workerEditor.fill(workerCorrection);
+    const directed = await click('submit', composer.locator('.send:enabled'));
+    assert.equal(directed.session, direct.session);
+    assert.equal(directed.mode, 'work');
+    await button('引导', row(directed)).waitFor();
+    assert.equal(await worker.locator('.queued-message').count(), 2);
+    await row(directed).locator('.queue-grip').press('ArrowUp');
+    await worker.locator('.queued-message:first-child[data-message="' + directed.id + '"]').waitFor();
+    await capture('10-worker-order');
+    await click('routeMessage', button('移出队列', row(cancel.job)));
+    await row(cancel.job).waitFor({ state: 'detached' });
+    assert.equal(await worker.locator('.queued-message').count(), 1);
+    await click('routeMessage', button('引导', row(directed)));
+    await button('等待引导', row(directed)).waitFor();
+    await capture('10-worker-steering');
+    await button('返回主会话', worker).click();
+    if (await page.locator('main .latest').isVisible()) await page.locator('main .latest').click();
+    await queued.turn.locator('[data-dispatch=scheduled]').waitFor();
     writeFileSync(join(base, 'release-change'), '');
+    const nextRun = await p.run(queued.job.id).result(AbortSignal.timeout(10000));
+    assert.equal(nextRun.state, 'approval', JSON.stringify(nextRun));
+    if (!(await queued.turn.count())) await page.locator('main .latest').click();
     await button('允许并保存', queued.turn).waitFor();
     assert.equal(readFileSync(join(path, file), 'utf8'), firstEdit.content);
+    assert.equal(guided, 1);
+    if (!(await opening.turn.count())) await page.locator('main .older').click();
+    await opening.turn.locator('.tool-disclosure').click();
+    await opening.turn
+      .locator('.tool-activity-row')
+      .filter({ hasText: 'Main 已向 Worker 补充要求' })
+      .waitFor();
+    await capture('10-main-dispatch');
+    if (await page.locator('main .latest').isVisible()) await page.locator('main .latest').click();
+    const submittedChanges = await call({
+      action: 'thread',
+      session: submitted.session,
+      after: 0,
+      watermark: 0,
+    });
+    assert.equal(submittedChanges.items.find((r) => r.id === change.job.id)?.dispatch?.state, 'included');
+    await change.turn.locator('[data-dispatch=included]').waitFor();
+    assert(!/引导|排队|取消/.test(await change.turn.textContent()));
+    assert.equal(
+      (await call({ action: 'thread', session: direct.session, after: 0, watermark: 0 })).items[0].routed,
+      'guided',
+    );
+    assert.equal(await row(cancel.job).count(), 0);
     await click('decide', button('允许并保存', queued.turn));
     await queued.turn.getByText(nextEdit.note, { exact: true }).first().waitFor();
     for (const { job } of [opening, queued]) {
@@ -751,7 +1075,28 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await page.reload();
     await editor.waitFor();
     await button('Super', page.locator('main .composer .seg')).click();
+    await button('打开设置').click();
+    const budgetSettings = page.locator('dialog.settings-dialog');
+    await button('预算中心', budgetSettings.locator('.settings-nav')).click();
+    const workerLimit = budgetSettings.locator('input[name=workers]');
+    assert.equal(await workerLimit.inputValue(), '5');
+    await workerLimit.fill('1');
+    await button('保存调度预算', budgetSettings).click();
+    await budgetSettings.getByText('已保存调度预算').waitFor();
+    await button('关闭设置').click();
+    const offer = page.locator('main .budget-request');
     const groupJob = await sendHere(group.text);
+    await offer.getByText('1 → 2 个 Worker').waitFor();
+    assert.equal(moduleCalls, 0);
+    assert.equal(await button('允许并保存', groupJob.turn).count(), 0);
+    await page.reload();
+    await offer.getByText('1 → 2 个 Worker').waitFor();
+    assert.match(await offer.textContent(), /auth.js.*payment.js/);
+    assert(await editor.isEnabled());
+    await capture('budget-request');
+    const approved = await click('decideBudget', button('同意本轮提额', offer));
+    assert.equal(approved.id, groupJob.job.id);
+    await offer.waitFor({ state: 'hidden' });
     await click('decide', button('允许并保存', groupJob.turn));
     const groupResult = await p.run(groupJob.job.id).result(AbortSignal.timeout(12000));
     assert.equal(
@@ -767,6 +1112,9 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       session: submitted.session,
       run: groupJob.job.id,
     });
+    assert.equal(peakModules, 2);
+    assert.equal(moduleCalls, 2);
+    assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 1);
     assert.equal(roster.members.length, 2);
     assert.equal(roster.steps.length, 4);
     assert(roster.steps.every((s) => s.state === 'completed'));
@@ -792,19 +1140,247 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       await capture('13-module-' + i);
     }
     await button('返回主会话', worker).click();
+    async function newSession() {
+      await button('在当前项目新建会话').click();
+      await page.waitForURL(/\/c\/new$/);
+      await modes(['Super', 'Work', 'Chat']);
+      currentSession = undefined;
+    }
+    // A second, independent run over reset temporary inputs must request
+    // again. Declining keeps the same two tasks and never overlaps them.
+    for (const [file, value] of group.base) writeFileSync(join(path, file), value);
+    await call({ action: 'scan', key: crypto.randomUUID() });
+    await newSession();
+    await page.reload();
+    await editor.waitFor();
+    peakModules = 0;
+    const batched = await sendHere(group.text);
+    await offer.getByText('1 → 2 个 Worker').waitFor();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await capture('budget-request-mobile');
+    assert(await offer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await page.setViewportSize({ width: 1440, height: 970 });
+    // A concurrent settings change must not rewrite this pending decision.
+    await button('打开设置').click();
+    await button('预算中心', budgetSettings.locator('.settings-nav')).click();
+    await workerLimit.fill('3');
+    await button('保存调度预算', budgetSettings).click();
+    await budgetSettings.getByText('已保存调度预算').waitFor();
+    await button('关闭设置').click();
+    await offer.getByText('1 → 2 个 Worker').waitFor();
+    const declined = await click('decideBudget', button('拒绝，分批执行', offer));
+    assert.equal(declined.id, batched.job.id);
+    await click('decide', button('允许并保存', batched.turn));
+    await batched.turn.getByText('登录和支付两个模块的版本号都改为 2。', { exact: true }).first().waitFor();
+    assert.equal(moduleCalls, 4);
+    assert.equal(peakModules, 1);
+    assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 3);
+    for (const [file, value] of group.final) assert.equal(readFileSync(join(path, file), 'utf8'), value);
+    await capture('budget-batched');
+    console.log(
+      'Budget center: reload retained the offer, approve peaked at 2, decline at 1, both tasks saved both modules.',
+    );
+    await newSession();
     await button('Work', page.locator('main .composer .seg')).click();
     const work = await sendHere(standalone.text);
     assert.equal(work.job.mode, 'work');
     await click('decide', button('允许并保存', work.turn));
+    await work.turn.locator('.tool-disclosure').waitFor();
+    await modes(['Work', 'Chat']);
+    const pending = [];
+    const order = async (expected) => {
+      const ids = expected.map(({ job }) => job.id);
+      await page.waitForFunction(
+        (wanted) =>
+          JSON.stringify(
+            Array.from(document.querySelectorAll('.queued-message'), (el) => el.dataset.message),
+          ) === JSON.stringify(wanted),
+        ids,
+      );
+      const head = await call({ action: 'thread', session: work.job.session, after: 0, watermark: 0 });
+      assert.equal(head.family, 'direct');
+      assert.equal(head.activeWork, work.job.id);
+      assert.deepEqual(
+        head.queue.map((item) => item.id),
+        ids,
+      );
+    };
+    for (const name of ['测试消息 1', '测试消息 2', '测试消息 3']) pending.push(await sendHere(name));
+    await order(pending);
+    const [one, two, three] = pending;
+    const grip = (job) => row(job).locator('.queue-grip');
+    const box = await grip(one.job).boundingBox();
+    const dest = await grip(three.job).boundingBox();
+    await page.mouse.move(box.x + 10, box.y + 11);
+    await page.mouse.down();
+    await page.mouse.move(dest.x + 10, dest.y + 11, { steps: 8 });
+    await row(three.job).and(page.locator('[data-drop=after]')).waitFor();
+    await capture('14-moving');
+    await page.mouse.up();
+    await order([two, three, one]);
+    const four = await sendHere('测试消息 4');
+    await order([two, three, one, four]);
+    await page.reload();
+    await order([two, three, one, four]);
+    await modes(['Work', 'Chat']);
+    await capture('14-reordered');
+    await grip(four.job).press('ArrowUp');
+    await order([two, three, four, one]);
+    for (const item of [three, one, four, two]) {
+      await click('routeMessage', button('移出队列', row(item.job)));
+      await row(item.job).waitFor({ state: 'detached' });
+    }
+    const adjust = await sendHere(workCorrection);
+    await button('引导', row(adjust.job)).waitFor();
+    assert.equal(await editor.inputValue(), '');
+    await page.reload();
+    await button('引导', row(adjust.job)).waitFor();
+    await capture('14-work-queue');
+    const firstQueued = await sendHere('修改 cloud.txt，完善末尾的句子。');
+    const priority = await sendHere('修改 cloud.txt，调整中间的句子。');
+    await order([adjust, firstQueued, priority]);
+    await grip(priority.job).press('ArrowUp');
+    await order([adjust, priority, firstQueued]);
+    await page.setViewportSize({ width: 390, height: 820 });
+    assert(await row(adjust.job).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await capture('14-work-narrow');
+    await page.setViewportSize({ width: 1440, height: 970 });
+    await button('打开设置').click();
+    const settings = page.locator('dialog.settings-dialog');
+    await button('会话与权限', settings.locator('.settings-nav')).click();
+    const delivery = settings.locator('select:has(option[value="steer"])');
+    assert.equal(await delivery.inputValue(), 'queue');
+    await delivery.selectOption('steer');
+    await settings.locator('select:enabled:has(option[value="steer"]:checked)').waitFor();
+    await capture('14-routing-default');
+    await button('关闭设置').click();
+    await page.reload();
+    await button('Work', page.locator('main .composer .seg')).click();
+    const automatic = await sendHere('补充一下，开头要日出。');
+    await button('等待引导', row(automatic.job)).waitFor();
+    await click('routeMessage', button('移出队列', row(automatic.job)));
+    await row(automatic.job).waitFor({ state: 'detached' });
+    await click('routeMessage', button('引导', row(adjust.job)));
+    await button('等待引导', row(adjust.job)).waitFor();
+    await capture('14-work-steering');
+    writeFileSync(join(base, 'release-work'), '');
     await work.turn.getByText(standalone.note, { exact: true }).first().waitFor();
+    assert.equal(guided, 2);
+    await work.turn.locator('.guided-message').getByText(workCorrection).waitFor();
+    // Observe the real scheduler acquiring each task in the new order.
+    // Decline the extra edits at approval, before any additional model use.
+    for (const next of [priority, firstQueued]) {
+      const state = await p.run(next.job.id).result(AbortSignal.timeout(6000));
+      assert.equal(state.state, 'approval', JSON.stringify(state));
+      const view = await call({ action: 'thread', session: work.job.session, after: 0, watermark: 0 });
+      assert.equal(view.activeWork, next.job.id);
+      if (next === priority)
+        assert.deepEqual(
+          view.queue.map((r) => r.id),
+          [firstQueued.job.id],
+        );
+      else assert.equal(view.queue, undefined);
+      await click('decide', button('拒绝', next.turn));
+    }
     await work.turn.locator('.subagent-task summary').click();
     await work.turn.getByText('已分析本轮文件 cloud.txt。').waitFor();
     assert.equal(await work.turn.locator('.worker-link').count(), 0);
     assert.equal(readFileSync(join(path, 'cloud.txt'), 'utf8'), standalone.content);
     await capture('14-work-subagent');
+    await newSession();
+    await button('Chat', page.locator('main .composer .seg')).click();
+    const greeting = await sendHere(chatIntro);
+    await greeting.turn.getByText(chatAnswer, { exact: true }).waitFor();
+    await page.reload();
+    await greeting.turn.getByText(chatAnswer, { exact: true }).waitFor();
+    await modes(['Work', 'Chat']);
+    await button('Work', page.locator('main .composer .seg')).click();
+    await modes(['Work', 'Chat']);
+    await capture('15-chat-work');
+    await newSession();
+    const superDiscussion = await sendHere('请问' + chatIntro);
+    await superDiscussion.turn.getByText(chatAnswer, { exact: true }).waitFor();
+    await page.reload();
+    await superDiscussion.turn.getByText(chatAnswer, { exact: true }).waitFor();
+    await modes(['Super']);
+    await capture('16-super-only');
+    await newSession();
+    for (const [file, value] of large.base) writeFileSync(join(path, file), value);
+    await call({ action: 'scan', key: crypto.randomUUID() });
+    await page.reload();
+    await button('打开设置').click();
+    await button('预算中心', budgetSettings.locator('.settings-nav')).click();
+    await workerLimit.waitFor();
+    assert.equal(await workerLimit.inputValue(), '3');
+    const requestLimit = budgetSettings.locator('input[name=requests]');
+    await requestLimit.fill('11');
+    await button('保存调度预算', budgetSettings).click();
+    await budgetSettings.getByText('已保存调度预算').waitFor();
+    await button('关闭设置').click();
+    await editor.fill(large.text);
+    await page.getByText(/本轮至少需要 12 次模型请求/).waitFor();
+    assert(await page.locator('main .composer .send').isDisabled());
+    await capture('budget-insufficient');
+    await button('打开预算中心').click();
+    await requestLimit.waitFor();
+    assert.equal(await requestLimit.inputValue(), '11');
+    await button('恢复默认值', budgetSettings).click();
+    await button('保存调度预算', budgetSettings).click();
+    await budgetSettings.getByText('已保存调度预算').waitFor();
+    await button('关闭设置').click();
+    assert.equal(await editor.inputValue(), large.text);
+    await page.locator('main .permission-trigger:enabled').click();
+    await page.locator('.permission-menu [data-mode=full]').click();
+    await button('确认启用').click();
+    await page.locator('main .permission-trigger[data-mode=full]').waitFor();
+    peakModules = 0;
+    const many = await sendHere(large.text);
+    await offer.getByText('5 → 6 个 Worker').waitFor();
+    await many.turn.getByText('等待你确认本轮并发数').waitFor();
+    assert.equal(moduleCalls, 4);
+    const question = await sendHere(budgetQuestion);
+    assert.equal(question.job.mode, 'ask');
+    await question.turn.getByText(budgetAnswer, { exact: true }).first().waitFor();
+    await capture('budget-full');
+    const before = await call({ action: 'usage' });
+    const stale = {
+      action: 'decideBudget',
+      key: crypto.randomUUID(),
+      session: many.job.session,
+      run: many.job.id,
+      revision: many.job.revision,
+      decision: 'approve',
+    };
+    await assert.rejects(call({ ...stale, session: batched.job.session }), /DENIED/);
+    await Promise.all([
+      page.waitForRequest(
+        (r) =>
+          r.url().endsWith('/workbench/v1') &&
+          r.postDataJSON().body.action === 'lookup' &&
+          r.postDataJSON().body.intent === lostBudget,
+      ),
+      button('同意本轮提额', offer).click(),
+    ]);
+    await assert.rejects(call({ ...stale, key: crypto.randomUUID() }), /CONFLICT/);
+    await many.turn.getByText('六个模块的版本号都改为 2。', { exact: true }).first().waitFor();
+    assert.equal(moduleCalls, 10);
+    assert.equal(peakModules, 6);
+    assert.equal(decisions, 3);
+    assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 5);
+    const after = await call({ action: 'usage' });
+    assert.equal(after.usage.requests - before.usage.requests, 8);
+    for (const [f, value] of large.final) assert.equal(readFileSync(join(path, f), 'utf8'), value);
+    assert.equal(
+      (await call({ action: 'developmentTeam', session: many.job.session, run: many.job.id })).members.length,
+      6,
+    );
+    await capture('budget-six');
+    console.log(
+      'Full permission still asked for 5 to 6. Main answered while waiting, only one decision was submitted on loss, six module streams overlapped, and all files were saved.',
+    );
     assert.deepEqual(errors, []);
     console.log(
-      'Browser Super offline: invalid preview blocked, approved rain.txt, Main reply, Worker, changes, reload, recheck, delivery and 10 lines on disk. One summary, interrupted child resumed at search, two-file read-only analysis, independent Worker Work and Chat turns, reload, concurrent discussion, queued changes, two Worker panels, module-scoped patches, child reports in Worker follow-up and standalone Work. Synthetic executor.',
+      'Browser Super offline: invalid preview blocked, approved rain.txt, Main reply, Worker, changes, reload, recheck, delivery and 10 lines on disk. One summary, interrupted child resumed at search, two-file read-only analysis, independent Worker Work and Chat turns, reload, concurrent discussion, queued changes, two Worker panels, module-scoped patches, child reports in Worker follow-up and standalone Work. First-message mode families, live ordered Main discussions, drag, keyboard, append, reload and deletion, default steering, lost receipt recovery, Main and Worker corrections in one edit, Work steering after reload. Synthetic executor.',
     );
   } catch (e) {
     if (existsSync(join(base, 'failure'))) console.error(readFileSync(join(base, 'failure'), 'utf8'));
