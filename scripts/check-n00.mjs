@@ -20,7 +20,7 @@ const docs = [
   'risks/REGISTER',
   'acceptance/N00',
 ];
-console.log('首页和本地链接通过，共 %d 个链接', checkIndex(docs, ['README.md', 'AGENTS.md']));
+console.log('首页和本地链接通过，共 %d 个链接', checkIndex(docs, ['README.md', 'README.en.md', 'AGENTS.md']));
 
 const components = rows('architecture/DEPENDENCIES', /^[a-z][a-z-]*$/, 4);
 const sandbox = [

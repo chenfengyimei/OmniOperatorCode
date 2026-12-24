@@ -1,8 +1,23 @@
-# OmniOperatorCode
+<h1 align="center">OmniOperatorCode</h1>
 
-**A local AI coding workbench for coordinating multiple agents.** Describe a change in Super. The main conversation assigns work, collects replies and summarizes the result. Open a Worker alongside it to inspect a file read, review a patch or ask a follow-up question.
+<p align="center"><strong>A local AI coding workbench for coordinating multiple agents</strong></p>
 
-[简体中文](README.md) · [Quick start](#quick-start) · [Illustrated walkthrough](docs/showcase/README.md) · [Development](#development) · [MIT](LICENSE)
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2563eb"></a>
+  <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
+  <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
+  <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
+  <a href="docs/roadmap/PHASE7.md"><img alt="Status: Preview" src="https://img.shields.io/badge/status-Preview-d97706"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/showcase/README.md">Illustrated walkthrough</a> ·
+  <a href="#development">Development</a>
+</p>
+
+Describe a change in **Super**. The main conversation assigns work, collects replies and summarizes the result. Open a **Worker** alongside it to inspect a file read, review a patch or ask a follow-up question.
 
 ![Super shows two assignments and a summary on the left. The inventory Worker shows the exact patch and a subagent report on the right.](docs/showcase/images/workbench.png)
 

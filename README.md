@@ -1,8 +1,24 @@
-# OmniOperatorCode
+<h1 align="center">OmniOperatorCode</h1>
 
-**OmniOperatorCode 是一款在本机运行、支持多智能体协作的 AI 编程工作台。** 把需求交给 Super，主会话负责拆分任务和汇总结果。你可以打开各个 Worker 的会话，查看它读了什么、改了哪几行、做了哪些检查，也可以直接追问。
+<p align="center"><strong>本机运行的多智能体 AI 编程工作台</strong></p>
 
-[快速开始](#快速开始) · [完整开发示例](docs/showcase/README.md) · [使用手册](docs/specifications/WEB.md) · [参与开发](#参与开发) · [English](README.en.md) · [MIT](LICENSE)
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2563eb"></a>
+  <a href="package.json"><img alt="Node.js 24.16.0" src="https://img.shields.io/badge/Node.js-24.16.0-38833d"></a>
+  <a href="docs/roadmap/phase7/PLATFORMS.md"><img alt="Target platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-0078D6"></a>
+  <a href="docs/architecture/OWA.md"><img alt="Architecture: OWA + ARCS" src="https://img.shields.io/badge/architecture-OWA%20%2B%20ARCS-8250df"></a>
+  <a href="docs/roadmap/PHASE7.md"><img alt="Status: Preview" src="https://img.shields.io/badge/status-Preview-d97706"></a>
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/showcase/README.md">示例</a> ·
+  <a href="docs/specifications/WEB.md">使用手册</a> ·
+  <a href="#参与开发">参与开发</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+把需求交给 **Super**，主会话负责拆分任务和汇总结果。打开任意一个 **Worker** 的会话，就能看到它读了什么、改了哪几行、做了哪些检查，也可以直接追问。
 
 ![湾岸单车项目的工作台，左侧为 Super 的两次派工和汇总，右侧为库存 Worker 的代码差异和子代理回报](docs/showcase/images/workbench.png)
 

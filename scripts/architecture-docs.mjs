@@ -12,9 +12,12 @@ export function checkIndex(docs, extra = []) {
   const home = read('README.md');
   for (const file of [...extra, ...docs.map((name) => 'docs/' + name + '.md')]) {
     const text = read(file);
-    assert.match(text, /^# \S/);
+    const readme = file === 'README.md' || file === 'README.en.md';
+    assert.match(text, readme ? /^<h1 align="center">OmniOperatorCode<\/h1>\r?\n/ : /^# \S/);
     if (file.startsWith('docs/')) assert(home.includes('](' + file + ')'), '首页缺少 ' + file);
-    for (const [, target] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
+    const references = /\[[^\]\n]*\]\(([^)\n]+)\)|<a\s+href="([^"\n]+)"/g;
+    for (const [, markdown, html] of text.matchAll(references)) {
+      const target = markdown ?? html;
       if (/^(?:https?:|#|mailto:)/.test(target)) continue;
       const path = resolve(root, dirname(file), decodeURIComponent(target.split('#')[0]));
       assert(
