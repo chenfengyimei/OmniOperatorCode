@@ -1039,7 +1039,7 @@ const group32 = {
   ...layoutGroupSchema,
   properties: { ...layoutGroupSchema.properties, tabs: list(panel32, 32, 1) },
 };
-export const layoutSchema = record(
+export const layoutSchema32 = record(
   {
     ...layoutSchema31.properties,
     groups: list(group32, 8, 1),
@@ -1050,12 +1050,12 @@ export const layoutSchema = record(
   },
   ['active', 'visible', 'collapsed', 'automatic'],
 );
-export const layoutViewSchema = {
+export const layoutViewSchema32 = {
   ...layoutViewSchema31,
-  properties: { ...layoutViewSchema31.properties, layout: nullable(layoutSchema) },
+  properties: { ...layoutViewSchema31.properties, layout: nullable(layoutSchema32) },
 };
 catalogue.pop();
-add(4, 'setLayout', { revision: nat, layout: layoutSchema }, true);
+add(4, 'setLayout', { revision: nat, layout: layoutSchema32 }, true);
 
 // WB 1.33 annotates the existing feedback anchor. All additional lines
 // share its run, immutable base and candidate, and the same send intent.
@@ -1078,6 +1078,41 @@ for (const [i, cmd] of thirtyThird.entries()) {
   };
   catalogue[i] = { ...cmd, schema: { ...cmd.schema, properties: { ...cmd.schema.properties, change } } };
 }
+
+// Optional reading anchors are display hints, never authority to open a run.
+export const thirtyFourth = catalogue.slice();
+const distance = num(-2147483647);
+const panel34 = {
+  ...panel32,
+  properties: {
+    ...panel32.properties,
+    bookmark: record({ id: run, ordinal: nat, top: distance }),
+    line: pos,
+    reviewPoint: record(
+      {
+        run,
+        candidate: digest,
+        index: nat,
+        top: distance,
+        expanded: yes,
+        line: pos,
+        side: choice('base', 'candidate'),
+      },
+      ['line', 'side'],
+    ),
+  },
+};
+const group34 = { ...group32, properties: { ...group32.properties, tabs: list(panel34, 32, 1) } };
+export const layoutSchema = {
+  ...layoutSchema32,
+  properties: { ...layoutSchema32.properties, groups: list(group34, 8, 1) },
+};
+export const layoutViewSchema = {
+  ...layoutViewSchema32,
+  properties: { ...layoutViewSchema32.properties, layout: nullable(layoutSchema) },
+};
+catalogue.pop();
+add(4, 'setLayout', { revision: nat, layout: layoutSchema }, true);
 
 export const modelCatalogueSchema = record({
   providers: list(
@@ -1614,7 +1649,9 @@ export const thirtySecondRequest = wire('1.31.0', thirtySecond);
 export const thirtySecondIPC = local(thirtySecond);
 export const thirtyThirdRequest = wire('1.32.0', thirtyThird);
 export const thirtyThirdIPC = local(thirtyThird);
-export const requestSchema = wire('1.33.0', catalogue);
+export const thirtyFourthRequest = wire('1.33.0', thirtyFourth);
+export const thirtyFourthIPC = local(thirtyFourth);
+export const requestSchema = wire('1.34.0', catalogue);
 export const ipcSchema = local(catalogue);
 export const replySchema = {
   oneOf: [

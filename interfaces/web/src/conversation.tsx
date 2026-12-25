@@ -164,6 +164,7 @@ type Props = {
   commands: ReturnType<typeof useChatCommands>;
   delivery: ReturnType<typeof useDelivery>;
   bookmarks: Map<string, Bookmark>;
+  bookmarkChanged: (point: Bookmark | undefined) => void;
   unavailable: () => void;
   title: (name: string) => void;
   clear: () => void;
@@ -1215,6 +1216,8 @@ function ChatBody(props: Props) {
     events,
     title,
     bookmarks,
+    bookmarkChanged: props.bookmarkChanged,
+    introRun: props.workerSource?.run,
     unavailable: missing,
     targetRun: props.targetRun,
   });

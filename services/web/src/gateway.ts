@@ -14,6 +14,7 @@ import {
   developmentTeam,
   layoutView,
   layoutView31,
+  layoutView32,
   legacyPreferences,
   modelCatalogue,
   modelConnections,
@@ -105,7 +106,26 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
   switch (body.action) {
     case 'layout':
     case 'setLayout': {
-      return version === '1.31.0' ? layoutView31(value) : layoutView(value);
+      const view = layoutView(value);
+      if (version === '1.34.0' || !view.layout) return view;
+      const { root, groups, splits } = view.layout;
+      const previous = groups.map((group) => ({
+        ...group,
+        tabs: group.tabs.map(({ bookmark, line, reviewPoint, ...tab }) => tab),
+      }));
+      if (version !== '1.31.0')
+        return layoutView32({ ...view, layout: { ...view.layout, groups: previous } });
+      return layoutView31({
+        ...view,
+        layout: {
+          root,
+          splits,
+          groups: previous.map((group) => ({
+            ...group,
+            tabs: group.tabs.map(({ kind, shortcuts, editor, task, tab, ...panel }) => panel),
+          })),
+        },
+      });
     }
     case 'budgetCenter':
       return budgetCenter(value);
@@ -119,6 +139,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           version === '1.31.0' ||
           version === '1.32.0' ||
           version === '1.33.0' ||
+          version === '1.34.0' ||
           result.members.length <= 4,
         'VERSION',
       );
@@ -185,6 +206,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.31.0' ||
         version === '1.32.0' ||
         version === '1.33.0' ||
+        version === '1.34.0' ||
         version === '1.26.0' ||
         version === '1.25.0' ||
         !value ||
@@ -204,6 +226,7 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.31.0' ||
         version === '1.32.0' ||
         version === '1.33.0' ||
+        version === '1.34.0' ||
         version === '1.26.0' ||
         version === '1.25.0'
       )
@@ -234,7 +257,13 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
           : !result.permission,
         'CONFLICT',
       );
-      if (version === '1.30.0' || version === '1.31.0' || version === '1.32.0' || version === '1.33.0')
+      if (
+        version === '1.30.0' ||
+        version === '1.31.0' ||
+        version === '1.32.0' ||
+        version === '1.33.0' ||
+        version === '1.34.0'
+      )
         return result;
       const page29 = { ...result };
       if (result.selectedTuning) {
@@ -271,7 +300,8 @@ function projection(body: import('@omnioperator/wb-contracts').WebCommand, value
         version === '1.30.0' ||
         version === '1.31.0' ||
         version === '1.32.0' ||
-        version === '1.33.0'
+        version === '1.33.0' ||
+        version === '1.34.0'
       )
         return page28;
       const { contextUsage: _context, ...page27 } = page28;
@@ -529,6 +559,7 @@ export async function startWeb(options: {
               '1.31.0',
               '1.32.0',
               '1.33.0',
+              '1.34.0',
             ],
             build,
           });
@@ -620,7 +651,8 @@ export async function startWeb(options: {
               e.version === '1.30.0' ||
               e.version === '1.31.0' ||
               e.version === '1.32.0' ||
-              e.version === '1.33.0') &&
+              e.version === '1.33.0' ||
+              e.version === '1.34.0') &&
             e.instance === sessions.instance &&
             e.build === build &&
             [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
@@ -888,6 +920,7 @@ export async function startWeb(options: {
         e.version !== '1.31.0' &&
         e.version !== '1.32.0' &&
         e.version !== '1.33.0' &&
+        e.version !== '1.34.0' &&
         e.version !== '1.19.0' &&
         e.version !== '1.18.0' &&
         e.version !== '1.16.0' &&
@@ -945,7 +978,8 @@ export async function startWeb(options: {
           e.version === '1.30.0' ||
           e.version === '1.31.0' ||
           e.version === '1.32.0' ||
-          e.version === '1.33.0'
+          e.version === '1.33.0' ||
+          e.version === '1.34.0'
           ? checked
           : previousModes(command.action, checked),
       );

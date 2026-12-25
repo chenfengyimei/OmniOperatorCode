@@ -66,12 +66,24 @@ file.path = [
   { id: 6, page: 'files', editor: 5, file: { index: 3, item: { file: 'a.ts', digest: 'f'.repeat(64) } } },
 ];
 file.at = 0;
-const original = encodeDesk(choose(desk, 'side', 2), session, true, true);
+const bookmark = { id: randomUUID(), ordinal: 27, top: -92 };
+chat.path[0].bookmark = { id: chat.path[0].source.run, ordinal: 0, top: -34 };
+file.path[0].file.item.line = 212;
+file.path[0].scroll = 336;
+const original = encodeDesk(choose(desk, 'side', 2), session, true, true, bookmark);
+const primary = original.groups.flatMap((g) => g.tabs).find((t) => t.kind === 'primary');
+assert.deepEqual(primary.bookmark, bookmark);
+const previous = encodeDesk(desk, session, true, true, bookmark, false);
+assert.doesNotMatch(JSON.stringify(previous), /bookmark|line|reviewPoint/);
+assert.deepEqual(decodeDesk(original).primary?.bookmark, bookmark);
 assert.doesNotMatch(JSON.stringify(original), /secret|private title|drafts/);
 const restored = decodeDesk(original).desk;
 check(restored);
 assert.equal(restored.groups[0].tabs[2].path[0].editor, restored.groups[0].tabs[1].path[0].id);
 assert.deepEqual(restored.splits, desk.splits);
+assert.deepEqual(restored.groups[0].tabs[1].path[0].bookmark, chat.path[0].bookmark);
+assert.equal(restored.groups[0].tabs[2].path[0].file.item.line, 212);
+assert.equal(restored.groups[0].tabs[2].path[0].scroll, 336);
 check(
   decodeDesk({ root: 'primary', groups: [{ id: 'primary', tabs: [{ id: 'x', page: 'tasks' }] }], splits: [] })
     .desk,

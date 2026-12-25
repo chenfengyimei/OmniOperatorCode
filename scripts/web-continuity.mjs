@@ -74,9 +74,21 @@ async function tab(ids, url = web.origin) {
     }
     if (
       req.method() === 'POST' &&
-      !['pair', 'claim', 'open', 'snapshot', 'thread', 'draft', 'events', 'tasks', 'organization'].includes(
-        req.postDataJSON().body.action,
-      )
+      // Chat status, project activity and the build indicator are read-only.
+      ![
+        'pair',
+        'claim',
+        'open',
+        'snapshot',
+        'thread',
+        'draft',
+        'events',
+        'tasks',
+        'organization',
+        'overview',
+        'activity',
+        'readiness',
+      ].includes(req.postDataJSON().body.action)
     )
       errors.push({
         action: req.postDataJSON().body.action,
@@ -314,9 +326,18 @@ async function historyProbe(page, p, q) {
   samples.switchFrames = stats(frames);
   samples.inputFrames = stats(inputs);
   checks.push('10000-history+20-switches');
-  const top = (i) => turn(i).evaluate((el) => el.getBoundingClientRect().top);
+  // Adding Main's tab strip changes the viewport origin. The same message
+  // should keep its offset inside the chat, independent of the new header.
+  const top = (i) =>
+    turn(i).evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest('.scroll').getBoundingClientRect().top,
+    );
   let drift = 0;
-  for (let i = 9992; i >= 9944; i -= 8) {
+  // Opening the latest page can already include a second page. Wait for
+  // the next *older* row, not a row that was visible before the click.
+  const firstTurn = Number((await page.locator('.question').first().textContent()).split(' ')[1]);
+  assert(firstTurn === 9992 || firstTurn === 9984);
+  for (let i = firstTurn; i >= 9944; i -= 8) {
     await page.locator('.scroll').evaluate((el) => {
       el.scrollTop = 0;
     });
@@ -345,14 +366,14 @@ async function historyProbe(page, p, q) {
   const pinned = page.url();
   await pane.locator('.inspector-quick-card').filter({ hasText: '会话' }).click();
   await pane.locator('.composer textarea').waitFor();
-  await click(page, '新标签页');
+  await click(pane, '新标签页');
   await pane.getByLabel('所有标签页').selectOption({ label: '新对话' });
   await pane.locator('.composer textarea').waitFor();
   assert.equal(page.url(), pinned);
   assert.equal(await input.evaluate((node) => node.isConnected && node.value), draftAtAnchor);
   const sideDrift = Math.abs((await top(9944)) - before);
-  assert(sideDrift <= 2, 'tabs moved the reading position');
-  await click(page, '关闭标签页 新对话');
+  assert(sideDrift <= 2, 'tabs moved the reading position by ' + sideDrift);
+  await click(pane, '关闭标签页 新对话');
   await click(page, 'Inspector');
   await pane.waitFor({ state: 'hidden' });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -692,14 +713,17 @@ try {
   await page.locator('.composer textarea').fill('cleared-local-text');
   const clearedLink = page.url();
   await transient.change('clear');
-  await page.getByRole('alert').filter({ hasText: '此会话已清除或不可访问' }).waitFor();
+  await page.locator('main .thread').getByRole('alert').filter({ hasText: '会话已清除或不可访问' }).waitFor();
+  assert.equal(page.url(), clearedLink);
+  assert.equal(await page.locator('main .composer textarea').count(), 0);
+  assert(!(await page.locator('main').getByText('cleared-local-text').count()));
+  await page.locator('main .thread').getByRole('button', { name: '新建会话' }).click();
   assert.equal(await page.locator('.composer textarea').inputValue(), '');
-  await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.evaluate((link) => {
     location.hash = new URL(link).hash;
   }, clearedLink);
-  await page.getByRole('alert').filter({ hasText: '此会话已清除或不可访问' }).waitFor();
-  assert.equal(await page.locator('.composer textarea').inputValue(), '');
+  await page.locator('main .thread').getByText('会话已清除或不可访问。').waitFor();
+  assert.equal(await page.locator('main .composer textarea').count(), 0);
   checks.push('clear+stale-bookmark');
   assert.deepEqual(errors, []);
   await Promise.all(browser.contexts().map((c) => c.close()));

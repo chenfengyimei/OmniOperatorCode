@@ -122,7 +122,17 @@ export function useInspectorTabs() {
       value: Partial<
         Pick<
           Place,
-          'source' | 'title' | 'quote' | 'refresh' | 'file' | 'workerSession' | 'memberId' | 'feedbackDirty'
+          | 'source'
+          | 'title'
+          | 'quote'
+          | 'refresh'
+          | 'file'
+          | 'workerSession'
+          | 'memberId'
+          | 'feedbackDirty'
+          | 'bookmark'
+          | 'scroll'
+          | 'reviewPoint'
         >
       >,
     ) => {
@@ -138,7 +148,14 @@ export function useInspectorTabs() {
             )
               return t;
             changed = true;
-            return { ...t, path: t.path.map((p) => (p === original ? { ...p, ...value } : p)) };
+            const reset =
+              value.source && original.source?.run !== value.source.run && original.page === 'worker';
+            return {
+              ...t,
+              path: t.path.map((p) =>
+                p === original ? { ...p, ...(reset && { bookmark: undefined }), ...value } : p,
+              ),
+            };
           }),
         }));
         return changed ? { ...d, groups } : d;
@@ -157,7 +174,7 @@ export function useInspectorTabs() {
           path: t.path.map(
             (p): Place =>
               ((p.page === 'chat' || p.page === 'worker') && p.source?.session === session) ||
-              p.workerSession === session
+              (p.workerSession ?? p.restoredSession) === session
                 ? { id: p.id, page: 'chat', cleared: true }
                 : p,
           ),
@@ -170,6 +187,7 @@ export function useInspectorTabs() {
     serial.current = result.serial;
     sequence.current = result.sequence;
     setDesk(result.desk);
+    return result.primary;
   }, []);
   function splitGroup(axis: Split['axis'], parent: string) {
     const tab = newTab(++serial.current);
@@ -200,7 +218,15 @@ export function useInspectorTabs() {
           (p) => sameWorker(p, source) || (index === 0 && sameWorker(p, { session, run })),
         );
         if (at < 0) continue;
-        return { ...tab, at, path: tab.path.map((p, i) => (i === at ? { ...p, source, title: module } : p)) };
+        return {
+          ...tab,
+          at,
+          path: tab.path.map((p, i) =>
+            i === at
+              ? { ...p, source, title: module, ...(p.source?.run !== run && { bookmark: undefined }) }
+              : p,
+          ),
+        };
       }
       return { ...newTab(++serial.current), at: 0, path: [{ ...place('worker', source), title: module }] };
     });

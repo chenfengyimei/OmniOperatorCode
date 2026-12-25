@@ -40,6 +40,8 @@ function FileTree({
   openTab: OpenTab | undefined;
   en: boolean;
   webOnly: boolean;
+  scroll?: number | undefined;
+  onRead?: (top: number) => void;
   prefix?: string;
   flat: boolean;
 }) {
@@ -112,6 +114,8 @@ function FileTree({
 }
 
 function SourceLines({
+  scroll,
+  onRead,
   prefix,
   source,
   index,
@@ -122,6 +126,8 @@ function SourceLines({
   prefix: string;
   source: Source;
   index: number;
+  scroll: number | undefined;
+  onRead: ((top: number) => void) | undefined;
   selected: number | undefined;
   attach: (ref: Anchor) => void;
   en: boolean;
@@ -129,8 +135,22 @@ function SourceLines({
   const first = source.start + 1;
   const last = source.start + source.items.length;
   const [cursor, move] = useState(selected || first);
+  const viewport = useRef<HTMLElement>(null);
+  const initial = useRef(scroll);
+  useLayoutEffect(() => {
+    if (viewport.current && initial.current !== undefined) viewport.current.scrollTop = initial.current;
+    initial.current = undefined;
+  }, []);
   return (
-    <section className="code" aria-label={en ? 'Quote a source line' : '引用源码行'}>
+    <section
+      ref={viewport}
+      onScroll={(event) => {
+        if (event.currentTarget.clientHeight)
+          onRead?.(Math.max(0, Math.round(event.currentTarget.scrollTop)));
+      }}
+      className="code"
+      aria-label={en ? 'Quote a source line' : '引用源码行'}
+    >
       {source.items.map((text, i) => {
         const line = first + i;
         return (
@@ -266,6 +286,8 @@ function QuoteRange({
 }
 
 export function Files({
+  scroll,
+  onRead,
   actions,
   webOnly = false,
   openTab,
@@ -281,6 +303,8 @@ export function Files({
   expired,
 }: {
   tools: Tools;
+  scroll?: number | undefined;
+  onRead?: (top: number) => void;
   prefix?: string;
   refresh?: number;
   projects: () => void;
@@ -431,6 +455,7 @@ export function Files({
     if (!file) positioned.current = undefined;
     if (!source || !file?.line || positioned.current === file) return;
     positioned.current = file;
+    if (scroll !== undefined) return;
     const row = document.getElementById(prefix + 'line-' + file.line);
     const target = jumpTarget.current;
     if (target) {
@@ -440,7 +465,7 @@ export function Files({
       row?.querySelector('button')?.focus({ preventScroll: true });
     }
     row?.scrollIntoView({ block: 'center' });
-  }, [source, file, prefix]);
+  }, [source, file, prefix, scroll]);
   if (webOnly && file && openTab)
     return (
       <WebPreview
@@ -737,6 +762,8 @@ export function Files({
                   en={en}
                 />
                 <SourceLines
+                  scroll={scroll}
+                  onRead={onRead}
                   prefix={prefix}
                   key={'lines:' + file.file + ':' + file.line}
                   source={source}

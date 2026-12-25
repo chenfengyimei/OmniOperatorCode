@@ -252,8 +252,13 @@ function ProjectView({
     return () => system.removeEventListener('change', apply);
   }, [appearance, locale, setLanguage, setTheme]);
   const shortcuts = useInspectorTabs();
+  const [, updateBookmark] = useState(0);
+  const bookmarkChanged = useCallback(() => updateBookmark((v) => v + 1), []);
+  const [unavailable, markUnavailable] = useState<string>();
   const { loaded, flushLayout } = useWorkbenchLayout({
     restoreHome: useRef(startAtHome).current,
+    bookmarks,
+    reading: channel.reading,
     enabled: channel.layout && access.mode === 'work',
     project,
     generation,
@@ -420,9 +425,12 @@ function ProjectView({
     sessionModels.delete(session);
     permissions.delete(session);
     bookmarks.delete(session);
-    navigate(home, true);
-    warn(en ? 'This conversation is no longer available.' : '此会话已清除或不可访问。');
-  }, [drafts, modes, sessionModels, permissions, bookmarks, navigate, session, en]);
+    markUnavailable(session);
+    setTitle('');
+    available(undefined);
+    setQuote(undefined);
+    timeline([]);
+  }, [drafts, modes, sessionModels, permissions, bookmarks, session]);
   // A recovery link targets the main thread even while tabs are open.
   // A review deep link targets its own pane and must not scroll the thread on close.
   const threadRun = !panel || panel === 'tabs' ? run : '';
@@ -740,9 +748,15 @@ function ProjectView({
         if (result.cursor < after || (result.more && result.cursor === after)) throw Error('CONFLICT');
         const selected =
           session &&
+          session !== unavailable &&
           result.events.some((e) => e.session === session && e.kind !== 'conversation.cleared') &&
           !result.events.some((e) => e.kind === 'conversation.cleared' && e.session === session)
-            ? await request<Timeline>({ action: 'events', after, session })
+            ? await request<Timeline>({ action: 'events', after, session }).catch((reason) => {
+                // A clear may arrive between global and conversation reads.
+                if (!(reason instanceof Error) || reason.message !== 'DENIED') throw reason;
+                if (live) missing();
+                return undefined;
+              })
             : undefined;
         if (!live) return;
         // A current snapshot already includes earlier batches. Don't refetch all
@@ -762,7 +776,6 @@ function ProjectView({
           const clear = result.events.some((e) => e.kind === 'conversation.cleared' && e.session === session);
           if (clear) {
             missing();
-            return;
           } else if (selected) timeline((old) => mergeTimeline(old, selected.events, result.cursor));
         }
         last.current = result.cursor;
@@ -794,6 +807,7 @@ function ProjectView({
     session,
     error,
     missing,
+    unavailable,
     drafts,
     bookmarks,
     modes,
@@ -1230,7 +1244,7 @@ function ProjectView({
                 </span>
               </>
             )}
-            {board && conversation && session && !covered && (
+            {board && conversation && session && session !== unavailable && !covered && (
               <ChatStatus
                 main={composerMode === 'build'}
                 c={{
@@ -1423,106 +1437,122 @@ function ProjectView({
               )}
               {page === 'approval' && !covered && <Decisions c={board} />}
               <div hidden={page !== 'chat'} className="thread">
-                <Chat
-                  replyFiles={channel.replyFile && !covered}
-                  openReplyFile={(kind, index, item) => {
-                    shortcuts.openFile(kind, index, item);
-                    if (!panel) showInspector();
-                  }}
-                  turnPreview={channel.turnPreview}
-                  projectResults={channel.projectResults}
-                  key={editorKey}
-                  active={page === 'chat'}
-                  settingsOpen={settingsOpen}
-                  build={build}
-                  workMode={channel.workMode}
-                  onMode={setComposerMode}
-                  onBusy={setChatBusy}
-                  defaultMode={preferences.value?.mode ?? 'build'}
-                  defaultPermission={preferences.value?.permission ?? 'ask'}
-                  defaultFollowUp={preferences.value?.followUp ?? 'queue'}
-                  sendKey={preferences.value?.send ?? 'enter'}
-                  recovery={channel.recovery}
-                  targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
-                  releaseTarget={() => {
-                    if (
-                      window.location.hash.endsWith(
-                        '/c/' + session + '/' + (panel ?? 'closed') + '/' + threadRun,
-                      )
-                    )
-                      navigate({ ...view, run: '' }, true);
-                  }}
-                  environment={() => openSettings('environment')}
-                  preserveComposer={created?.id === session && editorKey === created.key}
-                  menu={{ trigger: actionsButton, open: conversation && actionsOpen, toggle: showActions }}
-                  direct={channel.models}
-                  permissions={permissions}
-                  modes={modes}
-                  drafts={drafts}
-                  branch={branch}
-                  followChat={followChat}
-                  commands={commands}
-                  delivery={delivery}
-                  bookmarks={bookmarks}
-                  unavailable={missing}
-                  title={setTitle}
-                  reviews={available}
-                  session={session}
-                  epoch={epoch}
-                  snapshot={snapshot}
-                  tools={controls}
-                  events={events}
-                  editFeedback={attach}
-                  anchor={quote?.session === session ? quote.value : undefined}
-                  expired={quote?.session === session && !!quote.expired}
-                  expire={(source, target) =>
-                    setQuote((current) =>
-                      current?.session === session && current.value === source
-                        ? { session: target, value: source, expired: true }
-                        : current,
-                    )
-                  }
-                  clear={() => setQuote(undefined)}
-                  choose={openChat}
-                  projects={() => show('projects')}
-                  files={() => {
-                    shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
-                    showInspector();
-                  }}
-                  connectModel={() => openSettings('providers')}
-                  models={models}
-                  tuning={tuning}
-                  setModelSelection={setSessionModel}
-                  enterCreated={enterCreated}
-                  inbox={() => route('approval')}
-                  openTeam={(run, members) => {
-                    shortcuts.openTeam(session, run, members);
-                    showInspector();
-                  }}
-                  worker={
-                    channel.workerThread
-                      ? (id, reviewer, workerId) => {
-                          if (workerId) {
-                            shortcuts.openView('worker', { session, run: id, workerId });
-                            if (!panel) showInspector();
-                          } else if (reviewer) {
-                            shortcuts.openView('worker', { session, run: id, reviewer: true });
-                            if (!panel) showInspector();
-                          } else if (panel === 'worker' && run === id)
-                            shortcuts.openView('worker', { session, run: id });
-                          else navigate({ ...home, session, run: id, panel: 'worker' });
-                        }
-                      : undefined
-                  }
-                  inspect={(id) => {
-                    if (threadRun) {
-                      shortcuts.openView('changes', { session, run: id });
-                      if (!panel) showInspector();
-                    } else if (panel === 'changes' && id === run)
-                      shortcuts.openView('changes', { session, run: id });
-                    else navigate({ ...view, run: id, panel: 'changes' });
-                  }}
-                />
+                {session && unavailable === session ? (
+                  <div className="empty" role="alert">
+                    <p>{en ? 'This conversation is unavailable.' : '会话已清除或不可访问。'}</p>
+                    <button type="button" className="outline" onClick={() => openChat('')}>
+                      {en ? 'New conversation' : '新建会话'}
+                    </button>
+                  </div>
+                ) : (
+                  (loaded || !session) && (
+                    <Chat
+                      replyFiles={channel.replyFile && !covered}
+                      openReplyFile={(kind, index, item) => {
+                        shortcuts.openFile(kind, index, item);
+                        if (!panel) showInspector();
+                      }}
+                      turnPreview={channel.turnPreview}
+                      projectResults={channel.projectResults}
+                      key={editorKey}
+                      active={page === 'chat'}
+                      settingsOpen={settingsOpen}
+                      build={build}
+                      workMode={channel.workMode}
+                      onMode={setComposerMode}
+                      onBusy={setChatBusy}
+                      defaultMode={preferences.value?.mode ?? 'build'}
+                      defaultPermission={preferences.value?.permission ?? 'ask'}
+                      defaultFollowUp={preferences.value?.followUp ?? 'queue'}
+                      sendKey={preferences.value?.send ?? 'enter'}
+                      recovery={channel.recovery}
+                      targetRun={channel.recovery && page === 'chat' ? threadRun : ''}
+                      releaseTarget={() => {
+                        if (
+                          window.location.hash.endsWith(
+                            '/c/' + session + '/' + (panel ?? 'closed') + '/' + threadRun,
+                          )
+                        )
+                          navigate({ ...view, run: '' }, true);
+                      }}
+                      environment={() => openSettings('environment')}
+                      preserveComposer={created?.id === session && editorKey === created.key}
+                      menu={{
+                        trigger: actionsButton,
+                        open: conversation && actionsOpen,
+                        toggle: showActions,
+                      }}
+                      direct={channel.models}
+                      permissions={permissions}
+                      modes={modes}
+                      drafts={drafts}
+                      branch={branch}
+                      followChat={followChat}
+                      commands={commands}
+                      delivery={delivery}
+                      bookmarks={bookmarks}
+                      bookmarkChanged={bookmarkChanged}
+                      unavailable={missing}
+                      title={setTitle}
+                      reviews={available}
+                      session={session}
+                      epoch={epoch}
+                      snapshot={snapshot}
+                      tools={controls}
+                      events={events}
+                      editFeedback={attach}
+                      anchor={quote?.session === session ? quote.value : undefined}
+                      expired={quote?.session === session && !!quote.expired}
+                      expire={(source, target) =>
+                        setQuote((current) =>
+                          current?.session === session && current.value === source
+                            ? { session: target, value: source, expired: true }
+                            : current,
+                        )
+                      }
+                      clear={() => setQuote(undefined)}
+                      choose={openChat}
+                      projects={() => show('projects')}
+                      files={() => {
+                        shortcuts.visit('files', undefined, !!shortcuts.current?.path.length);
+                        showInspector();
+                      }}
+                      connectModel={() => openSettings('providers')}
+                      models={models}
+                      tuning={tuning}
+                      setModelSelection={setSessionModel}
+                      enterCreated={enterCreated}
+                      inbox={() => route('approval')}
+                      openTeam={(run, members) => {
+                        shortcuts.openTeam(session, run, members);
+                        showInspector();
+                      }}
+                      worker={
+                        channel.workerThread
+                          ? (id, reviewer, workerId) => {
+                              if (workerId) {
+                                shortcuts.openView('worker', { session, run: id, workerId });
+                                if (!panel) showInspector();
+                              } else if (reviewer) {
+                                shortcuts.openView('worker', { session, run: id, reviewer: true });
+                                if (!panel) showInspector();
+                              } else if (panel === 'worker' && run === id)
+                                shortcuts.openView('worker', { session, run: id });
+                              else navigate({ ...home, session, run: id, panel: 'worker' });
+                            }
+                          : undefined
+                      }
+                      inspect={(id) => {
+                        if (threadRun) {
+                          shortcuts.openView('changes', { session, run: id });
+                          if (!panel) showInspector();
+                        } else if (panel === 'changes' && id === run)
+                          shortcuts.openView('changes', { session, run: id });
+                        else navigate({ ...view, run: id, panel: 'changes' });
+                      }}
+                    />
+                  )
+                )}
               </div>
               {page === 'files' && (
                 <Files

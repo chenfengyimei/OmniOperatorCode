@@ -50,6 +50,30 @@ function checked(raw: Layout) {
         }
       }
       if (panel.digest) requireThat(!!panel.file, 'INVALID');
+      if (panel.line)
+        requireThat(
+          !!panel.file && !!panel.digest && (panel.page === 'files' || panel.page === 'web'),
+          'INVALID',
+        );
+      if (panel.bookmark) {
+        requireThat(
+          !!panel.session &&
+            (panel.page === 'chat' ||
+              (panel.page === 'worker' &&
+                !!panel.run &&
+                (!!panel.workerSession || panel.bookmark.id === panel.run))),
+          'INVALID',
+        );
+      }
+      const review = panel.reviewPoint;
+      if (review)
+        requireThat(
+          (panel.page === 'changes' || panel.page === 'results') &&
+            !!panel.session &&
+            review.run === panel.run &&
+            !!review.side === !!review.line,
+          'INVALID',
+        );
     }
     if (group.active) requireThat(tabs.has(group.active), 'INVALID');
   }

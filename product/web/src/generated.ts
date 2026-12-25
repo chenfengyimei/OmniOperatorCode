@@ -1228,6 +1228,21 @@ export type WebCommand =
             editor?: string;
             task?: string;
             tab?: number;
+            bookmark?: {
+              id: string;
+              ordinal: number;
+              top: number;
+            };
+            line?: number;
+            reviewPoint?: {
+              run: string;
+              candidate: string;
+              index: number;
+              top: number;
+              expanded: boolean;
+              line?: number;
+              side?: 'base' | 'candidate';
+            };
           }[];
           active?: string;
           scroll?: number;
@@ -1524,6 +1539,21 @@ export interface Layout {
       editor?: string;
       task?: string;
       tab?: number;
+      bookmark?: {
+        id: string;
+        ordinal: number;
+        top: number;
+      };
+      line?: number;
+      reviewPoint?: {
+        run: string;
+        candidate: string;
+        index: number;
+        top: number;
+        expanded: boolean;
+        line?: number;
+        side?: 'base' | 'candidate';
+      };
     }[];
     active?: string;
     scroll?: number;
@@ -1633,6 +1663,21 @@ export interface LayoutView {
         editor?: string;
         task?: string;
         tab?: number;
+        bookmark?: {
+          id: string;
+          ordinal: number;
+          top: number;
+        };
+        line?: number;
+        reviewPoint?: {
+          run: string;
+          candidate: string;
+          index: number;
+          top: number;
+          expanded: boolean;
+          line?: number;
+          side?: 'base' | 'candidate';
+        };
       }[];
       active?: string;
       scroll?: number;

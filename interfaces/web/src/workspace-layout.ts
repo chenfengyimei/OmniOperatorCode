@@ -1,6 +1,6 @@
 import type { Layout, LayoutView } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
-import { key, type Project, type Request } from './channel.ts';
+import { type Bookmark, key, type Project, type Request } from './channel.ts';
 import type { Tabs } from './inspector-tabs.js';
 import { bindWrite, recoverIntent } from './intent.ts';
 import type { Location } from './navigation.js';
@@ -9,6 +9,8 @@ import { encodeDesk } from './workspace-model.ts';
 type Owner = { project: Project; generation: number; request: Request };
 type Options = Owner & {
   restoreHome: boolean;
+  bookmarks: Map<string, Bookmark>;
+  reading: boolean;
   enabled: boolean;
   tabs: Tabs;
   view: Location;
@@ -84,7 +86,14 @@ export function useWorkbenchLayout(options: Options) {
   const writer = useRef<ReturnType<typeof layoutWriter> | undefined>(undefined);
   const latest = useRef(options);
   latest.current = options;
-  const layout = encodeDesk(tabs.desk, view.session, !!view.panel, collapsed);
+  const layout = encodeDesk(
+    tabs.desk,
+    view.session,
+    !!view.panel,
+    collapsed,
+    options.bookmarks.get(view.session),
+    options.reading,
+  );
   const signature = JSON.stringify(layout);
   // ProjectView is keyed by project, trust and generation. A slow initial read
   // must not replace edits, navigation or a deep link made in the meantime.
@@ -110,14 +119,25 @@ export function useWorkbenchLayout(options: Options) {
           !now.tabs.edited() &&
           !now.editing()
         ) {
-          now.tabs.restore(saved);
+          const primary = now.tabs.restore(saved);
+          if (
+            now.reading &&
+            primary?.session &&
+            primary.bookmark &&
+            // A Worker or diff deep link only targets that pane, not Main.
+            (!target.run || (!!target.panel && target.panel !== 'tabs')) &&
+            (target.session === primary.session || (first.restoreHome && !target.session)) &&
+            !now.bookmarks.has(primary.session)
+          )
+            now.bookmarks.set(primary.session, primary.bookmark);
           now.hide(saved.collapsed ?? false);
           if (
             first.restoreHome &&
             target.page === 'chat' &&
             !target.session &&
             !target.panel &&
-            !target.run &&
+            // A Worker or diff deep link only targets that pane, not Main.
+            (!target.run || (!!target.panel && target.panel !== 'tabs')) &&
             !first.view.session &&
             !first.view.panel &&
             first.view.page === 'chat'

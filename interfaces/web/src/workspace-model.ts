@@ -1,12 +1,15 @@
 import type { Layout } from '@omnioperator/wb-contracts';
 import type { Focus } from './board/data.js';
-import type { Reference } from './channel.js';
+import type { Bookmark, LayoutPanel as Panel, ReviewPoint, Reference } from './channel.js';
 import type { ComposerDraft } from './conversation.js';
 import type { Item } from './inspect.js';
 import type { Page, View } from './navigation.js';
 export type Destination = Page | View | 'settings' | 'details' | 'environment' | 'projects' | 'web';
 export type Selection = { index: number; item: Item };
 export type Place = {
+  bookmark?: Bookmark | undefined;
+  scroll?: number | undefined;
+  reviewPoint?: ReviewPoint | undefined;
   id: number;
   page: Destination;
   source?: Focus;
@@ -163,8 +166,14 @@ export function moveTab(d: Desk, id: number, to: string, before?: number): Desk 
   );
 }
 
-type Panel = Layout['groups'][number]['tabs'][number];
-export function encodeDesk(d: Desk, session: string, visible: boolean, collapsed: boolean): Layout {
+export function encodeDesk(
+  d: Desk,
+  session: string,
+  visible: boolean,
+  collapsed: boolean,
+  bookmark?: Bookmark,
+  reading = true,
+): Layout {
   const key = (id: number) => 't' + id;
   const places = new Map<number, string>();
   for (const g of d.groups)
@@ -174,7 +183,14 @@ export function encodeDesk(d: Desk, session: string, visible: boolean, collapsed
     }
   function encode(t: InspectorTab): Panel {
     const id = key(t.id);
-    if (!t.id) return { id, kind: 'primary', page: 'chat', ...(session && { session }) };
+    if (!t.id)
+      return {
+        id,
+        kind: 'primary',
+        page: 'chat',
+        ...(session && { session }),
+        ...(session && reading && bookmark && { bookmark }),
+      };
     const p = t.path[t.at];
     const editor = p?.editor && (places.get(p.editor) ?? 'closed');
     const source = p?.source;
@@ -193,6 +209,10 @@ export function encodeDesk(d: Desk, session: string, visible: boolean, collapsed
         workerSession: p?.workerSession ?? p?.restoredSession,
       }),
       ...(p?.file && { index: p.file.index, file: p.file.item.file, digest: p.file.item.digest }),
+      ...(reading && p?.bookmark && { bookmark: p.bookmark }),
+      ...(reading && p?.file?.item.line && { line: p.file.item.line }),
+      ...(reading && p?.file && p.scroll !== undefined && { scroll: p.scroll }),
+      ...(reading && p?.reviewPoint && { reviewPoint: p.reviewPoint }),
       ...(editor && { editor }),
       ...(t.name && { name: t.name.slice(0, 120) }),
       ...(t.query && { query: t.query.slice(0, 256) }),
@@ -214,12 +234,12 @@ export function decodeDesk(layout: Layout) {
     sequence = 0;
   const places = new Map<string, number>();
   const refs = new Map<Place, string>();
-  let main = false;
+  let main: Panel | undefined;
   let groups = layout.groups.map((g) => {
     let selected: number | undefined;
     const tabs = g.tabs.map((panel) => {
       const primary = panel.kind === 'primary';
-      if (primary) main = true;
+      if (primary) main = panel;
       const tab = newTab(primary ? 0 : ++serial);
       if (panel.id === g.active) selected = tab.id;
       tab.name = panel.name ?? '';
@@ -229,6 +249,9 @@ export function decodeDesk(layout: Layout) {
       const p: Place = {
         id: ++sequence,
         page: panel.page,
+        ...(panel.bookmark && { bookmark: panel.bookmark }),
+        ...(panel.scroll !== undefined && { scroll: panel.scroll }),
+        ...(panel.reviewPoint && { reviewPoint: panel.reviewPoint }),
         ...(panel.kind === 'unavailable' && { cleared: true }),
         ...((panel.session || panel.run || panel.task) && {
           source: {
@@ -243,7 +266,10 @@ export function decodeDesk(layout: Layout) {
         ...(panel.workerSession && { restoredSession: panel.workerSession }),
         ...(panel.file &&
           panel.digest && {
-            file: { index: panel.index ?? 0, item: { file: panel.file, digest: panel.digest } },
+            file: {
+              index: panel.index ?? 0,
+              item: { file: panel.file, digest: panel.digest, ...(panel.line && { line: panel.line }) },
+            },
           }),
         ...((panel.page === 'chat' || panel.page === 'worker') && { drafts: new Map() }),
       };
@@ -280,7 +306,7 @@ export function decodeDesk(layout: Layout) {
     automatic: layout.automatic ?? true,
     zoom: '',
   };
-  return { desk, serial, sequence };
+  return { desk, serial, sequence, primary: main };
 }
 
 // One writable conversation per Worker within a Main session. A later

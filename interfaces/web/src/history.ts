@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Thread, Timeline, Tools } from './channel.js';
 import { conversationName } from './request-text.js';
 import { readPoint } from './turn-recovery.js';
+import type { Bookmark } from './channel.js';
+export type { Bookmark };
 
 // "after" counts from newest. Bookmarks count from oldest so appended turns
-// don't shift the reader. They contain no text and never leave the project view.
-export type Bookmark = { id: string; ordinal: number; top: number };
+// don't shift the reader. A Worker introduction belongs to its original run.
 type Window = Thread & { offset: number };
 type Options = {
   session: string;
@@ -15,6 +16,8 @@ type Options = {
   events: Timeline['events'];
   title: (name: string) => void;
   bookmarks: Map<string, Bookmark>;
+  bookmarkChanged: (point: Bookmark | undefined) => void;
+  introRun: string | undefined;
   unavailable: () => void;
 };
 const limit = 24;
@@ -73,6 +76,8 @@ export function useHistory({
   events,
   title,
   bookmarks,
+  bookmarkChanged,
+  introRun,
   unavailable,
 }: Options) {
   const [thread, view] = useState<Window>();
@@ -87,12 +92,27 @@ export function useHistory({
   const anchor = useRef(bookmarks.get(session));
   const positioned = useRef('');
 
+  const save = useCallback(
+    (point?: Bookmark) => {
+      const previous = bookmarks.get(session);
+      if (previous?.id === point?.id && previous?.ordinal === point?.ordinal && previous?.top === point?.top)
+        return;
+      bookmarks.delete(session);
+      if (point) {
+        if (bookmarks.size >= 64) bookmarks.delete(bookmarks.keys().next().value ?? '');
+        bookmarks.set(session, point);
+      }
+      bookmarkChanged(point);
+    },
+    [session, bookmarks, bookmarkChanged],
+  );
+
   const remember = useCallback(() => {
     const node = scroller.current;
     const win = current.current;
-    if (!node?.clientHeight || !win) return;
+    if (!node?.clientHeight || (!win && (!introRun || session))) return;
     if (follow.current) {
-      bookmarks.delete(session);
+      save();
       anchor.current = undefined;
       return;
     }
@@ -109,16 +129,18 @@ export function useHistory({
       if (!id) break;
       // Queued rows live beside the editor, and removed rows are hidden.
       // A DOM position therefore isn't a journal position.
-      const index = win.items.findIndex((item) => item.id === id);
-      if (index < 0) continue;
-      const point = { id, top: rect.top - top, ordinal: win.total - win.offset - 1 - index };
+      const index = win?.items.findIndex((item) => item.id === id) ?? -1;
+      if (index < 0 && id !== introRun) continue;
+      const point = {
+        id,
+        top: Math.round(rect.top - top),
+        ordinal: win && index >= 0 ? win.total - win.offset - 1 - index : 0,
+      };
       anchor.current = point;
-      bookmarks.delete(session);
-      if (bookmarks.size >= 64) bookmarks.delete(bookmarks.keys().next().value ?? '');
-      bookmarks.set(session, point);
+      save(point);
       break;
     }
-  }, [bookmarks, session]);
+  }, [introRun, save, session]);
 
   const followTail = useCallback(
     (node: HTMLDivElement) => {
@@ -216,9 +238,14 @@ export function useHistory({
         next = offset + capacity;
       }
       if (jump) positioned.current = targetRun;
-      if (point && !follow.current && items[head.total - offset - 1 - point.ordinal]?.id !== point.id) {
+      if (
+        point &&
+        point.id !== introRun &&
+        !follow.current &&
+        items[head.total - offset - 1 - point.ordinal]?.id !== point.id
+      ) {
         if (jump) error(Error('CONFLICT'));
-        bookmarks.delete(session);
+        save();
         anchor.current = undefined;
         follow.current = true;
         view({ ...head, offset: 0 });
@@ -230,7 +257,7 @@ export function useHistory({
       if (turn !== sequence.current) return;
       returning.current = false;
       if (e instanceof Error && e.message === 'DENIED') {
-        bookmarks.delete(session);
+        save();
         view(undefined);
         unavailable();
       } else if (!(e instanceof Error && e.message === 'CONFLICT' && current.current)) error(e);
@@ -238,7 +265,7 @@ export function useHistory({
     return () => {
       sequence.current++;
     };
-  }, [epoch, session, targetRun, project, request, title, unavailable, error, bookmarks, en]);
+  }, [epoch, session, targetRun, project, request, title, unavailable, error, save, introRun, en]);
 
   const restorePosition = useCallback(
     (node: HTMLDivElement) => {
@@ -256,10 +283,10 @@ export function useHistory({
   useLayoutEffect(() => {
     const node = scroller.current;
     current.current = thread;
-    if (!thread || !node) return;
-    if (!thread.offset) returning.current = false;
+    if (!node || (!thread && (session || !introRun || follow.current))) return;
+    if (!thread?.offset) returning.current = false;
     restorePosition(node);
-  }, [thread, restorePosition]);
+  }, [thread, restorePosition, session, introRun]);
 
   useLayoutEffect(() => {
     if (!events.length || !scroller.current) return;
@@ -309,7 +336,7 @@ export function useHistory({
   function latest() {
     follow.current = true;
     anchor.current = undefined;
-    bookmarks.delete(session);
+    save();
     attention(false);
     if (thread?.offset || paging) {
       // Invalidate an in-flight historical window before the project refresh.

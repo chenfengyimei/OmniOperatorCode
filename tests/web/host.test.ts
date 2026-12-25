@@ -231,7 +231,16 @@ test('WB31 stores only the project layout and rejects stale or unsafe replacemen
         {
           id: 'main',
           active: 'chat',
-          tabs: [{ id: 'chat', page: 'chat', session: 'session-1', run: 'run-1', title: '对话' }],
+          tabs: [
+            {
+              id: 'chat',
+              page: 'chat',
+              session: 'session-1',
+              run: 'run-1',
+              title: '对话',
+              bookmark: { id: 'run-1', ordinal: 0, top: -41 },
+            },
+          ],
         },
       ],
       splits: [],
@@ -273,6 +282,23 @@ test('WB31 stores only the project layout and rejects stale or unsafe replacemen
       { ...split, splits: [{ ...link, parent: 'detail' }] },
       { ...split, splits: [{ ...link, id: 'main', parent: 'detail' }] },
       { ...split, active: 'missing' },
+      ...[
+        { id: 'a', page: 'files' as const, line: 200 },
+        {
+          id: 'a',
+          page: 'worker' as const,
+          session: 's',
+          run: 'r',
+          bookmark: { id: 'unrelated', ordinal: 0, top: 0 },
+        },
+        {
+          id: 'a',
+          page: 'changes' as const,
+          session: 's',
+          run: 'r',
+          reviewPoint: { run: 'other', candidate: 'a'.repeat(64), index: 0, top: 0, expanded: false },
+        },
+      ].map((tab) => ({ ...layout, groups: [{ id: 'main', tabs: [tab] }] })),
       { ...split, groups: [...layout.groups, { ...second, tabs: [{ id: 'chat', page: 'chat' as const }] }] },
       ...['C:/project/a', 'a/../b', '../outside', 'a//b'].map((file) => ({
         ...layout,

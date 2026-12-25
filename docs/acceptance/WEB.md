@@ -3640,3 +3640,14 @@ Chromium 149.0.7827.55 的 `pnpm run web:board` 在 1280 和 320 像素下核对
 - `pnpm run web:board` 初跑发现旧用例未区分主标签与侧栏，且未放行临时项目的布局保存。适配后复现相邻标签向右拖动无效，修正落点并实测移到中间、末尾和向左移回。空变更或运行不一致时保留摘要条且不显示其他运行的行数。503 项任务、两个会话、1,000 条关系及 320 至 2,496 像素的回归通过。
 - 最终构建复跑 `pnpm run check:web`、`node scripts/web-setup.mjs`、`node --experimental-test-module-mocks scripts/web-main-ui.test.mjs`、`pnpm run web:smoke` 和 `pnpm run test:web-arcs`。覆盖跨组草稿、项目恢复、320 和 390 像素批注面板、原有单条引用和多模块续做。协作脚本只选中一个浏览器用例，其余四项未选中。
 - 以上使用临时用户目录和本机网关，模型为回环服务或内存响应，执行回执和工作台样例按脚本模拟。没有调用实网模型、真实隔离、其他平台真机或远端 CI。没有进行阶段归档或发布。
+
+## 工作区阅读位置
+
+2026-12-25，基于 `b4ec924`，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。复查工作区节点和 WB04，原布局往返丢失消息书签的反例已复现。[WB 1.34](../roadmap/phase7/CONTRACTS.md#wb-134-阅读位置) 保留 110 个命令，兼容旧布局。执行和权限协议不变。
+
+- `pnpm run generate`、`pnpm run check:protocols`、`pnpm run test:contracts` 253 项、`pnpm run test:web` 371 项通过。包含上一版封包拒绝新字段、宿主拒绝无来源的行号、错误派工号和错轮差异。新锁由生成器初始化，旧锁没有变化。
+- `node scripts/web-continuity.mjs` 复核 10,000 条历史、20 次切换、同名项目、过期响应、失效主会话和 1,024 条事件。实测翻页和侧栏切换偏差分别为 0.0625 和 0.234375 像素。三个窗口无漏事件、无重叠，两次中断后补齐。修正旧脚本已加载第二页、点击主窗口同名按钮、页顶与视口混用导致的误判，保留两像素要求。只读请求清单补入现用的概览、活动及就绪查询。
+- `pnpm run web:smoke`、`pnpm run test:web-arcs` 选中的一个浏览器场景通过，后者另四项未选取。上述连续性及冒烟构建前缀 `1a3847059b17`。补强恢复绑定不符的 Worker 不采用新会话后，构建前缀 `b8c884a2c970`，`pnpm run check:web`、根测试和网页类型检查、改动文件格式和 lint 通过。
+- `node scripts/web-setup.mjs` 从第 201 行起的源码页滚动 723 像素，刷新、重启宿主、切换项目往返均恢复原位置。`node --experimental-test-module-mocks scripts/web-main-ui.test.mjs` 在浏览器发送 Super 消息，用真实页面操作核对差异滚动 32 像素、Main 滚动 47 像素、Worker 滚动 69 像素后刷新。修复 Worker 深链误清主会话位置，回归独立输入、批量反馈、丢回执、队列、派工与预算。
+
+只使用独立临时项目、本机回环模型与模拟执行器。未调用外部模型，未验证真实隔离、其他平台或发行包。异常退出前尚未确认的布局可能丢失。

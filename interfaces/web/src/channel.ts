@@ -1,4 +1,4 @@
-import type { Envelope, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
+import type { Envelope, Layout, ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { type BrowserAccess, BrowserPending, browserAccess } from './browser-access.ts';
 export type Project = { id: string; name: string; trust: number };
 export type Access = { mode: string; projects: Project[]; waiting: false };
@@ -92,6 +92,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.34.0',
       '1.33.0',
       '1.32.0',
       '1.31.0',
@@ -379,6 +380,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     families: minor >= 26,
     contextPresets: direct && minor >= 30,
     annotations: minor >= 33,
+    reading: direct && minor >= 34,
     layout: direct && minor >= 32,
     routing: direct && minor >= 25,
     budgets: direct && minor >= 27,
@@ -535,9 +537,16 @@ export function matchesSource(expected: SourceIdentity, after: number, last: num
 }
 export type ChangeAnchor = Extract<WebCommand, { action: 'feedback' }>['change'] & { run: string };
 export type Reference = Anchor | ChangeAnchor;
+export type LayoutPanel = Layout['groups'][number]['tabs'][number];
+export type Bookmark = NonNullable<LayoutPanel['bookmark']>;
+export type ReviewPoint = NonNullable<LayoutPanel['reviewPoint']>;
 export type Tools = {
   annotations?: boolean;
   feedbackDirty?: (editing: boolean) => void;
+  reviewReading?: {
+    point: ReviewPoint | undefined;
+    save: (point: ReviewPoint) => void;
+  };
   projectResults?: boolean;
   teams?: boolean;
   families?: boolean;

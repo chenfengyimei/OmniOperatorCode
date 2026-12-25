@@ -7,6 +7,7 @@ import { Counts, FileIcon, FileTree } from './change-tree.js';
 import type { Tools } from './channel.js';
 import type { DeliveryHint, Ticket } from './intent.js';
 import { Icon } from './ui.js';
+import type { ReviewPoint } from './channel.js';
 
 export type Review = {
   create?: string;
@@ -177,6 +178,7 @@ function withValue<T>(values: Set<T>, item: T, enabled: boolean) {
 }
 
 function FileChange({
+  reading,
   change,
   link,
   attach,
@@ -192,6 +194,7 @@ function FileChange({
   check,
   focusOnly,
 }: {
+  reading: ReviewPoint | undefined;
   change: Patch;
   link: Link;
   attach: Feedback;
@@ -301,6 +304,7 @@ function FileChange({
       {open && (
         <Hunk
           key={String(split)}
+          reading={reading}
           change={change}
           link={link}
           attach={attach}
@@ -360,12 +364,19 @@ export function Changes({
   const [query, setQuery] = useState(''),
     [scope, filter] = useState<Scope>('all');
   const [reviewed, mark] = useState(new Set<string>());
-  const [selection, select] = useState(changes[0]?.file),
+  const [reading] = useState(() => {
+    const p = tools.reviewReading?.point;
+    return p?.run === link.run && p.candidate === link.candidate && changes[p.index] ? p : undefined;
+  });
+  const initialFile = reading && changes[reading.index]?.file;
+  const [selection, select] = useState(initialFile ?? changes[0]?.file),
     [jump, locate] = useState<string>();
-  const [open, expand] = useState(
-    () => new Set((changes.length <= 4 ? changes : changes.slice(0, 1)).map((x) => x.file)),
-  );
-  const [page, move] = useState(0);
+  const [open, expand] = useState(() => {
+    const opened = new Set((changes.length <= 4 ? changes : changes.slice(0, 1)).map((x) => x.file));
+    if (initialFile) opened.add(initialFile);
+    return opened;
+  });
+  const [page, move] = useState(Math.floor((reading?.index ?? 0) / filesPerPage));
   const [localDelivery, setLocalDelivery] = useState(false);
   const showDelivery = navigation?.delivery?.open ?? localDelivery;
   const details = navigation?.delivery?.set ?? setLocalDelivery;
@@ -397,7 +408,45 @@ export function Changes({
   });
   const ticket = review.tickets.findLast((t) => t.branch);
   const title = navigation?.historical ? (en ? 'Earlier' : '历史') : en ? 'Turn' : '本轮';
+  const restoring = useRef(!!reading);
+  useLayoutEffect(() => {
+    const view = list.current;
+    if (!view?.clientHeight || !width || !reading || !restoring.current) return;
+    const file = view.querySelectorAll<HTMLElement>('.diff-file')[reading.index % filesPerPage];
+    if (!file) return;
+    const row =
+      reading.line &&
+      file.querySelector<HTMLElement>('[data-side="' + reading.side + '"][data-line="' + reading.line + '"]');
+    view.scrollTop +=
+      (row || file).getBoundingClientRect().top - view.getBoundingClientRect().top - reading.top;
+    restoring.current = false;
+  }, [width, reading]);
+  function rememberReview() {
+    const view = list.current;
+    const state = tools.reviewReading;
+    if (!view?.clientHeight || !state || restoring.current) return;
+    const top = view.getBoundingClientRect().top;
+    const entries = Array.from(view.querySelectorAll<HTMLElement>('.diff-file'));
+    const at = entries.findIndex((el) => el.getBoundingClientRect().bottom > top + 1);
+    const file = entries[at];
+    const item = group[at];
+    if (!file || !item) return;
+    const row = Array.from(file.querySelectorAll<HTMLElement>('[data-line]')).find(
+      (el) => el.getBoundingClientRect().bottom > top + 38,
+    );
+    const side = row?.dataset['side'];
+    const point: ReviewPoint = {
+      run: link.run,
+      candidate: link.candidate,
+      index: files.indexOf(item),
+      top: Math.round((row ?? file).getBoundingClientRect().top - top),
+      expanded: !!file.querySelector('[data-expanded=true]'),
+      ...(row && (side === 'base' || side === 'candidate') && { line: Number(row.dataset['line']), side }),
+    };
+    if (JSON.stringify(state.point) !== JSON.stringify(point)) state.save(point);
+  }
   const scrollFile = () => {
+    rememberReview();
     const view = list.current;
     if (!view || !tree || floating) return;
     const frame = view.getBoundingClientRect();
@@ -700,7 +749,16 @@ export function Changes({
       )}
       {!showDelivery && feedback.panel}
       <div className="diff-body" inert={showDelivery}>
-        <div className="diff-scroll" ref={list} onScroll={scrollFile} inert={floating && tree}>
+        <div
+          className="diff-scroll"
+          ref={list}
+          onScroll={scrollFile}
+          onClickCapture={(event) => {
+            if ((event.target as Element).closest('.diff-position,.diff-gap'))
+              requestAnimationFrame(rememberReview);
+          }}
+          inert={floating && tree}
+        >
           {visibleFiles.length > filesPerPage && (
             <div className="diff-position">
               <button
@@ -730,6 +788,7 @@ export function Changes({
           {group.map((change) => (
             <FileChange
               key={change.file}
+              reading={initialFile === change.file ? reading : undefined}
               change={change}
               link={link}
               attach={feedback.attach}

@@ -847,6 +847,41 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await page.locator('#inspector .plus:visible').first().waitFor();
     await capture('04-changes');
     const rainReview = page.locator('#inspector .review-files:visible');
+    function savedReading(match) {
+      return page.waitForResponse((r) => {
+        if (!r.url().endsWith('/workbench/v1')) return false;
+        const body = r.request().postDataJSON().body;
+        return body.action === 'setLayout' && match(body.layout.groups.flatMap((g) => g.tabs));
+      });
+    }
+    const scrollTo = async (pane, top) => {
+      await page.waitForFunction(
+        ({ node, top }) => node.clientHeight && node.scrollHeight - node.clientHeight >= top,
+        { node: await pane.elementHandle(), top },
+      );
+      await pane.evaluate((node, y) => {
+        node.scrollTop = y;
+      }, top);
+    };
+    const atOffset = async (pane, top) => {
+      await pane.waitFor();
+      await page.waitForFunction(({ node, top }) => Math.abs(node.scrollTop - top) <= 2, {
+        node: await pane.elementHandle(),
+        top,
+      });
+    };
+    await page.setViewportSize({ width: 1440, height: 302 });
+    const diffScroll = rainReview.locator('.diff-scroll');
+    const diffSaved = savedReading((tabs) =>
+      tabs.some((t) => t.reviewPoint?.run === run.id && t.reviewPoint.line > 1),
+    );
+    void diffSaved.catch(() => {});
+    await scrollTo(diffScroll, 32);
+    assert((await (await diffSaved).json()).ok);
+    await page.reload();
+    await rainReview.locator('.plus button').first().waitFor();
+    await atOffset(diffScroll, 32);
+    await page.setViewportSize({ width: 1440, height: 970 });
     await button('批量反馈', rainReview).click();
     await rainReview.locator('.plus button').nth(1).click();
     await rainReview.getByLabel('批注结束行').selectOption('5');
@@ -957,8 +992,25 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await checkMessage(worker.locator('[data-turn="' + follow.id + '"]'), workerQuestion, '08-message');
     assert.equal(await editor.inputValue(), '主会话草稿');
     await capture('08-worker-reply');
+    await page.setViewportSize({ width: 1440, height: 476 });
+    const mainScroll = page.locator('main .thread .chat > .scroll');
+    const workerScroll = worker.locator(':scope > .scroll');
+    const messagesSaved = savedReading(
+      (tabs) =>
+        tabs.some((t) => t.kind === 'primary' && t.bookmark?.id === run.id) &&
+        tabs.some(
+          (t) => t.page === 'worker' && t.workerSession === direct.session && t.bookmark?.id === run.id,
+        ),
+    );
+    void messagesSaved.catch(() => {});
+    await scrollTo(mainScroll, 47);
+    await scrollTo(workerScroll, 69);
+    assert((await (await messagesSaved).json()).ok);
     await page.reload();
     await worker.getByText(workerAnswer, { exact: true }).first().waitFor();
+    await atOffset(mainScroll, 47);
+    await atOffset(workerScroll, 69);
+    await page.setViewportSize({ width: 1440, height: 970 });
     await worker.getByText(note, { exact: true }).first().waitFor();
     await composer.locator('.effort-value').filter({ hasText: '高' }).waitFor();
     await composer.locator('.window-trigger').click();

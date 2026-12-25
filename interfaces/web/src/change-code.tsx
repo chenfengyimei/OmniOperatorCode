@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { type Change, type CodeRow, changedText, layout, type parseChange, visible } from './change-lines.js';
 import type { ChangeAnchor } from './channel.js';
+import type { ReviewPoint } from './channel.js';
 
 export type Feedback = ((anchor: ChangeAnchor) => boolean) | undefined;
 export type Link = Pick<ChangeAnchor, 'run' | 'base' | 'candidate'>;
@@ -41,6 +42,7 @@ function syntax(raw: string, spaces: boolean, code: boolean) {
 }
 
 export function Hunk({
+  reading,
   change,
   link,
   attach,
@@ -51,6 +53,7 @@ export function Hunk({
 }: {
   change: Pick<Patch, 'file' | 'patch' | 'hunk'> & Partial<Pick<Patch, 'from' | 'to'>>;
   link?: Link;
+  reading?: ReviewPoint | undefined;
   attach: Feedback;
   split: boolean;
   spaces: boolean;
@@ -58,9 +61,15 @@ export function Hunk({
   en: boolean;
 }) {
   const { hunk: h, file, from, to } = change;
-  const [expanded, unfold] = useState(false);
-  const [page, move] = useState(0);
+  const [expanded, unfold] = useState(reading?.expanded ?? false);
   const lines = useMemo(() => (h ? layout(h.rows, split, expanded) : []), [h, split, expanded]);
+  const [page, move] = useState(() => {
+    if (!reading?.line) return 0;
+    const index = lines.findIndex(
+      (row) => (reading.side === 'base' ? row.left : row.right)?.line === reading.line,
+    );
+    return Math.floor(Math.max(0, index) / linesPerPage);
+  });
   const code =
     /\.(?:[cm]?[jt]sx?|css|scss|less|html?|xml|svg|vue|svelte|jsonc?|java|c|cc|cpp|h|cs|go|rs|py|php|swift|sh|sql|rb)$/i.test(
       file,
@@ -100,7 +109,12 @@ export function Hunk({
     const fragments = !common && other && changedText(text, other.text);
     let position = 0;
     return (
-      <span key={side + line} className={'diff-line ' + (common ? 'context' : added ? 'plus' : 'minus')}>
+      <span
+        key={side + line}
+        data-line={line}
+        data-side={side}
+        className={'diff-line ' + (common ? 'context' : added ? 'plus' : 'minus')}
+      >
         {attach && link && digest && !common ? (
           <button
             type="button"
@@ -194,7 +208,10 @@ export function Hunk({
           )}
         </div>
       )}
-      <div className={(split ? 'patch-pair' : 'patch-one') + (wrap ? ' diff-wrap' : '')}>
+      <div
+        data-expanded={expanded}
+        className={(split ? 'patch-pair' : 'patch-one') + (wrap ? ' diff-wrap' : '')}
+      >
         {split ? (
           <>
             <section className="patch" aria-label={en ? 'Base' : '基准'}>

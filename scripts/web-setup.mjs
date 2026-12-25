@@ -518,12 +518,25 @@ try {
   await panes.nth(2).locator('.inspector-quick-card').filter({ hasText: '文件' }).click();
   await panes.nth(2).getByTitle('main.js', { exact: true }).waitFor();
   await capture('workspace');
+  stage = 'source reading position';
+  const reader = panes.nth(2);
+  await reader.getByTitle('toolong.htm', { exact: true }).click();
+  await reader.getByRole('button', { name: '下一页源码' }).click();
+  const code = reader.locator('.code');
+  await code.getByRole('button', { name: 'L201', exact: true }).waitFor();
+  await code.evaluate((node) => {
+    node.scrollTop = 723;
+  });
   const saved = page.waitForResponse(
     (r) =>
       r.url().endsWith('/workbench/v1') &&
       r.request().postDataJSON().body.action === 'setLayout' &&
       r.request().postDataJSON().body.layout.groups.length === 3 &&
-      r.request().postDataJSON().body.layout.splits[1].ratio !== 50,
+      r.request().postDataJSON().body.layout.splits[1].ratio !== 50 &&
+      r
+        .request()
+        .postDataJSON()
+        .body.layout.groups.some((g) => g.tabs.some((t) => t.line === 201 && t.scroll === 723)),
   );
   await page.getByRole('separator', { name: '调整分屏比例' }).press('ArrowUp');
   const final = await saved;
@@ -533,7 +546,8 @@ try {
   const names = () => panes.locator('header.tabs button.active').allTextContents();
   const selected = await names();
   const restorable = async () => {
-    await panes.nth(2).getByTitle('main.js', { exact: true }).waitFor();
+    await code.getByRole('button', { name: 'L201', exact: true }).waitFor();
+    assert.equal(await code.evaluate((el) => el.scrollTop), 723);
     assert.deepEqual(await names(), selected);
     assert.equal(await panes.nth(1).getByRole('button', { name: '新对话', exact: true }).count(), 1);
   };

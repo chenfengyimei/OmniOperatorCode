@@ -252,7 +252,23 @@ function Pane(props: LivePane) {
     (editing: boolean) => patch(place.id, { feedbackDirty: editing }),
     [patch, place.id],
   );
-  const tools = { ...props.tools, error, feedbackDirty };
+  const tools: Tools = {
+    ...props.tools,
+    error,
+    feedbackDirty,
+    ...(props.channel.reading && {
+      reviewReading: {
+        point: place.reviewPoint,
+        save: (reviewPoint) =>
+          patch(place.id, {
+            reviewPoint,
+            ...(!source?.run &&
+              main &&
+              page === 'changes' && { source: { session: main, run: reviewPoint.run } }),
+          }),
+      },
+    }),
+  };
   const file = place.file;
   const [graph, locate] = useState<GraphRequest>();
   const session = source?.session ?? '',
@@ -440,7 +456,11 @@ function Pane(props: LivePane) {
             index={snapshot.index}
             file={file?.index === snapshot.index ? file.item : undefined}
             expired={!!file && file.index !== snapshot.index}
-            open={(item) => patch(place.id, { file: item ? { index: snapshot.index, item } : undefined })}
+            scroll={place.scroll}
+            onRead={(scroll) => patch(place.id, { scroll })}
+            open={(item) =>
+              patch(place.id, { file: item ? { index: snapshot.index, item } : undefined, scroll: undefined })
+            }
             attach={attach}
           />
         );
@@ -652,14 +672,25 @@ function SideChat({
 }) {
   const { lang: en, request, project, refresh } = tools;
   const { id, source, drafts, quote } = place;
-  const session = worker ? (place.workerSession ?? initial ?? '') : (source?.session ?? '');
+  const mismatched = !!worker && !!place.restoredSession && initial !== place.restoredSession;
+  const session = worker
+    ? mismatched
+      ? ''
+      : (place.workerSession ?? initial ?? '')
+    : (source?.session ?? '');
   const mirror = !!session && session === main;
   const { visit, patch } = group;
   useLayoutEffect(() => {
     if (worker && session && !place.workerSession) patch(id, { workerSession: session });
   }, [id, patch, worker, session, place.workerSession]);
   const [modes] = useState(() => new Map<string, Run['mode']>());
-  const [bookmarks] = useState(() => new Map<string, Bookmark>());
+  const [bookmarks] = useState(
+    () => new Map<string, Bookmark>(place.bookmark ? [[session, place.bookmark]] : []),
+  );
+  const bookmarkChanged = useCallback(
+    (bookmark: Bookmark | undefined) => patch(id, { bookmark }),
+    [id, patch],
+  );
   const [permissions] = useState(() => new Map<string, Grant>());
   const [model, select] = useState<SessionModel | null>();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -720,7 +751,7 @@ function SideChat({
   const choose = (session: string) => visit('chat', { session, run: '' });
   const origin = (run: string): Link => ({ session, run });
   if (!drafts) return null;
-  if (worker && place.restoredSession && initial !== place.restoredSession)
+  if (mismatched)
     return (
       <p className="pane-note" role="alert">
         {en
@@ -769,6 +800,7 @@ function SideChat({
         drafts={drafts}
         modes={modes}
         bookmarks={bookmarks}
+        bookmarkChanged={bookmarkChanged}
         permissions={permissions}
         menu={menu}
         title={title}
