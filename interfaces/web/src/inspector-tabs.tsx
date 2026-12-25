@@ -189,9 +189,9 @@ export function useInspectorTabs() {
     setDesk(result.desk);
     return result.primary;
   }, []);
-  function splitGroup(axis: Split['axis'], parent: string) {
+  function splitGroup(axis: Split['axis'], parent: string, before = false) {
     const tab = newTab(++serial.current);
-    setDesk((d) => divide(d, parent, axis, tab));
+    setDesk((d) => divide(d, parent, axis, tab, before));
   }
   function resizeSplit(id: string, ratio: number, automatic = false) {
     setDesk((d) => ({
@@ -435,18 +435,32 @@ function PaneMenu({
       </button>
       {open && (
         <div className="pane-options-list">
-          {button(
-            'split',
-            en ? 'Split right' : '向右拆分',
-            () => w.splitGroup('vertical', id),
-            w.groups.length >= 8,
-          )}
-          {button(
-            'unified',
-            en ? 'Split down' : '向下拆分',
-            () => w.splitGroup('horizontal', id),
-            w.groups.length >= 8,
-          )}
+          <div className="pane-directions">
+            {button(
+              'arrow',
+              en ? 'Split left' : '向左拆分',
+              () => w.splitGroup('vertical', id, true),
+              w.groups.length >= 8,
+            )}
+            {button(
+              'arrow',
+              en ? 'Split right' : '向右拆分',
+              () => w.splitGroup('vertical', id),
+              w.groups.length >= 8,
+            )}
+            {button(
+              'up',
+              en ? 'Split up' : '向上拆分',
+              () => w.splitGroup('horizontal', id, true),
+              w.groups.length >= 8,
+            )}
+            {button(
+              'down',
+              en ? 'Split down' : '向下拆分',
+              () => w.splitGroup('horizontal', id),
+              w.groups.length >= 8,
+            )}
+          </div>
           {button(
             zoomed ? 'fold' : 'unfold',
             zoomed ? (en ? 'Restore panes' : '还原分屏') : en ? 'Maximize pane' : '放大面板',

@@ -34,7 +34,7 @@ export function usePaneFrames(workspace: Tabs, visible: boolean) {
   const primary = groups.find((g) => g.tabs.some((t) => !t.id));
   const inspecting = groups.find((g) => !g.tabs.some((t) => !t.id)) ?? groups[0];
   const single = desk.zoom;
-  const vertical = (s: Split) => s.axis === 'vertical' && !(narrow && s === first);
+  const vertical = (s: Split) => s.axis === 'vertical' && !narrow;
   // Measure bottom up so no deeply nested pane or its controls can be clipped.
   const minimum = new Map(
     groups.map((g) => {

@@ -490,8 +490,35 @@ try {
   const paneMenu = async (i, label) => {
     const pane = panes.nth(i);
     await pane.getByRole('button', { name: '分屏与布局' }).click();
+    if (label === '向左拆分') {
+      assert.equal(await pane.locator('.pane-directions button').count(), 4);
+      await capture('directions');
+    }
     await pane.locator('.pane-options-list button').filter({ hasText: label }).click();
   };
+  await paneMenu(0, '向左拆分');
+  const left = await panes.nth(2).boundingBox();
+  const originalMain = await panes.nth(0).boundingBox();
+  assert.equal(left.x + left.width, originalMain.x);
+  await paneMenu(2, '向上拆分');
+  const topPane = await panes.nth(3).boundingBox();
+  assert.equal(topPane.y + topPane.height, (await panes.nth(2).boundingBox()).y);
+  assert.equal(topPane.x, left.x);
+  await capture('left-up');
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('.inspector-divider[aria-orientation="horizontal"]').length === 3,
+  );
+  assert(await page.locator('.workspace-frame').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await capture('nested-narrow');
+  await page.setViewportSize({ width: 1120, height: 820 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('.inspector-divider[aria-orientation="vertical"]').length === 2,
+  );
+  await paneMenu(3, '关闭面板');
+  await paneMenu(2, '关闭面板');
+  assert.equal(await panes.count(), 2);
+  assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
   await paneMenu(1, '向下拆分');
   await panes.nth(2).locator('.inspector-quick-card').filter({ hasText: '会话' }).click();
   const draft = panes.nth(2).locator('.composer textarea');
@@ -514,7 +541,7 @@ try {
   assert.equal(await originalDraft.evaluate((el) => el.isConnected && el.value), '分屏草稿只在当前窗口');
   await panes.nth(1).getByRole('button', { name: '主会话', exact: true }).click();
   assert.equal(await editor.evaluate((el) => el.isConnected && el.value), '请检查这个项目');
-  await paneMenu(0, '向下拆分');
+  await paneMenu(0, '向上拆分');
   await panes.nth(2).locator('.inspector-quick-card').filter({ hasText: '文件' }).click();
   await panes.nth(2).getByTitle('main.js', { exact: true }).waitFor();
   await capture('workspace');
@@ -548,6 +575,8 @@ try {
   const restorable = async () => {
     await code.getByRole('button', { name: 'L201', exact: true }).waitFor();
     assert.equal(await code.evaluate((el) => el.scrollTop), 723);
+    const above = await reader.boundingBox();
+    assert.equal(above.y + above.height, (await panes.nth(0).boundingBox()).y);
     assert.deepEqual(await names(), selected);
     assert.equal(await panes.nth(1).getByRole('button', { name: '新对话', exact: true }).count(), 1);
   };

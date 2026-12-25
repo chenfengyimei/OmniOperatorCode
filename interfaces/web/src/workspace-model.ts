@@ -81,18 +81,32 @@ export function choose(d: Desk, active: string, selected?: number): Desk {
         );
   return { ...d, groups, active, zoom: d.zoom && d.zoom !== active ? '' : d.zoom };
 }
-export function divide(d: Desk, parent: string, axis: Split['axis'], tab: InspectorTab): Desk {
+export function divide(
+  d: Desk,
+  parent: string,
+  axis: Split['axis'],
+  tab: InspectorTab,
+  before = false,
+): Desk {
   if (d.groups.length >= 8 || !d.groups.some((g) => g.id === parent)) return d;
   let n = 1;
   while (d.groups.some((g) => g.id === 'pane-' + n)) n++;
   const id = 'pane-' + n;
+  // WB04 splits always keep the first child in the previous slot. For a
+  // left/top insertion, rebase the slot, then return the original group
+  // to the second child. No editor, tab or group changes its identity.
+  const slot = (key: string) => (before && key === parent ? id : key);
+  const previous = before
+    ? d.splits.map((s) => ({ ...s, parent: slot(s.parent), id: slot(s.id) }))
+    : d.splits;
   return {
     ...d,
+    root: slot(d.root),
     active: id,
     zoom: '',
     automatic: d.automatic && d.splits.length > 0,
     groups: [...d.groups, { id, tabs: [tab], selected: tab.id }],
-    splits: [...d.splits, { id, parent, axis, ratio: 50 }],
+    splits: [...previous, { id: before ? parent : id, parent: slot(parent), axis, ratio: 50 }],
   };
 }
 export function neighbor(d: Desk, id: string) {

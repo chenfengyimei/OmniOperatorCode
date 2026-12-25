@@ -29,6 +29,28 @@ function check(desk) {
   assert.equal(ids.length, new Set(ids).size);
   for (const g of desk.groups) assert(g.tabs.some((t) => t.id === g.selected));
 }
+// Inserting before a leaf must not rename it, even when the leaf owns
+// earlier splits. Closing the added pane restores the exact old topology.
+for (const parent of ['primary', 'side']) {
+  const base = initialDesk();
+  const inserted = divide(base, parent, 'vertical', newTab(2), true);
+  check(inserted);
+  assert.equal(inserted.splits.at(-1).parent, inserted.active);
+  assert.equal(inserted.splits.at(-1).id, parent);
+  const above = divide(inserted, inserted.active, 'horizontal', newTab(3), true);
+  check(above);
+  assert.equal(above.splits.at(-1).id, inserted.active);
+  assert.deepEqual(decodeDesk(encodeDesk(above, '', true, false)).desk.splits, above.splits);
+  const after = removeGroup(removeGroup(above, above.active, false), inserted.active, false);
+  check(after);
+  assert.deepEqual(after.splits, base.splits);
+  assert.deepEqual(after.groups, base.groups);
+  assert.equal(after.root, base.root);
+  for (const g of above.groups) {
+    check(removeGroup(above, g.id, true));
+    for (const dest of above.groups) check(moveTab(above, g.selected, dest.id));
+  }
+}
 let desk = initialDesk();
 for (const parent of ['primary', 'side', 'pane-1', 'primary', 'pane-2', 'pane-5']) {
   desk = divide(desk, parent, desk.groups.length % 2 ? 'vertical' : 'horizontal', newTab(desk.groups.length));

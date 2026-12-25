@@ -185,7 +185,10 @@ main,.chat,.thread{display:flex;flex-direction:column;flex:1;min-width:0;min-hei
 .pane-options{position:relative;flex:none}
 .pane-options-list{position:absolute;right:0;top:calc(100% + 4px);display:grid;width:205px;max-height:min(340px,40vh);overflow:auto;padding:4px;border-radius:10px;border:1px solid var(--line);background:var(--bg);box-shadow:var(--shadow)}
 .inspector-group>header.tabs .pane-options-list button{justify-content:flex-start;text-align:left;padding:7px 9px;overflow-wrap:anywhere;color:var(--text)}
-.pane-options-list button:nth-child(4),.pane-options-list button:nth-child(6){border-top:1px solid var(--line)}
+.pane-directions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding-bottom:4px;margin-bottom:3px;border-bottom:1px solid var(--line)}
+.pane-directions button:first-child svg{transform:rotate(180deg)}
+.inspector-group>header.tabs .pane-directions button{white-space:nowrap;padding:6px;gap:4px}
+.pane-options-list>button:nth-of-type(2){border-top:1px solid var(--line)}
 .workspace-limit{position:fixed;bottom:20px;right:16px;z-index:15;padding:8px 14px;border-radius:10px;color:var(--warn);background:var(--warnbg);box-shadow:var(--shadow)}
 .inspector-group>header.tabs{position:relative;z-index:2;gap:3px;padding-inline:6px;flex-wrap:nowrap;height:var(--bar-height,42px);background:var(--sub);border-bottom:1px solid var(--line)}
 .inspector-group>header.tabs button{font-size:12.5px;padding:4px 7px;min-height:28px}
