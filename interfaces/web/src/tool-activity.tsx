@@ -2,7 +2,7 @@ import type { DevelopmentTeam, WorkerThread } from '@omnioperator/wb-contracts';
 import { useEffect, useId, useState } from 'react';
 import type { Request, Run, Timeline, Tools } from './channel.js';
 import { assignmentText } from './request-text.js';
-import { useTeam } from './team-activity.js';
+import { useTeam, type workerProgress } from './team-activity.js';
 import { type Step, type StepSource, ToolDetail } from './tool-detail.js';
 import { Icon, type IconName } from './ui.js';
 
@@ -479,7 +479,7 @@ export function ToolActivity({
   en,
   actor,
   team,
-  member,
+  progress,
   request,
   openWorker,
 }: {
@@ -490,24 +490,26 @@ export function ToolActivity({
   en: boolean;
   actor: 'main' | 'work' | 'developer';
   team?: DevelopmentTeam;
-  member?: DevelopmentTeam['members'][number];
+  progress?: ReturnType<typeof workerProgress>;
   request: Request | undefined;
   openWorker?: (reviewer: boolean, workerId?: string) => void;
 }) {
   const uid = useId();
-  const live = state === 'running' || delivery === 'working';
+  const live = progress ? progress.state === 'running' : state === 'running' || delivery === 'working';
   const [choice, toggle] = useState<{ live: boolean; open: boolean }>();
   const open = choice?.live === live ? choice.open : live;
   const main = actor === 'main';
   const group = main
     ? mainRows(trace, events, en, team)
-    : executionRows(trace, events, en, live, team, member);
+    : executionRows(trace, events, en, live, team, progress?.member);
   const { rows } = group;
   if (!rows.length && (!live || actor === 'developer')) return null;
   const running = events.find((e) => e.kind === 'run.running')?.at;
   const finished = events.findLast((e) => /^run\.(completed|failed|review|cancelled)$/.test(e.kind))?.at;
-  const start = running ?? (main ? undefined : trace?.developer.assignment?.at);
-  const end = running ? finished : main ? undefined : trace?.developer.report?.at;
+  const start = progress
+    ? progress.task?.started
+    : (running ?? (main ? undefined : trace?.developer.assignment?.at));
+  const end = running ? finished : main || progress ? undefined : trace?.developer.report?.at;
   const incomplete = state !== 'completed' || (delivery && !['saved', 'undone'].includes(delivery));
   const result =
     state === 'review' || delivery === 'uncertain'
@@ -532,7 +534,7 @@ export function ToolActivity({
       ? en
         ? 'Saving changes'
         : '正在检查并保存'
-      : !main && trace?.developer.report
+      : !main && !progress && trace?.developer.report
         ? en
           ? 'Report sent'
           : '已提交执行报告'
@@ -545,13 +547,15 @@ export function ToolActivity({
             : en
               ? 'Work started'
               : 'Work 开始执行';
-  const summary = live
-    ? en
-      ? 'Working'
-      : '执行中'
-    : state === 'review' && main
-      ? (en ? 'Coordination record' : '调度记录') + time
-      : result + time;
+  const summary = progress
+    ? progress.label
+    : live
+      ? en
+        ? 'Working'
+        : '执行中'
+      : state === 'review' && main
+        ? (en ? 'Coordination record' : '调度记录') + time
+        : result + time;
   if (!rows.length)
     return (
       <div className="tool-activity" data-live={live} data-role={actor} role="status">

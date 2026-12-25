@@ -446,6 +446,44 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [{ name: 'test' }] },
 };
+// One slow sibling must not hide a validated proposal or an invalid one.
+for (const invalid of [false, true]) {
+  const { driver, job, roster } = setup({ 'a.js': 'let a=1;', 'b.js': 'let b=1;' }, '修改 a.js 和 b.js');
+  const [fast, slow] = roster.members;
+  const release = Promise.withResolvers();
+  const source = respond(async (id) => {
+    if (id === slow.workerId) await release.promise;
+    return JSON.stringify({
+      summary: id === fast.workerId ? 'A' : 'B',
+      edits: [
+        {
+          file: id === fast.workerId ? 'a.js' : 'b.js',
+          before: invalid && id === fast.workerId ? 'unknown' : '=1',
+          after: '=2',
+        },
+      ],
+    });
+  });
+  const work = driver({ ...decision, source });
+  try {
+    let state;
+    for (let n = 0; n < 80; n++) {
+      state = viewTeam(db, job, 1).steps;
+      if (state.length === 2 && state.some((s) => s.state !== 'running')) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const a = state.find((s) => s.workerId === fast.workerId);
+    const b = state.find((s) => s.workerId === slow.workerId);
+    assert.equal(b.state, 'running');
+    assert.equal(a.state, invalid ? 'failed' : 'completed');
+    if (!invalid) assert.equal(a.summary, 'A');
+    assert.equal(db.need('run', job.id).state, 'running');
+  } finally {
+    release.resolve();
+    await work;
+    db.close();
+  }
+}
 // Exercise the real OWA runtime and measure overlapping streams, not just
 // the number of members shown in the roster.
 for (const [direct, cap, peaked] of [

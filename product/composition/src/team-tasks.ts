@@ -18,6 +18,7 @@ export interface Assignment {
   requires: string[];
   start: (assignment: string) => void;
   accept: (text: string) => string;
+  reported?: (summary?: string) => void;
 }
 
 export type Update = { workerId: string; text: string; files: string[] };
@@ -67,6 +68,9 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   };
   const valid = () => !signal.aborted && Date.now() < ctx.until && ctx.live();
   const answers = new Map<string, string>();
+  // A module can report while its siblings are still working. Notify only
+  // after OWA has checked the output, never from the raw provider stream.
+  const listeners = new Map(tasks.flatMap((t) => (t.reported ? [[t.id, t.reported] as const] : [])));
   const admitted = new Map<string, string>();
   const rejected = new Set<string>();
   const interrupted = new Set<string>();
@@ -189,6 +193,11 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       for (const t of rows) {
         const out = admitted.get(t.profile);
         if (out && t.state === 'completed') answers.set(t.profile, out);
+        const report = listeners.get(t.profile);
+        if (report && (answers.has(t.profile) || t.state === 'failed' || t.state === 'waiting-review')) {
+          listeners.delete(t.profile);
+          report(answers.get(t.profile));
+        }
       }
       if (
         rows.every((t) =>

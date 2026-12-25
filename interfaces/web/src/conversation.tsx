@@ -783,6 +783,7 @@ function Turn({
         (team && team.members.length > 1 ? (
           <WorkerLinks
             team={team}
+            state={run.state}
             en={en}
             open={(id) => worker(run.id, false, id)}
             compare={() => openTeam(run.id, team.members)}

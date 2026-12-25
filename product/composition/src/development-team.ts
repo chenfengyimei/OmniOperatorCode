@@ -149,6 +149,7 @@ export function teamDriver(
   async function develop(ctx: TeamRuntime, signal: AbortSignal) {
     if (members.length < 2) return;
     const drafts = new Map<string, ReturnType<typeof proposal>>();
+    const unavailable = '没有可用的修改方案，交给负责整合的 Worker 继续处理。';
     const tasks = members.map((member: Member, i): Assignment => {
       const file = member.files[0];
       requireThat(file, 'INVALID');
@@ -183,6 +184,11 @@ export function teamDriver(
           row.started = db.now();
           writeStep(db, job, row);
         },
+        reported(summary) {
+          row.state = summary === undefined ? 'failed' : 'completed';
+          row.summary = summary ?? unavailable;
+          writeStep(db, job, row);
+        },
         accept(text) {
           const draft = proposal(text, member.files, base, join);
           drafts.set(member.workerId, draft);
@@ -208,6 +214,7 @@ export function teamDriver(
         try {
           combined = draft.merge(combined);
           for (const [file, edit] of draft.edits) edits.set(file, edit);
+          if (row.state === 'completed') continue;
           row.state = 'completed';
           row.summary = draft.summary;
         } catch {
@@ -215,8 +222,9 @@ export function teamDriver(
           row.summary = '修改冲突，交给负责整合的 Worker 处理。';
         }
       } else {
+        if (row.state === 'failed') continue;
         row.state = 'failed';
-        row.summary = '没有可用的修改方案，交给负责整合的 Worker 继续处理。';
+        row.summary = unavailable;
       }
       writeStep(db, job, row);
     }

@@ -9,10 +9,11 @@ import {
   parent,
   sections,
   usePage,
+  useSessionSignals,
 } from './board/data.js';
 import { ApprovalSource, ChatStatus, Decisions, InterruptedTurns, Subnav } from './board/home.js';
 import { Details, Workspace } from './board/index.js';
-import { decisionText, workStatus } from './board/progress.js';
+import { workStatus } from './board/progress.js';
 import { BrowserPending } from './browser-access.ts';
 import { useBuildDefaults } from './build-defaults.js';
 import { appendReference } from './change-feedback.js';
@@ -850,11 +851,7 @@ function ProjectView({
       : commandsList.find(([key]) => key === page)?.[en ? 3 : 2];
   const list = snapshot?.items.filter((x) => x.state === (older ? 'archived' : 'open')) ?? [];
   // Only actionable host decisions get a badge. Routine progress belongs in the conversation.
-  const signals = new Map<string, string>();
-  for (const item of overview.data?.items ?? []) {
-    if (!item.attention || item.attention === 'failed' || signals.has(item.session)) continue;
-    signals.set(item.session, decisionText(item, en));
-  }
+  const signals = useSessionSignals(request, overview.data, en);
   const openWorkers = shortcuts.allTabs.flatMap((tab) => {
     const place = tab.path[tab.at];
     if (place?.page !== 'worker' || !place.source || place.cleared) return [];

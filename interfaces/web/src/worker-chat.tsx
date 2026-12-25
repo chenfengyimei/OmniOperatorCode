@@ -4,7 +4,7 @@ import type { Board } from './board/data.js';
 import { CopyMessage, MessageTurn } from './conversation.js';
 import { Text } from './markdown.js';
 import { assignmentText } from './request-text.js';
-import { SubagentActivity, useTeam, WorkerIdentity } from './team-activity.js';
+import { SubagentActivity, useTeam, WorkerIdentity, workerProgress } from './team-activity.js';
 import { readWorker, ToolActivity, workerTrace } from './tool-activity.js';
 import { Icon, Status, when } from './ui.js';
 
@@ -57,9 +57,6 @@ export function WorkerChat({
     if (member && !initialReviewer) identify(member.workerId, member.module);
   }, [member, initialReviewer, identify]);
   const scoped = team && team.members.length > 1 && member;
-  const task = scoped
-    ? team.steps.find((s) => s.role === 'worker' && s.workerId === scoped.workerId)
-    : undefined;
   const [view, set] = useState<{ key: string; data?: WorkerThread; initial?: string }>();
   // Cursor changes refresh the original assignment in place. They must never
   // remount the editor or adopt a different session during the first send.
@@ -125,7 +122,10 @@ export function WorkerChat({
   const active = ['queued', 'approval', 'running', 'paused'].includes(thread.state);
   const main = thread.mode === 'build';
   const role = reviewer ? (en ? 'Reviewer' : '独立评审') : en ? 'Development & testing' : '实现与自测';
-  const answer = scoped ? task?.summary : report?.summary;
+  const progress = scoped && team ? workerProgress(team, scoped, thread.state, en) : undefined;
+  const answer = progress ? progress.task?.summary : report?.summary;
+  const waiting = progress ? progress.state === 'running' || progress.state === 'assigned' : active;
+  const stopped = progress ? progress.state === 'failed' : thread.state === 'failed';
   const original = en ? 'Original request' : '原始需求';
   const sender = assignment && main ? 'Main' : original;
   const intro = (
@@ -145,8 +145,10 @@ export function WorkerChat({
           <span className="status" data-state="review">
             {en ? 'Unconfirmed outcome' : '结果未确认'}
           </span>
-        ) : scoped && task ? (
-          <Status state={task.state} en={en} />
+        ) : progress ? (
+          <span className="status" data-state={progress.state}>
+            {progress.label}
+          </span>
         ) : (
           <Status state={thread.state} en={en} />
         )}
@@ -182,7 +184,7 @@ export function WorkerChat({
             state={thread.state}
             actor="developer"
             {...(team && { team })}
-            {...(member && { member })}
+            {...(progress && { progress })}
             request={steps ? request : undefined}
             en={en}
           />
@@ -195,15 +197,22 @@ export function WorkerChat({
               : '以下是 Worker 的报告，执行记录未能证实任务成功。'}
           </p>
         )}
+        {progress?.state === 'completed' && active && (
+          <p className="worker-note" role="status">
+            {en
+              ? 'Proposal received. The overall task is still in progress.'
+              : '已回报修改建议，整轮任务仍在进行。'}
+          </p>
+        )}
         {answer ? (
           <Text value={answer} />
-        ) : thread.state === 'failed' && !reviewer ? (
+        ) : stopped && !reviewer ? (
           <p className="worker-note" role="status">
             {en ? 'The Worker stopped without a final reply.' : '这次任务未完成，Worker 没有返回最终回复。'}
           </p>
-        ) : active && !reviewer && thread.calls.length ? null : (
+        ) : waiting && !reviewer && !progress && thread.calls.length ? null : (
           <p className="worker-note" role="status">
-            {active
+            {waiting
               ? en
                 ? 'Waiting for the Worker report…'
                 : '等待 Worker 回报…'
@@ -225,6 +234,7 @@ export function WorkerChat({
       </MessageTurn>
     </>
   );
+  // Follow-ups still target the active run until integration has finished.
   if (view.initial !== undefined)
     return editor(
       { session, run, role: roleId, ...(workerId && { workerId }) },

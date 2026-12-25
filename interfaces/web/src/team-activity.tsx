@@ -1,4 +1,4 @@
-import type { DevelopmentTeam } from '@omnioperator/wb-contracts';
+import type { DevelopmentTeam, WorkerThread } from '@omnioperator/wb-contracts';
 import { useEffect, useRef, useState } from 'react';
 import { key, type Request } from './channel.js';
 import { bindWrite, recoverIntent } from './intent.js';
@@ -122,6 +122,31 @@ const states = {
   failed: ['未完成', 'Failed'],
   cancelled: ['已取消', 'Cancelled'],
 };
+const workerStates = {
+  ...states,
+  assigned: ['已派工', 'Assigned'],
+  completed: ['已回报', 'Reported'],
+};
+
+// A proposal can arrive before the rest of the run has finished. The
+// member's status must never imply that the project has been saved.
+export function workerProgress(
+  team: DevelopmentTeam,
+  member: Member,
+  run: WorkerThread['state'],
+  en: boolean,
+) {
+  const task = team.steps.find((step) => step.role === 'worker' && step.workerId === member.workerId);
+  const state =
+    task?.state ??
+    (run === 'cancelled'
+      ? 'cancelled'
+      : ['completed', 'failed', 'review'].includes(run)
+        ? 'failed'
+        : 'assigned');
+  const label = workerStates[state][en ? 1 : 0];
+  return { member, task, state, label };
+}
 export function SubagentActivity({
   team,
   member,
@@ -221,17 +246,19 @@ export function WorkerIdentity({
 
 export function WorkerLinks({
   team,
+  state,
   en,
   open,
   compare,
 }: {
   team: DevelopmentTeam;
+  state: WorkerThread['state'];
   en: boolean;
   open: (id: string) => void;
   compare: () => void;
 }) {
-  const steps = team.steps.filter((step) => step.role === 'worker');
-  const count = steps.filter((step) => step.state === 'completed').length;
+  const members = team.members.map((member) => workerProgress(team, member, state, en));
+  const count = members.filter((step) => step.state === 'completed').length;
   return (
     <section className="worker-roster" aria-label={en ? 'Assigned Workers' : '已派工的 Worker'}>
       <header>
@@ -245,8 +272,7 @@ export function WorkerLinks({
         </button>
       </header>
       <div className="worker-links">
-        {team.members.map((member) => {
-          const step = steps.find((t) => t.workerId === member.workerId);
+        {members.map(({ member, label }) => {
           return (
             <button
               type="button"
@@ -265,7 +291,7 @@ export function WorkerLinks({
               <Icon name="chat" size={15} />
               <span>{member.module}</span>
               <code>{member.workerId.slice(0, 8)}</code>
-              <small>{step ? states[step.state][en ? 1 : 0] : en ? 'Assigned' : '已派工'}</small>
+              <small>{label}</small>
               <Icon name="arrow" size={13} />
             </button>
           );

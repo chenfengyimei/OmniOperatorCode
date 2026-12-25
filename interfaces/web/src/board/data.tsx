@@ -12,7 +12,7 @@ import type { Page } from '../navigation.js';
 import { conversationName } from '../request-text.js';
 import { interrupted } from '../turn-recovery.js';
 import { Icon, type IconName, when } from '../ui.js';
-import { decisionText } from './progress.js';
+import { decisionCount, decisionText, readDecisions } from './progress.js';
 
 type Pages = { overview: OverviewPage; activity: ActivityPage; execution: ExecutionPage; tasks: TasksPage };
 type Params<T> = T extends { action: keyof Pages } ? Omit<T, 'after' | 'watermark'> : never;
@@ -140,6 +140,28 @@ export function usePage<T extends Filter>(
     next: next ? () => set({ key, trail: [...trail, next] }) : undefined,
   };
 }
+export function useSessionSignals(request: Request, overview: OverviewPage | undefined, en: boolean) {
+  const [queue, setQueue] = useState<{ source: OverviewPage; items: Work[] }>();
+  const visible = overview?.items.filter((item) => item.attention && item.attention !== 'failed') ?? [];
+  const missing = overview && overview.next !== null && visible.length < decisionCount(overview);
+  useEffect(() => {
+    if (!overview || !missing) return;
+    const controller = new AbortController();
+    void readDecisions(request, overview, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setQueue({ source: overview, items });
+      })
+      .catch(() => {
+        /* Keep the verified first page until the next overview. */
+      });
+    return () => controller.abort();
+  }, [request, overview, missing]);
+  const signals = new Map<string, string>();
+  for (const item of queue && queue.source === overview ? queue.items : visible)
+    if (!signals.has(item.session)) signals.set(item.session, decisionText(item, en));
+  return signals;
+}
+
 export function Pager({
   page,
   en,

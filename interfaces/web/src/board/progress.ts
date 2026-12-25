@@ -7,6 +7,45 @@ type Task = TasksPage['items'][number];
 type Work = OverviewPage['items'][number];
 type Words = [string, string];
 
+// Pending intent checks and prearranged interventions have their own
+// inbox entries, separate from decisions attached to a run.
+export function decisionCount(page: OverviewPage) {
+  return page.pending - page.checking - page.interventionCount;
+}
+
+// A busy project can push an older decision out of the first overview page.
+// Read only the decision queue, and keep every page on the same snapshot.
+export async function readDecisions(request: Request, overview: OverviewPage, signal: AbortSignal) {
+  const { project, trust, generation, cursor } = overview;
+  const count = decisionCount(overview);
+  const items = new Map<string, Work>();
+  for (let after = 0; after < count; ) {
+    const page = await request<OverviewPage>(
+      { action: 'overview', scope: 'attention', watermark: cursor, after },
+      signal,
+    );
+    signal.throwIfAborted();
+    const end = after + page.items.length;
+    if (
+      page.project !== project ||
+      page.trust !== trust ||
+      page.generation !== generation ||
+      page.cursor !== cursor ||
+      page.total !== count ||
+      !page.items.length ||
+      end > count ||
+      page.next !== (end === count ? null : end)
+    )
+      throw Error('CONFLICT');
+    for (const item of page.items) {
+      if (!item.attention || item.attention === 'failed' || items.has(item.run)) throw Error('CONFLICT');
+      items.set(item.run, item);
+    }
+    after = end;
+  }
+  return [...items.values()];
+}
+
 export async function readTasks(
   request: Request,
   {

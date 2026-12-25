@@ -9,6 +9,7 @@ import {
   planChoices,
   planDraft,
   questionFor,
+  readDecisions,
   readTasks,
   requestHeading,
   resultStatus,
@@ -640,6 +641,54 @@ test('worker completion, pending checks, review and file delivery are distinct o
     workStatus({ ...job, attention: 'inspect' }, work.tasks, { items: [original], lastResult: null }),
     'unknown',
   );
+});
+
+test('session badges follow only pending decisions across pages in one project snapshot', async () => {
+  const overview = {
+    project: 'one',
+    trust: 7,
+    generation: 2,
+    cursor: 123,
+    pending: 19,
+    checking: 1,
+    interventionCount: 1,
+  } as Parameters<typeof readDecisions>[1];
+  const signal = new AbortController().signal;
+  const rows = Array.from({ length: 17 }, (_, i) => ({
+    session: 's' + i,
+    run: 'r' + i,
+    attention: i === 16 ? 'inspect' : 'execute',
+  }));
+  async function read(patch: object = {}) {
+    const request: Request = async <T>(cmd: WebCommand) => {
+      assert(cmd.action === 'overview');
+      assert.equal(cmd.scope, 'attention');
+      assert.equal(cmd.watermark, overview.cursor);
+      assert(cmd.after === 0 || cmd.after === 16);
+      return {
+        ...overview,
+        total: 17,
+        next: cmd.after ? null : 16,
+        items: rows.slice(cmd.after, cmd.after + 16),
+        ...(cmd.after ? patch : {}),
+      } as T;
+    };
+    return readDecisions(request, overview, signal);
+  }
+  assert.deepEqual(await read(), rows);
+  for (const patch of [
+    { project: 'foreign' },
+    { trust: 8 },
+    { generation: 1 },
+    { cursor: 124 },
+    { next: 16 },
+    { total: 18 },
+    { items: [] },
+    { items: [rows[0]] },
+    { items: [{ ...rows[16], attention: 'failed' }] },
+    { items: [{ ...rows[16], attention: null }] },
+  ])
+    await assert.rejects(read(patch), /CONFLICT/);
 });
 
 test('long project task windows reject mixed projects, grants, generations, cursors, duplicates and gaps', async () => {

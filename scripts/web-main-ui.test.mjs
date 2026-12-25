@@ -212,6 +212,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
   };
   const firstResponse = Promise.withResolvers();
   const firstAsked = Promise.withResolvers();
+  const releasePayment = Promise.withResolvers();
+  const releaseBatched = Promise.withResolvers();
   let calls = 0,
     guided = 0;
   const reviewedFiles = [];
@@ -340,7 +342,11 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
         if (developer) {
           moduleCalls++;
           peakModules = Math.max(peakModules, ++developing);
-          await new Promise((resolve) => setTimeout(resolve, 130));
+          await delay(130);
+          if (moduleCalls <= 2 && data.includes('checkoutVersion'))
+            await Promise.race([releasePayment.promise, delay(15000, undefined, { ref: false })]);
+          if (moduleCalls === 4)
+            await Promise.race([releaseBatched.promise, delay(15000, undefined, { ref: false })]);
           developing--;
         }
         const login = data.includes('loginVersion');
@@ -1236,7 +1242,47 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const approved = await click('decideBudget', button('同意本轮提额', offer));
     assert.equal(approved.id, groupJob.job.id);
     await offer.waitFor({ state: 'hidden' });
+    const badge = (session) => page.locator('.sessions [data-session="' + session + '"] .session-signal');
+    const olderDecision = badge(submitted.session).and(page.locator('[title*="核查"]'));
+    async function pendingDecisions() {
+      const view = await call({
+        action: 'overview',
+        scope: 'attention',
+        session: submitted.session,
+        after: 0,
+        watermark: 0,
+      });
+      return view.items.map(({ run, attention }) => [run, attention]);
+    }
+    await badge(submitted.session).and(page.locator('[title*="允许"]')).waitFor();
+    // An earlier interrupted child in this session left a separate inspection.
+    assert.deepEqual(await pendingDecisions(), [
+      [groupJob.job.id, 'execute'],
+      [run.id, 'inspect'],
+    ]);
     await click('decide', button('允许并保存', groupJob.turn));
+    try {
+      // Hold payment.js until the browser has observed auth.js returning.
+      const roster = groupJob.turn.locator('.worker-roster');
+      await roster.locator('header small').filter({ hasText: '1/2 已回报' }).waitFor();
+      const login = roster.locator('button[title="auth.js"]');
+      const payment = roster.locator('button[title="payment.js"]');
+      assert.equal(await login.locator('small').textContent(), '已回报');
+      assert.equal(await payment.locator('small').textContent(), '执行中');
+      assert.deepEqual(await pendingDecisions(), [[run.id, 'inspect']]);
+      await olderDecision.waitFor();
+      await login.click();
+      await worker.locator('.worker-heading .status').filter({ hasText: '已回报' }).waitFor();
+      await worker.getByText('auth.js 的版本号改为 2。', { exact: true }).waitFor();
+      assert.equal(await worker.locator('.tool-activity[data-live=true]').count(), 0);
+      assert.equal(await groupJob.turn.locator('.subagent-task,.tool-patch').count(), 0);
+      assert.equal(await groupJob.turn.getByText('已保存', { exact: true }).count(), 0);
+      for (const [file, value] of group.base) assert.equal(readFileSync(join(path, file), 'utf8'), value);
+      await capture('workers-live');
+      await button('返回主会话', worker).click();
+    } finally {
+      releasePayment.resolve();
+    }
     const groupResult = await p.run(groupJob.job.id).result(AbortSignal.timeout(12000));
     assert.equal(
       groupResult.state,
@@ -1251,6 +1297,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       session: submitted.session,
       run: groupJob.job.id,
     });
+    assert.deepEqual(await pendingDecisions(), [[run.id, 'inspect']]);
     assert.equal(peakModules, 2);
     assert.equal(moduleCalls, 2);
     assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 1);
@@ -1268,8 +1315,12 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       await groupJob.turn.locator('.worker-links button').nth(i).click();
       await worker.locator('.worker-identity button[title="' + id + '"]').waitFor();
       const module = worker.locator('[data-turn="' + groupJob.job.id + '"]');
+      assert.equal(await worker.locator('.worker-heading .status').textContent(), '已回报');
+      assert.equal(await module.locator('.tool-activity[data-live=true]').count(), 0);
       await module.locator('.subagent-task summary').click();
       await module.locator('.tool-disclosure').click();
+      assert.match(await module.locator('.tool-disclosure').textContent(), /^已回报/);
+      assert.doesNotMatch(await module.locator('.tool-disclosure').textContent(), /用时|已保存/);
       const rows = module.locator('.tool-step');
       assert.equal(await rows.filter({ hasText: member.files[0] }).count(), 2);
       assert.equal(await rows.filter({ hasText: roster.members[1 - i].files[0] }).count(), 0);
@@ -1361,8 +1412,25 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await offer.getByText('1 → 2 个 Worker').waitFor();
     const declined = await click('decideBudget', button('拒绝，分批执行', offer));
     assert.equal(declined.id, batched.job.id);
+    const batchedBadge = badge(batched.job.session);
+    await batchedBadge.waitFor();
     await click('decide', button('允许并保存', batched.turn));
+    try {
+      await batched.turn.locator('.worker-roster header small').filter({ hasText: '1/2 已回报' }).waitFor();
+      await batchedBadge.waitFor({ state: 'detached' });
+      await batched.turn.locator('.worker-links button').filter({ hasText: '执行中' }).click();
+      const currentWorker = pair.filter({ has: page.locator('[data-turn="' + batched.job.id + '"]') });
+      const heading = currentWorker.locator('.worker-heading .status').filter({ hasText: '执行中' });
+      await heading.waitFor();
+      await currentWorker.getByText('等待 Worker 回报…', { exact: true }).waitFor();
+      await heading.scrollIntoViewIfNeeded();
+      await capture('worker-running');
+      await button('返回主会话', currentWorker).click();
+    } finally {
+      releaseBatched.resolve();
+    }
     await batched.turn.getByText('登录和支付两个模块的版本号都改为 2。', { exact: true }).first().waitFor();
+    assert.equal(await batchedBadge.count(), 0);
     assert.equal(moduleCalls, 4);
     assert.equal(peakModules, 1);
     assert.equal((await call({ action: 'budgetCenter' })).policy.workers, 3);
@@ -1698,6 +1766,13 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     assert.equal(
       (await call({ action: 'developmentTeam', session: many.job.session, run: many.job.id })).members.length,
       6,
+    );
+    const firstPage = await call({ action: 'overview', after: 0, watermark: 0 });
+    assert(firstPage.next && !firstPage.items.some((item) => item.run === run.id));
+    assert.deepEqual(await pendingDecisions(), [[run.id, 'inspect']]);
+    await olderDecision.waitFor();
+    console.log(
+      'Independent Worker reports before integration, unchanged files mid-run, actionable badges across pages, and quiet execution in a separate session passed.',
     );
     await capture('budget-six');
     console.log(
