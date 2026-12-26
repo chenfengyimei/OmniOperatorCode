@@ -10,6 +10,7 @@ import { observedActions } from '@omnioperator/coding-pack/project-v1';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
+import type { Command } from '@omnioperator/cp-contracts';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
@@ -110,7 +111,9 @@ export function prepareBuild(
 ) {
   const journal = host?.journal;
   const requested = recheck ? recheck.target : requestedTarget(message, () => index);
-  const namedText = requested && plainName(requested.file) ? requested : undefined;
+  // Rechecks consume the immutable candidate. Keep the original target only
+  // as policy metadata and never reopen its creation scope here.
+  const namedText = !recheck && requested && plainName(requested.file) ? requested : undefined;
   const target = recheck?.files[0]?.[0] ?? namedText?.file ?? starterFile(requestBody(message));
   const config = declaration(directory, p.id, target);
   const {
@@ -135,7 +138,7 @@ export function prepareBuild(
   // declaration, include the default page, or copy it into the candidate.
   const fresh = namedText?.create === true;
   const creationFiles = recheck
-    ? recheck.files.map(([file]) => file)
+    ? []
     : config.starter
       ? requested?.create
         ? targetFiles(requested)
@@ -146,7 +149,7 @@ export function prepareBuild(
   const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
   // A directory's template state must not turn an explicit create into an
   // edit of an existing source file, or create a missing edit target.
-  if (requested && !namedText && requested.create !== config.starter) {
+  if (!recheck && requested && !namedText && requested.create !== config.starter) {
     if (requested.create && index.some((row) => row.file.toUpperCase() === requested.file.toUpperCase()))
       throw new TargetError('TARGET_EXISTS');
     throw new TargetError('TARGET_SCOPE');
@@ -166,6 +169,7 @@ export function prepareBuild(
   // target. Bind even a single explicitly named source to its own check.
   // Preserve every manual declaration and its original check.
   const group =
+    !recheck &&
     requested &&
     !requested.create &&
     !namedText &&
@@ -182,6 +186,7 @@ export function prepareBuild(
       ? checkSuite(single, true)
       : group && groupSuite(group);
   const creationCheck = creationFiles.length > 1 ? groupSuite(creationFiles) : undefined;
+  if (creationFiles.length > 1 && !creationCheck) throw new TargetError('TARGET_SCOPE');
   if (
     group &&
     (!groupCheck ||
@@ -190,41 +195,98 @@ export function prepareBuild(
       ))
   )
     throw new TargetError('TARGET_SCOPE');
-  const files = creationFiles.length
-    ? creationFiles
-    : group ?? (scopedText ? [namedText.file] : config.files);
-  const writable = creationFiles.length
-    ? creationFiles
-    : group ?? (scopedText ? [namedText.file] : config.writable);
+  // pendingRecheck has already checked the approval, source seal, policy
+  // and operation receipts. Reconstruct the independent input from that
+  // original disclosure and the pinned index, never from candidate paths.
+  const original = recheck
+    ? journal?.need<{
+        spec: {
+          project: string;
+          files: string[];
+          writable: string[];
+          base: string;
+          suite: Command;
+          workspaceRevision: number;
+          configDigest: string;
+          target?: BuildTarget;
+          create?: string;
+          createFiles?: string[];
+          verification?: string;
+        };
+      }>('disclosure', recheck.check.run).spec
+    : undefined;
+  if (recheck)
+    requireThat(
+      original &&
+        original.project === p.id &&
+        !original.verification &&
+        original.workspaceRevision === workspaceRevision &&
+        original.configDigest === checksum(raw) &&
+        hash(original.target ?? null) === hash(requested ?? null) &&
+        original.files.length === recheck.files.length &&
+        new Set(original.files).size === original.files.length &&
+        original.writable.every((f) => original.files.includes(f)),
+      'CONFLICT',
+    );
+  const files =
+    original?.files ??
+    (creationFiles.length ? creationFiles : (group ?? (scopedText ? [namedText.file] : config.files)));
+  const writable =
+    original?.writable ??
+    (creationFiles.length ? creationFiles : (group ?? (scopedText ? [namedText.file] : config.writable)));
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
-  if (requested && !targetFiles(requested).every((file) => writable.includes(file)))
+  if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
     throw new TargetError('TARGET_SCOPE');
-  if (requested?.create && index.some((item) => item.file.toUpperCase() === requested.file.toUpperCase()))
+  if (
+    !recheck &&
+    requested?.create &&
+    index.some((item) => item.file.toUpperCase() === requested.file.toUpperCase())
+  )
     throw new TargetError('TARGET_EXISTS');
   if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
+  const starters = original ? creationTargets(original) : creationFiles;
   const entries: FileEntry[] = files.map((f) => {
-    if (recheck) {
-      const old = index.find((v) => v.file === f);
-      if (old) return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
-      return starterBase(p.path, f, index);
-    }
-    if (creationFiles.includes(f)) {
+    if (starters.includes(f)) {
       try {
         return starterBase(p.path, f, index);
       } catch {
         throw new TargetError('TARGET_EXISTS');
       }
     }
-    if (config.starter) return starterBase(p.path, f, index);
-    const old = index.find((v) => v.file === f);
+    const at = index.findIndex((v) => v.file === f);
+    const old = index[at];
     requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
-    const text = readItem(p.path, old, identities[index.indexOf(old)]).text;
-    return [f, text];
+    return [f, readItem(p.path, old, identities[at]).text];
   });
+  if (recheck) {
+    const { check, files: candidate } = recheck;
+    // CP exports its tree in sorted path order. The approval also binds
+    // command argv order. Compare by path, then restore the approved order.
+    const byFile = new Map(candidate);
+    requireThat(
+      original &&
+        p.revision === check.trust &&
+        byFile.size === entries.length &&
+        treeDigest(entries) === original.base &&
+        treeDigest(candidate) === check.candidate,
+      'CONFLICT',
+    );
+    for (const [i, [file, source]] of entries.entries()) {
+      const text = byFile.get(file);
+      requireThat(
+        typeof text === 'string' &&
+          Buffer.byteLength(text) <= maxBuildFileBytes &&
+          (writable.includes(file) || text === source),
+        'CONFLICT',
+      );
+      entries[i] = [file, text];
+    }
+  }
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
   const suite =
+    (original && fixedSuite(original.suite)) ??
     creationCheck ??
     groupCheck ??
     (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
@@ -244,24 +306,7 @@ export function prepareBuild(
   if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
   requireThat(fitsCandidate(entries), 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
-  if (recheck) {
-    const { files, check } = recheck;
-    requireThat(
-      p.revision === check.trust &&
-        treeDigest(files) === check.candidate &&
-        files.length === entries.length &&
-        files.every(
-          ([name, content], i) =>
-            entries[i]?.[0] === name &&
-            Buffer.byteLength(content) <= maxBuildFileBytes &&
-            (entries[i]?.[1] === content || writable.includes(name)),
-        ) &&
-        fitsCandidate(files),
-      'CONFLICT',
-    );
-    entries.splice(0, entries.length, ...files);
-    extras.length = 0;
-  }
+  if (recheck) extras.length = 0;
   const chunks = new Map<string, Uint8Array>();
   const content = entries.map(([name, text]) => {
     const key = hash(['content', name]);
@@ -275,9 +320,7 @@ export function prepareBuild(
   const spec = {
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
     ...(direct ? { direct: true as const } : {}),
-    ...(!recheck && creationFiles.length
-      ? { create: creationFiles[0], createFiles: creationFiles }
-      : {}),
+    ...(!recheck && creationFiles.length ? { create: creationFiles[0], createFiles: creationFiles } : {}),
     ...(requested && { target: requested }),
     ...(host?.mainReport && !direct && !recheck && { mainReport: true as const }),
     ...(recheck ? { verification: recheck.check.run } : {}),

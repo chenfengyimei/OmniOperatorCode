@@ -2,7 +2,14 @@ import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { type BuildTarget, plainName, requestedTarget, targetFiles, targetMismatch, textRows } from './build-target.js';
+import {
+  type BuildTarget,
+  plainName,
+  requestedTarget,
+  targetFiles,
+  targetMismatch,
+  textRows,
+} from './build-target.js';
 import { starterContent } from './build-files.js';
 
 type Suite = { operation: string; status: string; exit: number | null };
@@ -70,8 +77,15 @@ export function recordReview(
   const files = new Map(result);
   const creates = Array.isArray(create) ? [...create] : create ? [create] : [];
   if (creates.length) {
-    requireThat(new Set(creates).size === creates.length && creates.every((file) => writable.includes(file)), 'DENIED');
-    requireThat(source.length === creates.length && source.every(([file, old]) => creates.includes(file) && old === starterContent(file)), 'REVIEW');
+    requireThat(
+      new Set(creates).size === creates.length && creates.every((file) => writable.includes(file)),
+      'DENIED',
+    );
+    requireThat(
+      source.length === creates.length &&
+        source.every(([file, old]) => creates.includes(file) && old === starterContent(file)),
+      'REVIEW',
+    );
   }
   requireThat(
     files.size === source.length && tests.at(-1)?.status === 'passed' && tests.at(-1)?.exit === 0,
@@ -89,7 +103,7 @@ export function recordReview(
     if (updated === old) return [];
     requireThat(writable.includes(file), 'DENIED');
     if (updated.length) cleanText(updated);
-      const original = creates.includes(file) ? '' : old;
+    const original = creates.includes(file) ? '' : old;
     return [{ file, from: textDigest(original), to: textDigest(updated), patch: hunk(original, updated) }];
   });
   const decision = validate('pd19', {

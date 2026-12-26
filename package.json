@@ -128,7 +128,7 @@
     "test:web-contracts": "vitest run tests/web/contracts.test.ts",
     "test:web-gateway": "vitest run tests/web/host.test.ts",
     "test:web-arcs": "node scripts/web-arcs.mjs",
-    "test:web-main": "node scripts/web-team.test.mjs && node scripts/web-worker-provider.test.mjs && node --experimental-test-module-mocks scripts/web-main.test.mjs && node --experimental-test-module-mocks scripts/web-main-ui.test.mjs",
+    "test:web-main": "node scripts/web-team.test.mjs && node scripts/web-worker-provider.test.mjs && node --experimental-test-module-mocks scripts/web-main.test.mjs && node --experimental-test-module-mocks scripts/web-delivery.test.mjs && node --experimental-test-module-mocks scripts/web-main-ui.test.mjs",
     "test:web-replies": "node --experimental-test-module-mocks scripts/web-reply-links.mjs",
     "web:compare": "node scripts/web-compare.mjs",
     "web:baseline": "node scripts/web-baseline.mjs",

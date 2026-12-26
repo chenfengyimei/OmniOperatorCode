@@ -200,7 +200,27 @@ test.skipIf(process.platform === 'win32')(
           await perform('edit', { file, before: 'last', after: 'end', expected: hash('stale') }, 'denied'),
         ).toMatchObject({ code: 'CONFLICT' });
         expect(submitted).toBe(before);
-        const replacement = '终'.repeat(8900);
+        const replacement = '终'.repeat(12000);
+        expect(() =>
+          catalog.plan(
+            [
+              {
+                id: 'too-long',
+                name: 'edit',
+                arguments: JSON.stringify({
+                  file,
+                  before: 'last',
+                  after: replacement + '尾',
+                  expected: textDigest(original),
+                }),
+              },
+            ],
+            scope.tools,
+            'run',
+            step,
+          ),
+        ).toThrow('INVALID');
+        expect(submitted).toBe(before);
         const first = await perform('edit', {
           file,
           before: 'last',

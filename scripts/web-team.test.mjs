@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
-import { groupSuite } from '../product/composition/dist/build-files.js';
+import { checkSuite, groupSuite } from '../product/composition/dist/build-files.js';
 import {
   dispatchView,
   liveGuidance,
@@ -75,6 +75,41 @@ try {
   assert.equal(groupSuite(['auth.js', 'payment.test.js']), undefined);
   assert.equal(groupSuite(['auth.js', 'payment.py']), undefined);
   assert.equal(groupSuite(Array.from({ length: 9 }, (_, i) => 'file' + i + '.js')), undefined);
+  const webCheck = (files, ok) => {
+    const test = files.length === 1 ? checkSuite(files[0], true) : groupSuite(files);
+    assert(!test.shell && test.args.every((arg) => Array.from(arg).length <= 4096));
+    const result = spawnSync(process.execPath, test.args, { cwd: root, timeout: test.timeoutMs });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status === 0, ok, files.join(',') + result.stderr.toString());
+  };
+  const html = 'index.html',
+    css = 'style.css',
+    js = 'auth.js';
+  writeFileSync(
+    join(root, html),
+    '<html><body><script>throw Error("do not run")</script><script type="module">export const x=1</script></body></html>',
+  );
+  writeFileSync(join(root, css), String.raw`.a\{b{color:red;content:"}";/* ( */}`);
+  writeFileSync(join(root, 'base.css'), '/* { */');
+  writeFileSync(join(root, 'es.mjs'), 'export const x=1;');
+  for (const names of [
+    [html, css, js],
+    [html, js],
+    [css, js],
+    [css, 'base.css'],
+    [html, 'es.mjs'],
+    [css],
+    [html],
+  ])
+    webCheck(names, true);
+  writeFileSync(join(root, 'legacy.cjs'), 'export const x=1;');
+  webCheck([html, 'legacy.cjs'], false);
+  webCheck([html, 'payment.js'], false);
+  writeFileSync(join(root, css), 'body{color:red');
+  webCheck([html, css, js], false);
+  writeFileSync(join(root, html), '<html><body><script>const broken=;</script></body></html>');
+  webCheck([html, js], false);
+  assert.equal(groupSuite([html, 'app.py']), undefined);
   const a = round('登录 private-text', [['login.ts']]);
   db.atomic(() => {
     db.put('conversation', chat, { id: chat, project, state: 'open' });

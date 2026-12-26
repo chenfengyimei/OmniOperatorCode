@@ -26,7 +26,7 @@ import {
   requestWorkers,
 } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
-import { environmentView } from './environment.js';
+import { environmentLimit, environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
 import { type Inspection, investigation, isInvestigation } from './investigation.js';
 import { checksum, restricted } from './link.js';
@@ -651,7 +651,10 @@ export function coordinator(
     function configured() {
       if (!work) return true;
       try {
-        return checksum(restricted(join(directory, 'environment.json'), 8192)) === work.spec.configDigest;
+        return (
+          checksum(restricted(join(directory, 'environment.json'), environmentLimit)) ===
+          work.spec.configDigest
+        );
       } catch {
         return false;
       }

@@ -106,7 +106,9 @@ function spec(name: Name) {
             // are handled as several exact edits with a fresh digest each.
             // CP10 requires a full digest. Reject unbound provider shorthand
             // during pure argument validation, before issuing an intent.
-            maxLength: k === 'expected' ? 64 : k === 'after' ? 10000 : 4096,
+            // RT07 counts 16,384 code points including escaped JSON, the
+            // path, digest and old fragment. Check the complete call too.
+            maxLength: k === 'expected' ? 64 : k === 'after' ? 12000 : 4096,
             minLength: k === 'expected' ? 64 : k === 'after' ? 0 : 1,
           },
         ]),

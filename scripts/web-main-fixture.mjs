@@ -8,7 +8,7 @@ import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { digest } from '@omnioperator/product-store';
 import {
   checkSuite,
-  creationTarget,
+  creationTargets,
   groupSuite,
   starterContent,
 } from '../product/composition/dist/build-files.js';
@@ -48,6 +48,29 @@ export function syntheticExecutor(options) {
   }
   async function executeFixture(_, db, id, objective, settings, plan, meter) {
     const { spec } = plan;
+    // Exercise real project approval, review, verification and delivery with
+    // synthetic candidate bytes. The isolated executor is the only substitute.
+    const expected = options.delivery?.(spec, db, id);
+    if (expected) {
+      assert.equal(treeDigest(spec.verification ? expected.final : expected.base), spec.base);
+      assert.deepEqual(
+        spec.files,
+        expected.base.map(([file]) => file),
+      );
+      assert.deepEqual(spec.writable, spec.verification ? [] : spec.files);
+      assert.deepEqual(
+        spec.suite,
+        spec.files.length > 1 ? groupSuite(spec.files) : checkSuite(spec.files[0], true),
+      );
+      if (!spec.verification) {
+        meter.started();
+        meter.usage(100);
+      }
+      // CP fileEntries uses tree.list(), which sorts paths independently
+      // from the user-requested order and the approved command arguments.
+      const sorted = [...expected.final].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return record(db, id, spec, expected.base, sorted);
+    }
     const group = [options.group, options.large, options.review].find(
       (g) =>
         g &&
@@ -426,7 +449,7 @@ export function syntheticExecutor(options) {
         candidate,
         proofs.map((x) => x.operation),
         [{ operation: proofs.at(-1).operation, status: 'passed', exit: 0 }],
-        creationTarget(spec),
+        creationTargets(spec),
       );
     });
     return 'Verified isolated candidate ' + candidate;

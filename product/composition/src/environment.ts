@@ -40,6 +40,10 @@ const bindingFields = [
   'provider',
   'model',
 ];
+// A declaration contains one entry for every approved source file. Keep a
+// generous host-side envelope so a real multi-file project does not fail just
+// because its manifest is larger than the old 8 KiB transport hint.
+export const environmentLimit = 64 * 1024;
 const creationFields = new Set([...bindingFields, 'starter']);
 const indexedFields = new Set([...bindingFields, 'files', 'writable', 'checkFile', 'suite']);
 export function managedDeclaration(cfg: Record<string, unknown>) {
@@ -47,7 +51,7 @@ export function managedDeclaration(cfg: Record<string, unknown>) {
   return cfg['managed'] === 'wb-1' && Object.keys(cfg).every((key) => allowed.has(key));
 }
 export function declaration(directory: string, projectId: string, target?: string) {
-  const raw = restricted(join(directory, 'environment.json'), 8192);
+  const raw = restricted(join(directory, 'environment.json'), environmentLimit);
   return parseDeclaration(raw, projectId, target);
 }
 export function parseDeclaration(raw: Buffer, projectId: string, target = 'index.js') {

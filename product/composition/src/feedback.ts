@@ -38,7 +38,8 @@ export function diffReference(
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
   const source: FileEntry[] = spec.files.map((name) => {
-    if (creates.includes(name)) return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
+    if (creates.includes(name))
+      return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
     if (originals) {
       const original = originals.get(name) ?? output.get(name);
       requireThat(original !== undefined, 'REVIEW');

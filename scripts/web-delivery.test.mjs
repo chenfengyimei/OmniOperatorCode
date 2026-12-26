@@ -1,0 +1,284 @@
+// Only this isolated test process injects filesystem cuts. The executor
+// produces synthetic receipts. Project files and SQLite are real and private.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { treeDigest } from '@omnioperator/cp-core';
+import { openJournal } from '@omnioperator/product-store';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
+import { starterContent } from '../product/composition/dist/build-files.js';
+import { operate } from '../product/composition/dist/control.js';
+import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { verifyCandidate } from '../product/composition/dist/verification.js';
+
+const web = [
+  ['index.html', '<html><body>Test</body></html>'],
+  ['style.css', 'body { color: blue }'],
+  ['app.js', 'export const answer = 42;'],
+];
+const edit = [['app.js', 'export const answer = 99;']];
+let scenario;
+syntheticExecutor({
+  delivery: () => scenario,
+  onFailure: (error) => {
+    throw error;
+  },
+});
+const { coordinator } = await import('../product/composition/dist/runs.js');
+
+function cut(method, intercept, run) {
+  const original = fs[method];
+  fs[method] = (...args) => intercept(original, args);
+  syncBuiltinESMExports();
+  try {
+    return run();
+  } finally {
+    fs[method] = original;
+    syncBuiltinESMExports();
+  }
+}
+async function exercise(name, creating = true) {
+  const folder = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'web-delivery-')));
+  const id = randomUUID(),
+    session = randomUUID();
+  const directory = join(folder, 'projects', id),
+    path = join(folder, 'project'),
+    guest = join(folder, 'guest');
+  const p = { id, path, trusted: true, revision: 2 };
+  const target = (file) => join(path, file);
+  const disk = (file) => fs.readFileSync(target(file), 'utf8');
+  const change = (file, bytes) => fs.writeFileSync(target(file), bytes);
+  const replace = (file) => {
+    const bytes = disk(file);
+    change('other.tmp', bytes);
+    fs.renameSync(target('other.tmp'), target(file));
+  };
+  const open = () => openJournal(join(directory, 'product.sqlite'), id);
+  let db, host;
+  try {
+    for (const dir of [directory, path, guest]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fixtureEngine(folder, guest);
+    const legacy = name === 'legacy';
+    const final = legacy ? web.slice(0, 1) : creating ? web : edit;
+    const base = creating ? final.map(([f]) => [f, starterContent(f)]) : [web[2]];
+    scenario = { base, final };
+    change('README.md', 'keep this intact');
+    if (!creating) change(...base[0]);
+    db = open();
+    db.atomic(() => {
+      db.put('project', id, p);
+      db.put('settings', 'model', {
+        provider: 'local',
+        model: 'offline',
+        endpoint: 'http://127.0.0.1:11434/v1',
+        tokens: 10000000,
+        cost: 10000000,
+        rate: 1,
+        revision: 1,
+      });
+      db.put('conversation', session, {
+        project: id,
+        id: session,
+        title: 'Delivery',
+        revision: 1,
+        state: 'open',
+      });
+      publishIndex(db, p, inventory(path));
+    });
+    const observe = () => defaultsView(db, p, directory, () => true, false);
+    const state = observe();
+    assert.equal(state.state, 'prepare');
+    prepareDefaults(
+      db,
+      p,
+      directory,
+      { action: 'prepareBuild', stamp: state.stamp },
+      () => {},
+      observe,
+      () => assert.fail('already indexed'),
+    );
+    host = coordinator(db, () => p, directory, { bind: () => {} });
+    async function wait(job) {
+      host.wake();
+      for (let i = 0; i < 300 && ['queued', 'running'].includes(host.get(job).state); i++) await delay(10);
+      return host.get(job);
+    }
+    async function approve(job) {
+      const held = await wait(job);
+      assert.equal(held.state, 'approval', JSON.stringify(held));
+      db.atomic(() => host.decide(job, db.need('approval', job).revision, true));
+      const result = await wait(job);
+      assert.equal(result.state, 'completed', JSON.stringify(result));
+    }
+    const text = legacy
+      ? '创建 index.html'
+      : creating
+        ? '创建 index.html、style.css 和 app.js'
+        : '修改 app.js';
+    const job = db.atomic(() =>
+      host.submit(
+        { project: id, session, key: randomUUID(), mode: 'build', text },
+        undefined,
+        undefined,
+        true,
+      ),
+    );
+    await approve(job);
+    const verify = db.atomic(() =>
+      verifyCandidate(db, p, job, treeDigest(final), randomUUID(), (input, ref) =>
+        host.get(host.submit(input, ref)),
+      ),
+    );
+    if (name === 'source-replaced') {
+      replace('app.js');
+      const refusal = await wait(verify.id);
+      assert.equal(refusal.state, 'failed', JSON.stringify(refusal));
+      assert(!db.get('execution-ref', verify.id));
+      assert.equal(disk('app.js'), base[0][1]);
+      return;
+    }
+    await approve(verify.id);
+    const verified = db.need('disclosure', verify.id).spec;
+    assert.deepEqual(verified.writable, []);
+    assert.deepEqual(verified.suite, db.need('disclosure', job).spec.suite);
+    assert.equal(verified.base, treeDigest(final));
+    assert(!verified.create && !verified.createFiles);
+    const action = (a) => operate(db, p, directory, { project: id, key: randomUUID(), ...a });
+    const prepare = (kind) => action({ action: 'prepare', kind, run: job });
+    const ticket = prepare('apply');
+    const command = { action: 'approve', key: randomUUID(), ticket: ticket.id, digest: ticket.digest };
+    const resolve = { ...command, action: 'resolve', key: randomUUID() };
+    const apply = () => action(command);
+    let result;
+    if (name === 'second-create') {
+      result = cut(
+        'openSync',
+        (original, args) => {
+          if (args[0] === target('style.css') && args[1] === 'wx') throw Error('cut before second create');
+          return original(...args);
+        },
+        apply,
+      );
+      assert.equal(disk('index.html'), web[0][1]);
+      assert(!fs.existsSync(target('style.css')));
+    } else if (creating && name !== 'normal') {
+      let count = 0;
+      result = cut(
+        'fsyncSync',
+        (original, args) => {
+          original(...args);
+          if (++count === final.length) throw Error('cut after final create');
+        },
+        apply,
+      );
+    } else if (name === 'source-changed' || name === 'staging-changed') {
+      result = cut(
+        'fsyncSync',
+        (original, args) => {
+          original(...args);
+          if (name === 'source-changed') replace('app.js');
+          else {
+            const temporary = '.omni-' + ticket.id + '-0';
+            fs.renameSync(target(temporary), join(folder, 'our-staged-file'));
+            change(temporary, 'external data');
+          }
+        },
+        apply,
+      );
+      assert.equal(disk('app.js'), base[0][1]);
+      if (name === 'staging-changed') assert.equal(disk('.omni-' + ticket.id + '-0'), 'external data');
+    } else if (!creating) {
+      result = cut(
+        'renameSync',
+        (original, args) => {
+          assert(db.need('delivery-intent', ticket.id).appliedIdentity['app.js']);
+          original(...args);
+          throw Error('cut after physical rename');
+        },
+        apply,
+      );
+      assert.equal(disk('app.js'), edit[0][1]);
+    } else result = apply();
+    if (name !== 'normal') {
+      assert.equal(result.state, 'review', name);
+      if (legacy) {
+        const prior = db.need('delivery-intent', ticket.id);
+        prior.creationIdentity = prior.creationIdentity['index.html'];
+        for (const key of ['createdFiles', 'sourceIdentity', 'unaffected']) delete prior[key];
+        db.atomic(() => db.put('delivery-intent', ticket.id, prior));
+      }
+      await host.close();
+      host = undefined;
+      db.close();
+      db = open();
+      assert.equal(apply().state, 'review');
+      if (name === 'second-create') {
+        assert(!fs.existsSync(target('style.css')));
+        for (const [file, value] of web.slice(1)) change(file, value);
+      }
+      if (name === 'foreign-file' || name === 'foreign-rename') replace('app.js');
+      if (name === 'foreign-untouched') replace('README.md');
+      if (!legacy && !['complete-create', 'complete-rename'].includes(name)) {
+        assert.throws(() => action(resolve), /REVIEW/);
+        assert(!db.get('undo', job));
+        assert.equal(apply().state, 'review');
+        assert.equal(disk('README.md'), 'keep this intact');
+        return;
+      }
+      result = action(resolve);
+      assert.deepEqual(action(resolve), result);
+    }
+    assert.equal(result.state, 'applied');
+    assert.deepEqual(apply(), result);
+    for (const [file, value] of final) assert.equal(disk(file), value);
+    if (legacy) {
+      const oldUndo = db.need('undo', job);
+      assert.equal(typeof oldUndo.creationIdentity, 'string');
+      delete oldUndo.creationIdentity;
+      db.atomic(() => db.put('undo', job, oldUndo));
+    } else if (creating)
+      assert.deepEqual(Object.keys(db.need('undo', job).creationIdentity).sort(), web.map(([f]) => f).sort());
+    const undo = prepare('undo');
+    const revert = { action: 'approve', key: randomUUID(), ticket: undo.id, digest: undo.digest };
+    const restored = action(revert);
+    assert.equal(restored.state, 'restored', JSON.stringify(restored));
+    assert.deepEqual(action(revert), restored);
+    if (creating) assert.deepEqual(fs.readdirSync(path), ['README.md']);
+    else assert.equal(disk('app.js'), base[0][1]);
+    assert.equal(disk('README.md'), 'keep this intact');
+  } finally {
+    await host?.close();
+    db?.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+try {
+  for (const name of [
+    'legacy',
+    'normal',
+    'second-create',
+    'complete-create',
+    'foreign-file',
+    'foreign-untouched',
+  ])
+    await exercise(name);
+  for (const name of [
+    'complete-rename',
+    'foreign-rename',
+    'source-replaced',
+    'source-changed',
+    'staging-changed',
+  ])
+    await exercise(name, false);
+  console.log(
+    'Offline delivery: three-file creation, independent verification, interrupted writes, restart, identity checks, repeated receipts and undo passed.',
+  );
+} finally {
+  mock.restoreAll();
+}

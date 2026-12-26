@@ -1,7 +1,6 @@
 import {
-  chmodSync,
+  fchmodSync,
   closeSync,
-  existsSync,
   fstatSync,
   fsyncSync,
   lstatSync,
@@ -25,10 +24,17 @@ import {
 import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationTarget, creationTargets, maxBuildFileBytes, starterBase, starterContent } from './build-files.js';
+import {
+  creationTarget,
+  creationTargets,
+  maxBuildFileBytes,
+  starterBase,
+  starterContent,
+} from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
+import { environmentLimit } from './environment.js';
 import { publicationOpen, publish } from './publication.js';
 import { repository } from './repository.js';
 import { candidateFacts, recentBuilds } from './review.js';
@@ -70,10 +76,12 @@ type Undo = {
   candidate: string;
   created?: string;
   createdFiles?: string[];
-};
-type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate' | 'created'> & {
-  createdFiles?: string[];
   creationIdentity?: string | Record<string, string>;
+};
+type Recovery = Omit<Undo, 'after'> & {
+  unaffected?: string;
+  sourceIdentity?: Record<string, string>;
+  appliedIdentity?: Record<string, string>;
   ticket: string;
   projected: string;
   modes: [string, number][];
@@ -200,6 +208,13 @@ export function appliedOriginals(db: Journal, p: ProductProject, run: string, ca
   const undo = db.need<Undo>('undo', run);
   return new Map(undo.original.map(([file, bytes]) => [file, sourceText(Buffer.from(bytes, 'base64'))]));
 }
+function createdIdentity(value: Undo['creationIdentity'], file: string, count: number) {
+  return typeof value === 'string' ? (count === 1 ? value : undefined) : value?.[file];
+}
+function unaffected(entries: WorkspaceItem[], ids: string[], changed: string[]) {
+  const omit = new Set(changed);
+  return digest(entries.flatMap((e, i) => (omit.has(e.file) ? [] : [[e.file, ids[i]]])));
+}
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
   const review = recentBuilds(db, p.revision).find((r) => r.decision.id === run);
   requireThat(
@@ -223,7 +238,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   );
   if (kind !== 'undo')
     requireThat(
-      checksum(restricted(join(directory, 'environment.json'), 8192)) === spec.configDigest,
+      checksum(restricted(join(directory, 'environment.json'), environmentLimit)) === spec.configDigest,
       'CONFLICT',
     );
   const undo = db.get<Undo>('undo', run);
@@ -244,6 +259,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   }
   const original = new Map(undo?.original ?? []);
+  const undoIdentities: Record<string, string> = {};
   const repo = repository(p.path, directory, p.id);
   const writer = kind === 'commit' ? repo?.writer() : undefined;
   if (kind === 'commit') requireThat(writer, 'DENIED');
@@ -261,6 +277,21 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
         digest(identities) === digest(db.need('workspace', 'identities')),
       'CONFLICT',
     );
+  }
+  if (kind === 'undo' && creates.length) {
+    // Older undo records have only the sealed inventory. Verify that stamp
+    // against the same stat used to derive the legacy physical identity.
+    for (const file of creates) {
+      const stat = lstatSync(join(p.path, file), { bigint: true });
+      const identity = physicalIdentity(stat);
+      requireThat(
+        stamp(stat) === identities[entries.findIndex((e) => e.file === file)] &&
+          (undo?.creationIdentity === undefined ||
+            createdIdentity(undo.creationIdentity, file, creates.length) === identity),
+        'CONFLICT',
+      );
+      undoIdentities[file] = identity;
+    }
   }
   const selected: FileEntry[] = spec.files.map((file) => {
     if (kind === 'apply' && creates.includes(file)) return starterBase(p.path, file, entries);
@@ -301,6 +332,8 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const mode = st ? st.mode & 0o777 : process.platform === 'win32' ? 0o666 : 0o600;
     return { file, path, mode, current, original: raw, bytes };
   });
+  // Project from the full live inventory so README/license files and other
+  // unrelated files remain part of the settlement digest.
   const projected = entries.map((e) => {
     const patch = changes.find((f) => f.file === e.file);
     if (!patch) return e;
@@ -310,7 +343,9 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   if (creates.length) {
     requireThat(
       changes.length === creates.length &&
-        changes.every((change) => creates.includes(change.file) && change.bytes.length && !change.original.length),
+        changes.every(
+          (change) => creates.includes(change.file) && change.bytes.length && !change.original.length,
+        ),
       'REVIEW',
     );
     if (kind === 'apply') {
@@ -352,6 +387,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     entries,
     identities,
     projected,
+    undoIdentities,
     created: creates[0],
     ...(creates.length && { createdFiles: creates }),
   };
@@ -371,23 +407,31 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
   };
   const creationBaseline = (position: number) => {
     guard();
+    const files = s.createdFiles;
+    requireThat(files?.length, 'REVIEW');
     const inv = inventory(p.path);
-    const current = new Map(inv.entries.map((entry, i) => [entry.file, [entry, inv.identities[i]] as const]));
-    requireThat(current.size === s.entries.length + (t.kind === 'apply' ? position : s.createdFiles!.length - position), 'CONFLICT');
-    for (const [i, entry] of s.entries.entries()) {
-      const actual = current.get(entry.file);
-      requireThat(actual?.[0].digest === entry.digest && actual[1] === s.identities[i], 'CONFLICT');
-    }
-    for (const [i, file] of s.createdFiles!.entries()) {
-      const change = s.changes.find((item) => item.file === file);
-      requireThat(change, 'REVIEW');
-      const actual = current.get(file)?.[0];
-      if (t.kind === 'apply') {
-        if (i < position)
-          requireThat(actual?.digest === checksum(change.bytes) && actual.size === change.bytes.length, 'CONFLICT');
-        else requireThat(!actual, 'CONFLICT');
-      } else if (i < position) requireThat(!actual, 'CONFLICT');
-      else requireThat(actual?.digest === checksum(change.current) && actual.size === change.current.length, 'CONFLICT');
+    const proof = db.need<Recovery>('delivery-intent', t.id);
+    requireThat(unaffected(inv.entries, inv.identities, files) === proof.unaffected, 'CONFLICT');
+    const current = new Map(inv.entries.map((entry, i) => [entry.file, { entry, stamp: inv.identities[i] }]));
+    for (const [i, file] of files.entries()) {
+      const found = current.get(file);
+      if (t.kind === 'apply' ? i >= position : i < position) {
+        requireThat(!found, 'CONFLICT');
+        continue;
+      }
+      const change = s.changes.find((c) => c.file === file);
+      const expected = createdIdentity(proof.creationIdentity, file, files.length);
+      const actual = lstatSync(join(p.path, file), { bigint: true });
+      requireThat(
+        change &&
+          found &&
+          found.entry.digest === checksum(change.bytes) &&
+          found.entry.size === change.bytes.length &&
+          found.stamp === stamp(actual) &&
+          physicalIdentity(actual) === expected &&
+          (t.kind === 'apply' || proof.sourceIdentity?.[file] === found.stamp),
+        'CONFLICT',
+      );
     }
   };
   baseline();
@@ -412,7 +456,12 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
         state: transition('DeliveryStatus', raw.state, t.kind === 'apply' ? 'applying' : 'restoring'),
       }),
     );
-    for (const [i, c] of s.changes.entries()) {
+    const orderedChanges: typeof s.changes = s.createdFiles?.length
+      ? s.createdFiles
+          .map((file) => s.changes.find((item) => item.file === file))
+          .filter((item): item is (typeof s.changes)[number] => !!item)
+      : s.changes;
+    for (const [i, c] of orderedChanges.entries()) {
       guard();
       if (s.createdFiles?.length) {
         // A file appearing after review must never be replaced. Undo may
@@ -445,14 +494,16 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
             closeSync(fd);
           }
         } else {
-          const st = lstatSync(c.path);
+          const proof = db.need<Recovery>('delivery-intent', t.id);
+          const expectedIdentity = createdIdentity(proof.creationIdentity, c.file, s.createdFiles.length);
+          const st = lstatSync(c.path, { bigint: true });
           requireThat(
             st.isFile() &&
-              st.nlink === 1 &&
+              st.nlink === 1n &&
               realpathSync(c.path) === c.path &&
               readFileSync(c.path).equals(c.current) &&
-              stamp(lstatSync(c.path, { bigint: true })) ===
-                s.identities[s.entries.findIndex((e) => e.file === c.file)],
+              physicalIdentity(st) === expectedIdentity &&
+              stamp(lstatSync(c.path, { bigint: true })) === proof.sourceIdentity?.[c.file],
             'CONFLICT',
           );
           unlinkSync(c.path);
@@ -460,50 +511,109 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
         continue;
       }
       const tmp = join(dirname(c.path), '.omni-' + t.id + '-' + i);
-      writeFileSync(tmp, t.kind === 'apply' ? c.bytes : c.original, {
-        mode: c.mode,
-        flag: 'wx',
-        flush: true,
-      });
+      const fd = openSync(tmp, 'wx', c.mode);
+      let identity: string | undefined;
+      let renamed = false;
       try {
-        if (process.platform !== 'win32') chmodSync(tmp, c.mode);
-        const st = lstatSync(c.path);
+        let staged: string;
+        try {
+          const opened = fstatSync(fd, { bigint: true });
+          requireThat(opened.isFile() && opened.nlink === 1n && opened.ino !== 0n, 'CONFLICT');
+          identity = physicalIdentity(opened);
+          writeFileSync(fd, t.kind === 'apply' ? c.bytes : c.original);
+          if (process.platform !== 'win32') fchmodSync(fd, c.mode);
+          fsyncSync(fd);
+          const ready = fstatSync(fd, { bigint: true });
+          requireThat(ready.nlink === 1n && physicalIdentity(ready) === identity, 'CONFLICT');
+          staged = stamp(ready);
+        } finally {
+          closeSync(fd);
+        }
+        // Persist the expected physical result BEFORE the rename. A crash
+        // after rename can be reconciled without doing the write again.
+        const stagedIdentity = identity;
+        const before = db.atomic(() => {
+          const proof = db.need<Recovery>('delivery-intent', t.id);
+          const source = proof.sourceIdentity?.[c.file];
+          requireThat(proof.ticket === t.digest && source && !proof.appliedIdentity?.[c.file], 'REVIEW');
+          db.put('delivery-intent', t.id, {
+            ...proof,
+            appliedIdentity: { ...proof.appliedIdentity, [c.file]: stagedIdentity },
+          });
+          return source;
+        });
+        guard();
+        const st = lstatSync(c.path, { bigint: true });
         requireThat(
           realpathSync(c.path) === c.path &&
             st.isFile() &&
-            st.nlink === 1 &&
-            readFileSync(c.path).equals(c.current),
+            st.nlink === 1n &&
+            stamp(st) === before &&
+            readFileSync(c.path).equals(c.current) &&
+            stamp(lstatSync(c.path, { bigint: true })) === before &&
+            realpathSync(tmp) === tmp &&
+            stamp(lstatSync(tmp, { bigint: true })) === staged,
           'CONFLICT',
         );
         renameSync(tmp, c.path);
+        renamed = true;
+        requireThat(physicalIdentity(lstatSync(c.path, { bigint: true })) === stagedIdentity, 'CONFLICT');
       } finally {
-        if (existsSync(tmp)) unlinkSync(tmp);
+        if (!renamed && identity) {
+          const left = lstatSync(tmp, { bigint: true, throwIfNoEntry: false });
+          if (left?.isFile() && physicalIdentity(left) === identity) unlinkSync(tmp);
+        }
       }
     }
     guard();
   }
   return db.atomic(() => settle(db, p, directory, t, commit));
 }
+// Recovery for a delivery that stopped after a physical effect.
 // Acknowledging an already visible effect never repeats a rename or a Git write.
 function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, expectedCommit?: string) {
   const proof = db.need<Recovery>('delivery-intent', t.id);
   requireThat(proof.ticket === t.digest && proof.candidate === t.candidate, 'REVIEW');
   const actual = inventory(p.path);
   requireThat(digest(actual.entries) === proof.projected, 'REVIEW');
-  if (proof.createdFiles?.length) {
-    requireThat(t.files.length === proof.createdFiles.length && t.kind !== 'commit', 'REVIEW');
-    for (const file of proof.createdFiles) {
+  if (proof.unaffected !== undefined)
+    requireThat(
+      proof.unaffected === unaffected(actual.entries, actual.identities, t.kind === 'commit' ? [] : t.files),
+      'REVIEW',
+    );
+  const createdFiles = proof.createdFiles ?? (proof.created ? [proof.created] : []);
+  if (createdFiles.length) {
+    requireThat(
+      t.files.length === createdFiles.length &&
+        t.kind !== 'commit' &&
+        new Set(createdFiles).size === t.files.length &&
+        createdFiles.every((file) => t.files.includes(file)),
+      'REVIEW',
+    );
+    for (const file of createdFiles) {
       starterContent(file);
       if (t.kind === 'undo') starterBase(p.path, file, actual.entries);
       else {
-        const identity =
-          typeof proof.creationIdentity === 'string'
-            ? proof.createdFiles?.length === 1
-              ? proof.creationIdentity
-              : undefined
-            : proof.creationIdentity?.[file];
+        const identity = createdIdentity(proof.creationIdentity, file, createdFiles.length);
         requireThat(identity === physicalIdentity(lstatSync(join(p.path, file), { bigint: true })), 'REVIEW');
       }
+    }
+  }
+  if (t.kind !== 'commit') {
+    const byFile = new Map(actual.entries.map((entry, i) => [entry.file, i]));
+    // Intents written before physical identities were added can still be
+    // settled using their original projected digest. New intents require the
+    // recorded identity, so an interrupted rename is never adopted merely
+    // because another writer produced the same bytes.
+    const legacy = !proof.sourceIdentity && proof.unaffected === undefined;
+    for (const file of t.files) {
+      if (createdFiles.includes(file)) continue;
+      const identity = proof.appliedIdentity?.[file];
+      const at = byFile.get(file);
+      requireThat(at !== undefined, 'REVIEW');
+      if (identity)
+        requireThat(physicalIdentity(lstatSync(join(p.path, file), { bigint: true })) === identity, 'REVIEW');
+      else requireThat(legacy, 'REVIEW');
     }
   }
   for (const [file, mode] of proof.modes) {
@@ -537,7 +647,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
     let carry: string | undefined;
     if (!proof.created && sameFiles && bound) {
       try {
-        if (checksum(restricted(join(directory, 'environment.json'), 8192)) === spec.configDigest)
+        if (checksum(restricted(join(directory, 'environment.json'), environmentLimit)) === spec.configDigest)
           carry = spec.configDigest;
       } catch {
         // A safe undo remains possible even if the old environment was removed.
@@ -555,6 +665,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
       candidate: t.candidate,
       ...(proof.created && { created: proof.created }),
       ...(proof.createdFiles && { createdFiles: proof.createdFiles }),
+      ...(proof.creationIdentity && { creationIdentity: proof.creationIdentity }),
     });
   else db.remove('undo', t.run);
   if (state !== 'committed') {
@@ -683,6 +794,16 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
       modes: s.createdFiles?.length && t.kind === 'undo' ? [] : s.changes.map((c) => [c.file, c.mode]),
       ...(s.created && { created: s.created }),
       ...(s.createdFiles && { createdFiles: s.createdFiles }),
+      ...(t.kind === 'undo' && s.createdFiles?.length && { creationIdentity: s.undoIdentities }),
+      unaffected: unaffected(s.entries, s.identities, t.kind === 'commit' ? [] : t.files),
+      sourceIdentity: Object.fromEntries(
+        s.entries.flatMap((item, i) => {
+          if (!t.files.includes(item.file)) return [];
+          const identity = s.identities[i];
+          requireThat(identity, 'CONFLICT');
+          return [[item.file, identity]];
+        }),
+      ),
     };
     db.put('delivery-intent', t.id, intent);
     event(db, { ...t, state: 'writing' });

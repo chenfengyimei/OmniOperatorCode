@@ -764,6 +764,21 @@ test.each(['fresh', 'indexed', 'README'])(
       });
       if (!multipleApproval) throw Error('missing multi-file approval');
       await p.decide(multiple.id, multipleApproval.revision, 'reject');
+      const webMultiple = await submit('创建 index.html、style.css 和 app.js');
+      expect((await webMultiple.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      const webApproval = (await p.approvals()).find((a) => a.id === webMultiple.id);
+      expect(webApproval).toMatchObject({
+        scope: {
+          spec: {
+            createFiles: ['index.html', 'style.css', 'app.js'],
+            files: ['index.html', 'style.css', 'app.js'],
+            writable: ['index.html', 'style.css', 'app.js'],
+            suite: { program: 'node', cwd: '.', shell: false },
+          },
+        },
+      });
+      if (!webApproval) throw Error('missing web multi-file approval');
+      await p.decide(webMultiple.id, webApproval.revision, 'reject');
       expect(readdirSync(path)).toEqual(before);
       async function refused(text: string, reason: string) {
         const run = await submit(text);

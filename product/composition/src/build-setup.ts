@@ -22,6 +22,7 @@ import { buildIsBusy } from './build-recovery.js';
 import { plainName } from './build-target.js';
 import {
   declaration,
+  environmentLimit,
   managedDeclaration,
   matchesIndex,
   parseDeclaration,
@@ -185,7 +186,7 @@ function saveScope(
         }),
   };
   const raw = JSON.stringify(config);
-  requireThat(Buffer.byteLength(raw) <= 8192, 'BUDGET');
+  requireThat(Buffer.byteLength(raw) <= environmentLimit, 'BUDGET');
   parseDeclaration(Buffer.from(raw), p.id);
   verify();
   requireThat(setupView(db, p, directory).stamp === view.stamp, 'CONFLICT');

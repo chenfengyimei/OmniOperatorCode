@@ -8,7 +8,9 @@ import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { type BuildTarget, plainName, targetFiles } from './build-target.js';
 
 export const maxBuildFileBytes = caps.chunk;
-// RT04/RT07 maxLength applies to the escaped JSON in the tool call.
+// RT04/RT07 count Unicode code points in the argument string. ASCII edits fit
+// directly, while astral characters may occupy two UTF-16 code units each.
+// Keep the 16,384 code point bound without rejecting a valid 9,000-emoji edit.
 export const fitsEditArguments = (raw: string) =>
   raw.length <= 16384 || (raw.length <= 32768 && Array.from(raw).length <= 16384);
 // Include the persisted candidate envelope in the vault's 4 MiB limit.
@@ -32,16 +34,49 @@ export function fixedSuite(input: unknown) {
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
 export { checkable } from './build-target.js';
-// Fixed, guest-only smoke check. Compile inline scripts without executing them.
-// Never interpolate an HTML document or a path into the checker.
-const htmlCheck = [
-  "const html=require('node:fs').readFileSync(process.argv[1],'utf8');",
-  'if(!/<html\\b[^>]*>[\\s\\S]*<body\\b[^>]*>[\\s\\S]*<\\/body\\s*>[\\s\\S]*<\\/html\\s*>/i.test(html))process.exit(1);',
-  "const vm=require('node:vm');",
-  'for(const [,attrs,code] of html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)){',
-  'if(/\\btype\\s*=\\s*[\'"]?module\\b/i.test(attrs))new vm.SourceTextModule(code);',
-  'else if(!/\\btype\\s*=/i.test(attrs)||/javascript/i.test(attrs))new vm.Script(code);}',
-].join('');
+// These parsers compile scripts without importing or running project code.
+// The same functions check a single source and a mixed front-end candidate.
+const jsCheck = String.raw`(f,s,vm)=>{
+  if(/\.mjs$/i.test(f))return new vm.SourceTextModule(s,{identifier:f});
+  if(/\.cjs$/i.test(f))return new vm.Script(s,{filename:f});
+  try{return new vm.Script(s,{filename:f});}
+  catch(error){try{return new vm.SourceTextModule(s,{identifier:f});}catch{throw error;}}
+}`;
+const cssScanner = String.raw`s=>{
+  let quote='',escaped=false,comment=false;const stack=[];
+  for(let i=0;i<s.length;i++){
+    const c=s[i],n=s[i+1];
+    if(comment){if(c==='*'&&n==='/'){comment=false;i++;}continue;}
+    if(escaped){escaped=false;continue;}
+    if(c==='\\'){escaped=true;continue;}
+    if(quote){if(c===quote)quote='';continue;}
+    if(c==='/'&&n==='*'){comment=true;i++;continue;}
+    if(c==="'"||c==='"'){quote=c;continue;}
+    if(c==='{'||c==='('||c==='['){stack.push(c);continue;}
+    if(c==='}'||c===')'||c===']'){
+      const open=stack.pop();
+      if((c==='}'&&open!=='{')||(c===')'&&open!=='(')||(c===']'&&open!=='['))process.exit(1);
+    }
+  }
+  if(comment||quote||escaped||stack.length)process.exit(1);
+}`;
+const htmlScanner = String.raw`(html,vm)=>{
+  if(!/<html\b[^>]*>[\s\S]*<body\b[^>]*>[\s\S]*<\/body\s*>[\s\S]*<\/html\s*>/i.test(html))process.exit(1);
+  for(const [,attrs,code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)){
+    if(/(?:^|\s)type\s*=\s*['"]?module\b/i.test(attrs))new vm.SourceTextModule(code);
+    else if(!/(?:^|\s)type\s*=/i.test(attrs)||/javascript/i.test(attrs))new vm.Script(code);
+  }
+}`;
+const webCheck = String.raw`const fs=require('node:fs'),vm=require('node:vm');
+const js=${jsCheck},css=${cssScanner},html=${htmlScanner};
+for(const f of process.argv.slice(1)){
+  const s=fs.readFileSync(f,'utf8');
+  if(s.includes('\0'))process.exit(1);
+  if(/\.html$/i.test(f))html(s,vm);
+  else if(/\.css$/i.test(f))css(s);
+  else if(/\.[cm]?js$/i.test(f))js(f,s,vm);
+  else process.exit(1);
+}`;
 // Use the guest's pinned, offline standard library cache within the fixed
 // time limit. The output directory is private to this disposable job.
 const goCheck = [
@@ -72,7 +107,8 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
     );
     return suite('node', '-e', textCheck, target, String(lines ?? 0));
   }
-  if (/\.html$/i.test(file)) return suite('node', '--experimental-vm-modules', '-e', htmlCheck, target);
+  if (/\.html$/i.test(file)) return suite('node', '--experimental-vm-modules', '-e', webCheck, target);
+  if (/\.css$/i.test(file)) return suite('node', '-e', webCheck, target);
   if (/\.[cm]?[jt]s$/i.test(file)) {
     if (testEntry.test(file)) {
       requireThat(!writable, 'DENIED');
@@ -114,6 +150,8 @@ export function groupSuite(files: string[]) {
       environmentRefs: [],
       timeoutMs: 3500,
     });
+  if (files.every((f) => /\.(?:html|css|[cm]?js)$/i.test(f)) && files.some((f) => /\.(?:html|css)$/i.test(f)))
+    return suite('node', '--experimental-vm-modules', '-e', webCheck);
   if (files.every((f) => /\.[cm]?js$/i.test(f)))
     return suite(
       'node',
@@ -153,6 +191,11 @@ const templates = {
   'index.ts': '// New file',
   'main.ts': '// New file',
   'index.html': '<!-- New file -->',
+  'index.css': '/* New file */',
+  'style.css': '/* New file */',
+  'styles.css': '/* New file */',
+  'app.css': '/* New file */',
+  'script.js': '// New file',
   'main.py': '# New file',
   'app.py': '# New file',
   'main.c': '// New file',
@@ -197,11 +240,15 @@ export function starterBase(root: string, file: string, index: WorkspaceItem[]):
 }
 export function starterFile(message: string): keyof typeof templates {
   const name = message
-    .match(/\b(?:index|main|app|server)\.(?:js|ts|html|py|c|cpp|rs|go)\b/i)?.[0]
+    .match(/\b(?:index|main|app|server|style|styles|script)\.(?:js|ts|html|css|py|c|cpp|rs|go)\b/i)?.[0]
     ?.toLowerCase();
   if (name && Object.hasOwn(templates, name)) return name as keyof typeof templates;
   if (/python|\bpy\b|\.py\b|flask|django|fastapi/i.test(message)) return 'main.py';
   if (/typescript|\bts\b/i.test(message)) return 'index.ts';
+  // A web-page request is a complete HTML starter. Keep a style-only request
+  // on the CSS template when the user did not ask for a page or site.
+  if (/html|网页|网站|页面|web\b|frontend|前端/i.test(message)) return 'index.html';
+  if (/css|样式|stylesheet/i.test(message)) return 'style.css';
   if (/c\+\+|\bcpp\b/i.test(message)) return 'main.cpp';
   if (/\bc\b\s*(?:语言|程序|program)|用\s*c\s*(?:写|实现|开发)/i.test(message)) return 'main.c';
   if (/\brust\b/i.test(message)) return 'main.rs';
