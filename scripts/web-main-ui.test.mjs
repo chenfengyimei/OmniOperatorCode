@@ -814,6 +814,8 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await activity.locator('.tool-detail p').filter({ hasText: text }).waitFor();
     await activity.locator('.tool-step').filter({ hasText: '已收到开发 Worker 的回复' }).waitFor();
     await activity.locator('.tool-step').filter({ hasText: 'Main 开始汇总结果' }).waitFor();
+    const savedBadge = page.locator('main > header.top').getByText('已保存', { exact: true });
+    await savedBadge.waitFor();
     await capture('02-main-expanded');
     await disclosure.click();
     assert((await link.boundingBox()).y > (await reply.boundingBox()).y);
@@ -933,7 +935,39 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       .getByText(/已在当前项目新建/)
       .first()
       .waitFor();
+    const originalQuery = {
+      action: 'overview',
+      session: submitted.session,
+      run: run.id,
+      after: 0,
+      watermark: 0,
+    };
+    const originalInfo = async () => (await p.inspect()).interventions.alerts.find((a) => a.run === run.id);
+    const charge = (await originalInfo()).charge;
+    assert.equal(charge.state, 'unknown');
+    assert(charge.tokens > 0 && charge.requests > 0);
+    assert.equal((await call({ ...originalQuery, scope: 'attention' })).pending, 0);
+    const notifications = await call({ ...originalQuery, scope: 'interruptions' });
+    assert.equal(notifications.total, 1);
+    const [saved] = notifications.items;
+    assert.equal(saved.run, run.id);
+    assert.equal(saved.block, null);
+    assert.equal(saved.attention, null);
+    assert.equal(saved.result.proof, 'passed');
+    assert.equal(saved.result.delivery, 'applied');
+    await savedBadge.waitFor();
     await capture('05-applied');
+    await button('工作台', page.locator('.rail .links')).click();
+    const inbox = page.locator('.rail .nav').filter({ hasText: '待我处理' });
+    await inbox.click();
+    const notification = page.locator('.wb-interruptions button.wb-row').filter({ hasText: '用量未确认' });
+    await notification.waitFor();
+    assert.equal(await inbox.locator('.badge').count(), 0);
+    await capture('05-usage');
+    await notification.click();
+    await reply.waitFor();
+    await savedBadge.waitFor();
+    assert.deepEqual((await originalInfo()).charge, charge);
     assert.equal(calls, 1);
     await editor.fill(inspectText);
     await preview.locator('summary').filter({ hasText: 'index.html、rain.txt' }).click();
@@ -1226,6 +1260,24 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     await worker.locator('.worker-identity select').waitFor();
     await capture('11-reused-worker');
     await button('返回主会话', worker).click();
+    const historical = await call({ ...originalQuery, scope: 'interruptions' });
+    assert.equal(historical.pending, 0);
+    assert.equal(historical.items[0].result.proof, 'stale');
+    assert.equal(historical.items[0].result.delivery, 'applied');
+    // A separate, unconfirmed request must still appear across pages. A
+    // mismatched proof stops preparation before the host creates a ticket.
+    const unconfirmed = {
+      key: crypto.randomUUID(),
+      action: 'prepare',
+      kind: 'undo',
+      run: run.id,
+      candidate: saved.result.candidate,
+      proof: '0'.repeat(64),
+    };
+    await assert.rejects(call(unconfirmed), /REVIEW/);
+    assert.equal((await call({ action: 'lookup', intent: unconfirmed.key })).intent.state, 'checking');
+    assert.equal((await originalInfo()).decisions.length, 1);
+    assert.equal((await call({ ...originalQuery, scope: 'interruptions' })).total, 0);
     for (const [file, value] of group.base) writeFileSync(join(path, file), value);
     await call({ action: 'scan', key: crypto.randomUUID() });
     await page.reload();
@@ -1266,7 +1318,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       return view.items.map(({ run, attention }) => [run, attention]);
     }
     await badge(submitted.session).and(page.locator('[title*="允许"]')).waitFor();
-    // An earlier interrupted child in this session left a separate inspection.
+    // Only the unconfirmed preparation, not the missing usage, needs inspection.
     assert.deepEqual(await pendingDecisions(), [
       [groupJob.job.id, 'execute'],
       [run.id, 'inspect'],
@@ -1781,6 +1833,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const firstPage = await call({ action: 'overview', after: 0, watermark: 0 });
     assert(firstPage.next && !firstPage.items.some((item) => item.run === run.id));
     assert.deepEqual(await pendingDecisions(), [[run.id, 'inspect']]);
+    assert.deepEqual((await originalInfo()).charge, charge);
     await olderDecision.waitFor();
     console.log(
       'Independent Worker reports before integration, unchanged files mid-run, actionable badges across pages, and quiet execution in a separate session passed.',

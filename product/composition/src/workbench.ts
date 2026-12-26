@@ -920,7 +920,7 @@ export async function dispatch(
           ...review,
           proof,
           eligible,
-          ...reviewDelivery(db, trust, b.run, review.decision.candidate, eligible),
+          ...reviewDelivery(db, trust, b.run, review.decision.candidate, eligible).view,
         };
       }
       case 'verify': {

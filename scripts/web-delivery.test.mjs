@@ -11,9 +11,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { treeDigest } from '@omnioperator/cp-core';
 import { openJournal } from '@omnioperator/product-store';
 import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+import { board } from '../product/composition/dist/board.js';
 import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
 import { starterContent } from '../product/composition/dist/build-files.js';
 import { operate } from '../product/composition/dist/control.js';
+import { buildAnswer } from '../product/composition/dist/main-report.js';
+import { saveResult } from '../product/composition/dist/project-save.js';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
 import { verifyCandidate } from '../product/composition/dist/verification.js';
 
@@ -237,6 +240,64 @@ async function exercise(name, creating = true) {
     assert.equal(result.state, 'applied');
     assert.deepEqual(apply(), result);
     for (const [file, value] of final) assert.equal(disk(file), value);
+    const overview = (scope) => board(db, p, { action: 'overview', after: 0, watermark: 0, run: job, scope });
+    if (name === 'normal') {
+      const request = {
+        generation: db.generation,
+        trust: p.revision,
+        key: host.get(job).key,
+        full: 0,
+        permission: 0,
+        approved: db.need('approval', job).digest,
+        job: verify.id,
+      };
+      const charge = { ...db.get('charge', job), requests: 1, tokens: 1024, state: 'unknown' };
+      db.atomic(() => {
+        db.put('save-request', job, request);
+        db.put('charge', job, charge);
+      });
+      assert.equal(overview('attention').pending, 0);
+      assert.equal(overview('interruptions').items[0].result.delivery, 'applied');
+      // Each fault is independent of the outstanding charge. Restore the
+      // temporary journal between cases, without ever repeating the write.
+      for (const [kind, key, value] of [
+        ['applied', job, { ...db.need('applied', job), id: randomUUID() }],
+        ['ticket', ticket.id, { ...db.need('ticket', ticket.id), state: 'writing' }],
+        ['ticket', ticket.id, { ...db.need('ticket', ticket.id), digest: '0'.repeat(64) }],
+        ['save-request', job, { ...request, key: randomUUID() }],
+        ['save-request', job, { ...request, job: randomUUID() }],
+        ['verification-seal', verify.id, undefined],
+        ['build-seal', job, undefined],
+        ['publication', job, { run: job, id: randomUUID(), trust: p.revision, state: 'partial' }],
+        ['worker-view', job, { run: job, id: randomUUID(), taskId: randomUUID(), state: 'review' }],
+      ]) {
+        const prior = db.get(kind, key);
+        const replace = (v) =>
+          db.atomic(() => (v === undefined ? db.remove(kind, key) : db.put(kind, key, v)));
+        replace(value);
+        assert.equal(overview('attention').items[0]?.attention, 'inspect', kind);
+        assert.equal(overview('interruptions').total, 0, kind);
+        replace(prior);
+        assert.equal(overview('attention').pending, 0, kind);
+      }
+      assert.deepEqual(db.need('charge', job), charge);
+      assert.equal(db.list('ticket').length, 1);
+      // A settled meter must not mask a lost final delivery receipt, either.
+      const applied = db.need('applied', job);
+      db.atomic(() => {
+        db.put('charge', job, { ...charge, state: 'settled' });
+        db.remove('applied', job);
+      });
+      assert.equal(overview('attention').items[0]?.attention, 'inspect', 'missing delivery receipt');
+      assert.equal(saveResult(db, host.get(job)), 'uncertain');
+      assert.match(buildAnswer(db, host.get(job), db.need('input', job), p.revision), /无法确认/);
+      assert.throws(() => prepare('undo'), /REVIEW/);
+      assert.equal(db.list('ticket').length, 1);
+      db.atomic(() => {
+        db.put('applied', job, applied);
+        db.put('charge', job, charge);
+      });
+    }
     if (legacy) {
       const oldUndo = db.need('undo', job);
       assert.equal(typeof oldUndo.creationIdentity, 'string');
@@ -248,6 +309,15 @@ async function exercise(name, creating = true) {
     const revert = { action: 'approve', key: randomUUID(), ticket: undo.id, digest: undo.digest };
     const restored = action(revert);
     assert.equal(restored.state, 'restored', JSON.stringify(restored));
+    if (name === 'normal') {
+      assert.equal(overview('attention').pending, 0);
+      assert.equal(overview('interruptions').items[0].result.delivery, 'restored');
+      const last = db.need('applied', job);
+      db.atomic(() => db.put('applied', job, { id: ticket.id, run: job, state: 'applied' }));
+      assert.equal(overview('attention').items[0].attention, 'inspect');
+      assert.equal(saveResult(db, host.get(job)), 'uncertain');
+      db.atomic(() => db.put('applied', job, last));
+    }
     assert.deepEqual(action(revert), restored);
     if (creating) assert.deepEqual(fs.readdirSync(path), ['README.md']);
     else assert.equal(disk('app.js'), base[0][1]);

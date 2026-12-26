@@ -2,6 +2,7 @@ import type { ProductInput, ProductRun, WorkspaceItem } from '@omnioperator/pd-c
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { requestBody } from './build-target.js';
+import { deliveryReceipt } from './control.js';
 import { checksum } from './link.js';
 import { promptBytes } from './model-context.js';
 import { saveInstruction, saveResult } from './project-save.js';
@@ -137,15 +138,9 @@ function storedReport(db: Journal, run: ProductRun, trust: number, request: stri
   return;
 }
 
-function deliveryText(db: Journal, id: string, en: boolean) {
-  const row = db.get<{ id: string; run: string; state: string }>('applied', id);
-  const record = row && db.get<{ run: string; state: string }>('ticket', row.id);
-  if (
-    db
-      .list<{ run: string; state: string }>('ticket')
-      .some((t) => t.run === id && (t.state === 'review' || t.state === 'writing')) ||
-    (row && (row.run !== id || record?.run !== id || row.state !== record.state))
-  )
+function deliveryText(db: Journal, id: string, trust: number, candidate: string, en: boolean) {
+  const row = deliveryReceipt(db, trust, id);
+  if (row === 'uncertain' || (row && row.candidate !== candidate))
     return en ? 'Delivery needs inspection.' : '写回结果待核查。';
   if (row?.state === 'applied') return en ? 'Recorded as applied to the project.' : '记录显示已写回项目。';
   if (row?.state === 'restored') return en ? 'The write was undone.' : '已撤销写回。';
@@ -203,7 +198,7 @@ function describeBuild(
         .slice(0, 8)
         .map((f) => f.slice(0, 200))
         .join(en ? ', ' : '、') + (facts.changed.length > 8 ? '…' : '');
-    const delivery = deliveryText(db, run.id, en);
+    const delivery = deliveryText(db, run.id, trust, facts.candidate, en);
     if (facts.mismatch && facts.target) {
       const goal =
         facts.target.file +

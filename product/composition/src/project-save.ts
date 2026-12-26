@@ -3,7 +3,7 @@ import { pending, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
 import type { Connections } from './connections.js';
-import { operate } from './control.js';
+import { deliveryReceipt, operate } from './control.js';
 import { candidateFacts } from './review.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { acceptedIntent } from './web-intent.js';
@@ -20,15 +20,6 @@ type Instruction = {
   decision?: string;
   job?: string;
   conflict?: true;
-};
-type Ticket = {
-  id: string;
-  run: string;
-  state: string;
-  candidate: string;
-  trust: number;
-  project: string;
-  kind: string;
 };
 type Result = ThreadPage['items'][number]['delivery'];
 const permission = (db: Journal, session: string) =>
@@ -133,7 +124,7 @@ export function completeSave(
     checkSave(db, p, models, run, req);
     const candidate = candidateFacts(db, run.id).candidate;
     requireThat(
-      !db.get('applied', run.id) && !db.list<Ticket>('ticket').some((t) => t.run === run.id),
+      !db.get('applied', run.id) && !db.list<{ run: string }>('ticket').some((t) => t.run === run.id),
       'CONFLICT',
     );
     if (!job) {
@@ -220,29 +211,21 @@ export function saveResult(db: Journal, run: ProductRun): Result {
   if (run.state !== 'completed') return run.state === 'review' ? 'uncertain' : 'stopped';
   if (!req.approved) return;
   try {
-    const tickets = db.list<Ticket>('ticket').filter((t) => t.run === run.id);
-    if (tickets.some((t) => t.state === 'writing' || t.state === 'review')) return 'uncertain';
-    const last = db.get<{ id: string; run: string; state: string }>('applied', run.id);
-    if (last) {
-      const t = tickets.find((t) => t.id === last.id);
+    const receipt = deliveryReceipt(db, req.trust, run.id);
+    if (receipt === 'uncertain') return receipt;
+    if (receipt) {
       const proof = verification(db, run.id, req.trust);
       requireThat(
-        last.run === run.id &&
-          t &&
-          t.state === last.state &&
-          t.project === run.project &&
-          t.trust === req.trust &&
+        db.project === run.project &&
+          req.key === run.key &&
+          req.approved === db.get<ProductApproval>('approval', run.id)?.digest &&
           proof?.state === 'passed' &&
-          proof.candidate === t.candidate &&
+          proof.candidate === receipt.candidate &&
           buildEvidence(db, run.id, req.trust, proof),
         'REVIEW',
       );
-      if (t.state === 'restored' && t.kind === 'undo') return 'undone';
-      return (t.state === 'applied' && t.kind === 'apply') || (t.state === 'committed' && t.kind === 'commit')
-        ? 'saved'
-        : 'uncertain';
+      return receipt.state === 'restored' ? 'undone' : 'saved';
     }
-    if (tickets.some((t) => ['applied', 'restored', 'committed'].includes(t.state))) return 'uncertain';
     if (req.conflict) return 'conflict';
     if (req.job) {
       const job = db.need<ProductRun>('run', req.job);

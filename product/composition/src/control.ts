@@ -102,6 +102,47 @@ function deliveryKinds(last: Applied | undefined, undo: Undo | undefined, candid
   return [];
 }
 
+function intactTicket(t: Ticket) {
+  const { state: _, digest: approval, commit: _commit, ...proposal } = t;
+  return approval === digest(proposal);
+}
+
+// A completed ticket alone cannot establish that its file effect was recorded.
+// Use the same pair of records for the thread, the overview and queued turns.
+export function deliveryReceipt(
+  db: Journal,
+  trust: number,
+  run: string,
+  rows = db.list<Ticket>('ticket').filter((t) => t.run === run),
+) {
+  return rows.some(busy) ? 'uncertain' : lastDelivery(db, trust, run, rows);
+}
+
+// snapshot() also runs after the current ticket enters writing. Check only
+// the preceding effect here. ensureSettled guards admission of a new write.
+function lastDelivery(db: Journal, trust: number, run: string, rows: Ticket[]) {
+  const last = db.get<Applied>('applied', run);
+  const t = rows.findLast((item) => ['applied', 'restored', 'committed'].includes(item.state));
+  if (!last) return t ? 'uncertain' : undefined;
+  if (
+    !t ||
+    t.id !== last.id ||
+    t.run !== run ||
+    t.project !== db.project ||
+    t.trust !== trust ||
+    last.run !== run ||
+    last.state !== t.state ||
+    !intactTicket(t) ||
+    !(
+      (t.kind === 'apply' && t.state === 'applied') ||
+      (t.kind === 'undo' && t.state === 'restored') ||
+      (t.kind === 'commit' && t.state === 'committed' && t.commit && t.commit === last.commit)
+    )
+  )
+    return 'uncertain';
+  return { ...last, candidate: t.candidate };
+}
+
 // WB16 gives the page a read-only hint, never a replacement for snapshot().
 // The last effect and live proposals may both predate the eight visible tickets.
 export function reviewDelivery(
@@ -117,17 +158,22 @@ export function reviewDelivery(
   let pendingUntil = 0;
   for (const t of rows)
     if (t.state === 'pending' && t.expires > now) pendingUntil = Math.max(pendingUntil, t.expires);
-  const last = db.get<Applied>('applied', run);
+  const receipt = deliveryReceipt(db, trust, run, rows);
+  const last = receipt === 'uncertain' ? undefined : receipt;
   const restoredCreation =
     last?.state === 'restored' &&
     creationTarget(db.get<{ spec?: Plan['spec'] }>('disclosure', run)?.spec ?? {});
   const kinds =
-    eligible && !restoredCreation && settled(db, all)
+    eligible &&
+    receipt !== 'uncertain' &&
+    (!last || last.candidate === candidate) &&
+    !restoredCreation &&
+    settled(db, all)
       ? deliveryKinds(last, db.get<Undo>('undo', run), candidate).filter(
           (kind) => kind === 'undo' || !candidateFacts(db, run).mismatch,
         )
       : [];
-  return { tickets: rows.slice(-8), delivery: { kinds, pendingUntil } };
+  return { receipt, view: { tickets: rows.slice(-8), delivery: { kinds, pendingUntil } } } as const;
 }
 function event(db: Journal, t: Ticket) {
   db.put('ticket', t.id, t);
@@ -243,6 +289,13 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   const undo = db.get<Undo>('undo', run);
   const last = db.get<Applied>('applied', run);
+  const receipt = lastDelivery(
+    db,
+    p.revision,
+    run,
+    db.list<Ticket>('ticket').filter((t) => t.run === run),
+  );
+  requireThat(receipt !== 'uncertain' && (!receipt || receipt.candidate === d.candidate), 'REVIEW');
   requireThat(deliveryKinds(last, undo, d.candidate).includes(kind), 'CONFLICT');
   if (creates.length) {
     creates.forEach(starterContent);
@@ -735,8 +788,7 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
   }
   const t = db.need<Ticket>('ticket', a.ticket);
   requireThat(t.project === p.id && t.trust === p.revision, 'DENIED');
-  const { state: _, digest: approval, commit: _commit, ...proposal } = t;
-  requireThat(approval === digest(proposal), 'REVIEW');
+  requireThat(intactTicket(t), 'REVIEW');
   if (a.action === 'inspect') {
     if (!busy(t)) return t;
     const inv = inventory(p.path);
@@ -752,7 +804,7 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
       })),
     };
   }
-  requireThat(approval === a.digest, 'DENIED');
+  requireThat(t.digest === a.digest, 'DENIED');
   if (a.action === 'resolve') {
     const id = db.command(a.key, a, () => {
       requireThat(busy(t), 'CONFLICT');

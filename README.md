@@ -126,14 +126,15 @@ pnpm start --project ../omni-demo
 
 - **追踪一次改动**　[主会话](docs/specifications/WEB.md#super-的派工和回复)展示派工和回报。进入 [Worker 会话](docs/specifications/WEB.md#查看-worker-会话)可逐条展开[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也能从[代码差异](docs/specifications/WEB.md#在变更中看代码)引用某一行继续讨论。
 - **延续任务**　在原主会话用 `@worker:前八位ID` 指定已有 Worker，或说「新任务」另派。想调整正在进行的工作，可以[引导下一步](docs/specifications/WEB.md#运行中发送消息)，已提交的工具操作会继续执行。
-- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结共享每轮 12 次模型请求。临时增加并发不会提高请求、Token 或费用上限。
+- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结共享本轮请求额度，默认 12 次，可调为 6 至 32 次。临时增加并发不会提高请求、Token 或费用上限。
 - **调整会话**　推理强度优先使用供应商提供的档位。1M 模型的上下文滑条提供 300k、600k、800k 和 1M 四档。设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
 
 ## 权限与当前边界
 
 - 工作台和项目服务运行在本机。使用远端模型会把获准的消息、文件内容或历史上下文发给所选供应商，可能产生费用。本机模型服务也可能转发数据。请核对发送范围，不要在对话中粘贴密钥。
 - 想先读代码，可以在 Super 或 Work 中输入 `只读分析 a.js、b.js 比较行为`。这会把选中文件发给模型，不运行项目程序。[只读分析和发送范围](docs/specifications/WEB.md#发送前核对范围和只读分析)
-- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，首轮创建一个自包含文件。自动配置下，多文件开发支持点名 2 至 8 个已收录且可用同类检查的 JS/TS、Python 或 C/C++ 源文件，Worker 可分页读取和连续编辑，单文件上限为 1 MiB，含封装的候选内容合计最多 4 MiB。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
+- [从空目录开始](docs/specifications/WEB.md#从空目录开始)时，默认先建一个文件。也可以直接说「创建 index.html、style.css 和 app.js，做一个三栏任务板」，让 Worker 一起检查和保存这三个文件。自动配置下，可点名 2 至 8 个已收录且能用同一种方式检查的文件。Worker 可分页读取和连续编辑，单文件上限为 1 MiB，含封装的候选内容合计最多 4 MiB。固定检查的覆盖范围有限，实际业务行为仍需单独验证。
+- 「已保存」表示文件交付已有回执。如果模型断线前的用量仍待确认，可以在「待我处理 → 通知」里查看原消息。打开通知不会重发请求。
 - 遇到文件冲突、权限变化或写入结果不明时，工作台会暂停保存。先核对原操作，避免重复发送。请勿分享一次性入口或转发本机端口。[授权与重连](docs/specifications/WEB.md#授权与撤销) · [构建环境](docs/specifications/WEB.md#会话模式与构建环境) · [平台验证进度](docs/acceptance/WEB.md)
 
 ## 代码导览

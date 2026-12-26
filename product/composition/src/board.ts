@@ -71,6 +71,45 @@ function page<T>(all: T[], after: number, limit: number) {
   return { items, total: all.length, next: after + items.length < all.length ? after + items.length : null };
 }
 
+// Unknown usage stays on the original ledger. Only a proven delivery with no
+// other open effect can move from the decision queue to notifications.
+function usageAfterDelivery(
+  db: Journal,
+  trust: number,
+  run: ProductRun,
+  alert: ReturnType<typeof interventions>['alerts'][number],
+  unresolved: ReadonlySet<string | undefined>,
+) {
+  if (
+    alert.charge?.state !== 'unknown' ||
+    alert.approval?.state !== 'approved' ||
+    alert.terminal ||
+    alert.https ||
+    (alert.bridge && !alert.bridge.verified) ||
+    unresolved.has(run.id) ||
+    alert.tasks.some((t) => t.state !== 'completed') ||
+    alert.workers.some((w) => !['settled', 'cancelled'].includes(w.state)) ||
+    alert.decisions.some(
+      (d) => unresolved.has(d.id) || !['applied', 'restored', 'committed'].includes(d.state),
+    )
+  )
+    return false;
+  const req = saveInstruction(db, run.id);
+  if (
+    req?.trust !== trust ||
+    req.key !== run.key ||
+    req.conflict ||
+    !req.approved ||
+    !req.job ||
+    req.job !== db.latestRecheck(run.id)
+  )
+    return false;
+  // Unlike the four currently deliverable candidates, historical receipts
+  // retain their original and independent verification evidence.
+  const status = saveResult(db, run);
+  return status === 'saved' || status === 'undone';
+}
+
 // No prompt, answer, raw event kind, path, arbitrary error, environment or ticket payload is projected.
 // An observation is linked only by the recorded run/task binding, never by its position in the journal.
 export function board(db: Journal, p: ProductProject, q: Query) {
@@ -441,7 +480,10 @@ export function board(db: Journal, p: ProductProject, q: Query) {
         const evidence = eligible.has(id) && !!buildEvidence(db, id, trust, v);
         const current = evidence && reviewFilesCurrent(db, p, id, candidate);
         const valid = eligible.has(id) && evidence && current;
-        const { tickets, delivery } = reviewDelivery(db, trust, id, candidate, valid);
+        const {
+          receipt,
+          view: { tickets, delivery },
+        } = reviewDelivery(db, trust, id, candidate, valid);
         const ticket =
           tickets.findLast((t) => t.state === 'pending' && t.expires > db.now()) ?? tickets.at(-1);
         const proof = !valid
@@ -467,6 +509,16 @@ export function board(db: Journal, p: ProductProject, q: Query) {
           kind: ticket?.kind ?? null,
           delivery: ticket?.state ?? null,
         };
+        if (receipt === 'uncertain' || (receipt && receipt.candidate !== candidate)) attention = 'inspect';
+        else if (
+          attention === 'inspect' &&
+          approval === null &&
+          a &&
+          receipt &&
+          ticket?.id === receipt.id &&
+          usageAfterDelivery(db, trust, r, a, unresolved)
+        )
+          attention = null;
         const duplicate = latestCandidate.get(candidate) !== id;
         if (!duplicate) {
           if ((ticket && unresolved.has(ticket.id)) || proof === 'unknown') attention = 'inspect';
@@ -565,8 +617,9 @@ export function board(db: Journal, p: ProductProject, q: Query) {
               (r) =>
                 r.attention === 'failed' ||
                 r.state === 'failed' ||
-                (r.mode !== 'build' &&
-                  (r.state === 'review' || alerts.get(r.run)?.charge?.state === 'unknown')),
+                (byRun(r.run).mode !== 'build' &&
+                  (r.state === 'review' || alerts.get(r.run)?.charge?.state === 'unknown')) ||
+                (r.attention === null && r.result && alerts.get(r.run)?.charge?.state === 'unknown'),
             )
           : q.scope === 'results'
             ? all.filter((r) => r.result)
