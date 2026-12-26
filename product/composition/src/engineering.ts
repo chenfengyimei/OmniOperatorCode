@@ -8,7 +8,7 @@ import { observedActions } from '@omnioperator/coding-pack/project-v1';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import type { Command } from '@omnioperator/cp-contracts';
-import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
+import { type FileEntry, hash, pathOf, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
@@ -36,20 +36,27 @@ import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-prov
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
+  absentFile,
+  additionalChecks,
   checkable,
   checkSuite,
+  creationRoots,
   creationTargets,
   fitsCandidate,
   fixedSuite,
   groupSuite,
   maxBuildFileBytes,
+  moduleChecks,
   starterBase,
   starterFile,
+  starterModules,
   testEntry,
+  withinRoots,
 } from './build-files.js';
 import { ownsDefault } from './build-setup.js';
 import {
   type BuildTarget,
+  newTargets,
   pageRequest,
   plainName,
   requestBody,
@@ -87,6 +94,10 @@ import {
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 import { readItem } from './workspace.js';
 
+// Creation roots are a separate candidate-only grant. Original files use
+// the exact read and write lists, including during restoration.
+type WorkerScope = Scope & { create?: string[] };
+
 function take<T>(r: Result<T>): T {
   if (!r.ok) throw Error('REVIEW');
   return r.value;
@@ -114,7 +125,7 @@ export function prepareBuild(
   // Rechecks consume the immutable candidate. Keep the original target only
   // as policy metadata and never reopen its creation scope here.
   const namedText = !recheck && requested && plainName(requested.file) ? requested : undefined;
-  const target = recheck?.files[0]?.[0] ?? namedText?.file ?? starterFile(requestBody(message));
+  const target = namedText?.file ?? starterFile(requestBody(message));
   const config = declaration(directory, p.id, target);
   const {
     cfg,
@@ -137,22 +148,23 @@ export function prepareBuild(
   // A fresh document is scoped to this approval only. Never amend a manual
   // declaration, include the default page, or copy it into the candidate.
   const fresh = namedText?.create === true;
+  const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
   const creationFiles = recheck
     ? []
-    : config.starter
-      ? requested?.create
-        ? targetFiles(requested)
-        : [target]
-      : requested?.create
-        ? targetFiles(requested)
+    : requested
+      ? newTargets(requested)
+      : config.starter
+        ? starterModules(requestBody(message), target)
         : [];
   const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
-  // A directory's template state must not turn an explicit create into an
-  // edit of an existing source file, or create a missing edit target.
-  if (!recheck && requested && !namedText && requested.create !== config.starter) {
-    if (requested.create && index.some((row) => row.file.toUpperCase() === requested.file.toUpperCase()))
+  if (!recheck && requested && !namedText) {
+    if (creationFiles.some((file) => index.some((row) => row.file.toUpperCase() === file.toUpperCase())))
       throw new TargetError('TARGET_EXISTS');
-    throw new TargetError('TARGET_SCOPE');
+    if (
+      (config.starter && creationFiles.length !== targetFiles(requested).length) ||
+      (!config.starter && creationFiles.length && !automatic)
+    )
+      throw new TargetError('TARGET_SCOPE');
   }
   if (
     scopedText &&
@@ -168,30 +180,28 @@ export function prepareBuild(
   // The automatically chosen entry point is a default, not an extra
   // target. Bind even a single explicitly named source to its own check.
   // Preserve every manual declaration and its original check.
+  const requestedFiles = requested ? targetFiles(requested) : creationFiles;
   const group =
     !recheck &&
-    requested &&
-    !requested.create &&
     !namedText &&
-    (requested.additional || !config.writable.includes(requested.file)) &&
-    journal &&
-    !config.starter &&
-    managedDeclaration(cfg) &&
-    ownsDefault(journal, directory, raw)
-      ? targetFiles(requested)
+    requestedFiles.length &&
+    (config.starter ||
+      (automatic &&
+        (creationFiles.length ||
+          requestedFiles.length > 1 ||
+          !config.writable.includes(requestedFiles[0] ?? ''))))
+      ? requestedFiles
       : undefined;
-  const single = group?.length === 1 ? group[0] : undefined;
-  const groupCheck =
-    single && checkable.test(single) && !testEntry.test(single)
-      ? checkSuite(single, true)
-      : group && groupSuite(group);
-  const creationCheck = creationFiles.length > 1 ? groupSuite(creationFiles) : undefined;
-  if (creationFiles.length > 1 && !creationCheck) throw new TargetError('TARGET_SCOPE');
+  const checks = group ? moduleChecks(group) : undefined;
+  const groupCheck = checks?.suite;
+
   if (
     group &&
     (!groupCheck ||
-      !group.every((f) =>
-        index.some((item) => item.file === f && item.size > 0 && item.size <= maxBuildFileBytes),
+      !group.every(
+        (f) =>
+          creationFiles.includes(f) ||
+          index.some((item) => item.file === f && item.size > 0 && item.size <= maxBuildFileBytes),
       ))
   )
     throw new TargetError('TARGET_SCOPE');
@@ -211,6 +221,8 @@ export function prepareBuild(
           target?: BuildTarget;
           create?: string;
           createFiles?: string[];
+          createRoots?: string[];
+          checkBase?: string[];
           verification?: string;
         };
       }>('disclosure', recheck.check.run).spec
@@ -223,17 +235,18 @@ export function prepareBuild(
         original.workspaceRevision === workspaceRevision &&
         original.configDigest === checksum(raw) &&
         hash(original.target ?? null) === hash(requested ?? null) &&
-        original.files.length === recheck.files.length &&
+        recheck.files.length >= original.files.length &&
         new Set(original.files).size === original.files.length &&
+        new Set(recheck.files.map(([file]) => file)).size === recheck.files.length &&
+        original.files.every((file) => recheck.files.some(([name]) => name === file)) &&
+        recheck.files.every(
+          ([file]) => original.files.includes(file) || withinRoots(file, original.createRoots),
+        ) &&
         original.writable.every((f) => original.files.includes(f)),
       'CONFLICT',
     );
-  const files =
-    original?.files ??
-    (creationFiles.length ? creationFiles : (group ?? (scopedText ? [namedText.file] : config.files)));
-  const writable =
-    original?.writable ??
-    (creationFiles.length ? creationFiles : (group ?? (scopedText ? [namedText.file] : config.writable)));
+  const files = original?.files ?? group ?? (scopedText ? [namedText.file] : config.files);
+  const writable = original?.writable ?? group ?? (scopedText ? [namedText.file] : config.writable);
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
   if (!recheck && requested && !targetFiles(requested).every((file) => writable.includes(file)))
@@ -267,17 +280,30 @@ export function prepareBuild(
     requireThat(
       original &&
         p.revision === check.trust &&
-        byFile.size === entries.length &&
         treeDigest(entries) === original.base &&
+        byFile.size >= entries.length &&
         treeDigest(candidate) === check.candidate,
       'CONFLICT',
     );
+    for (const [file, text] of candidate) {
+      pathOf(file);
+      requireThat(
+        text.isWellFormed() && !text.includes('\0') && Buffer.byteLength(text) <= maxBuildFileBytes,
+        'BUDGET',
+      );
+      if (!entries.some(([name]) => name === file)) {
+        requireThat(withinRoots(file, original?.createRoots), 'DENIED');
+        absentFile(p.path, file, index);
+        entries.push([file, text]);
+      }
+    }
+    requireThat(byFile.size === entries.length, 'CONFLICT');
     for (const [i, [file, source]] of entries.entries()) {
       const text = byFile.get(file);
       requireThat(
         typeof text === 'string' &&
           Buffer.byteLength(text) <= maxBuildFileBytes &&
-          (writable.includes(file) || text === source),
+          (!original?.files.includes(file) || writable.includes(file) || text === source),
         'CONFLICT',
       );
       entries[i] = [file, text];
@@ -287,7 +313,6 @@ export function prepareBuild(
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
   const suite =
     (original && fixedSuite(original.suite)) ??
-    creationCheck ??
     groupCheck ??
     (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
       ? checkSuite(namedText.file, true, namedText.lines)
@@ -317,6 +342,7 @@ export function prepareBuild(
   requireThat(!mandate?.kinds.length || cfg['independentReview'] === true, 'DENIED');
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
+  const checkBase = original?.checkBase ?? original?.files ?? checks?.primary;
   const spec = {
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
     ...(direct ? { direct: true as const } : {}),
@@ -348,6 +374,9 @@ export function prepareBuild(
     executableDigest,
     files: entries.map(([name]) => name),
     writable: recheck ? [] : requested ? targetFiles(requested) : (writable as string[]),
+    createRoots:
+      recheck || namedText || !automatic ? [] : creationRoots(requested ? targetFiles(requested) : writable),
+    ...(checkBase && entries.length > checkBase.length && { checkBase }),
     base: treeDigest(entries),
     suite,
     expires,
@@ -358,6 +387,11 @@ export function prepareBuild(
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
+export function outputBinding(spec: Plan['spec']) {
+  return spec.createRoots?.length || spec.checkBase
+    ? hash([spec.writable, spec.createRoots ?? [], spec.checkBase ?? null])
+    : hash(spec.writable);
+}
 export function prepareTeam(
   db: Journal,
   id: string,
@@ -410,9 +444,10 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-// PD19 can retain 512 operation IDs. Leave the final RT10 steps for
-// reporting and planner exchanges. This bounds an execution, not user spend.
-const executionSlots = 504;
+// Keep a finite in-memory segment so malformed loops cannot grow one turn
+// forever. It is not a request cap. The runtime transparently opens another
+// segment on the same Worker run when this window is exhausted.
+const executionSlots = 512;
 export function engineeringLimits(
   s: Pick<ModelSettings, 'provider' | 'rate'> & Partial<Pick<ModelSettings, 'tokens'>>,
   _files = 1,
@@ -426,7 +461,7 @@ export function engineeringLimits(
     tokens,
     // RT rounds individual requests up, while PD charges the settled total.
     costMicros: Math.ceil((tokens * s.rate) / 1000000) + 512,
-    steps: 512,
+    steps: executionSlots,
     tools,
   };
   const limits = {
@@ -445,7 +480,7 @@ export function engineeringLimits(
 }
 
 const developerSystem =
-  'Work inside the candidate only. Use exactly one tool per step. Read the approved file first, make the requested edit, then run test with suite unit. Preserve unrelated work. Only finish once the edit is present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+  'Work inside the candidate only. Use exactly one tool per step. Read approved files first. You may create new files inside the assigned module root when the task requires them, then re-read and edit them as needed. Use exact edits for existing files and run test with suite unit. Preserve unrelated work. Only finish once all required changes are present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
 const developerCriteria = 'Verified unit suite on the final candidate.';
 
 // RT receives the scoped objective inside a JSON assignment, itself a
@@ -466,11 +501,6 @@ export function fitsInstruction(
   );
 }
 
-// Synthetic read/edit decisions consume execution steps, not provider
-// requests. Keep the guest and host on the same bounded frame allowance.
-export function decisionLimit(_spec: Pick<Plan['spec'], 'writable'>) {
-  return executionSlots;
-}
 export function requiredRequests(spec: Plan['spec'], text: string) {
   const groups = taskGroups(spec, text).length;
   return (groups > 1 ? groups : 0) + parentRequests(spec, groups) + Number(!spec.direct);
@@ -484,25 +514,29 @@ export function buildCapacity(
 ) {
   const { perRun } = engineeringLimits(model, spec.writable.length);
   const unit = spec.suite;
-  const selected = spec.files.find((file) => {
-    if (!checkable.test(file) || testEntry.test(file)) return false;
-    try {
-      return (
-        hash(checkSuite(file, true, spec.target?.lines)) === hash(unit) ||
-        (unit.program === 'node' &&
-          ['--check', '-c'].includes(unit.args[0] ?? '') &&
-          unit.args.length === 2 &&
-          unit.args[1]?.replace(/^\.\//, '') === file)
-      );
-    } catch {
-      return false;
-    }
-  });
+  const selected = spec.checkBase
+    ? undefined
+    : spec.files.find((file) => {
+        if (!checkable.test(file) || testEntry.test(file)) return false;
+        try {
+          return (
+            hash(checkSuite(file, true, spec.target?.lines)) === hash(unit) ||
+            (unit.program === 'node' &&
+              ['--check', '-c'].includes(unit.args[0] ?? '') &&
+              unit.args.length === 2 &&
+              unit.args[1]?.replace(/^\.\//, '') === file)
+          );
+        } catch {
+          return false;
+        }
+      });
   const required = spec.target
     ? targetFiles(spec.target)
-    : spec.writable.length === 1
-      ? spec.writable.slice()
-      : [];
+    : creationTargets(spec).length
+      ? creationTargets(spec)
+      : spec.writable.length === 1
+        ? spec.writable.slice()
+        : [];
   const scope: WorkScope = {
     mode: 'change',
     primary: 'developer',
@@ -512,21 +546,32 @@ export function buildCapacity(
     targets: spec.files,
     required,
     checks: [{ id: 'unit', covers: selected ? [selected] : spec.files }],
-    tools: { read: 'read', edit: 'edit', test: 'test', auxiliary: spec.extras },
+    tools: {
+      read: 'read',
+      edit: 'edit',
+      ...(spec.createRoots?.length ? { create: 'create' } : {}),
+      test: 'test',
+      auxiliary: spec.extras,
+    },
+    createRoots: spec.createRoots,
     minimum: { tokens: 1, costMicros: 0, durationMs: 1000 },
     optionalRequests: spec.mainReport ? 1 : 0,
   };
   const assessment = assessWork(scope, {
     ...perRun,
-    requests: decisionLimit(spec),
+    requests: perRun.steps,
     remainingMs: Math.max(0, spec.expires - Date.now()),
     planning: !spec.direct,
     authorized: true,
     environment: scope.environment,
-    capabilities: ['read', 'edit', 'test', ...spec.extras],
+    capabilities: ['read', 'edit', ...(spec.createRoots?.length ? ['create'] : []), 'test', ...spec.extras],
   });
   const groupCheck = groupSuite(spec.files);
-  const covered = selected ? [selected] : groupCheck && hash(groupCheck) === hash(unit) ? spec.files : [];
+  const covered = selected
+    ? [selected]
+    : spec.checkBase || (groupCheck && hash(groupCheck) === hash(unit))
+      ? spec.files
+      : [];
   return { scope, assessment, perRun, selected, covered };
 }
 export function requireCapacity(spec: Plan['spec'], model: Pick<ModelSettings, 'provider' | 'rate'>) {
@@ -654,7 +699,7 @@ export async function build(
     generation: db.generation,
     toolchain: hash([image, executableDigest, spec.suite]),
     inputs: hash([spec.files, spec.mirror ?? null]),
-    outputs: hash(spec.writable),
+    outputs: outputBinding(spec),
     delivery: hash(['candidate-only', id]),
     approval: ticket.digest,
     until: expires,
@@ -733,9 +778,11 @@ export async function build(
   const auxKeys = new Set<string>();
   let active = '',
     assigned = '',
-    scope: Scope | undefined;
+    scope: WorkerScope | undefined;
   const baseTools = ['read', 'edit', 'test'];
-  const tools = spec.verification ? ['test'] : [...baseTools, ...spec.extras];
+  const tools = spec.verification
+    ? ['test']
+    : [...baseTools, ...(spec.createRoots?.length ? ['create'] : []), ...spec.extras];
   const pack = activateCodingPack(
     { project: id, revision: 1, expires, packages: ['coding'], permissions: baseTools },
     Date.now,
@@ -795,13 +842,14 @@ export async function build(
     // The scheduler conservatively holds a cancelled attempt's entire
     // reservation. Provision for that attempt before starting, never reclaim
     // unknown usage. Tool access and project spend remain independently gated.
+    const slots = replacing ? 4 : spec.independentReview ? 3 : 2;
     const budget = {
       // OWA reserves each profile separately before release. Model spending
       // still uses the one product hold and the user's per-turn limits.
-      tokens: perRun.tokens * (replacing ? 4 : spec.independentReview ? 3 : 2),
-      costMicros: 4 * perRun.costMicros,
-      steps: Math.max(32, (replacing ? 4 : spec.independentReview ? 3 : 2) * perRun.steps),
-      tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
+      tokens: slots * perRun.tokens,
+      costMicros: slots * perRun.costMicros,
+      steps: slots * perRun.steps,
+      tools: slots * perRun.tools,
     };
     const actual = spec.verification
       ? suiteController(s.model, spec.direct)
@@ -825,7 +873,6 @@ export async function build(
     // A bridge has a single authenticated model lane. Workers may overlap
     // computation, but metering and stream replies must stay paired.
     let lane = Promise.resolve();
-    let decisions = 0;
     const source: ModelSource = {
       model: s.model,
       async *stream(req, inner) {
@@ -838,11 +885,7 @@ export async function build(
           const current = AbortSignal.any([inner, signal]);
           const prepared = upstream ? req : await projectMcp(req, spec, db, id, live, current);
           requireThat(live() && !current.aborted, 'DENIED');
-          if (!spec.verification) {
-            requireThat(decisions < decisionLimit(spec), 'BUDGET');
-            if (upstream) instrument.started();
-            decisions++;
-          }
+          if (!spec.verification && upstream) instrument.started();
           for await (const f of actual.stream(prepared, current)) {
             if (upstream && !spec.verification && f.kind === 'usage' && f.usage)
               instrument.usage(f.usage.input + f.usage.output);
@@ -899,6 +942,7 @@ export async function build(
           ...(main || reviewer
             ? {}
             : {
+                continueOnLimit: true,
                 requireToolUse: true,
                 requiredTools: spec.verification ? ['test'] : ['edit', 'test'],
               }),
@@ -936,6 +980,7 @@ export async function build(
         policy: hash([spec, binding]),
         read: spec.files,
         write: spec.writable,
+        create: spec.createRoots,
       };
       active = hash(scope);
       const options = {
@@ -951,8 +996,12 @@ export async function build(
         outputs: output,
         entries: initialEntries,
         suites: { unit: spec.suite },
+        additionalChecks: (files: string[]) => additionalChecks(files, spec.checkBase ?? spec.files),
       };
-      const base = spec.verification || spec.extras.length ? createCodingHost(options) : pack.attach(options);
+      const base =
+        spec.verification || spec.extras.length || spec.createRoots?.length
+          ? createCodingHost(options)
+          : pack.attach(options);
       primary = base;
       const bindings = [...base.bindings];
       if (spec.extras.length) {
@@ -1176,6 +1225,11 @@ export async function build(
                 );
                 return [file, next];
               });
+              for (const entry of restored.files) {
+                if (spec.files.includes(entry[0])) continue;
+                requireThat(withinRoots(entry[0], spec.createRoots), 'DENIED');
+                merged.push(entry);
+              }
               requireThat(
                 report.candidate !== spec.base && treeDigest(merged) === report.candidate,
                 'REVIEW',
@@ -1208,6 +1262,7 @@ export async function build(
                     o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
                   ),
                   creationTargets(spec),
+                  spec.createRoots,
                 );
                 unchanged = !spec.verification && changes === 0;
               }
@@ -1260,24 +1315,33 @@ export async function build(
             available: () => ({
               authorized: live() && ticket.expires > Date.now(),
               environment: 'linux-container',
-              requests: decisionLimit(spec) - decisions,
+              requests: perRun.steps,
             }),
             snapshot(allocation) {
               requireThat(primary && assigned === allocation.id && live(), 'REVIEW');
               const head = primary.candidate();
               const prior = new Map(entries);
               requireThat(
-                head.files.length === prior.size && head.files.every(([file]) => prior.has(file)),
+                head.files.length >= prior.size &&
+                  [...prior.keys()].every((file) => head.files.some(([name]) => name === file)),
                 'REVIEW',
               );
               const changed = head.files
-                .filter(([file, text]) => prior.get(file) !== text)
+                .filter(([file, text]) => prior.get(file) !== text || !prior.has(file))
                 .map(([file]) => file);
               requireThat(
-                changed.every((file) => spec.writable.includes(file)),
+                changed.every(
+                  (file) =>
+                    spec.writable.includes(file) || (!prior.has(file) && withinRoots(file, spec.createRoots)),
+                ),
                 'REVIEW',
               );
-              return { candidate: head.digest, changed, actions: observedActions(primary) };
+              const actions = observedActions(primary).map((a) =>
+                a.kind === 'test' && a.covers
+                  ? { ...a, covers: a.covers.filter((file) => !prior.has(file)) }
+                  : a,
+              );
+              return { candidate: head.digest, changed, actions };
             },
           })
         : jobOptions,

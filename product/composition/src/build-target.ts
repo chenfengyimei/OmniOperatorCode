@@ -2,9 +2,18 @@ import { caps, publicPath } from '@omnioperator/product-core';
 
 // Detect explicit file instructions only in this turn. Neither an attached
 // excerpt nor a previous user's message may select a new writable path.
-export type BuildTarget = { file: string; create: boolean; lines?: number; additional?: string[] };
+export type BuildTarget = {
+  file: string;
+  create: boolean;
+  lines?: number;
+  additional?: string[];
+  newFiles?: string[];
+};
 export function targetFiles(target: BuildTarget) {
   return [target.file, ...(target.additional ?? [])];
+}
+export function newTargets(target: BuildTarget) {
+  return target.newFiles ?? (target.create ? targetFiles(target) : []);
 }
 export class TargetError extends Error {
   readonly reason:
@@ -110,7 +119,7 @@ export function requestedTarget(
   // Split at sentence boundaries, not at a slash. Never derive x.txt
   // from ../x.txt, a/b.txt, an absolute path or a quoted multiword name.
   let forbidden = false;
-  let editIntent = false;
+  let creating = false;
   const names =
     /(?<![\p{L}\p{N}_./\\:~%-])[\p{L}\p{N}_./\\:~%-]+\.[a-zA-Z][a-zA-Z0-9]{0,11}(?![a-zA-Z0-9_/\\-]|\.[a-zA-Z0-9])/gu;
   for (const match of text.matchAll(names)) {
@@ -142,7 +151,7 @@ export function requestedTarget(
       forbidden = true;
       continue;
     }
-    if (verb === 'edit') editIntent = true;
+    if (verb) creating = verb === 'create';
     const txt = /\.txt$/i.test(name);
     const listed = found.size && /(?:和|、|及|与|and|,|，)$/i.test(prefix);
     if (!verb && !txt && !listed && !/(?:把|将|给)$/.test(prefix)) continue;
@@ -160,23 +169,16 @@ export function requestedTarget(
     const paths = quoted ? [name] : name.split(joiner);
     if (paths.length > 1 && index?.().some((row) => row.file === name))
       throw new TargetError('TARGET_AMBIGUOUS');
-    for (const path of paths) found.set(path, verb === 'create' || !!found.get(path));
+    for (const path of paths) {
+      const create = verb === 'create' || (!!listed && creating);
+      if (found.has(path) && found.get(path) !== create) throw new TargetError('TARGET_AMBIGUOUS');
+      found.set(path, create);
+    }
   }
   if (forbidden && !found.size) throw new TargetError('TARGET_SCOPE');
-  // Preserve a declared multi-source repair when all names are already
-  // writable. Starter code files may also be created together. Text files
-  // and mixed create/edit requests remain single-target operations.
-  // A single explicit create phrase may list several starter files. The
-  // parser has no verb before each comma-separated name, so carry the create
-  // intent to the listed names. Mixed create/edit requests remain rejected.
-  if (!editIntent && [...found.values()].some(Boolean))
-    for (const name of found.keys()) found.set(name, true);
   const additional = [...found.keys()].slice(1);
-  if (
-    additional.length &&
-    [...found].some(([, create]) => create) &&
-    [...found].some(([name, create]) => !create || /\.txt$/i.test(name))
-  )
+  const newFiles = [...found].filter(([, create]) => create).map(([file]) => file);
+  if (additional.length && [...found.keys()].some((file) => /\.txt$/i.test(file)))
     throw new TargetError('TARGET_AMBIGUOUS');
   if (additional.some((name) => !publicPath(name))) throw new TargetError('TARGET_SCOPE');
   const first = [...found][0];
@@ -184,7 +186,13 @@ export function requestedTarget(
   const [file, create] = first;
   if (!publicPath(file) || (/\.txt$/i.test(file) && !plainName(file))) throw new TargetError('TARGET_SCOPE');
   const lines = /\.txt$/i.test(file) ? lineCount(text) : undefined;
-  return { file, create, ...(lines && { lines }), ...(additional.length && { additional }) };
+  return {
+    file,
+    create,
+    ...(lines && { lines }),
+    ...(additional.length && { additional }),
+    ...(newFiles.length > 0 && newFiles.length < found.size && { newFiles }),
+  };
 }
 
 export function pageRequest(input: string) {
@@ -202,10 +210,14 @@ export function targetMismatch(
   target: BuildTarget | undefined,
   changed: string[],
   content?: string,
+  discovered: readonly string[] = [],
 ): 'TARGET_MISMATCH' | 'TARGET_CONTENT' | undefined {
   if (!target) return;
   const expected = targetFiles(target);
-  if (changed.length !== expected.length || !expected.every((file) => changed.includes(file)))
+  if (
+    !expected.every((file) => changed.includes(file)) ||
+    changed.some((file) => !expected.includes(file) && (plainName(target.file) || !discovered.includes(file)))
+  )
     return 'TARGET_MISMATCH';
   if (plainName(target.file)) {
     if (content === undefined || content.includes('[New text file]') || content.includes('\0'))

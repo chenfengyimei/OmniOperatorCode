@@ -6,7 +6,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
-import { checkSuite, groupSuite } from '../product/composition/dist/build-files.js';
+import {
+  checkSuite,
+  groupSuite,
+  moduleChecks,
+  additionalChecks,
+  creationRoots,
+} from '../product/composition/dist/build-files.js';
 import { taskGroups } from '../product/composition/dist/development-team.js';
 import {
   dispatchView,
@@ -235,7 +241,14 @@ function setup(files, text, direct = false, policy, available) {
   const rows = Object.entries(files);
   const names = Object.keys(files);
   const plan = {
-    spec: { files: names, writable: names, base: treeDigest(rows), direct, expires: Date.now() + 60000 },
+    spec: {
+      files: names,
+      writable: names,
+      createRoots: creationRoots(names),
+      base: treeDigest(rows),
+      direct,
+      expires: Date.now() + 60000,
+    },
     chunks: new Map(rows.map(([file, value]) => [hash(['content', file]), new TextEncoder().encode(value)])),
   };
   const roster = chooseWorkers(db, 1, job, text, taskGroups({ writable: names, direct }, text));
@@ -1095,8 +1108,15 @@ console.log(
         const file = backend ? (count < 5 ? 'backend/server.js' : 'backend/api.js') : 'frontend/page.js';
         if (backend && count === 0)
           cmd = ['coordinate', { target: 'frontend/page.js', message: 'GET /metrics returns n' }];
-        else if (count === (backend ? 7 : 3)) cmd = ['test', { suite: 'unit' }];
-        else if (count === (backend ? 8 : 4)) {
+        else if (backend && count === 7)
+          cmd = ['create', { file: 'backend/lib/read.js', text: 'export const value=1;' }];
+        else if (backend && count === 8) {
+          assert(task.files.includes('backend/lib/read.js'));
+          cmd = ['read', { file: 'backend/lib/read.js' }];
+        } else if (backend && count === 9)
+          cmd = ['edit', { file: 'backend/lib/read.js', expected: 'observed', before: '=1', after: '=2' }];
+        else if (count === (backend ? 10 : 3)) cmd = ['test', { suite: 'unit' }];
+        else if (count === (backend ? 11 : 4)) {
           assert.equal(task.progress.checked, 'passed');
           yield {
             kind: 'text',
@@ -1123,7 +1143,7 @@ console.log(
   });
   const request = {
     messages: [],
-    tools: ['read', 'edit', 'test'].map((name) => ({
+    tools: ['read', 'edit', 'create', 'test'].map((name) => ({
       name,
       description: name,
       parameters: JSON.stringify({ type: 'object', properties: { file: {} } }),
@@ -1147,14 +1167,44 @@ console.log(
     const file = args.file;
     checked = undefined;
     if (name === 'read') observed = { file, text: files[file], digest: textDigest(files[file]) };
-    else if (name === 'edit') {
+    else if (name === 'create') {
+      assert(!files[file]);
+      files[file] = args.text;
+      touched.add(file);
+      observed = undefined;
+    } else if (name === 'edit') {
       assert.equal(args.expected, textDigest(files[file]));
       files[file] = files[file].replace(args.before, args.after);
       touched.add(file);
       observed = undefined;
     } else checked = 'passed';
   }
-  assert.deepEqual(actual, ['read', 'edit', 'read', 'edit', 'read', 'edit', 'test', 'read', 'edit', 'test']);
+  assert.deepEqual(actual, [
+    'read',
+    'edit',
+    'read',
+    'edit',
+    'read',
+    'edit',
+    'create',
+    'read',
+    'edit',
+    'test',
+    'read',
+    'edit',
+    'test',
+  ]);
+  assert.equal(files['backend/lib/read.js'], 'export const value=2;');
+  assert(
+    readSteps(db, job.id)
+      .find((s) => s.workerId === server.workerId)
+      .files.includes('backend/lib/read.js'),
+  );
+  assert(
+    !readSteps(db, job.id)
+      .find((s) => s.workerId === client.workerId)
+      .files.includes('backend/lib/read.js'),
+  );
   assert(routed);
   assert.equal(files['backend/server.js'], 'const n=3;');
   assert.equal(readSteps(db, job.id).filter((s) => s.state === 'completed').length, 2);
@@ -1198,3 +1248,17 @@ for (const scenario of ['empty', 'wrong-owner', 'test-before-edit', 'self-route'
 console.log(
   'Multi-file Worker read/edit loops, interface routing, empty reports and wrong-owner refusals passed.',
 );
+
+{
+  const files = ['frontend/index.html', 'backend/server.py', 'visualization/chart.js'];
+  const plan = moduleChecks(files);
+  assert.deepEqual(plan.suite, checkSuite(files[0], true));
+  const extra = additionalChecks([...files, 'backend/lib/data.json'], plan.primary);
+  assert.deepEqual(extra.covers, [...files.slice(1), 'backend/lib/data.json']);
+  assert.deepEqual(
+    extra.commands.map((c) => c.program),
+    ['python', 'node', 'node'],
+  );
+  for (const invalid of ['../x.js', 'backend/.env', 'backend/a.test.js'])
+    assert.throws(() => additionalChecks([invalid], []));
+}

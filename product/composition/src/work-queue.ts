@@ -3,8 +3,8 @@ import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { requestedTarget, targetFiles } from './build-target.js';
-import { objectiveLimit as limit } from './model-context.js';
 import { runModel } from './connections.js';
+import { objectiveLimit as limit } from './model-context.js';
 import { saveInstruction } from './project-save.js';
 import { conversationMode } from './session-mode.js';
 import type { Guidance, Update } from './team-tasks.js';
@@ -428,16 +428,32 @@ export function liveGuidance(
     },
     take(workerId, fits) {
       if (!waiting(db).some((item) => item.mode === 'steer' && item.target === run.id)) return [];
-      const accepted = db.atomic(() => {
-        const updates: Update[] = [];
-        let size = 0;
-        for (const { item, job, member, text } of candidates(workerId)) {
-          const update = { workerId: member.workerId, files: member.files, text };
-          const n = Array.from(text).length;
-          if (used + size + n > limit || (fits && !fits([...updates, update]))) break;
+      // Fitting a correction can extend the model hold in its own transaction.
+      // Check the same ordered messages again under the write transaction.
+      const updates: Update[] = [];
+      const ids: string[] = [];
+      let size = 0;
+      for (const { job, member, text } of candidates(workerId)) {
+        const update = { workerId: member.workerId, files: member.files, text };
+        const n = Array.from(text).length;
+        if (used + size + n > limit || (fits && !fits([...updates, update]))) break;
+        ids.push(job.id);
+        updates.push(update);
+        size += n;
+      }
+      if (!ids.length) return [];
+      db.atomic(() => {
+        const current = [...candidates(workerId)].slice(0, ids.length);
+        requireThat(current.length === ids.length, 'CONFLICT');
+        for (const [i, { item, job, member, text }] of current.entries()) {
+          requireThat(
+            job.id === ids[i] &&
+              text === updates[i]?.text &&
+              member.workerId === updates[i]?.workerId &&
+              JSON.stringify(member.files) === JSON.stringify(updates[i]?.files),
+            'CONFLICT',
+          );
           retire(db, job, item, 'guided', cancel);
-          updates.push(update);
-          size += n;
           // Attach the user's correction to its own answer only when both
           // turns are visible in the same conversation.
           if (!item.byMain && job.session === run.session)
@@ -456,10 +472,9 @@ export function liveGuidance(
             revision: db.need<ProductRun>('run', run.id).revision,
           });
         }
-        return { updates, size };
       });
-      used += accepted.size;
-      return accepted.updates;
+      used += size;
+      return updates;
     },
   };
 }

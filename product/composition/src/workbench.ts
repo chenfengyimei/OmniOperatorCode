@@ -1,4 +1,3 @@
-import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import type {
   Conversation,
   ProductApproval,
@@ -9,6 +8,7 @@ import type {
   WorkspaceItem,
 } from '@omnioperator/pd-contracts';
 import { validate } from '@omnioperator/pd-contracts';
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { cleanText, fault, type LocalRequest, parseLocal, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
@@ -53,10 +53,10 @@ import { approvalDigest } from './turn-approval.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import type { WebIntent as Intent } from './web-intent.js';
 import { activeWork, dispatchView, type FollowUp, queueView } from './work-queue.js';
+import { readWorkbenchLayout, saveWorkbenchLayout } from './workbench-layout.js';
 import { readWorkerStep } from './worker-steps.js';
 import { linkedWorker, linkWorker, readWorkerThread } from './worker-thread.js';
 import { readItem } from './workspace.js';
-import { readWorkbenchLayout, saveWorkbenchLayout } from './workbench-layout.js';
 
 type Params = WorkbenchRequest['params'];
 type Trace = { run: string; id: string; generation: number };
@@ -688,6 +688,7 @@ export async function dispatch(
                       files: s.files,
                       writable: s.writable,
                       ...(create && { create, createFiles: creationTargets(s) }),
+                      ...(s.createRoots?.length && { createRoots: s.createRoots }),
                       ...(s.target?.lines && { lines: s.target.lines }),
                       ...(s.mainReport && { mainReport: true }),
                       base: s.base,

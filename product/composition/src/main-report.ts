@@ -82,6 +82,7 @@ export function reportInput(
       verified: {
         changed: facts.changed,
         created: facts.created,
+        createdFiles: facts.createdFiles,
         lines: facts.lines,
         finalIsolatedCheck: 'passed',
         delivery: 'not applied',
@@ -222,9 +223,17 @@ function describeBuild(
         ? ' (' + facts.lines + ' nonblank lines)'
         : '（' + facts.lines + ' 行非空文本）'
       : '';
+    const mixed = facts.createdFiles.length > 0 && facts.createdFiles.length < facts.changed.length;
     const change = en
-      ? (facts.created ? 'Created ' : 'Edited ') + names + count + ' in isolation.'
-      : '隔离环境中' + (facts.created ? '新建了 ' : '修改了 ') + names + count + '。';
+      ? (mixed ? 'Updated and added ' : facts.created ? 'Created ' : 'Edited ') +
+        names +
+        count +
+        ' in isolation.'
+      : '隔离环境中' +
+        (mixed ? '修改并新建了 ' : facts.created ? '新建了 ' : '修改了 ') +
+        names +
+        count +
+        '。';
     const checked =
       proof?.state === 'passed'
         ? en
@@ -285,11 +294,15 @@ function describeBuild(
         : '暂时无法确认文件的最终内容，已停止重复写入。';
     if (status === 'undone') return en ? 'Changes undone.' : '本次修改已撤销。';
     if (status === 'saved') {
-      const lead = en
-        ? facts.created
-          ? 'Created '
-          : 'Updated '
-        : '已在当前项目' + (facts.created ? '新建 ' : '修改 ');
+      const lead = mixed
+        ? en
+          ? 'Updated and added '
+          : '已在当前项目修改并新建 '
+        : en
+          ? facts.created
+            ? 'Created '
+            : 'Updated '
+          : '已在当前项目' + (facts.created ? '新建 ' : '修改 ');
       const end = en ? ' in the current project.' : '。';
       if (!includeSummary) return lead + names + count + end;
       const webPage = savedPage(db, run.id, facts.changed, facts.candidate);
@@ -305,8 +318,8 @@ function describeBuild(
             ? '网页已创建'
             : '网页已更新'
         : en
-          ? 'Files ' + (facts.created ? 'created' : 'updated')
-          : facts.created
+          ? 'Files ' + (!mixed && facts.created ? 'created' : 'updated')
+          : !mixed && facts.created
             ? '文件已创建'
             : '修改已完成';
       const title = summary && /^#{1,6}\s+/.test(summary) ? '' : '## ' + heading + '\n\n';

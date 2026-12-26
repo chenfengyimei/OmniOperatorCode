@@ -550,13 +550,7 @@ export function coordinator(
       tokens: reserved,
       cost,
       fits,
-    } = turnBudget(
-      s,
-      usage(),
-      check ? 'verify' : work ? 'change' : 'inspect',
-      consultation,
-      tuning.window,
-    );
+    } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect', consultation, tuning.window);
     requireThat(fits, 'BUDGET');
     if (work && !check && requestWorkers(db, run, input.text, work.spec)) return;
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
@@ -696,9 +690,8 @@ export function coordinator(
       ) {
         const extra = extendHold(s, usage(), charge, Math.max(changeTokens, room));
         if (extra) {
-          charge.tokens = extra.tokens;
-          charge.cost = extra.cost;
-          db.atomic(() => db.put('charge', run.id, charge));
+          db.atomic(() => db.put('charge', run.id, { ...charge, ...extra }));
+          Object.assign(charge, extra);
         }
       }
       return charge.tokens - used;

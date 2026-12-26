@@ -7,7 +7,13 @@ import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
 import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
-import { creationTarget, creationTargets, fitsEditArguments, wholeEditRoom } from './build-files.js';
+import {
+  creationTarget,
+  creationTargets,
+  fitsEditArguments,
+  wholeEditRoom,
+  withinRoots,
+} from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TurnTuning } from './connections.js';
 import { attachHistory, type PromptContext, promptBytes, promptParts } from './model-context.js';
@@ -71,7 +77,15 @@ export function engineeringSource(
   project: string,
   session: string,
   extras: string[] = [],
-  scope?: { files: string[]; writable: string[]; create?: string; direct?: true; target?: BuildTarget },
+  scope?: {
+    files: string[];
+    writable: string[];
+    create?: string;
+    createFiles?: string[];
+    createRoots?: string[];
+    direct?: true;
+    target?: BuildTarget;
+  },
   credential?: () => string,
   failure?: (reason: string) => void,
   observe?: ObserveWorker,
@@ -212,16 +226,16 @@ export function engineeringSource(
   const createDescription = createFiles.length > 1 ? JSON.stringify(createFiles) : create;
   const target = scope?.target;
   const requirement = target
-    ? target.additional
-      ? (target.create ? 'Create ' : 'Edit ') +
-        'every file in ' +
-        JSON.stringify(targetFiles(target)) +
-        ' and no others. Run unit on the final changes.'
-      : (target.create ? 'Create ' : 'Edit ') +
-        JSON.stringify(target.file) +
-        ' as the only changed file.' +
-        (target.lines ? ' Write exactly ' + target.lines + ' nonblank lines.' : '') +
-        ' Run unit on the final changes.'
+    ? 'Required files: ' +
+      JSON.stringify(targetFiles(target)) +
+      '. New starters: ' +
+      JSON.stringify(createFiles) +
+      '. ' +
+      (scope?.createRoots?.length
+        ? 'Add supporting files only when required inside the approved module. '
+        : 'Change only the required files. ') +
+      (target.lines ? 'Write exactly ' + target.lines + ' nonblank lines. ' : '') +
+      'Run unit on the final changes.'
     : '';
   const pageScope =
     scope?.files.length === 1 && scope.writable.length === 1 && scope.writable[0] === 'index.html';
@@ -236,7 +250,15 @@ export function engineeringSource(
       requireThat(
         req.model === s.model &&
           req.maxTokens <= engineeringOutputLimit(s.provider) &&
-          req.tools.every((t) => ['read', 'edit', 'test', ...(local ? extras : [])].includes(t.name)),
+          req.tools.every((t) =>
+            [
+              'read',
+              'edit',
+              ...(scope?.createRoots?.length ? ['create'] : []),
+              'test',
+              ...(local ? extras : []),
+            ].includes(t.name),
+          ),
         'DENIED',
       );
       const view = structuredClone(req);
@@ -246,9 +268,9 @@ export function engineeringSource(
         const system = view.messages.find((m) => m.role === 'system');
         requireThat(system, 'DENIED');
         system.content +=
-          (target && plainName(target.file) ? '\nCreate ' : '\nNew project. Create ') +
+          '\nCreate ' +
           createDescription +
-          ' as the only approved output. These files exist only as temporary starters in the isolated candidate. ' +
+          '. These files exist only as temporary starters in the isolated candidate. ' +
           'The developer must read it, replace the ENTIRE initial text using edit, then run test with suite unit. ' +
           'Replace the starter in the first edit. For longer implementations, re-read the changed file and continue with exact edits before testing. No third-party dependencies.' +
           (createFiles.includes('index.html') && singlePage
@@ -270,7 +292,9 @@ export function engineeringSource(
             (requirement
               ? ' ' + requirement
               : create
-                ? ' The developer must create ' + createDescription + ' as the only approved output.'
+                ? ' The developer must create ' +
+                  createDescription +
+                  ' and complete the other assigned changes.'
                 : '');
           if (team?.members.length && user) {
             system.content +=
@@ -334,7 +358,12 @@ export function engineeringSource(
       }
       observe?.('developer', view);
       const { observed, edited, checked, touched } = progress(view, editedFiles);
-      for (const file of touched) if (scope?.writable.includes(file)) editedFiles.add(file);
+      for (const file of touched)
+        if (
+          scope?.writable.includes(file) ||
+          (!scope?.files.includes(file) && withinRoots(file, scope?.createRoots))
+        )
+          editedFiles.add(file);
       const system = view.messages.find((m) => m.role === 'system');
       requireThat(system, 'DENIED');
       system.content +=
@@ -355,14 +384,23 @@ export function engineeringSource(
       if (scope) {
         // Make the approved scope visible on each step, even when a planner
         // paraphrases a path. The underlying binding still checks every call.
+        const insideCreateRoots = (file: string) =>
+          !scope.files.includes(file) && withinRoots(file, scope.createRoots) && editedFiles.has(file);
+        const created = [...editedFiles].filter(insideCreateRoots);
+        const readable = [...scope.files, ...created];
+        if (scope.createRoots?.length)
+          system.content +=
+            '\nUse create for new supporting files only. Directory roots: ' +
+            JSON.stringify(scope.createRoots) +
+            '. Paths are project-relative. Use read and edit for existing files, including temporary starters.';
         const read = view.tools.find((t) => t.name === 'read');
         const test = view.tools.find((t) => t.name === 'test');
         if (read) {
           const p = JSON.parse(read.parameters);
-          p.properties.file.enum = [...scope.files];
+          p.properties.file.enum = readable;
           read.description =
             'Read an approved path. For a partial result, pass next as offset in bytes to continue until next reaches total. Editable files: ' +
-            JSON.stringify(scope.writable);
+            JSON.stringify([...scope.writable, ...created]);
           read.parameters = JSON.stringify(p);
         }
         if (test) {
@@ -370,14 +408,15 @@ export function engineeringSource(
           p.properties.suite.enum = ['unit'];
           test.parameters = JSON.stringify(p);
         }
-        const missing = target ? targetFiles(target).filter((f) => !touched.has(f)) : [];
+        const missing = (target ? targetFiles(target) : createFiles).filter((f) => !touched.has(f));
         // A recheck has no writable paths. Larger scopes may need a baseline
         // test, multiple reads or several edits before the final check.
         const simple = scope.files.length === 1 && scope.writable.length === 1 && !extras.length;
         // A verification read between the edit and the final check can
         // still be visible. Do not spend the report turn editing it again.
         const report = simple && checked === 'passed' && !missing.length;
-        const editable = !report && observed && scope.writable.includes(observed.file);
+        const editable =
+          !report && observed && (scope.writable.includes(observed.file) || insideCreateRoots(observed.file));
         view.tools = view.tools.filter((tool) => {
           if (report) return false;
           if (tool.name === 'edit') return editable;
@@ -671,16 +710,21 @@ function progress(req: Request, previousEdits: ReadonlySet<string>) {
     if (result?.role !== 'tool' || previous?.role !== 'assistant' || previous.calls?.length !== 1) continue;
     const call = previous.calls[0];
     if (!call?.id || call.id !== result.callId) continue;
-    if (call.name === 'read' || call.name === 'edit') observed = undefined;
+    if (call.name === 'read' || call.name === 'edit' || call.name === 'create') observed = undefined;
     // Only a final check may close the candidate. A later read is a new
     // observation, and a rejected edit needs correction before testing.
-    if (call.name === 'edit') edited = false;
-    if (call.name === 'edit' || call.name === 'test' || (call.name === 'read' && checked === 'passed'))
+    if (call.name === 'edit' || call.name === 'create') edited = false;
+    if (
+      call.name === 'edit' ||
+      call.name === 'create' ||
+      call.name === 'test' ||
+      (call.name === 'read' && checked === 'passed')
+    )
       checked = undefined;
     try {
       const receipt = JSON.parse(result.content);
       if (receipt.status !== 'ok' || receipt.effect === 'unknown' || receipt.callId !== call.id) continue;
-      if (call.name === 'edit') {
+      if (call.name === 'edit' || call.name === 'create') {
         edited = true;
         const path = JSON.parse(call.arguments).file;
         if (typeof path === 'string') touched.add(path);
@@ -968,7 +1012,7 @@ function createMain(projectId: string, reservation = 16384) {
  * gates a real build request.
  */
 export function workerCapabilityContext(readiness: Readiness): string {
-  const tools = ['read', 'edit', 'test'];
+  const tools = ['read', 'edit', 'create', 'test'];
   let status: string;
   let availability: string;
   if (readiness.state !== 'declared') {

@@ -3,9 +3,9 @@ import type { Run, Tools } from './channel.js';
 import { canApproveSubmission, type Grant, readTurnApproval } from './chat-approval.js';
 import { BudgetView } from './privacy.js';
 import type { useApprovalDecisions } from './receipt.js';
-import { useDeadline } from './ticket.js';
-import { ApprovalScope } from './review-summary.js';
 import { requestText } from './request-text.js';
+import { ApprovalScope } from './review-summary.js';
+import { useDeadline } from './ticket.js';
 import { format, Icon } from './ui.js';
 
 type Decisions = ReturnType<typeof useApprovalDecisions>;
@@ -122,7 +122,29 @@ export function TurnApproval({
   const inspect = details?.['inspect'] === true;
   const inputs = inspect && Array.isArray(details?.['files']) ? details['files'].join('、') : '';
   const save = projectResults && run.delivery === 'ask' && build && !inspect;
-  const targets = Array.isArray(details?.['writable']) ? details['writable'].join('、') : '';
+  const created = Array.isArray(details?.['createFiles']) ? details['createFiles'] : create ? [create] : [];
+  const targets = Array.isArray(details?.['writable'])
+    ? details['writable'].filter((f) => !created.includes(f)).join(en ? ', ' : '、')
+    : '';
+  const paths = (
+    <>
+      {!!created.length && (
+        <>
+          {en ? 'Create ' : '新建 '}
+          <code>{created.join(en ? ', ' : '、')}</code>
+        </>
+      )}
+      {targets && (
+        <>
+          {created.length ? ' · ' : ''}
+          {en ? 'Edit ' : '修改 '}
+          <code>{targets}</code>
+        </>
+      )}
+    </>
+  );
+  const roots = Array.isArray(details?.['createRoots']) ? details['createRoots'] : [];
+
   const includesReference = /\[(Source|Diff) reference /i.test(row.prompt);
   const count = format(Array.from(row.prompt).length);
   return (
@@ -162,8 +184,7 @@ export function TurnApproval({
       <div className="approval-body">
         {save ? (
           <p>
-            {create ? (en ? 'Create ' : '新建 ') : en ? 'Edit ' : '修改 '}
-            <code>{create ?? targets}</code>
+            {paths}
             {typeof lines === 'number' &&
               (en ? ' (' + lines + ' nonblank lines)' : '（' + lines + ' 行非空文本）')}
             <br />
@@ -215,8 +236,7 @@ export function TurnApproval({
               <p>
                 {create ? (
                   <>
-                    {en ? 'Create and check ' : '在隔离环境中创建并检查 '}
-                    <code>{create}</code>
+                    {paths}
                     {typeof lines === 'number' &&
                       (en ? ' (' + lines + ' nonblank lines)' : '（' + lines + ' 行非空文本）')}
                     {en
@@ -231,6 +251,16 @@ export function TurnApproval({
               </p>
             )}
           </>
+        )}
+        {!!roots.length && (
+          <p>
+            {en ? 'Supporting files may be created under ' : '可按需在以下目录新建配套文件 '}
+            <code>
+              {roots
+                .map((r) => (r === '.' ? (en ? 'Project root' : '项目根目录') : r))
+                .join(en ? ', ' : '、')}
+            </code>
+          </p>
         )}
         {!save && details?.['mainReport'] === true && (
           <p>

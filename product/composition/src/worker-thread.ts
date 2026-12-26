@@ -9,6 +9,7 @@ import {
   workerSession,
   workerThread36 as workerThread,
 } from '@omnioperator/wb-contracts';
+import { withinRoots } from './build-files.js';
 import { interruptedBuild } from './build-recovery.js';
 import { requestBody } from './build-target.js';
 import { objectiveLimit, promptBytes } from './model-context.js';
@@ -36,6 +37,8 @@ const empty = (): WorkerThread['developer'] => ({ assignment: null, report: null
 const fresh = (): Messages => ({ developer: empty(), reviewer: null, calls: [] });
 function tool(name: string): WorkerThread['calls'][number]['name'] {
   switch (name) {
+    case 'create':
+      return 'edit';
     case 'definition':
       return 'symbols';
     case 'read':
@@ -106,20 +109,30 @@ export function observeMessages(
         for (const index of new Set(calls.map((c) => c.index))) {
           if (data.calls.length >= 256) break;
           const parts = calls.filter((c) => c.index === index);
-          const name = tool(parts.map((c) => c.name ?? '').join(''));
+          const rawName = parts.map((c) => c.name ?? '').join('');
+          // Creation is an edit from empty content in the WB patch view.
+          const name = tool(rawName);
           const raw = parts.map((c) => c.arguments ?? '').join('');
           const args = object(raw);
           const path =
-            name === 'read' || name === 'edit' || name === 'symbols'
+            rawName === 'read' || rawName === 'edit' || rawName === 'create' || name === 'symbols'
               ? visible(args['file'], 512)
               : name === 'skill' &&
                   typeof args['name'] === 'string' &&
                   /^[a-z0-9_-]{1,63}$/.test(args['name'])
                 ? 'skills/' + args['name'] + '/SKILL.md'
                 : '';
-          const call = { name, at, file: path && files.includes(path) ? path : null };
+          const scope = db.get<{
+            spec?: { files?: string[]; createRoots?: string[] };
+          }>('disclosure', id)?.spec;
+          const visiblePath =
+            path &&
+            (files.includes(path) || scope?.files?.includes(path) || withinRoots(path, scope?.createRoots))
+              ? path
+              : null;
+          const call = { name, at, file: visiblePath };
           data.calls.push(call);
-          recorder.sent(data.calls.length, call, parts.map((c) => c.id ?? '').join(''), raw);
+          recorder.sent(data.calls.length, call, parts.map((c) => c.id ?? '').join(''), raw, rawName);
         }
       } else if (stop === 'stop' && !calls.length) {
         const body = object(
@@ -232,7 +245,7 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
   let files: string[] = [];
   if (job.state === 'completed' && operationEvidence(db, run, trust).paired) {
     const proof = proofSnapshot(db, run);
-    for (const op of proof.operations) {
+    for (const op of proof.operations.slice(0, 256)) {
       const test = op.test?.status;
       operations.push({ name: tool(op.kind), test: test === 'passed' || test === 'failed' ? test : null });
     }

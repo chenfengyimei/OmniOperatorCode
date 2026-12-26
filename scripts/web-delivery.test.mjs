@@ -10,15 +10,15 @@ import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { treeDigest } from '@omnioperator/cp-core';
 import { openJournal } from '@omnioperator/product-store';
-import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { board } from '../product/composition/dist/board.js';
-import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
 import { starterContent } from '../product/composition/dist/build-files.js';
+import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
 import { operate } from '../product/composition/dist/control.js';
 import { buildAnswer } from '../product/composition/dist/main-report.js';
 import { saveResult } from '../product/composition/dist/project-save.js';
+import { proofSnapshot, verifyCandidate } from '../product/composition/dist/verification.js';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
-import { verifyCandidate } from '../product/composition/dist/verification.js';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
 const web = [
   ['index.html', '<html><body>Test</body></html>'],
@@ -30,6 +30,7 @@ let scenario;
 syntheticExecutor({
   delivery: () => scenario,
   onFailure: (error) => {
+    console.error(error);
     throw error;
   },
 });
@@ -68,9 +69,26 @@ async function exercise(name, creating = true) {
     for (const dir of [directory, path, guest]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fixtureEngine(folder, guest);
     const legacy = name === 'legacy';
-    const final = legacy ? web.slice(0, 1) : creating ? web : edit;
-    const base = creating ? final.map(([f]) => [f, starterContent(f)]) : [web[2]];
-    scenario = { base, final };
+    const mixed = name.startsWith('mixed');
+    const dynamic = mixed || name === 'starter';
+    const starter = ['frontend/index.html', 'backend/server.js', 'visualization/chart.js'];
+    const final = mixed
+      ? [...edit, ['lib/chart.js', 'export const version=2;'], ['lib/colors/data.json', '[1,2]']]
+      : dynamic
+        ? [...starter.map((file, i) => [file, web[i][1]]), ['frontend/assets/colors.css', 'body{color:red}']]
+        : legacy
+          ? web.slice(0, 1)
+          : creating
+            ? web
+            : edit;
+    const base = mixed
+      ? [web[2], ['lib/chart.js', starterContent('lib/chart.js')]]
+      : dynamic
+        ? starter.map((f) => [f, starterContent(f)])
+        : creating
+          ? final.map(([f]) => [f, starterContent(f)])
+          : [web[2]];
+    scenario = { base, final, reads: mixed ? 520 : 0 };
     change('README.md', 'keep this intact');
     if (!creating) change(...base[0]);
     db = open();
@@ -119,11 +137,15 @@ async function exercise(name, creating = true) {
       const result = await wait(job);
       assert.equal(result.state, 'completed', JSON.stringify(result));
     }
-    const text = legacy
-      ? '创建 index.html'
-      : creating
-        ? '创建 index.html、style.css 和 app.js'
-        : '修改 app.js';
+    const text = mixed
+      ? '修改 app.js 并新建 lib/chart.js'
+      : dynamic
+        ? '从零开发前后端和可视化项目'
+        : legacy
+          ? '创建 index.html'
+          : creating
+            ? '创建 index.html、style.css 和 app.js'
+            : '修改 app.js';
     const job = db.atomic(() =>
       host.submit(
         { project: id, session, key: randomUUID(), mode: 'build', text },
@@ -133,6 +155,16 @@ async function exercise(name, creating = true) {
       ),
     );
     await approve(job);
+    if (mixed) {
+      const review = db.need('review', job);
+      assert.equal(review.payload.priorEvidence[0].length, 256);
+      assert.equal(proofSnapshot(db, job).operations.length, 527);
+      const prior = review.payload.priorEvidence.pop();
+      db.atomic(() => db.put('review', job, review));
+      assert.throws(() => proofSnapshot(db, job), /REVIEW/);
+      review.payload.priorEvidence.push(prior);
+      db.atomic(() => db.put('review', job, review));
+    }
     const verify = db.atomic(() =>
       verifyCandidate(db, p, job, treeDigest(final), randomUUID(), (input, ref) =>
         host.get(host.submit(input, ref)),
@@ -159,7 +191,16 @@ async function exercise(name, creating = true) {
     const resolve = { ...command, action: 'resolve', key: randomUUID() };
     const apply = () => action(command);
     let result;
-    if (name === 'second-create') {
+    if (name === 'mixed-conflict') {
+      fs.mkdirSync(target('lib/colors'), { recursive: true });
+      change('lib/colors/data.json', 'keep');
+      assert.throws(apply, /CONFLICT/);
+      assert.equal(disk('lib/colors/data.json'), 'keep');
+      assert(!fs.existsSync(target('lib/chart.js')));
+      assert.equal(disk('app.js'), base[0][1]);
+      return;
+    } else if (dynamic && name !== 'mixed-restart') result = apply();
+    else if (name === 'second-create') {
       result = cut(
         'openSync',
         (original, args) => {
@@ -208,7 +249,7 @@ async function exercise(name, creating = true) {
       );
       assert.equal(disk('app.js'), edit[0][1]);
     } else result = apply();
-    if (name !== 'normal') {
+    if ((!dynamic && name !== 'normal') || name === 'mixed-restart') {
       assert.equal(result.state, 'review', name);
       if (legacy) {
         const prior = db.need('delivery-intent', ticket.id);
@@ -227,7 +268,7 @@ async function exercise(name, creating = true) {
       }
       if (name === 'foreign-file' || name === 'foreign-rename') replace('app.js');
       if (name === 'foreign-untouched') replace('README.md');
-      if (!legacy && !['complete-create', 'complete-rename'].includes(name)) {
+      if (!legacy && !['complete-create', 'complete-rename', 'mixed-restart'].includes(name)) {
         assert.throws(() => action(resolve), /REVIEW/);
         assert(!db.get('undo', job));
         assert.equal(apply().state, 'review');
@@ -304,7 +345,10 @@ async function exercise(name, creating = true) {
       delete oldUndo.creationIdentity;
       db.atomic(() => db.put('undo', job, oldUndo));
     } else if (creating)
-      assert.deepEqual(Object.keys(db.need('undo', job).creationIdentity).sort(), web.map(([f]) => f).sort());
+      assert.deepEqual(
+        Object.keys(db.need('undo', job).creationIdentity).sort(),
+        final.map(([f]) => f).sort(),
+      );
     const undo = prepare('undo');
     const revert = { action: 'approve', key: randomUUID(), ticket: undo.id, digest: undo.digest };
     const restored = action(revert);
@@ -320,7 +364,10 @@ async function exercise(name, creating = true) {
     }
     assert.deepEqual(action(revert), restored);
     if (creating) assert.deepEqual(fs.readdirSync(path), ['README.md']);
-    else assert.equal(disk('app.js'), base[0][1]);
+    else {
+      assert.equal(disk('app.js'), base[0][1]);
+      if (mixed) assert(!fs.existsSync(target('lib')));
+    }
     assert.equal(disk('README.md'), 'keep this intact');
   } finally {
     await host?.close();
@@ -330,6 +377,7 @@ async function exercise(name, creating = true) {
 }
 try {
   for (const name of [
+    'starter',
     'legacy',
     'normal',
     'second-create',
@@ -339,6 +387,9 @@ try {
   ])
     await exercise(name);
   for (const name of [
+    'mixed',
+    'mixed-conflict',
+    'mixed-restart',
     'complete-rename',
     'foreign-rename',
     'source-replaced',

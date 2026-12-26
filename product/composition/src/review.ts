@@ -1,22 +1,27 @@
-import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { type FileEntry, pathOf, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
+import { maxBuildFileBytes, starterContent, withinRoots } from './build-files.js';
 import {
   type BuildTarget,
+  newTargets,
   plainName,
   requestedTarget,
-  targetFiles,
   targetMismatch,
   textRows,
 } from './build-target.js';
-import { starterContent } from './build-files.js';
 
+// The canonical protocol encoder accepts at most 256 entries per array.
+export const evidencePageSize = 256;
 type Suite = { operation: string; status: string; exit: number | null };
 type Review = {
   create?: string;
   creates?: string[];
   decision: ChangeReview;
+  // PD19 stays a single page. Every earlier page is part of the same
+  // sealed payload, and is verified together with the final test receipt.
+  priorEvidence?: string[][];
   tests: Suite[];
   changes: { file: string; from: string; to: string; patch: string }[];
 };
@@ -65,6 +70,7 @@ export function recordReview(
   evidence: string[],
   tests: Suite[],
   create?: string | readonly string[],
+  createRoots?: readonly string[],
 ) {
   const run = db.need<ProductRun>('run', id);
   requireThat(
@@ -75,20 +81,30 @@ export function recordReview(
     'REVIEW',
   );
   const files = new Map(result);
-  const creates = Array.isArray(create) ? [...create] : create ? [create] : [];
-  if (creates.length) {
-    requireThat(
-      new Set(creates).size === creates.length && creates.every((file) => writable.includes(file)),
-      'DENIED',
-    );
-    requireThat(
-      source.length === creates.length &&
-        source.every(([file, old]) => creates.includes(file) && old === starterContent(file)),
-      'REVIEW',
-    );
+  const sourcePaths = new Set(source.map(([file]) => file));
+  const explicit = Array.isArray(create) ? [...create] : create ? [create] : [];
+  const discovered = result.filter(([file]) => !sourcePaths.has(file)).map(([file]) => file);
+  const creates = [...explicit, ...discovered];
+  const roots = createRoots ?? [];
+  requireThat(new Set(creates).size === creates.length, 'DENIED');
+  for (const file of creates) {
+    pathOf(file);
+    if (sourcePaths.has(file)) {
+      requireThat(
+        explicit.includes(file) && source.find(([name]) => name === file)?.[1] === starterContent(file),
+        'REVIEW',
+      );
+    } else {
+      requireThat(withinRoots(file, roots), 'DENIED');
+      const text = files.get(file);
+      requireThat(
+        typeof text === 'string' && text.trim() && Buffer.byteLength(text) <= maxBuildFileBytes,
+        'BUDGET',
+      );
+    }
   }
   requireThat(
-    files.size === source.length && tests.at(-1)?.status === 'passed' && tests.at(-1)?.exit === 0,
+    files.size >= source.length && tests.at(-1)?.status === 'passed' && tests.at(-1)?.exit === 0,
     'REVIEW',
   );
   const changes = source.flatMap(([file, old]) => {
@@ -101,21 +117,43 @@ export function recordReview(
       if (!updated.trim() || updated.trim() === old.trim()) return [];
     }
     if (updated === old) return [];
-    requireThat(writable.includes(file), 'DENIED');
+    requireThat(writable.includes(file) || creates.includes(file), 'DENIED');
     if (updated.length) cleanText(updated);
     const original = creates.includes(file) ? '' : old;
     return [{ file, from: textDigest(original), to: textDigest(updated), patch: hunk(original, updated) }];
   });
+  for (const file of creates.filter((name) => !sourcePaths.has(name))) {
+    const updated = files.get(file);
+    requireThat(updated !== undefined, 'REVIEW');
+    cleanText(updated);
+    changes.push({ file, from: textDigest(''), to: textDigest(updated), patch: hunk('', updated) });
+  }
+  const priorEvidence: string[][] = [];
+  requireThat(new Set(evidence).size === evidence.length, 'REVIEW');
+  let at = 0;
+  while (evidence.length - at > evidencePageSize) {
+    const page = validate('pd19', {
+      id,
+      project: db.project,
+      base: treeDigest(source),
+      candidate,
+      evidence: evidence.slice(at, at + evidencePageSize),
+      state: 'requested',
+    });
+    priorEvidence.push(page.evidence);
+    at += evidencePageSize;
+  }
   const decision = validate('pd19', {
     id,
     project: db.project,
     base: treeDigest(source),
     candidate,
-    evidence,
+    evidence: evidence.slice(at),
     state: 'requested',
   });
   const payload: Review = {
     decision,
+    ...(priorEvidence.length && { priorEvidence }),
     tests,
     changes,
     ...(creates.length && { create: creates[0], ...(creates.length > 1 && { creates }) }),
@@ -162,19 +200,19 @@ export function candidateFacts(db: Journal, id: string) {
     }
   }
   const content = target && new Map(files).get(target.file);
-  const mismatch: 'TARGET_MISMATCH' | 'TARGET_CONTENT' | undefined =
-    targetMismatch(target, changed, content) ??
-    (target?.create &&
-    (!payload.create || !payload.creates
-      ? payload.create !== target.file
-      : targetFiles(target).some((file) => !payload.creates?.includes(file)))
-      ? 'TARGET_MISMATCH'
+  const createdFiles = payload.creates ?? (payload.create ? [payload.create] : []);
+  const expectedCreates = target ? newTargets(target) : [];
+  const mismatch =
+    targetMismatch(target, changed, content, createdFiles) ??
+    (expectedCreates.some((file) => !createdFiles.includes(file)) ||
+    createdFiles.some((file) => !changed.includes(file))
+      ? ('TARGET_MISMATCH' as const)
       : undefined);
   const lines = target && plainName(target.file) && content !== undefined ? textRows(content) : undefined;
   return {
     changed,
     created: payload.create,
-    createdFiles: payload.creates ?? (payload.create ? [payload.create] : []),
+    createdFiles,
     lines,
     target,
     mismatch,

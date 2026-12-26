@@ -1,10 +1,10 @@
-import { lstatSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, publicPath, requireThat } from '@omnioperator/product-core';
-import { type BuildTarget, plainName, targetFiles } from './build-target.js';
+import { type BuildTarget, checkable, newTargets, plainName } from './build-target.js';
 
 export const maxBuildFileBytes = caps.chunk;
 // RT04/RT07 count Unicode code points in the argument string. ASCII edits fit
@@ -196,7 +196,7 @@ export function groupSuite(files: string[]) {
   return;
 }
 
-// Only a blank workspace can acquire a new *program* from a template.
+// Only a blank workspace receives implicit starter files.
 export function starterProject(items: WorkspaceItem[]) {
   return items.every(({ file }) => /^(?:readme|licen[cs]e)(?:\.(?:md|txt|rst))?$/i.test(file));
 }
@@ -242,22 +242,105 @@ export function creationTargets(spec: {
   if (spec.verification) return [];
   if (spec.createFiles?.length) return [...spec.createFiles];
   if (spec.create) return [spec.create];
-  return spec.target?.create ? targetFiles(spec.target) : [];
+  return spec.target ? newTargets(spec.target) : [];
 }
 export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';
-  requireThat(Object.hasOwn(templates, file), 'DENIED');
-  return templates[file as keyof typeof templates];
+  requireThat(publicPath(file) && !testEntry.test(file), 'DENIED');
+  if (Object.hasOwn(templates, file)) return templates[file as keyof typeof templates];
+  if (/\.html$/i.test(file)) return templates['index.html'];
+  if (/\.css$/i.test(file)) return templates['style.css'];
+  if (/\.py$/i.test(file)) return templates['main.py'];
+  if (/\.go$/i.test(file)) return templates['main.go'];
+  if (/\.rs$/i.test(file)) return templates['main.rs'];
+  if (/\.(?:[cm]?[jt]s|c|cc|cpp|cxx)$/i.test(file)) return templates['main.js'];
+  throw Error('DENIED');
+}
+
+export function absentFile(root: string, file: string, index: WorkspaceItem[]) {
+  requireThat(
+    publicPath(file) && !index.some((item) => item.file.toUpperCase() === file.toUpperCase()),
+    'CONFLICT',
+  );
+  let parent = root;
+  const parts = file.split('/');
+  for (const [i, part] of parts.entries()) {
+    parent = join(parent, part);
+    const stat = lstatSync(parent, { throwIfNoEntry: false });
+    if (!stat) return;
+    requireThat(i + 1 < parts.length && stat.isDirectory() && realpathSync(parent) === parent, 'CONFLICT');
+  }
 }
 export function starterBase(root: string, file: string, index: WorkspaceItem[]): FileEntry {
   const text = starterContent(file);
-  requireThat(
-    (plainName(file)
-      ? !index.some((item) => item.file.toUpperCase() === file.toUpperCase())
-      : starterProject(index)) && !lstatSync(join(root, file), { throwIfNoEntry: false }),
-    'CONFLICT',
-  );
+  absentFile(root, file, index);
   return [file, text];
+}
+
+export function creationRoots(files: readonly string[]) {
+  const directories = [
+    ...new Set(files.map((file) => (file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '.'))),
+  ].sort();
+  if (directories.includes('.')) return ['.'];
+  return directories.filter((root) => !directories.some((parent) => root.startsWith(parent + '/')));
+}
+export function withinRoots(file: string, roots: readonly string[] | undefined) {
+  return publicPath(file) && !!roots?.some((root) => root === '.' || file.startsWith(root + '/'));
+}
+export function additionalChecks(files: string[], initial: string[]) {
+  const covers = files.filter((f) => !initial.includes(f));
+  requireThat(
+    covers.every((f) => publicPath(f) && !testEntry.test(f)),
+    'DENIED',
+  );
+  const programs = covers.filter((f) => checkable.test(f) && !/\.txt$/i.test(f));
+  const assets = covers.filter((f) => !programs.includes(f));
+  const combined = groupSuite(programs);
+  const commands = combined ? [combined] : programs.map((f) => checkSuite(f, true));
+  if (assets.length)
+    commands.push(
+      fixedSuite({
+        program: 'node',
+        cwd: '.',
+        shell: false,
+        environmentRefs: [],
+        timeoutMs: 3000,
+        args: [
+          '-e',
+          "for(const f of process.argv.slice(1)){const s=require('node:fs').readFileSync(f,'utf8');if(!s.trim()||s.includes('\\0'))process.exit(1);if(/\\.json$/i.test(f))JSON.parse(s)}",
+          ...assets.map((f) => './' + f),
+        ],
+      }),
+    );
+  return { covers, commands };
+}
+// Keep a single unit action. The guest runs the fixed checks for other
+// languages before its primary command and returns one final receipt.
+export function moduleChecks(files: string[]) {
+  if (
+    !files.length ||
+    files.length > 128 ||
+    files.some((f) => !publicPath(f) || testEntry.test(f) || !checkable.test(f) || /\.txt$/i.test(f))
+  )
+    return;
+  const first = files[0];
+  if (!first) return;
+  const combined = groupSuite(files);
+  return combined
+    ? { suite: combined, primary: files }
+    : { suite: checkSuite(first, true), primary: [first] };
+}
+export function starterModules(text: string, fallback: string) {
+  const full =
+    /全栈|前后端|full[- ]?stack/i.test(text) ||
+    (/前端|网页|frontend|web\s*app/i.test(text) && /后端|服务端|backend|server/i.test(text));
+  if (!full || /单文件|单页静态|single[- ]file/i.test(text)) return [fallback];
+  const files = [
+    'frontend/index.html',
+    /python|flask|fastapi/i.test(text) ? 'backend/server.py' : 'backend/server.js',
+  ];
+  if (/图表|可视化|仪表盘|chart|visualization|dashboard/i.test(text)) files.push('visualization/chart.js');
+  return files;
 }
 export function starterFile(message: string): keyof typeof templates {
   const name = message

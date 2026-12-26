@@ -11,6 +11,7 @@ import {
   fitsEditArguments,
   groupSuite,
   starterContent,
+  withinRoots,
 } from './build-files.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
@@ -21,6 +22,7 @@ type Scope = Parameters<typeof creationTarget>[0] & {
   project: string;
   files: string[];
   writable: string[];
+  createRoots?: string[];
   suite: unknown;
 };
 type Call = WorkerThread['calls'][number];
@@ -68,20 +70,31 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
   // of the approved snapshot and advance it only on matching edit receipts.
   const current = new Map(base);
   const reads = new Map<string, string>();
-  let pending: { id: string; hash: string; ordinal: number; call: Call; edit?: string } | undefined;
+  let pending:
+    | {
+        id: string;
+        hash: string;
+        ordinal: number;
+        call: Call;
+        name: Call['name'] | 'create';
+        edit?: string;
+      }
+    | undefined;
   return {
-    sent(ordinal: number, call: Call, id: string, raw: string) {
+    sent(ordinal: number, call: Call, id: string, raw: string, rawName?: string) {
       pending = undefined;
       // Providers can reuse IDs in a later batch. Only the immediately
       // following exchange can answer this ordinal, even when the ID repeats.
       if (!id) return;
       try {
+        const name = rawName === 'create' ? 'create' : call.name;
         pending = {
           id,
           ordinal,
           call,
+          name,
           hash: digest(JSON.parse(raw)),
-          ...(call.name === 'edit' && fitsEditArguments(raw) && { edit: raw }),
+          ...(name === 'edit' && fitsEditArguments(raw) && { edit: raw }),
         };
       } catch {
         // Invalid or incomplete calls have no attributable result.
@@ -102,7 +115,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           !call ||
           call.id !== ref.id ||
           output.callId !== ref.id ||
-          (call.name !== ref.call.name && !(call.name === 'definition' && ref.call.name === 'symbols'))
+          (call.name !== ref.name && !(call.name === 'definition' && ref.name === 'symbols'))
         )
           return false;
         let args = JSON.parse(call.arguments);
@@ -115,7 +128,8 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
         }
         const detail: Recorded = { binding: digest(ref.call) };
         const file = ref.call.file;
-        if (['symbols', 'definition', 'skill', 'mcp_query'].includes(call.name)) {
+        const name = ref.name;
+        if (['symbols', 'definition', 'skill', 'mcp_query'].includes(name)) {
           // Results and arguments from extensions can contain arbitrary
           // private text. Record only that the original invocation returned.
           detail.auxiliary = true;
@@ -123,11 +137,29 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           return true;
         }
         const result = JSON.parse(receipt.untrustedData);
-        if (call.name === 'test') {
+        const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
+        const inCreateRoots = (path: string) =>
+          !spec?.files.includes(path) && withinRoots(path, spec?.createRoots);
+        if (name === 'test') {
           if (args.suite !== 'unit' || !result.candidate || !result.outputDigest) return false;
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
         } else if (file && publicPath(file) && args.file === file && result.file === file) {
-          if (call.name === 'read') {
+          if (name === 'create') {
+            if (!spec || !inCreateRoots(file) || spec.files.includes(file) || current.has(file)) return false;
+            const text = args.text;
+            if (
+              typeof text !== 'string' ||
+              !text.length ||
+              text.includes('\0') ||
+              !text.isWellFormed() ||
+              result.digest !== textDigest(text)
+            )
+              return false;
+            cleanText(text);
+            detail.created = true;
+            detail.patch = codeExcerpt(hunk('', text), 65536);
+            current.set(file, text);
+          } else if (name === 'read') {
             const source = codeExcerpt(result.text, 65536);
             reads.delete(file);
             if (result.partDigest !== undefined) {
@@ -166,7 +198,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
               current.set(file, source);
               detail.source = source;
             }
-          } else if (call.name === 'edit') {
+          } else if (name === 'edit') {
             const left = reads.get(file);
             reads.delete(file);
             if (left === undefined) return false;
@@ -178,8 +210,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             });
             if (textDigest(right) !== result.digest) return false;
             codeExcerpt(right, right.length);
-            const spec = db.need<{ spec: Scope }>('disclosure', run).spec;
-            if (!spec.writable.includes(file)) return false;
+            if (!spec || (!spec.writable.includes(file) && !inCreateRoots(file))) return false;
             if (creationTargets(spec).includes(file) && left === starterContent(file)) detail.created = true;
             detail.patch = codeExcerpt(hunk(detail.created ? '' : left, right), 65536);
             current.set(file, right);
@@ -265,14 +296,15 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   const spec = db.get<{ spec: Scope }>('disclosure', run)?.spec;
   if (!spec || spec.project !== project || spec.verification) return workerStep(result);
   const file = call.file;
-  if (file) requireThat(publicPath(file) && spec.files.includes(file), 'DENIED');
+  const inCreateRoots = (path: string) => !spec.files.includes(path) && withinRoots(path, spec.createRoots);
+  if (file) requireThat(publicPath(file) && (spec.files.includes(file) || inCreateRoots(file)), 'DENIED');
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
   if (call.name === 'test') result.command = commandFor(spec);
   if (file && call.name === 'read' && item?.source !== undefined) {
     result.source = codeExcerpt(item.source, 65536);
     result.status = 'returned';
   }
-  if (file && call.name === 'edit' && item?.patch && spec.writable.includes(file)) {
+  if (file && call.name === 'edit' && item?.patch && (spec.writable.includes(file) || inCreateRoots(file))) {
     result.patch = codeExcerpt(item.patch, 65536);
     result.created = !!item.created;
     result.status = 'returned';
@@ -319,7 +351,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
       result.status = 'returned';
       break;
     }
-  } else if (file && !item && call.name === 'edit' && spec.writable.includes(file)) {
+  } else if (file && !item && call.name === 'edit' && (spec.writable.includes(file) || inCreateRoots(file))) {
     const review = recentReviews(db, trust, run)[0];
     const change = review?.changes.find((c) => c.file === file);
     if (change) {

@@ -32,7 +32,7 @@ export function diffReference(
   const updated = db.need<{ files: FileEntry[] }>('candidate', run).files;
   requireThat(treeDigest(updated) === candidate, 'REVIEW');
   const output = new Map(updated);
-  const creates = creationTargets(spec);
+  const creates = review.creates ?? (review.create ? [review.create] : creationTargets(spec));
   const originals = appliedOriginals(db, p, run, candidate);
   if (!originals) requireThat(spec.workspaceRevision === db.need('workspace', 'revision'), 'CONFLICT');
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
@@ -61,7 +61,9 @@ export function diffReference(
     const { file: name, side, line, end, digest, note, workerId } = point;
     const file = review.changes.find((c) => c.file === name);
     requireThat(
-      spec.writable.includes(name) && file && (side === 'base' ? file.from : file.to) === digest,
+      (spec.writable.includes(name) || creates.includes(name)) &&
+        file &&
+        (side === 'base' ? file.from : file.to) === digest,
       'CONFLICT',
     );
     const left = creates.includes(name) ? '' : before.get(name),

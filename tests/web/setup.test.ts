@@ -1236,7 +1236,7 @@ test('Super and Work check the complete engineering instruction before approval 
     expect(readdirSync(path)).toEqual(['main.js']);
   }));
 
-test('a file check cannot cover a second target and a four-file plan needs nine tools', () =>
+test('a file check cannot cover a second target and a four-file plan keeps running capacity', () =>
   lab(async ({ root, path, p }) => {
     const call = await open(root, p.id, p.info.revision);
     await call(local());
@@ -1283,11 +1283,12 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
       expect(preview).toMatchObject({
         kind: 'change',
         files,
-        issue,
+        issue: check === 0 ? issue : 'none',
         tools,
-        // The runtime reserves 32 model decisions, eight delegated checks
-        // and a read, optional cross-page seek and edit per writable target.
-        available: check === 0 ? 46 : 52,
+        // A Worker receives a reusable execution segment. Exhausting this
+        // segment continues the same durable run instead of imposing a model
+        // request ceiling.
+        available: 512,
         covered: check === 0 ? ['a.js'] : [],
         required: files.slice(0, check === 0 ? 2 : 4),
       });
@@ -1298,8 +1299,15 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         revision: c.revision,
         key: randomUUID(),
       });
-      expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'failed', reason });
-      expect(await p.approvals()).toEqual([]);
+      if (check === 0) {
+        expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'failed', reason });
+        expect(await p.approvals()).toEqual([]);
+      } else {
+        expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+        const [approval] = await p.approvals();
+        if (!approval) throw Error('missing approval');
+        await p.decide(id, approval.revision, 'reject');
+      }
     }
     await call({
       action: 'setBudgetPolicy',
@@ -1315,7 +1323,7 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         issue: 'none',
         requests: 10,
         tools: 9,
-        available: 52,
+        available: 512,
       });
     }
     expect(await call({ action: 'usage' })).toMatchObject({ usage: { tokens: 0, requests: 0, reserved: 0 } });

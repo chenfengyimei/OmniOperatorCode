@@ -13,8 +13,8 @@ import { type CaseView, readCases } from './cases.js';
 import {
   BuildStopped,
   checkReference,
-  decisionLimit,
   type Instrument,
+  outputBinding,
   type Plan,
   pinnedEntries,
   prepareTeam,
@@ -299,7 +299,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
       version.approval === approval &&
       version.toolchain === hash([spec.image, spec.executableDigest, spec.suite]) &&
       version.inputs === hash([spec.files, spec.mirror ?? null]) &&
-      version.outputs === hash(spec.writable) &&
+      version.outputs === outputBinding(spec) &&
       version.delivery === hash(['candidate-only', id]) &&
       evidence.proofs.length === operations.length &&
       new Set(operations.map((o) => o.key)).size === operations.length &&
@@ -439,6 +439,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         evidence.proofs.map((p) => p.operation),
         tests,
         creationTargets(spec),
+        spec.createRoots,
       );
       unchanged = !spec.verification && changes === 0;
     }
@@ -533,7 +534,7 @@ export async function remoteBuild(
     const pending = new Set(content.flatMap((c) => c.parts));
     const renewals = executionRenewals(id, binding, !!spec.verification, live, wire.send);
     try {
-      for (let count = 0; count <= content.length + decisionLimit(spec); count++) {
+      while (live()) {
         const m = await wire.read();
         requireThat(live(), 'DENIED');
         if (m['type'] === 'committed') {
@@ -551,7 +552,6 @@ export async function remoteBuild(
         }
         if (!renewals.accept(m)) {
           // Exactly one readiness frame, outside the original model budget.
-          count--;
           continue;
         }
         const req = m['req'] as Parameters<typeof source.stream>[0];
@@ -559,7 +559,15 @@ export async function remoteBuild(
           req.model === s.model &&
             req.maxTokens > 0 &&
             req.maxTokens <= engineeringOutputLimit(s.provider) &&
-            req.tools.every((t) => ['read', 'edit', 'test', ...spec.extras].includes(t.name)),
+            req.tools.every((t) =>
+              [
+                'read',
+                'edit',
+                ...(spec.createRoots?.length ? ['create'] : []),
+                'test',
+                ...spec.extras,
+              ].includes(t.name),
+            ),
           'DENIED',
         );
         const frames = [];
@@ -598,7 +606,7 @@ export async function remoteBuild(
         );
         wire.send({ type: 'frames', frames });
       }
-      throw Error('BUDGET');
+      throw Error('DENIED');
     } finally {
       renewals.close();
       pending.clear();

@@ -7,6 +7,7 @@ import { mock } from 'node:test';
 import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { digest } from '@omnioperator/product-store';
 import {
+  additionalChecks,
   checkSuite,
   creationTargets,
   groupSuite,
@@ -53,23 +54,42 @@ export function syntheticExecutor(options) {
     const expected = options.delivery?.(spec, db, id);
     if (expected) {
       assert.equal(treeDigest(spec.verification ? expected.final : expected.base), spec.base);
-      assert.deepEqual(
-        spec.files,
-        expected.base.map(([file]) => file),
-      );
+      assert.deepEqual(spec.files, [
+        ...expected.base.map(([file]) => file),
+        ...(spec.verification
+          ? expected.final
+              .map(([file]) => file)
+              .filter((file) => !new Map(expected.base).has(file))
+              .sort()
+          : []),
+      ]);
       assert.deepEqual(spec.writable, spec.verification ? [] : spec.files);
       assert.deepEqual(
         spec.suite,
-        spec.files.length > 1 ? groupSuite(spec.files) : checkSuite(spec.files[0], true),
+        expected.base.length > 1
+          ? groupSuite(expected.base.map(([file]) => file))
+          : checkSuite(expected.base[0][0], true),
       );
-      if (!spec.verification) {
+      if (spec.verification) {
+        assert.deepEqual(spec.createRoots, []);
+        if (expected.final.length > expected.base.length) {
+          assert.deepEqual(
+            spec.checkBase,
+            expected.base.map(([file]) => file),
+          );
+          assert.equal(
+            additionalChecks(spec.files, spec.checkBase).covers.length,
+            expected.final.length - expected.base.length,
+          );
+        }
+      } else {
         meter.started();
         meter.usage(100);
       }
       // CP fileEntries uses tree.list(), which sorts paths independently
       // from the user-requested order and the approved command arguments.
       const sorted = [...expected.final].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-      return record(db, id, spec, expected.base, sorted);
+      return record(db, id, spec, expected.base, sorted, expected.reads);
     }
     const group = [options.group, options.large, options.review].find(
       (g) =>
@@ -395,7 +415,7 @@ export function syntheticExecutor(options) {
     const raw = fault === 'wrong' ? content.trim().split('\n').slice(0, 9).join('\n') : content;
     return record(db, id, spec, [[file, edit?.original ?? starterContent(file)]], [[file, raw]]);
   }
-  function record(db, id, spec, original, files) {
+  function record(db, id, spec, original, files, reads = 0) {
     const recheck = !!spec.verification,
       project = db.project,
       candidate = treeDigest(files);
@@ -418,17 +438,17 @@ export function syntheticExecutor(options) {
       until: ticket.expires,
     };
     const binding = engineering.checkReference(ref);
-    const operations = (recheck ? ['test'] : [...files.flatMap(() => ['read', 'edit']), 'test']).map(
-      (kind, i) => ({
-        kind,
-        key: digest([id, kind, i]),
-        digest: digest([id, kind, i, 'result']),
-        operationId: randomUUID(),
-        ...(kind === 'test' && {
-          test: { candidate, status: 'passed', exit: 0, outputDigest: digest('test output') },
-        }),
+    const operations = (
+      recheck ? ['test'] : [...Array(reads).fill('read'), ...files.flatMap(() => ['read', 'edit']), 'test']
+    ).map((kind, i) => ({
+      kind,
+      key: digest([id, kind, i]),
+      digest: digest([id, kind, i, 'result']),
+      operationId: randomUUID(),
+      ...(kind === 'test' && {
+        test: { candidate, status: 'passed', exit: 0, outputDigest: digest('test output') },
       }),
-    );
+    }));
     const proofs = operations.map((o) => ({
       operation: o.operationId,
       result: o.digest,
@@ -450,6 +470,7 @@ export function syntheticExecutor(options) {
         proofs.map((x) => x.operation),
         [{ operation: proofs.at(-1).operation, status: 'passed', exit: 0 }],
         creationTargets(spec),
+        spec.createRoots,
       );
     });
     return 'Verified isolated candidate ' + candidate;

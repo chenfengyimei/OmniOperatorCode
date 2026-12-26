@@ -10,9 +10,9 @@ import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { bindingOf, type ExecutionRef } from '@omnioperator/protocols/isolation-v4';
 import type { ModelSource } from '@omnioperator/rt-gateway';
-import { checksum } from './link.js';
 import type { BuildTarget } from './build-target.js';
-import { candidateFacts, recentBuilds, recentReviews } from './review.js';
+import { checksum } from './link.js';
+import { candidateFacts, evidencePageSize, recentBuilds, recentReviews } from './review.js';
 
 type VerificationSpec = {
   target?: BuildTarget;
@@ -210,17 +210,27 @@ export function proofSnapshot(db: Journal, id: string, negative = false) {
     failure = { operation: record.operation, status, exit };
   }
   if (!negative) {
-    const { payload, seal } = db.need<{ payload: { decision: unknown }; seal: string }>('review', id);
+    const { payload, seal } = db.need<{
+      payload: { decision: unknown; priorEvidence?: string[][] };
+      seal: string;
+    }>('review', id);
     const d = validate('pd19', payload.decision);
+    const evidence = [
+      ...(payload.priorEvidence ?? []).flatMap((page) => {
+        requireThat(page.length === evidencePageSize, 'REVIEW');
+        return validate('pd19', { ...d, evidence: page }).evidence;
+      }),
+      ...d.evidence,
+    ];
     requireThat(
       seal === digest(payload) &&
         d.id === id &&
         d.project === db.project &&
         d.base === spec.base &&
         d.candidate === candidate.report.candidate &&
-        d.evidence.length === results.size &&
-        new Set(d.evidence).size === results.size &&
-        d.evidence.every((op) => results.has(op)),
+        evidence.length === results.size &&
+        new Set(evidence).size === results.size &&
+        evidence.every((op) => results.has(op)),
       'REVIEW',
     );
   }

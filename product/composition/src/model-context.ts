@@ -1,6 +1,6 @@
-import { editObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import { editObservation } from '@omnioperator/rt-gateway/observation-v1';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
 import type { TurnTuning } from './connections.js';
 export type Exchange = { input: string; answer: string };
@@ -21,8 +21,18 @@ export type PromptContext = {
 export const objectiveLimit = 32768;
 export const historyLimit = 1022;
 export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
-export function scopeSuffix(scope: { files: readonly string[]; writable: readonly string[] }) {
-  return '\nScope: ' + JSON.stringify(scope.files) + '; editable: ' + JSON.stringify(scope.writable);
+export function scopeSuffix(scope: {
+  files: readonly string[];
+  writable: readonly string[];
+  createRoots?: readonly string[];
+}) {
+  return (
+    '\nScope: ' +
+    JSON.stringify(scope.files) +
+    '; editable: ' +
+    JSON.stringify(scope.writable) +
+    (scope.createRoots?.length ? '; new files under: ' + JSON.stringify(scope.createRoots) : '')
+  );
 }
 const excerpt = (value: string, max: number) => {
   const points = Array.from(value);
