@@ -29,7 +29,7 @@ const platforms = { linux: 'Linux · Docker', vz: 'macOS · Lima VZ', wsl2: 'Win
 const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
 const checkable =
   /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html)$|^[a-z0-9\p{Script=Han}][a-z0-9_\p{Script=Han}.-]{0,62}\.txt$/iu;
-const usable = (item: Entry) => item.size > 0 && item.size < 3600;
+const usable = (item: Entry) => item.size > 0 && item.size <= 1024 * 1024;
 const sizes = (list: Entry[]) => list.reduce((n, item) => n + item.size, 0);
 
 async function files(request: Request, index: number, after: number) {
@@ -175,7 +175,7 @@ export function EnvironmentSettings({
             ? en
               ? 'Choose a file to check.'
               : '请指定验证入口。'
-            : !selected.every(usable) || selected.length > 128 || sizes(selected) >= 20000
+            : !selected.every(usable) || selected.length > 128 || sizes(selected) > 4 * 1024 * 1024
               ? en
                 ? 'Reduce the file scope or size.'
                 : '请缩小范围，核对单文件和总大小。'
@@ -485,8 +485,8 @@ export function EnvironmentSettings({
                   </p>
                   <small>
                     {en
-                      ? 'The first build creates one file under 3,600 bytes. It is indexed after you apply it. Rescan if you add files yourself.'
-                      : '首次构建生成一个小于 3,600 字节的文件，通过检查并保存后自动纳入项目。自行添加文件后可重新扫描。'}
+                      ? 'The first build creates one file of up to 1 MiB. It is indexed after you apply it. Rescan if you add files yourself.'
+                      : '首次构建生成一个不超过 1 MiB 的文件，通过检查并保存后自动纳入项目。自行添加文件后可重新扫描。'}
                   </small>
                 </>
               ) : !options.index ? (
@@ -499,8 +499,8 @@ export function EnvironmentSettings({
                 <>
                   <p>
                     {en
-                      ? 'Choose files under 3,600 bytes. Keep the encoded input under 20 KB. Tests stay read-only.'
-                      : '单文件须小于 3,600 字节，编码后合计小于 20 KB。测试入口保持只读。'}
+                      ? 'Choose up to 128 nonempty files, each up to 1 MiB. The encoded snapshot must fit within 4 MiB. Tests stay read-only.'
+                      : '最多选择 128 个非空文件，单文件不超过 1 MiB，编码后快照合计不超过 4 MiB。测试入口保持只读。'}
                   </p>
                   <input
                     autoComplete="off"

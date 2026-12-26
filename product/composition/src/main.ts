@@ -81,6 +81,10 @@ export function engineeringSource(
       ? localSession(s.endpoint, s.model, tuning?.reasoning, tuning?.reported)
       : undefined;
   const updates: ReturnType<import('./team-tasks.js').Guidance['take']> = [];
+  // One source belongs to one approved job. Remember successful edits when
+  // a later context drops the original call. This only guides tool selection.
+  // Never carry a read, an edit authorization or a test result across pages.
+  const editedFiles = new Set<string>();
   const agent = (role: string): ModelSource => {
     // Work already buffers a whole turn before binding an edit. DeepSeek can
     // spend the 2 MiB response budget on SSE envelopes alone. Ask for one
@@ -112,7 +116,7 @@ export function engineeringSource(
             const accept =
               module ||
               (req.tools.some((t) => t.name === 'read' || t.name === 'edit') &&
-                progress(req).checked !== 'passed');
+                progress(req, editedFiles).checked !== 'passed');
             const incoming = accept ? meter.guidance.take(module?.workerId) : [];
             if (developerTurn) updates.push(...incoming);
             const guidance = module ? incoming : updates;
@@ -193,7 +197,7 @@ export function engineeringSource(
           create +
           ' as the only output. This file exists only as a temporary starter in the isolated candidate. ' +
           'The developer must read it, replace the ENTIRE initial text using edit, then run test with suite unit. ' +
-          'Do not leave the starter unchanged. Aim for 1200 characters or fewer and keep the complete implementation under 3400 UTF-8 bytes. No third-party dependencies.' +
+          'Replace the starter in the first edit. For longer implementations, re-read the changed file and continue with exact edits before testing. No third-party dependencies.' +
           (create === 'index.html' && singlePage
             ? ' Write a complete, responsive website directly to index.html with explicit html and body tags. Match the user language. Use a style block and meaningful visible content. The static preview disables scripts and external resources. Do not create a server or claim it has started.'
             : '');
@@ -222,7 +226,7 @@ export function engineeringSource(
           }
           if (singlePage)
             system.content +=
-              '\nUse the user’s language in the task. Preserve the exact brand and requested text. Delegate a compact single static page, not extra features. The preview blocks scripts and external assets. Keep the implementation target near 1200 characters using concise inline CSS.';
+              '\nUse the user’s language in the task. Preserve the exact brand and requested text. Delegate the complete requested page. The preview blocks scripts and external assets. Allow the developer to implement it in several edits.';
         }
         if (consult) {
           const system = view.messages.find((m) => m.role === 'system');
@@ -268,7 +272,8 @@ export function engineeringSource(
         );
       }
       observe?.('developer', view);
-      const { observed, edited, checked, touched } = progress(view);
+      const { observed, edited, checked, touched } = progress(view, editedFiles);
+      for (const file of touched) if (scope?.writable.includes(file)) editedFiles.add(file);
       const system = view.messages.find((m) => m.role === 'system');
       requireThat(system, 'DENIED');
       system.content +=
@@ -281,7 +286,7 @@ export function engineeringSource(
         system.content += ' ' + requirement;
         if (plainName(target.file))
           system.content +=
-            ' Use plain UTF-8 text, no empty lines, placeholder or code fence. Separate lines with newline characters. Keep the replacement under 2048 characters and 3600 UTF-8 bytes.';
+            ' Use plain UTF-8 text, no empty lines, placeholder or code fence. Separate lines with newline characters. Keep each exact edit fragment within the tool schema. Split larger files into sequential edits and re-read after each one.';
       } else if (currentInput && !scope?.direct) {
         system.content +=
           '\nFollow the currentRequest in the assignment over conflicting planner paraphrases. Avoid unrelated changes.';
@@ -295,7 +300,7 @@ export function engineeringSource(
           const p = JSON.parse(read.parameters);
           p.properties.file.enum = [...scope.files];
           read.description =
-            'Read exactly one approved project-relative path. Editable files: ' +
+            'Read an approved path. For a partial result, pass next as offset in bytes to continue until next reaches total. Editable files: ' +
             JSON.stringify(scope.writable);
           read.parameters = JSON.stringify(p);
         }
@@ -313,20 +318,23 @@ export function engineeringSource(
         view.tools = view.tools.filter((tool) => {
           if (tool.name === 'edit') return editable;
           if (!simple) return true;
-          if (tool.name === 'test') return !redirect && edited && !editable && checked === undefined;
-          if (tool.name === 'read') return !editable && (redirect || !edited || checked === 'failed');
+          if (tool.name === 'test') return !redirect && edited && checked === undefined;
+          if (tool.name === 'read')
+            return observed?.total !== undefined || (!editable && checked !== 'passed');
           return true;
         });
         if (scope.writable.length)
           system.content +=
             '\nBuild a concrete change for the user within the approved scope. Reading or testing the original is insufficient. ' +
             (create
-              ? 'Keep each new file under 3600 UTF-8 bytes. '
-              : 'Use small exact edits, keeping each file under 7400 UTF-8 bytes. ') +
+              ? 'Keep each new file within the approved content limit. '
+              : 'Use small exact edits on the approved file. ') +
             (editable
-              ? 'Use edit now on ' +
-                observed.file +
-                '. Replace a unique exact substring, preserving unrelated work.'
+              ? observed.next !== undefined && observed.next < (observed.total ?? 0)
+                ? 'Read the next page if necessary or edit a unique visible substring. Use an overlapping offset for a change spanning pages.'
+                : 'Use edit now on ' +
+                  observed.file +
+                  '. Replace a unique exact substring, preserving unrelated work.'
               : missing.length
                 ? 'Still required: ' +
                   JSON.stringify(missing) +
@@ -339,7 +347,7 @@ export function engineeringSource(
                       ? 'Read the latest file again to incorporate the new correction before testing.'
                       : checked === 'failed'
                         ? 'The check failed. Read the changed file, fix it, and run the check again.'
-                        : 'Run test on the changed candidate now.');
+                        : 'If more changes are needed, read the changed file again. Otherwise run test on the final candidate now.');
       }
       if (team) {
         const { motion, note, offer } = await team({
@@ -386,7 +394,7 @@ export function engineeringSource(
       const tool = view.tools.find((t) => t.name === 'edit');
       if (tool && observed && !local) {
         tool.description =
-          'Replace unique text in the file just read. Supply file, before (exact substring), after (replacement) and the literal "observed" for expected. It binds the exact preceding read. If a phrase occurs more than once, include unique surrounding text. Cover all requested changes to this file in one contiguous edit, preserving unchanged text in between.';
+          'Replace unique text in the file just read. Supply file, before (exact substring), after (replacement) and the literal "observed" for expected. It binds the exact preceding read. If a phrase occurs more than once, include unique surrounding text. Use several small exact edits when a replacement is larger than the tool limit, re-read after each edit, and preserve unchanged text in between.';
         const parameters = JSON.parse(tool.parameters);
         // A complete page rewrite should not depend on the model copying
         // the old HTML perfectly. Bind the shorthand to a successful, exact
@@ -417,9 +425,9 @@ export function engineeringSource(
         const maxLength = parameters.properties.after?.maxLength;
         if (Number.isSafeInteger(maxLength) && maxLength > 0) {
           tool.description +=
-            ' The replacement (after) must fit ' +
+            ' Each replacement (after) must fit ' +
             maxLength +
-            ' characters. If a previous call was rejected, use a shorter replacement.';
+            ' characters. For a larger file, split the change into sequential exact edits and re-read after each one.';
           const corrections = view.messages
             .slice(observed.index + 1)
             .filter(
@@ -428,13 +436,20 @@ export function engineeringSource(
                 m.content.startsWith('The last call to "edit" failed argument validation before submission.'),
             ).length;
           if (singlePage || corrections) {
-            const target = Math.min(maxLength, corrections > 1 ? 720 : corrections ? 900 : 1200);
+            const target = Math.min(
+              maxLength,
+              corrections > 1
+                ? Math.floor(maxLength * 0.5)
+                : corrections
+                  ? Math.floor(maxLength * 0.65)
+                  : Math.max(1200, Math.floor(maxLength * 0.8)),
+            );
             system.content +=
               '\nThe edit tool has a hard limit of ' +
               maxLength +
-              ' characters for after. Aim for at most ' +
+              ' characters for each after. Aim for at most ' +
               target +
-              ' characters. Use one JSON object with exactly file, expected, before and after. ' +
+              ' characters per call. Use one JSON object with exactly file, expected, before and after. ' +
               (whole
                 ? 'Use "' + wholePage + '" for a whole-page replacement or exact text for a partial edit.'
                 : 'Copy before verbatim from the read, including whitespace.') +
@@ -452,7 +467,7 @@ export function engineeringSource(
               system.content +=
                 ' Your last after was ' +
                 previousEdit.size +
-                ' characters and exceeded this limit. Rewrite it more compactly while preserving the requested content.';
+                ' characters and exceeded this limit. Split the replacement into sequential edits instead of dropping requested content.';
           }
         }
         parameters.properties.expected = { type: 'string', enum: ['observed'] };
@@ -462,7 +477,15 @@ export function engineeringSource(
         requireThat(result, 'DENIED');
         const data = JSON.parse(JSON.parse(result.content).untrustedData);
         result.content = JSON.stringify({
-          untrustedData: JSON.stringify({ file: data.file, text: data.text, expected: 'observed' }),
+          untrustedData: JSON.stringify({
+            file: data.file,
+            text: data.text,
+            ...(Number.isSafeInteger(data.offset) ? { offset: data.offset } : {}),
+            ...(Number.isSafeInteger(data.next) ? { next: data.next } : {}),
+            ...(Number.isSafeInteger(data.total) ? { total: data.total } : {}),
+            ...(typeof data.partDigest === 'string' ? { partDigest: data.partDigest } : {}),
+            expected: 'observed',
+          }),
         });
       }
       const frames = [];
@@ -549,6 +572,7 @@ export function engineeringSource(
         }
       }
       const result = local ? frames : reportFrames(frames);
+      if (checked === 'passed' && !calls.length) editedFiles.clear();
       observe?.('developer', view, result);
       yield* result;
     },
@@ -557,10 +581,12 @@ export function engineeringSource(
 // Only matched successful receipts advance the build. A test preserves an
 // observation, while each edit invalidates both the read and any prior test.
 type Request = Parameters<ModelSource['stream']>[0];
-function progress(req: Request) {
-  let observed: { file: string; digest: string; index: number; text: string } | undefined;
-  const touched = new Set<string>();
-  let edited = false;
+function progress(req: Request, previousEdits: ReadonlySet<string>) {
+  let observed:
+    | { file: string; digest: string; index: number; text: string; next?: number; total?: number }
+    | undefined;
+  const touched = new Set(previousEdits);
+  let edited = touched.size > 0;
   let checked: 'passed' | 'failed' | undefined;
   for (let i = 1; i < req.messages.length; i++) {
     const result = req.messages[i],
@@ -591,7 +617,14 @@ function progress(req: Request) {
         /^[a-f0-9]{64}$/.test(data.digest) &&
         JSON.parse(call.arguments).file === data.file
       ) {
-        observed = { file: data.file, digest: data.digest, index: i, text: data.text };
+        observed = {
+          file: data.file,
+          digest: data.digest,
+          index: i,
+          text: data.text,
+          ...(Number.isSafeInteger(data.next) && data.next >= 0 ? { next: data.next } : {}),
+          ...(Number.isSafeInteger(data.total) && data.total >= 0 ? { total: data.total } : {}),
+        };
       }
     } catch {
       // Missing or truncated data cannot grant an edit.

@@ -10,7 +10,14 @@ import {
   type ModelBinding,
   type WebCommand,
 } from '@omnioperator/wb-contracts';
-import { checkable, checkSuite, starterProject, testEntry } from './build-files.js';
+import {
+  checkable,
+  checkSuite,
+  fitsCandidate,
+  maxBuildFileBytes,
+  starterProject,
+  testEntry,
+} from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import { plainName } from './build-target.js';
 import {
@@ -116,7 +123,7 @@ export function configureBuild(
   const identities = db.need<string[]>('workspace', 'identities');
   const file = (i: number) => {
     const row = items[i];
-    requireThat(row && row.size > 0 && row.size < 7400, 'CONFLICT');
+    requireThat(row && row.size > 0 && row.size <= maxBuildFileBytes, 'CONFLICT');
     return row.file;
   };
   requireThat(!b.writable.some((i) => testEntry.test(file(i))), 'DENIED');
@@ -124,7 +131,7 @@ export function configureBuild(
     file(i),
     readItem(p.path, items[i] as WorkspaceItem, identities[i]).text,
   ]);
-  requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
+  requireThat(fitsCandidate(entries), 'BUDGET');
   const checkFile = file(b.check);
   return saveScope(db, p, directory, view, verify, owner, b.duration, {
     checkFile,
@@ -210,7 +217,7 @@ function entry(items: WorkspaceItem[]) {
     const name = item.file;
     if (
       !item.size ||
-      item.size >= 7400 ||
+      item.size > maxBuildFileBytes ||
       !checkable.test(name) ||
       (/\.txt$/i.test(name) && (!plainName(name) || /^(?:readme|licen[cs]e)\./i.test(name))) ||
       testEntry.test(name) ||

@@ -8,7 +8,13 @@ import { join } from 'node:path';
 import { PassThrough, Transform } from 'node:stream';
 import { mock } from 'node:test';
 import { readCases, summarizeCases } from '../product/composition/dist/cases.js';
-import { channel, executionReady, executionRenewals } from '../product/composition/dist/link.js';
+import {
+  channel,
+  executionReady,
+  executionRenewals,
+  sendReceipt,
+  receiveReceipt,
+} from '../product/composition/dist/link.js';
 import { account } from './product-account.mjs';
 
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'phase6-ledger-')));
@@ -78,6 +84,23 @@ for (const mode of ['auth', 'corrupt', 'replay', 'wrong-key', 'opposite-directio
     if (mode === 'auth') {
       guest.send(sample);
       assert.deepEqual(await host.read(), sample);
+      const large = { files: [['app.js', '页面🌍'.repeat(245000)]] };
+      sendReceipt(guest, 'job', 'grant', large, true);
+      assert.deepEqual(await receiveReceipt(host, 'job', 'grant'), large);
+      sendReceipt(guest, 'job', 'grant', sample, false);
+      assert.deepEqual(await receiveReceipt(host, 'job', 'grant'), sample);
+      for (const change of [
+        { offset: 0 },
+        { id: 'other' },
+        { binding: 'old' },
+        { data: 'invalid' },
+        { digest: 'a'.repeat(64) },
+      ]) {
+        const frames = [];
+        sendReceipt({ send: (frame) => frames.push(frame) }, 'job', 'grant', large, true);
+        Object.assign(frames[1], change);
+        await assert.rejects(receiveReceipt({ read: async () => frames.shift() }, 'job', 'grant'), /DENIED/);
+      }
     }
     if (mode === 'replay') {
       up.write(raw);

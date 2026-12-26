@@ -3,9 +3,14 @@ import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
-import { requireThat } from '@omnioperator/product-core';
+import { caps, requireThat } from '@omnioperator/product-core';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { type BuildTarget, plainName } from './build-target.js';
+
+export const maxBuildFileBytes = caps.chunk;
+// Include the persisted candidate envelope in the vault's 4 MiB limit.
+export const fitsCandidate = (files: readonly (readonly string[])[]) =>
+  Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= 4 * 1024 * 1024;
 
 export function fixedSuite(input: unknown) {
   const suite = command('cp12', input);
@@ -50,7 +55,7 @@ const textCheck = [
   "const b=require('node:fs').readFileSync(process.argv[1]);",
   "const s=new TextDecoder('utf-8',{fatal:true}).decode(b);",
   "const a=s.replace(/\\r\\n/g,'\\n').replace(/\\n$/,'').split('\\n');",
-  "if(b.length>=3600||s.includes('[New text file]')||s.includes('\\0')||a.some(x=>!x.trim()||x.includes('\\r'))||(Number(process.argv[2])&&a.length!==Number(process.argv[2])))process.exit(1);",
+  `if(b.length>${maxBuildFileBytes}||s.includes('[New text file]')||s.includes('\\0')||a.some(x=>!x.trim()||x.includes('\\r'))||(Number(process.argv[2])&&a.length!==Number(process.argv[2])))process.exit(1);`,
 ].join('');
 export function checkSuite(file: string, writable: boolean, lines?: number) {
   const target = './' + file;

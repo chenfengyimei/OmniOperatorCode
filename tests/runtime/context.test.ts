@@ -80,3 +80,34 @@ test('compaction retains tool outcomes and indicates missing history', async () 
   expect(b.dropped).toBeGreaterThan(0);
   expect(b.messages[0]?.content).toContain('incomplete');
 });
+
+test('a large successful call can be followed by a check without dropping the instruction or modifying the stored arguments', async () => {
+  const args = JSON.stringify({ file: 'main.js', after: '中'.repeat(9000) });
+  const exchange: HistoryEntry[] = [
+    { runId: 'r', message: { role: 'user', content: 'edit the file then run the checks' } },
+    {
+      runId: 'r',
+      message: { role: 'assistant', content: '', calls: [{ id: 'change', name: 'edit', arguments: args }] },
+    },
+    {
+      runId: 'r',
+      message: {
+        role: 'tool',
+        callId: 'change',
+        content: JSON.stringify({ callId: 'change', status: 'ok', effect: 'applied' }),
+      },
+    },
+  ];
+  const view = await context({ ...input, history: exchange, available: 24576 });
+  expect(view.dropped).toBe(0);
+  expect(view.messages[1]).toEqual(exchange[0]?.message);
+  expect(JSON.parse(view.messages[2]?.calls?.[0]?.arguments ?? '{}')).toEqual({
+    file: 'main.js',
+    truncated: true,
+    argumentsDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(view.messages[3]).toEqual(exchange[2]?.message);
+  expect(exchange[1]?.message.calls?.[0]?.arguments).toBe(args);
+  const full = await context({ ...input, history: exchange, available: 65536 });
+  expect(full.messages.slice(1)).toEqual(exchange.map(({ message }) => message));
+});

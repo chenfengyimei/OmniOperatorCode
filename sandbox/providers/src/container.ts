@@ -92,7 +92,8 @@ function snapshot(o: ContainerOptions) {
     return file;
   }
   const outputs = readdirSync(out);
-  if (outputs.length > 128) throw Error('excess outputs');
+  const state = allowed.has('candidate.json') && outputs.includes('candidate-state.json');
+  if (outputs.length > 128 + Number(state)) throw Error('excess outputs');
   // Only the pinned repository workload can have a managed subtree. A normal
   // developer command never mounts a persistent Git database.
   for (const n of outputs) {

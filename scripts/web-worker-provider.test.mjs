@@ -54,6 +54,35 @@ import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
   assert.equal(tight.removed, 1);
   assert.deepEqual(tight.request, request);
   assert.throws(() => attachHistory(request, { ...ctx, remaining: () => required - 1 }), /BUDGET/);
+  const old = [
+    { role: 'assistant', content: '', calls: [{ id: 'old', name: 'read', arguments: '{}' }] },
+    {
+      role: 'tool',
+      callId: 'old',
+      content: JSON.stringify({
+        callId: 'old',
+        status: 'ok',
+        effect: 'none',
+        untrustedData: 'x'.repeat(6000),
+      }),
+    },
+  ];
+  const guidance = { role: 'user', content: 'Keep my original title' };
+  const expanded = {
+    ...request,
+    messages: [...request.messages.slice(0, 2), ...old, ...request.messages.slice(2), guidance],
+  };
+  const shrunk = attachHistory(expanded, { ...ctx, history: [], remaining: () => required + 256 });
+  assert.match(shrunk.request.messages[0].content, /omitted/);
+  assert.deepEqual(shrunk.request.messages.slice(1), [...request.messages.slice(1), guidance]);
+  assert.equal(expanded.messages.length, 7);
+  old[1].content = JSON.stringify({
+    callId: 'old',
+    status: 'failed',
+    effect: 'unknown',
+    data: 'x'.repeat(6000),
+  });
+  assert.throws(() => attachHistory(expanded, { ...ctx, remaining: () => required + 256 }), /BUDGET/);
 }
 
 for (const [provider, output] of [
@@ -64,10 +93,10 @@ for (const [provider, output] of [
   for (const extended of [false, true]) {
     const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 }, extended);
     assert.deepEqual(validate('ow24', perRun), {
-      tokens: 65536,
-      costMicros: 65552,
-      steps: extended ? 10 : 8,
-      tools: extended ? 8 : 6,
+      tokens: 262144,
+      costMicros: 262160,
+      steps: extended ? 40 : 32,
+      tools: extended ? 32 : 24,
     });
     assert.equal(limits.output, output);
     const selected = engineeringLimits({ provider, rate: 1000000 }, extended, 1, 55501);
@@ -365,7 +394,7 @@ try {
   assert.deepEqual(bound, { ...edit, expected: digest });
   assert.equal(JSON.parse(JSON.parse(messages.at(-1).content).untrustedData).digest, digest);
   receipt('edit', bound, {});
-  await step(['test']);
+  await step(['read', 'test']);
   // A late correction gets another read after an edit. Once the final
   // test has passed, a new correction must stay in the independent queue.
   let pending = true,
@@ -424,7 +453,7 @@ try {
     receipt('read', { file }, { file, text, digest });
     await step(['edit'], complete, superWorker);
     receipt('edit', bound, {});
-    await step(['test'], call('test', { suite: 'unit' }), superWorker);
+    await step(['read', 'test'], call('test', { suite: 'unit' }), superWorker);
     receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
     await step([], [{ content: '```json\n' + report + '\n```' }], superWorker);
     const read = () => db.need('worker-thread', 'run').payload;
@@ -623,13 +652,40 @@ try {
       planner.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
     );
     assert.match(body.messages[0].content, /Preserve the exact brand/);
+    assert.doesNotMatch(body.messages[0].content, /1200 characters|3400 UTF-8 bytes/);
+    // A long developer run can lose the edit turn from the model window.
+    // A new page still needs its own read. The successful edit remains
+    // eligible for a check and the final receipt still allows a report.
+    const paged = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
+    messages.splice(2);
+    const part = {
+      file: page,
+      text: '<p>开头</p>',
+      digest,
+      offset: 0,
+      next: 13,
+      total: 50000,
+      partDigest: 'b'.repeat(64),
+    };
+    receipt('read', { file: page }, part);
+    await step(['read', 'edit'], call('read', { file: page, offset: 13 }), paged);
+    assert.equal(JSON.parse(JSON.parse(body.messages.at(-1).content).untrustedData).next, 13);
+    receipt('edit', { file: page, before: '开头', after: '标题', expected: digest }, {});
+    await step(['read', 'test'], call('read', { file: page }), paged);
+    messages.splice(2);
+    receipt('read', { file: page }, { ...part, text: '<p>标题</p>' });
+    await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), paged);
+    messages.splice(2);
+    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    await step([], [{ content: report }], paged);
+    messages.splice(2);
     messages[0].content = 'Work inside the candidate only.';
     receipt('read', { file: page }, { file: page, text: '<h1>旧</h1>', digest });
     const oversized = { file: page, expected: 'observed', before: '<h1>旧</h1>', after: '过'.repeat(2250) };
     const bad = await step(['edit'], call('edit', oversized), site);
     assert.equal(JSON.parse(bad[0].arguments).after, oversized.after);
     assert.match(body.messages[0].content, /hard limit of 1379.*1200/);
-    for (const target of [900, 720]) {
+    for (const target of [896, 689]) {
       messages.push({
         role: 'user',
         content:

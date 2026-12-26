@@ -23,3 +23,7 @@ export interface Staging {
 }
 export const staging = new WeakMap<object, Staging>();
 export const observations = new WeakMap<object, ReadonlyMap<string, string>>();
+export const snapshots = new WeakMap<
+  readonly FileEntry[],
+  { tree: string; digest: string; pageBytes: number }
+>();

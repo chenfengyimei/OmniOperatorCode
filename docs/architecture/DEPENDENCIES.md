@@ -132,7 +132,7 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 第五阶段增量入口限定在原有依赖方向内。execution/lease-v1 只由 K16 的 development-v1 绑定，sb-providers/lease-v1 只由 execution 接入。工程宿主的受信增量端口只提供给 coding-pack 及测试，coding-pack 增量装配只对测试与显式受信入口开放。普通 SDK、模型和领域包不能获得底层写端口。
 
-第六阶段允许 product-host 通过 go-v1 装配受信模型。第七阶段另允许 product-host 经 rt-providers/catalogue-v1 选择固定供应商和发现模型。该子入口的其他消费者仅限测试，网页与 SDK 不直接依赖它。product-sdk/model-v1 仅允许 omnicode 和测试读取当前配置，终端不直接取得 workbench-v1。仅 product/composition/src/engineering.ts 增加 protocols/isolation-v4、development-v1 与 engineering-host/workspace-v1 的组合权限。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。
+第六阶段允许 product-host 通过 go-v1 装配受信模型。第七阶段另允许 product-host 经 rt-providers/catalogue-v1 选择固定供应商和发现模型。该子入口的其他消费者仅限测试，网页与 SDK 不直接依赖它。product-sdk/model-v1 仅允许 omnicode 和测试读取当前配置，终端不直接取得 workbench-v1。仅 product/composition/src/engineering.ts 增加 protocols/isolation-v4、development-v1 与 engineering-host/workspace-v1 的组合权限。engineering-host/snapshot-v1 只允许 product/composition/src/engineering.ts 和测试使用，按已审批文件绑定不可变输入，候选状态只在隔离工作目录传递。Bridge V2 的受信客户机、宿主和快照组件均为 product-host 私有模块，外部组件只用身份绑定后的业务接口。产品层数据库驱动只允许 product/persistence/src/sqlite.ts 使用。项目子进程是宿主，不向 SDK、API、TUI 或 CLI 转交装配权限。产品自检、发布和恢复脚本不得被生产工作区包导入。
 
 第七阶段按 [ADR-182](../decisions/README.md#adr-182--复验凭据的复读与缺证保护) 允许 `product/composition/src/verification.ts` 从 `protocols/isolation-v4` 静态具名导入 `bindingOf` 及只读类型 `ExecutionRef`，按历史执行引用重算绑定。该处不得打开内容通道或取得装配能力。工程执行装配继续归 `engineering.ts`。
 

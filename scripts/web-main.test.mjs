@@ -30,7 +30,13 @@ import { verifyCandidate } from '../product/composition/dist/verification.js';
 const text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
 const file = 'qwq.txt',
   target = { file, create: true, lines: 10 };
-const content = Array.from({ length: 10 }, (_, i) => '第' + (i + 1) + '行').join('\n') + '\n';
+// Exercise approval, test selection, direct delivery and undo beyond the
+// previous 3.6 KiB admission and 20 KiB scope limits.
+const content =
+  Array.from({ length: 10 }, (_, i) => '第' + (i + 1) + '行' + (i === 1 ? '雨🌧'.repeat(3100) : '')).join(
+    '\n',
+  ) + '\n';
+assert(Buffer.byteLength(content) > 20000);
 for (const message of [
   text,
   '不要改index.html，创建一个qwq.txt文件，十行',

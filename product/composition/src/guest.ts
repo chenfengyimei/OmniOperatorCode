@@ -5,11 +5,11 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { validate } from '@omnioperator/pd-contracts';
-import { requireThat } from '@omnioperator/product-core';
+import { caps, requireThat } from '@omnioperator/product-core';
 import { digest, openJournal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { BuildStopped, build, type Plan } from './engineering.js';
-import { channel, checksum, executionReady, restricted } from './link.js';
+import { channel, checksum, executionReady, restricted, receiptLimit, sendReceipt } from './link.js';
 import { checkedSettings } from './settings.js';
 import { receiveSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
@@ -90,9 +90,9 @@ async function run() {
       .digest('hex');
   if (action === 'inspect') {
     requireThat(realpathSync(dir) === dir, 'REVIEW');
-    const saved = JSON.parse(restricted(receipt, 524288).toString('utf8')) as Record<string, unknown>;
+    const saved = JSON.parse(restricted(receipt, receiptLimit).toString('utf8')) as Record<string, unknown>;
     requireThat(saved['seal'] === seal(saved['result']), 'REVIEW');
-    wire.send({ type: 'receipt', id, binding, result: saved['result'] });
+    sendReceipt(wire, id, binding, saved['result'], request['paged'] === true);
     return;
   }
   requireThat(action === 'execute', 'DENIED');
@@ -147,10 +147,11 @@ async function run() {
   mkdirSync(cache, { mode: 0o700, recursive: true });
   requireThat(realpathSync(cache) === cache, 'DENIED');
   for (const entry of content) {
-    requireThat(entry.size >= 0 && entry.size < 7400 && entry.parts.length <= 1, 'DENIED');
+    requireThat(entry.size >= 0 && entry.size <= caps.chunk && entry.parts.length <= 1, 'DENIED');
     const part = entry.parts[0];
     if (!part) {
       requireThat(entry.size === 0);
+      chunks.set(entry.name, new Uint8Array());
       continue;
     }
     requireThat(/^[0-9a-f]{64}$/.test(part));
@@ -238,7 +239,15 @@ async function run() {
       outcome = {
         answer,
         candidate: db.need('candidate', id),
-        ...(typeof answer === 'string' ? { review: db.need('review', id) } : {}),
+        // The receiving host reconstructs the patch from the pinned baseline
+        // and returned candidate. Avoid transporting the entire diff twice.
+        ...(typeof answer === 'string'
+          ? {
+              review: {
+                payload: { tests: db.need<{ payload: { tests: unknown[] } }>('review', id).payload.tests },
+              },
+            }
+          : {}),
       };
     } catch (error) {
       if (!(error instanceof BuildStopped) || spec.verification) throw error;
@@ -256,7 +265,7 @@ async function run() {
       operations: db.list('operation'),
     };
     const saved = JSON.stringify({ result, seal: seal(result) });
-    requireThat(Buffer.byteLength(saved) <= 524288, 'BUDGET');
+    requireThat(Buffer.byteLength(saved) <= receiptLimit, 'BUDGET');
     writeFileSync(receipt, saved, { flag: 'wx', mode: 0o600, flush: true });
     wire.send({ type: 'committed', id, binding });
   } finally {
@@ -265,7 +274,7 @@ async function run() {
   }
 }
 process.stdout.on('error', () => process.exit(3));
-const timeout = setTimeout(() => process.exit(4), 135000);
+const timeout = setTimeout(() => process.exit(4), 315000);
 try {
   await run();
   process.stdin.destroy();

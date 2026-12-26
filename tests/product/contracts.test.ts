@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { validate, transition, type RecordsByProtocol } from '@omnioperator/pd-contracts';
 import { parseRequest, cleanText, publicPath, safeText } from '@omnioperator/product-core';
-import { decoder, frame, request } from '@omnioperator/product-transport';
+import { withTempDirectory } from '@omnioperator/testing';
+import { realpathSync } from 'node:fs';
+import { decoder, frame, request, exchange, listen } from '@omnioperator/product-transport';
 const mocks: RecordsByProtocol = {
   pd01: {
     code: 'FAILED',
@@ -260,4 +262,28 @@ test('incremental framing preserves split UTF-8, packed frames and a reused netw
   }
   expect(result).toEqual([large, second]);
   expect(() => decoder(() => {})(Buffer.from([0, 0, 0, 1, 255]))).toThrow();
+});
+
+test('large local replies fit without increasing the unauthenticated or request frame limit', async () => {
+  await withTempDirectory(async (dir) => {
+    const root = realpathSync(dir),
+      secret = Buffer.alloc(32, 7);
+    const value = { patch: '+中文🌧\n'.repeat(195000) };
+    expect(Buffer.byteLength(JSON.stringify(value))).toBeGreaterThan(2 * 1024 * 1024);
+    expect(() => frame(value)).toThrow('BUDGET');
+    let calls = 0;
+    const close = await listen(root, secret, async () => {
+      calls++;
+      return value;
+    });
+    try {
+      const req = request('daemon.status', {});
+      await expect(exchange(root, req, Buffer.alloc(32, 9))).rejects.toThrow();
+      expect(calls).toBe(0);
+      expect(await exchange(root, req, secret)).toEqual(value);
+      expect(calls).toBe(1);
+    } finally {
+      await close();
+    }
+  });
 });

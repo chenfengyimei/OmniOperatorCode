@@ -998,7 +998,9 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
     const call = await open(root, p.id, p.info.revision);
     await call(local());
     const files = ['a.js', 'b.js', 'c.js', 'd.js', 'test.js'];
-    for (const file of files) writeFileSync(join(path, file), 'throw Error("not run");');
+    // Each source and the combined scope exceed the former admission caps.
+    for (const file of files)
+      writeFileSync(join(path, file), '// ' + '大'.repeat(5500) + '\nthrow Error("not run");');
     const guest = path + '-dedicated';
     mkdirSync(guest, { mode: 0o700 });
     syntheticEngine(root, guest);
@@ -1040,7 +1042,7 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         files,
         issue,
         tools,
-        available: check === 0 ? 8 : 10,
+        available: check === 0 ? 32 : 48,
         covered: check === 0 ? ['a.js'] : [],
         required: files.slice(0, check === 0 ? 2 : 4),
       });
@@ -1068,7 +1070,7 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         issue: 'none',
         requests: 10,
         tools: 9,
-        available: 10,
+        available: 48,
       });
     }
     expect(await call({ action: 'usage' })).toMatchObject({ usage: { tokens: 0, requests: 0, reserved: 0 } });

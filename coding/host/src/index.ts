@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { staging, observations } from './staging.js';
-import { readResult } from './result.js';
+import { staging, observations, snapshots } from './staging.js';
+import { readCandidateState, readResult } from './result.js';
 export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
 import { validate } from '@omnioperator/cp-contracts';
@@ -32,11 +32,52 @@ type Pending = {
   compact?: boolean;
   change?: Change;
   patch?: string;
+  read?: { offset: number; limit: number; total: number };
   revision: number;
 };
 const hex = /^[a-f0-9]{64}$/;
-function exact(a: unknown, b: unknown) {
-  must(hash(a) === hash(b), 'UNKNOWN');
+// Keep the projected JSON envelope within RT04's 65536 character ceiling even
+// when source text contains many quotes and backslashes. Callers can page
+// through a file with the returned `next` cursor.
+const maxReadWindow = 16 * 1024;
+const defaultReadWindow = 12 * 1024;
+const continuation = (value: number) => (value & 0xc0) === 0x80;
+function readWindow(
+  text: string,
+  offset = 0,
+  limit = defaultReadWindow,
+  pageBytes?: number,
+): { value: string; offset: number; limit: number; end: number; total: number } {
+  const bytes = Buffer.from(text, 'utf8');
+  must(Number.isSafeInteger(offset) && offset >= 0 && offset <= bytes.length, 'INVALID');
+  must(Number.isSafeInteger(limit) && limit > 0 && limit <= maxReadWindow, 'INVALID');
+  // Cursors are byte offsets. Normalize both ends so a page never splits a
+  // UTF-8 code point. If the requested page is smaller than one code point,
+  // return that code point so a caller can still make progress.
+  let start = offset;
+  while (start > 0 && start < bytes.length && continuation(bytes[start] ?? 0)) start--;
+  let end = Math.min(bytes.length, start + limit);
+  while (end > start && end < bytes.length && continuation(bytes[end] ?? 0)) end--;
+  if (end === start && start < bytes.length) {
+    end++;
+    while (end < bytes.length && continuation(bytes[end] ?? 0)) end++;
+  }
+  const value = bytes.subarray(start, end).toString('utf8');
+  // RT09 counts the serialized message, including the two nested JSON
+  // strings. Apply the model's page budget before sending the guest a byte
+  // range. The same range must be used when authenticating its receipt.
+  const view = JSON.stringify({ text: value });
+  if (
+    limit > 4 &&
+    (Buffer.byteLength(view) > 12 * 1024 ||
+      (pageBytes !== undefined &&
+        Buffer.byteLength(JSON.stringify({ content: JSON.stringify({ untrustedData: view }) })) > pageBytes))
+  )
+    return readWindow(text, start, Math.floor(limit / 2), pageBytes);
+  return { value, offset: start, limit, end, total: bytes.length };
+}
+function exact(actual: unknown, expected: unknown) {
+  must(hash(actual) === hash(expected), 'UNKNOWN');
 }
 const fields = {
   read: ['file'],
@@ -49,16 +90,31 @@ function spec(name: Name) {
   return {
     name,
     description: {
-      read: 'Read a relative UTF-8 file and its current digest.',
+      read: 'Read a UTF-8 file and its digest. Use next as the byte offset of the next page, until next reaches total.',
       edit: 'Replace unique text after a read. Supply its expected digest.',
       test: 'Run a named test suite against the current candidate.',
     }[name],
     parameters: JSON.stringify({
       type: 'object',
       additionalProperties: false,
-      properties: Object.fromEntries(
-        keys.map((k) => [k, { type: 'string', maxLength: 2048, minLength: k === 'after' ? 0 : 1 }]),
-      ),
+      properties: Object.fromEntries([
+        ...keys.map((k) => [
+          k,
+          {
+            type: 'string',
+            // RT04 keeps one call below its 16,384 character wire limit. Larger files
+            // are handled as several exact edits with a fresh digest each.
+            maxLength: k === 'after' ? 10000 : 4096,
+            minLength: k === 'after' ? 0 : 1,
+          },
+        ]),
+        ...(name === 'read'
+          ? [
+              ['offset', { type: 'integer', minimum: 0, maximum: 1_048_576 }],
+              ['limit', { type: 'integer', minimum: 1, maximum: maxReadWindow }],
+            ]
+          : []),
+      ]),
       required: keys,
     }),
   };
@@ -66,6 +122,8 @@ function spec(name: Name) {
 /** Trusted assembly for one worker and one bounded candidate. Never return this object to a model. */
 export function createCodingHost(input: Options) {
   const { host, client, grantId, targetId, current, now, outputs } = input;
+  const snapshot = snapshots.get(input.entries);
+  if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
   const ledger = input.ledger;
@@ -83,27 +141,73 @@ export function createCodingHost(input: Options) {
   const targets = new Map<string, string>();
   const pending = new Map<string, Pending>(),
     results = new Map<string, Proof & { view: string; kind: Name }>();
+  // A container invocation starts from immutable inputs. Persisting this
+  // private state file in the bound output directory carries the current
+  // candidate to the next invocation without putting a whole source tree in
+  // every request frame.
+  const stateFile = snapshot ? 'candidate-state.json' : undefined;
+  let stateDigest: string | undefined;
   const fileEntries = () => tree.list().map((p) => [p, tree.read(p)] as const);
+  function sameEntries(actual: unknown, expected: readonly FileEntry[]) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+    const map = new Map<string, string>();
+    for (const item of actual) {
+      if (
+        !Array.isArray(item) ||
+        item.length !== 2 ||
+        typeof item[0] !== 'string' ||
+        typeof item[1] !== 'string' ||
+        map.has(item[0])
+      )
+        return false;
+      map.set(item[0], item[1]);
+    }
+    return expected.every(([name, text]) => map.get(name) === text) && map.size === expected.length;
+  }
+  function verifyState(expected: readonly FileEntry[]) {
+    if (!stateFile) return;
+    const state = readCandidateState(outputs, id);
+    must(sameEntries(state.files, expected), 'CONFLICT');
+    stateDigest = state.digest;
+  }
   function build(kind: Name, key: string, raw: Readonly<Record<string, unknown>>): P.Result<P.Request> {
     try {
       must(live() && hex.test(key) && !pending.size && !results.has(key));
+      const keys = Object.keys(raw);
+      const validReadKeys =
+        kind === 'read' &&
+        keys.length >= 1 &&
+        keys.length <= 3 &&
+        keys.every((k) => ['file', 'offset', 'limit'].includes(k));
       must(
-        fields[kind].length === Object.keys(raw).length &&
-          fields[kind].every((k) => Object.hasOwn(raw, k) && typeof raw[k] === 'string'),
+        kind === 'read'
+          ? validReadKeys &&
+              typeof raw['file'] === 'string' &&
+              (raw['offset'] === undefined ||
+                (Number.isSafeInteger(raw['offset']) && (raw['offset'] as number) >= 0)) &&
+              (raw['limit'] === undefined ||
+                (Number.isSafeInteger(raw['limit']) && (raw['limit'] as number) > 0))
+          : fields[kind].length === keys.length &&
+              fields[kind].every((k) => Object.hasOwn(raw, k) && typeof raw[k] === 'string'),
       );
-      const args = raw as Record<string, string>;
+      const args = raw as Record<string, string | number>;
       const files = fileEntries();
-      const requested = kind === 'test' ? files.map((f) => f[0]) : [pathOf(args['file'] ?? '')];
+      const requested = kind === 'test' ? files.map((f) => f[0]) : [pathOf(String(args['file'] ?? ''))];
       const auth = guard.authorize({
         tool: kind,
         mode: kind === 'edit' ? 'write' : 'read',
         paths: requested,
-        inputDigest: hash([raw, tree.digest()]),
+        inputDigest: hash([textDigest(JSON.stringify(raw)), tree.digest()]),
       });
       const info: Pending = { kind, binding: auth.digest, files, revision: tree.revision() };
       const plan: Record<string, unknown> = { key, kind };
+      if (stateFile && stateDigest) {
+        plan['state'] = { file: stateFile, digest: stateDigest };
+      } else if (snapshot) {
+        plan['snapshot'] = { file: 'candidate.json', digest: snapshot.digest };
+      }
       if (kind === 'test') {
-        const suite = args['suite'] ?? '';
+        const suite = String(args['suite'] ?? '');
         must(Object.hasOwn(suites, suite));
         info.suite = suite;
         const command = validate('cp12', suites[suite]);
@@ -115,50 +219,71 @@ export function createCodingHost(input: Options) {
             ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
         );
         plan['command'] = command;
-        plan['files'] = files;
+        // The first invocation receives the authenticated candidate snapshot.
+        // Subsequent invocations receive the state written by the prior guest.
+        // Neither path should duplicate the complete tree in the request frame.
+        if (!snapshot) plan['files'] = files;
       } else {
-        const file = pathOf(args['file'] ?? ''),
+        const file = pathOf(String(args['file'] ?? '')),
           old = tree.read(file);
         info.file = file;
         plan['file'] = file;
-        plan['files'] = [[file, old]];
+        if (kind === 'read') {
+          const window = readWindow(
+            old,
+            typeof args['offset'] === 'number' ? args['offset'] : 0,
+            typeof args['limit'] === 'number' ? args['limit'] : defaultReadWindow,
+            snapshot?.pageBytes,
+          );
+          info.read = { offset: window.offset, limit: window.limit, total: window.total };
+          plan['offset'] = window.offset;
+          plan['limit'] = window.limit;
+        }
+        if (!snapshot) plan['files'] = [[file, old]];
         if (kind === 'edit') {
           const change: Change = {
             kind: 'edit',
-            value: validate('cp10', {
+            // The tree validates every CP10 fragment before registration.
+            value: {
               path: file,
-              expected: args['expected'],
-              before: args['before'],
-              after: args['after'],
-            }),
+              expected: raw['expected'] as string,
+              before: raw['before'] as string,
+              after: raw['after'] as string,
+            },
           };
           const preview = tree.preview(key, [change]);
           info.change = change;
           info.patch = preview.digest;
           info.files = preview.files;
-          plan['old'] = old;
-          plan['updated'] = new Map(preview.files).get(file);
+          // The candidate snapshot already carries the original file. Send
+          // only the exact edit fragment to the guest instead of duplicating
+          // both the old and the complete updated file in the execution frame.
+          plan['before'] = args['before'];
+          plan['after'] = args['after'];
         }
       }
       if (kind !== 'test') {
         const file = info.file;
         must(file);
-        const text = new Map(info.files).get(file);
+        const fullText = new Map(info.files).get(file);
+        const text =
+          kind === 'read' && info.read && fullText !== undefined
+            ? readWindow(fullText, info.read.offset, info.read.limit).value
+            : fullText;
         must(text !== undefined);
         if (Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000) {
           // A compact stopped receipt must still agree with the exact authorized snapshot.
-          if (kind === 'read')
-            must(
-              Buffer.byteLength(JSON.stringify({ file, digest: textDigest(text), text })) <= 8192,
-              'LIMIT',
-            );
+          // Large file results use the bounded digest receipt. The full text is
+          // rehydrated from the immutable host tree after the guest proves that
+          // the exact bytes were observed. Do not reject a valid source merely
+          // because the compact receipt was selected.
           plan['receipt'] = 'sha256-v1';
           info.compact = true;
         }
       }
       const arg = JSON.stringify(plan);
-      must(Buffer.byteLength(arg) < 24000, 'LIMIT');
-      const chunks = arg.match(/.{1,1800}/gu);
+      must(Buffer.byteLength(arg) <= 60000, 'LIMIT');
+      const chunks = arg.match(/.{1,1800}/gsu);
       must(chunks && chunks.join('') === arg);
       const accepted = host.register({
         subject,
@@ -205,7 +330,10 @@ export function createCodingHost(input: Options) {
         pending.set(key, info);
       }
       return accepted;
-    } catch {
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : '';
+      if (reason === 'STALE' || reason === 'AMBIGUOUS' || reason === 'CONFLICT') return P.fail('CONFLICT');
+      if (reason === 'LIMIT' || reason === 'INVALID') return P.fail(reason);
       return P.fail('DENIED');
     }
   }
@@ -227,24 +355,47 @@ export function createCodingHost(input: Options) {
           (raw.status === 'inconclusive' || (raw.status === 'passed') === (raw.exit === 0)),
       );
       exact(raw, { status: raw.status, exit: raw.exit, outputDigest: raw.outputDigest });
+      // Tests also run against the candidate snapshot. Verify the state file
+      // before accepting their receipt so a tampered or stale state cannot be
+      // carried into the next read/edit invocation.
+      verifyState(fileEntries());
       view = JSON.stringify({ ...raw, candidate: tree.digest() });
     } else {
       const file = p.file;
       must(file);
-      const text = new Map(p.files).get(file);
-      must(text !== undefined);
+      const fullText = new Map(p.files).get(file);
+      must(fullText !== undefined);
+      const text =
+        kind === 'read' && p.read ? readWindow(fullText, p.read.offset, p.read.limit).value : fullText;
       exact(
         raw,
         p.compact
           ? { file, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') }
           : { file, text },
       );
+      // The guest must have persisted exactly the candidate that this host
+      // operation authorizes.  This check prevents a stale initial snapshot
+      // or an unrelated output file from being accepted as current state.
+      verifyState(p.files);
       if (p.change && p.patch) tree.commit(key, [p.change], p.revision, p.patch);
       const observation = tree.observe(file);
+      const next = p.read ? Math.min(p.read.total, p.read.offset + Buffer.byteLength(text)) : undefined;
       view = JSON.stringify({
         file,
         digest: observation.digest,
-        ...(kind === 'read' ? { text: tree.read(file) } : { candidate: tree.digest() }),
+        ...(kind === 'read'
+          ? {
+              ...(p.read && p.read.total > Buffer.byteLength(text)
+                ? {
+                    offset: p.read.offset,
+                    next,
+                    total: p.read.total,
+                    partDigest: createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex'),
+                  }
+                : {}),
+              text,
+            }
+          : { candidate: tree.digest() }),
       });
     }
     ledger?.settle(key, guard.binding, proof.operationId, proof.digest, tree.digest());

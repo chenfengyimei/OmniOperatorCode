@@ -113,6 +113,47 @@ export function promptParts(request: Request) {
 export function attachHistory(request: Request, ctx: PromptContext, include = true) {
   const { system, tools, messages, output } = promptParts(request);
   let room = Math.min(ctx.tuning.window, ctx.remaining()) - system - tools - messages - output;
+  // Product instructions and steering are appended after RT09. If they no
+  // longer fit, drop only older complete, successful tool pairs. Keep the
+  // latest result and every user message, including late corrections.
+  if (room < 0) {
+    const next = request.messages.slice();
+    const last = next.findLastIndex((m) => m.role === 'tool');
+    const note = '\nEarlier tool exchanges were omitted. Re-read missing facts before acting.';
+    const first = next[0];
+    requireThat(first?.role === 'system' && first.content.length + note.length <= 65536, 'BUDGET');
+    next[0] = { ...first, content: first.content + note };
+    room -= promptBytes(next[0].content) - promptBytes(first.content);
+    const omitted = new Set<number>();
+    for (let i = 1; i + 1 < last && room < 0; i++) {
+      const m = next[i],
+        reply = next[i + 1];
+      const call = m?.calls?.[0];
+      if (
+        m?.role !== 'assistant' ||
+        !call ||
+        m.calls?.length !== 1 ||
+        reply?.role !== 'tool' ||
+        reply.callId !== call.id
+      )
+        continue;
+      try {
+        const result = JSON.parse(reply.content);
+        if (
+          result.callId !== call.id ||
+          result.status !== 'ok' ||
+          !['none', 'applied'].includes(result.effect)
+        )
+          continue;
+      } catch {
+        continue;
+      }
+      omitted.add(i);
+      omitted.add(i + 1);
+      room += promptParts({ ...request, tools: [], messages: [m, reply] }).tools;
+    }
+    request = { ...request, messages: next.filter((_, index) => !omitted.has(index)) };
+  }
   requireThat(room >= 0, 'BUDGET');
   const history = include ? ctx.history : [];
   let first = history.length;

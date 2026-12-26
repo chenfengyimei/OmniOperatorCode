@@ -53,13 +53,15 @@ export function project(
     const value = read({ key: t.key, operationId: t.operationId, digest: t.result.digest });
     if (value === undefined) continue;
     ensure(
-      typeof value === 'string' && value.isWellFormed() && new TextEncoder().encode(value).length <= 8192,
+      typeof value === 'string' && value.isWellFormed() && new TextEncoder().encode(value).length <= 60000,
       'LIMIT',
     );
+    const projected = JSON.stringify({ ...t.result, untrustedData: value });
+    ensure(new TextEncoder().encode(projected).length <= 65536, 'LIMIT');
     assertSafe(value);
     out[i] = {
       runId,
-      message: { ...item.message, content: JSON.stringify({ ...t.result, untrustedData: value }) },
+      message: { ...item.message, content: projected },
     };
   }
   return out;

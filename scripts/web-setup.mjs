@@ -43,7 +43,8 @@ let daemon, web, client, browser, page;
 let stage = 'start';
 try {
   for (const dir of [first, second, guest]) mkdirSync(dir, { mode: 0o700 });
-  save(join(first, 'main.js'), 'export const a = 2;');
+  // The settings picker and the host must both admit a real source over 20 KiB.
+  save(join(first, 'main.js'), 'export const a = 2;\n' + '// 功能模块🌲\n'.repeat(1250));
   if (!empty) save(join(second, 'index.js'), 'export const b = 3;');
   save(join(first, 'check.mjs'), 'import "./main.js";');
   save(

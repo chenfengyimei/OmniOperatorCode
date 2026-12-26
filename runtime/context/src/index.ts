@@ -110,6 +110,7 @@ export async function context(input: ContextInput, summarize?: Summarize) {
       const compact: Record<string, unknown> = { truncated: true, digest: hash(m.content) };
       try {
         const receipt = JSON.parse(m.content);
+        if (receipt?.callId === m.callId) compact['callId'] = m.callId;
         for (const key of ['status', 'effect', 'code']) {
           const field = receipt?.[key];
           if (typeof field === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(field)) compact[key] = field;
@@ -122,6 +123,37 @@ export async function context(input: ContextInput, summarize?: Summarize) {
     }
   }
   messages = view(0);
+  if (fits(messages)) return finish(messages, 0);
+  // A completed call can contain a large replacement. Re-sending that
+  // argument in every later request can crowd out the next read or check.
+  // Keep the paired receipt and small scalar selectors in the prompt. The
+  // journal and the executable intent always retain the original arguments.
+  for (const g of groups) {
+    if (!g.current || !g.messages[0]?.calls) continue;
+    for (const [i, call] of g.messages[0].calls.entries()) {
+      const result = g.messages[i + 1];
+      if (call.arguments.length < 1024 || result?.role !== 'tool') continue;
+      try {
+        const receipt = JSON.parse(result.content);
+        if (receipt.callId !== call.id || receipt.effect === 'unknown' || receipt.status !== 'ok') continue;
+        const args = JSON.parse(call.arguments);
+        const selectors = Object.entries(args).filter(
+          ([, value]) =>
+            typeof value === 'number' ||
+            typeof value === 'boolean' ||
+            (typeof value === 'string' && value.length <= 256),
+        );
+        const compact = JSON.stringify({
+          ...Object.fromEntries(selectors),
+          truncated: true,
+          argumentsDigest: hash(call.arguments),
+        });
+        if (compact.length < call.arguments.length) call.arguments = compact;
+      } catch {
+        // Non-JSON exchanges cannot be summarized as structured calls.
+      }
+    }
+  }
   if (fits(messages)) return finish(messages, 0);
   // Retain every current instruction and the most recent complete exchange.
   const mandatory = groups.filter(

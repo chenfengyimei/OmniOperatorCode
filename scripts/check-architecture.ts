@@ -343,6 +343,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/engineering-host/inputs-v1' &&
         local(target) === 'coding/host/src/inputs-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/engineering-host/snapshot-v1' &&
+        local(target) === 'coding/host/src/snapshot-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/engineering-host/workspace-v1' &&
         local(target) === 'coding/host/src/workspace-v1.ts' &&
         (['coding-pack', 'tests'].includes(layer.name) ||

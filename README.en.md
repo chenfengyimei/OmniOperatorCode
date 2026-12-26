@@ -129,7 +129,7 @@ Super is the initial default. Once the first message is accepted, a Super conver
 
 - The workbench runs locally. A remote provider receives approved messages, file contents and conversation context. Providers may charge for requests. Local model servers can also forward data. Never share the one-time launch file or expose the local port.
 - Coding tasks require a dedicated execution environment. macOS ARM64 uses Lima/VZ, Windows x64 requires WSL2 with systemd, and Linux needs a dedicated engine. Initial setup may download dependencies. Chat is available independently.
-- In an empty project, the first development turn creates one self-contained file under 3,600 bytes. Automatic multi-file tasks can target two to eight indexed JS/TS, Python or C/C++ files that share a compatible check. Each file must also be under 3,600 bytes. Syntax checks alone do not establish application correctness.
+- In an empty project, the first development turn creates one self-contained file. Automatic multi-file tasks can target two to eight indexed JS/TS, Python or C/C++ files that share a compatible check. Workers can read files in pages and apply successive edits. Each file can contain up to 1 MiB, with a 4 MiB limit on the serialized candidate including metadata. Syntax checks alone do not establish application correctness.
 - If a write is uncertain, inspect the original operation before trying again. See the [workbench manual](docs/specifications/WEB.md), [platform evidence](docs/acceptance/WEB.md) and [known risks](docs/risks/REGISTER.md) in Chinese.
 
 ## Development

@@ -1,4 +1,4 @@
-import { publicPath } from '@omnioperator/product-core';
+import { caps, publicPath } from '@omnioperator/product-core';
 
 // Detect explicit file instructions only in this turn. Neither an attached
 // excerpt nor a previous user's message may select a new writable path.
@@ -185,7 +185,7 @@ export function targetMismatch(
     if (content === undefined || content.includes('[New text file]') || content.includes('\0'))
       return 'TARGET_CONTENT';
     const n = textRows(content);
-    if (!n || (target.lines && n !== target.lines) || Buffer.byteLength(content) >= 3600)
+    if (!n || (target.lines && n !== target.lines) || Buffer.byteLength(content) > caps.chunk)
       return 'TARGET_CONTENT';
   }
   return;

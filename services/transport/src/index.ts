@@ -58,21 +58,30 @@ export function key(root: string, create = false) {
   );
   return readFileSync(file);
 }
-export function frame(value: unknown) {
+// The existing single-frame format also carries large code reviews when a
+// local client opts in. Server input and the public codec keep the PD bound.
+const responseLimit = 16 * 1024 * 1024;
+function encode(value: unknown, limit: number) {
   const data = Buffer.from(JSON.stringify(value));
-  requireThat(data.length > 0 && data.length <= frameLimit);
+  requireThat(data.length > 0 && data.length <= limit, 'BUDGET');
   const header = Buffer.alloc(4);
   header.writeUInt32BE(data.length);
   return Buffer.concat([header, data]);
 }
+export function frame(value: unknown) {
+  return encode(value, frameLimit);
+}
 export function decoder(accept: (value: unknown) => void) {
+  return decodeFrames(accept, () => frameLimit);
+}
+function decodeFrames(accept: (value: unknown) => void, limit: () => number) {
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   const header = Buffer.allocUnsafe(4);
   let filled = 0,
     expected = 0;
   let partial: Buffer | undefined;
   return (data: Buffer) => {
-    requireThat(filled + data.length <= frameLimit + 4);
+    requireThat(filled + data.length <= limit() + 4);
     let offset = 0;
     while (offset < data.length) {
       if (filled < 4) {
@@ -82,7 +91,7 @@ export function decoder(accept: (value: unknown) => void) {
         offset += n;
         if (filled < 4) return;
         expected = header.readUInt32BE();
-        requireThat(expected > 0 && expected <= frameLimit);
+        requireThat(expected > 0 && expected <= limit());
       }
       const remaining = expected + 4 - filled;
       const n = Math.min(remaining, data.length - offset);
@@ -112,8 +121,8 @@ export function decoder(accept: (value: unknown) => void) {
     }
   };
 }
-function reader(socket: Socket, accept: (v: unknown) => void) {
-  const decode = decoder(accept);
+function reader(socket: Socket, accept: (v: unknown) => void, limit = () => frameLimit) {
+  const decode = decodeFrames(accept, limit);
   socket.setTimeout(15000, () => socket.destroy());
   socket.on('data', (data) => {
     try {
@@ -158,12 +167,14 @@ export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRe
     const challenge = nonce();
     let used = false;
     let hello = false;
+    let replyLimit = frameLimit;
     reader(socket, (v) => {
       requireThat(!used, 'DENIED');
       const msg = fields(v);
       if (!hello) {
         const client = msg['nonce'];
         requireThat(typeof client === 'string' && /^[0-9a-f]{48}$/.test(client), 'DENIED');
+        if (msg['replyLimit'] === responseLimit) replyLimit = responseLimit;
         hello = true;
         socket.write(frame({ challenge, proof: mac(secret, 'hello', client, challenge) }));
         return;
@@ -173,7 +184,10 @@ export async function listen(root: string, secret: Buffer, dispatch: (r: LocalRe
       requireThat(authentic(msg['proof'], mac(secret, 'request', challenge, request)), 'DENIED');
       if (publicationRequest(request)) socket.setTimeout(150000);
       const send = (payload: unknown) => {
-        const encoded = frame({ payload, proof: mac(secret, 'result', challenge, request, payload) });
+        const encoded = encode(
+          { payload, proof: mac(secret, 'result', challenge, request, payload) },
+          replyLimit,
+        );
         if (!socket.destroyed) socket.end(encoded);
       };
       const id = fields(request)['id'];
@@ -206,7 +220,7 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
   return new Promise((ok, no) => {
     const socket = connect(address(root));
     const client = nonce();
-    socket.write(frame({ nonce: client }));
+    socket.write(frame({ nonce: client, replyLimit: responseLimit }));
     let challenge = '';
     let settled = false;
     const disconnected = () => {
@@ -216,31 +230,35 @@ export function exchange(root: string, request: LocalRequest, secret = key(root)
     };
     socket.on('error', disconnected);
     socket.once('close', disconnected);
-    reader(socket, (v) => {
-      requireThat(!settled, 'DENIED');
-      const msg = fields(v);
-      if (!challenge) {
-        const c = msg['challenge'];
-        requireThat(typeof c === 'string' && /^[0-9a-f]{48}$/.test(c), 'DENIED');
-        requireThat(authentic(msg['proof'], mac(secret, 'hello', client, c)), 'DENIED');
-        challenge = c;
-        if (publicationRequest(request)) socket.setTimeout(150000);
-        socket.write(frame({ request, proof: mac(secret, 'request', challenge, request) }));
-        return;
-      }
-      const res = fields(msg['payload']);
-      requireThat(
-        authentic(msg['proof'], mac(secret, 'result', challenge, request, res)) &&
-          res['id'] === request.id &&
-          res['jsonrpc'] === '2.0',
-        'DENIED',
-      );
-      const error = res['error'] ? fault(Error(String(fields(res['error'])['message']))) : undefined;
-      socket.end();
-      settled = true;
-      if (error) no(Error(error));
-      else ok(res['result']);
-    });
+    reader(
+      socket,
+      (v) => {
+        requireThat(!settled, 'DENIED');
+        const msg = fields(v);
+        if (!challenge) {
+          const c = msg['challenge'];
+          requireThat(typeof c === 'string' && /^[0-9a-f]{48}$/.test(c), 'DENIED');
+          requireThat(authentic(msg['proof'], mac(secret, 'hello', client, c)), 'DENIED');
+          challenge = c;
+          if (publicationRequest(request)) socket.setTimeout(150000);
+          socket.write(frame({ request, proof: mac(secret, 'request', challenge, request) }));
+          return;
+        }
+        const res = fields(msg['payload']);
+        requireThat(
+          authentic(msg['proof'], mac(secret, 'result', challenge, request, res)) &&
+            res['id'] === request.id &&
+            res['jsonrpc'] === '2.0',
+          'DENIED',
+        );
+        const error = res['error'] ? fault(Error(String(fields(res['error'])['message']))) : undefined;
+        socket.end();
+        settled = true;
+        if (error) no(Error(error));
+        else ok(res['result']);
+      },
+      () => (challenge ? responseLimit : frameLimit),
+    );
   });
 }
 export function request(method: RpcRequest['method'], params: unknown) {

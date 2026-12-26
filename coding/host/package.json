@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./snapshot-v1": {
+      "types": "./src/snapshot-v1.ts",
+      "import": "./dist/snapshot-v1.js"
+    },
     "./task-tools-v1": {
       "types": "./src/task-tools-v1.ts",
       "import": "./dist/task-tools-v1.js"

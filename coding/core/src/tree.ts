@@ -72,8 +72,37 @@ export function newline(text: string) {
         ? 'lf'
         : 'none';
 }
+// A single CP10 wire string is also subject to P01's 16 KiB byte limit.
+// Validate long local replacements as a sequence of bounded CP10 fragments.
+// Apply their concatenation once against the original unique observation.
+function localEdit(raw: Edit) {
+  const field = raw && Object.getOwnPropertyDescriptor(raw, 'after');
+  if (!field?.enumerable || typeof field.value !== 'string' || field.value.length <= 4096)
+    return validate('cp10', raw);
+  const body: string = field.value;
+  must(
+    !Array.isArray(raw) &&
+      body.length <= 2 * 65536 &&
+      body.isWellFormed() &&
+      Array.from(body).length <= 65536,
+    'INVALID',
+  );
+  const parts = body.match(/.{1,4096}/gsu);
+  must(parts?.length, 'INVALID');
+  // Preserve property descriptors so getters, hidden keys and extra fields
+  // receive the same rejection as a small edit. Never invoke them by spread.
+  const first = validate(
+    'cp10',
+    Object.create(Object.getPrototypeOf(raw), {
+      ...Object.getOwnPropertyDescriptors(raw),
+      after: { enumerable: true, value: parts[0] },
+    }),
+  );
+  for (const after of parts.slice(1)) validate('cp10', { ...first, after });
+  return { ...first, after: body };
+}
 export function replaceExact(text: string, raw: Edit) {
-  const op = validate('cp10', raw);
+  const op = localEdit(raw);
   must(op.expected === textDigest(text), 'STALE');
   const bom = text.startsWith('\uFEFF');
   const style = newline(text);
@@ -198,7 +227,23 @@ export function openTree(
     };
   }
   function commit(key: string, changes: readonly Change[], base: number, digest: string) {
-    const intent = hash([actor, workspace, base, changes, digest]);
+    // P01 limits one canonical string to 16 KiB. Hash edit bodies in
+    // Unicode-safe chunks, preserving the full intent for idempotency.
+    const compact = changes.map((change) =>
+      change.kind === 'edit'
+        ? {
+            kind: change.kind,
+            value: {
+              ...change.value,
+              before: textDigest(change.value.before),
+              after: textDigest(change.value.after),
+            },
+          }
+        : change.kind === 'create'
+          ? { ...change, text: textDigest(change.text) }
+          : change,
+    );
+    const intent = hash([actor, workspace, base, compact, digest]);
     const old = done.get(key);
     if (old) {
       must(old.digest === intent, 'CONFLICT');

@@ -1,3 +1,4 @@
+import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,6 +40,8 @@ import {
   creationTarget,
   fixedSuite,
   groupSuite,
+  maxBuildFileBytes,
+  fitsCandidate,
   starterBase,
   starterFile,
   testEntry,
@@ -142,7 +145,10 @@ export function prepareBuild(
     (!journal ||
       !managedDeclaration(cfg) ||
       !ownsDefault(journal, directory, raw) ||
-      (!fresh && !index.some((item) => item.file === namedText.file && item.size > 0 && item.size < 3600)))
+      (!fresh &&
+        !index.some(
+          (item) => item.file === namedText.file && item.size > 0 && item.size <= maxBuildFileBytes,
+        )))
   )
     throw new TargetError('TARGET_SCOPE');
   // A temporary group is limited to files named by the current request.
@@ -159,7 +165,9 @@ export function prepareBuild(
   if (
     group &&
     (!groupCheck ||
-      !group.every((f) => index.some((item) => item.file === f && item.size > 0 && item.size < 7400)))
+      !group.every((f) =>
+        index.some((item) => item.file === f && item.size > 0 && item.size <= maxBuildFileBytes),
+      ))
   )
     throw new TargetError('TARGET_SCOPE');
   const files = group ?? (scopedText ? [namedText.file] : config.files);
@@ -181,9 +189,8 @@ export function prepareBuild(
     }
     if (config.starter) return starterBase(p.path, f, index);
     const old = index.find((v) => v.file === f);
-    requireThat(old && old.size < 7400, 'CONFLICT');
+    requireThat(old && old.size <= maxBuildFileBytes, 'CONFLICT');
     const text = readItem(p.path, old, identities[index.indexOf(old)]).text;
-    requireThat(Buffer.byteLength(JSON.stringify({ file: f, text, digest: old.digest })) <= 7800, 'BUDGET');
     return [f, text];
   });
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
@@ -205,7 +212,7 @@ export function prepareBuild(
     extras.push(e.kind === 'skill' ? 'skill' : 'mcp_query');
   }
   if (cfg['language'] === 'clangd') extras.push('symbols', 'definition');
-  requireThat(Buffer.byteLength(JSON.stringify(entries)) < 20000, 'BUDGET');
+  requireThat(fitsCandidate(entries), 'BUDGET');
   requireThat(workspaceRevision > 0, 'CONFLICT');
   if (recheck) {
     const { files, check } = recheck;
@@ -216,10 +223,10 @@ export function prepareBuild(
         files.every(
           ([name, content], i) =>
             entries[i]?.[0] === name &&
-            Buffer.byteLength(content) < 7400 &&
+            Buffer.byteLength(content) <= maxBuildFileBytes &&
             (entries[i]?.[1] === content || writable.includes(name)),
         ) &&
-        Buffer.byteLength(JSON.stringify(files)) < 20000,
+        fitsCandidate(files),
       'CONFLICT',
     );
     entries.splice(0, entries.length, ...files);
@@ -303,13 +310,17 @@ export function engineeringLimits(
   files = 1,
   window = defaults.window,
 ) {
-  const tools = Math.max(extended ? 8 : 6, 2 * Math.min(files, maxTeamSize) + 2);
+  // A read/edit/test cycle is often repeated several times on one file. The
+  // previous 6–8 tool ceiling made an otherwise healthy build stop after a
+  // handful of small edits. Keep the protocol's bounded upper range while
+  // giving ordinary multi-file work enough room to finish in one run.
+  const tools = Math.min(128, Math.max(extended ? 32 : 24, 8 * Math.min(files, maxTeamSize) + 16));
   // OW24 is a closed scheduling budget. Only the runtime limits carry the
   // provider's per-response cap, including for the Main planning request.
   const perRun: Options['perRun'] = {
-    tokens: 65536,
-    costMicros: Math.ceil((65536 * s.rate) / 1000000) + 16,
-    steps: tools + 2,
+    tokens: 262144,
+    costMicros: Math.ceil((262144 * s.rate) / 1000000) + 16,
+    steps: Math.min(256, tools + 8),
     tools,
   };
   const limits = {
@@ -327,7 +338,7 @@ export function engineeringLimits(
 // Synthetic read/edit decisions consume execution steps, not provider
 // requests. Keep the guest and host on the same bounded frame allowance.
 export function decisionLimit(spec: Pick<Plan['spec'], 'writable'>) {
-  return Math.max(12, 2 * Math.min(spec.writable.length, maxTeamSize) + 6);
+  return Math.min(256, Math.max(32, 8 * Math.min(spec.writable.length, maxTeamSize) + 16));
 }
 export function requiredRequests(spec: Plan['spec'], text: string) {
   const groups = taskGroups(spec, text).length;
@@ -421,7 +432,30 @@ export async function build(
   const { spec, content, chunks } = plan;
   requireThat(!spec.direct || (!spec.mandate && !spec.independentReview), 'DENIED');
   const { image, executableDigest } = spec;
-  const expires = Math.min(spec.expires, Date.now() + 120000);
+  const ticket = checkRecord('pd12', db.need('approval', id));
+  requireThat(
+    ticket.run === id &&
+      ticket.project === db.project &&
+      ticket.action === 'execute' &&
+      ticket.state === 'approved' &&
+      ticket.expires > Date.now(),
+    'DENIED',
+  );
+  // Reconstruct the pinned source from the already authenticated content
+  // parts before opening the container. This lets the guest receive one
+  // immutable snapshot while the later channel read still verifies the same
+  // parts and tree digest.
+  const initialEntries: FileEntry[] = content.map((file, i) => {
+    const name = spec.files[i],
+      bytes = chunks.get(file.name);
+    requireThat(name && bytes && hash(['content', name]) === file.name, 'CONFLICT');
+    return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
+  });
+  requireThat(treeDigest(initialEntries) === spec.base, 'CONFLICT');
+  // The environment declaration remains the outer deadline. A two-minute
+  // process-wide cap made long but bounded projects fail between ordinary
+  // read/edit/test cycles even when their approval was still valid.
+  const expires = Math.min(spec.expires, ticket.expires, Date.now() + 300000);
   const live = () =>
     Date.now() < expires &&
     !signal.aborted &&
@@ -456,9 +490,20 @@ export async function build(
     new URL('./development-guest.js', import.meta.resolve('@omnioperator/sb-providers')),
   );
   writeFileSync(join(root, 'start.mjs'), guest, { flag: 'wx', mode: 0o600 });
+  // Keep the authenticated candidate in one immutable input. Tool plans can
+  // then reference this snapshot instead of duplicating a large file in every
+  // request frame.
+  // Reserve room for output, the assignment, tool definitions and the
+  // developer instructions. Narrow windows need smaller authenticated pages.
+  const pageBytes = Math.min(
+    16384,
+    Math.max(512, Math.floor((spec.context?.window ?? defaults.window) / 2) - 3072),
+  );
+  const candidateSnapshot = snapshotInput(initialEntries, pageBytes);
+  writeFileSync(join(root, 'candidate.json'), candidateSnapshot, { flag: 'wx', mode: 0o600 });
   const options = {
     root,
-    inputs: ['start.mjs'],
+    inputs: ['start.mjs', 'candidate.json'],
     image,
     executableDigest,
     spaceId: id,
@@ -468,15 +513,6 @@ export async function build(
   const probe = await openContainer(options);
   requireThat(probe.ok, 'UNAVAILABLE');
   const { workspace, identity, inputDigest } = probe.value;
-  const ticket = checkRecord('pd12', db.need('approval', id));
-  requireThat(
-    ticket.run === id &&
-      ticket.project === db.project &&
-      ticket.action === 'execute' &&
-      ticket.state === 'approved' &&
-      ticket.expires > Date.now(),
-    'DENIED',
-  );
   const ref: ExecutionRef = {
     version: '4.0.0',
     project: db.project,
@@ -521,9 +557,15 @@ export async function build(
       ];
     });
     requireThat(treeDigest(entries) === ref.snapshot, 'CONFLICT');
+    requireThat(
+      entries.length === initialEntries.length &&
+        entries.every(
+          ([name, text], i) => initialEntries[i]?.[0] === name && initialEntries[i]?.[1] === text,
+        ),
+      'CONFLICT',
+    );
   } finally {
     channel.close();
-    chunks.clear();
   }
   const registry = new WorkspaceRegistry(
     take(directoryPort({ pool, scratch, protectedPaths: [storage, database] })),
@@ -630,7 +672,9 @@ export async function build(
     // reservation. Provision for that attempt before starting, never reclaim
     // unknown usage. Tool access and project spend remain independently gated.
     const budget = {
-      tokens: 262144,
+      // OWA reserves each profile separately before release. Model spending
+      // still uses the one product hold and the user's per-turn limits.
+      tokens: perRun.tokens * (replacing ? 4 : spec.independentReview ? 3 : 2),
       costMicros: 4 * perRun.costMicros,
       steps: Math.max(32, (replacing ? 4 : spec.independentReview ? 3 : 2) * perRun.steps),
       tools: perRun.tools * (replacing ? 3 : spec.independentReview ? 2 : 1),
@@ -777,7 +821,7 @@ export async function build(
         grantId: grant.id,
         targetId: 'root',
         outputs: output,
-        entries,
+        entries: initialEntries,
         suites: { unit: spec.suite },
       };
       const base = spec.verification || spec.extras.length ? createCodingHost(options) : pack.attach(options);

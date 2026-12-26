@@ -1,0 +1,241 @@
+import { createHash } from 'node:crypto';
+import { realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { hash, replaceExact, textDigest, treeDigest, type FileEntry } from '@omnioperator/cp-core';
+import { createCodingHost, type Options } from '@omnioperator/engineering-host';
+import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
+import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
+import { digest, ok } from '@omnioperator/protocols';
+import { Catalog } from '@omnioperator/rt-tools';
+import { project } from '@omnioperator/rt-tools/projection-v2';
+import { withTempDirectory } from '@omnioperator/testing';
+
+const sha = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
+
+// Real catalog, admission, ledger, durable vault and rehydration. The private
+// executor below supplies only receipts and files, never a runnable program.
+test.skipIf(process.platform === 'win32')(
+  'paged UTF-8 reads and consecutive edits survive snapshot and vault round trips',
+  async () => {
+    await withTempDirectory(async (directory) => {
+      const root = realpathSync(directory),
+        file = 'src/main.js';
+      const original =
+        '\uFEFFconst first = 1;\r\n' + '/*"\\中文🌲*/\r\n'.repeat(4500) + 'const last = 2;\r\n';
+      const originalTree: FileEntry[] = [
+        [file, original],
+        ['other.js', 'const x = 2;'],
+      ];
+      const scope = {
+        project: 'demo',
+        workspace: 'workspace',
+        assignment: 'task',
+        generation: 1,
+        revision: 1,
+        actor: 'worker',
+        tools: ['read', 'edit', 'test'],
+        read: ['.'],
+        write: [file],
+        expires: Date.now() + 60000,
+        policy: 'demo',
+      };
+      const current = () => hash(scope);
+      const storage = openCandidateWorkspace(scope.project, 'owner', root, {
+        now: Date.now,
+        allow: (binding) => binding === current(),
+      });
+      const pinned = snapshotInput(originalTree, 12288);
+      expect(pinned.length).toBeGreaterThan(65536);
+      let state = pinned.toString('utf8'),
+        edited = original,
+        stale = false;
+      let submitted = 0,
+        step = 0,
+        key = '';
+      let packet: {
+        key: string;
+        kind: string;
+        file: string;
+        offset: number;
+        limit: number;
+        receipt?: string;
+        before: string;
+        after: string;
+      };
+      const options = {
+        scope,
+        current,
+        subject: { spaceId: scope.project, principalId: scope.actor },
+        targetId: 'target',
+        grantId: 'grant',
+        entries: originalTree,
+        outputs: root,
+        now: Date.now,
+        ledger: storage.ledger,
+        suites: {
+          unit: {
+            program: 'node',
+            args: ['--check', file],
+            cwd: '.',
+            shell: false,
+            environmentRefs: [],
+            timeoutMs: 2000,
+          },
+        },
+        host: {
+          register(request: { key: string; args: string[] }) {
+            const parsed = JSON.parse(request.args.join(''));
+            expect(parsed.files).toBeUndefined();
+            expect(parsed[submitted ? 'state' : 'snapshot']).toEqual({
+              file: submitted ? 'candidate-state.json' : 'candidate.json',
+              digest: sha(state),
+            });
+            expect(digest('p15.intent.v3', [hash('seal'), request]).ok).toBe(true);
+            packet = parsed;
+            key = request.key;
+            return ok({
+              key,
+              targetId: 'target',
+              args: { binding: hash('binding') },
+              timeoutMs: 1000,
+              isolation: 'isolated',
+              capability: { name: 'sandbox.run', version: '3.0.0', generation: 1 },
+            });
+          },
+          retire() {},
+        },
+        client: {
+          async submit() {
+            const id = 'op' + ++submitted;
+            expect(packet.key).toBe(key);
+            if (packet.kind === 'edit') edited = edited.replace(packet.before, packet.after);
+            const bytes = Buffer.from(edited);
+            let end = Math.min(bytes.length, packet.offset + packet.limit);
+            if (packet.kind === 'read')
+              while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
+            const part = packet.kind === 'read' ? bytes.subarray(packet.offset, end) : bytes;
+            const result =
+              packet.kind === 'test'
+                ? { status: 'passed', exit: 0, outputDigest: sha('') }
+                : packet.receipt
+                  ? { file, bytes: part.length, sha256: sha(part) }
+                  : { file, text: part.toString() };
+            state = JSON.stringify({ files: [[file, edited], originalTree[1]] });
+            writeFileSync(join(root, 'candidate-state.json'), stale ? pinned : state);
+            const raw = JSON.stringify({ key, result });
+            writeFileSync(join(root, key), raw, { flag: 'wx' });
+            return ok({
+              id,
+              phase: 'completed',
+              cleanup: 'clear',
+              receipt: {
+                operationId: id,
+                reason: 'succeeded',
+                effect: packet.kind === 'edit' ? 'applied' : 'none',
+                result: sha(raw),
+              },
+            });
+          },
+        },
+      } as unknown as Options;
+      try {
+        const job = createCodingHost(options);
+        const catalog = new Catalog(job.bindings);
+        async function perform(name: string, args: Record<string, unknown>, expected = 'ok') {
+          const call = { id: 'call' + ++step, name, arguments: JSON.stringify(args) };
+          const intents = catalog.plan([call], scope.tools, 'run', step);
+          const status = await catalog.advance(
+            intents,
+            1,
+            () => false,
+            () => {},
+          );
+          expect(status).toBe(stale ? 'review' : 'settled');
+          if (stale) return;
+          const result = intents[0]?.result;
+          expect(result?.status, JSON.stringify(result)).toBe(expected);
+          if (expected !== 'ok') return result;
+          const [view] = project(
+            catalog,
+            [{ runId: 'run', message: { role: 'tool', callId: call.id, content: JSON.stringify(result) } }],
+            'run',
+            intents,
+          );
+          if (name === 'read') expect(Buffer.byteLength(JSON.stringify(view?.message))).toBeLessThan(13312);
+          const data = JSON.parse(view?.message.content ?? '{}').untrustedData;
+          return JSON.parse(data);
+        }
+        let full = '',
+          offset = 0;
+        do {
+          const page = await perform('read', { file, offset, limit: 16384 });
+          expect(page.offset).toBe(offset);
+          expect(page.next).toBeGreaterThan(offset);
+          expect(page.total).toBe(Buffer.byteLength(original));
+          expect(page.partDigest).toBe(sha(page.text));
+          expect(page.digest).toBe(textDigest(original));
+          full += page.text;
+          offset = page.next;
+        } while (offset < Buffer.byteLength(original));
+        expect(full).toBe(original);
+        const before = submitted;
+        expect(
+          await perform('edit', { file, before: 'last', after: 'end', expected: hash('stale') }, 'denied'),
+        ).toMatchObject({ code: 'CONFLICT' });
+        expect(submitted).toBe(before);
+        const replacement = '终'.repeat(8900);
+        const first = await perform('edit', {
+          file,
+          before: 'last',
+          after: replacement,
+          expected: textDigest(original),
+        });
+        expect(first.digest).toBe(textDigest(original.replace('last', replacement)));
+        const latest = await perform('read', { file });
+        expect(latest.digest).toBe(first.digest);
+        await perform('edit', { file, before: 'first', after: 'initial', expected: latest.digest });
+        const changed = original.replace('first', 'initial').replace('last', replacement);
+        const restored = storage.restore(key, scope);
+        expect(new Map(restored.files).get(file)).toBe(changed);
+        expect(await perform('test', { suite: 'unit' })).toMatchObject({
+          status: 'passed',
+          candidate: treeDigest(restored.files),
+        });
+        expect(job.inspect().pending).toEqual([]);
+        stale = true;
+        await perform('read', { file });
+        expect(job.inspect().pending).toEqual([key]);
+        expect(() => job.candidate()).toThrow();
+      } finally {
+        storage.close();
+      }
+    });
+  },
+);
+
+test('a long local edit must still be plain, schema-valid, well-formed data', async () => {
+  const { validate } = await import('@omnioperator/cp-contracts');
+  const body = '🌳'.repeat(7600);
+  const value = { path: 'main.js', expected: textDigest('old'), before: 'old', after: body };
+  expect(() => validate('cp10', value)).toThrow('INVALID');
+  expect(replaceExact('old', value)).toBe(body);
+  expect(replaceExact('old', { ...value, after: 'a'.repeat(4095) + body })).toBe('a'.repeat(4095) + body);
+  let called = false;
+  const malicious = Object.defineProperty({ ...value }, 'path', {
+    enumerable: true,
+    get() {
+      called = true;
+      return 'main.js';
+    },
+  });
+  for (const invalid of [
+    malicious,
+    { ...value, other: 1 },
+    { ...value, after: body + '\ud800' },
+    { ...value, before: '' },
+    { ...value, after: body.repeat(9) },
+  ])
+    expect(() => replaceExact('old', invalid)).toThrow('INVALID');
+  expect(called).toBe(false);
+});

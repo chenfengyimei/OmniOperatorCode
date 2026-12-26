@@ -35,6 +35,7 @@ const config = {
       '@omnioperator/git-governance/merge-v1': ['./domains/git-agent/src/merge-v1.ts'],
       '@omnioperator/test-governance/catalog-v1': ['./domains/test-agent/src/catalog-v1.ts'],
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
+      '@omnioperator/engineering-host/snapshot-v1': ['./coding/host/src/snapshot-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
       '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
@@ -372,6 +373,17 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(bad.stderr).toContain('[private] runtime/providers');
 });
 
+test('only the product engineering assembly binds isolated candidate snapshots', async () => {
+  const use = "import '@omnioperator/engineering-host/snapshot-v1';";
+  const tree = {
+    'coding/host/src/snapshot-v1.ts': 'export {};',
+    'product/composition/src/engineering.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'product/composition/src/main.ts': use });
+  expect(bad.stderr).toContain('[private] product/composition');
+});
 test('only execution, adapters and tools propagate tool diagnostic codes', async () => {
   const use = "import '@omnioperator/rt-contracts/tool-fault-v1';";
   const tree = {

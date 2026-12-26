@@ -25,7 +25,7 @@ import {
 import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationTarget, starterBase, starterContent } from './build-files.js';
+import { creationTarget, maxBuildFileBytes, starterBase, starterContent } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
@@ -130,7 +130,7 @@ function search(db: Journal, p: ProductProject, query: string, after: number) {
       matches.push({ file: e.file, line: 0, digest: e.digest });
       continue;
     }
-    if (!e.size || e.size > 65536) continue;
+    if (!e.size || e.size > maxBuildFileBytes) continue;
     bytes += e.size;
     let text: string;
     try {
@@ -268,7 +268,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
         realpathSync(path) === path &&
           st.isFile() &&
           st.nlink === 1 &&
-          st.size <= 65536 &&
+          st.size <= maxBuildFileBytes &&
           (st.mode & 0o7000) === 0,
         'DENIED',
       );
@@ -287,6 +287,9 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const bytes = Buffer.from(
       (text.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
     );
+    // Restoring a BOM or CRLF may increase the physical size. Never deliver
+    // a file that this same operation would subsequently refuse to undo.
+    requireThat(kind !== 'apply' || bytes.length <= maxBuildFileBytes, 'BUDGET');
     requireThat(current.equals(kind === 'apply' ? raw : bytes), 'CONFLICT');
     const mode = st ? st.mode & 0o777 : process.platform === 'win32' ? 0o666 : 0o600;
     return { file, path, mode, current, original: raw, bytes };

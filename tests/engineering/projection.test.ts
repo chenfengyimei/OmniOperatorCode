@@ -33,6 +33,6 @@ test('immediate transient projection, recheck expiry, bound digest and output li
   expect(project(catalog, history, 'other', [t])).toEqual(history);
   value = undefined;
   expect(project(catalog, history, 'r', [t])).toEqual(history);
-  value = 'a'.repeat(8193);
+  value = 'a'.repeat(60001);
   expect(() => project(catalog, history, 'r', [t])).toThrow('LIMIT');
 });

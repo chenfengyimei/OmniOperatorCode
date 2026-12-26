@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 import { fail, validate } from '@omnioperator/protocols';
-import { hash, treeDigest, bindScope, must, pathOf } from '@omnioperator/cp-core';
+import { hash, textDigest, treeDigest, bindScope, must, pathOf } from '@omnioperator/cp-core';
 import { readResult } from './result.js';
 import type { Options } from './options.js';
 
@@ -160,13 +160,13 @@ export function bindTaskTools(options: Options, ports: Contributions) {
               paths = sources.map(([p]) => p);
             }
             const text = JSON.stringify(packet),
-              chunks = text.match(/.{1,1800}/gu);
-            must(Buffer.byteLength(text) < 24000 && chunks && chunks.join('') === text);
+              chunks = text.match(/.{1,1800}/gsu);
+            must(Buffer.byteLength(text) <= 60000 && chunks && chunks.join('') === text);
             const auth = guard.authorize({
               mode: 'read',
               tool: name,
               paths,
-              inputDigest: hash([basis, key, name, hash(text)]),
+              inputDigest: hash([basis, key, name, textDigest(text)]),
             });
             guard.authorize({ mode: 'read', tool: 'read', paths, inputDigest: auth.digest });
             ledger.check(scope.workspace, original);

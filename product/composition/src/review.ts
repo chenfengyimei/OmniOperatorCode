@@ -78,7 +78,7 @@ export function recordReview(
       requireThat(create === file && source.length === 1 && old === starterContent(file), 'REVIEW');
       // A successful check of a placeholder is not a deliverable. Record
       // the evidence with no changes instead of requiring recovery.
-      if (!updated.trim() || updated.trim() === old.trim() || Buffer.byteLength(updated) >= 3600) return [];
+      if (!updated.trim() || updated.trim() === old.trim()) return [];
     }
     if (updated === old) return [];
     requireThat(writable.includes(file), 'DENIED');
@@ -95,7 +95,9 @@ export function recordReview(
     state: 'requested',
   });
   const payload: Review = { decision, tests, changes, ...(create && { create }) };
-  requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 65536, 'BUDGET');
+  // A display hunk can include both complete trees and a prefix per line.
+  // Each encoded tree is bounded independently by the 4 MiB candidate vault.
+  requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 16 * 1024 * 1024, 'BUDGET');
   db.put('review', id, { payload, seal: digest(payload) });
   if (evidence.length) db.event({ kind: 'tool.observed', subject: id, run: id, revision: db.generation });
   return changes.length;

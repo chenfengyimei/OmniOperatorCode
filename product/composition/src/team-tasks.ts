@@ -88,7 +88,13 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
       config: {
         definition: { id: task.role, model: ctx.model, revision: 1, tools: [], system: task.system },
         price: { revision: 1, input: ctx.rate, cached: ctx.rate, output: ctx.rate },
-        limits: { ...defaults, ...cap, window, retries: 0, output: 2048, requestMs: 25000 },
+        limits: {
+          ...defaults,
+          ...cap,
+          window,
+          retries: 0,
+          output: Math.min(8192, Math.floor(window / 2)),
+        },
       },
       gateway: {
         ...gate,

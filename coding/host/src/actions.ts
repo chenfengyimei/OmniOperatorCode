@@ -5,6 +5,7 @@ import {
   must,
   pathOf,
   prepareCommand,
+  textDigest,
   treeDigest,
   type FileEntry,
 } from '@omnioperator/cp-core';
@@ -96,14 +97,14 @@ export function prepareIsolatedAction(
     packet['command'] = c;
   }
   const text = JSON.stringify(packet);
-  must(Buffer.byteLength(text) < 24000, 'LIMIT');
-  const args = text.match(/.{1,1800}/gu);
+  must(Buffer.byteLength(text) <= 60000, 'LIMIT');
+  const args = text.match(/.{1,1800}/gsu);
   must(args && args.join('') === text);
   const auth = guard.authorize({
     mode: 'read',
     tool: kind,
     paths: entries.map(([p]) => p),
-    inputDigest: hash([key, before, hash(text)]),
+    inputDigest: hash([key, before, textDigest(text)]),
   });
   const approval = hash([guard.binding, grantId, targetId, auth.digest]);
   function valid() {

@@ -1,5 +1,5 @@
 /** Immutable SB06 entry file. Staged as /work/start.mjs, never imported into the host. */
-import { existsSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { spawn, spawnSync } from 'node:child_process';
@@ -59,6 +59,54 @@ function localCandidate(root: string, files: [string, string][]) {
   git(root, 'worktree', 'remove', wt);
   git(root, 'branch', '-D', 'task');
   return { base, candidate, tree, clean: !git(root, 'status', '--porcelain') };
+}
+
+function applyExactEdit(original: string, before: string, after: string) {
+  const bom = original.startsWith('\uFEFF');
+  const normal = (value: string) => value.replaceAll('\r\n', '\n');
+  const rawBody = bom ? original.slice(1) : original;
+  const bare = rawBody.replaceAll('\r\n', '');
+  if (bare.includes('\r') || (rawBody.includes('\r\n') && bare.includes('\n'))) throw Error();
+  const crlf = rawBody.includes('\r\n');
+  const body = normal(rawBody);
+  const from = normal(before);
+  const to = normal(after);
+  if (!from || from === to || to.includes('\r') || from.includes('\r') || body.indexOf(from) < 0)
+    throw Error();
+  const start = body.indexOf(from);
+  // Match coding/core's exact replacement semantics, including overlapping
+  // occurrences such as "aa" in "aaa".
+  if (body.indexOf(from, start + 1) !== -1) throw Error();
+  const updated = body.slice(0, start) + to + body.slice(start + from.length);
+  if (updated.startsWith('\uFEFF')) throw Error();
+  return (bom ? '\uFEFF' : '') + (crlf ? updated.replaceAll('\n', '\r\n') : updated);
+}
+
+const continuation = (value: number) => (value & 0xc0) === 0x80;
+function readWindow(bytes: Buffer, offset: number, limit: number) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length) throw Error();
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 16 * 1024) throw Error();
+  let start = offset;
+  while (start > 0 && start < bytes.length && continuation(bytes[start] ?? 0)) start--;
+  let end = Math.min(bytes.length, start + limit);
+  while (end > start && end < bytes.length && continuation(bytes[end] ?? 0)) end--;
+  if (end === start && start < bytes.length) {
+    end++;
+    while (end < bytes.length && continuation(bytes[end] ?? 0)) end++;
+  }
+  return { start, end, bytes: bytes.subarray(start, end) };
+}
+
+function candidateFiles(value: unknown): [string, string][] {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 1 ||
+    !Array.isArray((value as { files?: unknown }).files)
+  )
+    throw Error();
+  return (value as { files: [string, string][] }).files;
 }
 
 async function stdio(root: string, server: string, config: { schema: unknown; tool: string; args: unknown }) {
@@ -231,6 +279,39 @@ async function execute() {
     throw Error('container only');
   const plan = JSON.parse(process.argv.slice(2).join(''));
   if (!/^[a-f0-9]{64}$/.test(plan.key)) throw Error();
+  let files = plan.files;
+  if (!files && plan.state) {
+    if (plan.state.file !== 'candidate-state.json' || !/^[a-f0-9]{64}$/.test(plan.state.digest))
+      throw Error();
+    const source = readFileSync('/work/out/candidate-state.json');
+    if (createHash('sha256').update(source).digest('hex') !== plan.state.digest) throw Error();
+    files = candidateFiles(JSON.parse(source.toString('utf8')));
+  } else if (!files && plan.snapshot) {
+    if (plan.snapshot.file !== 'candidate.json' || !/^[a-f0-9]{64}$/.test(plan.snapshot.digest))
+      throw Error();
+    const source = readFileSync('/work/candidate.json');
+    if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
+    files = candidateFiles(JSON.parse(source.toString('utf8')));
+  }
+  if (!Array.isArray(files) || files.length === 0 || files.length > 256) throw Error();
+  const names = new Set<string>();
+  let total = 0;
+  for (const entry of files) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 2 ||
+      typeof entry[0] !== 'string' ||
+      typeof entry[1] !== 'string' ||
+      names.has(entry[0]) ||
+      !entry[1].isWellFormed() ||
+      entry[1].includes('\0') ||
+      Buffer.byteLength(entry[1]) > 1048576
+    )
+      throw Error();
+    names.add(entry[0]);
+    total += Buffer.byteLength(entry[1]);
+    if (total > 4194304) throw Error();
+  }
   const root = mkdtempSync('/tmp/job-');
   const file = (path: string) => {
     if (
@@ -241,13 +322,29 @@ async function execute() {
       throw Error();
     return join(root, path);
   };
-  for (const [path, value] of plan.files) {
+  for (const [path, value] of files) {
     const p = file(path);
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, value, { flag: 'wx', mode: 0o600 });
   }
   function content(path: string) {
     const bytes = readFileSync(path);
+    if (plan.kind === 'read') {
+      const offset = Number.isSafeInteger(plan.offset) ? plan.offset : 0;
+      const limit = Number.isSafeInteger(plan.limit) ? plan.limit : bytes.length;
+      const page = readWindow(bytes, offset, limit);
+      const part = page.bytes;
+      if (plan.receipt === 'sha256-v1')
+        return {
+          file: plan.file,
+          bytes: part.length,
+          sha256: createHash('sha256').update(part).digest('hex'),
+        };
+      return {
+        file: plan.file,
+        text: new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(part),
+      };
+    }
     if (plan.receipt === 'sha256-v1')
       return {
         file: plan.file,
@@ -263,7 +360,7 @@ async function execute() {
     result = await language(
       root,
       plan.query,
-      plan.files.map((item: string[]) => item[0]),
+      files.map((item: [string, string]) => item[0]),
     );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
@@ -307,10 +404,25 @@ async function execute() {
     result = content(file(plan.file));
   } else if (plan.kind === 'edit') {
     const dest = file(plan.file);
-    if (readFileSync(dest, 'utf8') !== plan.old) throw Error();
-    writeFileSync(dest, plan.updated, { flag: 'w' });
+    const original = readFileSync(dest, 'utf8');
+    const snapshot = files.find((entry: [string, string]) => entry[0] === plan.file)?.[1];
+    if (typeof snapshot !== 'string' || original !== snapshot) throw Error();
+    writeFileSync(dest, applyExactEdit(original, plan.before, plan.after), { flag: 'w' });
+    files = files.map((entry: [string, string]) =>
+      entry[0] === plan.file ? [entry[0], readFileSync(dest, 'utf8')] : entry,
+    );
     result = content(dest);
   } else throw Error();
+  // Carry the current candidate between isolated invocations.  The state is
+  // written atomically and is checked by the host against its own tree before
+  // any receipt is accepted.
+  if (plan.snapshot || plan.state) {
+    const state = JSON.stringify({ files });
+    const temp = '/work/out/candidate-state.' + plan.key;
+    rmSync(temp, { force: true });
+    writeFileSync(temp, state, { flag: 'wx', flush: true });
+    renameSync(temp, '/work/out/candidate-state.json');
+  }
   const text = JSON.stringify({ key: plan.key, result });
   if (Buffer.byteLength(text) > 4000) throw Error();
   // The host compares the bounded file against the exact receipt digest after proof of stop.

@@ -172,3 +172,73 @@ export async function channel(input: Readable, output: Writable, key: Buffer, si
     },
   };
 }
+
+// Large review receipts travel only on the authenticated inspect connection.
+// A partial response is never an instruction to execute again.
+type ReceiptWire = Awaited<ReturnType<typeof channel>>;
+export const receiptLimit = 16 * 1024 * 1024;
+const partSize = 512 * 1024;
+export function sendReceipt(
+  wire: Pick<ReceiptWire, 'send'>,
+  id: string,
+  binding: string,
+  result: unknown,
+  paged: boolean,
+) {
+  const bytes = Buffer.from(JSON.stringify(result));
+  requireThat(bytes.length <= receiptLimit, 'BUDGET');
+  if (!paged || bytes.length <= partSize) {
+    wire.send({ type: 'receipt', id, binding, result });
+    return;
+  }
+  const digest = checksum(bytes);
+  for (let offset = 0; offset < bytes.length; offset += partSize)
+    wire.send({
+      type: 'receipt-part',
+      id,
+      binding,
+      offset,
+      total: bytes.length,
+      digest,
+      data: bytes.subarray(offset, offset + partSize).toString('base64'),
+    });
+}
+export async function receiveReceipt(wire: Pick<ReceiptWire, 'read'>, id: string, binding: string) {
+  const first = await wire.read();
+  requireThat(first['id'] === id && first['binding'] === binding, 'DENIED');
+  if (first['type'] === 'receipt') return first['result'];
+  const total = first['total'],
+    digest = first['digest'];
+  requireThat(
+    typeof total === 'number' &&
+      Number.isSafeInteger(total) &&
+      total > 0 &&
+      total <= receiptLimit &&
+      typeof digest === 'string' &&
+      /^[a-f0-9]{64}$/.test(digest),
+    'DENIED',
+  );
+  const bytes = Buffer.alloc(total);
+  for (let offset = 0; offset < total; offset += partSize) {
+    const frame = offset === 0 ? first : await wire.read();
+    const encoded = frame['data'];
+    requireThat(
+      frame['type'] === 'receipt-part' &&
+        frame['id'] === id &&
+        frame['binding'] === binding &&
+        frame['total'] === total &&
+        frame['digest'] === digest &&
+        frame['offset'] === offset &&
+        typeof encoded === 'string',
+      'DENIED',
+    );
+    const part = Buffer.from(encoded, 'base64');
+    requireThat(
+      part.length === Math.min(partSize, total - offset) && part.toString('base64') === encoded,
+      'DENIED',
+    );
+    part.copy(bytes, offset);
+  }
+  requireThat(checksum(bytes) === digest, 'DENIED');
+  return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(bytes)) as unknown;
+}

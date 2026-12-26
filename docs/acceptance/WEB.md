@@ -3670,3 +3670,13 @@ Chromium 149.0.7827.55 的 `pnpm run web:board` 在 1280 和 320 像素下核对
 - `pnpm run test:web` 的 19 个文件共 371 项通过。`pnpm run web:continuity` 在一万条历史、20 次切换和两次断线下，三条读取链各追赶 1,024 条事件，无遗漏和重复。`pnpm run web:setup` 复核四向拆分、窄屏堆叠、重启和切换项目后恢复阅读位置，未调用模型。
 
 本轮使用独立临时目录、本机网关、回环模型与模拟执行器。未联测实网模型、真实隔离、其他平台真机或发行包，未启动远端 CI。第一批工作区增量已完成上述本机验证，第七阶段正式归档与发布仍按 N222 办理。
+
+### 大文件与连续开发
+
+2026-12-26，基于 `dev` 的 `f4a505d`。macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55，源码工作台指纹 `bba9c64cf8a01d2c2b430822be7cd12f7e2f9a3e31ef149a34d14582d1cb7889`。范围见 [ADR-263](../decisions/README.md#adr-263-工程候选分页与执行回执)。
+
+- 核对工程配置、任务选择、Worker 提案、工具准入、隔离执行、回执传输和写回。原来的 3600 字节单文件和 20000 字节总量会使正常工程在 Worker 执行前失败。现有文件和新建内容沿用工程树与候选库容量。每次修改后重新读取，最终按完整候选检查。旧投影只够短内容，现按上下文窗口和转义开销分页，整轮历史压缩保留最新结果和用户纠正。
+- `pnpm run web:build` 后运行 `pnpm exec vitest run tests/web/window.test.ts tests/engineering/snapshot.test.ts tests/engineering/project.test.ts tests/runtime/context.test.ts tests/product/contracts.test.ts`，54 项通过。覆盖带 BOM、CRLF、中文和表情的分页拼接，8900 个汉字的单次替换，连续编辑、候选恢复、错误摘要、过期状态拒绝、启动与本地大回执。修复纯引号样本的分页回归，重新构建后启动测试通过。
+- `pnpm run test:web-main`、`pnpm run web:setup`、`pnpm run web:startup`、`pnpm run web:smoke`、`pnpm run test:web-arcs`、`pnpm run check:web` 通过。浏览器验证 Super 发消息、Worker 分工、Main 汇总、排队与引导、刷新、变更和保存。另用合成执行回执验证超过 20000 字节文本的写回及撤销。
+- `pnpm run test:integration` 在本机通过 47 项，跳过 4 项。原生隔离证据覆盖本机内核短链。工程测试使用模拟执行端或合成回执，未覆盖专用 Linux 容器、远程模型、其他平台真机或安装包。阶段状态不变。
+- `pnpm run verify` 通过。Vitest 1306 项通过、40 项跳过，协议、格式、类型、架构、产品与网页附加检查通过。
