@@ -71,8 +71,9 @@ export function sqlite(directory: string): Store {
     const { id, revision } = data.session;
     db.exec('BEGIN IMMEDIATE');
     try {
-      verify(data, read(id), expected, events);
-      const { meta, body } = encode(data);
+      const previous = read(id);
+      verify(data, previous, expected, events);
+      const { meta, body } = encode(data, previous);
       if (expected === undefined) add.run(id, revision, meta, body);
       else ensure(update.run(revision, meta, body, id, expected).changes === 1, 'CONFLICT');
       for (const e of events) append.run(id, e.seq, JSON.stringify(e));

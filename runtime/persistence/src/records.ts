@@ -11,9 +11,25 @@ import {
   type Journal,
   type RuntimeEvent,
 } from '@omnioperator/rt-contracts';
-export function encode(data: Journal) {
+const journalLimit = 16 * 1024 * 1024;
+
+export function encode(data: Journal, previous?: Journal) {
   const body = JSON.stringify(data);
-  ensure(Buffer.byteLength(body, 'utf8') <= 16 * 1024 * 1024, 'LIMIT');
+  if (Buffer.byteLength(body) > journalLimit) {
+    // A completed pre-byte-limit journal needs a generation fence before the
+    // SDK can clear it. Only the two counters may change, even on a retry.
+    // verify() has already checked revision, identity, event count and CAS.
+    ensure(
+      previous &&
+        data.session.generation === previous.session.generation + 1 &&
+        data.session.revision === previous.session.revision + 1 &&
+        data.runs.every((run) => terminal(run.view.state)),
+      'LIMIT',
+    );
+    const { generation, revision } = previous.session;
+    const prior = { ...data, session: { ...data.session, generation, revision } };
+    ensure(JSON.stringify(prior) === JSON.stringify(previous), 'LIMIT');
+  }
   return { body, meta: metadata(data, body) };
 }
 function metadata(data: Journal, body: string) {
@@ -24,11 +40,10 @@ function metadata(data: Journal, body: string) {
 export function decode(body: string, meta: string, id: string): Journal {
   try {
     const data: Journal = JSON.parse(body);
-    // New writes are rejected by encode() using UTF-8 bytes. Existing rows
-    // written before that correction may have been admitted by UTF-16 length,
-    // so keep them readable for export or clear instead of making recovery
-    // impossible. No path in this store can create another oversized row.
-    ensure(body.length <= 16 * 1024 * 1024);
+    // Legacy rows counted UTF-16 units. Account only for the extra digits
+    // of the two counters as a generation rolls over (e.g. 9 to 10).
+    const digits = String(data.session.revision).length + String(data.session.generation).length;
+    ensure(body.length <= journalLimit + digits - 2);
     ensure(data.session.id === id && metadata(data, JSON.stringify(data)) === meta);
     audit(data);
     return data;

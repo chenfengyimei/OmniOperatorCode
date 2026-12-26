@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { test, expect } from 'vitest';
 import { memory, sqlite } from '@omnioperator/rt-persistence';
-import { Book, clearSession, enqueue, fresh } from '@omnioperator/rt-session';
-import { session, limits, price, definition } from './fixtures.ts';
+import { createRuntime } from '@omnioperator/rt-composition';
+import { gateway } from '@omnioperator/rt-gateway';
+import { Book, enqueue, fresh } from '@omnioperator/rt-session';
+import { session, limits, price, definition, mock } from './fixtures.ts';
 test.each(['sqlite', 'memory'])('%s atomic writes and generation fencing', (mode) => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
   const store = mode === 'sqlite' ? sqlite(dir) : memory();
@@ -92,11 +94,23 @@ test('SQLite rejects oversized UTF-8 journals atomically', () => {
   }
 });
 
-test('legacy UTF-16-sized SQLite journals remain readable and can be cleared', () => {
+test('SDK reopens a legacy oversized UTF-8 journal for clearing without allowing more content', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-legacy-'));
+  const host = {
+    id: session.agentId,
+    identity: session.owner,
+    config: { definition, limits, price },
+    gateway: gateway(mock(), { binding: 'mock', allow: () => true }),
+    bindings: [],
+  };
+  let rt = createRuntime({ directory: dir });
   try {
-    sqlite(dir).close();
-    const data = fresh(session, 'bind');
+    (await rt.createAgent(host)).openSession(session.id);
+    await rt.close();
+    const initial = sqlite(dir);
+    const data = initial.read(session.id);
+    initial.close();
+    if (!data) throw Error('missing session');
     enqueue(
       data,
       { key: 'k', runId: 'r', state: 'queued', kind: 'turn', text: 'old' },
@@ -121,25 +135,41 @@ test('legacy UTF-16-sized SQLite journals remain readable and can be cleared', (
     });
     const legacy = new DatabaseSync(join(dir, 'runtime.sqlite'));
     try {
-      legacy.prepare('INSERT INTO sessions(id,rev,meta,body) VALUES(?,?,?,?)').run(session.id, 0, meta, body);
+      legacy.prepare('UPDATE sessions SET meta=?, body=? WHERE id=?').run(meta, body, session.id);
     } finally {
       legacy.close();
     }
     const store = sqlite(dir);
     try {
-      const book = new Book(
-        store,
-        session,
-        () => 2,
-        () => {},
-      );
-      expect(book.read().history).toHaveLength(94);
-      clearSession(book);
-      expect(book.read().history).toEqual([]);
+      const changed = store.read(session.id);
+      if (!changed) throw Error('missing journal');
+      changed.session.generation++;
+      changed.session.revision++;
+      const entry = changed.history[0];
+      if (!entry) throw Error('missing entry');
+      entry.message.content = 'x' + entry.message.content.slice(1);
+      expect(() => store.commit(changed, 0, [])).toThrow('LIMIT');
+      expect(store.read(session.id)?.session.revision).toBe(0);
     } finally {
       store.close();
     }
+    rt = createRuntime({ directory: dir });
+    const reopened = (await rt.createAgent(host)).openSession(session.id);
+    expect(reopened.getRun('r').state).toBe('completed');
+    expect(() => reopened.submit('more text', 'blocked')).toThrow('LIMIT');
+    reopened.clearSession();
+    expect((await reopened.inspect(reopened.submit('clean', 'next'))).answer).toBe('ok');
+    await rt.close();
+    const checked = sqlite(dir);
+    try {
+      const saved = checked.read(session.id);
+      expect(saved?.session.generation).toBe(2);
+      expect(saved?.history.map((h) => h.message.content)).toEqual(['clean', 'ok']);
+    } finally {
+      checked.close();
+    }
   } finally {
+    await rt.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
