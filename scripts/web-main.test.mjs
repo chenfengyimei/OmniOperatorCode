@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { treeDigest } from '@omnioperator/cp-core';
+import { textDigest, treeDigest } from '@omnioperator/cp-core';
 import { openJournal } from '@omnioperator/product-store';
 import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
 import { configureBuild, setupView } from '../product/composition/dist/build-setup.js';
@@ -24,7 +24,8 @@ import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { checkSuite } from '../product/composition/dist/build-files.js';
 import { requestedTarget, targetMismatch } from '../product/composition/dist/build-target.js';
 import { operate } from '../product/composition/dist/control.js';
-import { buildAnswer, explanation } from '../product/composition/dist/main-report.js';
+import { buildAnswer, buildReply, explanation } from '../product/composition/dist/main-report.js';
+import { diffReference } from '../product/composition/dist/feedback.js';
 import { verifyCandidate } from '../product/composition/dist/verification.js';
 
 const text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
@@ -205,11 +206,11 @@ try {
     'default',
   );
   const named = {
-    file: 'lib.js',
-    text: '修改 lib.js',
-    original: 'export const version = 1;',
-    content: 'export const version = 2;',
-    note: '模块版本更新为 2。',
+    file: 'page.html',
+    text: '修改 page.html',
+    original: '<html><body>\n第一版\n</body></html>\n',
+    content: '<html><body>\n第二版\n</body></html>\n',
+    note: '页面版本更新为 2。',
   };
   let decisions = 1;
   syntheticExecutor({
@@ -343,7 +344,8 @@ try {
   assert.equal(modelCalls, 3);
   assert.equal(builds, 5);
   fault = '';
-  writeFileSync(join(path, named.file), named.original);
+  const disk = (value) => '\uFEFF' + value.replaceAll('\n', '\r\n');
+  writeFileSync(join(path, named.file), disk(named.original));
   db.atomic(() => publishIndex(db, p, inventory(path)));
   configureBuild(
     db,
@@ -377,9 +379,31 @@ try {
     doAction({ action: 'confirm', ticket: ticket.id, digest: ticket.digest });
     assert.equal(
       readFileSync(join(path, named.file), 'utf8'),
-      kind === 'apply' ? named.content : named.original,
+      disk(kind === 'apply' ? named.content : named.original),
     );
     assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), page);
+    if (kind === 'apply') {
+      const feedback = (side, digest) =>
+        diffReference(db, p, {
+          session,
+          run: jobId,
+          change: {
+            base: treeDigest([[named.file, named.original]]),
+            candidate: treeDigest([[named.file, named.content]]),
+            file: named.file,
+            side,
+            digest,
+            line: 2,
+            end: 2,
+          },
+        });
+      assert(feedback('base', textDigest(named.original)).endsWith('第一版\n'));
+      assert(feedback('candidate', textDigest(named.content)).endsWith('第二版\n'));
+      assert.throws(() => feedback('base', textDigest(named.content)), /CONFLICT/);
+      const reply = buildReply(db, revised, db.need('input', jobId), trust, true, 'saved');
+      assert.equal(reply.webPage?.file, named.file);
+      assert.equal(reply.webPage?.size, Buffer.byteLength(disk(named.content)));
+    }
   }
   assert.equal(modelCalls, 3);
   db.atomic(() =>

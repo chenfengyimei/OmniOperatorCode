@@ -8,6 +8,7 @@ import { candidateFacts } from './review.js';
 import { readSteps } from './team-records.js';
 import { buildEvidence, proofSnapshot, verification } from './verification.js';
 import { workerNote } from './worker-thread.js';
+import { deliveryBytes } from './workspace.js';
 
 type Facts = ReturnType<typeof candidateFacts>;
 // A summary may refer back to a public link supplied in this request.
@@ -146,7 +147,7 @@ function deliveryText(db: Journal, id: string, en: boolean) {
 
 // A preview represents one saved page, never a guessed URL or the latest
 // unrelated index.html. An old turn loses its shortcut if the bytes change.
-function savedPage(db: Journal, id: string, changed: string[]) {
+function savedPage(db: Journal, id: string, changed: string[], candidate: string) {
   const pages = changed.filter((name) => /\.html?$/i.test(name) && name.length <= 512 && publicPath(name));
   const file = pages.find((name) => /(^|\/)index\.html?$/i.test(name)) ?? pages[0];
   if (!file) return;
@@ -156,7 +157,14 @@ function savedPage(db: Journal, id: string, changed: string[]) {
   const text = db
     .need<{ files: [string, string][] }>('candidate', id)
     .files.find(([name]) => name === file)?.[1];
-  if (text && text.split('\n').length <= 2000 && item.digest === checksum(text)) return { index, ...item };
+  if (!text || text.split('\n').length > 2000) return;
+  // Compare the exact delivered bytes, including the file's original BOM
+  // and line endings. A later edit of those bytes invalidates the shortcut.
+  const undo = db.get<{ candidate: string; original: [string, string][] }>('undo', id);
+  if (undo && undo.candidate !== candidate) return;
+  const raw = undo?.original.find(([name]) => name === file)?.[1];
+  const bytes = raw ? deliveryBytes(Buffer.from(raw, 'base64').toString('utf8'), text) : Buffer.from(text);
+  if (item.size === bytes.length && item.digest === checksum(bytes)) return { index, ...item };
   return;
 }
 
@@ -288,7 +296,7 @@ function describeBuild(
         : '已在当前项目' + (facts.created ? '新建 ' : '修改 ');
       const end = en ? ' in the current project.' : '。';
       if (!includeSummary) return lead + names + count + end;
-      const webPage = savedPage(db, run.id, facts.changed);
+      const webPage = savedPage(db, run.id, facts.changed, facts.candidate);
       const fileNames =
         facts.changed
           .slice(0, 8)

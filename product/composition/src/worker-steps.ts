@@ -8,6 +8,7 @@ import { checkSuite, creationTarget, fitsEditArguments, groupSuite, starterConte
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
+import { sourceText } from './workspace.js';
 
 type Scope = Parameters<typeof creationTarget>[0] & {
   project: string;
@@ -304,7 +305,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
       creationTarget(spec) === file
         ? starterContent(file)
         : original !== undefined
-          ? Buffer.from(original, 'base64').toString('utf8')
+          ? sourceText(Buffer.from(original, 'base64'))
           : undefined;
     for (const text of [old, final]) {
       if (text === undefined || !sameKind[0] || !matches(sameKind[0], file, text)) continue;

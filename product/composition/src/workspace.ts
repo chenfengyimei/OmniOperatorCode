@@ -162,14 +162,26 @@ export function publishIndex(
   db.put('workspace', 'chunks', observed.chunks);
   db.event({ kind: 'workspace.indexed', revision: p.revision, subject: p.id });
 }
+// Candidate digests cover the decoded source. Physical identity, workspace
+// checksums and undo records always cover the original bytes.
+export function sourceText(bytes: Uint8Array) {
+  requireThat(isUtf8(bytes), 'DENIED');
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replaceAll('\r\n', '\n');
+}
+export function deliveryBytes(original: string, next: string) {
+  const crlf = original.includes('\r\n');
+  requireThat(!crlf || !original.replaceAll('\r\n', '').includes('\n'), 'DENIED');
+  return Buffer.from(
+    (original.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
+  );
+}
 export function readItem(root: string, old: WorkspaceItem, expected: string | undefined) {
   requireThat(old.size <= caps.text, 'BUDGET');
   const { item, parts, identity } = sourceIO(() => read(root, old.file, true, caps.text));
   requireThat(identity === expected && item.digest === old.digest && item.size === old.size, 'CONFLICT');
   const bytes = Buffer.concat(parts);
   // Binary or malformed data is not public text. Keep identity and I/O failures distinct.
-  requireThat(isUtf8(bytes), 'DENIED');
-  const text = cleanText(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replaceAll('\r\n', '\n'));
+  const text = cleanText(sourceText(bytes));
   requireThat(Buffer.byteLength(text) <= caps.chunk, 'BUDGET');
   return { ...item, text, content: textDigest(text) };
 }

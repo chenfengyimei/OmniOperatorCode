@@ -34,7 +34,15 @@ import { repository } from './repository.js';
 import { candidateFacts, recentBuilds } from './review.js';
 import { terminalStatus } from './terminal.js';
 import { buildEvidence, verification } from './verification.js';
-import { inventory, physicalIdentity, publishIndex, readItem, stamp } from './workspace.js';
+import {
+  deliveryBytes,
+  inventory,
+  physicalIdentity,
+  publishIndex,
+  readItem,
+  sourceText,
+  stamp,
+} from './workspace.js';
 
 type Params = OperatorRequest['params'];
 type Kind = 'apply' | 'undo' | 'commit';
@@ -188,7 +196,7 @@ export function appliedOriginals(db: Journal, p: ProductProject, run: string, ca
     'CONFLICT',
   );
   const undo = db.need<Undo>('undo', run);
-  return new Map(undo.original.map(([file, bytes]) => [file, Buffer.from(bytes, 'base64').toString('utf8')]));
+  return new Map(undo.original.map(([file, bytes]) => [file, sourceText(Buffer.from(bytes, 'base64'))]));
 }
 function snapshot(db: Journal, p: ProductProject, directory: string, run: string, kind: Kind) {
   const review = recentBuilds(db, p.revision).find((r) => r.decision.id === run);
@@ -277,16 +285,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const text = raw.toString('utf8'),
       next = new Map(files).get(file);
     requireThat(
-      next !== undefined &&
-        textDigest(next) === change.to &&
-        textDigest(text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')) === change.from,
+      next !== undefined && textDigest(next) === change.to && textDigest(sourceText(raw)) === change.from,
       'REVIEW',
     );
-    const crlf = text.includes('\r\n');
-    requireThat(!crlf || !text.replaceAll('\r\n', '').includes('\n'), 'DENIED');
-    const bytes = Buffer.from(
-      (text.startsWith('\uFEFF') ? '\uFEFF' : '') + (crlf ? next.replaceAll('\n', '\r\n') : next),
-    );
+    const bytes = deliveryBytes(text, next);
     // Restoring a BOM or CRLF may increase the physical size. Never deliver
     // a file that this same operation would subsequently refuse to undo.
     requireThat(kind !== 'apply' || bytes.length <= maxBuildFileBytes, 'BUDGET');
