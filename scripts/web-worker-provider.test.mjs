@@ -825,9 +825,19 @@ try {
     messages.splice(2);
     receipt('read', { file: page }, { ...part, text: '<p>标题</p>' });
     await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), paged);
-    messages.splice(2);
+    // Keep the read in the window. It must not reopen editing once the
+    // final check passed, or a long task can spend its last call editing.
     receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
     await step([], [{ content: report }], paged);
+    assert.match(body.messages[0].content, /Return the JSON report now/);
+    assert.doesNotMatch(body.messages[0].content, /Use edit now|Read the next page/);
+    const cropped = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
+    messages.splice(2);
+    receipt('edit', { file: page, before: '开头', after: '标题', expected: digest }, {});
+    await step(['read', 'test'], call('test', { suite: 'unit' }), cropped);
+    messages.splice(2);
+    receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+    await step([], [{ content: report }], cropped);
     messages.splice(2);
     messages[0].content = 'Work inside the candidate only.';
     receipt('read', { file: page }, { file: page, text: '<h1>旧</h1>', digest });

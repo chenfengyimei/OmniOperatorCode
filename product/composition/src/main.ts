@@ -309,13 +309,17 @@ export function engineeringSource(
           p.properties.suite.enum = ['unit'];
           test.parameters = JSON.stringify(p);
         }
-        const editable = observed && scope.writable.includes(observed.file);
         const missing = target ? targetFiles(target).filter((f) => !touched.has(f)) : [];
         // A recheck has no writable paths. Larger scopes may need a baseline
         // test, multiple reads or several edits before the final check.
         const redirect = !checked && !!meter?.guidance?.pending();
         const simple = scope.files.length === 1 && scope.writable.length === 1 && !extras.length;
+        // A verification read between the edit and the final check can
+        // still be visible. Do not spend the report turn editing it again.
+        const report = simple && checked === 'passed' && !missing.length;
+        const editable = !report && observed && scope.writable.includes(observed.file);
         view.tools = view.tools.filter((tool) => {
+          if (report) return false;
           if (tool.name === 'edit') return editable;
           if (!simple) return true;
           if (tool.name === 'test') return !redirect && edited && checked === undefined;
