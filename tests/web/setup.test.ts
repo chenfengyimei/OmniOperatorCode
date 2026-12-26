@@ -918,12 +918,74 @@ test('read-only Super selects all named files, never starts engineering and reop
     }
   }));
 
+test('a narrow read-only turn preserves both ends of a large file, the small file and the full question', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      const long =
+        'const first = 1;\n' +
+        '/*树🌳*/\n'.repeat(5000) +
+        'const omitted = 5;\n' +
+        '/*树🌳*/\n'.repeat(5000) +
+        'const last = 2;';
+      writeFileSync(join(path, 'large.js'), long);
+      writeFileSync(join(path, 'small.js'), 'const second = 3;');
+      writeFileSync(join(path, 'hidden.js'), 'const hidden = 4;');
+      await call({ action: 'scan', key: randomUUID() });
+      const text = '只读分析 large.js、small.js 比较两份源码';
+      const query = { mode: 'work', text } as const;
+      expect(await call({ ...query, action: 'turnPreview' })).toMatchObject({
+        issue: 'none',
+        files: ['large.js', 'small.js'],
+        requests: 1,
+        tools: 0,
+      });
+      const c = await call<{ id: string; revision: number }>({
+        action: 'create',
+        title: 'Long inspection',
+        key: randomUUID(),
+      });
+      const { id } = await call<{ id: string }>({
+        ...query,
+        action: 'submit',
+        binding: { revision: 1, contextWindow: 8192 },
+        session: c.id,
+        revision: c.revision,
+        key: randomUUID(),
+      });
+      const run = p.run(id);
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+      const [ticket] = await p.approvals();
+      if (!ticket) throw Error('missing investigation approval');
+      expect(model.received).toEqual([]);
+      await p.decide(id, ticket.revision, 'approve');
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+        answer: expect.stringContaining('未检查省略的内容'),
+      });
+      expect(model.received).toHaveLength(1);
+      const wire = JSON.parse(model.received[0] ?? '{}');
+      expect(wire.tools ?? []).toEqual([]);
+      const prompt = wire.messages.at(-1).content;
+      for (const part of ['const first', 'const last', 'const second', 'tailStartLine', 'incomplete', text])
+        expect(prompt).toContain(part);
+      expect(prompt).not.toMatch(/const (hidden|omitted)|\\ud[89a-f][0-9a-f]{2}/i);
+      expect(prompt.length).toBeLessThanOrEqual(8000);
+      expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(16384);
+      expect(readFileSync(join(path, 'large.js'), 'utf8')).toBe(long);
+    } finally {
+      model.close();
+    }
+  }));
+
 test('a changed Work inspection input invalidates approval without contacting the model', () =>
   lab(async ({ root, path, p, client }) => {
     const model = await localModel(client, p);
     try {
       const call = await open(root, p.id, p.info.revision);
-      writeFileSync(join(path, 'a.js'), 'before');
+      const edge = 'a'.repeat(18000);
+      writeFileSync(join(path, 'a.js'), edge + 'before' + edge);
       await call({ action: 'scan', key: randomUUID() });
       const c = await call<{ id: string; revision: number }>({
         action: 'create',
@@ -947,7 +1009,7 @@ test('a changed Work inspection input invalidates approval without contacting th
       expect(await call({ action: 'modelScope', approval: { id, revision, digest } })).toMatchObject({
         approval: { mode: 'work' },
       });
-      writeFileSync(join(path, 'a.js'), 'new input');
+      writeFileSync(join(path, 'a.js'), edge + 'update' + edge);
       expect(await call({ action: 'turnPreview', mode: 'work', text })).toMatchObject({ issue: 'stale' });
       await p.decide(id, revision, 'approve');
       expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({
@@ -955,7 +1017,7 @@ test('a changed Work inspection input invalidates approval without contacting th
         reason: 'CONFLICT',
       });
       expect(model.received).toEqual([]);
-      expect(readFileSync(join(path, 'a.js'), 'utf8')).toBe('new input');
+      expect(readFileSync(join(path, 'a.js'), 'utf8')).toBe(edge + 'update' + edge);
     } finally {
       model.close();
     }

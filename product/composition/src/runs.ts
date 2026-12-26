@@ -390,7 +390,7 @@ export function coordinator(
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     requireThat(inspect === (binding.inspect === true), 'CONFLICT');
-    const readOnly = inspect ? investigation(db, p, input.text, !!binding.direct) : undefined;
+    const readOnly = inspect ? investigation(db, p, input.text, !!binding.direct, tuning.window) : undefined;
     if (readOnly) {
       requireThat(run.mode === 'build' && !engineering && !db.get('recheck', run.id) && !mandate, 'DENIED');
       text = readOnly.prompt;
@@ -852,8 +852,16 @@ export function coordinator(
         requireThat(typeof answer === 'string', 'REVIEW');
         const names = readOnly.inspection.files.join('、');
         const note = /\p{Script=Han}/u.test(input.text)
-          ? '只读分析了 ' + names + '。未运行项目程序或写入文件。'
-          : 'Read-only analysis of ' + names + '. No programs were run or files changed.';
+          ? '只读分析了 ' +
+            names +
+            '。' +
+            (readOnly.partial ? '长文件仅查看了开头和结尾，未检查省略的内容。' : '') +
+            '未运行项目程序或写入文件。'
+          : 'Read-only analysis of ' +
+            names +
+            '. ' +
+            (readOnly.partial ? 'Only the beginning and end of long files were inspected. ' : '') +
+            'No programs were run or files changed.';
         answer =
           Array.from(answer)
             .slice(0, 32768 - 2 - Array.from(note).length)

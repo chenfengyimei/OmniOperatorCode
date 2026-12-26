@@ -176,8 +176,8 @@ export function TurnApproval({
             {inspect && (
               <p>
                 {en
-                  ? 'Send only these files and this message to the selected model. No execution or changes.'
-                  : '本轮只向所选模型发送以下文件和当前消息，不执行程序、不修改项目。'}{' '}
+                  ? 'Send only these files and this message to the selected model. Long files may be excerpted. No execution or changes.'
+                  : '本轮只向所选模型发送以下文件和当前消息，长文件可能只发送首尾摘录。不执行程序、不修改项目。'}{' '}
                 {inputs}
               </p>
             )}
