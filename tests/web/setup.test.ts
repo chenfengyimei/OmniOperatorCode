@@ -748,6 +748,22 @@ test.each(['fresh', 'indexed', 'README'])(
         if (!held) throw Error('missing approval');
         await p.decide(run.id, held.revision, 'reject');
       }
+      const multiple = await submit('创建 index.js 和 main.js');
+      expect((await multiple.result(AbortSignal.timeout(5000))).state).toBe('approval');
+      const multipleApproval = (await p.approvals()).find((a) => a.id === multiple.id);
+      expect(multipleApproval).toMatchObject({
+        action: 'execute',
+        scope: {
+          spec: {
+            create: 'index.js',
+            createFiles: ['index.js', 'main.js'],
+            files: ['index.js', 'main.js'],
+            writable: ['index.js', 'main.js'],
+          },
+        },
+      });
+      if (!multipleApproval) throw Error('missing multi-file approval');
+      await p.decide(multiple.id, multipleApproval.revision, 'reject');
       expect(readdirSync(path)).toEqual(before);
       async function refused(text: string, reason: string) {
         const run = await submit(text);

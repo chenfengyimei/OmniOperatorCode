@@ -2,12 +2,13 @@ import { type FileEntry, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { type BuildTarget, plainName, requestedTarget, targetMismatch, textRows } from './build-target.js';
+import { type BuildTarget, plainName, requestedTarget, targetFiles, targetMismatch, textRows } from './build-target.js';
 import { starterContent } from './build-files.js';
 
 type Suite = { operation: string; status: string; exit: number | null };
 type Review = {
   create?: string;
+  creates?: string[];
   decision: ChangeReview;
   tests: Suite[];
   changes: { file: string; from: string; to: string; patch: string }[];
@@ -56,7 +57,7 @@ export function recordReview(
   candidate: string,
   evidence: string[],
   tests: Suite[],
-  create?: string,
+  create?: string | readonly string[],
 ) {
   const run = db.need<ProductRun>('run', id);
   requireThat(
@@ -67,6 +68,11 @@ export function recordReview(
     'REVIEW',
   );
   const files = new Map(result);
+  const creates = Array.isArray(create) ? [...create] : create ? [create] : [];
+  if (creates.length) {
+    requireThat(new Set(creates).size === creates.length && creates.every((file) => writable.includes(file)), 'DENIED');
+    requireThat(source.length === creates.length && source.every(([file, old]) => creates.includes(file) && old === starterContent(file)), 'REVIEW');
+  }
   requireThat(
     files.size === source.length && tests.at(-1)?.status === 'passed' && tests.at(-1)?.exit === 0,
     'REVIEW',
@@ -74,8 +80,8 @@ export function recordReview(
   const changes = source.flatMap(([file, old]) => {
     const updated = files.get(file);
     requireThat(updated !== undefined, 'REVIEW');
-    if (create) {
-      requireThat(create === file && source.length === 1 && old === starterContent(file), 'REVIEW');
+    if (creates.includes(file)) {
+      requireThat(old === starterContent(file), 'REVIEW');
       // A successful check of a placeholder is not a deliverable. Record
       // the evidence with no changes instead of requiring recovery.
       if (!updated.trim() || updated.trim() === old.trim()) return [];
@@ -83,7 +89,7 @@ export function recordReview(
     if (updated === old) return [];
     requireThat(writable.includes(file), 'DENIED');
     if (updated.length) cleanText(updated);
-    const original = create ? '' : old;
+      const original = creates.includes(file) ? '' : old;
     return [{ file, from: textDigest(original), to: textDigest(updated), patch: hunk(original, updated) }];
   });
   const decision = validate('pd19', {
@@ -94,7 +100,12 @@ export function recordReview(
     evidence,
     state: 'requested',
   });
-  const payload: Review = { decision, tests, changes, ...(create && { create }) };
+  const payload: Review = {
+    decision,
+    tests,
+    changes,
+    ...(creates.length && { create: creates[0], ...(creates.length > 1 && { creates }) }),
+  };
   // A display hunk can include both complete trees and a prefix per line.
   // Each encoded tree is bounded independently by the 4 MiB candidate vault.
   requireThat(Buffer.byteLength(JSON.stringify(payload)) <= 16 * 1024 * 1024, 'BUDGET');
@@ -139,11 +150,17 @@ export function candidateFacts(db: Journal, id: string) {
   const content = target && new Map(files).get(target.file);
   const mismatch: 'TARGET_MISMATCH' | 'TARGET_CONTENT' | undefined =
     targetMismatch(target, changed, content) ??
-    (target?.create && payload.create !== target.file ? 'TARGET_MISMATCH' : undefined);
+    (target?.create &&
+    (!payload.create || !payload.creates
+      ? payload.create !== target.file
+      : targetFiles(target).some((file) => !payload.creates?.includes(file)))
+      ? 'TARGET_MISMATCH'
+      : undefined);
   const lines = target && plainName(target.file) && content !== undefined ? textRows(content) : undefined;
   return {
     changed,
     created: payload.create,
+    createdFiles: payload.creates ?? (payload.create ? [payload.create] : []),
     lines,
     target,
     mismatch,

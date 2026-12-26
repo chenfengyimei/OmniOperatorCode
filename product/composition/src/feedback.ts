@@ -3,7 +3,7 @@ import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { WebCommand } from '@omnioperator/wb-contracts';
-import { creationTarget, starterBase, starterContent } from './build-files.js';
+import { creationTargets, starterBase, starterContent } from './build-files.js';
 import { appliedOriginals } from './control.js';
 import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
@@ -32,13 +32,13 @@ export function diffReference(
   const updated = db.need<{ files: FileEntry[] }>('candidate', run).files;
   requireThat(treeDigest(updated) === candidate, 'REVIEW');
   const output = new Map(updated);
-  const create = creationTarget(spec);
+  const creates = creationTargets(spec);
   const originals = appliedOriginals(db, p, run, candidate);
   if (!originals) requireThat(spec.workspaceRevision === db.need('workspace', 'revision'), 'CONFLICT');
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
   const source: FileEntry[] = spec.files.map((name) => {
-    if (create === name) return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
+    if (creates.includes(name)) return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
     if (originals) {
       const original = originals.get(name) ?? output.get(name);
       requireThat(original !== undefined, 'REVIEW');
@@ -63,7 +63,7 @@ export function diffReference(
       spec.writable.includes(name) && file && (side === 'base' ? file.from : file.to) === digest,
       'CONFLICT',
     );
-    const left = create === name ? '' : before.get(name),
+    const left = creates.includes(name) ? '' : before.get(name),
       right = output.get(name);
     requireThat(
       left !== undefined &&

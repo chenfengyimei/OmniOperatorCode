@@ -8,7 +8,7 @@ import { validate } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { creationTarget } from './build-files.js';
+import { creationTargets } from './build-files.js';
 import { type CaseView, readCases } from './cases.js';
 import {
   BuildStopped,
@@ -437,7 +437,7 @@ function accept(db: Journal, id: string, plan: Plan, approval: string, result: O
         candidate.report.candidate,
         evidence.proofs.map((p) => p.operation),
         tests,
-        creationTarget(spec),
+        creationTargets(spec),
       );
       unchanged = !spec.verification && changes === 0;
     }

@@ -25,7 +25,7 @@ import {
 import type { OperatorRequest } from '@omnioperator/pd-contracts/operator-v1';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { creationTarget, maxBuildFileBytes, starterBase, starterContent } from './build-files.js';
+import { creationTarget, creationTargets, maxBuildFileBytes, starterBase, starterContent } from './build-files.js';
 import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { checksum, restricted } from './link.js';
@@ -69,9 +69,11 @@ type Undo = {
   repository: string;
   candidate: string;
   created?: string;
+  createdFiles?: string[];
 };
 type Recovery = Pick<Undo, 'original' | 'repository' | 'candidate' | 'created'> & {
-  creationIdentity?: string;
+  createdFiles?: string[];
+  creationIdentity?: string | Record<string, string>;
   ticket: string;
   projected: string;
   modes: [string, number][];
@@ -164,9 +166,9 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       return undo?.candidate === candidate && undo.after === digest([entries, identities]);
     }
     const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
-    const create = creationTarget(spec);
+    const creates = creationTargets(spec);
     if (!last) {
-      if (create) starterBase(p.path, create, entries);
+      for (const create of creates) starterBase(p.path, create, entries);
       return (
         spec.workspaceRevision === db.get('workspace', 'revision') &&
         digest(entries) === digest(db.get('workspace', 'index')) &&
@@ -174,7 +176,7 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       );
     }
     const files: FileEntry[] = spec.files.map((file) => {
-      if (create === file) return starterBase(p.path, file, entries);
+      if (creates.includes(file)) return starterBase(p.path, file, entries);
       const i = entries.findIndex((e) => e.file === file);
       const item = entries[i];
       requireThat(item, 'CONFLICT');
@@ -211,7 +213,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   if (kind !== 'undo') requireThat(!candidateFacts(db, run).mismatch, 'DENIED');
   const files = db.need<{ files: FileEntry[] }>('candidate', run).files;
   const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
-  const create = creationTarget(spec);
+  const creates = creationTargets(spec);
   requireThat(
     spec.project === p.id &&
       spec.base === d.base &&
@@ -227,14 +229,17 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const undo = db.get<Undo>('undo', run);
   const last = db.get<Applied>('applied', run);
   requireThat(deliveryKinds(last, undo, d.candidate).includes(kind), 'CONFLICT');
-  if (create) {
-    starterContent(create);
+  if (creates.length) {
+    creates.forEach(starterContent);
     requireThat(recheck?.state === 'passed', 'REVIEW');
     requireThat(
-      spec.files.length === 1 &&
-        spec.files[0] === create &&
-        review.changes.length === 1 &&
-        ((kind === 'apply' && !last) || (kind === 'undo' && undo?.created === create)),
+      spec.files.length === creates.length &&
+        creates.every((file) => spec.files.includes(file)) &&
+        review.changes.length === creates.length &&
+        review.changes.every((change) => creates.includes(change.file)) &&
+        ((kind === 'apply' && !last) ||
+          (kind === 'undo' &&
+            (undo?.createdFiles ?? (undo?.created ? [undo.created] : [])).join('\0') === creates.join('\0'))),
       'DENIED',
     );
   }
@@ -258,7 +263,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     );
   }
   const selected: FileEntry[] = spec.files.map((file) => {
-    if (kind === 'apply' && create === file) return starterBase(p.path, file, entries);
+    if (kind === 'apply' && creates.includes(file)) return starterBase(p.path, file, entries);
     const i = entries.findIndex((e) => e.file === file);
     const item = entries[i];
     requireThat(item, 'CONFLICT');
@@ -269,7 +274,7 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const { file } = change;
     requireThat(spec.writable.includes(file) && spec.files.includes(file), 'DENIED');
     const path = join(p.path, file);
-    const creating = kind === 'apply' && create === file;
+    const creating = kind === 'apply' && creates.includes(file);
     const st = creating ? undefined : lstatSync(path);
     if (st)
       requireThat(
@@ -302,18 +307,25 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     const b = kind === 'undo' ? patch.original : patch.bytes;
     return { ...e, digest: checksum(b), size: b.length };
   });
-  if (create) {
-    const first = changes[0];
-    requireThat(first && first.file === create && first.bytes.length && !first.original.length, 'REVIEW');
+  if (creates.length) {
+    requireThat(
+      changes.length === creates.length &&
+        changes.every((change) => creates.includes(change.file) && change.bytes.length && !change.original.length),
+      'REVIEW',
+    );
     if (kind === 'apply') {
       projected.push(
-        validate('pd15', { file: first.file, size: first.bytes.length, digest: checksum(first.bytes) }),
+        ...changes.map((change) =>
+          validate('pd15', { file: change.file, size: change.bytes.length, digest: checksum(change.bytes) }),
+        ),
       );
       projected.sort((a, b) => a.file.localeCompare(b.file, 'en'));
     } else {
-      const at = projected.findIndex((e) => e.file === create);
-      requireThat(at >= 0, 'CONFLICT');
-      projected.splice(at, 1);
+      for (const create of creates) {
+        const at = projected.findIndex((e) => e.file === create);
+        requireThat(at >= 0, 'CONFLICT');
+        projected.splice(at, 1);
+      }
     }
   }
   const scope = digest([
@@ -327,10 +339,22 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     repo?.initial ?? null,
     writer?.facts ?? null,
     last ?? null,
-    ...(create ? [{ create }] : []),
+    ...(creates.length ? [{ creates }] : []),
     changes.map((x) => [x.file, checksum(x.original), checksum(x.bytes)]),
   ]);
-  return { scope, d, repo, git, writer, changes, entries, identities, projected, created: create };
+  return {
+    scope,
+    d,
+    repo,
+    git,
+    writer,
+    changes,
+    entries,
+    identities,
+    projected,
+    created: creates[0],
+    ...(creates.length && { createdFiles: creates }),
+  };
 }
 function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: ReturnType<typeof snapshot>) {
   const guard = () => {
@@ -344,6 +368,27 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
     guard();
     const inv = inventory(p.path);
     requireThat(digest([inv.entries, inv.identities]) === digest([s.entries, s.identities]), 'CONFLICT');
+  };
+  const creationBaseline = (position: number) => {
+    guard();
+    const inv = inventory(p.path);
+    const current = new Map(inv.entries.map((entry, i) => [entry.file, [entry, inv.identities[i]] as const]));
+    requireThat(current.size === s.entries.length + (t.kind === 'apply' ? position : s.createdFiles!.length - position), 'CONFLICT');
+    for (const [i, entry] of s.entries.entries()) {
+      const actual = current.get(entry.file);
+      requireThat(actual?.[0].digest === entry.digest && actual[1] === s.identities[i], 'CONFLICT');
+    }
+    for (const [i, file] of s.createdFiles!.entries()) {
+      const change = s.changes.find((item) => item.file === file);
+      requireThat(change, 'REVIEW');
+      const actual = current.get(file)?.[0];
+      if (t.kind === 'apply') {
+        if (i < position)
+          requireThat(actual?.digest === checksum(change.bytes) && actual.size === change.bytes.length, 'CONFLICT');
+        else requireThat(!actual, 'CONFLICT');
+      } else if (i < position) requireThat(!actual, 'CONFLICT');
+      else requireThat(actual?.digest === checksum(change.current) && actual.size === change.current.length, 'CONFLICT');
+    }
   };
   baseline();
   let commit: string | undefined;
@@ -369,10 +414,12 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
     );
     for (const [i, c] of s.changes.entries()) {
       guard();
-      if (s.created) {
+      if (s.createdFiles?.length) {
         // A file appearing after review must never be replaced. Undo may
         // only remove the same, unmodified file recorded at settlement.
-        baseline();
+        const position = s.createdFiles.indexOf(c.file);
+        requireThat(position === i, 'REVIEW');
+        creationBaseline(position);
         if (t.kind === 'apply') {
           const fd = openSync(c.path, 'wx', c.mode);
           try {
@@ -381,8 +428,16 @@ function apply(db: Journal, p: ProductProject, directory: string, t: Ticket, s: 
             const stat = fstatSync(fd, { bigint: true });
             requireThat(stat.isFile() && stat.nlink === 1n && stat.ino !== 0n, 'CONFLICT');
             db.atomic(() => {
-              const intent = db.need<Recovery>('delivery-intent', t.id);
-              db.put('delivery-intent', t.id, { ...intent, creationIdentity: physicalIdentity(stat) });
+              const current = db.need<Recovery>('delivery-intent', t.id);
+              db.put('delivery-intent', t.id, {
+                ...current,
+                creationIdentity: {
+                  ...(typeof current.creationIdentity === 'object' && current.creationIdentity
+                    ? current.creationIdentity
+                    : {}),
+                  [c.file]: physicalIdentity(stat),
+                },
+              });
             });
             writeFileSync(fd, c.bytes);
             fsyncSync(fd);
@@ -435,17 +490,21 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
   requireThat(proof.ticket === t.digest && proof.candidate === t.candidate, 'REVIEW');
   const actual = inventory(p.path);
   requireThat(digest(actual.entries) === proof.projected, 'REVIEW');
-  if (proof.created) {
-    starterContent(proof.created);
-    requireThat(t.files.length === 1 && t.files[0] === proof.created && t.kind !== 'commit', 'REVIEW');
-    if (t.kind === 'undo') starterBase(p.path, proof.created, actual.entries);
-    else
-      requireThat(
-        proof.creationIdentity &&
-          proof.creationIdentity ===
-            physicalIdentity(lstatSync(join(p.path, proof.created), { bigint: true })),
-        'REVIEW',
-      );
+  if (proof.createdFiles?.length) {
+    requireThat(t.files.length === proof.createdFiles.length && t.kind !== 'commit', 'REVIEW');
+    for (const file of proof.createdFiles) {
+      starterContent(file);
+      if (t.kind === 'undo') starterBase(p.path, file, actual.entries);
+      else {
+        const identity =
+          typeof proof.creationIdentity === 'string'
+            ? proof.createdFiles?.length === 1
+              ? proof.creationIdentity
+              : undefined
+            : proof.creationIdentity?.[file];
+        requireThat(identity === physicalIdentity(lstatSync(join(p.path, file), { bigint: true })), 'REVIEW');
+      }
+    }
   }
   for (const [file, mode] of proof.modes) {
     const st = lstatSync(join(p.path, file));
@@ -495,6 +554,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
       repository: proof.repository,
       candidate: t.candidate,
       ...(proof.created && { created: proof.created }),
+      ...(proof.createdFiles && { createdFiles: proof.createdFiles }),
     });
   else db.remove('undo', t.run);
   if (state !== 'committed') {
@@ -620,8 +680,9 @@ export function operate(db: Journal, p: ProductProject, directory: string, a: Pa
       repository: s.git,
       projected: digest(s.projected),
       original: s.changes.map((c) => [c.file, c.original.toString('base64')]),
-      modes: s.created && t.kind === 'undo' ? [] : s.changes.map((c) => [c.file, c.mode]),
+      modes: s.createdFiles?.length && t.kind === 'undo' ? [] : s.changes.map((c) => [c.file, c.mode]),
       ...(s.created && { created: s.created }),
+      ...(s.createdFiles && { createdFiles: s.createdFiles }),
     };
     db.put('delivery-intent', t.id, intent);
     event(db, { ...t, state: 'writing' });

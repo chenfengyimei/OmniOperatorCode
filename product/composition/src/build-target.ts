@@ -109,6 +109,7 @@ export function requestedTarget(
   // Split at sentence boundaries, not at a slash. Never derive x.txt
   // from ../x.txt, a/b.txt, an absolute path or a quoted multiword name.
   let forbidden = false;
+  let editIntent = false;
   const names =
     /(?<![\p{L}\p{N}_./\\:~%-])[\p{L}\p{N}_./\\:~%-]+\.[a-zA-Z][a-zA-Z0-9]{0,11}(?![a-zA-Z0-9_/\\-]|\.[a-zA-Z0-9])/gu;
   for (const match of text.matchAll(names)) {
@@ -140,6 +141,7 @@ export function requestedTarget(
       forbidden = true;
       continue;
     }
+    if (verb === 'edit') editIntent = true;
     const txt = /\.txt$/i.test(name);
     const listed = found.size && /(?:和|、|及|与|and|,|，)$/i.test(prefix);
     if (!verb && !txt && !listed && !/(?:把|将|给)$/.test(prefix)) continue;
@@ -160,10 +162,20 @@ export function requestedTarget(
     for (const path of paths) found.set(path, verb === 'create' || !!found.get(path));
   }
   if (forbidden && !found.size) throw new TargetError('TARGET_SCOPE');
-  // Preserve a declared multi-source repair when *all* names are already
-  // writable. New files and exact text counts still require a single target.
+  // Preserve a declared multi-source repair when all names are already
+  // writable. Starter code files may also be created together. Text files
+  // and mixed create/edit requests remain single-target operations.
+  // A single explicit create phrase may list several starter files. The
+  // parser has no verb before each comma-separated name, so carry the create
+  // intent to the listed names. Mixed create/edit requests remain rejected.
+  if (!editIntent && [...found.values()].some(Boolean))
+    for (const name of found.keys()) found.set(name, true);
   const additional = [...found.keys()].slice(1);
-  if (additional.length && [...found].some(([name, create]) => create || /\.txt$/i.test(name)))
+  if (
+    additional.length &&
+    [...found].some(([, create]) => create) &&
+    [...found].some(([name, create]) => !create || /\.txt$/i.test(name))
+  )
     throw new TargetError('TARGET_AMBIGUOUS');
   if (additional.some((name) => !publicPath(name))) throw new TargetError('TARGET_SCOPE');
   const first = [...found][0];

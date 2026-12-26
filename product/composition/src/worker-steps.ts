@@ -4,7 +4,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
-import { checkSuite, creationTarget, fitsEditArguments, groupSuite, starterContent } from './build-files.js';
+import { checkSuite, creationTarget, creationTargets, fitsEditArguments, groupSuite, starterContent } from './build-files.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -173,7 +173,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
             codeExcerpt(right, right.length);
             const spec = db.need<{ spec: Scope }>('disclosure', run).spec;
             if (!spec.writable.includes(file)) return false;
-            if (creationTarget(spec) === file && left === starterContent(file)) detail.created = true;
+            if (creationTargets(spec).includes(file) && left === starterContent(file)) detail.created = true;
             detail.patch = codeExcerpt(hunk(detail.created ? '' : left, right), 65536);
             current.set(file, right);
           } else return false;
@@ -302,7 +302,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     const original = undo?.candidate === proof.candidate ? new Map(undo.original).get(file) : undefined;
     const final = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
     const old =
-      creationTarget(spec) === file
+      creationTargets(spec).includes(file)
         ? starterContent(file)
         : original !== undefined
           ? sourceText(Buffer.from(original, 'base64'))
@@ -318,7 +318,7 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     const change = review?.changes.find((c) => c.file === file);
     if (change) {
       result.patch = codeExcerpt(change.patch, 65536);
-      result.created = review?.create === file;
+      result.created = !!review && (review.create === file || !!review.creates?.includes(file));
       const text = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
       result.aggregate = !(single && text !== undefined && sameKind[0] && matches(sameKind[0], file, text));
       if (!result.aggregate) result.status = 'returned';

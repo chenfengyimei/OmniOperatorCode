@@ -5,7 +5,7 @@ import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
 import { caps, requireThat } from '@omnioperator/product-core';
 import { maxTeamSize } from '@omnioperator/wb-contracts';
-import { type BuildTarget, plainName } from './build-target.js';
+import { type BuildTarget, plainName, targetFiles } from './build-target.js';
 
 export const maxBuildFileBytes = caps.chunk;
 // RT04/RT07 maxLength applies to the escaped JSON in the tool call.
@@ -163,8 +163,22 @@ const templates = {
 // Text creation uses an ordinary isolated replacement on the wire. The host
 // alone interprets the approved text target as a new file during delivery.
 export function creationTarget(spec: { create?: string; target?: BuildTarget; verification?: string }) {
-  if (spec.verification) return;
-  return spec.create ?? (spec.target?.create && plainName(spec.target.file) ? spec.target.file : undefined);
+  return creationTargets(spec)[0];
+}
+
+// Keep the original single-file `create` field for old disclosures, while
+// allowing a fresh starter turn to bind several explicitly named files. The
+// list is always host-derived and never inferred from model output.
+export function creationTargets(spec: {
+  create?: string;
+  createFiles?: string[];
+  target?: BuildTarget;
+  verification?: string;
+}) {
+  if (spec.verification) return [];
+  if (spec.createFiles?.length) return [...spec.createFiles];
+  if (spec.create) return [spec.create];
+  return spec.target?.create ? targetFiles(spec.target) : [];
 }
 export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';

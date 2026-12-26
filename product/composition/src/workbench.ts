@@ -20,7 +20,7 @@ import {
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
 import { board } from './board.js';
-import { creationTarget } from './build-files.js';
+import { creationTarget, creationTargets } from './build-files.js';
 import {
   buildReviewRequiresInspection,
   checkpointHasRecovery,
@@ -233,7 +233,13 @@ export async function dispatch(
     const original = visible(run);
     requireThat(models.automatic(original, trust, revision) === 'full', 'DENIED');
     const review = recentReviews(db, trust, run)[0];
-    requireThat(review?.create && !/\.txt$/i.test(review.create) && review.changes.length === 1, 'DENIED');
+    const creates = review?.creates ?? (review?.create ? [review.create] : []);
+    requireThat(
+      creates.length > 0 &&
+        creates.every((file) => !/\.txt$/i.test(file)) &&
+        (review?.changes.length ?? 0) === creates.length,
+      'DENIED',
+    );
   }
   async function execute(): Promise<unknown> {
     switch (b.action) {
@@ -678,7 +684,7 @@ export async function dispatch(
                   ? {
                       files: s.files,
                       writable: s.writable,
-                      ...(create && { create }),
+                      ...(create && { create, createFiles: creationTargets(s) }),
                       ...(s.target?.lines && { lines: s.target.lines }),
                       ...(s.mainReport && { mainReport: true }),
                       base: s.base,

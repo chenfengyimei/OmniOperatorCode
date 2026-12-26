@@ -37,7 +37,7 @@ import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import {
   checkable,
   checkSuite,
-  creationTarget,
+  creationTargets,
   fixedSuite,
   groupSuite,
   maxBuildFileBytes,
@@ -133,6 +133,15 @@ export function prepareBuild(
   // A fresh document is scoped to this approval only. Never amend a manual
   // declaration, include the default page, or copy it into the candidate.
   const fresh = namedText?.create === true;
+  const creationFiles = recheck
+    ? recheck.files.map(([file]) => file)
+    : config.starter
+      ? requested?.create
+        ? targetFiles(requested)
+        : [target]
+      : requested?.create
+        ? targetFiles(requested)
+        : [];
   const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
   // A directory's template state must not turn an explicit create into an
   // edit of an existing source file, or create a missing edit target.
@@ -157,6 +166,7 @@ export function prepareBuild(
   // Preserve every manual declaration and its original check.
   const group =
     requested &&
+    !requested.create &&
     !namedText &&
     (requested.additional || !config.writable.includes(requested.file)) &&
     journal &&
@@ -170,6 +180,7 @@ export function prepareBuild(
     single && checkable.test(single) && !testEntry.test(single)
       ? checkSuite(single, true)
       : group && groupSuite(group);
+  const creationCheck = creationFiles.length > 1 ? groupSuite(creationFiles) : undefined;
   if (
     group &&
     (!groupCheck ||
@@ -178,8 +189,12 @@ export function prepareBuild(
       ))
   )
     throw new TargetError('TARGET_SCOPE');
-  const files = group ?? (scopedText ? [namedText.file] : config.files);
-  const writable = group ?? (scopedText ? [namedText.file] : config.writable);
+  const files = creationFiles.length
+    ? creationFiles
+    : group ?? (scopedText ? [namedText.file] : config.files);
+  const writable = creationFiles.length
+    ? creationFiles
+    : group ?? (scopedText ? [namedText.file] : config.writable);
   if (!recheck && !requested && writable.every(plainName) && pageRequest(message))
     throw new TargetError('TARGET_SCOPE');
   if (requested && !targetFiles(requested).every((file) => writable.includes(file)))
@@ -188,7 +203,12 @@ export function prepareBuild(
     throw new TargetError('TARGET_EXISTS');
   if (config.starter && namedText && !fresh) throw new TargetError('TARGET_SCOPE');
   const entries: FileEntry[] = files.map((f) => {
-    if (fresh) {
+    if (recheck) {
+      const old = index.find((v) => v.file === f);
+      if (old) return [f, readItem(p.path, old, identities[index.indexOf(old)]).text];
+      return starterBase(p.path, f, index);
+    }
+    if (creationFiles.includes(f)) {
       try {
         return starterBase(p.path, f, index);
       } catch {
@@ -204,6 +224,7 @@ export function prepareBuild(
   const chosen = explicit ? undefined : discoverSuites(entries, catalogRows, () => treeDigest(entries));
   if (chosen) requireThat(chosen.unresolved.length === 0 && chosen.suites.length === 1, 'CONFLICT');
   const suite =
+    creationCheck ??
     groupCheck ??
     (namedText && (scopedText || (managedDeclaration(cfg) && cfg['checkFile'] === namedText.file))
       ? checkSuite(namedText.file, true, namedText.lines)
@@ -253,7 +274,9 @@ export function prepareBuild(
   const spec = {
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
     ...(direct ? { direct: true as const } : {}),
-    ...(!recheck && config.starter && !fresh ? { create: target } : {}),
+    ...(!recheck && creationFiles.length
+      ? { create: creationFiles[0], createFiles: creationFiles }
+      : {}),
     ...(requested && { target: requested }),
     ...(host?.mainReport && !direct && !recheck && { mainReport: true as const }),
     ...(recheck ? { verification: recheck.check.run } : {}),
@@ -1088,7 +1111,7 @@ export async function build(
                   report.operations.flatMap((o) =>
                     o.test ? [{ operation: o.operationId, status: o.test.status, exit: o.test.exit }] : [],
                   ),
-                  creationTarget(spec),
+                  creationTargets(spec),
                 );
                 unchanged = !spec.verification && changes === 0;
               }
