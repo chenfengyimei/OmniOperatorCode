@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { type FileEntry, hash, replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { modulePlan } from '@omnioperator/owa-composition/work-v2';
 import type { ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { type ModelBinding, maxTeamSize } from '@omnioperator/wb-contracts';
+import { fitsCandidate, fitsEditArguments, maxBuildFileBytes } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
 import { automaticDelegation, type Delegation, subagents } from './subagent.js';
@@ -17,8 +19,7 @@ import {
   runTeam,
   type TeamRuntime,
 } from './team-tasks.js';
-import { type Member, roster } from './worker-directory.js';
-import { fitsCandidate, fitsEditArguments, maxBuildFileBytes } from './build-files.js';
+import { type Member, moduleName, roster } from './worker-directory.js';
 
 type Join = (
   snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
@@ -80,6 +81,7 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join, l
     typeof value.summary === 'string' &&
       value.summary.length <= 1024 &&
       Array.isArray(value.edits) &&
+      value.edits.length > 0 &&
       value.edits.length <= files.length &&
       Object.keys(value).length === 2,
     'INVALID',
@@ -134,14 +136,23 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join, l
 
 export function taskGroups(spec: Pick<Scope, 'writable' | 'direct'>, text: string) {
   const files = spec.writable;
-  if (
-    spec.direct ||
-    files.length < 2 ||
-    files.length > maxTeamSize ||
-    /(?:@worker[:：]|worker\s+)[a-f0-9]{8}/i.test(requestBody(text))
-  )
+  if (spec.direct || files.length < 2 || /(?:@worker[:：]|worker\s+)[a-f0-9]{8}/i.test(requestBody(text)))
     return [files];
-  return files.map((f) => [f]);
+  const groups = new Map<string, string[]>();
+  const page = files.some((f) => /\.html$/i.test(f));
+  for (const file of files) {
+    const name =
+      page && /^(?:index|main|app|script)\.[cm]?[jt]s$/i.test(file) ? 'frontend' : moduleName(file);
+    const group = groups.get(name) ?? [];
+    group.push(file);
+    groups.set(name, group);
+  }
+  // Keep an entire module together. A very fragmented tree can share a
+  // Worker, but does not revert to a single Worker or lose surplus files.
+  const buckets = [...groups.values()];
+  return buckets.length <= maxTeamSize
+    ? buckets
+    : [...buckets.slice(0, maxTeamSize - 1), buckets.slice(maxTeamSize - 1).flat()];
 }
 
 export function teamDriver(
@@ -181,7 +192,13 @@ export function teamDriver(
   const attempted = new Map<string, 'read' | 'seek'>();
   let note = '';
   const rows = new Map<string, RecordStep>();
-  const { members } = team;
+  const members = modulePlan(
+    spec.writable,
+    team.members.map((m, i) => {
+      const previous = team.members[i - 1];
+      return { ...m, requires: previous && sequential(input) ? [previous.workerId] : [] };
+    }),
+  );
   async function develop(ctx: TeamRuntime, signal: AbortSignal, request: Decision['request']) {
     if (members.length < 2) return;
     // The integrator sends each proposal through the very same edit tool.
@@ -191,16 +208,19 @@ export function teamDriver(
     const drafts = new Map<string, ReturnType<typeof proposal>>();
     const unavailable = '没有可用的修改方案，交给负责整合的 Worker 继续处理。';
     const points = Array.from(input);
-    const tasks = members.map((member: Member, i): Assignment => {
+    const tasks = members.map((member): Assignment => {
       const file = member.files[0];
       requireThat(file, 'INVALID');
-      const previous = members[i - 1];
       const row: RecordStep = {
         id: randomUUID(),
         workerId: member.workerId,
         role: 'worker',
         files: member.files,
-        title: prefix('开发 ' + file, 256),
+        title: prefix(
+          '开发 ' +
+            (member.files.length > 1 ? member.module + ' · ' + member.files.length + ' 个文件' : file),
+          256,
+        ),
         summary: '',
         attempt: 1,
         started: db.now(),
@@ -247,7 +267,7 @@ export function teamDriver(
         id: member.workerId,
         role: 'developer',
         objective: objective ?? '',
-        requires: previous && sequential(input) ? [previous.workerId] : [],
+        requires: member.requires,
         system,
         start() {
           row.started = db.now();

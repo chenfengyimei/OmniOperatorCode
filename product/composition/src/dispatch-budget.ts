@@ -101,7 +101,8 @@ export function requestWorkers(
     revision: run.revision,
     current: policy.workers,
     requested,
-    files: team.members.flatMap((m) => m.files),
+    // One representative per Worker. The seal below binds the complete roster.
+    files: team.members.map((m) => m.files[0] ?? ''),
     expires,
   };
   db.atomic(() => {

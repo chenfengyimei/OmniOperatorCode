@@ -18,6 +18,7 @@ const config = {
       '@omnioperator/rt-gateway/observation-v1': ['./runtime/gateway/src/observation-v1.ts'],
       '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
+      '@omnioperator/owa-composition/work-v2': ['./owa/composition/src/work-v2.ts'],
       '@omnioperator/owa-composition/work-v1': ['./owa/composition/src/work-v1.ts'],
       '@omnioperator/owa-adapters/facts-v1': ['./owa/adapters/src/facts-v1.ts'],
       '@omnioperator/ex-core': ['./extensions/core/src/index.ts'],
@@ -724,6 +725,8 @@ test('only bound Runtime consumers have access to the diagnostic view', async ()
 test('OWA work requirements and bound worker observations stay with their trusted consumers', async () => {
   const source = {
     'owa/adapters/src/facts-v1.ts': 'export {};',
+    'owa/composition/src/work-v2.ts': 'export {};',
+    'product/composition/src/development-team.ts': "import '@omnioperator/owa-composition/work-v2';",
     'owa/composition/src/work-v1.ts': "import '@omnioperator/owa-adapters/facts-v1';",
     'product/composition/src/engineering.ts': "import '@omnioperator/owa-composition/work-v1';",
   };
@@ -731,11 +734,13 @@ test('OWA work requirements and bound worker observations stay with their truste
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({
     ...source,
+    'product/composition/src/review.ts': "import '@omnioperator/owa-composition/work-v2';",
     'product/composition/src/board.ts': "import '@omnioperator/owa-composition/work-v1';",
     'product/composition/src/main.ts': "import '@omnioperator/owa-adapters/facts-v1';",
     'owa/sdk/src/leak.ts': "import '@omnioperator/owa-composition/work-v1';",
   });
   for (const file of [
+    'product/composition/src/review.ts',
     'product/composition/src/board.ts',
     'product/composition/src/main.ts',
     'owa/sdk/src/leak.ts',

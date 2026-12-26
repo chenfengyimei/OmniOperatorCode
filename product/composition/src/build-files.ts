@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { validate as command } from '@omnioperator/cp-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
 import type { WorkspaceItem } from '@omnioperator/pd-contracts';
-import { caps, requireThat } from '@omnioperator/product-core';
-import { maxTeamSize } from '@omnioperator/wb-contracts';
+import { caps, publicPath, requireThat } from '@omnioperator/product-core';
 import { type BuildTarget, plainName, targetFiles } from './build-target.js';
 
 export const maxBuildFileBytes = caps.chunk;
@@ -47,6 +46,7 @@ export function fixedSuite(input: unknown) {
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
 export { checkable } from './build-target.js';
+
 // These parsers compile scripts without importing or running project code.
 // The same functions check a single source and a mixed front-end candidate.
 const jsCheck = String.raw`(f,s,vm)=>{
@@ -152,7 +152,13 @@ export function checkSuite(file: string, writable: boolean, lines?: number) {
 // Paths stay separate argv entries. This fixed checker runs solely in the
 // candidate guest, with the same offline compiler and time limit as one file.
 export function groupSuite(files: string[]) {
-  if (files.length < 2 || files.length > maxTeamSize || files.some((f) => testEntry.test(f))) return;
+  if (
+    files.length < 2 ||
+    files.length > 128 ||
+    new Set(files).size !== files.length ||
+    files.some((f) => !publicPath(f) || testEntry.test(f))
+  )
+    return;
   const targets = files.map((file) => './' + file);
   const suite = (program: string, ...args: string[]) =>
     fixedSuite({
@@ -164,6 +170,8 @@ export function groupSuite(files: string[]) {
       timeoutMs: 3500,
     });
   if (files.every((f) => /\.(?:html|css|[cm]?js)$/i.test(f)) && files.some((f) => /\.(?:html|css)$/i.test(f)))
+    return suite('node', '--experimental-vm-modules', '-e', webCheck);
+  if (files.length > 8 && files.every((f) => /\.[cm]?js$/i.test(f)))
     return suite('node', '--experimental-vm-modules', '-e', webCheck);
   if (files.every((f) => /\.[cm]?js$/i.test(f)))
     return suite(

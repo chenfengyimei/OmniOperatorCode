@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, openJournal } from '@omnioperator/product-store';
 import { checkSuite, groupSuite } from '../product/composition/dist/build-files.js';
+import { taskGroups } from '../product/composition/dist/development-team.js';
 import {
   dispatchView,
   liveGuidance,
@@ -74,7 +75,29 @@ try {
   assert.notEqual(check(), 0);
   assert.equal(groupSuite(['auth.js', 'payment.test.js']), undefined);
   assert.equal(groupSuite(['auth.js', 'payment.py']), undefined);
-  assert.equal(groupSuite(Array.from({ length: 9 }, (_, i) => 'file' + i + '.js')), undefined);
+  const groups = [
+    ['frontend/index.html', 'frontend/src/app.js', 'frontend/theme.css'],
+    ['backend/server.js', 'backend/routes/users.js', 'backend/db.js'],
+    ['charts/data.js', 'charts/plot.js', 'charts/theme.css'],
+  ];
+  const writable = groups.flat();
+  assert.deepEqual(taskGroups({ writable }, '开发前端、后端和图表'), groups);
+  assert.deepEqual(taskGroups({ writable, direct: true }, '继续'), [writable]);
+  assert.deepEqual(taskGroups({ writable }, '@worker:deadbeef 继续'), [writable]);
+  assert.deepEqual(
+    taskGroups({ writable: ['index.html', 'style.css', 'app.js', 'server.js'] }, '开发前端与后端'),
+    [['index.html', 'style.css', 'app.js'], ['server.js']],
+  );
+  assert.deepEqual(taskGroups({ writable: ['src/ui/a.js', 'src/ui/b.js', 'src/api/a.js'] }, '按模块开发'), [
+    ['src/ui/a.js', 'src/ui/b.js'],
+    ['src/api/a.js'],
+  ]);
+  const many = Array.from({ length: 12 }, (_, i) => 'file' + i + '.js');
+  assert.equal(taskGroups({ writable: many }, '开发').length, 8);
+  assert.deepEqual(taskGroups({ writable: many }, '开发').flat(), many);
+  assert(groupSuite(many));
+  assert.equal(groupSuite(['../unsafe.js', 'src/b.js']), undefined);
+  assert.equal(groupSuite(['a.js', 'a.js']), undefined);
   const webCheck = (files, ok) => {
     const test = files.length === 1 ? checkSuite(files[0], true) : groupSuite(files);
     assert(!test.shell && test.args.every((arg) => Array.from(arg).length <= 4096));

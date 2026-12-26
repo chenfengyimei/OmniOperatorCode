@@ -46,6 +46,7 @@ export function workerHistory(db: Journal, trust: number, session?: string) {
 
 const topics = [
   ['auth', /登录|登陆|注册|验证码|鉴权|认证|\b(?:auth|login|register|authentication)\b/i],
+  ['visualization', /可视化|图表|仪表盘|\b(?:chart[s]?|visualization|dashboard|viz)\b/i],
   ['frontend', /前端|页面|界面|布局|样式|\b(?:ui|frontend|layout|style)\b/i],
   ['database', /数据[库表]|存储|\b(?:db|sql|database|storage)\b/i],
   ['backend', /后端|接口|服务端|\b(?:api|backend|server)\b/i],
@@ -61,15 +62,13 @@ export function moduleName(file: string, text = '') {
   const parts = file.split('/');
   const path =
     parts.length > 1
-      ? parts
-          .slice(0, -1)
-          .filter((s) => !['src', 'lib', 'app'].includes(s))
-          .join('/')
+      ? parts.slice(0, -1).find((s) => !['src', 'lib', 'app', 'apps', 'packages', 'services'].includes(s))
       : '';
   return (
     path ||
-    topics.find(([, regex]) => regex.test(file))?.[0] ||
+    topics.find(([, regex]) => regex.test(parts.at(-1) ?? ''))?.[0] ||
     topics.find(([, regex]) => regex.test(text))?.[0] ||
+    (/\.(html|css)$/i.test(file) && 'frontend') ||
     file ||
     'project'
   ).slice(0, 96);
