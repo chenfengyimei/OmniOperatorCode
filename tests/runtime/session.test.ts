@@ -87,13 +87,9 @@ test('the queue has no fixed count limit when messages remain inside the journal
   enqueue(data, { key: 'run', runId: 'run', kind: 'turn', text: 'new', state: 'queued' }, cfg, 1);
   move(get(data, 'run'), 'running');
   for (let i = 0; i < 4097; i++) {
-    try {
-      expect(
-        enqueue(data, { key: 'steer-' + i, runId: 'run', kind: 'steer', text: 'x', state: 'queued' }, cfg, 1),
-      ).toBe('run');
-    } catch (error) {
-      throw error;
-    }
+    expect(
+      enqueue(data, { key: 'steer-' + i, runId: 'run', kind: 'steer', text: 'x', state: 'queued' }, cfg, 1),
+    ).toBe('run');
   }
   expect(data.inputs.filter((input) => input.state === 'queued')).toHaveLength(4098);
 });

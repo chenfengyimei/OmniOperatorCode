@@ -2,6 +2,9 @@ import type { Input } from './generated.js';
 import type { RunRecord } from './ports.js';
 import { ensure, screen } from './validation.js';
 
+/** Upper bound shared by the queue and the private SQLite journal. */
+export const journalLimitBytes = 16 * 1024 * 1024;
+
 // RT03 is frozen. Keep a screened preview in Input and the full RT04 text
 // only until claim/discard. The digest continues to identify repeated keys.
 export type RunInputs = RunRecord & {

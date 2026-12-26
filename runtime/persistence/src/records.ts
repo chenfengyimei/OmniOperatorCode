@@ -1,4 +1,4 @@
-import { type RunInputs, inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
+import { journalLimitBytes, type RunInputs, inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { verifyFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { createHash } from 'node:crypto';
 import {
@@ -10,7 +10,6 @@ import {
   hash,
   type Journal,
   type RuntimeEvent,
-  journalLimitBytes,
 } from '@omnioperator/rt-contracts';
 
 export function encode(data: Journal, previous?: Journal) {
@@ -33,23 +32,13 @@ export function encode(data: Journal, previous?: Journal) {
   }
   // Keep the legacy marker while a pre-byte-limit journal is being adopted.
   // clearSession writes a fresh, byte-bounded row and upgrades it to utf8-v1.
-  return { body, meta: oversized ? legacyMetadata(data, body) : metadata(data, body) };
+  return { body, meta: metadata(data, body, !oversized) };
 }
-function metadata(data: Journal, body: string) {
+function metadata(data: Journal, body: string, current: boolean) {
   const fingerprint = createHash('sha256').update(body).digest('hex');
-  const meta = validate('rt12', {
-    session: data.session,
-    version: 1,
-    seq: data.seq,
-    fingerprint,
-    encoding: 'utf8-v1',
-  });
-  return JSON.stringify(meta);
-}
-function legacyMetadata(data: Journal, body: string) {
-  const fingerprint = createHash('sha256').update(body).digest('hex');
-  const meta = validate('rt12', { session: data.session, version: 1, seq: data.seq, fingerprint });
-  return JSON.stringify(meta);
+  const projection = validate('rt12', { session: data.session, version: 1, seq: data.seq, fingerprint });
+  // The byte accounting marker belongs to the private row, outside RT12.
+  return JSON.stringify(current ? { ...projection, encoding: 'utf8-v1' } : projection);
 }
 export function decode(body: string, meta: string, id: string): Journal {
   try {
@@ -66,7 +55,7 @@ export function decode(body: string, meta: string, id: string): Journal {
       const digits = String(data.session.revision).length + String(data.session.generation).length;
       ensure(body.length <= journalLimitBytes + digits - 2);
     }
-    ensure(data.session.id === id && (current ? metadata(data, body) : legacyMetadata(data, body)) === meta);
+    ensure(data.session.id === id && metadata(data, body, current) === meta);
     audit(data);
     return data;
   } catch {

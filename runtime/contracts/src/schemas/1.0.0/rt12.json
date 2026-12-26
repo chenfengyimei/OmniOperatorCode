@@ -19,9 +19,6 @@
         },
         "fingerprint": {
           "$ref": "https://omnioperator.invalid/protocols/1.0.0/p01.json#/$defs/Digest"
-        },
-        "encoding": {
-          "const": "utf8-v1"
         }
       },
       "required": ["session", "seq", "version", "fingerprint"]

@@ -131,7 +131,8 @@ export async function context(input: ContextInput, summarize?: Summarize) {
       const compact: Record<string, unknown> = { truncated: true, digest: hash(m.content) };
       try {
         const receipt = JSON.parse(m.content);
-        if (receipt?.callId === m.callId) compact['callId'] = m.callId;
+        if (receipt?.callId === m.callId && m.callId && screen(m.callId) === m.callId)
+          compact['callId'] = m.callId;
         let observed: Record<string, unknown> | undefined;
         const rawObserved = receipt?.untrustedData;
         if (typeof rawObserved === 'string') {
@@ -144,68 +145,46 @@ export async function context(input: ContextInput, summarize?: Summarize) {
           }
         } else if (rawObserved && typeof rawObserved === 'object' && !Array.isArray(rawObserved))
           observed = rawObserved as Record<string, unknown>;
-        const digestKey = new Set(['candidate', 'digest', 'outputDigest', 'partDigest']);
-        const idKey = new Set(['operationId', 'callId']);
-        const scalar = (key: string, value: unknown) => {
-          if (typeof value === 'string') {
-            // Tool receipts are untrusted. Keep only the small, typed facts
-            // needed to resume an engineering session. Never copy arbitrary
-            // text into a compacted prompt, even when it is short.
-            if (!value.isWellFormed() || value.length > 256 || screen(value) !== value) return;
-            if (digestKey.has(key) && !/^[a-f0-9]{64}$/.test(value)) return;
-            if (idKey.has(key) && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value)) return;
-            if (['status', 'effect'].includes(key) && !/^[a-z][a-z0-9_-]{0,31}$/.test(value)) return;
-            if (key === 'code' && !/^[A-Z][A-Z0-9_]{0,31}$/.test(value)) return;
-            if (key === 'file' && !/^[^/\\\0]+(?:\/[^/\\\0]+)*$/.test(value)) return;
-            compact[key] = value;
-          } else if (
-            typeof value === 'number' &&
-            Number.isSafeInteger(value) &&
-            ['bytes', 'exit', 'offset', 'next', 'total'].includes(key) &&
-            value >= -1 &&
-            value <= 16 * 1024 * 1024
-          ) {
-            compact[key] = value;
-          } else if (typeof value === 'boolean' && key === 'truncated') compact[key] = value;
-        };
-        // Keep the fields needed to continue an engineering session after
-        // compaction. File identity, candidate/operation digests and test
-        // outcomes are small facts, while source payloads remain omitted.
-        for (const key of [
-          'status',
-          'effect',
-          'code',
-          'operationId',
-          'file',
-          'candidate',
-          'digest',
-          'outputDigest',
-          'partDigest',
-        ]) {
-          scalar(key, receipt?.[key]);
-          scalar(key, observed?.[key]);
-        }
-        for (const key of ['bytes', 'exit', 'offset', 'next', 'total']) {
-          scalar(key, receipt?.[key]);
-          scalar(key, observed?.[key]);
-        }
+        // Observations are untrusted. A file's digest or a nested test
+        // status must never overwrite the envelope's outcome or fingerprint.
+        const { status, effect, code, operationId } = receipt;
+        if (['ok', 'failed', 'denied', 'cancelled'].includes(status)) compact['status'] = status;
+        if (['none', 'applied', 'unknown'].includes(effect)) compact['effect'] = effect;
+        if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) && screen(code) === code)
+          compact['code'] = code;
         if (
-          observed &&
-          typeof observed === 'object' &&
-          typeof observed['status'] === 'string' &&
-          /^[a-z][a-z0-9_-]{0,31}$/.test(observed['status']) &&
-          typeof observed['candidate'] === 'string' &&
-          /^[a-f0-9]{64}$/.test(observed['candidate']) &&
-          typeof observed['outputDigest'] === 'string' &&
-          /^[a-f0-9]{64}$/.test(observed['outputDigest']) &&
-          screen(observed['status']) === observed['status']
-        ) {
-          compact['test'] = {
-            status: observed['status'],
-            candidate: observed['candidate'],
-            ...(Number.isSafeInteger(observed['exit']) ? { exit: observed['exit'] } : {}),
-            outputDigest: observed['outputDigest'],
-          };
+          typeof operationId === 'string' &&
+          /^[a-z0-9][a-z0-9._-]{0,63}$/.test(operationId) &&
+          screen(operationId) === operationId
+        )
+          compact['operationId'] = operationId;
+        if (observed && status === 'ok' && effect !== 'unknown' && receipt.callId === m.callId) {
+          const { file, candidate, outputDigest, exit, status: outcome } = observed;
+          const sha = (v: unknown) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+          if (
+            typeof file === 'string' &&
+            file.length <= 256 &&
+            screen(file) === file &&
+            file.split('/').every((part) => /^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u.test(part))
+          )
+            compact['file'] = file;
+          for (const field of ['candidate', 'digest', 'outputDigest', 'partDigest']) {
+            const v = observed[field];
+            if (sha(v)) compact[field === 'digest' ? 'fileDigest' : field] = v;
+          }
+          for (const key of ['bytes', 'offset', 'next', 'total']) {
+            const n = observed[key];
+            if (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0) compact[key] = n;
+          }
+          if (
+            sha(candidate) &&
+            sha(outputDigest) &&
+            typeof outcome === 'string' &&
+            ['passed', 'failed', 'inconclusive'].includes(outcome) &&
+            (exit === null ||
+              (typeof exit === 'number' && Number.isSafeInteger(exit) && exit >= 0 && exit <= 255))
+          )
+            compact['test'] = { status: outcome, exit, candidate, outputDigest };
         }
       } catch {
         // Free-form tool output has no trusted receipt fields.

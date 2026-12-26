@@ -15,7 +15,12 @@ export function configure(config: ExecutionConfig) {
   const limits = validate('rt10', config.limits);
   check('Price', config.price);
   ensure(config.price.cached <= config.price.input);
-  const base = { definition, limits, price: structuredClone(config.price) };
+  const base = {
+    definition,
+    limits,
+    price: structuredClone(config.price),
+    ...(config.continueOnLimit ? { continueOnLimit: true } : {}),
+  };
   if (!config.requireToolUse) return base;
   // The managed worker is configured again after its assignment narrows
   // capabilities. Keep the policy in the binding and check both scopes.

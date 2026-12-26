@@ -21,9 +21,10 @@ export function fixture(
   toolNames: string[] = ['read'],
   requiredTools?: string[],
   parameters: Record<string, string> = {},
+  continueOnLimit = false,
+  store = memory(),
 ) {
-  const store = memory();
-  store.create(fresh(session, 'bind'));
+  if (!store.read(session.id)) store.create(fresh(session, 'bind'));
   const feed = new Feed((after, n) => store.events(session.id, after, n));
   const book = new Book(store, session, clock.now, () => feed.notify());
   let count = 0;
@@ -36,6 +37,7 @@ export function fixture(
     config: {
       definition: { ...definition, tools: toolNames },
       limits: { ...limits, ...overrides },
+      ...(continueOnLimit ? { continueOnLimit: true } : {}),
       price,
       ...(requireToolUse
         ? { requireToolUse: true, ...(requiredTools ? { requiredTools } : { requiredTool: 'read' }) }

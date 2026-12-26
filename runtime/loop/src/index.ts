@@ -1,7 +1,7 @@
 import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { inputRoom } from '@omnioperator/rt-budget/input-v1';
-import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
+import { assessBudget, beginStep, admitBatch } from '@omnioperator/rt-budget/plan-v1';
 import { callFacts, recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type FaultCode,
@@ -21,7 +21,7 @@ import { get, head, move, enqueue, claim, discard, type Emit } from '@omnioperat
 import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
-import { begin, allowBatch, totals } from '@omnioperator/rt-budget';
+import { totals } from '@omnioperator/rt-budget';
 import { context, requestSize } from '@omnioperator/rt-context';
 import { attempt, type Dependencies } from './attempt.js';
 
@@ -182,13 +182,27 @@ export class Runner {
       emit(id, 'state');
     });
   }
+  // Only a trusted managed binding can renew execution windows. Recheck
+  // settled facts here, never catch unrelated BUDGET faults or retry a call.
+  #renew(d: Journal, r: RunRecord, beyondWindow: boolean) {
+    if (!beyondWindow || !this.#o.config.continueOnLimit) return false;
+    const now = this.#o.clock.now();
+    ensure(now < r.deadline && (!d.assignment || now < d.assignment.deadline), 'TIMEOUT');
+    ensure(!r.cancel && !r.pending && !terminal(r.view.state), 'CONFLICT');
+    ensure(
+      !totals(r.charges).unknown &&
+        r.intents.every((t) => t.state === 'settled' && t.result?.effect !== 'unknown'),
+      'UNKNOWN',
+    );
+    return true;
+  }
   async #step(id: string, signal: AbortSignal) {
     const { book, clock, config, catalog, feed } = this.#o;
     const d = book.change((d, emit) => {
       const r = get(d, id);
       move(r, 'running');
       claim(d, r);
-      begin(r, clock.now());
+      beginStep(r, clock.now(), this.#renew(d, r, r.view.step >= r.limits.steps));
       emit(id, 'state');
       return d;
     });
@@ -201,19 +215,22 @@ export class Runner {
       tools.map((tool) => tool.name),
     );
     if (r.view.step === 1 && requiredTools.length) {
-      // Every required tool needs a slot. At least one further decision must report the result.
+      // A managed run can spread mandatory steps over multiple windows.
+      const decisions =
+        Math.ceil(requiredTools.length / Math.min(limits.batch, Math.max(1, limits.tools))) + 1;
+      const rolling = config.continueOnLimit && limits.tools > 0;
       const minimum = assessBudget(
         {
-          tools: limits.tools,
-          steps: limits.steps,
-          requests: limits.steps,
+          tools: rolling ? Math.max(requiredTools.length, limits.tools) : limits.tools,
+          steps: rolling ? Math.max(decisions, limits.steps) : limits.steps,
+          requests: rolling ? Math.max(decisions, limits.steps) : limits.steps,
           tokens: limits.tokens,
           costMicros: limits.costMicros,
           remainingMs: Math.max(0, r.deadline - clock.now()),
         },
         {
           tools: requiredTools.length,
-          decisions: Math.ceil(requiredTools.length / limits.batch) + 1,
+          decisions,
           extraRequests: 0,
           optionalRequests: 0,
           tokens: limits.output,
@@ -332,8 +349,12 @@ export class Runner {
         }
         let intents: ToolIntent[];
         try {
-          allowBatch(run, message.calls.length);
           intents = catalog.plan(message.calls, definition.tools, id, run.view.step);
+          admitBatch(
+            run,
+            intents.length,
+            this.#renew(data, run, run.intents.length + intents.length > run.limits.tools),
+          );
         } catch (error) {
           const code = codeOf(error);
           recordCalls(run, message.calls, definition.tools, { code, error });

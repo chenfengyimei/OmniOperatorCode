@@ -1,3 +1,4 @@
+import { beginStep, admitBatch } from './windows.js';
 import {
   ensure,
   check,
@@ -97,11 +98,7 @@ export function settle(r: Ledger, id: string, usage: Usage | 'rejected' | undefi
   }
 }
 export function begin(r: RunRecord, now: number) {
-  if (r.view.step === 0) r.deadline = Math.min(r.deadline, now + r.limits.runMs);
-  ensure(now < r.deadline, 'TIMEOUT');
-  ensure(r.view.step < r.limits.steps, 'BUDGET');
-  r.view.step++;
-  r.stepDeadline = Math.min(r.deadline, now + r.limits.stepMs);
+  beginStep(r, now, false);
 }
 export function remaining(r: RunRecord, now: number) {
   const left = Math.min(r.deadline, r.stepDeadline) - now;
@@ -109,7 +106,7 @@ export function remaining(r: RunRecord, now: number) {
   return Math.min(r.limits.requestMs, left);
 }
 export function allowBatch(r: RunRecord, count: number) {
-  ensure(count > 0 && count <= r.limits.batch && r.intents.length + count <= r.limits.tools, 'BUDGET');
+  admitBatch(r, count, false);
 }
 export function backoff(l: Limits, attempt: number, waited: number) {
   const delay = 100 * 2 ** attempt;

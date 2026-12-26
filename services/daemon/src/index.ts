@@ -176,6 +176,9 @@ function supportedNode(version: string) {
   if (!match) return false;
   const major = Number(match[1]),
     minor = Number(match[2]);
+  // Keep the doctor check aligned with package.json's supported engine
+  // range. Patch releases after 24.16 are valid and must not be reported as
+  // an unverified startup.
   return major === 24 && minor >= 16;
 }
 export async function startDaemon(root = home()) {

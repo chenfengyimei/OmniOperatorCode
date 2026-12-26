@@ -8,6 +8,12 @@ export interface ExecutionConfig extends AgentConfig {
   requiredTools?: string[];
   /** Single-tool form used by older managed hosts. */
   requiredTool?: string;
+  /**
+   * Continue the same durable run when its per-segment step or tool window
+   * is exhausted. Unknown tool effects and spending/context limits still
+   * stop for review. This is deliberately opt-in for ordinary agents.
+   */
+  continueOnLimit?: boolean;
 }
 
 export function requiredSteps(config: ExecutionConfig, available: readonly string[]) {

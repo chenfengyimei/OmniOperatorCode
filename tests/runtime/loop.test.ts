@@ -1,8 +1,12 @@
 import { callFacts } from '@omnioperator/rt-contracts/facts-v1';
-import { clearSession } from '@omnioperator/rt-session';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sqlite } from '@omnioperator/rt-persistence';
+import { clearSession, enqueue, fresh, get, move } from '@omnioperator/rt-session';
 import { test, expect, vi } from 'vitest';
 import { RuntimeFault, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
-import { mock, answer, calls, port, settled } from './fixtures.ts';
+import { mock, answer, calls, port, settled, session, definition, price, limits } from './fixtures.ts';
 import { clock, fixture } from './runner.ts';
 
 const editParameters = {
@@ -147,6 +151,30 @@ test('an unfunded mandatory request still stops before provider or tool admissio
     expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'BUDGET' });
     expect(f.run(id).charges).toEqual([]);
     expect(sent).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a Worker continues the same durable run after a segment step window is exhausted', async () => {
+  let callsMade = 0;
+  const f = fixture(
+    mock(() => (callsMade++ === 0 ? calls('read') : answer('continued'))),
+    port,
+    { steps: 1 },
+    false,
+    ['read'],
+    undefined,
+    {},
+    true,
+  );
+  try {
+    const id = f.runner.submit('keep working');
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'completed', answer: 'continued', step: 2 });
+    expect(f.run(id).limits.steps).toBe(1);
+    expect(f.run(id).charges).toHaveLength(2);
+    expect(callsMade).toBe(2);
   } finally {
     await f.close();
   }
@@ -1056,3 +1084,116 @@ test.each([
     }
   },
 );
+
+test.each([false, true])(
+  'zero-tool Main and a final answer after the last tool remain possible (renew=%s)',
+  async (rolling) => {
+    for (const tools of [0, 1]) {
+      let count = 0;
+      const f = fixture(
+        mock(() => (count++ < tools ? calls('read') : answer())),
+        port,
+        { tools },
+        false,
+        tools ? ['read'] : [],
+        undefined,
+        {},
+        rolling,
+      );
+      try {
+        const id = f.runner.submit('finish');
+        await f.runner.idle();
+        expect(f.run(id).view).toMatchObject({ state: 'completed', step: tools + 1 });
+        expect(f.run(id).intents).toHaveLength(tools);
+      } finally {
+        await f.close();
+      }
+    }
+  },
+);
+test('a tool boundary consumes one paid decision, and keeps all required receipts', async () => {
+  const frames = [calls('read'), calls('test'), answer()];
+  const f = fixture(
+    mock(() => frames.shift() ?? answer('extra')),
+    port,
+    { steps: 1, tools: 1 },
+    true,
+    ['read', 'test'],
+    ['read', 'test'],
+    {},
+    true,
+  );
+  try {
+    const id = f.runner.submit('check');
+    await f.runner.idle();
+    const run = f.run(id);
+    expect(run.view).toMatchObject({ state: 'completed', answer: 'ok', step: 3 });
+    expect(run.intents.map((t) => t.call.name)).toEqual(['read', 'test']);
+    expect(run.charges).toHaveLength(3);
+  } finally {
+    await f.close();
+  }
+});
+test.each(['UNKNOWN', 'NO_PROGRESS', 'BUDGET'] as const)(
+  'a rolling window never replays on %s',
+  async (reason) => {
+    let count = 0;
+    const f = fixture(
+      mock(() => {
+        count++;
+        return calls('read').filter((frame) => reason !== 'UNKNOWN' || frame.kind !== 'usage');
+      }),
+      port,
+      { steps: 1, tools: 1, ...(reason === 'BUDGET' ? { costMicros: 1 } : {}) },
+      false,
+      ['read'],
+      undefined,
+      {},
+      true,
+    );
+    try {
+      const id = f.runner.submit('read');
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({ state: 'failed', reason });
+      expect(f.run(id).intents).toHaveLength(1);
+      expect(count).toBe(reason === 'NO_PROGRESS' ? 2 : 1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+test('SQLite resumes the cumulative step beyond RT10 without widening the stored limits', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'rt-rolling-'));
+  try {
+    const data = fresh(session, 'bind');
+    enqueue(
+      data,
+      { key: 'turn', runId: 'worker', kind: 'turn', text: 'done?', state: 'queued' },
+      { definition, price, limits: { ...limits, steps: 512 } },
+      1,
+    );
+    const run = get(data, 'worker');
+    move(run, 'running');
+    run.view.step = 512;
+    run.deadline = Date.now() + 30000;
+    const store = sqlite(root);
+    store.create(data);
+    store.close();
+    const f = fixture(mock(), port, {}, false, ['read'], undefined, {}, true, sqlite(root));
+    try {
+      f.runner.wake();
+      await f.runner.idle();
+      expect(f.run('worker').view).toMatchObject({ state: 'completed', step: 513 });
+    } finally {
+      await f.close();
+    }
+    const after = sqlite(root);
+    try {
+      expect(after.read(session.id)?.runs[0]).toMatchObject({ view: { step: 513 }, limits: { steps: 512 } });
+    } finally {
+      after.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

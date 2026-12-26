@@ -1,4 +1,9 @@
-import { type RunInputs, inputProjection, discardInput } from '@omnioperator/rt-contracts/inputs-v1';
+import {
+  journalLimitBytes,
+  type RunInputs,
+  inputProjection,
+  discardInput,
+} from '@omnioperator/rt-contracts/inputs-v1';
 import {
   type Journal,
   type RunRecord,
@@ -10,7 +15,6 @@ import {
   type RunState,
   type FaultCode,
   type Assignment,
-  journalLimitBytes,
   ensure,
   check,
   validate,
