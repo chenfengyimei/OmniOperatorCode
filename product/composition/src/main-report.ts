@@ -3,11 +3,12 @@ import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { requestBody } from './build-target.js';
 import { checksum } from './link.js';
+import { promptBytes } from './model-context.js';
 import { saveInstruction, saveResult } from './project-save.js';
 import { candidateFacts } from './review.js';
 import { readSteps } from './team-records.js';
 import { buildEvidence, proofSnapshot, verification } from './verification.js';
-import { workerNote } from './worker-thread.js';
+import { workerNote, workerNoteLimit } from './worker-thread.js';
 import { deliveryBytes } from './workspace.js';
 
 type Facts = ReturnType<typeof candidateFacts>;
@@ -32,7 +33,13 @@ type Report = { text: string; seal: string };
 
 // Limit Main to the original approved request, a bounded Worker note and
 // verified results. No patch, file contents, credentials or tool arguments.
-export function reportInput(db: Journal, run: ProductRun, input: ProductInput, facts: Facts) {
+export function reportInput(
+  db: Journal,
+  run: ProductRun,
+  input: ProductInput,
+  facts: Facts,
+  available: number,
+) {
   const proof = proofSnapshot(db, run.id);
   const last = proof.operations.at(-1);
   requireThat(
@@ -49,13 +56,7 @@ export function reportInput(db: Journal, run: ProductRun, input: ProductInput, f
   );
   const note = workerNote(db, run.id);
   const request = requestBody(input.text);
-  if (
-    !note ||
-    request.length > 4000 ||
-    !request ||
-    !allowedLinks(note, request) ||
-    /\x60{3}|\/Users\/|\/home\/|[A-Z]:\\/i.test(note)
-  )
+  if (!note || !request || !allowedLinks(note, request) || /\x60{3}|\/Users\/|\/home\/|[A-Z]:\\/i.test(note))
     return;
   const proposals = readSteps(db, run.id).flatMap((step) => {
     if (step.role !== 'worker' || step.state !== 'completed') return [];
@@ -70,19 +71,25 @@ export function reportInput(db: Journal, run: ProductRun, input: ProductInput, f
         ]
       : [];
   });
-  const body = JSON.stringify({
-    request,
-    ...(proposals.length && { untrustedWorkerProposals: proposals }),
-    workerNote: note,
-    verified: {
-      changed: facts.changed,
-      created: facts.created,
-      lines: facts.lines,
-      finalIsolatedCheck: 'passed',
-      delivery: 'not applied',
-    },
-  });
-  if (body.length <= 6500) return cleanText(body);
+  // Keep the complete request and the verified facts. Optional module
+  // proposals can yield space before the host falls back to the Worker.
+  const render = (include: boolean) =>
+    JSON.stringify({
+      request,
+      ...(include && proposals.length && { untrustedWorkerProposals: proposals }),
+      workerNote: note,
+      verified: {
+        changed: facts.changed,
+        created: facts.created,
+        lines: facts.lines,
+        finalIsolatedCheck: 'passed',
+        delivery: 'not applied',
+      },
+    });
+  for (const include of proposals.length ? [true, false] : [false]) {
+    const body = render(include);
+    if (Array.from(body).length <= 65536 && promptBytes(body) + 4096 <= available) return cleanText(body);
+  }
   return;
 }
 
@@ -90,11 +97,12 @@ export function reportInput(db: Journal, run: ProductRun, input: ProductInput, f
 // generic, overlong, unsafe or contradictory reply without asking again.
 export function explanation(reply: string, request = '') {
   const text = cleanText(reply).trim();
+  const length = Array.from(text).length;
   if (
-    text.length < 6 ||
-    text.length > 1200 ||
+    length < 6 ||
+    length > workerNoteLimit ||
     !allowedLinks(text, requestBody(request)) ||
-    /(?:[<>{}]|[\x60]{3}|(?:^|\s)(?:\/Users\/|\/home\/|[A-Z]:\\)|写回|提交|部署|发布|上线|推送|落盘|保存到|写入项目|已应用|验收通过|工作区|工作目录|本地磁盘|\b(?:applied|committed|deployed|published|pushed|saved|merged|writeback|workspace|repository|disk)\b)/i.test(
+    /(?:[<>{}]|[\x60]{3}|\/Users\/|\/home\/|[A-Z]:\\|写回|提交|部署|发布|上线|推送|落盘|保存到|写入项目|已应用|验收通过|工作区|工作目录|本地磁盘|\b(?:applied|committed|deployed|published|pushed|saved|merged|writeback|workspace|repository|disk)\b)/i.test(
       text,
     )
   )
@@ -239,20 +247,13 @@ function describeBuild(
               ? 'Final isolated check passed.'
               : '最终隔离检查通过。';
     let summary = includeSummary && storedReport(db, run, trust, input.text);
-    // Work does not call Main. Super may also have spent its last approved
-    // call finishing the change. Show only a screened, attributed note in
-    // that case and never carry it into inherited model history.
+    // A missing optional response, including an interrupted stream, must
+    // not hide a screened Worker result. Keep attribution and never copy
+    // fallback prose into inherited history or claim it came from Main.
     if (includeSummary && !summary) {
       try {
-        const binding = db.get<{ direct?: true; mainReport?: true; policy?: { requests: number } }>(
-          'binding',
-          run.id,
-        );
-        const charge = binding?.mainReport && db.get<{ state: string; requests: number }>('charge', run.id);
-        if (
-          binding?.direct ||
-          (charge?.state === 'settled' && charge.requests === binding?.policy?.requests)
-        ) {
+        const binding = db.get<{ direct?: true; mainReport?: true }>('binding', run.id);
+        if (binding?.direct || binding?.mainReport) {
           const note = workerNote(db, run.id);
           const safe = note && explanation(note, input.text);
           if (safe) summary = binding?.direct ? safe : '**Worker**  ' + safe;

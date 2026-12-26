@@ -1,14 +1,14 @@
 // Offline regression. Only the isolated executor is replaced with synthetic
 // receipts. No real guest, user project, provider or persistent profile.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -18,17 +18,17 @@ import { mock } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { textDigest, treeDigest } from '@omnioperator/cp-core';
 import { openJournal } from '@omnioperator/product-store';
-import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
-import { configureBuild, setupView } from '../product/composition/dist/build-setup.js';
-import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 import { checkSuite } from '../product/composition/dist/build-files.js';
+import { configureBuild, setupView } from '../product/composition/dist/build-setup.js';
 import { requestedTarget, targetMismatch } from '../product/composition/dist/build-target.js';
 import { operate } from '../product/composition/dist/control.js';
-import { buildAnswer, buildReply, explanation } from '../product/composition/dist/main-report.js';
 import { diffReference } from '../product/composition/dist/feedback.js';
+import { buildAnswer, buildReply, explanation } from '../product/composition/dist/main-report.js';
 import { verifyCandidate } from '../product/composition/dist/verification.js';
+import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
 
-const text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
+let text = '创建一个qwq.txt文件，然后写10行文本，随意内容';
 const file = 'qwq.txt',
   target = { file, create: true, lines: 10 };
 // Exercise approval, test selection, direct delivery and undo beyond the
@@ -115,7 +115,8 @@ assert.equal(explanation(urlReply, '参考 ' + website), urlReply);
 assert.equal(explanation(urlReply, '完成项目'), undefined);
 assert.equal(explanation(urlReply, '参考 ' + website + '/extra'), undefined);
 assert.equal(explanation(urlReply, '完成项目\n\n[Source reference {}]\n' + website), undefined);
-const note = '生成了十条独立的文本。';
+const brief = '生成了十条独立的文本。';
+let note = brief;
 const summary = '每一行都是独立的中文短句，内容按顺序编号。';
 globalThis.fetch = async (url, options) => {
   modelCalls++;
@@ -214,12 +215,20 @@ try {
   };
   let decisions = 1;
   syntheticExecutor({
-    text,
+    get text() {
+      return text;
+    },
     file,
-    note,
+    get note() {
+      return note;
+    },
     content,
     edits: [named],
     afterFirstRequest(meter, spec) {
+      if (fault === 'small-balance' || fault === 'short-report') {
+        meter.started();
+        meter.usage(262144 - 100 - (fault === 'small-balance' ? 16384 : 8192));
+      }
       if (decisions === 1) return;
       // Super has spent its planning call. Leave four developer calls and
       // the real tool-free Main summary funded at the minimum policy.
@@ -339,6 +348,11 @@ try {
       assert(buildAnswer(db, next, db.need('input', next.id), trust).includes(note));
       assert(!buildAnswer(db, next, db.need('input', next.id), trust, false).includes(note));
     }
+    if (test === 'claim' || test === 'disconnect') {
+      const reply = buildAnswer(db, next, db.need('input', next.id), trust);
+      assert(reply.includes('**Worker**') && reply.includes(note) && !reply.includes('已经部署'), reply);
+      assert(!coordinator.context(session).at(-1).answer.includes(note));
+    }
     if (test === 'disconnect') assert.equal(db.need('charge', next.id).state, 'unknown');
   }
   assert.equal(modelCalls, 3);
@@ -428,13 +442,55 @@ try {
       assert(!coordinator.context(session).at(-1).answer.includes(note));
     }
   }
+  // Over 4k characters and over 16 KiB, still within the selected 32k
+  // window and the original hold. A long request must retain Main's answer.
+  const originalRequest = text;
+  decisions = 1;
+  text = originalRequest + '。' + '保留原有要求。'.repeat(950) + '结束';
+  note = brief + '🌊'.repeat(2048 - Array.from(brief).length);
+  const detailed = await approve(submit());
+  assert.equal(detailed.state, 'completed', JSON.stringify(detailed));
+  assert.equal(modelCalls, 5);
+  assert.equal(db.need('charge', detailed.id).requests, 2);
+  assert.equal(db.need('main-report', detailed.id).text, summary);
+  assert(buildAnswer(db, detailed, db.need('input', detailed.id), trust).includes(summary));
+  // A settled run with just 16k left cannot afford this exact prompt.
+  // Keep the original and the complete, attributed Worker note locally.
+  fault = 'small-balance';
+  const limited = await approve(submit());
+  assert.equal(limited.state, 'completed');
+  assert.equal(modelCalls, 5);
+  assert.equal(db.need('charge', limited.id).requests, 2);
+  assert.equal(db.need('charge', limited.id).state, 'settled');
+  assert.equal(db.need('input', limited.id).text, text);
+  assert(buildAnswer(db, limited, db.need('input', limited.id), trust).includes('**Worker**  ' + note));
+  assert(!coordinator.context(session).at(-1).answer.includes(brief));
+  text = originalRequest;
+  note = brief;
+  fault = 'short-report';
+  const short = await approve(submit());
+  assert.equal(short.state, 'completed');
+  assert.equal(db.need('main-report', short.id).text, summary);
+  assert.equal(db.need('charge', short.id).requests, 3);
+  assert.equal(db.need('charge', short.id).state, 'settled');
+  assert.equal(modelCalls, 6);
+  fault = '';
+  decisions = 6;
+  for (const unsafe of [urlReply, '已经部署到线上并写回项目。', '请查看 /Users/test/secret.txt']) {
+    note = unsafe;
+    const job = await approve(submit());
+    assert.equal(job.state, 'completed');
+    const reply = buildAnswer(db, job, db.need('input', job.id), trust);
+    assert(!reply.includes(unsafe) && !reply.includes('**Worker**') && reply.includes(file));
+  }
+  note = brief;
   decisions = 7;
   const stopped = await approve(submit());
   assert.equal(stopped.state, 'review');
   assert.equal(stopped.reason, 'REQUEST_LIMIT');
   assert.equal(db.need('charge', stopped.id).requests, 6);
   assert.equal(db.need('charge', stopped.id).state, 'settled');
-  assert.equal(modelCalls, 4);
+  assert.equal(modelCalls, 6);
   assert(!db.get('candidate', stopped.id));
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',

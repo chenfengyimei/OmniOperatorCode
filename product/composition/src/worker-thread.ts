@@ -1,8 +1,7 @@
-import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-contracts';
 import type { FileEntry } from '@omnioperator/cp-core';
+import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { objectiveLimit, promptBytes } from './model-context.js';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import {
   type WorkerSession,
@@ -12,6 +11,7 @@ import {
 } from '@omnioperator/wb-contracts';
 import { interruptedBuild } from './build-recovery.js';
 import { requestBody } from './build-target.js';
+import { objectiveLimit, promptBytes } from './model-context.js';
 import { buildResult, recentReviews } from './review.js';
 import { conversationMode } from './session-mode.js';
 import { readSteps } from './team-records.js';
@@ -182,8 +182,10 @@ function storedMessages(db: Journal, run: string) {
   return entry?.payload;
 }
 
+// OW01 WorkerOutput.summary counts Unicode code points.
+export const workerNoteLimit = 2048;
 export function workerNote(db: Journal, run: string) {
-  return visible(storedMessages(db, run)?.developer.report?.summary, 1024);
+  return visible(storedMessages(db, run)?.developer.report?.summary, workerNoteLimit);
 }
 
 export function readWorkerThread(db: Journal, job: ProductRun, trust: number, session: string) {

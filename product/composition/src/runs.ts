@@ -1,4 +1,3 @@
-import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { join } from 'node:path';
 import {
   type Conversation,
@@ -10,6 +9,7 @@ import {
   transition,
   validate,
 } from '@omnioperator/pd-contracts';
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { cleanText, fault, pending, privateText, requireThat } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
@@ -32,10 +32,10 @@ import { type Inspection, investigation, isInvestigation } from './investigation
 import { checksum, restricted } from './link.js';
 import { explanation, reportInput, storeReport } from './main-report.js';
 import {
-  type Measurement,
-  type PromptContext,
   historyLimit,
+  type Measurement,
   objectiveLimit,
+  type PromptContext,
   packHistory,
   promptBytes,
   promptParts,
@@ -45,7 +45,7 @@ import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest } from './turn-approval.js';
-import { availableInput, auxiliaryTokens, changeTokens, turnBudget } from './turn-budget.js';
+import { auxiliaryTokens, availableInput, changeTokens, turnBudget } from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -777,13 +777,13 @@ export function coordinator(
             started > 0 &&
             started === known &&
             started + auxiliary.size < limits.requests &&
-            reserved - tokens >= 16384 &&
             !modelFailure
           ) {
             try {
               const ticket = db.need<ProductApproval>('approval', run.id);
               const budget = Math.min(20000, Math.min(ticket.expires, work.spec.expires) - Date.now());
-              const prompt = reportInput(db, run, input, facts);
+              const available = Math.min(tuning.window, context.remaining());
+              const prompt = reportInput(db, run, input, facts, available);
               if (prompt && budget > 0 && meter.valid()) {
                 const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(budget)]);
                 const reply = await main.consult(db.project, run.id, prompt, {
@@ -792,6 +792,7 @@ export function coordinator(
                   session: run.session,
                   workerContext: '',
                   report: true,
+                  reservation: available,
                   signal,
                   credential: meter.credential,
                   usage: meter.usage,
