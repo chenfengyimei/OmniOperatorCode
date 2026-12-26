@@ -6,11 +6,10 @@ import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
-
-import type { TurnTuning } from './connections.js';
-import { attachHistory, type PromptContext } from './model-context.js';
 import { creationTarget, fitsEditArguments } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
+import type { TurnTuning } from './connections.js';
+import { attachHistory, type PromptContext } from './model-context.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
 import type { ObserveWorker } from './worker-thread.js';
@@ -49,6 +48,16 @@ export function reportFrames<T extends { kind: string; text?: string; finish?: s
     emitted = true;
     return chunk;
   });
+}
+// Count transport fragments independently of model tokens. Buffer enough
+// for one RT07 response, including the finish, usage and done frames.
+async function collectFrames(stream: ReturnType<ModelSource['stream']>) {
+  const frames = [];
+  for await (const frame of stream) {
+    requireThat(frames.length < 32768, 'BUDGET');
+    frames.push(frame);
+  }
+  return frames;
 }
 export function engineeringOutputLimit(provider: ModelSettings['provider']) {
   return provider === 'go' ? 2048 : 8192;
@@ -234,11 +243,7 @@ export function engineeringSource(
           system.content += markdownReport;
           observe?.('reviewer', req);
         }
-        const frames = [];
-        for await (const f of (consult ? reviewer : main).stream(view, signal)) {
-          frames.push(f);
-          requireThat(frames.length < 8192, 'BUDGET');
-        }
+        const frames = await collectFrames((consult ? reviewer : main).stream(view, signal));
         const result = local ? frames : reportFrames(frames);
         if (consult) observe?.('reviewer', req, result);
         yield* result;
@@ -495,11 +500,7 @@ export function engineeringSource(
           }),
         });
       }
-      const frames = [];
-      for await (const frame of developer.stream(view, signal)) {
-        frames.push(frame);
-        requireThat(frames.length < 8192, 'BUDGET');
-      }
+      const frames = await collectFrames(developer.stream(view, signal));
       const calls = frames.filter((f) => f.kind === 'call');
       if (team && calls.length && calls.map((c) => c.name ?? '').join('') === 'delegate') {
         // Validate the original provider stream before starting any child.

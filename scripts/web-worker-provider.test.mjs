@@ -2,13 +2,13 @@
 // response. No network, API key, provider account or project is used.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { context as runtimeContext } from '@omnioperator/rt-context';
-import { createRuntime } from '@omnioperator/rt-composition';
-import { gateway } from '@omnioperator/rt-gateway';
-import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { replaceExact, textDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/ow-contracts';
 import { openJournal } from '@omnioperator/product-store';
+import { createRuntime } from '@omnioperator/rt-composition';
+import { context as runtimeContext } from '@omnioperator/rt-context';
+import { gateway } from '@omnioperator/rt-gateway';
+import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
 import { decisionLimit, engineeringLimits } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
@@ -471,6 +471,39 @@ try {
   );
   assert.deepEqual(bound, { ...edit, expected: digest });
   assert.equal(JSON.parse(JSON.parse(messages.at(-1).content).untrustedData).digest, digest);
+  // Fragment count is independent of the output token budget. A valid
+  // edit may arrive in more than 8192 SSE deltas, plus the terminal frames.
+  const longEdit = { ...edit, after: 'a'.repeat(8300) };
+  const deltas = Array.from(JSON.stringify(longEdit), (part, index) => ({
+    tool_calls: [
+      {
+        index: 0,
+        ...(!index && { id: 'edit-split', type: 'function' }),
+        function: { ...(!index && { name: 'edit' }), arguments: part },
+      },
+    ],
+  }));
+  const actualTools = structuredClone(tools);
+  const properties = JSON.parse(actualTools[1].parameters);
+  properties.properties.after.maxLength = 10000;
+  actualTools[1].parameters = JSON.stringify(properties);
+  for (const direct of [true, false]) {
+    let sent = 0;
+    let charged = 0;
+    chunks = deltas;
+    const adapter = worker('openai', 'https://api.openai.com/v1', direct, undefined, file, {
+      started: () => sent++,
+      usage: (n) => (charged += n),
+    });
+    const result = await gateway(adapter, { binding: 'fragmented', allow: () => true }).decide(
+      { model, messages, tools: actualTools, maxTokens: 8192 },
+      new AbortController().signal,
+    );
+    assert.equal(result.message.calls.length, 1);
+    assert.deepEqual(JSON.parse(result.message.calls[0].arguments), { ...longEdit, expected: digest });
+    assert.equal(sent, 1);
+    assert.equal(charged, 10);
+  }
   receipt('edit', bound, {});
   await step(['read', 'test']);
   // A late correction gets another read after an edit. Once the final
