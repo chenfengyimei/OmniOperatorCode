@@ -3791,3 +3791,9 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - 首轮全量检查通过 1,365 项后补查小窗口。Super 讨论在 8,192 窗口发送 4,000 个普通字符和 1,360 个连续引号均出现 `FAILED`。修复后前者明确说明上下文不足，后者在回环服务成功。再以含 1,800 个引号的正文核对逐字一致，仅发起一次请求。只读分析区分窗口不足和项目余额不足。运行时、OWA、宿主和工作台专项 110 项通过。
 - 最终 `pnpm run verify` 通过 1,366 项，跳过 40 项。`pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-replies`、`pnpm run web:startup`、`pnpm run web:connection`、`pnpm run web:smoke`、`node scripts/web-smoke.mjs --faults`、`node scripts/web-chat-cycle.mjs` 通过。丢失回复后自动重发零次，首条未受理保留草稿。测试使用真实浏览器、网关和临时项目，模型为回环或离线响应，浏览器开发链使用合成工程回执。未调用外部模型或专用 Linux 工程容器。
 - 额外连接专项与构建并行时，`web:direct` 在模拟过期后仍列出两页，单独复跑通过。`web:resume` 在第二页点击已有会话时超时。连接时序单独复核。
+
+## 冻结与前台切换复验
+
+2026-12-27，基于 `770c3b5`，macOS ARM64、Node 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55，浏览器构建同上。原超时位于 `web-connection.mjs` 的第一次 `paired()`，还未执行冻结。生命周期测试关闭了焦点模拟，现于交互前将目标页置前并核对可见性。保留原点击、9 秒超时和 500 毫秒性能断言。
+
+`pnpm run web:resume` 在两次冻结中停止轮询并遮挡旧数据，恢复后读取新快照，第三次冻结期间撤权后原页锁定。前台九次事件到帧耗时 261、269、257、259、262、259、260、262、258 毫秒，P95 为 269 毫秒。模型请求和网页写入均为零。`pnpm run web:connection` 与 `node scripts/web-connection.mjs --release` 通过。手动配对页离开时丢失释放请求仍需按页撤权。该场景仅模拟浏览器冻结，未测试系统休眠。

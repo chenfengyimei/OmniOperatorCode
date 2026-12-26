@@ -1,14 +1,15 @@
 // Two independent browser connections to an expendable loopback profile.
-import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
+
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright-core';
+import { sessionAction, sessionActionEnabled } from './web-session-actions.mjs';
 
 for (const k of [
   'OPENCODE_GO_API_KEY',
@@ -41,6 +42,13 @@ const events = [],
   checks = [];
 const engine = process.env.OMNI_WEB_BROWSER ?? 'chromium';
 const title = 'Synthetic link test';
+// The lifecycle browser has no focus emulation. Chromium can leave a newly
+// created tab behind its initial blank window, with animation frames paused.
+async function foreground(page) {
+  if (!resume) return;
+  await page.bringToFront();
+  await page.waitForFunction(() => !document.hidden, null, { polling: 50 });
+}
 async function paired(existing) {
   const ctx =
     existing ??
@@ -68,6 +76,7 @@ async function paired(existing) {
   await pin.waitFor();
   assert.equal(await pin.textContent(), code);
   web.allow(code, 'chat');
+  await foreground(page);
   await page.locator('.sessions').getByText(title, { exact: true }).click();
   await page.locator('.composer[data-draft-ready=true], .feed .tools').first().waitFor();
   return page;
@@ -101,6 +110,7 @@ async function pageExit(other, interrupt) {
   return { interrupt, locks, retained, revokedLocally: retained, peerStillAuthorized: true };
 }
 async function disconnect(page) {
+  await foreground(page);
   await (await sessionAction(page, '清除')).click();
   await page.getByRole('dialog').waitFor();
   await page.context().setOffline(true);
@@ -146,7 +156,9 @@ try {
   const second = await paired(controlled?.context);
   assert.equal(web.list().length, 2);
   await disconnect(first);
+  await foreground(second);
   assert(await sessionActionEnabled(second, '清除'));
+  await foreground(first);
   await first.context().setOffline(false);
   await first.locator('.curtain').waitFor({ state: 'hidden' });
   assert.equal(await first.locator('dialog[open]').count(), 0);
@@ -159,6 +171,7 @@ try {
   assert.equal(await first.locator('.rail,.composer,dialog[open]').count(), 0);
   assert.equal(await first.getByText(title, { exact: true }).count(), 0);
   assert.equal(web.list().length, 1);
+  await foreground(second);
   assert(await sessionActionEnabled(second, '清除'));
   assert.deepEqual(events, []);
   assert.deepEqual(errors, []);
