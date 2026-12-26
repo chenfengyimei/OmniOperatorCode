@@ -356,6 +356,12 @@ export function engineeringSource(
                 : { ...assignment, objective: currentInput },
         );
       }
+      if (team?.contracts?.length && user) {
+        user.content = JSON.stringify({
+          ...JSON.parse(user.content),
+          untrustedMainContracts: team.contracts,
+        });
+      }
       observe?.('developer', view);
       const { observed, edited, checked, touched } = progress(view, editedFiles);
       for (const file of touched)
@@ -451,7 +457,7 @@ export function engineeringSource(
                       : 'If more changes are needed, read the changed file again. Otherwise run test on the final candidate now.');
       }
       if (team) {
-        const { motion, note, offer } = await team({
+        const { motion, note, offer, checkpoint } = await team({
           request: req,
           source: agent,
           signal,
@@ -459,6 +465,27 @@ export function engineeringSource(
           checked,
           touched,
         });
+        if (checkpoint) {
+          requireThat(checked === 'passed' && touched.size, 'REVIEW');
+          const frames = [
+            {
+              kind: 'text' as const,
+              text: JSON.stringify({
+                summary: checkpoint,
+                remaining: [],
+                requests: [],
+                artifacts: [],
+                risks: [],
+              }),
+            },
+            { kind: 'end' as const, finish: 'stop' as const },
+            { kind: 'usage' as const, usage: { input: 0, output: 0, cached: 0, reasoning: 0 } },
+            { kind: 'done' as const },
+          ];
+          observe?.('developer', view, frames);
+          yield* frames;
+          return;
+        }
         if (offer && view.tools.some((t) => t.name === 'read')) {
           view.tools.push(delegationTool);
           system.content +=

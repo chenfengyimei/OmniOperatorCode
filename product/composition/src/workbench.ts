@@ -541,7 +541,8 @@ export async function dispatch(
             ...publicRun(shown),
             ...(assignment ? { dispatch: assignment } : routed && { routed }),
             ...(delivery && { delivery }),
-            input: input.text,
+            // A batch has its own Worker and review links but no new user message.
+            input: db.get('module-source', r.id) ? '' : input.text,
             ...(!interrupted && !noChange && result === 'candidate'
               ? buildReply(db, r, input, trust, true, delivery)
               : { answer: interrupted ? interruptionReply(input.text) : noChange ? '' : (r.answer ?? '') }),

@@ -66,7 +66,7 @@ import {
 } from './build-target.js';
 import { summarizeCases } from './cases.js';
 import { taskGroups, teamDriver } from './development-team.js';
-import { parentRequests } from './dispatch-budget.js';
+import { parentRequests, sequential } from './dispatch-budget.js';
 import {
   boundEngine,
   declaration,
@@ -77,6 +77,13 @@ import {
   validForModel,
   validity,
 } from './environment.js';
+import {
+  type Continuation,
+  existingModules,
+  independentUnits,
+  moduleTarget,
+  inventoryStamp,
+} from './module-progress.js';
 import { checksum } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
@@ -118,10 +125,24 @@ export function prepareBuild(
   message = '',
   delivered?: string,
   direct = false,
-  host?: { journal: Journal; mainReport: boolean; tuning?: import('./connections.js').TurnTuning },
+  host?: {
+    journal: Journal;
+    mainReport: boolean;
+    allowBatch?: boolean;
+    continuation?: Continuation | undefined;
+    tuning?: import('./connections.js').TurnTuning;
+  },
 ) {
   const journal = host?.journal;
-  const requested = recheck ? recheck.target : requestedTarget(message, () => index);
+  const link = host?.continuation;
+  const requested = recheck
+    ? recheck.target
+    : link
+      ? moduleTarget(
+          link.units.flatMap((u) => u.required),
+          link.creates,
+        )
+      : requestedTarget(message, () => index);
   // Rechecks consume the immutable candidate. Keep the original target only
   // as policy metadata and never reopen its creation scope here.
   const namedText = !recheck && requested && plainName(requested.file) ? requested : undefined;
@@ -141,7 +162,21 @@ export function prepareBuild(
     explicit,
   } = config;
   requireThat(validForModel(config, model) && validity(expires, Date.now()) === 'declared', 'DENIED');
-  requireThat(cfg['managed'] !== 'wb-1' || matchesIndex(config, workspaceRevision, delivered), 'CONFLICT');
+  if (link) {
+    requireThat(
+      journal &&
+        journal.generation === link.generation &&
+        link.configDigest === checksum(raw) &&
+        link.trust === p.revision &&
+        link.inventory === inventoryStamp(journal) &&
+        ownsDefault(journal, directory, raw),
+      'CONFLICT',
+    );
+    // A saved sibling is outside the remaining worker's read scope. An
+    // external change there must stop admission before the next model call.
+    if (!recheck) requireThat(link.inventory === inventoryStamp(journal, p.path), 'CONFLICT');
+  } else
+    requireThat(cfg['managed'] !== 'wb-1' || matchesIndex(config, workspaceRevision, delivered), 'CONFLICT');
   if (process.platform === 'linux') boundEngine(directory, config, p.revision);
   const bridge =
     process.platform === 'linux' ? undefined : projectPins(directory, config, p.revision).environment;
@@ -151,17 +186,19 @@ export function prepareBuild(
   const automatic = !!journal && managedDeclaration(cfg) && ownsDefault(journal, directory, raw);
   const creationFiles = recheck
     ? []
-    : requested
-      ? newTargets(requested)
-      : config.starter
-        ? starterModules(requestBody(message), target)
-        : [];
+    : link
+      ? link.creates
+      : requested
+        ? newTargets(requested)
+        : config.starter
+          ? starterModules(requestBody(message), target)
+          : [];
   const scopedText = namedText && (fresh || !config.writable.includes(namedText.file));
   if (!recheck && requested && !namedText) {
     if (creationFiles.some((file) => index.some((row) => row.file.toUpperCase() === file.toUpperCase())))
       throw new TargetError('TARGET_EXISTS');
     if (
-      (config.starter && creationFiles.length !== targetFiles(requested).length) ||
+      (!link && config.starter && creationFiles.length !== targetFiles(requested).length) ||
       (!config.starter && creationFiles.length && !automatic)
     )
       throw new TargetError('TARGET_SCOPE');
@@ -181,17 +218,27 @@ export function prepareBuild(
   // target. Bind even a single explicitly named source to its own check.
   // Preserve every manual declaration and its original check.
   const requestedFiles = requested ? targetFiles(requested) : creationFiles;
+  const supporting =
+    link && !recheck
+      ? link.units.flatMap((unit) => unit.files.filter((file) => !unit.required.includes(file)))
+      : automatic && !config.starter && !recheck && !namedText
+        ? existingModules(message, index, requestedFiles)
+        : [];
   const group =
-    !recheck &&
-    !namedText &&
-    requestedFiles.length &&
-    (config.starter ||
-      (automatic &&
-        (creationFiles.length ||
-          requestedFiles.length > 1 ||
-          !config.writable.includes(requestedFiles[0] ?? ''))))
-      ? requestedFiles
-      : undefined;
+    !recheck && link
+      ? link.units.flatMap((u) => u.files)
+      : supporting.length
+        ? [...requestedFiles, ...supporting]
+        : !recheck &&
+            !namedText &&
+            requestedFiles.length &&
+            (config.starter ||
+              (automatic &&
+                (creationFiles.length ||
+                  requestedFiles.length > 1 ||
+                  !config.writable.includes(requestedFiles[0] ?? ''))))
+          ? requestedFiles
+          : undefined;
   const checks = group ? moduleChecks(group) : undefined;
   const groupCheck = checks?.suite;
 
@@ -343,7 +390,24 @@ export function prepareBuild(
   // Work never bypasses a project-mandated second reviewer or a delegation.
   if (direct && (mandate || cfg['independentReview'] === true)) throw Error('SUPER_REQUIRED');
   const checkBase = original?.checkBase ?? original?.files ?? checks?.primary;
+  const permitted = group ?? (requested ? targetFiles(requested) : writable);
+  const units =
+    !recheck &&
+    !direct &&
+    automatic &&
+    host?.mainReport &&
+    host.allowBatch &&
+    !mandate &&
+    !sequential(message) &&
+    !extras.length &&
+    !cfg['independentReview'] &&
+    !term
+      ? independentUnits(taskGroups({ writable: permitted }, message), requestedFiles)
+      : undefined;
   const spec = {
+    ...(units && { units }),
+
+    ...(supporting.length && { supporting }),
     ...(host?.tuning && !recheck && { context: { ...host.tuning, historyUnits: 0 } }),
     ...(direct ? { direct: true as const } : {}),
     ...(!recheck && creationFiles.length ? { create: creationFiles[0], createFiles: creationFiles } : {}),
@@ -373,9 +437,8 @@ export function prepareBuild(
     image,
     executableDigest,
     files: entries.map(([name]) => name),
-    writable: recheck ? [] : requested ? targetFiles(requested) : (writable as string[]),
-    createRoots:
-      recheck || namedText || !automatic ? [] : creationRoots(requested ? targetFiles(requested) : writable),
+    writable: recheck ? [] : permitted,
+    createRoots: recheck || namedText || !automatic ? [] : creationRoots(permitted),
     ...(checkBase && entries.length > checkBase.length && { checkBase }),
     base: treeDigest(entries),
     suite,
@@ -544,7 +607,7 @@ export function buildCapacity(
     environment: 'linux-container',
     approval,
     targets: spec.files,
-    required,
+    required: spec.units ? [] : required,
     checks: [{ id: 'unit', covers: selected ? [selected] : spec.files }],
     tools: {
       read: 'read',
@@ -1272,7 +1335,7 @@ export async function build(
               failed = { operation: last.operationId, status: 'failed', exit: last.test.exit };
               return { content: hash(failed), valid: false, ttl: 60000, visibility: [] };
             }
-            if (!spec.verification && spec.target && !unchanged) {
+            if (!spec.verification && !spec.units && spec.target && !unchanged) {
               const onHead = new Map(head.files);
               if (
                 targetFiles(spec.target).some((file) =>

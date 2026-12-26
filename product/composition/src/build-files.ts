@@ -248,7 +248,7 @@ export function starterContent(file: string) {
   if (plainName(file)) return '[New text file]';
   requireThat(publicPath(file) && !testEntry.test(file), 'DENIED');
   if (Object.hasOwn(templates, file)) return templates[file as keyof typeof templates];
-  if (/\.html$/i.test(file)) return templates['index.html'];
+  if (/\.html$/i.test(file)) return '<html><body><!-- New file --></body></html>';
   if (/\.css$/i.test(file)) return templates['style.css'];
   if (/\.py$/i.test(file)) return templates['main.py'];
   if (/\.go$/i.test(file)) return templates['main.go'];

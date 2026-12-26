@@ -4,6 +4,7 @@ import { cleanText, pageLimit, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { Exchange } from './model-context.js';
 import { buildAnswer } from './main-report.js';
+import { saveResult } from './project-save.js';
 
 // The caller owns the command transaction, including any branch or Worker binding.
 export function createConversation(db: Journal, trust: number, title: string, parent?: string) {
@@ -87,6 +88,15 @@ export function conversationHistory(db: Journal, session: string, trust: number,
       const run = db.need<ProductRun>('run', id);
       requireThat(run.id === id && run.project === db.project && run.session === session, 'DENIED');
       if (run.state !== 'completed' || run.answer === undefined || db.get('recheck', id)) continue;
+      const next = db.get<string>('module-next', id);
+      const child = next && db.get<ProductRun>('run', next);
+      if (
+        child &&
+        child.session === session &&
+        child.state === 'completed' &&
+        saveResult(db, child) === 'saved'
+      )
+        continue;
       const review = db.get<{ payload?: { changes?: unknown[] } }>('review', id);
       if (
         run.mode === 'build' &&

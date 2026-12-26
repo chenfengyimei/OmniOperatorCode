@@ -7,6 +7,7 @@ import { creationTargets, starterBase, starterContent } from './build-files.js';
 import { appliedOriginals } from './control.js';
 import type { Plan } from './engineering.js';
 import { changedRange, recentReviews } from './review.js';
+import { readSteps, reportedMembers } from './team-records.js';
 import { roster } from './worker-directory.js';
 import { readItem } from './workspace.js';
 
@@ -38,7 +39,7 @@ export function diffReference(
   const items = db.need<WorkspaceItem[]>('workspace', 'index');
   const identities = db.need<string[]>('workspace', 'identities');
   const source: FileEntry[] = spec.files.map((name) => {
-    if (creates.includes(name))
+    if (creationTargets(spec).includes(name))
       return originals ? [name, starterContent(name)] : starterBase(p.path, name, items);
     if (originals) {
       const original = originals.get(name) ?? output.get(name);
@@ -54,6 +55,7 @@ export function diffReference(
   const before = new Map(source);
   const team = a.note !== undefined ? roster(db, p.revision, run) : undefined;
   requireThat(!team || team.session === command.session, 'DENIED');
+  const members = team ? reportedMembers(team, readSteps(db, run)) : [];
   const seen = new Set<string>();
   const notes: string[] = [];
   const references: string[] = [];
@@ -83,7 +85,7 @@ export function diffReference(
       'CONFLICT',
     );
     seen.add(id);
-    const owners = team?.members.filter((m) => m.files.includes(name)) ?? [];
+    const owners = members.filter((m) => m.files.includes(name));
     const owner = owners.length === 1 ? owners[0] : undefined;
     requireThat(!workerId || owner?.workerId === workerId, 'DENIED');
     if (note !== undefined) {

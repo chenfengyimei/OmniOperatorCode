@@ -1,8 +1,11 @@
 import { type FileEntry, pathOf, textDigest, treeDigest } from '@omnioperator/cp-core';
 import { type ChangeReview, type ProductRun, validate } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';
+import { batchProgress, continuation, type ModuleUnit } from './module-progress.js';
+import { readSteps } from './team-records.js';
+import { roster } from './worker-directory.js';
 import { digest, type Journal } from '@omnioperator/product-store';
-import { maxBuildFileBytes, starterContent, withinRoots } from './build-files.js';
+import { creationRoots, maxBuildFileBytes, starterContent, withinRoots } from './build-files.js';
 import {
   type BuildTarget,
   newTargets,
@@ -151,12 +154,21 @@ export function recordReview(
     evidence: evidence.slice(at),
     state: 'requested',
   });
+  const units = db.get<{ spec?: { units?: ModuleUnit[] } }>('disclosure', id)?.spec?.units;
+  const published = units
+    ? creates.filter((file) => changes.some((change) => change.file === file))
+    : creates;
+  if (units)
+    requireThat(
+      creates.every((file) => published.includes(file) || files.get(file) === starterContent(file)),
+      'REVIEW',
+    );
   const payload: Review = {
     decision,
     ...(priorEvidence.length && { priorEvidence }),
     tests,
     changes,
-    ...(creates.length && { create: creates[0], ...(creates.length > 1 && { creates }) }),
+    ...(published.length && { create: published[0], ...(published.length > 1 && { creates: published }) }),
   };
   // A display hunk can include both complete trees and a prefix per line.
   // Each encoded tree is bounded independently by the 4 MiB candidate vault.
@@ -184,10 +196,15 @@ export function candidateFacts(db: Journal, id: string) {
     'REVIEW',
   );
   const changed = payload.changes.map((c) => cleanText(c.file));
-  const spec = db.need<{ spec: { target?: BuildTarget; mainReport?: true; direct?: true } }>(
-    'disclosure',
-    id,
-  ).spec;
+  const spec = db.need<{
+    spec: {
+      target?: BuildTarget;
+      mainReport?: true;
+      direct?: true;
+      units?: ModuleUnit[];
+      supporting?: string[];
+    };
+  }>('disclosure', id).spec;
   let target = spec.target;
   // Legacy tasks did not bind an explicit target. Only flag an unambiguous
   // named text request, never infer a new creation permission from it.
@@ -202,15 +219,24 @@ export function candidateFacts(db: Journal, id: string) {
   const content = target && new Map(files).get(target.file);
   const createdFiles = payload.creates ?? (payload.create ? [payload.create] : []);
   const expectedCreates = target ? newTargets(target) : [];
-  const mismatch =
-    targetMismatch(target, changed, content, createdFiles) ??
-    (expectedCreates.some((file) => !createdFiles.includes(file)) ||
-    createdFiles.some((file) => !changed.includes(file))
-      ? ('TARGET_MISMATCH' as const)
-      : undefined);
+  const batch = batchProgress(spec.units, changed);
+  // Only a whole, reported owner may be saved ahead of its peers. If the
+  // tree also contains an incomplete module we cannot remove those bytes
+  // after testing, so reject the entire candidate instead.
+  const accepted = batch && (!batch.pending.length || completedReports(db, id, batch.completed, changed));
+  const mismatch = spec.units
+    ? accepted
+      ? undefined
+      : ('TARGET_MISMATCH' as const)
+    : (targetMismatch(target, changed, content, [...createdFiles, ...(spec.supporting ?? [])]) ??
+      (expectedCreates.some((file) => !createdFiles.includes(file)) ||
+      createdFiles.some((file) => !changed.includes(file))
+        ? ('TARGET_MISMATCH' as const)
+        : undefined));
   const lines = target && plainName(target.file) && content !== undefined ? textRows(content) : undefined;
   return {
     changed,
+    remaining: accepted ? batch.pending : [],
     created: payload.create,
     createdFiles,
     lines,
@@ -219,6 +245,21 @@ export function candidateFacts(db: Journal, id: string) {
     candidate: d.candidate,
     tests: payload.tests.length,
   };
+}
+
+function completedReports(db: Journal, id: string, units: ModuleUnit[], changed: string[]) {
+  const team = roster(db, db.need<{ trust: number }>('binding', id).trust, id);
+  const steps = readSteps(db, id);
+  return units.every((unit) => {
+    const member = team?.members.find((m) => digest(m.files) === digest(unit.files));
+    const step = member && steps.find((s) => s.role === 'worker' && s.workerId === member.workerId);
+    return (
+      step?.state === 'completed' &&
+      changed
+        .filter((file) => withinRoots(file, creationRoots(unit.files)))
+        .every((file) => step.files.includes(file))
+    );
+  });
 }
 
 // Old guests could pass the unmodified baseline. Keep the original receipt
@@ -230,7 +271,8 @@ export function buildResult(db: Journal, run: ProductRun) {
 }
 
 // Rechecks have their own receipts and stay visible to native inspection.
-// Only original builds occupy the four candidate slots used by delivery.
+// Count a user's build once. Splitting it into more than four deliveries
+// must not evict its earliest modules before reverse undo is possible.
 export function recentBuilds(db: Journal, revision: number) {
   return readReviews(db, revision, undefined, true);
 }
@@ -239,6 +281,7 @@ export function recentReviews(db: Journal, revision: number, selected?: string) 
 }
 function readReviews(db: Journal, revision: number, selected: string | undefined, originals: boolean) {
   const visible: Review[] = [];
+  const roots = new Set<string>();
   const rows =
     selected === undefined ? db.list<ProductRun>('run').reverse() : [db.get<ProductRun>('run', selected)];
   for (const run of rows) {
@@ -254,6 +297,17 @@ function readReviews(db: Journal, revision: number, selected: string | undefined
     const entry = db.get<{ payload: Review; seal: string }>('review', run.id);
     if (!entry) continue;
     if (originals && entry.payload.changes.length === 0) continue;
+    if (originals) {
+      let root: string;
+      try {
+        root = continuation(db, run, revision)?.root ?? run.id;
+      } catch {
+        // A damaged handoff is ineligible, but another task can still be inspected.
+        continue;
+      }
+      if (roots.size === 4 && !roots.has(root)) break;
+      roots.add(root);
+    }
     const d = validate('pd19', entry.payload.decision);
     requireThat(
       entry.seal === digest(entry.payload) &&
@@ -263,7 +317,7 @@ function readReviews(db: Journal, revision: number, selected: string | undefined
       'REVIEW',
     );
     visible.push(entry.payload);
-    if (visible.length === 4) break;
+    if (!originals && visible.length === 4) break;
   }
   return visible;
 }

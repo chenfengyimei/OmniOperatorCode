@@ -2,7 +2,7 @@ import type { ProductRun } from '@omnioperator/pd-contracts';
 import { requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { developmentTeam } from '@omnioperator/wb-contracts';
-import { roster, workerHistory } from './worker-directory.js';
+import { type Roster, roster, workerHistory } from './worker-directory.js';
 export type RecordStep = {
   id: string;
   workerId: string;
@@ -45,18 +45,31 @@ export function writeStep(db: Journal, job: ProductRun, item: RecordStep) {
   item.revision++;
 }
 
+// The sealed roster is the original assignment. The host adds paths to a
+// Worker step only after a successful create receipt. Include these paths
+// for inspecting tools and assigning feedback, never for granting access.
+export function reportedMembers(team: Roster, steps: RecordStep[]) {
+  return team.members.map((member) => {
+    const row = steps.find((s) => s.role === 'worker' && s.workerId === member.workerId);
+    if (!row) return member;
+    const files = [...new Set([...member.files, ...row.files])];
+    return { ...member, files };
+  });
+}
+
 export function viewTeam(db: Journal, job: ProductRun, trust: number) {
   const r = roster(db, trust, job.id);
   requireThat(!r || r.session === job.session, 'DENIED');
   const recent = workerHistory(db, trust, job.session);
-  const members = (r?.members ?? []).map((m) => ({
+  const recorded = readSteps(db, job.id);
+  const members = (r ? reportedMembers(r, recorded) : []).map((m) => ({
     ...m,
     history: recent
       .filter((h) => h.member.workerId === m.workerId)
       .map((h) => h.job.id)
       .slice(0, 32),
   }));
-  const steps = readSteps(db, job.id).map((row) => {
+  const steps = recorded.map((row) => {
     if (['running', 'interrupted'].includes(row.state) && job.state !== 'running')
       return { ...row, state: job.state === 'cancelled' ? 'cancelled' : 'failed', retryUntil: 0 };
     return row;

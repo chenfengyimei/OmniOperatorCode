@@ -4,6 +4,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import { requestBody } from './build-target.js';
 import { deliveryReceipt } from './control.js';
 import { checksum } from './link.js';
+import { precedingBatches } from './module-progress.js';
 import { promptBytes } from './model-context.js';
 import { saveInstruction, saveResult } from './project-save.js';
 import { candidateFacts } from './review.js';
@@ -55,23 +56,36 @@ export function reportInput(
       last.test.exit === 0,
     'REVIEW',
   );
+  const previous = precedingBatches(db, run, db.need<{ trust: number }>('binding', run.id).trust);
+  const earlier = previous.map((parent) => {
+    requireThat(saveResult(db, parent) === 'saved', 'REVIEW');
+    const prior = candidateFacts(db, parent.id);
+    return { changed: prior.changed, createdFiles: prior.createdFiles };
+  });
   const note = workerNote(db, run.id);
   const request = requestBody(input.text);
   if (!note || !request || !allowedLinks(note, request) || /\x60{3}|\/Users\/|\/home\/|[A-Z]:\\/i.test(note))
     return;
-  const proposals = readSteps(db, run.id).flatMap((step) => {
-    if (step.role !== 'worker' || step.state !== 'completed') return [];
-    const summary = explanation(step.summary, request);
-    return summary
-      ? [
-          {
-            worker: step.workerId.slice(0, 8),
-            files: step.files,
-            summary: Array.from(summary).slice(0, 320).join(''),
-          },
-        ]
-      : [];
-  });
+  // Include a module's own explanation only with the files that were
+  // actually verified in that batch. A later batch can have the same owner.
+  const proposals = [...previous, run].flatMap((batch, i) =>
+    readSteps(db, batch.id).flatMap((step) => {
+      if (step.role !== 'worker' || step.state !== 'completed') return [];
+      const changed = earlier[i]?.changed ?? facts.changed;
+      const files = step.files.filter((file) => changed.includes(file));
+      if (!files.length) return [];
+      const summary = explanation(step.summary, request);
+      return summary
+        ? [
+            {
+              worker: step.workerId.slice(0, 8),
+              files,
+              summary: Array.from(summary).slice(0, 320).join(''),
+            },
+          ]
+        : [];
+    }),
+  );
   // Keep the complete request and the verified facts. Optional module
   // proposals can yield space before the host falls back to the Worker.
   const render = (include: boolean) =>
@@ -80,6 +94,7 @@ export function reportInput(
       ...(include && proposals.length && { untrustedWorkerProposals: proposals }),
       workerNote: note,
       verified: {
+        ...(earlier.length && { previouslySaved: earlier }),
         changed: facts.changed,
         created: facts.created,
         createdFiles: facts.createdFiles,
@@ -194,11 +209,23 @@ function describeBuild(
     const facts = candidateFacts(db, run.id);
     const proof = verification(db, run.id, trust);
     requireThat(buildEvidence(db, run.id, trust, proof), 'REVIEW');
+    const prior =
+      status === 'saved'
+        ? precedingBatches(db, run, trust).flatMap((parent) => {
+            const state = saveResult(db, parent);
+            requireThat(state === 'saved' || state === 'undone', 'REVIEW');
+            return state === 'saved' ? [candidateFacts(db, parent.id)] : [];
+          })
+        : [];
+    const changed = facts.remaining.length
+      ? facts.changed
+      : [...prior.flatMap((f) => f.changed), ...facts.changed];
+    const created = prior.reduce((count, f) => count + f.createdFiles.length, facts.createdFiles.length);
     const names =
-      facts.changed
+      changed
         .slice(0, 8)
         .map((f) => f.slice(0, 200))
-        .join(en ? ', ' : '、') + (facts.changed.length > 8 ? '…' : '');
+        .join(en ? ', ' : '、') + (changed.length > 8 ? '…' : '');
     const delivery = deliveryText(db, run.id, trust, facts.candidate, en);
     if (facts.mismatch && facts.target) {
       const goal =
@@ -223,7 +250,7 @@ function describeBuild(
         ? ' (' + facts.lines + ' nonblank lines)'
         : '（' + facts.lines + ' 行非空文本）'
       : '';
-    const mixed = facts.createdFiles.length > 0 && facts.createdFiles.length < facts.changed.length;
+    const mixed = created > 0 && created < changed.length;
     const change = en
       ? (mixed ? 'Updated and added ' : facts.created ? 'Created ' : 'Edited ') +
         names +
@@ -294,6 +321,19 @@ function describeBuild(
         : '暂时无法确认文件的最终内容，已停止重复写入。';
     if (status === 'undone') return en ? 'Changes undone.' : '本次修改已撤销。';
     if (status === 'saved') {
+      if (facts.remaining.length) {
+        const files = facts.changed
+          .slice(0, 8)
+          .map(fileLink)
+          .join(en ? ', ' : '、');
+        const left = facts.remaining.map((u) => u.files[0]).join(en ? ', ' : '、');
+        const next = db.get<string>('module-next', run.id);
+        const following = next && db.get<ProductRun>('run', next);
+        const stopped = !following || ['failed', 'review', 'cancelled'].includes(following.state);
+        return en
+          ? 'Saved ' + files + '. ' + (stopped ? 'Still pending: ' : 'Next: ') + left + '.'
+          : '已保存 ' + files + '。' + (stopped ? '尚未完成的模块有 ' : '接续模块为 ') + left + '。';
+      }
       const lead = mixed
         ? en
           ? 'Updated and added '
@@ -307,10 +347,10 @@ function describeBuild(
       if (!includeSummary) return lead + names + count + end;
       const webPage = savedPage(db, run.id, facts.changed, facts.candidate);
       const fileNames =
-        facts.changed
+        changed
           .slice(0, 8)
           .map(fileLink)
-          .join(en ? ', ' : '、') + (facts.changed.length > 8 ? '…' : '');
+          .join(en ? ', ' : '、') + (changed.length > 8 ? '…' : '');
       const heading = webPage
         ? en
           ? 'Page ' + (facts.created ? 'created' : 'updated')

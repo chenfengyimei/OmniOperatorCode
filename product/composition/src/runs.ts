@@ -34,7 +34,16 @@ import {
   promptParts,
   scopeSuffix,
 } from './model-context.js';
-import { checkSave, completeSave, requestSave, saveInstruction, saveResult } from './project-save.js';
+import { continuation } from './module-progress.js';
+import {
+  checkSave,
+  completeSave,
+  nextBatch,
+  recoverBatch,
+  requestSave,
+  saveInstruction,
+  saveResult,
+} from './project-save.js';
 import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
@@ -283,7 +292,10 @@ export function coordinator(
         ...(inspection && { inspection }),
       });
       change(run, 'approval');
-      if (instruction && (source || instruction.full)) {
+      if (
+        instruction &&
+        (source || instruction.full || (instruction.decision && continuation(db, run, project().revision)))
+      ) {
         decide(run.id, a.revision, true);
         if (!source) db.put('save-request', run.id, { ...instruction, approved: a.digest });
       }
@@ -345,6 +357,24 @@ export function coordinator(
       if (charge?.state === 'reserved') db.put('charge', r.id, { ...charge, state: 'unknown' });
     }
   });
+  // A process can stop between durable delivery and insertion of the
+  // next run. Never let a stale or damaged link prevent opening the host.
+  const lastBuild = all().findLast((run) => run.mode === 'build' && !db.get('run-after', run.id));
+  if (lastBuild && (db.get('module-source', lastBuild.id) || db.get('recheck', lastBuild.id))) {
+    try {
+      recoverBatch(db, project(), models, lastBuild, save);
+    } catch {
+      db.atomic(() =>
+        db.event({
+          kind: 'delivery.stopped',
+          subject: lastBuild.id,
+          run: lastBuild.id,
+          session: lastBuild.session,
+          revision: lastBuild.revision,
+        }),
+      );
+    }
+  }
   async function execute(run: ProductRun, abort: AbortController) {
     // Load execution modules only for a configured request. Recheck the queue
     // after the asynchronous import, before taking any authority snapshots.
@@ -391,6 +421,7 @@ export function coordinator(
     let historyUnits = 0;
     let consultation = 16384;
     const check = engineering ? pendingRecheck(db, run.id, p.revision) : undefined;
+    const link = continuation(db, check ? get(check.run) : run, p.revision);
     const input = db.need<ProductInput>('input', run.id);
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
@@ -435,7 +466,13 @@ export function coordinator(
             input.text,
             db.get('workspace', 'delivered-config'),
             binding.direct,
-            { journal: db, mainReport: binding.mainReport === true, tuning },
+            {
+              journal: db,
+              mainReport: binding.mainReport === true,
+              tuning,
+              allowBatch: !!saveInstruction(db, run.id),
+              continuation: link,
+            },
           )
         : undefined;
     // Use the same host capability inventory for admission and execution.
@@ -473,17 +510,19 @@ export function coordinator(
             linkedId(db, p.revision, run.session),
           )
         : undefined;
-      const worker = workerContext(
-        db,
-        p.revision,
-        run.session,
-        text,
-        suffix,
-        work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
-        work?.spec.target ? team?.members[0]?.files : undefined,
-        tuning.window - (work ? 6144 : main.consultationReserve),
-        work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
-      );
+      const worker = link
+        ? ''
+        : workerContext(
+            db,
+            p.revision,
+            run.session,
+            text,
+            suffix,
+            work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
+            work?.spec.target ? team?.members[0]?.files : undefined,
+            tuning.window - (work ? 6144 : main.consultationReserve),
+            work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
+          );
       if (team)
         db.atomic(() => {
           saveRoster(db, team);
@@ -519,9 +558,10 @@ export function coordinator(
             text = progress + text;
         }
       }
-      const prior = work?.spec.target
-        ? []
-        : conversationHistory(db, run.session, p.revision, historyLimit).reverse();
+      const prior =
+        link || work?.spec.target
+          ? []
+          : conversationHistory(db, run.session, p.revision, historyLimit).reverse();
       if (
         work &&
         prior[0] &&
@@ -531,7 +571,7 @@ export function coordinator(
         if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
           throw new TargetError('TARGET_SCOPE');
       }
-      const current = worker + text;
+      const current = link ? db.need<{ prompt: string }>('disclosure', link.root).prompt : worker + text;
       if (conversation && !main.fitsConsultation(conversation, current, tuning.window))
         throw new TargetError('MODEL_CONTEXT');
       const cap = availableInput(s, usage(), tuning.window);
@@ -793,7 +833,14 @@ export function coordinator(
           if (facts.mismatch) throw new engineering.BuildStopped(facts.mismatch);
           // One tool-free Main response, using the original approval and
           // remaining metered allowance. No retries or separate reservation.
-          if (work.spec.mainReport && !binding.direct && started > 0 && started === known && !modelFailure) {
+          if (
+            !facts.remaining.length &&
+            work.spec.mainReport &&
+            !binding.direct &&
+            started > 0 &&
+            started === known &&
+            !modelFailure
+          ) {
             try {
               const ticket = db.need<ProductApproval>('approval', run.id);
               const budget = Math.min(20000, Math.min(ticket.expires, work.spec.expires) - Date.now());
@@ -971,6 +1018,7 @@ export function coordinator(
                 return get(id);
               },
             );
+            if (source) nextBatch(db, project(), models, get(source), save);
           })
           .catch((e) => {
             db.atomic(() => {

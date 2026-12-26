@@ -16,7 +16,8 @@ import {
 } from './build-files.js';
 import { requestBody } from './build-target.js';
 import { dispatchLimits, sequential } from './dispatch-budget.js';
-import { automaticDelegation, type Delegation, subagents } from './subagent.js';
+import { batchProgress, type ModuleUnit, precedingBatches } from './module-progress.js';
+import { automaticDelegation, declinesDelegation, type Delegation, subagents } from './subagent.js';
 import { type RecordStep, writeStep } from './team-records.js';
 import {
   type Assignment,
@@ -42,13 +43,15 @@ type Scope = {
   files: string[];
   writable: string[];
   createRoots?: string[];
+  units?: ModuleUnit[];
+  supporting?: string[];
   direct?: true;
   verification?: string;
   expires: number;
   base: string;
 };
 export type Motion = { name: 'read' | 'edit' | 'create' | 'test'; args: Record<string, string | number> };
-export type TeamStep = { note: string; motion?: Motion; offer?: boolean };
+export type TeamStep = { note: string; motion?: Motion; offer?: boolean; checkpoint?: string };
 export type Decision = {
   delegate?: Delegation;
   request: Parameters<ModelSource['stream']>[0];
@@ -58,7 +61,10 @@ export type Decision = {
   touched: Set<string>;
   checked: string | undefined;
 };
-export type TeamDriver = ((step: Decision) => Promise<TeamStep>) & { members: Member[] };
+export type TeamDriver = ((step: Decision) => Promise<TeamStep>) & {
+  members: Member[];
+  contracts: string[];
+};
 type Patch = { file: string; expected: string; before: string; after: string };
 // replaceExact already checked uniqueness and line endings on this pinned
 // input. Locate that same fragment in the original UTF-8 byte coordinates.
@@ -150,7 +156,9 @@ function moduleTools(
   roots: string[],
 ) {
   const tools: Decision['request']['tools'] = [];
-  const file = { type: 'string', enum: member.files };
+  // Keep the read tool usable even when the enum would overflow the schema.
+  // moduleAction checks the authoritative membership for every call.
+  const file = { type: 'string', ...(JSON.stringify(member.files).length <= 3700 && { enum: member.files }) };
   const string = { type: 'string' };
   function add(
     name: string,
@@ -237,7 +245,7 @@ function moduleAction(
         typeof file === 'string' &&
         typeof text === 'string' &&
         text.length > 0 &&
-        text.length <= 12000,
+        Array.from(text).length <= 12000,
       'DENIED',
     );
     const path = pathOf(file);
@@ -350,12 +358,33 @@ export function teamDriver(
   const claims = new Set(spec.files.map((file) => file.toUpperCase()));
   const inbox = new Map<string, string[]>();
   let active: { workerId: string; motion: Motion } | undefined;
-  const unavailable = '模块尚未完成，交给整合 Worker 继续处理。';
+  const unavailable = spec.units
+    ? '本批没有收到完整的模块结果。'
+    : '模块尚未完成，交给整合 Worker 继续处理。';
   const remember = (worker: string, text: string) => {
     const list = inbox.get(worker) ?? [];
     list.push(text);
     inbox.set(worker, list);
   };
+  // A new execution never inherits tools or a previous read. Carry only
+  // the decisions that Main actually forwarded to this same Worker.
+  const contracts: string[] = [];
+  for (const parent of precedingBatches(db, job, trust)) {
+    const events =
+      db.get<{ run: string; from: string; to: string; accepted: boolean; target: string; answer: string }[]>(
+        'module-interface',
+        parent.id,
+      ) ?? [];
+    for (const event of events) {
+      if (event.run !== parent.id || !event.accepted) continue;
+      const message = event.target + ' forwarded: ' + cleanText(event.answer);
+      for (const m of members)
+        if (event.from === m.workerId || event.to === m.workerId) {
+          remember(m.workerId, message);
+          if (members.length === 1) contracts.push(message);
+        }
+    }
+  }
   async function coordinate(ctx: TeamRuntime, signal: AbortSignal, from: string, action: InterfaceRequest) {
     const route = routeInterface(members, from, action.target);
     let forward: string | undefined;
@@ -477,6 +506,7 @@ export function teamDriver(
       const observed =
         follow?.observed && member.files.includes(follow.observed.file) ? follow.observed : undefined;
       const done = member.files.filter((file) => touched.has(file));
+      const required = member.files.filter((file) => !spec.supporting?.includes(file));
       const roots = creationRoots(originalFiles.get(member.workerId) ?? []).filter((root) =>
         spec.createRoots?.some(
           (parent) => parent === '.' || root === parent || root.startsWith(parent + '/'),
@@ -492,6 +522,11 @@ export function teamDriver(
           (units) =>
             JSON.stringify({
               request,
+              ...(spec.supporting?.length && {
+                required,
+                supporting: 'Edit other assigned sources only as needed.',
+              }),
+              ...(inbox.has(member.workerId) && { main: inbox.get(member.workerId) }),
               ...(tools.length && {
                 otherTargets: members.filter((m) => m !== member).map((m) => m.files[0]),
               }),
@@ -514,7 +549,6 @@ export function teamDriver(
                     },
                   }),
                 },
-                main: inbox.get(member.workerId) ?? [],
               }),
               requestTruncated: request !== input,
               untrustedReports: includeReports ? reports : [],
@@ -586,7 +620,8 @@ export function teamDriver(
             const report = JSON.parse(text);
             requireThat(
               follow.checked === 'passed' &&
-                done.length === member.files.length &&
+                done.length > 0 &&
+                required.every((file) => touched.has(file)) &&
                 typeof report.summary === 'string' &&
                 report.summary.trim() &&
                 report.summary.length <= 2048,
@@ -595,6 +630,11 @@ export function teamDriver(
             return cleanText(report.summary);
           }
           const draft = proposal(text, member.files, base, join, limit);
+          if (spec.units)
+            requireThat(
+              required.every((file) => draft.edits.has(file)),
+              'DENIED',
+            );
           drafts.set(member.workerId, draft);
           return draft.summary;
         },
@@ -678,6 +718,7 @@ export function teamDriver(
     };
     const turn = delegate ?? (!started ? automatic : undefined);
     if (turn && !delegated) {
+      requireThat(!declinesDelegation(instruction), 'DENIED');
       requireThat(!touched.size, 'DENIED');
       delegated = true;
       await helpers.dispatch(turn, ctx, signal);
@@ -709,9 +750,42 @@ export function teamDriver(
         checked: motion.name === 'test' ? checked : undefined,
       });
     }
+    // A complete owner can be independently rechecked before another owner
+    // mutates the same candidate. Resolve pending contracts first. Never
+    // manufacture a success from a proposal or from a failed tool receipt.
+    const checkpoint = (): TeamStep | undefined => {
+      if (
+        !spec.units ||
+        edits.size ||
+        revisit.size ||
+        meter.guidance?.pending() ||
+        checked === 'failed' ||
+        [...pending.values()].some((m) => m.name === 'coordinate')
+      )
+        return;
+      const part = batchProgress(spec.units, [...touched]);
+      if (!part?.pending.length) return;
+      const summaries: string[] = [];
+      for (const unit of part.completed) {
+        const owner = members.find((m) => m.files.includes(unit.files[0] ?? ''));
+        const row = owner && rows.get(owner.workerId);
+        if (row?.state !== 'completed' || pending.has(row.workerId)) return;
+        summaries.push(row.summary);
+      }
+      if (checked === 'passed') return { note, checkpoint: prefix(summaries.join('\n'), 1600) };
+      if (request.tools?.some((t) => t.name === 'test'))
+        return { note, motion: { name: 'test', args: { suite: 'unit' } } };
+      return;
+    };
+    const ready = checkpoint();
+    if (ready) return ready;
     while (pending.size || revisit.size) {
       requireThat(live() && !signal.aborted && Date.now() < ctx.until, 'DENIED');
-      const owner = members.find((m) => pending.has(m.workerId) || revisit.has(m.workerId));
+      const routing = spec.units && members.find((m) => pending.get(m.workerId)?.name === 'coordinate');
+      // Finish validated, buffered proposals before touching another
+      // module. A malformed sibling cannot contaminate the candidate.
+      if (spec.units && !routing && !revisit.size && edits.size) break;
+      const owner = routing ?? members.find((m) => pending.has(m.workerId) || revisit.has(m.workerId));
       requireThat(owner, 'REVIEW');
       const workerId = owner.workerId;
       const motion = pending.get(workerId);
@@ -789,8 +863,8 @@ export function teamDriver(
         !observed &&
         !touched.size &&
         request.messages.every((m) => m.role !== 'tool') &&
-        !/(?:不要|不用|禁止|无需|without)\s*(?:使用|调用)?(?:子代理|subagent)/i.test(instruction),
+        !declinesDelegation(instruction),
     };
   };
-  return Object.assign(drive, { members: team.members });
+  return Object.assign(drive, { members: team.members, contracts });
 }

@@ -303,20 +303,22 @@ export function MessageTurn({
   return (
     <article className="turn" data-turn={id}>
       {sender && <div className="message-sender">{sender}</div>}
-      <div className="question-group">
-        <div className="question">
-          {question}
-          {reference}
+      {question && (
+        <div className="question-group">
+          <div className="question">
+            {question}
+            {reference}
+          </div>
+          <div className="question-actions">
+            {created !== undefined && (
+              <time dateTime={new Date(created).toISOString()} title={when(created)}>
+                {messageClock.format(created)}
+              </time>
+            )}
+            <CopyMessage text={question} en={en} question />
+          </div>
         </div>
-        <div className="question-actions">
-          {created !== undefined && (
-            <time dateTime={new Date(created).toISOString()} title={when(created)}>
-              {messageClock.format(created)}
-            </time>
-          )}
-          <CopyMessage text={question} en={en} question />
-        </div>
-      </div>
+      )}
       {children}
     </article>
   );

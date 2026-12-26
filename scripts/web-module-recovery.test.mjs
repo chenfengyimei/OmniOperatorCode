@@ -1,0 +1,351 @@
+// Exercise the two durable boundaries around a batch handoff. Only the
+// isolated runner and the model directory are test doubles.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { openJournal } from '@omnioperator/product-store';
+import { starterContent } from '../product/composition/dist/build-files.js';
+import { defaultsView, prepareDefaults } from '../product/composition/dist/build-setup.js';
+import { operate } from '../product/composition/dist/control.js';
+import { candidateFacts } from '../product/composition/dist/review.js';
+import { writeStep } from '../product/composition/dist/team-records.js';
+import { roster } from '../product/composition/dist/worker-directory.js';
+import { inventory, publishIndex } from '../product/composition/dist/workspace.js';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+
+const front = 'frontend/index.html',
+  server = 'backend/server.js',
+  chart = 'visualization/chart.js';
+const text = '从零开发前后端和可视化项目';
+const contents = {
+  [front]: '<html><body>Orders</body></html>',
+  [server]: 'const orders=12;',
+  [chart]: 'const chart="orders";',
+};
+const prior = {
+  [front]: '<html><body>Before</body></html>',
+  [server]: 'const orders=2;',
+  [chart]: 'const chart="before";',
+};
+const many = ['alpha', 'bravo', 'charlie', 'delta', 'echo'].map((label) => label + '/entry.js');
+const instruction = () =>
+  scenario === 'many'
+    ? '创建 ' + many.join('、')
+    : scenario === 'existing'
+      ? '修改 ' + Object.keys(prior).join('、')
+      : text;
+const helper = 'frontend/assets/palette.css';
+let scenario, cut, close, invoked;
+syntheticExecutor({
+  delivery(spec, db, id) {
+    if (scenario === 'many') {
+      const base = spec.files.map((f) => [f, starterContent(f)]);
+      const final = base.map(([f, b], i) => [f, i ? b : '// ' + f]);
+      if (!spec.verification) {
+        assert.deepEqual(spec.files, many.slice(invoked.length));
+        invoked.push(id);
+        const [owner] = roster(db, 2, id).members;
+        writeStep(db, db.need('run', id), {
+          id: randomUUID(),
+          workerId: owner.workerId,
+          role: 'worker',
+          title: owner.module,
+          files: owner.files,
+          state: 'completed',
+          summary: 'ready',
+          revision: 0,
+          attempt: 1,
+          started: db.now(),
+          retryUntil: 0,
+        });
+      }
+      return { base, final };
+    }
+    const files = spec.files.filter((f) => f !== helper);
+    const base = files.map((f) => [f, scenario === 'existing' ? prior[f] : starterContent(f)]);
+    const first = files.includes(front);
+    const final = base.map(([f, old]) => [
+      f,
+      first && f !== front && (f !== server || scenario !== 'dirty') ? old : contents[f],
+    ]);
+    if (first) final.push([helper, 'body{color:navy}']);
+    if (!spec.verification) {
+      invoked.push(id);
+      if (first) {
+        const team = roster(db, 2, id);
+        const job = db.need('run', id);
+        for (const m of team.members) {
+          const ok = m.files.includes(front);
+          writeStep(db, job, {
+            id: randomUUID(),
+            workerId: m.workerId,
+            role: 'worker',
+            title: m.module,
+            files: ok ? [...m.files, helper] : m.files,
+            state: ok ? 'completed' : 'failed',
+            summary: ok ? 'frontend' : 'interrupted',
+            revision: 0,
+            attempt: 1,
+            started: db.now(),
+            retryUntil: 0,
+          });
+        }
+      } else {
+        assert.deepEqual(files, [server, chart]);
+        assert.equal(db.need('input', id).text, instruction());
+        const root = db.need('module-source', id).link.root;
+        for (const kind of ['turn-model', 'turn-connection', 'turn-tuning'])
+          assert.deepEqual(db.need(kind, id), db.need(kind, root));
+        assert.deepEqual(roster(db, 2, id).members, roster(db, 2, root).members.slice(1));
+      }
+    }
+    return { base, final };
+  },
+  onFailure: (err) => {
+    throw err;
+  },
+});
+const { coordinator } = await import('../product/composition/dist/runs.js');
+const { saveResult } = await import('../product/composition/dist/project-save.js');
+
+async function exercise(name) {
+  scenario = name;
+  invoked = [];
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'web-recovery-')));
+  const project = randomUUID(),
+    session = randomUUID();
+  const directory = join(folder, 'projects', project),
+    guest = join(folder, 'guest'),
+    path = join(folder, 'project');
+  const p = { id: project, path, trusted: true, revision: 2 };
+  const disk = (f) => join(path, f);
+  let db, host;
+  const model = {
+    provider: 'local',
+    model: 'offline',
+    endpoint: 'http://127.0.0.1:11434/v1',
+    tokens: 10000000,
+    cost: 10000000,
+    rate: 1,
+    revision: 1,
+  };
+  const models = {
+    sync() {},
+    automatic() {
+      return 'full';
+    },
+    bind(id, _session, choice) {
+      if (!choice) return;
+      db.put('turn-model', id, model);
+      db.put('turn-tuning', id, { window: 32768, reasoning: 'high' });
+      db.put('turn-connection', id, { id: project, slot: 'offline' });
+      return 1;
+    },
+  };
+  const open = () => {
+    const journal = openJournal(join(directory, 'product.sqlite'), project);
+    db = {
+      ...journal,
+      put(kind, id, value) {
+        if (cut && kind === 'module-source') {
+          cut = false;
+          close = host.close();
+          if (name === 'gap') throw Error('stop before committing the new run');
+        }
+        journal.put(kind, id, value);
+      },
+    };
+  };
+  const start = () => {
+    host = coordinator(db, () => p, directory, models);
+    host.wake();
+  };
+  const until = async (predicate) => {
+    for (let i = 0; i < 220; i++) {
+      if (predicate()) return;
+      await delay(10);
+    }
+    assert.fail(JSON.stringify([db.list('run'), db.list('ticket'), invoked]));
+  };
+  try {
+    for (const dir of [path, directory, guest]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (name === 'existing')
+      for (const [f, body] of Object.entries(prior)) {
+        mkdirSync(disk(f.split('/')[0]));
+        writeFileSync(disk(f), body);
+      }
+    fixtureEngine(folder, guest);
+    open();
+    db.atomic(() => {
+      db.put('project', project, p);
+      db.put('settings', 'model', model);
+      db.put('conversation', session, { id: session, project, title: 'Orders', state: 'open', revision: 1 });
+      db.put('session-permission', session, { mode: 'full', trust: 2, revision: 1 });
+      publishIndex(db, p, inventory(path));
+    });
+    const defaults = () => defaultsView(db, p, directory, () => true, false);
+    prepareDefaults(
+      db,
+      p,
+      directory,
+      { action: 'prepareBuild', stamp: defaults().stamp },
+      () => {},
+      defaults,
+      () => assert.fail('indexed'),
+    );
+    cut = !['dirty', 'automatic', 'many'].includes(name);
+    close = undefined;
+    start();
+    const intent = (key, reference, action) =>
+      db.put('web-intent', key, { action, key, reference, trust: 2, state: 'accepted' });
+    const submit = (text) => {
+      const key = randomUUID();
+      const id = host.submit(
+        { project, session, mode: 'build', text, key },
+        undefined,
+        { revision: 1 },
+        false,
+        true,
+        1,
+        undefined,
+        'super',
+      );
+      intent(key, id, 'submit');
+      return id;
+    };
+    const id = db.atomic(() => submit(instruction()));
+    const op = (fields) => operate(db, p, directory, { project, key: randomUUID(), ...fields });
+    const undo = (run) => {
+      const ticket = op({ action: 'prepare', kind: 'undo', run });
+      const reverted = op({ action: 'approve', ticket: ticket.id, digest: ticket.digest });
+      assert.equal(reverted.state, 'restored');
+    };
+    if (name === 'many') {
+      await until(
+        () => invoked.length === many.length && saveResult(db, host.get(invoked.at(-1))) === 'saved',
+      );
+      for (const f of many) assert.equal(readFileSync(disk(f), 'utf8'), '// ' + f);
+      for (const run of invoked.toReversed()) undo(run);
+      for (const f of many) assert(!existsSync(disk(f)));
+      return;
+    }
+    if (name === 'automatic') {
+      await until(() => invoked.length === 2 && saveResult(db, host.get(invoked[1])) === 'saved');
+      assert.equal(db.need('module-next', id), invoked[1]);
+      assert.equal(db.need('save-request', invoked[1]).full, 1);
+      assert.equal(db.list('ticket').length, 2);
+      return;
+    }
+    if (name === 'dirty') {
+      await until(() => host.get(id).state === 'failed');
+      assert.equal(host.get(id).reason, 'TARGET_MISMATCH');
+      assert.equal(candidateFacts(db, id).mismatch, 'TARGET_MISMATCH');
+      assert.equal(db.list('ticket').length, 0);
+      assert(!existsSync(disk('frontend')) && !existsSync(disk('backend')));
+      return;
+    }
+    const follow = name === 'queue' ? db.atomic(() => submit('完成后再修改 frontend/index.html')) : undefined;
+    await until(() => close);
+    await close;
+    assert.equal(saveResult(db, host.get(id)), 'saved');
+    assert.equal(readFileSync(disk(front), 'utf8'), contents[front]);
+    if (name === 'existing') assert.equal(readFileSync(disk(server), 'utf8'), prior[server]);
+    else assert(!existsSync(disk(server)));
+    const current = db.get('module-next', id);
+    assert.equal(!!current, name !== 'gap');
+    if (follow) {
+      assert.equal(db.need('run-after', follow).run, current);
+      db.atomic(() => host.control(follow, host.get(follow).revision, 'cancel'));
+    }
+    if (name === 'revoked')
+      db.atomic(() => db.put('session-permission', session, { mode: 'ask', trust: 2, revision: 2 }));
+    if (name === 'conflict') {
+      mkdirSync(disk('backend'));
+      writeFileSync(disk(server), 'user data');
+    }
+    if (name === 'unknown') db.atomic(() => db.remove('applied', id));
+    if (name === 'changed-saved') writeFileSync(disk(front), 'external edit');
+    if (name === 'forged')
+      db.atomic(() => {
+        const record = db.need('module-source', current);
+        record.link.units[0].files.push('unrelated.js');
+        db.put('module-source', current, record);
+      });
+    db.close();
+    open();
+    start();
+    const next = db.need('module-next', id);
+    if (current) assert.equal(next, current);
+    await until(() => host.get(next).state !== 'queued');
+    assert.deepEqual(invoked, [id]);
+    if (['revoked', 'conflict', 'unknown', 'forged', 'changed-saved'].includes(name)) {
+      assert.equal(host.get(next).state, 'failed', JSON.stringify(host.get(next)));
+      assert.equal(db.list('ticket').length, 1);
+      assert.equal(
+        readFileSync(disk(front), 'utf8'),
+        name === 'changed-saved' ? 'external edit' : contents[front],
+      );
+      if (name === 'conflict') assert.equal(readFileSync(disk(server), 'utf8'), 'user data');
+      return;
+    }
+    assert.equal(host.get(next).state, 'approval', JSON.stringify(host.get(next)));
+    const decision = randomUUID();
+    db.atomic(() => {
+      host.decide(next, db.need('approval', next).revision, true, decision);
+      intent(decision, next, 'decide');
+    });
+    host.wake();
+    await until(() => saveResult(db, host.get(next)) === 'saved');
+    assert.deepEqual(invoked, [id, next]);
+    assert.equal(db.list('ticket').length, 2);
+    for (const [f, body] of Object.entries(contents)) assert.equal(readFileSync(disk(f), 'utf8'), body);
+    await host.close();
+    db.close();
+    open();
+    start();
+    await delay(30);
+    assert.deepEqual(invoked, [id, next]);
+    for (const run of [next, id]) undo(run);
+    if (name === 'existing') {
+      for (const [f, body] of Object.entries(prior)) assert.equal(readFileSync(disk(f), 'utf8'), body);
+      assert(!existsSync(disk(helper)));
+    } else for (const folder of ['frontend', 'backend', 'visualization']) assert(!existsSync(disk(folder)));
+  } finally {
+    await host?.close();
+    db?.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+try {
+  for (const scenario of [
+    'dirty',
+    'automatic',
+    'gap',
+    'queue',
+    'revoked',
+    'conflict',
+    'unknown',
+    'forged',
+    'existing',
+    'changed-saved',
+    'many',
+  ])
+    await exercise(scenario);
+  console.log(
+    'Module batches: rejected dirty/forged/unknown/revoked/conflicting writes, two restart boundaries, queue order, fresh decision and reverse undo passed.',
+  );
+} finally {
+  mock.restoreAll();
+}

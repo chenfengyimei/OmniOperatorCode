@@ -70,6 +70,7 @@ export function syntheticExecutor(options) {
           ? groupSuite(expected.base.map(([file]) => file))
           : checkSuite(expected.base[0][0], true),
       );
+      let actions;
       if (spec.verification) {
         assert.deepEqual(spec.createRoots, []);
         if (expected.final.length > expected.base.length) {
@@ -82,6 +83,8 @@ export function syntheticExecutor(options) {
             expected.final.length - expected.base.length,
           );
         }
+      } else if (options.develop) {
+        actions = await options.develop({ db, id, objective, settings, plan, meter, expected });
       } else {
         meter.started();
         meter.usage(100);
@@ -89,7 +92,7 @@ export function syntheticExecutor(options) {
       // CP fileEntries uses tree.list(), which sorts paths independently
       // from the user-requested order and the approved command arguments.
       const sorted = [...expected.final].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-      return record(db, id, spec, expected.base, sorted, expected.reads);
+      return record(db, id, spec, expected.base, sorted, expected.reads, actions);
     }
     const group = [options.group, options.large, options.review].find(
       (g) =>
@@ -415,7 +418,7 @@ export function syntheticExecutor(options) {
     const raw = fault === 'wrong' ? content.trim().split('\n').slice(0, 9).join('\n') : content;
     return record(db, id, spec, [[file, edit?.original ?? starterContent(file)]], [[file, raw]]);
   }
-  function record(db, id, spec, original, files, reads = 0) {
+  function record(db, id, spec, original, files, reads = 0, actions) {
     const recheck = !!spec.verification,
       project = db.project,
       candidate = treeDigest(files);
@@ -432,21 +435,30 @@ export function syntheticExecutor(options) {
       generation: db.generation,
       toolchain: digest(spec.suite),
       inputs: digest(spec.files),
-      outputs: digest(spec.writable),
+      outputs: engineering.outputBinding(spec),
       delivery: digest(['candidate-only', id]),
       approval: ticket.digest,
       until: ticket.expires,
     };
     const binding = engineering.checkReference(ref);
-    const operations = (
-      recheck ? ['test'] : [...Array(reads).fill('read'), ...files.flatMap(() => ['read', 'edit']), 'test']
-    ).map((kind, i) => ({
+    const sequence =
+      actions ??
+      (recheck
+        ? ['test']
+        : [...Array(reads).fill('read'), ...files.flatMap(() => ['read', 'edit']), 'test']
+      ).map((kind) => ({ kind }));
+    const operations = sequence.map(({ kind, head }, i) => ({
       kind,
       key: digest([id, kind, i]),
       digest: digest([id, kind, i, 'result']),
       operationId: randomUUID(),
       ...(kind === 'test' && {
-        test: { candidate, status: 'passed', exit: 0, outputDigest: digest('test output') },
+        test: {
+          candidate: head ?? candidate,
+          status: 'passed',
+          exit: 0,
+          outputDigest: digest('test output'),
+        },
       }),
     }));
     const proofs = operations.map((o) => ({
@@ -468,7 +480,9 @@ export function syntheticExecutor(options) {
         spec.writable,
         candidate,
         proofs.map((x) => x.operation),
-        [{ operation: proofs.at(-1).operation, status: 'passed', exit: 0 }],
+        operations
+          .filter((o) => o.kind === 'test')
+          .map((o) => ({ operation: o.operationId, status: 'passed', exit: 0 })),
         creationTargets(spec),
         spec.createRoots,
       );

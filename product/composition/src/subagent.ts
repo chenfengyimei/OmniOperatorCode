@@ -39,13 +39,14 @@ export function parseDelegate(raw: string): Delegation {
   return { kind: args.kind, objective: cleanText(args.objective) };
 }
 
+export function declinesDelegation(text: string) {
+  return /(?:不使用|不调用|不用|禁止|不要|无需|不需要|别用|do not use|without)\s*(?:调用|使用)?\s*(?:临时)?(?:子代理|sub[- ]?agent)/i.test(
+    text,
+  );
+}
+
 export function automaticDelegation(text: string, count: number): Delegation | undefined {
-  if (
-    /(?:不用|禁止|不要|无需|不需要|别用|do not use|without)\s*(?:调用|使用)?\s*(?:子代理|sub[- ]?agent)/i.test(
-      text,
-    )
-  )
-    return;
+  if (declinesDelegation(text)) return;
   if (
     !(
       /子代理|sub[- ]?agent|全面排查|跨模块|深入分析|复杂任务|并行探索|分析依赖|investigate|trace dependencies/i.test(

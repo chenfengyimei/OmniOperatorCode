@@ -38,6 +38,7 @@ import { buildIsBusy } from './build-recovery.js';
 import type { Plan } from './engineering.js';
 import { environmentLimit } from './environment.js';
 import { checksum, restricted } from './link.js';
+import { continuation } from './module-progress.js';
 import { publicationOpen, publish } from './publication.js';
 import { repository } from './repository.js';
 import { candidateFacts, recentBuilds } from './review.js';
@@ -75,6 +76,7 @@ type Ticket = {
 type Undo = {
   original: [string, string][];
   after: string;
+  contents?: string;
   repository: string;
   candidate: string;
   created?: string;
@@ -211,6 +213,32 @@ function search(db: Journal, p: ProductProject, query: string, after: number) {
   }
   return { matches, next: cursor < entries.length ? cursor : null };
 }
+// Restoring a later module replaces its files with new physical files.
+// Only a verified undo of the direct successor can explain these new
+// identities. Preserve both receipts and require the original content too.
+function matchesUndoInventory(
+  db: Journal,
+  run: string,
+  trust: number,
+  undo: Undo,
+  entries: WorkspaceItem[],
+  identities: string[],
+) {
+  if (undo.after === digest([entries, identities])) return true;
+  const next = db.get<string>('module-next', run);
+  if (!next || undo.contents !== digest(entries)) return false;
+  const child = db.need<ProductRun>('run', next);
+  const link = continuation(db, child, trust);
+  const receipt = deliveryReceipt(db, trust, next);
+  return (
+    child.id === next &&
+    link?.previous === run &&
+    link.inventory === undo.after &&
+    receipt !== 'uncertain' &&
+    receipt?.state === 'restored' &&
+    db.get<string>('restored', next) === digest([entries, identities, undo.repository])
+  );
+}
 // A hint for a selected WB candidate only. No Git process, tool or write here.
 // The authoritative delivery snapshot below still rechecks repository, identity,
 // policy and every byte, including immediately before applying a ticket.
@@ -220,7 +248,9 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
     const { entries, identities } = inventory(p.path);
     if (last?.state === 'applied') {
       const undo = db.get<Undo>('undo', run);
-      return undo?.candidate === candidate && undo.after === digest([entries, identities]);
+      return (
+        undo?.candidate === candidate && matchesUndoInventory(db, run, p.revision, undo, entries, identities)
+      );
     }
     const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
     const saved = db.get<{ payload?: { creates?: string[]; create?: string } }>('review', run)?.payload;
@@ -237,7 +267,7 @@ export function reviewFilesCurrent(db: Journal, p: ProductProject, run: string, 
       );
     }
     const files: FileEntry[] = spec.files.map((file) => {
-      if (creates.includes(file)) return starterBase(p.path, file, entries);
+      if (creationTargets(spec).includes(file)) return starterBase(p.path, file, entries);
       const i = entries.findIndex((e) => e.file === file);
       const item = entries[i];
       requireThat(item, 'CONFLICT');
@@ -281,7 +311,8 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   if (kind !== 'undo') requireThat(!candidateFacts(db, run).mismatch, 'DENIED');
   const files = db.need<{ files: FileEntry[] }>('candidate', run).files;
   const { spec } = db.need<{ spec: Plan['spec'] }>('disclosure', run);
-  const creates = review.creates ?? (review.create ? [review.create] : creationTargets(spec));
+  const creates =
+    review.creates ?? (review.create ? [review.create] : spec.units ? [] : creationTargets(spec));
   const starterCreates = new Set(creationTargets(spec));
   requireThat(
     spec.project === p.id &&
@@ -327,7 +358,10 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
   const git = digest(repo?.initial ?? null);
   const { entries, identities, summary } = inventory(p.path);
   if (kind !== 'apply')
-    requireThat(undo && git === undo.repository && undo.after === digest([entries, identities]), 'CONFLICT');
+    requireThat(
+      undo && git === undo.repository && matchesUndoInventory(db, run, p.revision, undo, entries, identities),
+      'CONFLICT',
+    );
   if (kind === 'apply' && last)
     requireThat(db.need<string>('restored', run) === digest([entries, identities, git]), 'CONFLICT');
   if (kind === 'apply' && !last) {
@@ -356,7 +390,8 @@ function snapshot(db: Journal, p: ProductProject, directory: string, run: string
     }
   }
   const selected: FileEntry[] = spec.files.map((file) => {
-    if (kind === 'apply' && creates.includes(file)) return starterBase(p.path, file, entries);
+    if (starterCreates.has(file) && (kind === 'apply' || !creates.includes(file)))
+      return starterBase(p.path, file, entries);
     const i = entries.findIndex((e) => e.file === file);
     const item = entries[i];
     requireThat(item, 'CONFLICT');
@@ -807,6 +842,7 @@ function settle(db: Journal, p: ProductProject, directory: string, t: Ticket, ex
     db.put('undo', t.run, {
       original: proof.original,
       after: digest([actual.entries, actual.identities]),
+      contents: proof.projected,
       repository: proof.repository,
       candidate: t.candidate,
       ...(proof.created && { created: proof.created }),

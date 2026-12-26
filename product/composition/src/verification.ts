@@ -275,7 +275,7 @@ export function sealBuild(db: Journal, run: ProductRun) {
       run.mode === 'build' &&
       run.answer === 'Verified isolated candidate ' + proof.candidate &&
       !proof.spec.verification &&
-      (!proof.spec.target || !candidateFacts(db, run.id).mismatch) &&
+      !candidateFacts(db, run.id).mismatch &&
       proof.candidate !== proof.spec.base &&
       payload.changes.length > 0 &&
       proof.operations.some((op) => op.kind === 'edit') &&

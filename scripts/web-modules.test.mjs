@@ -1,0 +1,485 @@
+// Real browser, gateway, project journal, Main/Worker scheduling and file
+// delivery. The local model is scripted. Only the guest receipts are synthetic.
+import assert from 'node:assert/strict';
+import cp from 'node:child_process';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { mock } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { replaceExact, textDigest, treeDigest } from '@omnioperator/cp-core';
+import { starterContent } from '../product/composition/dist/build-files.js';
+import { prepareTeam } from '../product/composition/dist/engineering.js';
+import { engineeringSource } from '../product/composition/dist/main.js';
+import { observeMessages } from '../product/composition/dist/worker-thread.js';
+import { fixtureEngine, syntheticExecutor } from './web-main-fixture.mjs';
+
+const initial = '从空目录开发前后端和可视化项目，展示本周订单，不使用子代理。';
+const change = '继续更新前后端和可视化，展示本月订单，不使用子代理。';
+const front = 'frontend/index.html',
+  back = 'backend/server.js',
+  chart = 'visualization/chart.js';
+const theme = 'frontend/assets/theme.css';
+const contract = 'GET /orders returns JSON with count as a number';
+const paths = [front, back, chart];
+function example(month) {
+  const period = month ? '本月' : '本周';
+  return {
+    [front]: `<!doctype html><html><head><meta charset="utf-8"><title>订单</title><link rel="stylesheet" href="/theme.css"></head><body><h1>${period}订单</h1><div id="chart"></div><script src="/chart.js"></script></body></html>`,
+    [theme]: `h1 {color: ${month ? 'navy' : 'teal'};}`,
+    [back]: `const {createServer}=require('node:http'), fs=require('node:fs');
+createServer((req,res)=>{
+if(req.url==='/orders')return res.end(JSON.stringify({count:${month ? 76 : 12}}));
+if(req.url==='/theme.css'){res.setHeader('content-type','text/css');return res.end(fs.readFileSync('frontend/assets/theme.css'));}
+if(req.url==='/chart.js')return res.end(fs.readFileSync('visualization/chart.js'));
+res.end(fs.readFileSync('frontend/index.html'));
+}).listen(0,'127.0.0.1',function(){process.send(this.address().port)});`,
+    [chart]: `fetch('/orders').then(r=>r.json()).then(({count})=>{
+document.querySelector('#chart').innerHTML='<svg width="400" height="60"><rect height="24" width="'+count*4+'" fill="${month ? 'navy' : 'teal'}"/></svg><span>'+count+' 单</span>';
+});`,
+  };
+}
+const entries = (names, source) => names.map((f) => [f, source[f]]);
+const first = example(false),
+  second = example(true);
+const summary = '订单接口、页面标题与柱状图已对齐。';
+const original = Object.fromEntries(paths.map((f) => [f, starterContent(f)]));
+const writeError = (error) => writeFileSync(join(process.cwd(), '..', 'failure'), String(error.stack));
+if (process.send && process.env.OMNI_MODULE_TEST === 'temporary') {
+  assert.equal(process.cwd(), process.argv[2]);
+  assert.match(process.cwd(), /web-modules-[^/\\]+[/\\]profile$/);
+  const cache = new Map();
+  syntheticExecutor({
+    onFailure: writeError,
+    delivery(spec, db, id) {
+      if (spec.verification) return cache.get(spec.verification);
+      const input = db.need('input', id).text;
+      const updating = input === change;
+      assert(updating || input === initial);
+      const before = updating ? first : original;
+      const completed = updating ? spec.files : [spec.files[0]];
+      const after = { ...before, ...Object.fromEntries(entries(completed, updating ? second : first)) };
+      const result = { base: entries(spec.files, before), final: entries(spec.files, after) };
+      if (!updating && completed.includes(front)) result.final.push([theme, first[theme]]);
+      if (updating) assert(spec.files.includes(theme));
+      cache.set(id, result);
+      return result;
+    },
+    async develop({ db, id, settings, plan, meter, expected }) {
+      const { spec } = plan;
+      const text = db.need('input', id).text;
+      const observe = observeMessages(db, id, spec.files, true, meter.assigned, expected.base);
+      const driver = prepareTeam(db, id, plan, meter, settings, meter.valid);
+      const source = engineeringSource(
+        settings,
+        db.project,
+        id,
+        [],
+        spec,
+        undefined,
+        undefined,
+        observe,
+        text,
+        undefined,
+        driver,
+        meter,
+      );
+      const messages = [
+        { role: 'system', content: 'Develop in the approved project.' },
+        {
+          role: 'user',
+          content: JSON.stringify({
+            objective: text,
+            criteria: 'approved modules',
+            format: 'json',
+            inputs: [],
+          }),
+        },
+      ];
+      const tools = ['read', 'edit', 'create', 'test'].map((name) => ({
+        name,
+        description: name,
+        parameters: JSON.stringify({ type: 'object', properties: { file: {}, suite: {} } }),
+      }));
+      const decide = (tools) =>
+        Array.fromAsync(
+          source.stream(
+            { model: settings.model, maxTokens: 2048, messages, tools },
+            new AbortController().signal,
+          ),
+        );
+      const planFrames = await decide([]);
+      assert(planFrames.some((f) => f.kind === 'text' && f.text.includes('developer')));
+      const working = new Map(expected.base);
+      const checked = [];
+      for (let index = 0; index < 18; index++) {
+        const frames = await decide(tools);
+        const call = frames.find((f) => f.kind === 'call');
+        if (!call) {
+          assert.equal(checked.at(-1).kind, 'test');
+          assert.deepEqual([...working], expected.final);
+          return checked;
+        }
+        const args = JSON.parse(call.arguments);
+        const { file } = args;
+        const before = working.get(file);
+        let data;
+        if (call.name === 'read') data = { file, text: before, digest: textDigest(before) };
+        else if (call.name === 'edit') {
+          assert.equal(
+            args.expected,
+            textDigest(before),
+            JSON.stringify({ args, prior: messages.at(-1), frames }),
+          );
+          const updated = replaceExact(before, {
+            path: file,
+            expected: args.expected,
+            before: args.before,
+            after: args.after,
+          });
+          working.set(file, updated);
+          data = { file, digest: textDigest(updated) };
+        } else if (call.name === 'create') {
+          assert.equal(file, theme);
+          assert.equal(before, undefined);
+          working.set(file, args.text);
+          data = { file, digest: textDigest(args.text) };
+        } else {
+          assert.equal(call.name, 'test');
+          data = {
+            candidate: treeDigest([...working]),
+            status: 'passed',
+            exit: 0,
+            outputDigest: 'a'.repeat(64),
+          };
+        }
+        checked.push({ kind: call.name === 'create' ? 'edit' : call.name, head: treeDigest([...working]) });
+        messages.push(
+          {
+            role: 'assistant',
+            content: '',
+            calls: [{ name: call.name, id: call.id, arguments: call.arguments }],
+          },
+          {
+            role: 'tool',
+            callId: call.id,
+            content: JSON.stringify({
+              callId: call.id,
+              status: 'ok',
+              effect: 'none',
+              untrustedData: JSON.stringify(data),
+            }),
+          },
+        );
+      }
+      assert.fail('Developer did not finish');
+    },
+  });
+} else {
+  const { startDaemon } = await import('@omnioperator/product-daemon');
+  const { connect } = await import('@omnioperator/product-sdk');
+  const { workbench } = await import('@omnioperator/product-sdk/workbench-v1');
+  const { startWeb } = await import('@omnioperator/web-gateway');
+  const { launchDocument } = await import('../services/web/dist/desktop.js');
+  const { chromium } = await import('playwright-core');
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'web-modules-')));
+  const root = join(base, 'profile'),
+    path = join(base, 'project'),
+    guest = join(base, 'guest');
+  const disk = (file) => readFileSync(join(path, file), 'utf8');
+  let batch = 0,
+    summaries = 0,
+    substep = 0,
+    routed = 0,
+    decisions = 0;
+  const motion = (name, args) => ({
+    tool_calls: [
+      {
+        index: 0,
+        id: 'decision' + ++decisions,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      },
+    ],
+  });
+  const decision = (body) => {
+    const instruction = body.messages[0].content;
+    const content = JSON.stringify(body.messages);
+    if (content.includes('Approved worker routing')) {
+      batch++;
+      if (batch === 2 || batch === 3) {
+        assert.equal(disk(front), first[front]);
+        assert(!existsSync(join(path, chart)));
+        assert.equal(existsSync(join(path, back)), batch === 3);
+      }
+      return { profile: 'developer', objective: batch <= 3 ? initial : change };
+    }
+    if (instruction.includes('reporting a verified isolated candidate')) {
+      summaries++;
+      assert(
+        paths.every((f) => content.includes(f)),
+        content,
+      );
+      assert(content.includes(theme));
+      if (batch === 3) {
+        assert(content.includes('页面样式已更新'));
+        assert(content.includes('订单服务已更新'));
+      }
+      return summary;
+    }
+    if (instruction.includes('Resolve a module interface request')) {
+      assert.equal(batch, 1);
+      assert(!body.tools?.length);
+      const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+      assert.equal(task.target, back);
+      assert.equal(task.message, 'Need an order count endpoint');
+      routed++;
+      return { decision: 'forward', message: contract };
+    }
+    if (instruction.includes('module developer')) {
+      const task = JSON.parse(JSON.parse(body.messages[1].content).objective);
+      const file = task.progress ? task.files[0] : task.files[0][0];
+      if (batch <= 2) {
+        if (file === chart) {
+          if (batch === 1 && !task.progress)
+            return motion('coordinate', { target: back, message: 'Need an order count endpoint' });
+          assert(content.includes(contract));
+          return { summary: '暂时失败', edits: [] };
+        }
+        if (file === back && batch === 1 && !task.progress) return motion('read', { file });
+        if (file === back) assert(content.includes(contract));
+        else assert(!content.includes(contract));
+        if (!task.progress || task.progress.last === 'updated instructions') return motion('read', { file });
+        if (task.progress.observed) {
+          assert.equal(task.progress.observed.file, file);
+          return motion('edit', { file, expected: 'observed', before: original[file], after: first[file] });
+        }
+        if (file === front && !task.progress.changed.includes(theme))
+          return motion('create', { file: theme, text: first[theme] });
+        if (task.progress.checked === 'passed')
+          return { summary: file === front ? '页面样式已更新' : '订单服务已更新' };
+        return motion('test', { suite: 'unit' });
+      }
+      const files = task.files.map(([file]) => file);
+      if (files.includes(theme)) assert(files.includes(front));
+      assert(!content.includes(contract));
+      return {
+        summary: files[0] + ' 已更新。',
+        edits: files.map((f) => ({ file: f, before: first[f], after: second[f] })),
+      };
+    }
+    assert(
+      batch > 2,
+      'Do not ask the integrator to redo an unfinished peer before the ready module is saved',
+    );
+    if (batch === 3 && substep < 2) {
+      assert(content.includes(contract));
+      const name = ++substep === 1 ? 'read' : 'edit';
+      return {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call' + substep,
+            type: 'function',
+            function: {
+              name,
+              arguments: JSON.stringify(
+                name === 'read'
+                  ? { file: chart }
+                  : { file: chart, expected: 'observed', before: original[chart], after: first[chart] },
+              ),
+            },
+          },
+        ],
+      };
+    }
+    if (!body.messages.some((m) => m.role === 'tool' && m.content.includes('passed')))
+      return {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'check',
+            type: 'function',
+            function: { name: 'test', arguments: '{"suite":"unit"}' },
+          },
+        ],
+      };
+    return { summary: '已完成订单模块。', risks: [], requests: [], remaining: [], artifacts: [] };
+  };
+  const server = createServer(async (req, res) => {
+    try {
+      let data = '';
+      for await (const chunk of req) data += chunk;
+      assert.equal(req.url, '/v1/chat/completions');
+      assert(!req.headers.authorization);
+      const output = decision(JSON.parse(data));
+      const delta = output.tool_calls
+        ? output
+        : { content: typeof output === 'string' ? output : JSON.stringify(output) };
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const frame of [
+        { choices: [{ index: 0, delta, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: output.tool_calls ? 'tool_calls' : 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 32, completion_tokens: 8, total_tokens: 40 } },
+      ])
+        res.write('data: ' + JSON.stringify(frame) + '\n\n');
+      res.end('data: [DONE]\n\n');
+    } catch (e) {
+      console.error(e);
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  let daemon, client, web, browser, page;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    for (const dir of [path, guest]) mkdirSync(dir, { mode: 0o700 });
+    const fork = cp.fork;
+    mock.method(cp, 'fork', (entry, args, options) => {
+      assert.equal(options.cwd, root);
+      assert.equal(JSON.parse(args[1]).path, path);
+      return fork(entry, args, {
+        ...options,
+        execArgv: ['--experimental-test-module-mocks', '--import', import.meta.url],
+        env: { ...options.env, OMNI_MODULE_TEST: 'temporary' },
+      });
+    });
+    syncBuiltinESMExports();
+    daemon = await startDaemon(root);
+    fixtureEngine(root, guest);
+    client = await connect({ root, start: false });
+    web = await startWeb({ root, assets: resolve('interfaces/cli/dist/web') });
+    const { id: project, trust } = await web.register(path, true);
+    await client.projects.open({ path });
+    const { generation } = await workbench({ project, trust, generation: 0, body: { action: 'open' } }, root);
+    const call = (body) => workbench({ project, trust, generation, body }, root);
+    await call({
+      action: 'modelConfigure',
+      provider: 'local',
+      model: 'offline',
+      name: 'Offline',
+      port: server.address().port,
+      revision: 0,
+      key: crypto.randomUUID(),
+    });
+    const start = join(root, 'launch.html');
+    const grant = web.prepareLaunch(project, () => rmSync(start, { force: true }));
+    writeFileSync(start, launchDocument(web.origin, grant.token), { flag: 'wx', mode: 0o600 });
+    browser = await chromium.launch();
+    page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 970 } });
+    page.setDefaultTimeout(9000);
+    const editor = page.locator('main .composer textarea');
+    await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
+    const send = async (text) => {
+      await editor.fill(text);
+      const sent = page.waitForResponse(
+        (r) => r.url().endsWith('/workbench/v1') && r.request().postDataJSON().body.action === 'submit',
+      );
+      await editor.press('Enter');
+      const response = await sent;
+      assert.equal(response.request().postDataJSON().body.family, 'super');
+      const { result: job } = await response.json();
+      const current = page.locator('main .thread .chat [data-turn="' + job.id + '"]');
+      await current.getByRole('button', { name: '允许并保存', exact: true }).click();
+      const thread = () => call({ action: 'thread', session: job.session, after: 0, watermark: 0 });
+      let view;
+      for (let i = 0; i < 160; i++) {
+        view = await thread();
+        if (!view.activeWork) break;
+        await delay(50);
+      }
+      assert(
+        view.items.every((item) => item.delivery === 'saved'),
+        JSON.stringify(view),
+      );
+      return view.items;
+    };
+    async function launch(expected, count) {
+      // Execute only this test's exact, fixed example, never model-supplied code.
+      for (const f of [...paths, theme]) assert.equal(disk(f), expected[f]);
+      const child = fork(back, [], { cwd: path, execArgv: [], env: {}, silent: true });
+      try {
+        const [port] = await once(child, 'message', { signal: AbortSignal.timeout(4000) });
+        const preview = await browser.newPage();
+        await preview.goto('http://127.0.0.1:' + port);
+        await preview.getByText(count + ' 单', { exact: true }).waitFor({ timeout: 4000 });
+        assert.equal(await preview.locator('h1').textContent(), count === 12 ? '本周订单' : '本月订单');
+        assert.equal(
+          await preview.locator('h1').evaluate((el) => getComputedStyle(el).color),
+          count === 12 ? 'rgb(0, 128, 128)' : 'rgb(0, 0, 128)',
+        );
+        assert.equal(await preview.locator('rect').getAttribute('width'), String(count * 4));
+        await preview.close();
+      } finally {
+        child.kill();
+      }
+    }
+    const views = await send(initial);
+    assert.equal(views.length, 3, JSON.stringify(views));
+    assert.equal(routed, 1);
+    assert.equal(summaries, 1);
+    assert.equal(views.filter((row) => row.input === initial).length, 1);
+    assert(views[0].answer.includes(summary), views[0].answer);
+    assert(views[0].answer.includes(theme));
+    const members = async (job) =>
+      (await call({ action: 'developmentTeam', session: job.session, run: job.id })).members;
+    const owners = await members(views.at(-1));
+    assert.equal(owners.length, 3);
+    const frontend = owners.find((m) => m.module === 'frontend');
+    assert(frontend.files.includes(theme));
+    assert(owners.every((owner) => owner === frontend || !owner.files.includes(theme)));
+    for (const row of views) {
+      for (const member of await members(row))
+        assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
+    }
+    const originalTurn = page.locator('main .thread .chat [data-turn="' + views.at(-1).id + '"]');
+    await originalTurn.locator('.worker-links button').filter({ hasText: 'frontend' }).click();
+    const worker = page.locator('#inspector .pane-worker:visible .chat');
+    await worker.locator('.tool-disclosure').click();
+    const steps = worker.locator('.tool-step');
+    assert.equal(await steps.filter({ hasText: back }).count(), 0);
+    await steps.filter({ hasText: theme }).click();
+    await worker.locator('.tool-patch .plus').filter({ hasText: 'teal' }).waitFor();
+    await worker.getByRole('button', { name: '返回主会话' }).click();
+    await launch(first, 12);
+    await page.reload();
+    const updated = await send(change);
+    assert.equal(summaries, 2);
+    assert.equal(batch, 4);
+    const current = await members(updated[0]);
+    assert.equal(current.length, 3);
+    for (const member of current)
+      assert.equal(member.workerId, owners.find((m) => m.module === member.module).workerId);
+    await launch(second, 76);
+    assert.equal(await page.locator('main .question').count(), 2);
+    console.log(
+      'Super browser: one request, 3 independent saves, same Worker IDs, one Main report, runnable HTTP/DOM/SVG 12 → 76 on cross-module update. Local model and synthetic guest.',
+    );
+  } catch (e) {
+    if (existsSync(join(base, 'failure'))) console.error(readFileSync(join(base, 'failure'), 'utf8'));
+    if (page) console.error((await page.locator('body').textContent()).slice(-1300));
+    throw e;
+  } finally {
+    await browser?.close();
+    await web?.close();
+    client?.close();
+    await daemon?.close();
+    server.close();
+    mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(base, { recursive: true, force: true });
+  }
+}

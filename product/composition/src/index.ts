@@ -194,6 +194,8 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('worker-memory', run.id);
             db.remove('team-steps', run.id);
             db.remove('module-interface', run.id);
+            db.remove('module-source', run.id);
+            db.remove('module-next', run.id);
             db.remove('worker-steps', run.id);
             db.remove('main-report', run.id);
             db.remove('save-request', run.id);

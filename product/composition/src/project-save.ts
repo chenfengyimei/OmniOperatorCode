@@ -1,9 +1,20 @@
-import type { Conversation, ProductApproval, ProductProject, ProductRun } from '@omnioperator/pd-contracts';
+import type {
+  ProductInput,
+  Conversation,
+  ProductApproval,
+  ProductProject,
+  ProductRun,
+} from '@omnioperator/pd-contracts';
 import { pending, requireThat } from '@omnioperator/product-core';
-import type { Journal } from '@omnioperator/product-store';
+import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
-import type { Connections } from './connections.js';
+import { type Connections, runModel } from './connections.js';
 import { deliveryReceipt, operate } from './control.js';
+import { creationTargets } from './build-files.js';
+import type { Plan } from './engineering.js';
+import { type Continuation, continuation, inventoryStamp, precedingBatches } from './module-progress.js';
+import { approvalDigest } from './turn-approval.js';
+import { roster, saveRoster } from './worker-directory.js';
 import { candidateFacts } from './review.js';
 import { buildEvidence, verification, verifyCandidate } from './verification.js';
 import { acceptedIntent } from './web-intent.js';
@@ -64,6 +75,7 @@ export function checkSave(
   models: Connections,
   run: ProductRun,
   req: Instruction,
+  settled = false,
 ) {
   const c = db.need<Conversation>('conversation', run.session);
   const b = db.need<{ trust: number; model: number; inspect?: true }>('binding', run.id);
@@ -85,7 +97,9 @@ export function checkSave(
       req.permission === permission(db, run.session),
     'DENIED',
   );
-  accepted(db, req.key, run, p.revision, ['submit', 'feedback']);
+  const link = continuation(db, run, p.revision);
+  const anchor = link ? checkBatch(db, p, run, req, link, settled) : run;
+  accepted(db, anchor.key, anchor, p.revision, ['submit', 'feedback']);
   if (req.full) requireThat(models.automatic(run, p.revision, req.full) === 'full', 'DENIED');
   else models.sync(p.revision);
   requireThat(db.need<{ revision: number }>('settings', 'model').revision === b.model, 'DENIED');
@@ -103,9 +117,89 @@ export function checkSave(
     );
     if (!req.full) {
       requireThat(req.decision, 'DENIED');
-      accepted(db, req.decision, run, p.revision, ['decide']);
+      const decision = link?.renewed ? db.need<ProductRun>('run', link.renewed) : anchor;
+      accepted(db, req.decision, decision, p.revision, ['decide']);
     }
   }
+}
+
+const turnSettings = ['turn-tuning', 'turn-model', 'turn-connection'] as const;
+const disclosureOf = (db: Journal, id: string) =>
+  db.need<{ spec: Plan['spec']; prompt: string }>('disclosure', id);
+
+function checkBatch(
+  db: Journal,
+  p: ProductProject,
+  run: ProductRun,
+  req: Instruction,
+  link: Continuation,
+  settled: boolean,
+) {
+  const parents = precedingBatches(db, run, p.revision);
+  const anchor = parents[0],
+    previous = parents.at(-1);
+  requireThat(anchor && previous && link.generation === db.generation, 'DENIED');
+  const original = saveInstruction(db, anchor.id);
+  const model = runModel(db, anchor.id);
+  const disclosure = disclosureOf(db, anchor.id);
+  const a = db.need<ProductApproval>('approval', anchor.id);
+  requireThat(
+    model &&
+      original?.key === anchor.key &&
+      original.trust === req.trust &&
+      original.approved === link.approval &&
+      a.digest === link.approval &&
+      a.state === 'approved' &&
+      approvalDigest(anchor, disclosure.prompt, model, p.revision, disclosure.spec) === link.approval &&
+      disclosure.spec.configDigest === link.configDigest &&
+      db.need<ProductInput>('input', anchor.id).text === db.need<ProductInput>('input', run.id).text,
+    'DENIED',
+  );
+  for (const key of turnSettings)
+    requireThat(digest(db.get(key, anchor.id) ?? null) === digest(db.get(key, run.id) ?? null), 'DENIED');
+
+  // A restarted, unstarted batch has no inherited right to execute. Only
+  // a new explicit decision on its own disclosure can renew that right.
+  if (link.renewed === run.id) requireThat(!req.full && (!req.approved || req.decision), 'DENIED');
+  else {
+    const owner = link.renewed ?? anchor.id;
+    const grant = saveInstruction(db, owner);
+    const ticket = db.need<ProductApproval>('approval', owner);
+    requireThat(
+      parents.some((r) => r.id === owner) &&
+        grant?.generation === db.generation &&
+        grant.approved === ticket.digest &&
+        ticket.state === 'approved' &&
+        ticket.expires > db.now() &&
+        grant.permission === req.permission &&
+        grant.full === req.full &&
+        grant.decision === req.decision,
+      'DENIED',
+    );
+  }
+  const spec = disclosureOf(db, previous.id).spec;
+  const left = candidateFacts(db, previous.id).remaining;
+  const names = left.flatMap((u) => u.files);
+  const priorTeam = roster(db, p.revision, previous.id);
+  const currentTeam = roster(db, p.revision, run.id);
+  requireThat(
+    priorTeam &&
+      currentTeam &&
+      priorTeam.session === run.session &&
+      currentTeam.session === run.session &&
+      digest(priorTeam.members.filter((m) => m.files.every((f) => names.includes(f)))) ===
+        digest(currentTeam.members) &&
+      spec.configDigest === link.configDigest &&
+      left.length &&
+      digest(left) === digest(link.units) &&
+      digest(link.creates) === digest(creationTargets(spec).filter((f) => names.includes(f))) &&
+      parents.every((parent) => saveResult(db, parent) === 'saved') &&
+      (settled ||
+        (link.inventory === inventoryStamp(db) &&
+          db.need<{ after: string }>('undo', previous.id).after === link.inventory)),
+    'DENIED',
+  );
+  return anchor;
 }
 
 export function completeSave(
@@ -238,4 +332,156 @@ export function saveResult(db: Journal, run: ProductRun): Result {
   } catch {
     return 'uncertain';
   }
+}
+
+// Only a fully settled, independently verified project write may seed the
+// next batch. Each batch strictly reduces the unstarted set. A failed save,
+// unknown effect or an exhausted authorization cannot generate another run.
+export function nextBatch(
+  db: Journal,
+  p: ProductProject,
+  models: Connections,
+  previous: ProductRun,
+  save: (run: ProductRun) => void,
+) {
+  const req = saveInstruction(db, previous.id);
+  if (
+    !req?.approved ||
+    db.get('module-next', previous.id) ||
+    !db.get<{ spec?: { units?: unknown } }>('disclosure', previous.id)?.spec?.units ||
+    saveResult(db, previous) !== 'saved'
+  )
+    return;
+  const { remaining } = candidateFacts(db, previous.id);
+  if (!remaining.length) return;
+  // settle() advanced the workspace revision. Verify the actual result of
+  // this batch here, not the inventory it started from.
+  const inventory = inventoryStamp(db);
+  requireThat(db.need<{ after: string }>('undo', previous.id).after === inventory, 'CONFLICT');
+  const restart = req.generation !== db.generation;
+  if (!restart) checkSave(db, p, models, previous, req, true);
+  else
+    requireThat(
+      req.trust === p.revision &&
+        p.trusted &&
+        req.permission === permission(db, previous.session) &&
+        db.need<Conversation>('conversation', previous.session).state === 'open',
+      'DENIED',
+    );
+  const current = continuation(db, previous, p.revision);
+  const root = current?.root ?? previous.id;
+  const anchor = db.need<ProductApproval>('approval', root);
+  requireThat(anchor.state === 'approved', 'DENIED');
+  const spec = disclosureOf(db, previous.id).spec;
+  const left = remaining.flatMap((u) => u.files);
+  requireThat(spec.units && remaining.length < spec.units.length && left.length, 'REVIEW');
+  const team = roster(db, p.revision, previous.id);
+  requireThat(team && team.session === previous.session, 'REVIEW');
+  const members = team.members.filter((m) => m.files.every((f) => left.includes(f)));
+  requireThat(
+    members.length === remaining.length && members.flatMap((m) => m.files).length === left.length,
+    'REVIEW',
+  );
+  const id = db.id(),
+    key = db.id();
+  const link: Continuation = {
+    root,
+    previous: previous.id,
+    next: id,
+    session: previous.session,
+    trust: p.revision,
+    approval: anchor.digest,
+    generation: db.generation,
+    ...(restart ? { renewed: id } : current?.renewed && { renewed: current.renewed }),
+    inventory,
+    configDigest: spec.configDigest,
+    units: remaining,
+    creates: creationTargets(spec).filter((f) => left.includes(f)),
+  };
+  db.atomic(() => {
+    requireThat(!db.get('module-next', previous.id), 'CONFLICT');
+    db.put('module-next', previous.id, id);
+    db.put('module-source', id, { link, seal: digest(link) });
+    const {
+      proofVersion: _,
+      budgetPrompt: __,
+      ...binding
+    } = db.need<Record<string, unknown>>('binding', previous.id);
+    db.put('binding', id, binding);
+    for (const kind of turnSettings) {
+      const value = db.get(kind, previous.id);
+      if (value) db.put(kind, id, value);
+    }
+    db.put('input', id, { ...db.need<ProductInput>('input', previous.id), key });
+    db.put('save-request', id, {
+      generation: db.generation,
+      trust: req.trust,
+      key,
+      full: restart ? 0 : req.full,
+      permission: req.permission,
+      ...(!restart && req.decision && { decision: req.decision }),
+    } satisfies Instruction);
+    saveRoster(db, { ...team, run: id, members });
+    // Messages already queued behind this task wait for all its batches.
+    for (const after of db.list<{ id: string; run: string }>('run-after')) {
+      if (after.run === previous.id) db.put('run-after', after.id, { ...after, run: id });
+    }
+    save({
+      id,
+      state: 'queued',
+      project: p.id,
+      revision: 1,
+      key,
+      created: db.now(),
+      mode: 'build',
+      session: previous.session,
+    });
+  });
+}
+
+// Only restore a queue entry that never started. An existing operation,
+// charge or approved request always keeps its original recovery path.
+export function recoverBatch(
+  db: Journal,
+  p: ProductProject,
+  models: Connections,
+  last: ProductRun,
+  save: (run: ProductRun) => void,
+) {
+  if (!p.trusted) return;
+  if (last.state === 'completed') {
+    const source = db.get<{ run: string }>('recheck', last.id)?.run;
+    if (!source) return;
+    const job = db.need<ProductRun>('run', source);
+    if (db.get('module-next', job.id) || saveInstruction(db, job.id)?.job !== last.id) return;
+    nextBatch(db, p, models, job, save);
+    return;
+  }
+  if (!['queued', 'paused', 'approval'].includes(last.state)) return;
+  const link = continuation(db, last, p.revision);
+  const req = saveInstruction(db, last.id);
+  if (!link || !req || req.approved || req.job || req.conflict || req.generation === db.generation) return;
+  const ticket = db.get<ProductApproval>('approval', last.id);
+  requireThat(
+    (!ticket || ticket.state === 'pending') &&
+      req.key === last.key &&
+      req.trust === p.revision &&
+      req.permission === permission(db, last.session) &&
+      link.inventory === inventoryStamp(db) &&
+      !['charge', 'bridge-intent', 'execution-ref', 'candidate', 'review', 'applied'].some((k) =>
+        db.get(k, last.id),
+      ),
+    'CONFLICT',
+  );
+  const fresh: Continuation = { ...link, generation: db.generation, renewed: last.id };
+  db.atomic(() => {
+    db.put('module-source', last.id, { link: fresh, seal: digest(fresh) });
+    db.put('save-request', last.id, {
+      generation: db.generation,
+      trust: p.revision,
+      key: last.key,
+      full: 0,
+      permission: req.permission,
+    } satisfies Instruction);
+  });
 }
