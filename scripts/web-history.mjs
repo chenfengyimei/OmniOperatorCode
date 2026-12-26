@@ -127,6 +127,15 @@ async function bind() {
   return (body) => read(body, generation);
 }
 const row = (session) => ({ action: 'thread', session, after: 0, watermark: 0 });
+async function selectChat() {
+  // This test pairs a browser without an engineering environment. Exercise
+  // Chat explicitly and preserve the defaults of archived pre-mode clients.
+  const modes = tab.locator('.composer .seg');
+  const chat = modes.getByRole('button', { name: 'Chat', exact: true });
+  if (kit && !(await chat.count())) return;
+  await chat.click();
+  if (!kit) assert.equal(await chat.getAttribute('aria-pressed'), 'true');
+}
 async function prepare() {
   const p = await reopen();
   await p.trust(true);
@@ -160,6 +169,15 @@ async function prepare() {
     assert.equal((await run.result(AbortSignal.timeout(9000))).state, 'completed');
   }
   await tab.getByText(/尚未绑定模型/).waitFor({ state: 'hidden' });
+  if (!kit) {
+    assert.equal(await button('Super').getAttribute('aria-pressed'), 'true');
+    await tab.locator('.build-preflight').filter({ hasText: '项目尚未准备好' }).waitFor();
+    assert(await button('发送').isDisabled());
+    assert.equal(received.length, 0);
+    assert.equal((await p.conversations.list()).length, 0);
+    checks.push('super-without-isolation-keeps-draft');
+  }
+  await selectChat();
   assert.equal(await editor.inputValue(), 'Original');
   await button('发送').click();
   await tab.locator('.turn').getByText(retired, { exact: true }).waitFor();
@@ -170,6 +188,7 @@ async function prepare() {
     .run((await client.call('runs.list', { project }))[0].id)
     .result(AbortSignal.timeout(8000));
   assert.equal(finished.state, 'completed');
+  assert.equal(finished.mode, 'ask');
   assert.equal(finished.answer, retired);
   await closePage();
   await web.close();
@@ -442,7 +461,10 @@ async function browse(first = false) {
   if (observe) await button('复验原候选').waitFor();
   else {
     await tab.getByText('只读记录', { exact: true }).filter({ visible: true }).waitFor();
-    await tab.getByRole('status').filter({ hasText: '构建证据不完整' }).waitFor();
+    await tab
+      .getByRole('status')
+      .filter({ hasText: /构建证据不完整|缺少完整的构建证据，已暂停交付/ })
+      .waitFor();
     assert.equal(await button('复验原候选').count(), 0);
     assert.equal(await button('准备写回').count(), 0);
   }
@@ -451,6 +473,7 @@ async function browse(first = false) {
 }
 async function stream() {
   await select('Stream');
+  await selectChat();
   await tab.locator('.composer textarea').fill('long stream');
   await button('发送').click();
   const message = tab.locator('.turn').filter({ hasText: 'long stream' });
@@ -469,6 +492,7 @@ async function stream() {
   for (;;) {
     const { items } = await read(row(names.Stream));
     if (items[0]?.state === 'completed') {
+      assert.equal(items[0].mode, 'ask');
       assert.equal(digest(items[0].answer), digest(finalText));
       break;
     }
