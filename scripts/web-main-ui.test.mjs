@@ -610,6 +610,17 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
       }
       return route.continue();
     });
+    const oversized = '修改 index.html，' + '保留'.repeat(5200);
+    await editor.fill(oversized);
+    await editor.press('Enter');
+    await page.getByText(/长消息可以调大上下文/).waitFor();
+    assert(await send.isDisabled());
+    assert(await editor.isEditable());
+    assert.equal(await editor.inputValue(), oversized);
+    assert.equal(creates, 0);
+    assert.equal(submits, 0);
+    assert.equal(calls, 0);
+    await capture('00-context-limit');
     await editor.fill('只读分析 missing.js');
     await preview.filter({ hasText: '只读调查请指定' }).waitFor();
     assert(await send.isDisabled());

@@ -424,6 +424,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
             'TARGET_CONTENT',
             'TARGET_SCOPE',
             'TARGET_LIMIT',
+            'MODEL_CONTEXT',
             'TARGET_EXISTS',
             'TARGET_AMBIGUOUS',
             'TARGET_BUDGET',

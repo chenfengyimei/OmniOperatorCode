@@ -39,6 +39,7 @@ import {
   packHistory,
   promptBytes,
   promptParts,
+  scopeSuffix,
 } from './model-context.js';
 import { checkSave, completeSave, requestSave, saveInstruction, saveResult } from './project-save.js';
 import { candidateFacts } from './review.js';
@@ -392,7 +393,14 @@ export function coordinator(
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     requireThat(inspect === (binding.inspect === true), 'CONFLICT');
     const readOnly = inspect
-      ? investigation(db, p, input.text, !!binding.direct, availableInput(s, usage(), tuning.window))
+      ? investigation(
+          db,
+          p,
+          input.text,
+          !!binding.direct,
+          availableInput(s, usage(), tuning.window),
+          tuning.window,
+        )
       : undefined;
     if (readOnly) {
       requireThat(run.mode === 'build' && !engineering && !db.get('recheck', run.id) && !mandate, 'DENIED');
@@ -427,12 +435,31 @@ export function coordinator(
             { journal: db, mainReport: binding.mainReport === true, tuning },
           )
         : undefined;
+    // Use the same host capability inventory for admission and execution.
+    const conversation = work
+      ? undefined
+      : {
+          workerContext: readOnly
+            ? ''
+            : main.workerCapabilityContext(
+                environmentView(
+                  directory,
+                  p.id,
+                  s,
+                  db.now(),
+                  p.revision,
+                  db.get<number>('workspace', 'revision'),
+                  db.get('workspace', 'delivered-config'),
+                ),
+              ),
+          role: workerRole(db, p.revision, run.session),
+          ...(binding.discussion && { discussion: true as const }),
+          ...(readOnly && { inspect: true as const }),
+        };
     // A named target is a new assignment. Do not invite an old project
     // objective to supersede it, or include unrelated history in its approval.
     if (!readOnly && !check) {
-      const suffix = work
-        ? '\nScope: ' + JSON.stringify(work.spec.files) + '; editable: ' + JSON.stringify(work.spec.writable)
-        : '';
+      const suffix = work ? scopeSuffix(work.spec) : '';
       const team = work
         ? chooseWorkers(
             db,
@@ -451,7 +478,8 @@ export function coordinator(
         suffix,
         work?.spec.target?.create ? undefined : team?.members[0]?.workerId,
         work?.spec.target ? team?.members[0]?.files : undefined,
-        tuning.window - (work ? 6144 : 5632),
+        tuning.window - (work ? 6144 : main.consultationReserve),
+        work && engineering ? (value) => engineering.fitsInstruction(work.spec, s, value) : undefined,
       );
       if (team)
         db.atomic(() => {
@@ -482,8 +510,8 @@ export function coordinator(
             JSON.stringify(status) +
             '\n';
           if (
-            progress.length + worker.length + text.length <= objectiveLimit &&
-            promptBytes(progress + worker + text) + 5632 <= tuning.window
+            Array.from(progress + worker + text).length <= objectiveLimit &&
+            promptBytes(progress + worker + text) + main.consultationReserve <= tuning.window
           )
             text = progress + text;
         }
@@ -501,8 +529,10 @@ export function coordinator(
           throw new TargetError('TARGET_SCOPE');
       }
       const current = worker + text;
+      if (conversation && !main.fitsConsultation(conversation, current, tuning.window))
+        throw new TargetError('MODEL_CONTEXT');
       const cap = work ? Math.min(tuning.window, changeTokens) : availableInput(s, usage(), tuning.window);
-      const overhead = promptBytes(current + suffix) + (work ? 12288 : 5632);
+      const overhead = promptBytes(current + suffix) + (work ? 12288 : main.consultationReserve);
       projection = packHistory(prior, Math.max(0, cap - overhead));
       const past = projection.history.join('');
       text = past + current;
@@ -830,31 +860,13 @@ export function coordinator(
           }
         }
       } else {
-        // Main has no tools by design. Give it a host-authored capability
-        // inventory so questions about the Worker lane are answered from the
-        // same readiness projection that gates a real build.
-        const workerContext = readOnly
-          ? ''
-          : main.workerCapabilityContext(
-              environmentView(
-                directory,
-                p.id,
-                s,
-                db.now(),
-                p.revision,
-                db.get<number>('workspace', 'revision'),
-                db.get('workspace', 'delivered-config'),
-              ),
-            );
+        requireThat(conversation, 'CONFLICT');
         answer = await main.consult(db.project, run.id, text.slice(historyUnits), {
           settings: s,
           tuning,
           reservation: reserved,
           session: run.session,
-          workerContext,
-          role: workerRole(db, p.revision, run.session),
-          ...(binding.discussion && { discussion: true }),
-          ...(readOnly && { inspect: true as const }),
+          ...conversation,
           signal: abort.signal,
           ...meter,
           delta: (chunk) => {

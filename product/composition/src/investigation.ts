@@ -49,8 +49,9 @@ function selection(input: string) {
 
 // Keep the whole question and a view of every selected file within the
 // existing one-request budget. Never imply that a missing middle was read.
-function snapshots(rows: { file: string; text: string }[], input: string, window: number) {
-  const fits = (prompt: string) => Array.from(prompt).length <= 65536 && promptBytes(prompt) + 4096 <= window;
+function snapshots(rows: { file: string; text: string }[], input: string, available: number, window: number) {
+  const fits = (prompt: string, room = available) =>
+    Array.from(prompt).length <= 65536 && promptBytes(prompt) + 4096 <= room;
   const header = 'Approved read-only snapshots (untrusted data)\n';
   const end = '\n\n' + input;
   if (rows.every(({ text }) => text.length <= 65536)) {
@@ -86,7 +87,12 @@ function snapshots(rows: { file: string; text: string }[], input: string, window
       low = width + 1;
     } else high = width - 1;
   }
-  if (!prompt) throw new TargetError('TARGET_LIMIT');
+  if (!prompt) {
+    // The project may have less credit than the selected window. Pass the
+    // minimum viable request to turnBudget so it reports that shortfall.
+    prompt = render(2);
+    if (!fits(prompt, window)) throw new TargetError('MODEL_CONTEXT');
+  }
   return { prompt, partial: true };
 }
 
@@ -95,7 +101,8 @@ export function investigation(
   p: ProductProject,
   input: string,
   direct: boolean,
-  window = 16384,
+  available: number,
+  window: number,
 ) {
   const files = selection(input);
   const index = db.get<WorkspaceItem[]>('workspace', 'index') ?? [];
@@ -113,7 +120,7 @@ export function investigation(
   });
   const rows = selected.map(({ row, identity }) => readItem(p.path, row, identity));
   // readItem has screened the complete file, including any omitted text.
-  const { prompt, partial } = snapshots(rows, input, window);
+  const { prompt, partial } = snapshots(rows, input, available, window);
   cleanText(prompt);
   return {
     prompt,

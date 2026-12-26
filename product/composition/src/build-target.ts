@@ -8,6 +8,7 @@ export function targetFiles(target: BuildTarget) {
 }
 export class TargetError extends Error {
   readonly reason:
+    | 'MODEL_CONTEXT'
     | 'TARGET_SCOPE'
     | 'TARGET_AMBIGUOUS'
     | 'TARGET_EXISTS'

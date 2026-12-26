@@ -25,6 +25,10 @@ const reasons: Record<string, [string, string]> = {
   MODEL_RESTART: ['工作台服务重启时，回复尚未完成。', 'The response was interrupted by a service restart.'],
   MODEL_INVALID: ['模型返回的内容格式不完整。', 'The model response format was invalid.'],
   MODEL_LIMIT: ['模型回复达到长度或资源限制。', 'The model hit a length or resource limit.'],
+  MODEL_CONTEXT: [
+    '当前上下文放不下完整需求和回复。请调大上下文或缩短消息。这次没有调用模型。',
+    'The request and reply need more context. Increase the context window or shorten the message. No model was called.',
+  ],
   MODEL_BLOCKED: ['请求或回复未通过安全检查。', 'The request or response was blocked.'],
   MODEL_INTERRUPTED: ['模型连接中断，未收到完整回复。', 'Connection interrupted before the reply finished.'],
   MODEL_ABORTED: ['模型请求已停止。', 'The model request stopped.'],
@@ -137,6 +141,7 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
           'MODEL_REJECTED',
           'MODEL_INVALID',
           'MODEL_LIMIT',
+          'MODEL_CONTEXT',
         ].includes(run.reason ?? ''))
     );
   return interrupted(run) || run.state === 'cancelled';

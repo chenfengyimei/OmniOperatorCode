@@ -3781,3 +3781,13 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 2026-12-27，基于 `9562e3d`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55，构建 `c873da402c276163994dda358255907d41c87e0ac2e407670bbfc4926ec4011f`。跟踪到默认模型已显示、连接详情未返回时的 Enter 被忽略。延迟 `modelConnections` 响应后，旧版未进入等待，修复后点击发送进入等待，编辑取消旧意图，再按两次 Enter。释放连接前无创建与提交，之后只创建一次、提交一次。审批后磁盘 HTML 与目标一致，Main 总结调用一次，三种本地图片、两个回环链接、窄屏与刷新后结果通过。
 
 `pnpm run test:web-replies`、`pnpm run test:web-main`、`pnpm run web:permissions`、`pnpm run web:smoke`、`pnpm run test:web-arcs` 通过。协作专项选择 1 项、跳过 4 项。临时项目、真实浏览器与本机宿主，模型为回环服务，工程执行端提供合成回执。未使用外部服务或真实工程容器。
+
+## 长目标派工与上下文预检
+
+2026-12-27，基于 `531b28f`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55，工作台构建 `2221b6316b7f52b49d4003b25ccf3aaab3962b633f65e9c533338c18bc61bb3e`。见 [ADR-271](../decisions/README.md#adr-271-完整目标与上下文预检)。
+
+- 约 5,600 个汉字的需求曾在 OWA 建立目标时被判无效。改按 UTF-8 字节选择绑定方式后，Main 规划和 7 次受管开发决策均收到完整目标，没有沿用过期提案。6 次工具操作使用模拟端口。
+- Super 和 Work 在 8,192 窗口拒绝放不下的中文和连续引号需求。切至 32,768 后，同一需求完整进入审批，拒绝审批后用量和文件不变。Chromium 在新会话输入超窗正文后按回车，显示提示且仍可编辑，建会话、提交与模型请求均为零。
+- 首轮全量检查通过 1,365 项后补查小窗口。Super 讨论在 8,192 窗口发送 4,000 个普通字符和 1,360 个连续引号均出现 `FAILED`。修复后前者明确说明上下文不足，后者在回环服务成功。再以含 1,800 个引号的正文核对逐字一致，仅发起一次请求。只读分析区分窗口不足和项目余额不足。运行时、OWA、宿主和工作台专项 110 项通过。
+- 最终 `pnpm run verify` 通过 1,366 项，跳过 40 项。`pnpm run check:web`、`pnpm run test:web-main`、`pnpm run test:web-replies`、`pnpm run web:startup`、`pnpm run web:connection`、`pnpm run web:smoke`、`node scripts/web-smoke.mjs --faults`、`node scripts/web-chat-cycle.mjs` 通过。丢失回复后自动重发零次，首条未受理保留草稿。测试使用真实浏览器、网关和临时项目，模型为回环或离线响应，浏览器开发链使用合成工程回执。未调用外部模型或专用 Linux 工程容器。
+- 额外连接专项与构建并行时，`web:direct` 在模拟过期后仍列出两页，单独复跑通过。`web:resume` 在第二页点击已有会话时超时。连接时序单独复核。

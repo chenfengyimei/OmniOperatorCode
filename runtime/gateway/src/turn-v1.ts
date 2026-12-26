@@ -5,9 +5,12 @@ import type { Gateway } from './index.js';
 // The host owns any outer planner envelope. RT14 stores the short reference.
 type Envelope = (raw: string, reference: string, text: string) => string;
 const originals = new WeakMap<Gateway, (objective: string) => string>();
-export function bindObjective(text: string) {
+export function bindObjective(text: string, mode: 'auto' | 'reference' = 'auto') {
   assertSafe(text);
-  const reference = JSON.stringify(text).length <= 6144 ? text : '[approved:' + hash(text) + ']';
+  // The goal and the planner's escaped copy cross P01 before RT14. The
+  // short form must fit by UTF-8 bytes as well as by character count.
+  const bytes = new TextEncoder().encode(JSON.stringify(text)).byteLength;
+  const reference = mode === 'auto' && bytes <= 6144 ? text : '[approved:' + hash(text) + ']';
   return {
     reference,
     bind<T extends Gateway>(gate: T, expand?: Envelope): T {

@@ -75,6 +75,7 @@ import {
 import { checksum } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
+import { promptBytes, scopeSuffix } from './model-context.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
@@ -353,6 +354,8 @@ export function prepareBuild(
     expires,
   };
   if (recheck) requireThat(verificationPolicy(spec) === recheck.check.policy, 'CONFLICT');
+  if (!recheck && message && !fitsInstruction(spec, model, message + scopeSuffix(spec)))
+    throw new TargetError('MODEL_CONTEXT');
   return { spec, content, chunks };
 }
 export type Plan = ReturnType<typeof prepareBuild>;
@@ -442,6 +445,28 @@ export function engineeringLimits(
     retries: 0,
   };
   return { perRun, limits };
+}
+
+const developerSystem =
+  'Work inside the candidate only. Use exactly one tool per step. Read the approved file first, make the requested edit, then run test with suite unit. Preserve unrelated work. Only finish once the edit is present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+const developerCriteria = 'Verified unit suite on the final candidate.';
+
+// RT receives the scoped objective inside a JSON assignment, itself a
+// string in the model request. Both escaping layers and the full output
+// allowance are mandatory. Use a lower bound here so optional history or
+// a later tool observation cannot reject an otherwise usable instruction.
+export function fitsInstruction(
+  spec: Pick<Plan['spec'], 'context' | 'writable'>,
+  model: Pick<ModelSettings, 'provider' | 'rate'>,
+  objective: string,
+): boolean {
+  const { limits } = engineeringLimits(model, spec.writable.length, spec.context?.window);
+  const assignment = JSON.stringify({ objective, inputs: [], criteria: developerCriteria, format: 'json' });
+  return (
+    Array.from(assignment).length <= 65536 &&
+    promptBytes(assignment) + promptBytes(developerSystem) + limits.output <=
+      Math.min(limits.window, limits.tokens)
+  );
 }
 
 // Synthetic read/edit decisions consume execution steps, not provider
@@ -855,11 +880,7 @@ export async function build(
       },
     };
     const approved = bindObjective(
-      cleanText(objective.slice(spec.context?.historyUnits ?? 0)) +
-        '\nScope: ' +
-        JSON.stringify(spec.files) +
-        '; editable: ' +
-        JSON.stringify(spec.writable),
+      cleanText(objective.slice(spec.context?.historyUnits ?? 0)) + scopeSuffix(spec),
     );
     const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
       requireThat(!spec.direct || profile === 'developer', 'DENIED');
@@ -869,10 +890,10 @@ export async function build(
       const system = reviewer
         ? 'Independent reviewer. Inspect the acceptance criteria only. Do not claim to have run code. Give a concrete regression check and its expected result. Return only JSON {"summary":"a concrete check with expected behavior","remaining":[],"artifacts":[],"requests":[],"risks":[]}.'
         : main && spec.independentReview
-          ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"restate all steps with paths, before and after","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
+          ? 'Plan exactly TWO independent parallel tasks. Keep local, profile, criteria and requires exactly as shown. No prose or Markdown. Return only this JSON array with both objectives filled in. [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]},{"local":"review","profile":"reviewer","objective":"propose a regression check with expected behavior for this change","criteria":"independent verification strategy","requires":[]}]'
           : main
-            ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"restate the complete objective with paths and required steps","criteria":"pass unit","requires":[]}]. No Markdown.'
-            : 'Work inside the candidate only. Use exactly one tool per step. Read the approved file first, make the requested edit, then run test with suite unit. Preserve unrelated work. Only finish once the edit is present and unit passes. Respond with JSON {"summary":"result","remaining":[],"requests":[],"artifacts":[],"risks":[]}.';
+            ? 'Return a JSON array with exactly one task. Shape: [{"local":"repair","profile":"developer","objective":"briefly summarize the change, paths and constraints","criteria":"pass unit","requires":[]}]. No Markdown.'
+            : developerSystem;
       const agent = {
         id: assignment,
         identity: subject,
@@ -1309,7 +1330,7 @@ export async function build(
       }
       const goal = c.createGoal(id, {
         objective: approved.reference,
-        criteria: 'Verified unit suite on the final candidate.',
+        criteria: developerCriteria,
         deadline: expires,
         priority: 'normal',
         budget,

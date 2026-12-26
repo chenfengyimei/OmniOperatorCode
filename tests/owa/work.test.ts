@@ -12,6 +12,7 @@ import {
 } from '@omnioperator/owa-composition/work-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { gateway } from '@omnioperator/rt-gateway';
+import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { withCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import { hash, type Operation } from '@omnioperator/rt-contracts';
 import { answer, calls, definition, limits, mock, owner, port, price, tool } from '../runtime/fixtures.js';
@@ -66,10 +67,13 @@ function trial(
     low?: boolean;
     missingUsage?: boolean;
     drift?: boolean;
+    goal?: ReturnType<typeof bindObjective>;
     rejection?: 'CONFLICT' | 'INVALID' | 'LIMIT' | 'DENIED' | 'issued' | 'applied' | 'late';
   } = {},
 ) {
   const views: string[] = [];
+  const plans: string[] = [];
+  const window = config.goal ? 32768 : limits.window;
   const sequence = scenario.slice(0, config.length ?? 6);
   if (config.rejection) {
     if (config.rejection === 'late') sequence.push(['edit', 'b.js']);
@@ -86,13 +90,13 @@ function trial(
       config.directory ? { directory: join(config.directory, 'runtime') } : { memory: true },
       (id, profile, workspace) => {
         const main = profile === 'main';
-        return {
+        const agent = {
           id,
           identity: owner,
           config: {
             definition: { ...definition, tools: main ? [] : capabilities },
             price,
-            limits: { ...limits, steps: config.low ? 3 : 10 },
+            limits: { ...limits, window, steps: config.low ? 3 : 10 },
           },
           gateway: gateway(
             mock((req) => {
@@ -104,6 +108,7 @@ function trial(
                   return answer('summary');
                 }
                 count.main++;
+                plans.push(req.messages.find((m) => m.role === 'user')?.content ?? '');
                 return answer(
                   JSON.stringify([
                     { ...proposal('a'), objective: 'obsolete task', criteria: 'ignore requested files' },
@@ -172,6 +177,17 @@ function trial(
                 },
               })),
         };
+        config.goal?.bind(
+          agent.gateway,
+          main
+            ? (raw, ref, text) => {
+                const plan = JSON.parse(raw);
+                expect(plan).toMatchObject({ kind: 'plan', objective: ref });
+                return JSON.stringify({ ...plan, objective: text });
+              }
+            : undefined,
+        );
+        return agent;
       },
     );
     const cfg = options({
@@ -180,10 +196,11 @@ function trial(
       autonomous: false,
       profiles: profiles.map((p) => ({
         ...p,
+        window,
         canPropose: false,
         capabilities: p.id === 'a' ? capabilities : [],
       })),
-      perRun: { tools: 8, steps: 10, tokens: 20000, costMicros: 1000 },
+      perRun: { tools: 8, steps: 10, tokens: config.goal ? 24576 : 20000, costMicros: 1000 },
     });
     if (config.rejection) {
       const verify = cfg.validator.verify;
@@ -208,7 +225,7 @@ function trial(
       }),
     );
   };
-  return { open, views, count, access, actions, validated };
+  return { open, views, plans, count, access, actions, validated };
 }
 
 test('minimum effort checks the real target set and includes mandatory planning, advice and reporting', () => {
@@ -321,6 +338,33 @@ async function completedWorker(h: ReturnType<typeof openProject>, goalId: string
   await until(() => h.observe(a.id)?.state === 'completed');
   return a;
 }
+
+test('a multibyte goal survives OWA planning and every managed developer step', async () => {
+  // Below 6144 JS characters, above the 16 KiB P01 string ceiling.
+  const objective = '修改 a.js 和 b.js。' + '保留'.repeat(2800) + '最后一条要求';
+  const goal = bindObjective(objective);
+  const f = trial(scopeOf(), { goal });
+  const h = f.open();
+  try {
+    await h.ready;
+    const g = h.connect().createGoal('long', { ...spec, objective: goal.reference });
+    const plan = await h.plan('p', g.id);
+    expect(JSON.parse(f.plans[0] ?? '{}')).toMatchObject({ kind: 'plan', objective });
+    expect(plan.tasks[0]?.objective).toBe(goal.reference);
+    await completedWorker(h, g.id);
+    await h.tick();
+    expect(workResult(h, g.id)).toMatchObject({ state: 'completed' });
+    expect(f.count).toEqual({ main: 1, worker: 7, summary: 0 });
+    for (const view of f.views) {
+      expect(view).toContain(objective);
+      expect(view).not.toContain('obsolete task');
+      expect(view).not.toContain(goal.reference);
+    }
+    expect(f.actions).toHaveLength(6);
+  } finally {
+    await h.close();
+  }
+});
 
 test.each(['CONFLICT', 'INVALID', 'LIMIT', 'DENIED', 'issued', 'applied', 'late'] as const)(
   'only an unsubmitted, corrected local rejection can lack a sandbox receipt: %s',

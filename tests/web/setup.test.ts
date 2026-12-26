@@ -1147,27 +1147,93 @@ test('preview and admission both reject insufficient product allowance before di
       await call({ action: 'scan', key: randomUUID() });
       const query = { action: 'turnPreview', mode: 'build', text: '只读分析 a.js' } as const;
       expect(await call(query)).toMatchObject({ kind: 'inspect', tokens: 16384, issue: 'budget' });
+      const long = { ...query, text: query.text + ' 解释' + '原文'.repeat(2500) };
+      expect(await call(long)).toMatchObject({ issue: 'budget' });
       const c = await call<{ id: string; revision: number }>({
         action: 'create',
         title: 'Budget',
         key: randomUUID(),
       });
-      const { id } = await call<{ id: string }>({
-        ...query,
-        action: 'submit',
-        session: c.id,
-        revision: c.revision,
-        key: randomUUID(),
-      });
-      expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({
-        state: 'failed',
-        reason: 'BUDGET',
-      });
+      for (const request of [query, long]) {
+        const { id } = await call<{ id: string }>({
+          ...request,
+          action: 'submit',
+          session: c.id,
+          revision: c.revision,
+          key: randomUUID(),
+        });
+        expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({
+          state: 'failed',
+          reason: 'BUDGET',
+        });
+      }
       expect(await p.approvals()).toEqual([]);
       expect(model.received).toEqual([]);
     } finally {
       model.close();
     }
+  }));
+
+test('Super and Work check the complete engineering instruction before approval or charging', () =>
+  lab(async ({ root, path, p }) => {
+    const call = await open(root, p.id, p.info.revision);
+    const state = () => call<{ state: string; stamp: string }>({ action: 'buildDefaults' });
+    if ((await state()).state === 'unsupported') return;
+    const guest = path + '-dedicated';
+    mkdirSync(guest, { mode: 0o700 });
+    syntheticEngine(root, guest);
+    await call(local());
+    writeFileSync(join(path, 'main.js'), 'export const greeting = 1;');
+    await call({ action: 'prepareBuild', stamp: (await state()).stamp, key: randomUUID() });
+    const before = await call({ action: 'usage' });
+    for (const mode of ['build', 'work'] as const) {
+      const { id: session } = await call<{ id: string }>({
+        action: 'create',
+        title: 'Engineering window',
+        key: randomUUID(),
+      });
+      const turn = (text: string, contextWindow: number) => ({
+        mode,
+        text,
+        binding: { revision: 1, contextWindow },
+      });
+      for (const detail of ['要求'.repeat(1000), '"'.repeat(1350)]) {
+        const text = '修改 main.js，' + detail + ' 保留结尾';
+        const narrow = turn(text, 8192);
+        expect(await call({ action: 'turnPreview', ...narrow })).toMatchObject({
+          issue: 'limit',
+          kind: 'change',
+        });
+        const { id } = await call<{ id: string }>({
+          action: 'submit',
+          ...narrow,
+          key: randomUUID(),
+          revision: 1,
+          session,
+        });
+        expect(await p.run(id).result(AbortSignal.timeout(5000))).toMatchObject({
+          state: 'failed',
+          reason: 'MODEL_CONTEXT',
+        });
+        expect(await p.approvals()).toEqual([]);
+        const full = turn(text, 32768);
+        expect(await call({ action: 'turnPreview', ...full })).toMatchObject({ issue: 'none' });
+        const next = await call<{ id: string }>({
+          action: 'submit',
+          ...full,
+          key: randomUUID(),
+          revision: 1,
+          session,
+        });
+        expect(await p.run(next.id).result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+        const [ticket] = await p.approvals();
+        expect(ticket).toMatchObject({ id: next.id, scope: { prompt: text } });
+        if (!ticket) throw Error('missing approval');
+        await p.decide(next.id, ticket.revision, 'reject');
+      }
+    }
+    expect(await call({ action: 'usage' })).toEqual(before);
+    expect(readdirSync(path)).toEqual(['main.js']);
   }));
 
 test('a file check cannot cover a second target and a four-file plan needs nine tools', () =>
@@ -1351,6 +1417,17 @@ test('WB long drafts, repeated submissions and conversation history reach one me
         total: 1,
         items: [{ input: text, answer: '回答内容' }],
       });
+      const narrow = await call<{ id: string }>({
+        ...submit,
+        key: randomUUID(),
+        binding: { revision: 1, contextWindow: 8192 },
+      });
+      expect(await p.run(narrow.id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'failed',
+        reason: 'MODEL_CONTEXT',
+      });
+      expect(await p.approvals()).toEqual([]);
+      expect(model.received).toHaveLength(1);
       expect(await call({ action: 'usage' })).toMatchObject({
         usage: { requests: 1, tokens: 21, unknown: 0, reserved: 0 },
       });
@@ -1358,6 +1435,48 @@ test('WB long drafts, repeated submissions and conversation history reach one me
       model.close();
     }
   }));
+
+test('a narrow discussion includes its system instructions and avoids wrapping escaped text twice', () =>
+  lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      const send = async (text: string) => {
+        const { id: session } = await call<{ id: string }>({
+          action: 'create',
+          title: 'Small window',
+          key: randomUUID(),
+        });
+        const { id } = await call<{ id: string }>({
+          action: 'submit',
+          mode: 'ask',
+          family: 'super',
+          binding: { revision: 1, contextWindow: 8192 },
+          revision: 1,
+          session,
+          text,
+          key: randomUUID(),
+        });
+        return p.run(id).result(AbortSignal.timeout(5000));
+      };
+      const before = await call({ action: 'usage' });
+      expect(await send('a'.repeat(4800))).toMatchObject({ state: 'failed', reason: 'MODEL_CONTEXT' });
+      expect(model.received).toEqual([]);
+      expect(await call({ action: 'usage' })).toEqual(before);
+      const escaped = '解释这段数据 ' + '"'.repeat(1800) + ' 保留结尾';
+      expect(await send(escaped)).toMatchObject({ state: 'completed', answer: '回答内容' });
+      expect(model.received).toHaveLength(1);
+      const messages = JSON.parse(model.received[0] ?? '{}').messages;
+      expect(messages[0].content).toContain('Main in Super mode');
+      expect(messages.at(-1)).toMatchObject({ role: 'user', content: escaped });
+      expect(await call({ action: 'usage' })).toMatchObject({
+        usage: { requests: 1, tokens: 21, unknown: 0, reserved: 0 },
+      });
+    } finally {
+      model.close();
+    }
+  }));
+
 test('read-only Super reserves the selected window and passes the entire approved question', () =>
   lab(async ({ root, path, p, client }) => {
     const model = await localModel(client, p);
@@ -1385,6 +1504,21 @@ test('read-only Super reserves the selected window and passes the entire approve
         title: 'Read long turn',
         key: randomUUID(),
       });
+      const narrow = await call<{ id: string }>({
+        action: 'submit',
+        key: randomUUID(),
+        session,
+        revision: 1,
+        text,
+        mode,
+        binding: { ...binding, contextWindow: 8192 },
+      });
+      expect(await p.run(narrow.id).result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'failed',
+        reason: 'MODEL_CONTEXT',
+      });
+      expect(await p.approvals()).toEqual([]);
+      expect(model.received).toHaveLength(0);
       const { id } = await call<{ id: string }>({
         action: 'submit',
         key: randomUUID(),

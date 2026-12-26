@@ -823,6 +823,7 @@ try {
       named.stream({ model, messages, tools: [], maxTokens: 2048 }, new AbortController().signal),
     );
     assert.match(body.messages[0].content, /exactly 10 nonblank lines/);
+    assert.match(body.messages[0].content, /host supplies the complete approved request/);
     assert.doesNotMatch(body.messages[0].content, /static page|brand/);
     messages[1].content = JSON.stringify(stale);
     const readExact = call('read', { file: exact });

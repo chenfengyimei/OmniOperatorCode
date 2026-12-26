@@ -42,7 +42,7 @@ export function previewTurn(
     modelCheck(model);
     const tuning = turnTuning(model, b.binding);
     const read = inspect
-      ? investigation(db, project, b.text, direct, availableInput(model, usage, tuning.window))
+      ? investigation(db, project, b.text, direct, availableInput(model, usage, tuning.window), tuning.window)
       : undefined;
     const budget = turnBudget(model, usage, view.kind, read?.consultation);
     view.tokens = budget.tokens;
@@ -88,7 +88,7 @@ export function previewTurn(
       error instanceof TargetError
         ? error.reason === 'TARGET_AMBIGUOUS'
           ? 'ambiguous'
-          : error.reason === 'TARGET_LIMIT'
+          : error.reason === 'TARGET_LIMIT' || error.reason === 'MODEL_CONTEXT'
             ? 'limit'
             : error.reason === 'TARGET_EXISTS'
               ? 'exists'

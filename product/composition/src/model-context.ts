@@ -20,6 +20,9 @@ export type PromptContext = {
 export const objectiveLimit = 32768;
 export const historyLimit = 1022;
 export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
+export function scopeSuffix(scope: { files: readonly string[]; writable: readonly string[] }) {
+  return '\nScope: ' + JSON.stringify(scope.files) + '; editable: ' + JSON.stringify(scope.writable);
+}
 const excerpt = (value: string, max: number) => {
   const points = Array.from(value);
   if (points.length <= max) return value;

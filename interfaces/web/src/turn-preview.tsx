@@ -97,7 +97,9 @@ export function Preview({
           : '本轮至少需要 ' +
             view.requests +
             ' 次模型请求。请在「设置 → 预算中心」检查请求次数、Token 和费用上限。',
-    limit: en ? 'Input exceeds the available size. Reduce the scope.' : '输入超过本轮容量，请缩小范围。',
+    limit: en
+      ? 'This request exceeds the current limits. For long messages, increase the context window or shorten the request.'
+      : '输入超过本轮容量。长消息可以调大上下文或缩短需求后发送。',
     ambiguous: en
       ? 'Which files and how many lines do you want?'
       : '文件或行数要求有冲突。你希望修改哪个文件，需要多少行？',
