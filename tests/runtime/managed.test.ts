@@ -16,6 +16,8 @@ import {
   limits,
   mock,
   answer,
+  calls,
+  settled,
   port,
   tool,
 } from './fixtures.js';
@@ -179,6 +181,57 @@ it('managed turns restore only their bound objective before window checks and mo
     worker.activate();
     await worker.idle();
     expect(JSON.parse(seen[1] ?? '{}')).toMatchObject({ objective: text, format: 'json' });
+    await worker.release();
+  } finally {
+    await host.close();
+  }
+});
+
+it('managed parallel reads fence an exclusive write until the original missing receipt is confirmed', async () => {
+  const host = createManagedRuntime({ memory: true });
+  const sequence: string[] = [];
+  const plan = [calls('read', 'read', 'edit'), answer()];
+  let lost = '';
+  const names = ['read', 'edit'];
+  const input = {
+    id: 'worker',
+    identity: owner,
+    config: { definition: { ...definition, tools: names }, price, limits },
+    gateway: gateway(
+      mock(() => plan.shift() ?? answer()),
+      { binding: 'managed', allow: () => true },
+    ),
+    bindings: names.map((name) => ({
+      spec: { ...tool, name },
+      workspace: assignment.workspaceBinding,
+      identity: 'test',
+      mode: name === 'read' ? ('read' as const) : ('exclusive' as const),
+      port: {
+        async submit(key: string, id: string) {
+          sequence.push('send-' + id);
+          if (id === 'c0') {
+            lost = key;
+            throw Error('fetch failed');
+          }
+          return settled(id);
+        },
+        async inspect(key: string, id: string) {
+          sequence.push('lookup-' + id);
+          expect(key).toBe(lost);
+          return settled(id);
+        },
+      },
+    })),
+  };
+  try {
+    const worker = host.openDormant(input, {
+      ...assignment,
+      deadline: Date.now() + 60000,
+      allowedCapabilities: names,
+    });
+    worker.activate();
+    expect(await worker.idle()).toMatchObject({ state: 'completed' });
+    expect(sequence).toEqual(['send-c0', 'send-c1', 'lookup-c0', 'send-c2']);
     await worker.release();
   } finally {
     await host.close();

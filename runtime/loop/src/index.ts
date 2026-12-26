@@ -4,6 +4,7 @@ import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
 import { recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
+  type FaultCode,
   type Journal,
   type RunRecord,
   type ToolIntent,
@@ -136,22 +137,8 @@ export class Runner {
       const id = current.view.id;
       try {
         if (current.pending) {
-          const admitting = current.intents.at(-1)?.state === 'planned';
-          let status = await this.#batch(current);
-          if (status === 'review' && admitting && !this.#closed) {
-            const pending = get(book.read(), id);
-            // One bounded, read-only lookup after a lost admission. Never send
-            // again or advance a still-planned sibling during this lookup.
-            if (
-              !pending.cancel &&
-              pending.pending?.calls?.length === 1 &&
-              pending.intents.at(-1)?.state !== 'planned' &&
-              ['TIMEOUT', 'UNAVAILABLE', 'INTERRUPTED'].includes(pending.view.reason ?? '') &&
-              clock.now() < Math.min(pending.deadline, pending.stepDeadline)
-            )
-              status = await this.#batch(pending);
-          }
-          if (status !== 'settled') {
+          const status = await this.#batch(current);
+          if (status !== 'settled' && status !== 'continue') {
             if (status === 'waiting' && !this.#closed) this.#timer = clock.after(125, () => this.wake());
             return;
           }
@@ -390,7 +377,10 @@ export class Runner {
       (text) => feed.notify({ runId: id, text }),
     );
   }
-  async #batch(current: RunRecord) {
+  async #batch(
+    current: RunRecord,
+    lookup?: FaultCode,
+  ): Promise<'settled' | 'waiting' | 'review' | 'continue'> {
     const { book, clock, catalog } = this.#o,
       id = current.view.id;
     const n = current.pending?.calls?.length;
@@ -399,7 +389,10 @@ export class Runner {
     const expired = () => clock.now() >= Math.min(current.deadline, current.stepDeadline);
     const boundary = new AbortController();
     const cancelling = () => boundary.signal.aborted || get(book.read(), id).cancel || expired();
-    let reviewCode = current.view.reason ?? 'UNKNOWN';
+    const transient = (code?: FaultCode) =>
+      code === 'TIMEOUT' || code === 'UNAVAILABLE' || code === 'INTERRUPTED';
+    let canInspect = !lookup && current.view.state !== 'waiting-review';
+    let reviewCode = lookup ?? current.view.reason ?? 'UNKNOWN';
     const save = (item: ToolIntent) =>
       book.change((d, emit) => {
         const r = get(d, id),
@@ -409,13 +402,19 @@ export class Runner {
         check('ToolIntent', item);
         const code = toolFaultOf(item);
         const previousCode = reviewCode;
-        if (
-          item.state === 'review' &&
-          code &&
-          code !== 'UNKNOWN' &&
-          (reviewCode === 'UNKNOWN' || code !== 'NOT_FOUND')
-        )
-          reviewCode = code;
+        if (item.state === 'review') {
+          // A concurrent permission or identity failure outranks a network
+          // loss. Never let arrival order turn a mixed batch into a retry.
+          if (!transient(code)) canInspect = false;
+          if (
+            code &&
+            code !== 'UNKNOWN' &&
+            (reviewCode === 'UNKNOWN' ||
+              (code !== 'NOT_FOUND' &&
+                (!transient(code) || transient(reviewCode) || current.view.state === 'waiting-review')))
+          )
+            reviewCode = code;
+        }
         const changed = recordCleanup(r, item);
         // The diagnostic is carried separately from RT08. An inspection
         // may change just that code without changing the pending intent.
@@ -438,7 +437,7 @@ export class Runner {
     const timeout = Math.min(current.limits.requestMs, left > 0 ? left : 1500);
     this.#active = boundary;
     const off = clock.after(timeout, () => {
-      reviewCode = 'TIMEOUT';
+      if (reviewCode === 'UNKNOWN' || transient(reviewCode)) reviewCode = 'TIMEOUT';
       boundary.abort();
     });
     const lost = new Promise<'review'>((resolve) =>
@@ -446,13 +445,36 @@ export class Runner {
     );
     let status: 'settled' | 'waiting' | 'review';
     try {
-      status = await Promise.race([
-        lost,
-        catalog.advance(intents, current.limits.parallel, cancelling, save),
-      ]);
+      // Recovery can inspect only keys that crossed the durable sent fence.
+      // In particular, never let Catalog.advance submit a planned sibling.
+      const batch = lookup ? intents.filter((t) => t.state !== 'planned' && t.state !== 'settled') : intents;
+      status = await Promise.race([lost, catalog.advance(batch, current.limits.parallel, cancelling, save)]);
+      if (status === 'settled' && lookup && intents.some((t) => t.state === 'planned')) return 'continue';
     } finally {
       off();
       this.#active = undefined;
+    }
+    if (status === 'review' && canInspect && transient(reviewCode) && !this.#closed && !expired()) {
+      const latest = get(book.read(), id);
+      if (
+        !latest.cancel &&
+        latest.intents.slice(-n).some((t) => t.state !== 'planned' && t.state !== 'settled')
+      ) {
+        // A timeout has no save callback. Retain its diagnosis even if the
+        // single by-key lookup immediately finds a definitive receipt.
+        if (boundary.signal.aborted)
+          book.change((d, emit) => {
+            d.audit.push({
+              runId: id,
+              step: current.view.step,
+              at: clock.now(),
+              kind: 'tool',
+              code: reviewCode,
+            });
+            emit(id, 'tool');
+          });
+        return this.#batch(latest, reviewCode);
+      }
     }
     // An inspection that started after the deadline already requested
     // cancellation. A still-pending receipt cannot be settled or resubmitted,

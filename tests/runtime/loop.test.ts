@@ -748,3 +748,112 @@ test.each([new Error('429'), new Error('RATE_LIMIT'), { code: 'RATE_LIMIT' }, ne
     }
   },
 );
+
+test('one lost parallel acknowledgement only inspects the missing key before the next batch', async () => {
+  const sends: string[] = [],
+    checks: string[] = [];
+  const plan = [calls('read', 'read', 'read'), answer()];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    {
+      async submit(key, id) {
+        sends.push(key);
+        if (id === 'c1') throw Error('fetch failed');
+        if (id === 'c2') expect(checks).toEqual([sends[1]]);
+        return settled(id);
+      },
+      async inspect(key, id) {
+        checks.push(key);
+        return settled(id);
+      },
+    },
+    { parallel: 2 },
+  );
+  try {
+    const id = f.runner.submit('read three');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(sends).toHaveLength(3);
+    expect(new Set(sends).size).toBe(3);
+    expect(checks).toEqual([sends[1]]);
+    expect(
+      f.book
+        .read()
+        .history.filter((e) => e.message.role === 'tool')
+        .map((e) => e.message.callId),
+    ).toEqual(['c0', 'c1', 'c2']);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a transport loss during a waiting lookup can settle without an external wake or a second submit', async () => {
+  vi.useFakeTimers();
+  const submitted: string[] = [],
+    checked: string[] = [];
+  const plan = [calls('read'), answer()];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    {
+      async submit(key) {
+        submitted.push(key);
+        return { state: 'waiting', operationId: 'op' };
+      },
+      async inspect(key, id) {
+        checked.push(key);
+        if (checked.length === 1) throw new RuntimeFault('INTERRUPTED');
+        return settled(id);
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('wait');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-approval');
+    await vi.advanceTimersByTimeAsync(125);
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(submitted).toHaveLength(1);
+    expect(checked).toEqual([submitted[0], submitted[0]]);
+  } finally {
+    vi.useRealTimers();
+    await f.close();
+  }
+});
+
+test.each(['lost', 'denied'] as const)(
+  'an unresolved %s parallel read cannot release an unsent sibling',
+  async (kind) => {
+    const sends: string[] = [],
+      checks: string[] = [];
+    const f = fixture(
+      mock(() => calls('read', 'read', 'read')),
+      {
+        async submit(key, id) {
+          sends.push(key);
+          if (id === 'c0' && kind === 'denied') throw new RuntimeFault('DENIED');
+          if (id === 'c1') throw new RuntimeFault('UNAVAILABLE');
+          return settled(id);
+        },
+        async inspect(key) {
+          checks.push(key);
+          throw new RuntimeFault('TIMEOUT');
+        },
+      },
+      { parallel: 2 },
+    );
+    try {
+      const id = f.runner.submit('parallel');
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({
+        state: 'waiting-review',
+        reason: kind === 'lost' ? 'TIMEOUT' : 'DENIED',
+      });
+      expect(sends).toHaveLength(2);
+      expect(checks).toEqual(kind === 'lost' ? [sends[1]] : []);
+      expect(f.run(id).intents.at(-1)?.state).toBe('planned');
+    } finally {
+      await f.close();
+    }
+  },
+);

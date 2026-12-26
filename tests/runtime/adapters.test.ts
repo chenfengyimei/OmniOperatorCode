@@ -136,15 +136,19 @@ test('a failed lookup keeps the known operation, diagnoses changes and recovers 
     const id = f.runner.submit('read');
     await f.runner.idle();
     const key = f.run(id).intents[0]?.key;
+    let count = 1;
     for (lookup of ['UNAVAILABLE', 'TIMEOUT', 'TIMEOUT', 'ok'] as const) {
       f.runner.wake();
       await f.runner.idle();
+      expect(keys).toHaveLength(++count);
       if (lookup === 'ok') break;
       expect(f.run(id).view).toMatchObject({ state: 'waiting-review', reason: lookup });
       expect(f.run(id).intents[0]).toMatchObject({ state: 'review', key, operationId: view.id });
     }
     expect(f.run(id).view.state).toBe('completed');
-    expect(keys).toEqual([key, key, key, key]);
+    // One initial lookup plus its single transient recheck, followed by
+    // exactly one lookup per explicit wake from waiting-review.
+    expect(keys).toEqual([key, key, key, key, key]);
     expect(submit).toHaveBeenCalledTimes(1);
     expect(
       f.book
@@ -215,4 +219,33 @@ test('inspection requires a matching id and preserves a matching uncertain recei
   const op = await inspect({ ...base, phase: 'review', receipt });
   expect(op.state).toBe('review');
   expect(toolFaultOf(op)).toBe('TIMEOUT');
+});
+
+test.each([
+  ['STALE', 'CONFLICT'],
+  ['BLOCKED', 'DENIED'],
+  ['ISOLATION', 'DENIED'],
+  ['BUSY', 'UNAVAILABLE'],
+] as const)('kernel %s keeps the receipt code and has a stable tool diagnostic', async (code, reason) => {
+  const unresolved = await kernel({ byKey: async () => fail(code) }).inspect('key', 'c0', false);
+  expect(unresolved.state).toBe('review');
+  expect(toolFaultOf(unresolved)).toBe(reason);
+  const f = fixture(
+    mock((req) => (req.messages.at(-1)?.role === 'tool' ? answer() : calls('read'))),
+    {
+      ...port,
+      async submit(_, callId) {
+        return { state: 'settled', result: { callId, status: 'failed', effect: 'none', code } };
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('check');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(f.run(id).intents[0]?.result?.code).toBe(code);
+    expect(f.book.read().audit).toContainEqual(expect.objectContaining({ kind: 'tool', code: reason }));
+  } finally {
+    await f.close();
+  }
 });

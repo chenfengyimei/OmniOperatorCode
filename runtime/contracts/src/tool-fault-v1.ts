@@ -11,7 +11,20 @@ export function withToolFault<T extends Item>(item: T, error: unknown): T {
     // Provider and transport libraries often throw ordinary Error instances.
     // Preserve a stable diagnosis instead of collapsing every network failure
     // into UNKNOWN, while keeping the original message private.
-    const code = codeOf(error);
+    let code = codeOf(error);
+    if (code === 'UNKNOWN') {
+      // P02 has a wider vocabulary than RT05. Translate only explicit tool
+      // codes, without changing the receipt or the provider retry policy.
+      const raw =
+        typeof error === 'string'
+          ? error
+          : error && typeof error === 'object'
+            ? Object.getOwnPropertyDescriptor(error, 'code')?.value
+            : undefined;
+      if (raw === 'STALE') code = 'CONFLICT';
+      if (raw === 'BLOCKED' || raw === 'ISOLATION') code = 'DENIED';
+      if (raw === 'BUSY') code = 'UNAVAILABLE';
+    }
     check('FaultCode', code);
     failures.set(item, code);
   } catch {
