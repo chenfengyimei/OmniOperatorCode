@@ -1,7 +1,7 @@
 // Source checkout only. The packaged omnicode command already ships these
 // files. Keep the current process and TTY when handing off to the CLI.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -10,24 +10,47 @@ const sources = (dir) => readdirSync(resolve(root, dir), { recursive: true }).ma
 // A checkout can already have an old launcher and a matching old UI on
 // disk. Build both before handing off, including after a branch switch.
 const manifest = modified('interfaces/cli/dist/web/manifest.json');
-const stale = [
-  'interfaces/cli/src',
-  'interfaces/sdk/src',
-  'services/web/src',
-  'services/daemon/src',
-  'product/web/src',
-  'runtime/providers/src',
-  'runtime/core/src',
-  'runtime/loop/src',
-  'runtime/contracts/src',
-  'runtime/tools/src',
-  'owa/core/src',
-  'product/composition/src',
-  'product/persistence/src',
-].some((dir) =>
+// Follow the same workspace dependencies as web:build. A hand-maintained
+// partial list let an old runtime survive a server-only source change.
+const packages = new Map();
+for (const group of [
+  'kernel',
+  'sandbox',
+  'runtime',
+  'owa',
+  'arcs',
+  'domains',
+  'models',
+  'extensions',
+  'coding',
+  'product',
+  'services',
+  'interfaces',
+  'infrastructure',
+]) {
+  for (const entry of readdirSync(resolve(root, group), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = group + '/' + entry.name;
+    const file = resolve(root, dir, 'package.json');
+    if (!modified(file)) continue;
+    const pkg = JSON.parse(readFileSync(file, 'utf8'));
+    packages.set(pkg.name, { dir, deps: Object.keys(pkg.dependencies ?? {}) });
+  }
+}
+const dirs = new Set(['protocols/src']);
+function include(name) {
+  const pkg = packages.get(name);
+  if (!pkg || dirs.has(pkg.dir + '/src')) return;
+  dirs.add(pkg.dir + '/src');
+  for (const dep of pkg.deps) include(dep);
+}
+include('@omnioperator/omnicode');
+include('@omnioperator/product-daemon');
+const stale = [...dirs].some((dir) =>
   sources(dir).some(
     (file) =>
-      file.endsWith('.ts') &&
+      (file.endsWith('.ts') || file.endsWith('.json')) &&
+      !file.endsWith('.d.ts') &&
       modified(file) > modified(file.replace('/src/', '/dist/').replace(/\.ts$/, '.js')),
   ),
 );

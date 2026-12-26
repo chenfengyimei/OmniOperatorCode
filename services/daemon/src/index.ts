@@ -35,21 +35,42 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
       ...(process.platform === 'win32' ? { SystemRoot: process.env['SystemRoot'] } : {}),
     },
   });
-  child.stdout?.resume();
-  child.stderr?.resume();
+  let stdoutBytes = 0,
+    stderrBytes = 0,
+    exitCode: number | null = null,
+    exitSignal: NodeJS.Signals | null = null,
+    spawnError = false;
+  // Drain pipes and count raw bytes. Output can include credentials or source.
+  child.stdout?.on('data', (chunk: Buffer) => {
+    stdoutBytes = Math.min(0x7fffffff, stdoutBytes + chunk.byteLength);
+  });
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderrBytes = Math.min(0x7fffffff, stderrBytes + chunk.byteLength);
+  });
   const pending = new Map<string, { ok: (v: unknown) => void; no: (e: Error) => void }>();
   let done = false;
   const ended = new Promise<void>((resolve) => {
     function exit() {
       if (done) return;
       done = true;
+      // Keep the stable product fault in the rejected request. Detailed
+      // process diagnostics are exposed through `diagnostics()` as bounded
+      // counters and exit metadata, never as an exception message that would
+      // be reclassified as FAILED or leak child output.
       for (const p of pending.values()) p.no(Error('REVIEW'));
       pending.clear();
       onExit();
       resolve();
     }
-    child.once('exit', exit);
-    child.once('error', exit);
+    child.once('exit', (code, signal) => {
+      exitCode = code;
+      exitSignal = signal;
+      exit();
+    });
+    child.once('error', () => {
+      spawnError = true;
+      exit();
+    });
   });
   child.on('message', (response: { id: string; error?: string; result?: unknown }) => {
     const p = pending.get(response.id);
@@ -95,7 +116,19 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
         clearTimeout(timeout);
       }
     },
+    diagnostics() {
+      if (exitCode === 0 && !exitSignal && !spawnError) return '';
+      return `child exit=${exitCode ?? 'null'} signal=${exitSignal ?? 'none'} spawnError=${spawnError ? 'yes' : 'no'} stdoutBytes=${stdoutBytes} stderrBytes=${stderrBytes}`;
+    },
   };
+}
+
+function supportedNode(version: string) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) return false;
+  const major = Number(match[1]),
+    minor = Number(match[2]);
+  return major === 24 && minor >= 16;
 }
 export async function startDaemon(root = home()) {
   privateDirectory(root);
@@ -112,6 +145,7 @@ export async function startDaemon(root = home()) {
   }
   const db = openJournal(join(root, 'registry.sqlite'), 'daemon');
   const hosts = new Map<string, ReturnType<typeof launch>>();
+  const lastDiagnostics = new Map<string, string>();
   let api: Awaited<ReturnType<typeof startApi>> | undefined;
   let closing: Promise<void> | undefined, stop: (() => Promise<void>) | undefined;
   let finish: () => void = () => {};
@@ -152,7 +186,23 @@ export async function startDaemon(root = home()) {
     let h = hosts.get(project);
     if (!h) {
       requireThat(hosts.size < 12, 'BUDGET');
-      h = launch(root, p, () => hosts.delete(project), secret);
+      h = launch(
+        root,
+        p,
+        () => {
+          const detail = h?.diagnostics();
+          if (detail) {
+            lastDiagnostics.delete(project);
+            lastDiagnostics.set(project, detail);
+            if (lastDiagnostics.size > 12) {
+              const oldest = lastDiagnostics.keys().next().value;
+              if (oldest) lastDiagnostics.delete(oldest);
+            }
+          }
+          hosts.delete(project);
+        },
+        secret,
+      );
       hosts.set(project, h);
     }
     return h;
@@ -173,7 +223,7 @@ export async function startDaemon(root = home()) {
         { component: 'daemon', status: 'ok', detail: version },
         {
           component: 'node',
-          status: process.versions.node === '24.16.0' ? 'ok' : 'unverified',
+          status: supportedNode(process.versions.node) ? 'ok' : 'unverified',
           detail: process.versions.node,
         },
         { component: 'platform', status: 'ok', detail: process.platform + '-' + process.arch },
@@ -187,7 +237,15 @@ export async function startDaemon(root = home()) {
           status: 'unverified',
           detail: 'Execution disabled until provider verification',
         },
-      ].map((d) => validate('pd24', d));
+      ]
+        .concat(
+          [...lastDiagnostics.entries()].map(([project, detail]) => ({
+            component: 'last-host-exit-' + project,
+            status: 'unverified' as const,
+            detail,
+          })),
+        )
+        .map((d) => validate('pd24', d));
     if (m === 'config.get') return config();
     if (m === 'config.set') {
       const a = params(r, m);

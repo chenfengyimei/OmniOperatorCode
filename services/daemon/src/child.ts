@@ -55,8 +55,9 @@ process.on('SIGTERM', close);
 process.on('message', (msg: unknown) => {
   if (msg === 'close') return close();
   if (closing) return;
-  const r = parseLocal(msg);
+  let r: ReturnType<typeof parseLocal>;
   try {
+    r = parseLocal(msg);
     const response = host.handle(r);
     if (response instanceof Promise)
       void response.then(
@@ -65,6 +66,10 @@ process.on('message', (msg: unknown) => {
       );
     else process.send?.({ id: r.id, result: response });
   } catch (e) {
-    process.send?.({ id: r.id, error: fault(e) });
+    const id =
+      msg && typeof msg === 'object' && typeof (msg as { id?: unknown }).id === 'string'
+        ? (msg as { id: string }).id
+        : undefined;
+    if (id) process.send?.({ id, error: fault(e) });
   }
 });

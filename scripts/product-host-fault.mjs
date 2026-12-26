@@ -53,6 +53,10 @@ try {
   client = await connect({ root, start: false });
   const a = await project('A'),
     b = await project('B');
+  const doctor = () => client.call('daemon.doctor', {});
+  const health = await doctor();
+  assert.equal(health.find((d) => d.component === 'node').status, 'ok');
+  assert(!health.some((d) => d.component.startsWith('last-host-exit-')));
   const stable = await b.conversations.create({ title: 'independent' });
   const bGeneration = (await b.inspect()).generation;
   const conversation = await a.conversations.create({ title: 'interrupted' });
@@ -74,6 +78,13 @@ try {
   assert.equal(count, 1);
   for (const generation of [2, 3]) {
     await cut(a);
+    const reports = (await doctor()).filter((d) => d.component.startsWith('last-host-exit-'));
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].component, 'last-host-exit-' + a.id);
+    assert.match(
+      reports[0].detail,
+      /^child exit=null signal=SIGKILL spawnError=no stdoutBytes=\d+ stderrBytes=\d+$/,
+    );
     assert.equal((await b.inspect()).generation, bGeneration);
     assert.equal((await stable.get()).title, 'independent');
     const current = await client.projects.open({ path: join(dir, 'A') });
