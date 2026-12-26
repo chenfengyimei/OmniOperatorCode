@@ -81,7 +81,7 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
   });
   return {
     ask(r: LocalRequest) {
-      requireThat(!done && pending.size < 64, 'UNAVAILABLE');
+      requireThat(!done && child.connected && pending.size < 64, 'UNAVAILABLE');
       const id = randomUUID();
       return new Promise<unknown>((ok, no) => {
         const timer = setTimeout(
@@ -103,7 +103,22 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
             no(e);
           },
         });
-        child.send({ ...r, id });
+        // A late failure must not override a reply, timeout or child exit.
+        // Only a closed channel proves that Node refused to enqueue the request.
+        const failSend = (error: unknown) => {
+          const item = pending.get(id);
+          if (!item) return;
+          pending.delete(id);
+          const closed = (error as NodeJS.ErrnoException | null)?.code === 'ERR_IPC_CHANNEL_CLOSED';
+          item.no(Error(closed ? 'UNAVAILABLE' : 'REVIEW'));
+        };
+        try {
+          child.send({ ...r, id }, (error) => {
+            if (error) failSend(error);
+          });
+        } catch (error) {
+          failSend(error);
+        }
       });
     },
     async close() {

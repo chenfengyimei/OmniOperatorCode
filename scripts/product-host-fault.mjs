@@ -2,15 +2,15 @@
 // code has no fault switch and never accepts a PID from a client.
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { connect } from '@omnioperator/product-sdk';
 import { startDaemon } from '@omnioperator/product-daemon';
+import { connect } from '@omnioperator/product-sdk';
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'oc-host-cut-')));
 const root = join(dir, 'private');
@@ -59,6 +59,35 @@ try {
   assert(!health.some((d) => d.component.startsWith('last-host-exit-')));
   const stable = await b.conversations.create({ title: 'independent' });
   const bGeneration = (await b.inspect()).generation;
+  // A failed IPC send must release both the timer and the pending slot.
+  // Exercise more than a whole window without terminating this project host.
+  const peer = children.get(b.id);
+  const send = peer.send;
+  let failed = 0;
+  try {
+    peer.send = (_message, callback) => {
+      const error = Object.assign(Error('private IPC detail'), { code: 'ERR_IPC_CHANNEL_CLOSED' });
+      if (++failed % 2) throw error;
+      queueMicrotask(() => callback(error));
+      return false;
+    };
+    for (let i = 0; i < 66; i++) await assert.rejects(stable.get(), { message: 'UNAVAILABLE' });
+    assert.equal(failed, 66);
+    peer.send = (_message, callback) => {
+      queueMicrotask(() => callback(Object.assign(Error('private IPC detail'), { code: 'EPIPE' })));
+      return false;
+    };
+    await assert.rejects(stable.get(), { message: 'REVIEW' });
+    peer.send = (message, callback) => {
+      // A false return alone indicates backpressure and does not reject delivery.
+      send.call(peer, message, callback);
+      return false;
+    };
+    assert.equal((await stable.get()).title, 'independent');
+  } finally {
+    peer.send = send;
+  }
+  assert.equal((await stable.get()).title, 'independent');
   const conversation = await a.conversations.create({ title: 'interrupted' });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
