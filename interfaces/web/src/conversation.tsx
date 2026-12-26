@@ -1879,6 +1879,22 @@ function ChatBody(props: Props) {
   const expired = source && (props.expired || source.index !== snapshot.index);
   const { models, tuning } = props;
   const { activeModel, selectedModel } = tuning;
+  // On first paint the snapshot already names a default model. Hold a send
+  // for its matching directory only. Never use a display-only connection or
+  // wait through a failed read, a model change, or an existing chat's load.
+  const loadingDefault = !!(
+    !session &&
+    models.enabled &&
+    !models.data &&
+    !models.display &&
+    !models.error &&
+    !models.busy &&
+    !models.pending &&
+    !tuning.selected &&
+    snapshot.model &&
+    activeModel?.provider === snapshot.model.provider &&
+    activeModel.model === snapshot.model.model
+  );
   const hasModelMenu = !!(models.data ?? models.display)?.items.length;
   const modelOverride =
     !!props.tuning.selected &&
@@ -1939,6 +1955,7 @@ function ChatBody(props: Props) {
     request,
     props.turnPreview &&
       canRead &&
+      !loadingDefault &&
       !props.settingsOpen &&
       !tooLong &&
       !annotationsInvalid &&
@@ -2277,18 +2294,22 @@ function ChatBody(props: Props) {
   const sendScope = JSON.stringify([
     tools.project.id,
     tools.project.trust,
+    tools.generation,
     session,
     current?.revision,
     worker,
     mode,
     sendMode,
+    props.sendKey,
     props.defaultFollowUp,
     value,
     anchor,
     props.tuning.selected,
     tuning.binding,
-    models.data?.revision,
-    grant?.mode,
+    activeModel?.provider,
+    activeModel?.model,
+    loadingDefault ? snapshot.model?.revision : models.data?.revision,
+    grant?.mode ?? (!session ? newPermission : undefined),
     grant?.permissionRevision,
     saved?.revision,
     anchor ? snapshot.index : undefined,
@@ -2317,15 +2338,17 @@ function ChatBody(props: Props) {
     preview?.kind === 'change' &&
     preview.issue === 'stale';
   const rescan = useEffectEvent(() => void props.build.rescan());
-  const preparingSend = !!(
-    engineeringMode(sendMode) &&
-    preview !== null &&
-    (preflight.pending ||
-      canRescan ||
-      (!concurrent &&
-        (starting || waitForChange) &&
-        (!preview || ['environment', 'stale', 'none'].includes(preview.issue))))
-  );
+  const preparingSend =
+    loadingDefault ||
+    !!(
+      engineeringMode(sendMode) &&
+      preview !== null &&
+      (preflight.pending ||
+        canRescan ||
+        (!concurrent &&
+          (starting || waitForChange) &&
+          (!preview || ['environment', 'stale', 'none'].includes(preview.issue))))
+    );
   useEffect(() => {
     if (staleBusy && queuedSend) recheckDefaults();
   }, [staleBusy, queuedSend, recheckDefaults]);
@@ -2343,7 +2366,7 @@ function ChatBody(props: Props) {
     !!expired ||
     unavailable ||
     !!conflict ||
-    !ready ||
+    (!ready && !loadingDefault) ||
     savingPermission ||
     waitingForDraft ||
     composing;
@@ -3572,7 +3595,7 @@ function ChatBody(props: Props) {
                     !messageText.trim() ||
                     annotationsInvalid ||
                     tooLong ||
-                    !ready ||
+                    (!ready && !loadingDefault) ||
                     savingPermission ||
                     !!queuedSend ||
                     (buildBlocked && !preparingSend) ||

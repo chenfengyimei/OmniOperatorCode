@@ -70,6 +70,7 @@ if (process.send && process.env.OMNI_REPLY_TEST) {
   const errors = [],
     visits = [],
     operations = [];
+  const connections = Promise.withResolvers();
   const capture = async (name) => {
     if (!shots || !page) return;
     mkdirSync(shots, { recursive: true });
@@ -172,13 +173,20 @@ if (process.send && process.env.OMNI_REPLY_TEST) {
     page = await browser.newPage({ viewport: { width: 1360, height: 948 }, locale: 'zh-CN' });
     page.setDefaultTimeout(9000);
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.context().route('http**://**/*', (route) => {
+    const loading = page.waitForRequest(
+      (r) => r.url().endsWith('/workbench/v1') && r.postDataJSON().body.action === 'modelConnections',
+    );
+    await page.context().route('http**://**/*', async (route) => {
       const r = route.request();
       if (![site, web.origin].includes(new URL(r.url()).origin)) {
         errors.push('external request');
         return route.abort();
       }
-      if (r.url().endsWith('/workbench/v1')) operations.push(r.postDataJSON().body.action);
+      if (r.url().endsWith('/workbench/v1')) {
+        const action = r.postDataJSON().body.action;
+        operations.push(action);
+        if (action === 'modelConnections') await connections.promise;
+      }
       return route.continue();
     });
     await page.goto(pathToFileURL(start).href, { waitUntil: 'commit' });
@@ -186,8 +194,20 @@ if (process.send && process.env.OMNI_REPLY_TEST) {
     await editor.waitFor();
     const theme = page.getByRole('button', { name: 'Theme' });
     if ((await page.locator('html').getAttribute('data-theme')) !== 'dark') await theme.click();
+    // A user can press Enter as soon as the default model name is visible,
+    // before the matching connection directory and preview have returned.
+    await loading;
+    const send = page.locator('main .composer .send');
+    await editor.fill('修改 index.html，等我补充');
+    await send.click();
+    assert.equal(await send.getAttribute('aria-busy'), 'true');
     await editor.fill(prompt(url));
+    await page.locator('main .composer .send[aria-busy="false"]').waitFor();
     await editor.press('Enter');
+    await editor.press('Enter');
+    assert.equal(await send.getAttribute('aria-busy'), 'true');
+    assert(!operations.includes('create') && !operations.includes('submit'));
+    connections.resolve();
     await page.getByRole('button', { name: '允许并保存', exact: true }).click();
     const turn = page.locator('main .turn');
     await turn.locator('.reply-page').waitFor();
@@ -246,6 +266,7 @@ if (process.send && process.env.OMNI_REPLY_TEST) {
     await page.reload();
     await link('桌面截图').waitFor();
     assert.equal(await turn.locator('a.reply-link').count(), 2);
+    assert.equal(operations.filter((a) => a === 'create').length, 1);
     assert.equal(operations.filter((a) => a === 'submit').length, 1);
     assert.equal(calls, 1);
     assert.deepEqual(errors, []);
@@ -262,6 +283,7 @@ if (process.send && process.env.OMNI_REPLY_TEST) {
     );
     throw e;
   } finally {
+    connections.resolve();
     await browser?.close();
     await web?.close();
     await daemon?.close();
