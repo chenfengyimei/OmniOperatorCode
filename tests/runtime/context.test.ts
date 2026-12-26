@@ -62,6 +62,34 @@ test('large tool results are replaced as a unit', async () => {
   expect(tool.message.content.length).toBe(5000);
 });
 
+test('steering keeps the last complete read ahead of unrelated old history', async () => {
+  const receipt = JSON.stringify({
+    callId: 'read-id',
+    status: 'ok',
+    effect: 'none',
+    untrustedData: 'SOURCE'.repeat(130),
+  });
+  const current: HistoryEntry[] = [
+    { runId: 'old', message: { role: 'user', content: 'x'.repeat(4000) } },
+    { runId: 'r', message: { role: 'user', content: 'fix file' } },
+    {
+      runId: 'r',
+      message: { role: 'assistant', content: '', calls: [{ id: 'read-id', name: 'read', arguments: '{}' }] },
+    },
+    { runId: 'r', message: { role: 'tool', callId: 'read-id', content: receipt } },
+    { runId: 'r', message: { role: 'user', content: 'keep the layout' } },
+    { runId: 'r', message: { role: 'user', content: 'preserve the text' } },
+  ];
+  const view = await context({ ...input, history: current, available: 1600 });
+  expect(view.dropped).toBe(1);
+  expect(view.messages.slice(1)).toEqual(current.slice(1).map(({ message }) => message));
+  const tight = await context({ ...input, history: current, available: 920 });
+  expect(tight.messages.at(-1)?.content).toBe('preserve the text');
+  expect(tight.messages.at(-2)?.content).toBe('keep the layout');
+  expect(tight.messages.at(-3)?.content).toContain('"truncated":true');
+  expect(current[3]?.message.content).toBe(receipt);
+});
+
 test('an old answer and tool chain do not outlive their question, including when the summarizer fails synchronously', async () => {
   const prior = structuredClone(history);
   prior.splice(3, 0, { runId: 'old', message: { role: 'assistant', content: 'old answer' } });

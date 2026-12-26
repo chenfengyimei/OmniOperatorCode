@@ -107,9 +107,22 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   };
   let messages = view(0);
   if (fits(messages)) return finish(messages, 0);
+  // A steering message or argument correction can follow a tool result.
+  // Keep that whole exchange ahead of optional history if both it and the
+  // current instructions fit. Otherwise retain the normal compact fallback.
+  const instruction = (g: Group) => g.current && g.messages[0]?.role === 'user';
+  const latest = groups.findLast((g) => g.current && !instruction(g));
+  const preserve =
+    latest &&
+    latest !== groups.at(-1) &&
+    latest.messages[0]?.calls &&
+    fits([fixed, ...groups.filter((g) => g === latest || instruction(g)).flatMap((g) => g.messages)])
+      ? latest
+      : undefined;
   // groupHistory validated and cloned each message. Preserve the outcome of
   // older calls, never pass an excerpt off as a complete tool response.
   for (const g of groups.slice(0, -1)) {
+    if (g === preserve) continue;
     for (const m of g.messages) {
       if (m.role !== 'tool' || m.content.length <= 256) continue;
       const compact: Record<string, unknown> = { truncated: true, digest: hash(m.content) };
@@ -161,9 +174,7 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   }
   if (fits(messages)) return finish(messages, 0);
   // Retain every current instruction and the most recent complete exchange.
-  const mandatory = groups.filter(
-    (g, i) => (g.current && g.messages[0]?.role === 'user') || i === groups.length - 1,
-  );
+  const mandatory = groups.filter((g, i) => instruction(g) || g === preserve || i === groups.length - 1);
   const required = [fixed, ...mandatory.flatMap((g) => g.messages)];
   ensure(fits(required), 'CONTEXT');
   const chosen = new Set(mandatory);

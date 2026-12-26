@@ -3,11 +3,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { context as runtimeContext } from '@omnioperator/rt-context';
+import { createRuntime } from '@omnioperator/rt-composition';
+import { gateway } from '@omnioperator/rt-gateway';
+import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { replaceExact, textDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/ow-contracts';
 import { openJournal } from '@omnioperator/product-store';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
-import { engineeringLimits } from '../product/composition/dist/engineering.js';
+import { decisionLimit, engineeringLimits } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { attachHistory, packHistory, promptParts } from '../product/composition/dist/model-context.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
@@ -92,19 +95,92 @@ for (const [provider, output] of [
   ['go', 2048],
   ['local', 8192],
 ]) {
-  for (const extended of [false, true]) {
-    const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 }, extended);
-    assert.deepEqual(validate('ow24', perRun), {
-      tokens: 262144,
-      costMicros: 262160,
-      steps: extended ? 40 : 32,
-      tools: extended ? 32 : 24,
-    });
+  for (const files of [1, 2, maxTeamSize]) {
+    const { perRun, limits } = engineeringLimits({ provider, rate: 1000000 }, files);
+    assert.deepEqual(validate('ow24', perRun), perRun);
+    assert.equal(perRun.tokens, 262144);
+    assert.equal(perRun.costMicros, 262144 + maxRequests);
+    assert(perRun.tools >= maxRequests + maxTeamSize + (files > 1 ? 2 * files : 0));
+    assert(perRun.steps > perRun.tools);
+    assert.equal(decisionLimit({ writable: Array(files) }), perRun.tools);
     assert.equal(limits.output, output);
-    const selected = engineeringLimits({ provider, rate: 1000000 }, extended, 1, 55501);
+    const selected = engineeringLimits({ provider, rate: 1000000 }, files, 55501);
     assert.equal(selected.limits.window, 55501);
     assert.deepEqual(selected.perRun, perRun);
     assert.throws(() => validate('ow24', { ...perRun, output }), /INVALID/);
+  }
+}
+
+// Use the product limits with a real runtime and offline tools. Previous
+// per-request rounding stopped step 18 or the tool count stopped step 25.
+for (const rate of [1, 1000000]) {
+  const { limits } = engineeringLimits({ provider: 'local', rate }, 1);
+  const runtime = createRuntime({ memory: true });
+  const names = ['read', 'edit', 'test'];
+  const executed = [];
+  const source = {
+    model: 'fixture',
+    async *stream() {
+      if (executed.length === maxRequests - 1) {
+        yield { kind: 'text', text: 'completed' };
+        yield { kind: 'end', finish: 'stop' };
+      } else {
+        const name = executed.length === maxRequests - 2 ? 'test' : names[executed.length % 2];
+        yield { kind: 'call', index: 0, name, arguments: '{}', id: 'call' + executed.length };
+        yield { kind: 'end', finish: 'tool_calls' };
+      }
+      yield { kind: 'usage', usage: { input: 120, output: 20, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  };
+  try {
+    const agent = await runtime.createAgent({
+      id: 'developer',
+      identity: { spaceId: 'local', principalId: 'worker' },
+      config: {
+        definition: { id: 'engineering', model: source.model, system: 'Develop', tools: names, revision: 1 },
+        price: { input: rate, output: rate, cached: rate, revision: 1 },
+        limits,
+        requireToolUse: true,
+        requiredTools: ['edit', 'test'],
+      },
+      gateway: gateway(source, { binding: 'developer', allow: () => true }),
+      bindings: names.map((name) => ({
+        workspace: 'candidate',
+        identity: 'worker',
+        mode: 'exclusive',
+        spec: {
+          name,
+          description: name,
+          parameters: JSON.stringify({ type: 'object', properties: {}, additionalProperties: false }),
+        },
+        port: {
+          async submit(key, callId) {
+            executed.push(name);
+            return {
+              state: 'settled',
+              operationId: key,
+              result: { callId, status: 'ok', effect: name === 'edit' ? 'applied' : 'none' },
+            };
+          },
+          async inspect() {
+            throw Error('unexpected retry');
+          },
+        },
+      })),
+    });
+    const chat = agent.openSession('build');
+    const run = await chat.inspect(chat.submit('develop and check'));
+    assert.equal(run.state, 'completed', JSON.stringify({ rate, step: run.step, reason: run.reason }));
+    assert.equal(run.step, maxRequests);
+    assert.equal(run.usage.unknown, false);
+    assert.equal(run.usage.tokens, maxRequests * 140);
+    assert.equal(run.usage.costMicros, Math.ceil((140 * rate) / 1e6) * maxRequests);
+    assert.equal(executed.length, maxRequests - 1);
+    assert.equal(executed.at(-1), 'test');
+    assert.equal(executed.filter((name) => name === 'edit').length, 15);
+  } finally {
+    await runtime.close();
   }
 }
 

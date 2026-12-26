@@ -1104,7 +1104,9 @@ test('a file check cannot cover a second target and a four-file plan needs nine 
         files,
         issue,
         tools,
-        available: check === 0 ? 32 : 48,
+        // In addition to 32 model requests the runtime must fit up to
+        // eight delegated checks and one read/edit pair per target.
+        available: check === 0 ? 44 : 48,
         covered: check === 0 ? ['a.js'] : [],
         required: files.slice(0, check === 0 ? 2 : 4),
       });

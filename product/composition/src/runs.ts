@@ -44,7 +44,7 @@ import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest } from './turn-approval.js';
-import { auxiliaryTokens, turnBudget } from './turn-budget.js';
+import { auxiliaryTokens, changeTokens, turnBudget } from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -502,7 +502,7 @@ export function coordinator(
         s.tokens - spent.tokens - spent.reserved - spent.unknown,
         s.rate > 0 ? Math.floor(((s.cost - spent.cost) * 1000000) / s.rate) : s.tokens,
       );
-      const cap = Math.min(tuning.window, work ? 262144 : remaining);
+      const cap = Math.min(tuning.window, work ? changeTokens : remaining);
       const overhead = promptBytes(current + suffix) + (work ? 12288 : 5632);
       projection = packHistory(prior, Math.max(0, cap - overhead));
       const past = projection.history.join('');

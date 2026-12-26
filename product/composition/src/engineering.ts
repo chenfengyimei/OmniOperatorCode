@@ -33,7 +33,7 @@ import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { maxTeamSize } from '@omnioperator/wb-contracts';
+import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import {
   checkable,
   checkSuite,
@@ -59,6 +59,7 @@ import {
 import { summarizeCases } from './cases.js';
 import { taskGroups, teamDriver } from './development-team.js';
 import { parentRequests } from './dispatch-budget.js';
+import { changeTokens } from './turn-budget.js';
 import {
   boundEngine,
   declaration,
@@ -304,22 +305,27 @@ export type Instrument = {
   valid: () => boolean;
 };
 
+// The product meter enforces the user's actual request limit. In addition
+// to those calls, a module can generate a read/edit pair and each delegated
+// helper can request one approved check without a paid model decision.
+function executionSlots(files: number) {
+  const members = Math.min(files, maxTeamSize);
+  const synthetic = maxTeamSize + (members > 1 ? 2 * members : 0);
+  return Math.max(maxRequests + synthetic, 8 * members + 16);
+}
 export function engineeringLimits(
   s: Pick<ModelSettings, 'provider' | 'rate'>,
-  extended: boolean,
   files = 1,
   window = defaults.window,
 ) {
-  // A read/edit/test cycle is often repeated several times on one file. The
-  // previous 6–8 tool ceiling made an otherwise healthy build stop after a
-  // handful of small edits. Keep the protocol's bounded upper range while
-  // giving ordinary multi-file work enough room to finish in one run.
-  const tools = Math.min(128, Math.max(extended ? 32 : 24, 8 * Math.min(files, maxTeamSize) + 16));
+  const tools = executionSlots(files);
   // OW24 is a closed scheduling budget. Only the runtime limits carry the
   // provider's per-response cap, including for the Main planning request.
   const perRun: Options['perRun'] = {
-    tokens: 262144,
-    costMicros: Math.ceil((262144 * s.rate) / 1000000) + 16,
+    tokens: changeTokens,
+    // RT rounds each request up separately. The turn's product hold already
+    // includes rounding headroom. A fixed 16 here cut cheap models off early.
+    costMicros: Math.ceil((changeTokens * s.rate) / 1000000) + maxRequests,
     steps: Math.min(256, tools + 8),
     tools,
   };
@@ -338,7 +344,7 @@ export function engineeringLimits(
 // Synthetic read/edit decisions consume execution steps, not provider
 // requests. Keep the guest and host on the same bounded frame allowance.
 export function decisionLimit(spec: Pick<Plan['spec'], 'writable'>) {
-  return Math.min(256, Math.max(32, 8 * Math.min(spec.writable.length, maxTeamSize) + 16));
+  return executionSlots(spec.writable.length);
 }
 export function requiredRequests(spec: Plan['spec'], text: string) {
   const groups = taskGroups(spec, text).length;
@@ -351,11 +357,7 @@ export function buildCapacity(
   model: Pick<ModelSettings, 'provider' | 'rate'>,
   approval: string,
 ) {
-  const { perRun } = engineeringLimits(
-    model,
-    spec.extras.length > 0 || spec.writable.length > 1,
-    spec.writable.length,
-  );
+  const { perRun } = engineeringLimits(model, spec.writable.length);
   const unit = spec.suite;
   const selected = spec.files.find((file) => {
     if (!checkable.test(file) || testEntry.test(file)) return false;
@@ -660,12 +662,7 @@ export async function build(
         until: expires,
       }),
     );
-    const { perRun, limits } = engineeringLimits(
-      s,
-      spec.extras.length > 0 || spec.writable.length > 1,
-      spec.writable.length,
-      spec.context?.window,
-    );
+    const { perRun, limits } = engineeringLimits(s, spec.writable.length, spec.context?.window);
     const requests = spec.mandate?.kinds ?? [];
     const replacing = requests.includes('takeover');
     const checks = new Map<string, string>();
