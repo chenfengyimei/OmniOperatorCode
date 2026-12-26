@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { totals, settle, reserve, within, maximum, defaults, backoff } from '@omnioperator/rt-budget';
-import { inputRoom } from '@omnioperator/rt-budget/plan-v1';
+import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import type { Charge } from '@omnioperator/rt-contracts';
 import { limits, usage } from './fixtures.ts';
 const ledger = () => ({

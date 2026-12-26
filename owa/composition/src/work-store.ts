@@ -3,13 +3,8 @@ import type { Allocation, Budget, Goal, Plan, Profile, Task, Acceptance } from '
 import type { Store } from '@omnioperator/project-store';
 import type { Handle, Observation } from '@omnioperator/owa-adapters';
 import { workerFacts, workerBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
-import {
-  assessWork,
-  executionReceipts,
-  matchedProgress,
-  type WorkScope,
-  type WorkSnapshot,
-} from './progress.js';
+import { assessWork, matchedProgress, type WorkScope, type WorkSnapshot } from './progress.js';
+import { correctedReceipts, executionReceipts } from './work-receipts.js';
 import type { Validator } from './evidence.js';
 
 export interface WorkAuthority {
@@ -260,42 +255,7 @@ export function workStore(
       entry.facts.unlinked.length
     )
       return all;
-    const calls = entry.facts.calls.filter((call) => call.state !== 'not-submitted');
-    ensure(calls.length === all.length, 'EVIDENCE');
-    for (const [index, call] of calls.entries()) {
-      const op = all[index];
-      ensure(
-        op &&
-          call.key === op.key &&
-          call.state === op.state &&
-          call.operationId === op.operationId &&
-          call.status === op.result?.status &&
-          call.effect === op.result?.effect &&
-          call.code === op.result?.code &&
-          call.digest === op.result?.digest,
-        'EVIDENCE',
-      );
-    }
-    const corrected = new Set<string>();
-    const omitted = new Set<string>();
-    const tools = [scope.tools.read, scope.tools.edit, scope.tools.test];
-    for (const call of calls.toReversed()) {
-      if (!call.name || !tools.includes(call.name) || call.state !== 'settled') continue;
-      if (call.status === 'ok' && call.cleanup === 'clear' && call.operationId && call.digest) {
-        corrected.add(call.name);
-      } else if (
-        corrected.has(call.name) &&
-        call.status === 'denied' &&
-        ['CONFLICT', 'INVALID', 'LIMIT'].includes(call.code ?? '') &&
-        call.effect === 'none' &&
-        call.operationId === undefined &&
-        call.digest === undefined &&
-        call.cleanup === undefined
-      ) {
-        omitted.add(call.key);
-      }
-    }
-    return all.filter((op) => !omitted.has(op.key));
+    return correctedReceipts(scope, entry.facts, all);
   }
   const guarded: Validator = {
     ...validator,

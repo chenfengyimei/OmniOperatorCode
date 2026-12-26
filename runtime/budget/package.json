@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./input-v1": {
+      "types": "./src/input-v1.ts",
+      "import": "./dist/input-v1.js"
+    },
     "./plan-v1": {
       "types": "./src/plan-v1.ts",
       "import": "./dist/plan-v1.js"

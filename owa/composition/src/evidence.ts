@@ -11,7 +11,7 @@ import {
   type WorkerOutput,
 } from '@omnioperator/ow-contracts';
 import type { Observation } from '@omnioperator/owa-adapters';
-import { executionReceipts } from './progress.js';
+import { executionReceipts } from './work-receipts.js';
 export interface Validator {
   id: string;
   version: string;

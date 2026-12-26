@@ -41,6 +41,7 @@ const config = {
       '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
       '@omnioperator/rt-budget/plan-v1': ['./runtime/budget/src/plan-v1.ts'],
+      '@omnioperator/rt-budget/input-v1': ['./runtime/budget/src/input-v1.ts'],
       '@omnioperator/rt-contracts/facts-v1': ['./runtime/contracts/src/facts-v1.ts'],
       '@omnioperator/rt-composition/facts-v1': ['./runtime/composition/src/facts-v1.ts'],
       '@omnioperator/rt-tools/projection-v3': ['./runtime/tools/src/projection-v3.ts'],
@@ -661,6 +662,19 @@ test('workload hosts use the named isolated entry points without exposing them t
   for (const path of ['sandbox/providers/src/workload-v1.ts', 'sandbox/sdk/src/workload-v1.ts'])
     expect(rejected.stderr).toContain('[private] infrastructure/execution/src/index.ts:1 -> ' + path);
   expect(rejected.stderr).toContain('[private] tests/sandbox/workload.ts:1');
+});
+
+test('only the runtime loop sizes the next decision against the live ledger', async () => {
+  const use = "import '@omnioperator/rt-budget/input-v1';";
+  const tree = {
+    'runtime/budget/src/input-v1.ts': 'export {};',
+    'runtime/loop/src/index.ts': use,
+    'tests/runtime/budget.test.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'product/composition/src/runs.ts': use });
+  expect(bad.stderr).toContain('[private] product/composition');
 });
 
 test('only bound Runtime consumers have access to the diagnostic view', async () => {

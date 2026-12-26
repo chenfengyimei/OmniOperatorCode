@@ -1,14 +1,6 @@
 import { assessBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
 import { ensure } from '@omnioperator/owa-core';
-import type { Allocation, Budget, Task } from '@omnioperator/ow-contracts';
-import type { Observation } from '@omnioperator/owa-adapters';
-
-// Bound only to the scoped assembly's own validator. Unregistered validators
-// always receive the full audit trail, even in the same process.
-export const executionReceipts = new WeakMap<
-  object,
-  (task: Task, allocation: Allocation, all: Observation['operations']) => Observation['operations']
->();
+import type { Budget } from '@omnioperator/ow-contracts';
 
 /** Opaque, approved target identifiers. The scheduler never opens a file or executes a check. */
 export interface WorkScope {

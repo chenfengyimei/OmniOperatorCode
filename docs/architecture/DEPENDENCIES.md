@@ -146,6 +146,8 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 
 `rt-budget/plan-v1` 仅供 rt-loop、rt-composition、product-host 与测试。受管协作通过 rt-composition/facts-v1 使用同一项只读计算。预算估算不产生授权、调用或计费。
 
+`rt-budget/input-v1` 仅供 rt-loop 与测试根据本轮账目测算下一次决策可用的输入额度。产品预检仍走原有预算入口，不能读取运行时账目。
+
 [ADR-243](../decisions/README.md#adr-243-受信目标范围和分配回报) 在既有依赖方向增加 `owa-adapters/facts-v1`，仅 owa-composition 和测试可用。只允许 `product/composition/src/engineering.ts` 与测试跨包导入 `owa-composition/work-v1`。普通 SDK、ARCS、领域和网页不获得受管运行时观察权或工程装配能力。
 
 [ADR-244](../decisions/README.md#adr-244-绑定工程快照执行事实和引用保护) 的 cp-core/refs-v1 限 git-governance、engineering-host、product/composition/src/repository.ts 及测试。engineering-host/observations-v1 限 coding-pack 和测试。coding-pack/project-v1 限 product/composition/src/engineering.ts 和测试。不可从普通 SDK、模型和界面读出受信装配、插件或未投影的正文。

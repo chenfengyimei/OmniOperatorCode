@@ -380,6 +380,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-budget/plan-v1' &&
         local(target) === 'runtime/budget/src/plan-v1.ts' &&
         ['rt-loop', 'rt-composition', 'product-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-budget/input-v1' &&
+        local(target) === 'runtime/budget/src/input-v1.ts' &&
+        ['rt-loop', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/rt-contracts/facts-v1' &&
         local(target) === 'runtime/contracts/src/facts-v1.ts' &&
         ['rt-loop', 'rt-tools', 'rt-adapters', 'rt-persistence', 'rt-composition', 'tests'].includes(
