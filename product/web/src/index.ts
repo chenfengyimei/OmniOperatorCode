@@ -40,6 +40,7 @@ import {
   buildDefaultsSchema,
   buildOptionsSchema,
   catalogue,
+  latestCatalogue,
   clearPreviewSchema,
   developmentTeamSchema27,
   eighteenth,
@@ -102,8 +103,8 @@ import {
   twentyThird,
   wire,
   workerSessionSchema,
-  workerStepSchema,
-  workerThreadSchema,
+  workerStepSchema35,
+  workerThreadSchema35,
 } from './schema.js';
 
 export type {
@@ -174,7 +175,8 @@ export type Envelope = {
     | '1.31.0'
     | '1.32.0'
     | '1.33.0'
-    | '1.34.0';
+    | '1.34.0'
+    | '1.35.0';
   request: string;
   build: string;
   instance: string;
@@ -280,7 +282,8 @@ const v130 = byAction<Envelope>(thirtyFirst, '1.30.0');
 const v131 = byAction<Envelope>(thirtySecond, '1.31.0');
 const v132 = byAction<Envelope>(thirtyThird, '1.32.0');
 const v133 = byAction<Envelope>(thirtyFourth, '1.33.0');
-const current = byAction<Envelope>(catalogue, '1.34.0');
+const v134 = byAction<Envelope>(catalogue, '1.34.0');
+const current = byAction<Envelope>(latestCatalogue, '1.35.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -297,8 +300,8 @@ export function inspectionPrefix(text: string) {
 }
 export const workerSession = checker<WorkerSession>(workerSessionSchema);
 export const replyFile = checker<ReplyFile>(replyFileSchema);
-export const workerStep = checker<WorkerStep>(workerStepSchema);
-export const workerThread = checker<WorkerThread>(workerThreadSchema);
+export const workerStep = checker<WorkerStep>(workerStepSchema35);
+export const workerThread = checker<WorkerThread>(workerThreadSchema35);
 export const layout = checker<Layout>(layoutSchema);
 export const layoutView31 = checker<LayoutView>(layoutViewSchema31);
 export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
@@ -376,7 +379,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.31.0') return v131(raw);
     if (raw.version === '1.32.0') return v132(raw);
     if (raw.version === '1.33.0') return v133(raw);
-    if (raw.version === '1.34.0') return current(raw);
+    if (raw.version === '1.34.0') return v134(raw);
+    if (raw.version === '1.35.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);
@@ -404,8 +408,8 @@ export function envelope(raw: unknown) {
   }
   return current(raw);
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(catalogue.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(latestCatalogue.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
-  return structuredClone(catalogue);
+  return structuredClone(latestCatalogue);
 }

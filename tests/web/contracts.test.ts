@@ -63,6 +63,7 @@ test.each(descriptions())(
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
     const current = { ...command(body), version: '1.34.0' };
+    expect(envelope({ ...current, version: '1.35.0' }).body).toEqual(body);
     if (body.action === 'feedback') {
       const old = { ...current, version: '1.32.0' };
       expect(envelope(current)).toEqual(current);
@@ -254,6 +255,9 @@ test.each(descriptions())(
     }
     expect(envelope(earlierPage)).toEqual(earlierPage);
     if (action === 'workerStep') {
+      const extended = { ...current, version: '1.35.0', body: { ...body, ordinal: 256 } };
+      expect(envelope(extended)).toEqual(extended);
+      expect(() => envelope({ ...extended, body: { ...body, ordinal: 257 } })).toThrow('INVALID');
       expect(write).toBe(false);
       expect(envelope(current)).toEqual(current);
       expect(() => envelope({ ...current, version: '1.21.0' })).toThrow('INVALID');
@@ -792,11 +796,13 @@ test('WB12 Worker conversations exclude provider messages, raw calls, output and
     exit: null,
   };
   expect(workerStep(step)).toEqual(step);
+  expect(workerStep({ ...step, ordinal: 256, source: '界'.repeat(65536) }).ordinal).toBe(256);
+  expect(workerThread({ ...thread, calls: Array(256).fill(read) }).calls).toHaveLength(256);
   for (const invalid of [
     { arguments: 'private' },
     { output: 'private' },
-    { source: 'x'.repeat(8193) },
-    { patch: 'x'.repeat(16385) },
+    { source: 'x'.repeat(65537) },
+    { patch: 'x'.repeat(65537) },
     { command: 'x'.repeat(3073) },
     { exit: 256 },
     { ordinal: 0 },
@@ -807,7 +813,7 @@ test('WB12 Worker conversations exclude provider messages, raw calls, output and
     { developer: { ...developer, system: 'hidden' } },
     { reviewer: { ...developer, report: { summary: 'done', at: 1, reasoning: 'hidden' } } },
     { calls: [{ ...read, arguments: 'unsafe' }] },
-    { calls: Array(33).fill(read) },
+    { calls: Array(257).fill(read) },
     { operations: [{ name: 'test', test: 'passed', output: 'unsafe' }] },
     { mode: 'plan' },
   ])

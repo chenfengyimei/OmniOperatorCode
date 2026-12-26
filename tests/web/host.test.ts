@@ -51,12 +51,15 @@ test('Worker messages stay bound to one Super run and disappear when its thread 
       run,
       developer: { assignment, report: { summary: 'Heading checked', at: db.now() } },
       reviewer: { assignment: { ...assignment, objective: 'Check the change independently' }, report: null },
-      calls: [{ name: 'read', file: 'index.html', at: db.now() }],
+      calls: Array.from({ length: 33 }, () => ({ name: 'read', file: 'index.html', at: db.now() })),
     };
     const steps = {
       project: p.id,
       run,
-      steps: { 1: { binding: journalDigest(payload.calls[0]), source: '<h1>Earlier heading</h1>' } },
+      steps: {
+        1: { binding: journalDigest(payload.calls[0]), source: '<h1>Earlier heading</h1>' },
+        33: { binding: journalDigest(payload.calls[32]), source: '界'.repeat(10000) },
+      },
     };
     try {
       db.atomic(() => {
@@ -100,7 +103,11 @@ test('Worker messages stay bound to one Super run and disappear when its thread 
         command: null,
         exit: null,
       });
-      await expect(call({ ...step, ordinal: 2 })).rejects.toThrow('DENIED');
+      expect(await call({ ...step, ordinal: 33 })).toMatchObject({
+        status: 'returned',
+        source: steps.steps[33].source,
+      });
+      await expect(call({ ...step, ordinal: 34 })).rejects.toThrow('DENIED');
       expect(await call({ ...step, run: historic })).toMatchObject({
         name: 'read',
         status: 'requested',

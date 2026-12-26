@@ -102,7 +102,7 @@ export function observeMessages(
       const calls = frames.filter((f) => f.kind === 'call');
       if (stop === 'tool_calls' && role === 'developer') {
         for (const index of new Set(calls.map((c) => c.index))) {
-          if (data.calls.length >= 32) break;
+          if (data.calls.length >= 256) break;
           const parts = calls.filter((c) => c.index === index);
           const name = tool(parts.map((c) => c.name ?? '').join(''));
           const raw = parts.map((c) => c.arguments ?? '').join('');
@@ -213,7 +213,7 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
     for (const step of db.modelSteps(session, run)) {
       const name = tool(step.kind.slice('model.'.length));
       if (name !== 'other' || step.kind === 'model.other') calls.push({ name, at: step.at, file: null });
-      if (calls.length === 32) break;
+      if (calls.length === 256) break;
     }
   }
   for (const lane of [developer, reviewer]) {

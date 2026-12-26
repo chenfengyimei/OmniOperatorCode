@@ -230,7 +230,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   function modelSteps(session: string, run: string) {
     const rows = prepare(
       `SELECT body FROM events WHERE session=? AND json_extract(body,'$.run')=?
-        AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq LIMIT 64`,
+        AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq LIMIT 256`,
     ).all(session, run);
     return rows.map((row) => {
       const e = validate('pd11', JSON.parse(String(row['body'])));

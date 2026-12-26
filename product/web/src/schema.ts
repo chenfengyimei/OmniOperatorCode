@@ -620,6 +620,7 @@ for (const [i, cmd] of twentyFirst.entries()) {
 // supplied by the browser can participate in the lookup.
 export const twentySecond = catalogue.slice();
 const step = { session, run, ordinal: num(1, 32) };
+const step35 = { session, run, ordinal: num(1, 256) };
 add(12, 'workerStep', step);
 
 // WB 1.23 looks up a project-relative reply link against one scan. A
@@ -801,48 +802,58 @@ export const turnPreviewSchema = record({
   ),
 });
 const workTool = choice('read', 'edit', 'test', 'skill', 'symbols', 'mcp_query', 'other');
-export const workerStepSchema = record({
-  project: id,
-  trust: pos,
-  generation: pos,
-  cursor: nat,
-  ...step,
-  name: workTool,
-  file: nullable(file),
-  at: amount,
-  status: choice('requested', 'returned', 'passed', 'failed'),
-  source: nullable(text(8192, 0)),
-  patch: nullable(text(16384)),
-  aggregate: yes,
-  created: yes,
-  command: nullable(text(3072)),
-  exit: nullable(num(0, 255)),
-});
+const workerStepView = (fields: typeof step, source: number, patch: number) =>
+  record({
+    project: id,
+    trust: pos,
+    generation: pos,
+    cursor: nat,
+    ...fields,
+    name: workTool,
+    file: nullable(file),
+    at: amount,
+    status: choice('requested', 'returned', 'passed', 'failed'),
+    source: nullable(text(source, 0)),
+    patch: nullable(text(patch)),
+    aggregate: yes,
+    created: yes,
+    command: nullable(text(3072)),
+    exit: nullable(num(0, 255)),
+  });
+export const workerStepSchema = workerStepView(step, 8192, 16384);
+export const workerStepSchema35 = workerStepView(step35, 65536, 65536);
 const workerMessages = record({
   assignment: nullable(record({ objective: text(8192), criteria: text(2048, 0), at: amount })),
   report: nullable(record({ summary: text(8192), at: amount })),
 });
-export const workerThreadSchema = record({
-  project: id,
-  trust: pos,
-  generation: pos,
-  cursor: nat,
-  session,
-  run,
-  created: amount,
-  state: turn.properties['state'],
-  mode: choice('build', 'work'),
-  input: text(8000, 0),
-  developer: workerMessages,
-  reviewer: nullable(workerMessages),
-  calls: { type: 'array', maxItems: 32, items: record({ name: workTool, at: amount, file: nullable(file) }) },
-  operations: {
-    type: 'array',
-    maxItems: 64,
-    items: record({ name: workTool, test: nullable(choice('passed', 'failed')) }),
-  },
-  files: list(file, 128),
-});
+const workerThreadView = (calls: number, operations: number) =>
+  record({
+    project: id,
+    trust: pos,
+    generation: pos,
+    cursor: nat,
+    session,
+    run,
+    created: amount,
+    state: turn.properties['state'],
+    mode: choice('build', 'work'),
+    input: text(8000, 0),
+    developer: workerMessages,
+    reviewer: nullable(workerMessages),
+    calls: {
+      type: 'array',
+      maxItems: calls,
+      items: record({ name: workTool, at: amount, file: nullable(file) }),
+    },
+    operations: {
+      type: 'array',
+      maxItems: operations,
+      items: record({ name: workTool, test: nullable(choice('passed', 'failed')) }),
+    },
+    files: list(file, 128),
+  });
+export const workerThreadSchema = workerThreadView(32, 64);
+export const workerThreadSchema35 = workerThreadView(256, 256);
 const connectionFields = {
   id: uuid,
   name: connectionName,
@@ -1651,8 +1662,15 @@ export const thirtyThirdRequest = wire('1.32.0', thirtyThird);
 export const thirtyThirdIPC = local(thirtyThird);
 export const thirtyFourthRequest = wire('1.33.0', thirtyFourth);
 export const thirtyFourthIPC = local(thirtyFourth);
-export const requestSchema = wire('1.34.0', catalogue);
-export const ipcSchema = local(catalogue);
+// WB 1.35 raises the diagnostic projection capacity. Earlier locks retain
+// their exact 32-step and 8/16 KiB limits for compatibility.
+export const latestCatalogue = catalogue.map((command) =>
+  command.action === 'workerStep'
+    ? { ...command, schema: record({ action: { const: 'workerStep' }, ...step35 }) }
+    : command,
+);
+export const requestSchema = wire('1.35.0', latestCatalogue);
+export const ipcSchema = local(latestCatalogue);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

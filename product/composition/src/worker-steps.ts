@@ -33,6 +33,23 @@ function safe(text: string, limit: number) {
   return text;
 }
 
+// Code receipts may contain CRLF and can be larger than the web projection's
+// display field. Validate untrusted text while retaining line endings and
+// return a deterministic excerpt when a fallback view is too large.
+function codeExcerpt(text: string, limit: number) {
+  requireThat(typeof text === 'string' && text.isWellFormed());
+  // Screen the full value before cutting an excerpt so a sensitive
+  // assignment crossing the cut cannot leak a prefix.
+  const normalized = text.replaceAll('\r\n', '\n');
+  safe(normalized, normalized.length);
+  if (text.length <= limit) return text;
+  const suffix = '\n[truncated]';
+  const end = limit - suffix.length;
+  const prefix = text.slice(0, end);
+  const value = (prefix.isWellFormed() ? prefix : prefix.slice(0, -1)) + suffix;
+  return value;
+}
+
 // Join the NEXT tool response to the exact call made by this developer.
 // Keep only bounded file views. Arguments, IDs, raw output and system messages
 // are never part of the saved detail. A display failure cannot block work.
@@ -94,28 +111,46 @@ export function stepRecorder(db: Journal, run: string) {
           detail.test = digest([result.candidate, result.status, result.exit, result.outputDigest]);
         } else if (file && publicPath(file) && args.file === file && result.file === file) {
           if (call.name === 'read') {
-            const source = safe(result.text, 8192);
-            if (textDigest(source) !== result.digest) return false;
-            reads.set(file, source);
-            detail.source = source;
+            const source = codeExcerpt(result.text, 65536);
+            reads.delete(file);
+            if (result.partDigest !== undefined) {
+              if (
+                !Number.isSafeInteger(result.offset) ||
+                result.offset < 0 ||
+                !Number.isSafeInteger(result.total) ||
+                result.total > 1048576 ||
+                result.next !== result.offset + Buffer.byteLength(source) ||
+                result.next > result.total ||
+                result.offset > (args.offset ?? 0) ||
+                (args.offset ?? 0) - result.offset > 3 ||
+                checksum(source) !== result.partDigest ||
+                !/^[a-f0-9]{64}$/.test(result.digest)
+              )
+                return false;
+              detail.source = source;
+            } else {
+              if (textDigest(source) !== result.digest) return false;
+              reads.set(file, source);
+              detail.source = source;
+            }
           } else if (call.name === 'edit') {
             const left = reads.get(file);
             reads.delete(file);
             if (left === undefined) return false;
-            const right = safe(
+            const right = codeExcerpt(
               replaceExact(left, {
                 path: file,
                 expected: args.expected,
                 before: args.before,
                 after: args.after,
               }),
-              8192,
+              65536,
             );
             if (textDigest(right) !== result.digest) return false;
             const spec = db.need<{ spec: Scope }>('disclosure', run).spec;
             if (!spec.writable.includes(file)) return false;
             if (creationTarget(spec) === file && left === starterContent(file)) detail.created = true;
-            detail.patch = safe(hunk(detail.created ? '' : left, right), 16384);
+            detail.patch = codeExcerpt(hunk(detail.created ? '' : left, right), 65536);
           } else return false;
         } else return false;
         history.steps[ref.ordinal] = detail;
@@ -167,7 +202,7 @@ function matches(op: { key: string; digest: string }, file: string, text: string
 export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: number) {
   const { project, trust, generation, session, run, cursor, calls, operations } = thread;
   const call = calls[ordinal - 1];
-  requireThat(call && ordinal >= 1 && ordinal <= 32, 'DENIED');
+  requireThat(call && ordinal >= 1 && ordinal <= 256, 'DENIED');
   const result: WorkerStep = {
     project,
     trust,
@@ -202,11 +237,11 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
   if (item?.auxiliary && ['symbols', 'skill', 'mcp_query'].includes(call.name)) result.status = 'returned';
   if (call.name === 'test') result.command = commandFor(spec);
   if (file && call.name === 'read' && item?.source !== undefined) {
-    result.source = safe(item.source, 8192);
+    result.source = codeExcerpt(item.source, 65536);
     result.status = 'returned';
   }
   if (file && call.name === 'edit' && item?.patch && spec.writable.includes(file)) {
-    result.patch = safe(item.patch, 16384);
+    result.patch = codeExcerpt(item.patch, 65536);
     result.created = !!item.created;
     result.status = 'returned';
   }
@@ -249,15 +284,15 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
           : undefined;
     for (const text of [old, final]) {
       if (text === undefined || !sameKind[0] || !matches(sameKind[0], file, text)) continue;
-      result.source = safe(text, 8192);
+      result.source = codeExcerpt(text, 65536);
       result.status = 'returned';
       break;
     }
   } else if (file && !item && call.name === 'edit' && spec.writable.includes(file)) {
     const review = recentReviews(db, trust, run)[0];
     const change = review?.changes.find((c) => c.file === file);
-    if (change && change.patch.length <= 16384) {
-      result.patch = safe(change.patch, 16384);
+    if (change) {
+      result.patch = codeExcerpt(change.patch, 65536);
       result.created = review?.create === file;
       const text = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
       result.aggregate = !(single && text !== undefined && sameKind[0] && matches(sameKind[0], file, text));

@@ -87,6 +87,7 @@ const {
   replyFileSchema,
   deliveryThreadPageSchema,
   workerStepSchema,
+  workerStepSchema35,
   previousThreadPageSchema,
   twentiethIPC,
   twentiethRequest,
@@ -108,6 +109,7 @@ const {
   fifteenthIPC,
   fifteenthRequest,
   workerThreadSchema,
+  workerThreadSchema35,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -123,6 +125,7 @@ const {
   eleventhIPC,
   eleventhRequest,
   catalogue,
+  latestCatalogue,
   clearPreviewSchema,
   eighth,
   eighthIPC,
@@ -180,7 +183,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.34.0';
+const latest = '1.35.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -215,7 +218,8 @@ await check('1.30.0', thirtyFirst, thirtyFirstRequest, thirtyFirstIPC);
 await check('1.31.0', thirtySecond, thirtySecondRequest, thirtySecondIPC);
 await check('1.32.0', thirtyThird, thirtyThirdRequest, thirtyThirdIPC);
 await check('1.33.0', thirtyFourth, thirtyFourthRequest, thirtyFourthIPC);
-await check(latest, catalogue, requestSchema, ipcSchema);
+await check('1.34.0', catalogue, wire('1.34.0', catalogue), local(catalogue));
+await check(latest, latestCatalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
   assert.equal(new Set(catalogue.map((c) => c.action)).size, catalogue.length);
@@ -264,10 +268,10 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 24 && { DevelopmentTeam: minor >= 27 ? developmentTeamSchema27 : developmentTeamSchema }),
     ...(minor >= 23 && { ReplyFile: replyFileSchema }),
-    ...(minor >= 22 && { WorkerStep: workerStepSchema }),
+    ...(minor >= 22 && { WorkerStep: minor >= 35 ? workerStepSchema35 : workerStepSchema }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
     ...(minor >= 19 && { TurnPreview: turnPreviewSchema }),
-    ...(minor >= 15 && { WorkerThread: workerThreadSchema }),
+    ...(minor >= 15 && { WorkerThread: minor >= 35 ? workerThreadSchema35 : workerThreadSchema }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
       ModelConnections:

@@ -1868,7 +1868,7 @@ export interface WorkerThread {
     } | null;
   } | null;
   /**
-   * @maxItems 32
+   * @maxItems 256
    */
   calls: {
     name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
@@ -1876,7 +1876,7 @@ export interface WorkerThread {
     file: string | null;
   }[];
   /**
-   * @maxItems 64
+   * @maxItems 256
    */
   operations: {
     name: 'read' | 'edit' | 'test' | 'skill' | 'symbols' | 'mcp_query' | 'other';
