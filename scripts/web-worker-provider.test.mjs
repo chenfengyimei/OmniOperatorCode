@@ -100,7 +100,7 @@ for (const [provider, output] of [
     assert.deepEqual(validate('ow24', perRun), perRun);
     assert.equal(perRun.tokens, 262144);
     assert.equal(perRun.costMicros, 262144 + maxRequests);
-    assert(perRun.tools >= maxRequests + maxTeamSize + (files > 1 ? 2 * files : 0));
+    assert(perRun.tools >= maxRequests + maxTeamSize + (files > 1 ? 3 * files : 0));
     assert(perRun.steps > perRun.tools);
     assert.equal(decisionLimit({ writable: Array(files) }), perRun.tools);
     assert.equal(limits.output, output);

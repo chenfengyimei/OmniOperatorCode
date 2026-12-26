@@ -438,6 +438,50 @@ function respond(callback) {
   console.log('Two bounded edits were merged and dispatched after individual snapshot reads.');
 }
 
+// A narrow page can stop before a proposal's unique match. The integrator
+// has a pinned tree, so it can seek directly instead of losing the change.
+for (const result of ['match', 'stale', 'short']) {
+  const file = 'app.js';
+  const prefix = '/*' + '模块🌲'.repeat(120) + '*/\r\n';
+  const before = 'const value = 1;\nexport { value };';
+  const visible = before.replace('\n', '\r\n');
+  const original = prefix + visible + '\r\n';
+  const { driver, roster } = setup({ [file]: original, 'api.js': 'let b=1;' }, '修改 app.js 和 api.js');
+  const source = respond((id) =>
+    JSON.stringify({
+      summary: 'update',
+      edits: id === roster.members[0].workerId ? [{ file, before, after: 'export const value = 2;' }] : [],
+    }),
+  );
+  const input = {
+    source,
+    signal: new AbortController().signal,
+    touched: new Set(),
+    request: { messages: [] },
+  };
+  assert.deepEqual((await driver(input)).motion, { name: 'read', args: { file } });
+  const first = prefix.slice(0, 202);
+  const observed = {
+    file,
+    digest: textDigest(original),
+    text: first,
+    next: Buffer.byteLength(first),
+    total: Buffer.byteLength(original),
+  };
+  const offset = Buffer.byteLength(prefix);
+  assert.deepEqual((await driver({ ...input, observed })).motion, {
+    name: 'read',
+    args: { file, offset, limit: Buffer.byteLength(visible) },
+  });
+  const text = result === 'short' ? visible.slice(0, 3) : visible;
+  const page = { ...observed, text, next: offset + Buffer.byteLength(text) };
+  if (result === 'stale') page.digest = textDigest('different');
+  const next = await driver({ ...input, observed: page });
+  assert.equal(next.motion?.name, result === 'match' ? 'edit' : undefined);
+  assert.equal((await driver({ ...input, observed: page })).motion, undefined);
+  db.close();
+}
+
 import { parseDelegate } from '../product/composition/dist/subagent.js';
 import { requestRetry, viewTeam } from '../product/composition/dist/team-records.js';
 

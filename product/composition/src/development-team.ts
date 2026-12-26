@@ -31,19 +31,42 @@ type Scope = {
   expires: number;
   base: string;
 };
-export type Motion = { name: 'read' | 'edit' | 'test'; args: Record<string, string> };
+export type Motion = { name: 'read' | 'edit' | 'test'; args: Record<string, string | number> };
 export type TeamStep = { note: string; motion?: Motion; offer?: boolean };
 export type Decision = {
   delegate?: Delegation;
   request: Parameters<ModelSource['stream']>[0];
   signal: AbortSignal;
   source: (role: string) => ModelSource;
-  observed: { file: string; digest: string; text: string } | undefined;
+  observed: { file: string; digest: string; text: string; next?: number; total?: number } | undefined;
   touched: Set<string>;
   checked: string | undefined;
 };
 export type TeamDriver = ((step: Decision) => Promise<TeamStep>) & { members: Member[] };
 type Patch = { file: string; expected: string; before: string; after: string };
+// replaceExact already checked uniqueness and line endings on this pinned
+// input. Locate that same fragment in the original UTF-8 byte coordinates.
+function locate(patch: Patch, body: string, page: NonNullable<Decision['observed']>) {
+  if (page.digest !== patch.expected) return;
+  if (page.total === undefined) return textDigest(page.text) === patch.expected ? 'visible' : undefined;
+  const bytes = Buffer.from(body);
+  const next = page.next;
+  const start = (next ?? 0) - Buffer.byteLength(page.text);
+  if (
+    page.total !== bytes.length ||
+    next === undefined ||
+    next > page.total ||
+    start < 0 ||
+    !bytes.subarray(start, next).equals(Buffer.from(page.text))
+  )
+    return;
+  const lf = patch.before.replaceAll('\r\n', '\n');
+  const match = body.includes('\r\n') ? lf.replaceAll('\n', '\r\n') : lf;
+  if (page.text.includes(match)) return 'visible';
+  const offset = bytes.indexOf(match);
+  if (offset >= 0) return { offset, limit: Buffer.byteLength(match) };
+  return;
+}
 function proposal(raw: string, files: string[], base: FileEntry[], join: Join) {
   const value = JSON.parse(raw);
   requireThat(
@@ -144,7 +167,7 @@ export function teamDriver(
   let delegated = false;
   const edits = new Map<string, Patch>();
   let started = false;
-  const attempted = new Set<string>();
+  const attempted = new Map<string, 'read' | 'seek'>();
   let note = '';
   const rows = new Map<string, RecordStep>();
   const { members } = team;
@@ -306,14 +329,18 @@ export function teamDriver(
           continue;
         }
         if (observed?.file === file) {
+          const body = base.find(([path]) => path === file)?.[1];
+          const match = body !== undefined && locate(patch, body, observed);
+          // At most one exact follow-up read. A shorter page, stale digest
+          // or intervening guidance hands the task back to the developer.
+          if (match && match !== 'visible' && attempted.get(file) !== 'seek') {
+            attempted.set(file, 'seek');
+            return { note, motion: { name: 'read', args: { file, ...match } } };
+          }
           edits.delete(file);
-          if (
-            observed.digest === patch.expected &&
-            (textDigest(observed.text) === patch.expected || observed.text.includes(patch.before))
-          )
-            return { note, motion: { name: 'edit', args: { ...patch } } };
+          if (match === 'visible') return { note, motion: { name: 'edit', args: { ...patch } } };
         } else if (!attempted.has(file)) {
-          attempted.add(file);
+          attempted.set(file, 'read');
           return { note, motion: { name: 'read', args: { file } } };
         }
       }

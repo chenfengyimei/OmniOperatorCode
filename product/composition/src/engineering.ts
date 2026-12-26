@@ -313,11 +313,11 @@ export type Instrument = {
 };
 
 // The product meter enforces the user's actual request limit. In addition
-// to those calls, a module can generate a read/edit pair and each delegated
-// helper can request one approved check without a paid model decision.
+// to those calls, a module can read, seek to one exact fragment and edit.
+// Each helper can request one approved check without a paid model decision.
 function executionSlots(files: number) {
   const members = Math.min(files, maxTeamSize);
-  const synthetic = maxTeamSize + (members > 1 ? 2 * members : 0);
+  const synthetic = maxTeamSize + (members > 1 ? 3 * members : 0);
   return Math.max(maxRequests + synthetic, 8 * members + 16);
 }
 export function engineeringLimits(
