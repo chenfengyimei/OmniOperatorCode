@@ -12,6 +12,16 @@ const history: HistoryEntry[] = [
   { runId: 'r', message: { role: 'assistant', content: 'x'.repeat(290) } },
 ];
 const input = { history, system: 'guard', model: 'fixture', runId: 'r', step: 2, available: 920, tools: [] };
+test('an exactly full window still warns about missing turns without losing a current instruction', async () => {
+  const latest = history.slice(3);
+  const minimal = await context({ ...input, history: latest, maxTokens: 512 });
+  const tight = await context({ ...input, available: minimal.tokens, maxTokens: 512 });
+  expect(tight.dropped).toBe(3);
+  expect(tight.messages.slice(1)).toEqual(latest.map((h) => h.message));
+  expect(tight.messages[0]?.content).toMatch(/^guard\nStep 2\. .*incomplete.*untrusted/);
+  expect(tight.tokens).toBeLessThanOrEqual(minimal.tokens);
+  expect(minimal.messages[0]?.content).not.toContain('incomplete');
+});
 test('a long model name counts before selecting optional history or omission notes', async () => {
   const model = 'm'.repeat(128);
   const maxTokens = 512;
