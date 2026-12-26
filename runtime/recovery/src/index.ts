@@ -1,3 +1,4 @@
+import { discardInput } from '@omnioperator/rt-contracts/inputs-v1';
 import {
   type Journal,
   type RunRecord,
@@ -109,7 +110,7 @@ export function adopt(
         charge.status = 'unknown';
         if (a.kind === 'decision') {
           r.view = { ...transition(r.view, r.cancel ? 'cancelled' : 'failed'), reason: 'INTERRUPTED' };
-          for (const i of d.inputs) if (i.runId === runId && i.state === 'queued') i.state = 'discarded';
+          for (const i of d.inputs) discardInput(i, r);
         }
       }
     }

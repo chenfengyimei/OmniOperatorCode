@@ -1,3 +1,4 @@
+import { type RunInputs, inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { verifyFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { createHash } from 'node:crypto';
 import {
@@ -6,6 +7,7 @@ import {
   validate,
   terminal,
   RuntimeFault,
+  hash,
   type Journal,
   type RuntimeEvent,
 } from '@omnioperator/rt-contracts';
@@ -22,13 +24,12 @@ function metadata(data: Journal, body: string) {
 export function decode(body: string, meta: string, id: string): Journal {
   try {
     const data: Journal = JSON.parse(body);
-    // Legacy rows were limited in UTF-16 units. Keep them readable so
-    // owners can export or clear them. Every new write uses the byte limit.
-    ensure(
-      body.length <= 16 * 1024 * 1024 &&
-        data.session.id === id &&
-        metadata(data, JSON.stringify(data)) === meta,
-    );
+    // New writes are rejected by encode() using UTF-8 bytes. Existing rows
+    // written before that correction may have been admitted by UTF-16 length,
+    // so keep them readable for export or clear instead of making recovery
+    // impossible. No path in this store can create another oversized row.
+    ensure(body.length <= 16 * 1024 * 1024);
+    ensure(data.session.id === id && metadata(data, JSON.stringify(data)) === meta);
     audit(data);
     return data;
   } catch {
@@ -40,6 +41,7 @@ function audit(data: Journal) {
   if (data.assignment) validate('rt14', data.assignment);
   if (data.summary) validate('rt09', data.summary);
   const ids = new Set<string>();
+  const inputs = new Map<string, Journal['inputs'][number]>();
   let active = 0;
   for (const r of data.runs) {
     const v = validate('rt05', r.view);
@@ -65,7 +67,38 @@ function audit(data: Journal) {
   }
   for (const i of data.inputs) {
     ensure(ids.has(i.runId));
+    ensure(!inputs.has(i.key), 'CORRUPT');
+    inputs.set(i.key, i);
     check('Input', i);
+  }
+  for (const run of data.runs) {
+    const entries = (run as RunInputs).longInputsV1;
+    if (entries === undefined) continue;
+    ensure(Array.isArray(entries), 'CORRUPT');
+    const keys = new Set<string>();
+    for (const item of entries) {
+      ensure(
+        item &&
+          typeof item === 'object' &&
+          Object.keys(item).every((k) => ['key', 'kind', 'digest', 'text'].includes(k)),
+        'CORRUPT',
+      );
+      const input = inputs.get(item.key);
+      ensure(
+        input && input.runId === run.view.id && input.kind === item.kind && !keys.has(item.key),
+        'CORRUPT',
+      );
+      keys.add(item.key);
+      ensure(typeof item.digest === 'string' && /^[0-9a-f]{64}$/.test(item.digest), 'CORRUPT');
+      ensure((input.state === 'queued') === (item.text !== undefined), 'CORRUPT');
+      if (item.text !== undefined) {
+        const { value, prefix } = inputProjection(item.text);
+        ensure(
+          value === item.text && prefix === input.text && value !== prefix && hash(value) === item.digest,
+          'CORRUPT',
+        );
+      }
+    }
   }
   for (const a of data.audit) validate('rt15', a);
   for (const c of data.checkpoints) validate('rt13', c);

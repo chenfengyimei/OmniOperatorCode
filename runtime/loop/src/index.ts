@@ -1,3 +1,4 @@
+import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
@@ -15,7 +16,7 @@ import {
   RuntimeFault,
 } from '@omnioperator/rt-contracts';
 import { requiredSteps, type ExecutionConfig } from '@omnioperator/rt-contracts/tool-policy-v1';
-import { get, head, move, enqueue, claim, discard, cleanInput, type Emit } from '@omnioperator/rt-session';
+import { get, head, move, enqueue, claim, discard, type Emit } from '@omnioperator/rt-session';
 import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
@@ -49,6 +50,7 @@ export class Runner {
     this.#open();
     if (steer !== undefined) check('Id', steer);
     const { book, config, clock } = this.#o;
+    const input = inputProjection(text);
     const id = book.change((d, emit) => {
       const n = d.inputs.length;
       const run = enqueue(
@@ -56,12 +58,13 @@ export class Runner {
         {
           key,
           runId: steer ?? (d.assignment ? hash([d.session.id, d.assignment.assignmentId]) : this.#o.id()),
-          text: cleanInput(text),
+          text: input.prefix,
           state: 'queued',
           kind: steer ? 'steer' : 'turn',
         },
         config,
         clock.now(),
+        input.value.length > input.prefix.length ? input.value : undefined,
       );
       if (d.inputs.length > n) emit(run, steer ? 'steer' : 'input');
       return run;

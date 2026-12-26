@@ -190,7 +190,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
           check('Id', notice['reference']);
           const text = notice['text'];
           ensure(
-            Object.keys(notice).length === 2 && typeof text === 'string' && text.length <= 4096,
+            Object.keys(notice).length === 2 && typeof text === 'string' && Array.from(text).length <= 32768,
             'INVALID',
           );
           assertSafe(text);

@@ -1,8 +1,20 @@
 import { test, expect } from 'vitest';
-import { claim, enqueue, fresh, get, head, move } from '@omnioperator/rt-session';
+import { claim, cleanInput, enqueue, fresh, get, head, move } from '@omnioperator/rt-session';
 import { begin } from '@omnioperator/rt-budget';
 import { Feed } from '@omnioperator/rt-events';
 import { definition, session, event, limits, price } from './fixtures.ts';
+test('the frozen RT03 input record remains bounded', () => {
+  const data = fresh(session, 'b'),
+    cfg = { definition, limits, price },
+    text = '需求🌳'.repeat(8000);
+  expect(() => cleanInput(text)).toThrow('INVALID');
+  const short = text.slice(0, 8000);
+  expect(cleanInput(short)).toBe(short);
+  expect(
+    enqueue(data, { key: 'short', runId: 'short', kind: 'turn', text: short, state: 'queued' }, cfg, 1),
+  ).toBe('short');
+  expect(data.inputs[0]?.text).toBe(short);
+});
 test('turn FIFO and steer claims are durable and idempotent', () => {
   const data = fresh(session, 'b'),
     cfg = { definition, limits, price };

@@ -1,3 +1,4 @@
+import { type RunInputs, inputProjection, discardInput } from '@omnioperator/rt-contracts/inputs-v1';
 import {
   type Journal,
   type RunRecord,
@@ -14,6 +15,7 @@ import {
   validate,
   transition,
   terminal,
+  hash,
   screen,
 } from '@omnioperator/rt-contracts';
 
@@ -41,13 +43,21 @@ export function move(r: RunRecord, to: RunState, reason?: FaultCode) {
   if (reason) r.view.reason = reason;
   else delete r.view.reason;
 }
-export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: number) {
+export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: number, fullText?: string) {
   check('Input', input);
+  if (fullText !== undefined) {
+    const { value, prefix } = inputProjection(fullText);
+    ensure(value === fullText && prefix === input.text && value !== prefix, 'DENIED');
+  }
   const prior = data.inputs.find((i) => i.key === input.key);
   if (prior) {
+    const priorLong = (get(data, prior.runId) as RunInputs).longInputsV1?.find(
+      (entry) => entry.key === prior.key,
+    );
     ensure(
       prior.kind === input.kind &&
         prior.text === input.text &&
+        (fullText === undefined ? !priorLong : !!priorLong && priorLong.digest === hash(fullText)) &&
         (prior.kind === 'turn' || prior.runId === input.runId),
       'CONFLICT',
     );
@@ -90,18 +100,33 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
     });
   }
   data.inputs.push({ ...input });
+  if (fullText !== undefined) {
+    const run: RunInputs = get(data, input.runId);
+    run.longInputsV1 ??= [];
+    run.longInputsV1.push({
+      key: input.key,
+      kind: input.kind,
+      digest: hash(fullText),
+      text: fullText,
+    });
+  }
   return input.runId;
 }
 export function claim(data: Journal, r: RunRecord) {
   ensure(head(data) === r && !r.pending && !r.cancel, 'CONFLICT');
+  const entries = (r as RunInputs).longInputsV1;
   for (const i of data.inputs) {
     if (i.runId !== r.view.id || i.state !== 'queued') continue;
     i.state = 'claimed';
-    data.history.push({ runId: i.runId, message: { role: 'user', content: i.text } });
+    const long = entries?.find((entry) => entry.key === i.key);
+    ensure(!long || (long.kind === i.kind && long.text !== undefined), 'CORRUPT');
+    const text = long?.text ?? i.text;
+    data.history.push({ runId: i.runId, message: { role: 'user', content: text } });
+    if (long) delete long.text;
   }
 }
 export function discard(data: Journal, r: RunRecord) {
-  for (const i of data.inputs) if (i.runId === r.view.id && i.state === 'queued') i.state = 'discarded';
+  for (const i of data.inputs) discardInput(i, r);
 }
 export function cleanInput(text: string) {
   ensure(typeof text === 'string' && text.trim() && text.length <= 16384 && text.isWellFormed());
@@ -166,6 +191,7 @@ export function clearSession(book: Book) {
       d.assignment.inputReferences = [];
     }
     for (const r of d.runs) {
+      delete (r as RunInputs).longInputsV1;
       delete r.view.answer;
       if (r.intents.length) {
         Object.assign(r, { clearedArgumentsV1: true });

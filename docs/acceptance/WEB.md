@@ -3747,3 +3747,9 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - `pnpm run test:integration` 47 项通过、4 项跳过。覆盖本机实际执行的撤权、超时、取消、租约和停止证明。开发用隔离容器联验另计。
 - `pnpm run check:web`、`pnpm run web:startup`、`pnpm run web:direct`、`pnpm run web:smoke` 和 `pnpm run test:web-main` 通过。`pnpm run test:web-arcs` 浏览器目标 1 项通过，另 4 项跳过。浏览器验证消息、回报、引导、批量反馈、保存、刷新和连接恢复。Super 开发验证使用模拟执行端，模型使用本机回环或离线响应。没有调用外部模型、复用用户引擎或重发历史请求。
 - `pnpm run web:connection`、`pnpm run web:resume`、`node scripts/web-smoke.mjs --faults` 通过。Chromium 三次冻结和恢复，前台九次消息列表更新耗时 266 至 274 毫秒。丢回复后原提交仅一次，自动重发零次。首次消息未受理时保留草稿。覆盖相邻会话、双击提交、暂停、继续、取消和撤权。
+
+## 运行时长输入和故障恢复
+
+2026-12-27，基于 dev 57a3cff，Node.js 24.16.0、pnpm 11.25.0。本机 `pnpm run check:runtime`、`pnpm run check:arch`、运行时及架构依赖单测通过，隔离崩溃专项未启用。32768 码点的中文和表情输入在 131072 窗口完整到达模拟模型，8192 窗口在发送前明确停止。覆盖同键异后缀、引导排序、取消、清空、SQLite 重开、接管和损坏记录。普通 429 文本和未确认的限流对象没有触发重发。
+
+`node scripts/product-host-fault.mjs` 连续终止两次临时项目子进程，另一个项目可用，回环模型只收到一次请求。注入的错误流只在诊断中显示权限类别和字节数。未调用实网模型。

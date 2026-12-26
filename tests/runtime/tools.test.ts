@@ -180,3 +180,30 @@ test('ambiguous admission and bad result never trigger resubmit', async () => {
     ).toBe('review');
   expect(sends).toBe(1);
 });
+test('a failed sent journal prevents admission and preserves the failure code', async () => {
+  let submits = 0;
+  const catalog = new Catalog([
+    {
+      ...binding('read'),
+      port: {
+        ...port,
+        async submit(_, id) {
+          submits++;
+          return settled(id);
+        },
+      },
+    },
+  ]);
+  const intents = catalog.plan([call('read', 0)], ['read'], 'r', 1);
+  await expect(
+    catalog.advance(
+      intents,
+      1,
+      () => false,
+      () => {
+        throw new Error('CONFLICT');
+      },
+    ),
+  ).rejects.toThrow('CONFLICT');
+  expect(submits).toBe(0);
+});

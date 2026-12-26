@@ -2,6 +2,7 @@ import { assemble } from '@omnioperator/rt-model';
 import {
   ensure,
   RuntimeFault,
+  codeOf,
   validate,
   assertSafe,
   type Decision,
@@ -86,7 +87,8 @@ export function gateway(source: ModelSource, policy: Egress): Gateway {
       } catch (e) {
         if (signal.aborted) throw new RuntimeFault('ABORTED');
         if (e instanceof RuntimeFault) throw e;
-        throw new RuntimeFault('INTERRUPTED');
+        const cause = codeOf(e);
+        throw new RuntimeFault(cause === 'TIMEOUT' || cause === 'UNAVAILABLE' ? cause : 'INTERRUPTED');
       } finally {
         release();
       }

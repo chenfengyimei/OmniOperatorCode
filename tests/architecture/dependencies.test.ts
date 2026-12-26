@@ -38,6 +38,7 @@ const config = {
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/snapshot-v1': ['./coding/host/src/snapshot-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-contracts/inputs-v1': ['./runtime/contracts/src/inputs-v1.ts'],
       '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
       '@omnioperator/rt-budget/plan-v1': ['./runtime/budget/src/plan-v1.ts'],
@@ -744,4 +745,19 @@ test('engineering projections and snapshot policy are restricted to trusted adap
     'domains/test-agent/src/index.ts',
   ])
     expect(bad.stderr).toContain('[private] ' + file);
+});
+
+test('only the run lifecycle can access queued long inputs', async () => {
+  const use = "import '@omnioperator/rt-contracts/inputs-v1';";
+  const tree = {
+    'runtime/contracts/src/inputs-v1.ts': 'export {};',
+    'runtime/session/src/index.ts': use,
+    'runtime/persistence/src/index.ts': use,
+    'runtime/recovery/src/index.ts': use,
+    'runtime/loop/src/index.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
+  expect(bad.stderr).toContain('[private] runtime/providers');
 });

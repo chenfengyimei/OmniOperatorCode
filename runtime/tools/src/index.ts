@@ -8,6 +8,7 @@ import {
   ensure,
   RuntimeFault,
   check,
+  codeOf,
   hash,
   assertSafe,
   validate,
@@ -172,7 +173,7 @@ export class Catalog {
       if (op.result) t.result = structuredClone(op.result);
       const saved = withCleanup(structuredClone(t), cleanupOf(op));
       const fault = toolFaultOf(op) ?? op.result?.code;
-      save(fault ? withToolFault(saved, fault) : saved);
+      save(fault ? withToolFault(saved, { code: fault }) : saved);
     };
     // A waiting write fences subsequent batches. An earlier parallel group is drained before the next.
     for (let i = 0; i < intents.length; ) {
@@ -190,10 +191,14 @@ export class Catalog {
         group.push(t);
       }
       const outcomes = await Promise.allSettled(group.map(execute));
-      ensure(
-        outcomes.every((o) => o.status === 'fulfilled'),
-        'UNKNOWN',
+      const rejected = outcomes.find(
+        (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected',
       );
+      // `execute` normally converts provider failures to a review receipt, but
+      // a journal callback or a transport boundary can still reject outside
+      // that inner try block. Keep its stable fault code so the run does not
+      // become an opaque UNKNOWN solely because Promise.allSettled was used.
+      if (rejected) throw new RuntimeFault(codeOf(rejected.reason));
       if (group.some((t) => t.state !== 'settled') && !cancelling()) break;
     }
     return intents.every((t) => t.state === 'settled')

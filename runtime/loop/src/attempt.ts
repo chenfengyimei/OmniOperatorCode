@@ -91,11 +91,14 @@ export async function attempt(
       return { ms, limits: r.limits };
     });
     const ctl = new AbortController();
+    let rejected = false,
+      received = false;
     let decision: Decision | undefined, reason: ReturnType<typeof codeOf> | undefined;
     try {
       decision = await bounded(
         () =>
           gateway.decide(req, ctl.signal, (t) => {
+            received = true;
             if (!ctl.signal.aborted && !signal.aborted) delta?.(t);
           }),
         clock,
@@ -105,8 +108,8 @@ export async function attempt(
       );
     } catch (e) {
       reason = codeOf(e);
+      rejected = !received && reason === 'RATE_LIMIT' && e instanceof RuntimeFault;
     }
-    const rejected = reason === 'RATE_LIMIT';
     const outcome = book.change((d, emit) => {
       const r = get(d, runId),
         a = r.attempts.at(-1);
@@ -135,7 +138,7 @@ export async function attempt(
       }
     });
     if (!outcome) return;
-    const wait = outcome === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
+    const wait = rejected && outcome === 'RATE_LIMIT' ? backoff(limits, n, waited) : 0;
     if (!wait) throw new RuntimeFault(outcome);
     ensure(wait < remaining(get(book.read(), runId), clock.now()), 'TIMEOUT');
     waited += wait;

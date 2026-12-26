@@ -35,12 +35,22 @@ test('sent attempts keep unknown cost after two adoptions and invalidate old own
   const { store, b, recover } = setup();
   b.change((d, emit) => {
     const r = get(d, 'r');
+    const prefix = 'a'.repeat(16384);
+    enqueue(
+      d,
+      { runId: 'r', key: 'queued', text: prefix, state: 'queued', kind: 'steer' },
+      { limits, price, definition },
+      1,
+      prefix + 'discarded tail',
+    );
     reserve(r, 'a', 100, 100);
     r.attempts.push({ id: 'a', step: 1, attempt: 0, kind: 'decision', state: 'sent' });
     emit('r', 'attempt');
   });
   recover();
   expect(recover().generation).toBe(3);
+  expect(store.read(session.id)?.inputs.at(-1)?.state).toBe('discarded');
+  expect(JSON.stringify(store.read(session.id))).not.toContain('discarded tail');
   expect(() => b.read()).toThrow('CONFLICT');
   expect(store.read(session.id)?.runs[0]).toMatchObject({
     view: { state: 'failed', reason: 'INTERRUPTED' },

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { type ProductConfig, type ProductProject, validate, version } from '@omnioperator/pd-contracts';
 import { startApi } from '@omnioperator/product-api';
 import type { LocalRequest } from '@omnioperator/product-core';
-import { fault, params, requireThat } from '@omnioperator/product-core';
+import { fault, params, requireThat, safeText } from '@omnioperator/product-core';
 import {
   disjointRoots,
   globalModels,
@@ -39,13 +39,33 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
     stderrBytes = 0,
     exitCode: number | null = null,
     exitSignal: NodeJS.Signals | null = null,
-    spawnError = false;
+    spawnError = false,
+    stdoutTail = '',
+    stderrTail = '',
+    spawnCode = '';
+  const append = (prior: string, chunk: Buffer) =>
+    (prior + chunk.toString('utf8').replaceAll('\0', '')).slice(-2048);
+  const diagnosticLine = (value: string) => {
+    // Child output can contain source, credentials, or user data. Expose only
+    // a small errno/category vocabulary, never a substring of stderr.
+    const text = safeText(value);
+    const patterns: readonly [RegExp, string][] = [
+      [/\b(?:EACCES|EPERM|permission denied)\b/i, 'permission'],
+      [/\b(?:ENOENT|module not found|cannot find module)\b/i, 'missing'],
+      [/\b(?:EADDRINUSE|address already in use)\b/i, 'address-in-use'],
+      [/\b(?:ECONNREFUSED|ETIMEDOUT|network unavailable|fetch failed)\b/i, 'network'],
+      [/\b(?:out of memory|heap out of memory)\b/i, 'memory'],
+    ];
+    return patterns.find(([pattern]) => pattern.test(text))?.[1] ?? '';
+  };
   // Drain pipes and count raw bytes. Output can include credentials or source.
   child.stdout?.on('data', (chunk: Buffer) => {
     stdoutBytes = Math.min(0x7fffffff, stdoutBytes + chunk.byteLength);
+    stdoutTail = append(stdoutTail, chunk);
   });
   child.stderr?.on('data', (chunk: Buffer) => {
     stderrBytes = Math.min(0x7fffffff, stderrBytes + chunk.byteLength);
+    stderrTail = append(stderrTail, chunk);
   });
   const pending = new Map<string, { ok: (v: unknown) => void; no: (e: Error) => void }>();
   let done = false;
@@ -67,8 +87,15 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
       exitSignal = signal;
       exit();
     });
-    child.once('error', () => {
+    child.once('error', (error) => {
       spawnError = true;
+      spawnCode =
+        error instanceof Error &&
+        'code' in error &&
+        typeof error.code === 'string' &&
+        ['EACCES', 'EPERM', 'ENOENT', 'EAGAIN', 'ENOMEM', 'EMFILE', 'ENFILE', 'ENOEXEC'].includes(error.code)
+          ? error.code
+          : '';
       exit();
     });
   });
@@ -133,7 +160,13 @@ function launch(root: string, project: ProductProject, onExit: () => void, secre
     },
     diagnostics() {
       if (exitCode === 0 && !exitSignal && !spawnError) return '';
-      return `child exit=${exitCode ?? 'null'} signal=${exitSignal ?? 'none'} spawnError=${spawnError ? 'yes' : 'no'} stdoutBytes=${stdoutBytes} stderrBytes=${stderrBytes}`;
+      const base = `child exit=${exitCode ?? 'null'} signal=${exitSignal ?? 'none'} spawnError=${spawnError ? 'yes' : 'no'} stdoutBytes=${stdoutBytes} stderrBytes=${stderrBytes}`;
+      const detail = diagnosticLine(stderrTail) || diagnosticLine(stdoutTail);
+      return (
+        base +
+        (spawnCode ? ` spawnCode=${spawnCode}` : '') +
+        (detail ? ` detail=${detail}` : '')
+      ).slice(0, 256);
     },
   };
 }

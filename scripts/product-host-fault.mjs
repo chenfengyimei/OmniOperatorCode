@@ -106,13 +106,14 @@ try {
   for (let i = 0; i < 200 && !count; i++) await delay(20);
   assert.equal(count, 1);
   for (const generation of [2, 3]) {
+    children.get(a.id).stderr.emit('data', Buffer.from('EACCES private launch detail'));
     await cut(a);
     const reports = (await doctor()).filter((d) => d.component.startsWith('last-host-exit-'));
     assert.equal(reports.length, 1);
     assert.equal(reports[0].component, 'last-host-exit-' + a.id);
     assert.match(
       reports[0].detail,
-      /^child exit=null signal=SIGKILL spawnError=no stdoutBytes=\d+ stderrBytes=\d+$/,
+      /^child exit=null signal=SIGKILL spawnError=no stdoutBytes=\d+ stderrBytes=\d+ detail=permission$/,
     );
     assert.equal((await b.inspect()).generation, bGeneration);
     assert.equal((await stable.get()).title, 'independent');

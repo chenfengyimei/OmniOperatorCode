@@ -143,3 +143,35 @@ test('legacy UTF-16-sized SQLite journals remain readable and can be cleared', (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test('SQLite reopens a queued long steer and rejects an inconsistent projection', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-steer-'));
+  let store = sqlite(dir);
+  try {
+    const data = fresh(session, 'bind');
+    const cfg = { limits, price, definition };
+    const prefix = '界'.repeat(16384);
+    enqueue(data, { key: 'a', runId: 'r', kind: 'turn', text: 'begin', state: 'queued' }, cfg, 1);
+    enqueue(
+      data,
+      { key: 'b', runId: 'r', kind: 'steer', text: prefix, state: 'queued' },
+      cfg,
+      1,
+      prefix + '终',
+    );
+    const corrupt = structuredClone(data);
+    const input = corrupt.inputs.at(-1);
+    if (!input) throw Error();
+    input.state = 'claimed';
+    expect(() => store.create(corrupt)).toThrow('CORRUPT');
+    input.state = 'queued';
+    input.text = 'tampered';
+    expect(() => store.create(corrupt)).toThrow('CORRUPT');
+    store.create(data);
+    store.close();
+    store = sqlite(dir);
+    expect(store.read(session.id)).toEqual(data);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./inputs-v1": {
+      "types": "./src/inputs-v1.ts",
+      "import": "./dist/inputs-v1.js"
+    },
     "./tool-fault-v1": {
       "types": "./src/tool-fault-v1.ts",
       "import": "./dist/tool-fault-v1.js"

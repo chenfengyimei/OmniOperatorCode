@@ -13,6 +13,51 @@ const editParameters = {
     additionalProperties: false,
   }),
 };
+
+test('a long product turn is delivered intact without widening RT03', async () => {
+  const text = 'implement an accessible settings page. '.repeat(550);
+  const seen: ModelRequest[] = [];
+  const f = fixture(
+    mock((request) => {
+      seen.push(request);
+      return answer('已完成');
+    }),
+    port,
+    { window: 65536, output: 512, costMicros: 10_000_000 },
+  );
+  try {
+    const id = f.runner.submit(text);
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'completed', answer: '已完成' });
+    expect(seen[0]?.messages.some((message) => message.role === 'user' && message.content === text)).toBe(
+      true,
+    );
+    expect(f.book.read().history.find((item) => item.runId === id)?.message.content).toBe(text);
+    expect(f.book.read().inputs.find((item) => item.runId === id)?.text.length).toBeLessThanOrEqual(16384);
+  } finally {
+    await f.close();
+  }
+});
+
+test('long input idempotency compares the retained suffix, not only the RT03 prefix', async () => {
+  const f = fixture(
+    mock(() => answer('done')),
+    port,
+    { window: 65536, output: 512, costMicros: 10_000_000 },
+  );
+  const first = 'a'.repeat(16384) + 'first suffix';
+  const different = 'a'.repeat(16384) + 'different suffix';
+  try {
+    const id = f.runner.submit(first, 'long-key');
+    expect(f.runner.submit(first, 'long-key')).toBe(id);
+    expect(() => f.runner.submit(different, 'long-key')).toThrow('CONFLICT');
+    await f.runner.idle();
+    expect(f.runner.submit(first, 'long-key')).toBe(id);
+    expect(() => f.runner.submit(different, 'long-key')).toThrow('CONFLICT');
+  } finally {
+    await f.close();
+  }
+});
 function replacement(after: string) {
   const frames = calls('edit');
   frames[0] = { kind: 'call', id: 'edit', name: 'edit', index: 0, arguments: JSON.stringify({ after }) };
@@ -624,3 +669,82 @@ test('clearing a settled nonempty call preserves measured argument bytes and rem
     await f.close();
   }
 });
+test.each([8192, 131072])(
+  'long Chinese turns respect the actual %i window before dispatch',
+  async (window) => {
+    const requests: ModelRequest[] = [];
+    const f = fixture(
+      mock((req) => {
+        requests.push(req);
+        return answer();
+      }),
+      port,
+      { window, tokens: 200000, costMicros: 30_000_000 },
+    );
+    const text = '中'.repeat(16383) + '🌏' + '文'.repeat(16384);
+    try {
+      const id = f.runner.submit(text);
+      await f.runner.idle();
+      if (window === 8192) {
+        expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'CONTEXT' });
+        expect(requests).toHaveLength(0);
+      } else {
+        expect(f.run(id).view.state).toBe('completed');
+        expect(requests[0]?.messages.at(-1)?.content).toBe(text);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+test('long steer keeps order and is removed on clear or cancellation', async () => {
+  const f = fixture(
+    mock(() => answer()),
+    port,
+    { window: 65536, costMicros: 10_000_000 },
+  );
+  const text = 's'.repeat(16384) + 'private steer';
+  try {
+    const id = f.runner.submit('begin');
+    f.runner.submit(text, 'steer-long', id);
+    f.runner.submit('last', 'steer-short', id);
+    const cancelled = f.runner.submit(text + ' cancelled suffix');
+    f.runner.control(cancelled, 'cancel');
+    await f.runner.idle();
+    const data = f.book.read();
+    expect(data.history.filter((i) => i.message.role === 'user').map((i) => i.message.content)).toEqual([
+      'begin',
+      text,
+      'last',
+    ]);
+    expect(JSON.stringify(data.runs)).not.toContain('private steer');
+    expect(JSON.stringify(data)).not.toContain('cancelled suffix');
+    clearSession(f.book);
+    expect(JSON.stringify(f.book.read())).not.toContain('longInputsV1');
+  } finally {
+    await f.close();
+  }
+});
+test.each([new Error('429'), new Error('RATE_LIMIT'), { code: 'RATE_LIMIT' }, new Error('fetch failed')])(
+  'an unconfirmed model failure never resumes spending %#',
+  async (error) => {
+    let count = 0;
+    const f = fixture(
+      mock(() => {
+        count++;
+        throw error;
+      }),
+    );
+    try {
+      const id = f.runner.submit('go');
+      await f.runner.idle();
+      expect(count).toBe(1);
+      expect(f.run(id).charges).toMatchObject([{ status: 'unknown' }]);
+      expect(f.run(id).view.reason).toBe(
+        error instanceof Error && error.message === 'fetch failed' ? 'UNAVAILABLE' : 'INTERRUPTED',
+      );
+    } finally {
+      await f.close();
+    }
+  },
+);
