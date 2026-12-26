@@ -96,7 +96,14 @@ function lineCount(text: string) {
   return [...counts][0];
 }
 
-export function requestedTarget(input: string): BuildTarget | undefined {
+const sourceExtension = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html|txt)/;
+export const checkable = new RegExp(sourceExtension.source + '$', 'i');
+const joiner = new RegExp('(?<=' + sourceExtension.source + ')[和与及](?=[\\p{L}\\p{N}_./\\\\-])', 'iu');
+
+export function requestedTarget(
+  input: string,
+  index?: () => readonly { file: string }[],
+): BuildTarget | undefined {
   const text = requestBody(input);
   const found = new Map<string, boolean>();
   // Split at sentence boundaries, not at a slash. Never derive x.txt
@@ -108,7 +115,8 @@ export function requestedTarget(input: string): BuildTarget | undefined {
     const token = match[0];
     let name = token;
     const before = text.slice(0, match.index);
-    if (!/["'「《“‘\x60]$/u.test(before)) {
+    const quoted = /["'「《“‘\x60]$/u.test(before);
+    if (!quoted) {
       const lead = /^\p{Script=Han}+(?=[a-zA-Z0-9_.~/%\\-])/u.exec(token)?.[0];
       if (lead && (instruction(lead) || /(?:名为|名称为|名字叫|叫做?|把|将|和|及|与)$/.test(lead)))
         name = token.slice(lead.length);
@@ -144,7 +152,12 @@ export function requestedTarget(input: string): BuildTarget | undefined {
       !/(?:修改|更改|替换|改成|改为|写入|追加|edit|write|update|append)/i.test(text)
     )
       throw new TargetError('TARGET_SCOPE');
-    found.set(name, verb === 'create' || !!found.get(name));
+    // Chinese lists need no spaces. Never split a quoted path, or silently
+    // reinterpret an existing literal file as permission to edit two others.
+    const paths = quoted ? [name] : name.split(joiner);
+    if (paths.length > 1 && index?.().some((row) => row.file === name))
+      throw new TargetError('TARGET_AMBIGUOUS');
+    for (const path of paths) found.set(path, verb === 'create' || !!found.get(path));
   }
   if (forbidden && !found.size) throw new TargetError('TARGET_SCOPE');
   // Preserve a declared multi-source repair when *all* names are already

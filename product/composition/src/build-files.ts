@@ -28,7 +28,7 @@ export function fixedSuite(input: unknown) {
 // Only a host-defined check can be derived from an observed file name.
 // Explicit test entries are read-only and cannot be replaced by the Worker.
 export const testEntry = /(?:^|[/.])(?:check|test|spec)\.[cm]?[jt]s$/i;
-export const checkable = /\.(?:[cm]?[jt]s|py|c|cc|cpp|cxx|go|rs|html|txt)$/i;
+export { checkable } from './build-target.js';
 // Fixed, guest-only smoke check. Compile inline scripts without executing them.
 // Never interpolate an HTML document or a path into the checker.
 const htmlCheck = [

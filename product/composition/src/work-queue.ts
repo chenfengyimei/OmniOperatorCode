@@ -101,7 +101,7 @@ const correction =
 
 // Main routes within the approved roster only. An ambiguous module, an
 // unrelated target or an explicit request to wait stays a separate job.
-function destination(text: string, members: Member[], linked?: string) {
+function destination(db: Journal, text: string, members: Member[], linked?: string) {
   const ids = Array.from(
     text.matchAll(/(?:@worker[:：]|worker\s+)([a-f0-9]{8}(?:-[a-f0-9-]{27})?)(?![a-z0-9-])/gi),
     (m) => m[1]?.toLowerCase(),
@@ -110,7 +110,7 @@ function destination(text: string, members: Member[], linked?: string) {
   if (ids.length > 1 || (!explicit && /@worker[:：]/i.test(text))) return;
   let files: string[] = [];
   try {
-    const target = requestedTarget(text);
+    const target = requestedTarget(text, () => db.get('workspace', 'index') ?? []);
     if (target?.create) return;
     if (target) files = targetFiles(target);
   } catch {
@@ -199,7 +199,7 @@ function matching(db: Journal, trust: number, queued: ProductRun, target: Produc
     input.text.length > limit
   )
     return;
-  return destination(input.text, team.members, linked);
+  return destination(db, input.text, team.members, linked);
 }
 
 export function registerFollowUp(db: Journal, job: ProductRun, trust: number, follow: NonNullable<FollowUp>) {

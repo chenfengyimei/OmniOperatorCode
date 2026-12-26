@@ -108,7 +108,7 @@ export function prepareBuild(
   host?: { journal: Journal; mainReport: boolean; tuning?: import('./connections.js').TurnTuning },
 ) {
   const journal = host?.journal;
-  const requested = recheck ? recheck.target : requestedTarget(message);
+  const requested = recheck ? recheck.target : requestedTarget(message, () => index);
   const namedText = requested && plainName(requested.file) ? requested : undefined;
   const target = recheck?.files[0]?.[0] ?? namedText?.file ?? starterFile(requestBody(message));
   const config = declaration(directory, p.id, target);
@@ -152,17 +152,24 @@ export function prepareBuild(
         )))
   )
     throw new TargetError('TARGET_SCOPE');
-  // A temporary group is limited to files named by the current request.
-  // Preserve every explicit project declaration and its original check.
+  // The automatically chosen entry point is a default, not an extra
+  // target. Bind even a single explicitly named source to its own check.
+  // Preserve every manual declaration and its original check.
   const group =
-    requested?.additional &&
+    requested &&
+    !namedText &&
+    (requested.additional || !config.writable.includes(requested.file)) &&
     journal &&
     !config.starter &&
     managedDeclaration(cfg) &&
     ownsDefault(journal, directory, raw)
       ? targetFiles(requested)
       : undefined;
-  const groupCheck = group && groupSuite(group);
+  const single = group?.length === 1 ? group[0] : undefined;
+  const groupCheck =
+    single && checkable.test(single) && !testEntry.test(single)
+      ? checkSuite(single, true)
+      : group && groupSuite(group);
   if (
     group &&
     (!groupCheck ||

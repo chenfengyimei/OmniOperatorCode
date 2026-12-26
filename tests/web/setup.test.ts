@@ -548,6 +548,10 @@ test('automatic build setup scans once, binds a source check and renews only its
     mkdirSync(join(path, 'src'));
     write(join(path, 'check.mjs'), 'throw Error("unrelated")');
     write(join(path, 'a.js'), 'export const a=1;');
+    write(join(path, 'lib.py'), '# ' + '分页'.repeat(5000) + '\nvalue = 1\n');
+    write(join(path, 'empty.js'), '');
+    write(join(path, 'data.json'), '{}');
+    write(join(path, 'a.js与lib.js'), 'export const literal = true;');
     write(join(path, 'src', 'index.js'), 'export const index=1;');
     write(join(path, 'src', 'index.test.js'), 'throw Error("test")');
     const change = { action: 'prepareBuild', stamp: selected.stamp, key: randomUUID() } as const;
@@ -575,6 +579,70 @@ test('automatic build setup scans once, binds a source check and renews only its
       covered: ['a.js', 'src/index.js'],
       tools: 5,
     });
+    for (const mode of ['build', 'work'] as const) {
+      for (const name of ['a.js', 'lib.py']) {
+        const text = '修改 ' + name;
+        expect(await call({ ...group, mode, text })).toMatchObject({
+          issue: 'none',
+          files: [name],
+          required: [name],
+          writable: [name],
+          covered: [name],
+          tools: 3,
+        });
+        const chat = await call<{ id: string; revision: number }>({
+          action: 'create',
+          key: randomUUID(),
+          title: 'Explicit target',
+        });
+        const { id } = await call<{ id: string }>({
+          action: 'submit',
+          session: chat.id,
+          revision: chat.revision,
+          key: randomUUID(),
+          mode,
+          text,
+        });
+        expect((await p.run(id).result(AbortSignal.timeout(5000))).state).toBe('approval');
+        const [approval] = await p.approvals();
+        expect(approval).toMatchObject({
+          id,
+          scope: {
+            spec: {
+              files: [name],
+              writable: [name],
+              suite: {
+                program: name === 'a.js' ? 'node' : 'python',
+                args: expect.arrayContaining(['./' + name]),
+                shell: false,
+              },
+            },
+          },
+        });
+        if (!approval) throw Error('missing approval');
+        await p.decide(id, approval.revision, 'reject');
+      }
+    }
+    expect(await call({ ...group, text: '修改a.js和src/index.js' })).toMatchObject({
+      issue: 'none',
+      writable: ['a.js', 'src/index.js'],
+      covered: ['a.js', 'src/index.js'],
+    });
+    expect(await call({ ...group, text: '修改a.js与lib.js' })).toMatchObject({ issue: 'ambiguous' });
+    expect(await call({ ...group, text: '修改“a.js与lib.js”' })).toMatchObject({
+      issue: 'none',
+      writable: ['a.js与lib.js'],
+    });
+    for (const other of [
+      'src/index.test.js',
+      'missing.js',
+      'check.mjs',
+      'empty.js',
+      'data.json',
+      '../a.js',
+    ]) {
+      expect(await call({ ...group, text: '修改 ' + other })).toMatchObject({ issue: 'scope' });
+    }
     for (const other of ['src/index.test.js', 'missing.js', 'check.mjs']) {
       expect(await call({ ...group, text: '修改 a.js 和 ' + other })).toMatchObject({ issue: 'scope' });
     }
@@ -585,11 +653,27 @@ test('automatic build setup scans once, binds a source check and renews only its
     expect(refreshed.state).toBe('prepare');
     await call({ ...change, stamp: refreshed.stamp, key: randomUUID() });
     expect(read()).toMatchObject({ index: 2, files: ['src/index.js'], writable: ['src/index.js'] });
+    const automatic = readFileSync(file, 'utf8');
     write(file, JSON.stringify({ ...read(), expires: 123 }));
     const manual = await status();
     expect(manual.state).toBe('manual');
     await expect(call({ ...change, stamp: manual.stamp, key: randomUUID() })).rejects.toThrow('CONFLICT');
     expect(read().expires).toBe(123);
+    write(file, automatic);
+    const manualOptions = await call<BuildOptions>({ action: 'buildOptions' });
+    const check = manualOptions.check;
+    if (check === null) throw Error('missing default check');
+    await call({
+      action: 'configureBuild',
+      key: randomUUID(),
+      stamp: manualOptions.stamp,
+      duration: 'day',
+      files: [check],
+      writable: [check],
+      check,
+    });
+    expect(await call({ ...group, text: '修改 a.js' })).toMatchObject({ issue: 'scope' });
+    expect(await call(group)).toMatchObject({ issue: 'scope' });
   }));
 
 test.each(['fresh', 'indexed', 'README'])(

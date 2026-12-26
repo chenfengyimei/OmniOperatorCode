@@ -73,6 +73,21 @@ assert.deepEqual(requestedTarget('创建一个“报告.txt”'), { file: '报�
 assert.equal(requestedTarget('更新官网，保留邮箱 hello@example.com'), undefined);
 const pair = requestedTarget('修改 a.js 和 b.js');
 assert.deepEqual(pair, { file: 'a.js', create: false, additional: ['b.js'] });
+for (const joiner of ['和', '及', '与'])
+  assert.deepEqual(requestedTarget('修改a.js' + joiner + 'b.js'), pair);
+assert.deepEqual(requestedTarget('修改a.js和界面/b.js及核心.js'), {
+  file: 'a.js',
+  create: false,
+  additional: ['界面/b.js', '核心.js'],
+});
+const literal = () => [{ file: 'a.js和b.js' }];
+assert.throws(() => requestedTarget('修改a.js和b.js', literal), /TARGET_AMBIGUOUS/);
+assert.deepEqual(requestedTarget('修改“a.js和b.js”', literal), { file: 'a.js和b.js', create: false });
+assert.throws(() => requestedTarget('修改a.js和../b.js'), /TARGET_SCOPE/);
+assert.deepEqual(requestedTarget('修改a.js\n\n[Source reference {}]\n修改b.js和c.js'), {
+  file: 'a.js',
+  create: false,
+});
 assert.equal(targetMismatch(pair, ['b.js', 'a.js']), undefined);
 assert.equal(targetMismatch(pair, ['a.js']), 'TARGET_MISMATCH');
 assert.equal(targetMismatch(target, ['index.html'], content), 'TARGET_MISMATCH');
@@ -189,11 +204,19 @@ try {
     () => {},
     'default',
   );
+  const named = {
+    file: 'lib.js',
+    text: '修改 lib.js',
+    original: 'export const version = 1;',
+    content: 'export const version = 2;',
+    note: '模块版本更新为 2。',
+  };
   syntheticExecutor({
     text,
     file,
     note,
     content,
+    edits: [named],
     attempt: (recheck) => {
       if (recheck) rechecks++;
       else builds++;
@@ -308,6 +331,46 @@ try {
   }
   assert.equal(modelCalls, 3);
   assert.equal(builds, 5);
+  fault = '';
+  writeFileSync(join(path, named.file), named.original);
+  db.atomic(() => publishIndex(db, p, inventory(path)));
+  configureBuild(
+    db,
+    p,
+    directory,
+    { files: [0], writable: [0], check: 0, stamp: setupView(db, p, directory).stamp, duration: 'hour' },
+    () => {},
+    'default',
+  );
+  const jobId = db.atomic(() =>
+    coordinator.submit(
+      { project, session, key: randomUUID(), mode: 'build', text: named.text },
+      undefined,
+      undefined,
+      true,
+    ),
+  );
+  const revised = await approve(jobId);
+  assert.equal(revised.state, 'completed', JSON.stringify(revised));
+  assert.deepEqual(db.need('disclosure', jobId).spec.files, [named.file]);
+  const verify = db.atomic(() =>
+    verifyCandidate(db, p, jobId, treeDigest([[named.file, named.content]]), randomUUID(), (a, b) =>
+      coordinator.get(coordinator.submit(a, b)),
+    ),
+  );
+  const verifiedChange = await approve(verify.id);
+  assert.equal(verifiedChange.state, 'completed', JSON.stringify(verifiedChange));
+  for (const kind of ['apply', 'undo']) {
+    const ticket = doAction({ action: 'prepare', kind, run: jobId });
+    assert.deepEqual(ticket.files, [named.file]);
+    doAction({ action: 'confirm', ticket: ticket.id, digest: ticket.digest });
+    assert.equal(
+      readFileSync(join(path, named.file), 'utf8'),
+      kind === 'apply' ? named.content : named.original,
+    );
+    assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), page);
+  }
+  assert.equal(modelCalls, 3);
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );

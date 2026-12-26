@@ -492,7 +492,7 @@ export function coordinator(
         prior[0] &&
         /^(?:继续|接着做|再试一次|重试|continue|retry)[。.！!\s]*$/i.test(text.trim())
       ) {
-        const previous = requestedTarget(prior[0].input);
+        const previous = requestedTarget(prior[0].input, () => db.get('workspace', 'index') ?? []);
         if (previous && !targetFiles(previous).every((file) => work.spec.writable.includes(file)))
           throw new TargetError('TARGET_SCOPE');
       }
