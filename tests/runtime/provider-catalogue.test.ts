@@ -205,6 +205,22 @@ const anthropic = [
   { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 4 } },
   { type: 'message_stop' },
 ];
+test('Anthropic accepts long Unicode tool fragments within the RT07 character limit', async () => {
+  const parts = ['{"after":"' + '🌲'.repeat(6000), '🌊'.repeat(3000) + '"}'];
+  vi.stubGlobal('fetch', async () =>
+    response([
+      ...anthropic.slice(0, 5),
+      ...parts.map((partial_json) => ({
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'input_json_delta', partial_json },
+      })),
+      ...anthropic.slice(7),
+    ]),
+  );
+  const result = await gate('anthropic').decide(request, signal);
+  expect(result.message.calls?.[0]?.arguments).toBe(parts.join(''));
+});
 test('Anthropic Messages converts system, text, fragmented tools and final cache usage into a single decision', async () => {
   const fetch = vi.fn(async (_url: URL, _init: RequestInit) => response(anthropic));
   vi.stubGlobal('fetch', fetch);

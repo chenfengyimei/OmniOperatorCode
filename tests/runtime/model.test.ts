@@ -5,6 +5,23 @@ import { serve, sse } from './http.ts';
 import { calls, mock, answer, request, usage } from './fixtures.ts';
 const policy = { binding: 'local', allow: () => true };
 const signal = new AbortController().signal;
+test('fragmented calls use the same Unicode length as RT04 and RT07', async () => {
+  const prefix = '{"after":"' + '🌲'.repeat(9000);
+  const suffix = 'x'.repeat(16384 - Array.from(prefix).length - 2) + '"}';
+  const send = (tail: string) =>
+    gateway(
+      mock(() => [
+        { kind: 'call', index: 0, id: 'unicode', name: 'edit', arguments: prefix },
+        { kind: 'call', index: 0, arguments: tail },
+        ...calls().slice(-3),
+      ]),
+      policy,
+    ).decide(request, signal);
+  const result = await send(suffix);
+  expect(result.message.calls?.[0]?.arguments).toBe(prefix + suffix);
+  await expect(send('x' + suffix)).rejects.toThrow('LIMIT');
+});
+
 test('HTTP SSE assembles interleaved calls, separate usage and result messages', async () => {
   const local = await serve((_, res) =>
     sse(res, [

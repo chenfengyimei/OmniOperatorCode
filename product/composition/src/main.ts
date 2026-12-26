@@ -9,7 +9,7 @@ import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-
 
 import type { TurnTuning } from './connections.js';
 import { attachHistory, type PromptContext } from './model-context.js';
-import { creationTarget } from './build-files.js';
+import { creationTarget, fitsEditArguments } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
@@ -176,7 +176,7 @@ export function engineeringSource(
     scope?.files.length === 1 && scope.writable.length === 1 && scope.writable[0] === 'index.html';
   // Only carry sizes to an already permitted correction on the same read.
   // Rejected source text and arguments never enter the next prompt.
-  let previousEdit: { digest: string; index: number; size?: number } | undefined;
+  let previousEdit: { digest: string; index: number; size?: number; overflow?: true } | undefined;
   return {
     model: s.model,
     async *stream(req, signal) {
@@ -460,14 +460,17 @@ export function engineeringSource(
             if (
               corrections &&
               previousEdit?.digest === observed.digest &&
-              previousEdit.index === observed.index &&
-              previousEdit.size !== undefined &&
-              previousEdit.size > maxLength
-            )
-              system.content +=
-                ' Your last after was ' +
-                previousEdit.size +
-                ' characters and exceeded this limit. Split the replacement into sequential edits instead of dropping requested content.';
+              previousEdit.index === observed.index
+            ) {
+              if (previousEdit.overflow)
+                system.content +=
+                  ' The previous edit exceeded 16384 characters after JSON escaping and binding the read. Use a smaller unique before and split after into sequential edits. Re-read after each edit.';
+              else if (previousEdit.size !== undefined && previousEdit.size > maxLength)
+                system.content +=
+                  ' Your last after was ' +
+                  previousEdit.size +
+                  ' characters and exceeded this limit. Split the replacement into sequential edits instead of dropping requested content.';
+            }
           }
         }
         parameters.properties.expected = { type: 'string', enum: ['observed'] };
@@ -563,7 +566,12 @@ export function engineeringSource(
           // The original, unmodified argument is still checked by the runtime.
         }
         const expanded = expandObservation(raw, observed, whole);
-        if (expanded !== raw) {
+        if (expanded !== raw && !fitsEditArguments(expanded)) {
+          // Keep the original call and usage intact. Its unbound "observed"
+          // fails the host's digest schema before submission, allowing the
+          // normal metered correction without dispatching a partial edit.
+          previousEdit.overflow = true;
+        } else if (expanded !== raw) {
           // RT07 requires at least one payload field on each call frame.
           for (const f of calls) f.arguments = '';
           const first = calls[0];

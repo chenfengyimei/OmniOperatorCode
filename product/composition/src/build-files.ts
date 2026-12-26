@@ -8,6 +8,9 @@ import { maxTeamSize } from '@omnioperator/wb-contracts';
 import { type BuildTarget, plainName } from './build-target.js';
 
 export const maxBuildFileBytes = caps.chunk;
+// RT04/RT07 maxLength applies to the escaped JSON in the tool call.
+export const fitsEditArguments = (raw: string) =>
+  raw.length <= 16384 || (raw.length <= 32768 && Array.from(raw).length <= 16384);
 // Include the persisted candidate envelope in the vault's 4 MiB limit.
 export const fitsCandidate = (files: readonly (readonly string[])[]) =>
   Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= 4 * 1024 * 1024;

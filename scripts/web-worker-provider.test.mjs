@@ -873,6 +873,30 @@ try {
     const expanded = JSON.parse(await rewrite(objective));
     assert.equal(expanded.before, original);
     assert.equal(expanded.expected, textDigest(original));
+    // The provider call fits, but the local expansion of before and the
+    // digest would exceed RT04. Keep the original unbound for correction.
+    const escaped = '<html><body>' + '"'.repeat(1900) + '</body></html>';
+    const large = JSON.stringify({ ...compact, after: '"'.repeat(6500) });
+    assert.equal(await rewrite(objective, escaped, textDigest(escaped), large), large);
+    messages.push({
+      role: 'user',
+      content:
+        'The last call to "edit" failed argument validation before submission. Use a single valid call.',
+    });
+    const revised = await step(['edit'], call('edit', compact), site);
+    assert.match(body.messages[0].content, /exceeded 16384 characters after JSON escaping/);
+    assert.equal(JSON.parse(revised[0].arguments).expected, textDigest(escaped));
+    assert.equal(JSON.parse(revised[0].arguments).before, escaped);
+    assert.equal(JSON.parse(revised[0].arguments).after, next);
+    const unicode = { ...compact, after: '🌲'.repeat(9000) };
+    assert.deepEqual(
+      JSON.parse(await rewrite(objective, original, textDigest(original), JSON.stringify(unicode))),
+      {
+        ...unicode,
+        before: original,
+        expected: textDigest(original),
+      },
+    );
     assert.equal(
       replaceExact(original, {
         path: page,

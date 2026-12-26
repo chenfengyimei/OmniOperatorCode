@@ -180,6 +180,22 @@ test.skipIf(process.platform === 'win32')(
         } while (offset < Buffer.byteLength(original));
         expect(full).toBe(original);
         const before = submitted;
+        // A shorthand that could not be bound to a digest must fail at
+        // planning, before there is an operation to submit or recover.
+        expect(() =>
+          catalog.plan(
+            [
+              {
+                id: 'unbound',
+                name: 'edit',
+                arguments: JSON.stringify({ file, before: 'last', after: 'new', expected: 'observed' }),
+              },
+            ],
+            scope.tools,
+            'run',
+            step,
+          ),
+        ).toThrow('INVALID');
         expect(
           await perform('edit', { file, before: 'last', after: 'end', expected: hash('stale') }, 'denied'),
         ).toMatchObject({ code: 'CONFLICT' });
@@ -195,7 +211,12 @@ test.skipIf(process.platform === 'win32')(
         const latest = await perform('read', { file });
         expect(latest.digest).toBe(first.digest);
         await perform('edit', { file, before: 'first', after: 'initial', expected: latest.digest });
-        const changed = original.replace('first', 'initial').replace('last', replacement);
+        const updated = original.replace('first', 'initial').replace('last', replacement);
+        const symbols = '🌲'.repeat(9000);
+        const seen = await perform('read', { file });
+        expect(seen.digest).toBe(textDigest(updated));
+        await perform('edit', { file, before: 'initial', after: symbols, expected: seen.digest });
+        const changed = updated.replace('initial', symbols);
         const restored = storage.restore(key, scope);
         expect(new Map(restored.files).get(file)).toBe(changed);
         expect(await perform('test', { suite: 'unit' })).toMatchObject({

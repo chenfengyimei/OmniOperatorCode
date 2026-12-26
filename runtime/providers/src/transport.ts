@@ -366,6 +366,7 @@ function anthropicParser(stream: boolean): EventParser {
       active = undefined;
       blockIndex++;
       if (current.kind !== 'tool_use') return [];
+      ensure(Array.from(current.args).length <= 16384, 'LIMIT');
       return [
         validate('rt07', {
           kind: 'call',
@@ -385,7 +386,9 @@ function anthropicParser(stream: boolean): EventParser {
     if (active.kind === 'tool_use') {
       ensure(delta['type'] === 'input_json_delta' && typeof delta['partial_json'] === 'string');
       active.args += delta['partial_json'];
-      ensure(active.args.length <= 16384, 'LIMIT');
+      // A Unicode character can occupy two UTF-16 code units. Bound the
+      // buffer now and check the complete value once at content_block_stop.
+      ensure(active.args.length <= 2 * 16384, 'LIMIT');
     } else ensure(active.kind === 'thinking' || active.kind === 'redacted_thinking');
     return [];
   };

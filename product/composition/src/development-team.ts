@@ -11,7 +11,7 @@ import { automaticDelegation, type Delegation, subagents } from './subagent.js';
 import { type RecordStep, writeStep } from './team-records.js';
 import { type Assignment, type Reserve, runTeam, type TeamRuntime } from './team-tasks.js';
 import { type Member, roster } from './worker-directory.js';
-import { fitsCandidate, maxBuildFileBytes } from './build-files.js';
+import { fitsCandidate, fitsEditArguments, maxBuildFileBytes } from './build-files.js';
 
 type Join = (
   snapshots: { base: FileEntry[]; current: FileEntry[]; incoming: FileEntry[] },
@@ -72,7 +72,7 @@ function proposal(raw: string, files: string[], base: FileEntry[], join: Join) {
       'DENIED',
     );
     const edit = { expected: textDigest(text), before, after };
-    requireThat(JSON.stringify({ ...edit, file }).length <= 16384, 'BUDGET');
+    requireThat(fitsEditArguments(JSON.stringify({ ...edit, file })), 'BUDGET');
     const updated = replaceExact(text, { path: file, ...edit });
     requireThat(updated.trim() && Buffer.byteLength(updated) <= maxBuildFileBytes, 'BUDGET');
     next.set(file, updated);

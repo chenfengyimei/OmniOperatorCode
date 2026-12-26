@@ -17,7 +17,9 @@ export async function assemble(
   delta?: (text: string) => void,
 ): Promise<Decision> {
   const pieces = new Map<number, Call>();
+  const argumentSizes = new Map<number, number>();
   let text = '',
+    characters = 0,
     done = false,
     end: string | undefined,
     usage: Usage | undefined,
@@ -32,7 +34,8 @@ export async function assemble(
       switch (f.kind) {
         case 'text': {
           text += f.text;
-          ensure(text.length <= 65536, 'LIMIT');
+          characters += Array.from(f.text ?? '').length;
+          ensure(characters <= 65536, 'LIMIT');
           // Keep a trailing incomplete token private. Publish only screened text.
           const tail = text.slice(published);
           const safeEnd = Math.max(
@@ -57,7 +60,11 @@ export async function assemble(
           }
           part.name += f.name ?? '';
           part.arguments += f.arguments ?? '';
-          ensure(part.name.length <= 64 && part.arguments.length <= 16384, 'LIMIT');
+          // Each RT07 fragment is well formed. Count Unicode code points
+          // once per fragment, matching JSON Schema even across many deltas.
+          const size = (argumentSizes.get(i) ?? 0) + Array.from(f.arguments ?? '').length;
+          ensure(part.name.length <= 64 && size <= 16384, 'LIMIT');
+          argumentSizes.set(i, size);
           pieces.set(i, part);
           break;
         }

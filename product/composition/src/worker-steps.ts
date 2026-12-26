@@ -4,7 +4,7 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
-import { checkSuite, creationTarget, groupSuite, starterContent } from './build-files.js';
+import { checkSuite, creationTarget, fitsEditArguments, groupSuite, starterContent } from './build-files.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -73,7 +73,7 @@ export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry
           ordinal,
           call,
           hash: digest(JSON.parse(raw)),
-          ...(call.name === 'edit' && raw.length <= 16384 && { edit: raw }),
+          ...(call.name === 'edit' && fitsEditArguments(raw) && { edit: raw }),
         };
       } catch {
         // Invalid or incomplete calls have no attributable result.

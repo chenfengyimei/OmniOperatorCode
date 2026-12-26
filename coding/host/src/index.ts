@@ -104,8 +104,10 @@ function spec(name: Name) {
             type: 'string',
             // RT04 keeps one call below its 16,384 character wire limit. Larger files
             // are handled as several exact edits with a fresh digest each.
-            maxLength: k === 'after' ? 10000 : 4096,
-            minLength: k === 'after' ? 0 : 1,
+            // CP10 requires a full digest. Reject unbound provider shorthand
+            // during pure argument validation, before issuing an intent.
+            maxLength: k === 'expected' ? 64 : k === 'after' ? 10000 : 4096,
+            minLength: k === 'expected' ? 64 : k === 'after' ? 0 : 1,
           },
         ]),
         ...(name === 'read'
