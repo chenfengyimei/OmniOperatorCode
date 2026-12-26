@@ -3,7 +3,13 @@ import type { Allocation, Budget, Goal, Plan, Profile, Task, Acceptance } from '
 import type { Store } from '@omnioperator/project-store';
 import type { Handle, Observation } from '@omnioperator/owa-adapters';
 import { workerFacts, workerBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
-import { assessWork, matchedProgress, type WorkScope, type WorkSnapshot } from './progress.js';
+import {
+  assessWork,
+  executionReceipts,
+  matchedProgress,
+  type WorkScope,
+  type WorkSnapshot,
+} from './progress.js';
 import type { Validator } from './evidence.js';
 
 export interface WorkAuthority {
@@ -306,6 +312,7 @@ export function workStore(
       return { ...result, valid };
     },
   };
+  executionReceipts.set(guarded, forValidation);
   function describe(s: Dispatch, valid: (t: Task) => boolean, goalId: string) {
     const goal = s.reg.getGoal(goalId),
       plan = s.reg.getPlan(goalId);
@@ -437,7 +444,6 @@ export function workStore(
     maySummarize,
     capture,
     confirm,
-    forValidation,
     guarded,
     describe,
     finish,

@@ -11,6 +11,7 @@ import {
   type WorkerOutput,
 } from '@omnioperator/ow-contracts';
 import type { Observation } from '@omnioperator/owa-adapters';
+import { executionReceipts } from './progress.js';
 export interface Validator {
   id: string;
   version: string;
@@ -29,7 +30,6 @@ export function evidence(
   files: ReturnType<typeof vault>,
   verifier: Validator,
   allowed: (a: Allocation) => boolean,
-  forValidation?: (t: Task, a: Allocation, all: Observation['operations']) => Observation['operations'],
 ) {
   const { owner, projectId, now } = db;
   function artifact(id: string, reader = owner) {
@@ -67,7 +67,7 @@ export function evidence(
       all = db.need<Observation['operations']>('receipts', a.id);
     ensure(a.state === 'settled' && a.generation === t.generation && allowed(a), 'DENIED');
     ensure(verifier.author !== a.id && verifier.author !== t.profile, 'SELF_REVIEW');
-    const operations = forValidation ? forValidation(t, a, all) : all;
+    const operations = executionReceipts.get(verifier)?.(t, a, all) ?? all;
     const result = verifier.verify(structuredClone({ task: t, allocation: a, output, operations }));
     const proof = files.write(result.content);
     const ok =
