@@ -1,9 +1,9 @@
 import { callFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { clearSession } from '@omnioperator/rt-session';
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { RuntimeFault, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
 import { mock, answer, calls, port, settled } from './fixtures.ts';
-import { fixture } from './runner.ts';
+import { clock, fixture } from './runner.ts';
 
 const editParameters = {
   edit: JSON.stringify({
@@ -291,6 +291,52 @@ test('waiting approval releases loop, cancellation checks the existing operation
     expect(cancelled).toBe(true);
     expect(f.run(id).view.state).toBe('cancelled');
   } finally {
+    await f.close();
+  }
+});
+
+test('an expired tool still waiting after cancellation stops polling until the original receipt arrives', async () => {
+  vi.useFakeTimers();
+  const time = vi.spyOn(clock, 'now').mockImplementation(() => Date.now());
+  const attempts: string[] = [];
+  const checks: { key: string; cancel: boolean }[] = [];
+  let confirmed = false;
+  const f = fixture(
+    mock(() => calls('read')),
+    {
+      async submit(key) {
+        attempts.push(key);
+        return { state: 'waiting', operationId: 'op' };
+      },
+      async inspect(key, id, cancel) {
+        checks.push({ key, cancel });
+        return confirmed ? settled(id) : { state: 'waiting', operationId: 'op' };
+      },
+    },
+    { stepMs: 100, requestMs: 100 },
+  );
+  try {
+    const id = f.runner.submit('waiting');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-approval');
+    await vi.advanceTimersByTimeAsync(125);
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'waiting-review', reason: 'TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checks).toEqual([{ key: attempts[0], cancel: true }]);
+    expect(f.run(id).pending).toBeDefined();
+    expect(f.book.read().audit).toContainEqual(expect.objectContaining({ kind: 'tool', code: 'TIMEOUT' }));
+    confirmed = true;
+    f.runner.wake();
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'TIMEOUT' });
+    expect(f.run(id).pending).toBeUndefined();
+    expect(attempts).toHaveLength(1);
+    expect(checks).toHaveLength(2);
+    expect(checks[1]?.key).toBe(attempts[0]);
+  } finally {
+    time.mockRestore();
+    vi.useRealTimers();
     await f.close();
   }
 });

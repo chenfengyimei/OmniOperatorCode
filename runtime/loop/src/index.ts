@@ -447,6 +447,14 @@ export class Runner {
       off();
       this.#active = undefined;
     }
+    // An inspection that started after the deadline already requested
+    // cancellation. A still-pending receipt cannot be settled or resubmitted,
+    // and polling it every 125 ms would keep the session alive indefinitely.
+    const overdue = status === 'waiting' && left <= 0;
+    if (overdue) {
+      status = 'review';
+      reviewCode = 'TIMEOUT';
+    }
     book.change((d, emit) => {
       const r = get(d, id);
       if (status !== 'settled') {
@@ -460,7 +468,7 @@ export class Runner {
             status === 'review' ? reviewCode : undefined,
           );
         if (r.view.state !== previous || r.view.reason !== reason) {
-          if (status === 'review' && boundary.signal.aborted)
+          if (status === 'review' && (boundary.signal.aborted || overdue))
             d.audit.push({ runId: id, step: r.view.step, at: clock.now(), kind: 'tool', code: reviewCode });
           emit(id, 'state');
         }
