@@ -330,6 +330,9 @@ export type Instrument = {
   available?: () => number;
   credential?: () => string;
   failure?: (reason: string) => void;
+  // Opens one bounded continuation segment after settled receipts. It never
+  // replays an earlier tool call or changes the approved scope.
+  continue?: () => boolean;
   started: () => void;
   usage: (n: number) => void;
   valid: () => boolean;

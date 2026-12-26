@@ -540,6 +540,7 @@ export function coordinator(
       draft = '';
     let modelFailure: string | undefined;
     let requestLimit = false;
+    let continuationSegments = 0;
     let summary: string | undefined;
     let sentLength = 0;
     const auxiliary = new Map<string, number | null>();
@@ -711,6 +712,38 @@ export function coordinator(
           // partial stream, other HTTP errors or a build keep their holds.
           if (!work && rejected && started === 1 && known === 0 && !draft) known = 1;
         },
+        continue: () => {
+          if (!work || continuationSegments >= 2 || started !== known || closed || abort.signal.aborted)
+            return false;
+          if (!configured() || !project().trusted || project().revision !== p.revision) return false;
+          if (db.get('bridge-lost', run.id)) return false;
+          const operations = db
+            .list<{ id?: string; result?: { effect?: string }; state?: string }>('operation')
+            .filter((item) => item.id === run.id);
+          if (operations.some((item) => item.state === 'unknown' || item.result?.effect === 'unknown')) return false;
+          // Keep a full segment reserve for the next model calls. A small
+          // remainder must stop before the provider request, preserving the
+          // settled charge and its exact reason.
+          if (reserved - tokens < Math.min(8192, auxiliaryTokens)) return false;
+          continuationSegments++;
+          db.atomic(() => {
+            db.put('run-continuation', run.id + ':' + continuationSegments, {
+              run: run.id,
+              segment: continuationSegments,
+              requests: started,
+              tokens,
+              at: db.now(),
+            });
+            db.event({
+              kind: 'run.continued',
+              subject: run.id,
+              run: run.id,
+              session: run.session,
+              revision: get(run.id).revision,
+            });
+          });
+          return true;
+        },
         valid: () =>
           !closed &&
           configured() &&
@@ -720,10 +753,15 @@ export function coordinator(
         started: () => {
           requireThat(started === known, 'BUDGET');
           if (started + auxiliary.size >= (work ? limits.requests : 1)) {
-            // This refusal occurs before the next provider request. It
-            // explains why we stopped, not whether earlier writes settled.
-            requestLimit = !!work;
-            throw Error('BUDGET');
+            // Open a bounded continuation segment only after the previous
+            // request and every recorded tool result have settled. The same
+            // isolated host and approved scope remain in force.
+            if (!(work && meter.continue?.())) {
+              // This refusal occurs before the next provider request. It
+              // explains why we stopped, not whether earlier writes settled.
+              requestLimit = !!work;
+              throw Error('BUDGET');
+            }
           }
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
