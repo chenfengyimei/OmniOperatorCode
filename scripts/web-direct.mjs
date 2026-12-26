@@ -221,6 +221,39 @@ try {
     await ready(copy);
     assert.equal(copy.url(), page.url());
     assert.equal(web.list().filter((row) => row.claimed).length, 2);
+    // Simulate an actual lost pagehide, with a second live tab in the same
+    // browser. A plain reload must replace only the orphaned page grant.
+    const lostRelease =
+      engine === 'chromium' && (await copy.evaluate(() => !!window.navigation?.currentEntry?.key));
+    if (lostRelease) {
+      const prior = web.list().find((row) => row.id !== id && row.claimed);
+      assert(prior);
+      let dropped = 0;
+      let replacements = 0;
+      const drop = async (route) => {
+        const req = route.request();
+        const { body, connection } = req.postDataJSON();
+        if (connection === prior.id && body.action === 'lock') {
+          dropped++;
+          return route.abort('connectionreset');
+        }
+        if (body.action === 'pair' && req.headers()['x-omni-reconnect']) replacements++;
+        return route.continue();
+      };
+      await context.route(origin + '/workbench/v1', drop);
+      try {
+        await copy.reload();
+        await ready(copy);
+      } finally {
+        await context.unroute(origin + '/workbench/v1', drop);
+      }
+      assert.equal(dropped, 1);
+      assert.equal(replacements, 1);
+      const live = web.list();
+      assert(live.some((p) => p.id === id && p.claimed));
+      assert(!live.some((p) => p.id === prior.id), 'Lost release left an orphaned direct page');
+      assert.equal(live.filter((p) => p.claimed).length, 2);
+    }
     await copy.goto('about:blank');
     await copy.close();
     await page.bringToFront();
@@ -395,6 +428,7 @@ try {
         copy: 'same browser only',
         reopen: 'plain address after last tab',
         expiredHandoff: 'recovered',
+        lostRelease: lostRelease ? 'recovered, peer retained' : 'not tested',
         native: 'simulated cancel, accept and reconnect',
         earlyLink: app ? 'not tested' : 'auto-connected',
         noNavigation: app ? 'not tested' : 'reloaded',

@@ -49,6 +49,12 @@ function entryId() {
   const value = window.navigation?.currentEntry?.id;
   return value && uuid.test(value) ? value : undefined;
 }
+// Unlike the one-use transfer id, this key survives replaceState on reload.
+// It can only identify an abandoned page inside the same browser grant.
+function navigationKey() {
+  const value = window.navigation?.currentEntry?.key;
+  return value && uuid.test(value) ? value : undefined;
+}
 async function handshake(manual: boolean) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -134,6 +140,8 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     instance = meta.instance as string;
   const nonce = response.headers.get('X-Omni-Reconnect');
   const supported = !manual && !!nonce && /^[0-9a-f]{64}$/.test(nonce) && meta.versions.includes('1.11.0');
+  const trackPage = supported && minor >= 36 && response.headers.get('X-Omni-Navigation') === '1';
+  const replacing = trackPage && resume ? navigationKey() : undefined;
   if (confirm && (!nativePairing() || !supported || launch)) throw Error('UNAVAILABLE');
   const enrolling = !!launch || !!confirm;
   let browser: BrowserAccess | undefined;
@@ -224,6 +232,8 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     // order. The pre-signed pagehide release must work at any point in time.
     const serial = sequence !== undefined && body.action !== 'lock' ? String(++sequence) : undefined;
     if (serial) headers['X-Omni-Sequence'] = serial;
+    const navigation = reconnect ? replacing : serial && trackPage ? navigationKey() : undefined;
+    if (navigation) headers['X-Omni-Navigation'] = navigation;
     if (body.action !== 'pair' || reconnect)
       headers['X-Omni-Proof'] = hex(
         await crypto.subtle.sign(
@@ -237,6 +247,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
               (reload ? 'reload ' + reload + '\n' : serial ? 'sequence ' + serial + '\n' : '') +
               (identity ? 'browser ' + identity + '\n' : '') +
               (reconnect ? 'challenge ' + reconnect + '\n' : '') +
+              (navigation ? 'navigation ' + navigation + '\n' : '') +
               (leave ? 'leave\n' : '') +
               raw,
           ),

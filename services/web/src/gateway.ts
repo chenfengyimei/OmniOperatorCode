@@ -564,8 +564,10 @@ export async function startWeb(options: {
             !options.notice &&
             req.headers['x-omni-reconnect'] === '1' &&
             (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin')
-          )
+          ) {
             res.setHeader('X-Omni-Reconnect', sessions.challenge());
+            res.setHeader('X-Omni-Navigation', '1');
+          }
           return json({
             instance: sessions.instance,
             version: '1.0.0',
@@ -667,6 +669,7 @@ export async function startWeb(options: {
       const sequence = req.headers['x-omni-sequence']?.toString();
       const browser = req.headers['x-omni-browser']?.toString();
       const challenge = req.headers['x-omni-reconnect']?.toString();
+      const navigation = req.headers['x-omni-navigation']?.toString();
       const leave = req.headers['x-omni-leave']?.toString();
       const confirm = req.headers['x-omni-confirm']?.toString();
       if (confirm !== undefined) {
@@ -703,9 +706,16 @@ export async function startWeb(options: {
               isCurrentVersion(e.version)) &&
             e.instance === sessions.instance &&
             e.build === build &&
-            [launch, reload, sequence, browser, challenge, leave, req.headers['x-omni-proof']].every(
-              (v) => v === undefined,
-            ),
+            [
+              launch,
+              reload,
+              sequence,
+              browser,
+              challenge,
+              navigation,
+              leave,
+              req.headers['x-omni-proof'],
+            ].every((v) => v === undefined),
         );
         const code = sessions.consume(confirm);
         ensure(preferred && projects.get(preferred.scope.id) === preferred, 'UNAVAILABLE');
@@ -757,6 +767,7 @@ export async function startWeb(options: {
         ...(sequence !== undefined ? { sequence } : {}),
         ...(browser !== undefined ? { browser } : {}),
         ...(challenge !== undefined ? { challenge } : {}),
+        ...(navigation !== undefined ? { navigation } : {}),
         ...(leave !== undefined ? { leave } : {}),
       });
       if ('response' in message) {

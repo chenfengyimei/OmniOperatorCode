@@ -13,7 +13,11 @@ export class RepeatedWrite extends Error {}
 // Only launcher windows that negotiate sequenced, signed traffic use this
 // window. Never forget an old packet merely because its ID has aged out.
 const span = 4096;
-type Sequence = { high: number; slots: Map<number, { sequence: number; id: string }> };
+type Sequence = {
+  high: number;
+  slots: Map<number, { sequence: number; id: string }>;
+  navigation?: string;
+};
 const freshSequence = (): Sequence => ({ high: 0, slots: new Map() });
 // The browser key may only introduce a fresh page key on this gateway.
 // It cannot sign workbench commands or widen the original launch scope.
@@ -49,8 +53,10 @@ type Entry = {
   sequence?: string;
   browser?: string;
   challenge?: string;
+  navigation?: string;
   leave?: string;
 };
+const navigationId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 function importKey(raw: string) {
   ensure(/^04[0-9a-f]{128}$/.test(raw));
   return createPublicKey({
@@ -66,7 +72,7 @@ function authenticate(
   raw: Buffer,
   entry: Entry,
 ) {
-  const { reload, sequence, browser, challenge, leave } = entry;
+  const { reload, sequence, browser, challenge, navigation, leave } = entry;
   const prefix =
     origin +
     '\nPOST\n' +
@@ -75,6 +81,7 @@ function authenticate(
     (reload ? 'reload ' + reload + '\n' : sequence ? 'sequence ' + sequence + '\n' : '') +
     (browser ? 'browser ' + browser + '\n' : '') +
     (challenge ? 'challenge ' + challenge + '\n' : '') +
+    (navigation ? 'navigation ' + navigation + '\n' : '') +
     (leave ? 'leave\n' : '');
   ensure(
     signature &&
@@ -115,7 +122,7 @@ const supportsSetup = (e: Envelope) =>
   isCurrentVersion(e.version);
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
-function reserve(p: Page, e: Envelope, value: string | undefined) {
+function reserve(p: Page, e: Envelope, value: string | undefined, navigation?: string) {
   const direct = p.direct;
   if (value === undefined) {
     ensure(!direct?.sequence && p.requests.size < 24000);
@@ -142,6 +149,7 @@ function reserve(p: Page, e: Envelope, value: string | undefined) {
     if (prior) p.requests.delete(prior.id);
     stream.slots.set(slot, { sequence, id: e.request });
     stream.high = Math.max(stream.high, sequence);
+    if (navigation && sequence >= stream.high) stream.navigation = navigation;
   }
   p.requests.set(e.request, 'used');
 }
@@ -295,7 +303,15 @@ export function pairing(build: string, now: () => number, notice?: (code: string
   ) {
     checkClock();
     ensure(e.build === build && e.instance === instance, 'VERSION');
-    const { launch: proof, reload, sequence, browser, challenge: nonce, leave } = entry;
+    const { launch: proof, reload, sequence, browser, challenge: nonce, navigation, leave } = entry;
+    if (navigation !== undefined)
+      ensure(
+        !notice &&
+          e.version === '1.36.0' &&
+          navigationId.test(navigation) &&
+          (sequence !== undefined ||
+            (browser !== undefined && nonce !== undefined && e.body.action === 'pair')),
+      );
     if (browser !== undefined || nonce !== undefined) {
       ensure(
         !notice && supportsSetup(e) && proof === undefined && reload === undefined && leave === undefined,
@@ -328,9 +344,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       ensure(!reload && e.body.action === 'pair' && guardedClear && /^[a-f0-9]{64}$/.test(proof));
     if (reload !== undefined)
       ensure(
-        (e.body.action === 'pair' || e.body.action === 'lock') &&
-          guardedClear &&
-          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(reload),
+        (e.body.action === 'pair' || e.body.action === 'lock') && guardedClear && navigationId.test(reload),
       );
     const id = e.connection;
     if (e.body.action === 'pair') {
@@ -341,18 +355,33 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       const rows = list();
       const previous = reload && rows.find((r) => pages.get(r.id)?.direct?.transfer?.entry === reload);
       let registered: BrowserGrant | undefined;
+      let orphan: string | undefined;
       if (browser && nonce) {
         registered = browsers.get(browser);
         ensure(registered && challenges.has(nonce), 'LOCKED');
         ensure(e.body.publicKey !== browser);
         authenticate(registered.key, origin, signature, raw, entry);
         consume(nonce);
+        if (navigation) {
+          // A browser reconnect may retire only its own page whose last
+          // sequenced request recorded the same navigation key. A copied URL
+          // receives a different key and never evicts a live peer.
+          const matches = rows.filter((row) => {
+            const page = pages.get(row.id);
+            return (
+              page?.claimed &&
+              page.direct?.browser === registered &&
+              page.direct?.sequence?.navigation === navigation
+            );
+          });
+          if (matches.length === 1) orphan = matches[0]?.id;
+        }
       } else ensure(!signature);
       ensure(proof || previous || registered || notice, 'LOCKED');
       // The manual challenge limit must not lock out a signed refresh or
       // consume the budget of another browser on the same gateway.
       if (!proof && !previous && !registered) ensure(++count <= 12);
-      ensure(rows.length < 16 || previous, 'BUDGET');
+      ensure(rows.length < 16 || previous || orphan, 'BUDGET');
       ensure(!current(id) && e.request !== id);
       const key = importKey(e.body.publicKey);
       let code: string;
@@ -386,6 +415,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           browser: registered,
           resumed: true,
         };
+        if (orphan) pages.delete(orphan);
       } else if (previous) {
         const old = current(previous.id);
         ensure(old?.direct?.transfer && old.claimed && old.mode, 'LOCKED');
@@ -442,7 +472,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
       }
       return { response: { locked: true } };
     }
-    reserve(p, e, sequence);
+    reserve(p, e, sequence, navigation);
     if (e.body.action === 'claim') {
       ensure(!p.claimed);
       if (browser) {

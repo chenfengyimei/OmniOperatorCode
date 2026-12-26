@@ -43,6 +43,7 @@ function fixture() {
     if (entry.sequence) lines.push('sequence ' + entry.sequence);
     if (entry.browser) lines.push('browser ' + entry.browser);
     if (entry.challenge) lines.push('challenge ' + entry.challenge);
+    if (entry.navigation) lines.push('navigation ' + entry.navigation);
     if (entry.leave) lines.push('leave');
     const signature = entry.launch
       ? undefined
@@ -106,6 +107,35 @@ test('new pages need a fresh signed challenge and a new page key, claim and proj
   const opened = packet(tab, { action: 'open' }, { sequence: '4' }, tab, scope)();
   expect(() => opened.finish?.({ generation: 8 })).toThrow('LOCKED');
   expect(introduce(identity())).toThrow('LOCKED');
+});
+
+test('a same-browser reconnect retires only the page that lost its signed pagehide release', () => {
+  const f = fixture();
+  f.launch();
+  const navigation = randomUUID();
+  // Record the navigation key on the old page's sequenced stream.
+  f.packet(f.first, { action: 'projects' }, { sequence: '2', navigation }, f.first, {
+    version: '1.36.0',
+  })();
+  const challenge = f.host.challenge();
+  const replacement = identity();
+  const paired = f.packet(
+    replacement,
+    { action: 'pair', publicKey: replacement.publicKey },
+    { browser: f.browser.publicKey, challenge, navigation },
+    f.browser,
+    { version: '1.36.0' },
+  )();
+  expect(paired).toMatchObject({ direct: true, sequenced: true });
+  expect(f.host.list()).toHaveLength(1);
+  // The browser registration remains available for the new page to claim.
+  const pending = f.packet(replacement, { action: 'claim' }, { sequence: '1' })();
+  if (!('validate' in pending) || !pending.validate) throw Error('missing verification');
+  pending.validate();
+  expect(pending).toMatchObject({ response: { mode: 'work', waiting: false } });
+  expect(f.host.list().filter((p) => p.claimed)).toEqual([
+    expect.objectContaining({ id: replacement.connection, claimed: true }),
+  ]);
 });
 
 test.each(['leave', 'lock', 'revoke', 'forget', 'rollback', 'stop'])('browser access after %s', (action) => {
