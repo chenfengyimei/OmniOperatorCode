@@ -92,10 +92,10 @@ export function requestWorkers(
     return false;
   const team = roster(db, trust, run.id);
   if (!team || team.members.length <= policy.workers) return false;
-  // Keep the planning call, integration, checks and final response funded.
+  // An offer only changes concurrency. Historical call counts have no effect.
   const requested = team.members.length;
   const expires = Math.min(db.now() + 120000, spec.expires - 1000);
-  if (requested + 1 + parentRequests(spec, requested) > policy.requests || expires <= db.now()) return false;
+  if (expires <= db.now()) return false;
   const request: Request = {
     run: run.id,
     revision: run.revision,

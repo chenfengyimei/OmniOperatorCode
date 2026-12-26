@@ -54,8 +54,8 @@ const reasons: Record<string, [string, string]> = {
     'The required tools or model requests exceed the current allowance. Split the task. No work started.',
   ],
   REQUEST_LIMIT: [
-    '本轮模型请求次数已用完，任务尚未完成。可以在设置的预算中心调整每轮请求上限。',
-    'This turn reached its model request limit before completing the task. Adjust the per-turn limit in the budget center in Settings.',
+    '此前任务达到旧版请求上限。请继续未完成的工作。',
+    'This task stopped at a previous request limit. Resume the remaining work.',
   ],
   TARGET_COVERAGE: [
     '当前检查未覆盖指定文件。请在项目设置中选择相符的检查。尚未派工。',

@@ -126,7 +126,7 @@ pnpm start --project ../omni-demo
 
 - **追踪一次改动**　[主会话](docs/specifications/WEB.md#super-的派工和回复)展示派工和回报。进入 [Worker 会话](docs/specifications/WEB.md#查看-worker-会话)可逐条展开[工具调用](docs/specifications/WEB.md#会话中的工具调用和-markdown)，也能从[代码差异](docs/specifications/WEB.md#在变更中看代码)引用某一行继续讨论。
 - **延续任务**　在原主会话用 `@worker:前八位ID` 指定已有 Worker，或说「新任务」另派。想调整正在进行的工作，可以[引导下一步](docs/specifications/WEB.md#运行中发送消息)，已提交的工具操作会继续执行。
-- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结共享本轮请求额度，默认 12 次，可调为 6 至 32 次。临时增加并发不会提高请求、Token 或费用上限。
+- **控制开销**　[预算中心](docs/specifications/WEB.md#预算中心)默认允许 5 名 Worker 并发，每名 Worker 最多同时运行 5 个子代理。派工、调查、开发和总结按实际用量计费，Worker 不会因固定的模型请求次数停止。临时增加并发不会提高 Token 或费用上限。
 - **调整会话**　推理强度优先使用供应商提供的档位。1M 模型的上下文滑条提供 300k、600k、800k 和 1M 四档。设置中填 `0` 跟随滑条，填 `55.5k` 使用 55,500 Token。[上下文说明](docs/specifications/WEB.md#草稿和上下文)
 
 ## 权限与当前边界

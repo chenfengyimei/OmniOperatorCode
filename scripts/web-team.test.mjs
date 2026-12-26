@@ -816,11 +816,11 @@ import {
 const target = { file: 'a.js', additional: ['b.js', 'c.js', 'd.js'] };
 assert.equal(parentRequests({ target }, 1), 10);
 assert.equal(parentRequests({ target, mainReport: true }, 4), 5);
-for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'legacy', 'insufficient']) {
+for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'legacy', 'oldLimit']) {
   let now = Date.now();
   db = openJournal(':memory:', project, () => now);
   const policy = { ...budgetCenter(db).policy, workers: 1, ask: choice !== 'disabled' };
-  if (choice === 'insufficient') policy.requests = 6;
+  if (choice === 'oldLimit') policy.requests = 6;
   const job = {
     id: randomUUID(),
     key: randomUUID(),
@@ -843,7 +843,7 @@ for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'l
       mainReport: true,
       expires: now + 300000,
     });
-  const expected = ['approve', 'decline', 'timeout'].includes(choice);
+  const expected = ['approve', 'decline', 'timeout', 'oldLimit'].includes(choice);
   assert.equal(request(), expected);
   assert.equal(request(), false);
   if (expected) {
@@ -853,7 +853,7 @@ for (const choice of ['approve', 'decline', 'timeout', 'disabled', 'ordered', 'l
       session,
       run: job.id,
       revision: 1,
-      decision: choice,
+      decision: choice === 'oldLimit' ? 'decline' : choice,
     };
     assert.equal(pendingBudget(db, job).requested, 2);
     assert.throws(() => decideBudget(db, 1, { ...command, revision: 2 }));

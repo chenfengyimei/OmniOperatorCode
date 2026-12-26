@@ -230,12 +230,11 @@ try {
         meter.usage(262144 - 100 - (fault === 'small-balance' ? 16384 : 8192));
       }
       if (decisions === 1) return;
-      // Super has spent its planning call. Leave four developer calls and
-      // the real tool-free Main summary funded at the minimum policy.
-      if (!spec.direct) assert.equal(meter.reserve('unfunded-research'), undefined);
+      // The previous per-turn field can no longer stop a healthy Worker.
+      if (!spec.direct) assert(meter.available() > 0);
       for (let i = 1; i < decisions; i++) {
         meter.started();
-        meter.usage(100);
+        meter.usage(decisions > 32 ? 8000 : 100);
       }
     },
     attempt: (recheck) => {
@@ -426,7 +425,7 @@ try {
   for (const [direct, count, expected, calls] of [
     [false, 5, 6, 4],
     [true, 4, 4, 4],
-    [false, 6, 6, 4],
+    [false, 6, 7, 5],
   ]) {
     decisions = count;
     const next = await approve(submit(direct));
@@ -435,12 +434,8 @@ try {
     assert.equal(db.need('charge', next.id).state, 'settled');
     assert.equal(modelCalls, calls);
     const reply = buildAnswer(db, next, db.need('input', next.id), trust);
-    assert(reply.includes(count === 5 ? summary : note), reply);
-    if (count === 6) {
-      assert(reply.includes('**Worker**'));
-      assert(!db.get('main-report', next.id));
-      assert(!coordinator.context(session).at(-1).answer.includes(note));
-    }
+    assert(reply.includes(direct ? note : summary), reply);
+    if (!direct) assert.equal(db.need('main-report', next.id).text, summary);
   }
   // Over 4k characters and over 16 KiB, still within the selected 32k
   // window and the original hold. A long request must retain Main's answer.
@@ -450,16 +445,25 @@ try {
   note = brief + '🌊'.repeat(2048 - Array.from(brief).length);
   const detailed = await approve(submit());
   assert.equal(detailed.state, 'completed', JSON.stringify(detailed));
-  assert.equal(modelCalls, 5);
+  assert.equal(modelCalls, 6);
   assert.equal(db.need('charge', detailed.id).requests, 2);
   assert.equal(db.need('main-report', detailed.id).text, summary);
   assert(buildAnswer(db, detailed, db.need('input', detailed.id), trust).includes(summary));
   // A settled run with just 16k left cannot afford this exact prompt.
   // Keep the original and the complete, attributed Worker note locally.
   fault = 'small-balance';
+  const settings = db.need('settings', 'model');
+  const current = coordinator.usage();
+  db.atomic(() =>
+    db.put('settings', 'model', {
+      ...settings,
+      tokens: current.tokens + current.unknown + current.reserved + 262144,
+    }),
+  );
   const limited = await approve(submit());
+  db.atomic(() => db.put('settings', 'model', settings));
   assert.equal(limited.state, 'completed');
-  assert.equal(modelCalls, 5);
+  assert.equal(modelCalls, 6);
   assert.equal(db.need('charge', limited.id).requests, 2);
   assert.equal(db.need('charge', limited.id).state, 'settled');
   assert.equal(db.need('input', limited.id).text, text);
@@ -473,7 +477,7 @@ try {
   assert.equal(db.need('main-report', short.id).text, summary);
   assert.equal(db.need('charge', short.id).requests, 3);
   assert.equal(db.need('charge', short.id).state, 'settled');
-  assert.equal(modelCalls, 6);
+  assert.equal(modelCalls, 7);
   fault = '';
   decisions = 6;
   for (const unsafe of [urlReply, '已经部署到线上并写回项目。', '请查看 /Users/test/secret.txt']) {
@@ -484,14 +488,15 @@ try {
     assert(!reply.includes(unsafe) && !reply.includes('**Worker**') && reply.includes(file));
   }
   note = brief;
-  decisions = 7;
-  const stopped = await approve(submit());
-  assert.equal(stopped.state, 'review');
-  assert.equal(stopped.reason, 'REQUEST_LIMIT');
-  assert.equal(db.need('charge', stopped.id).requests, 6);
-  assert.equal(db.need('charge', stopped.id).state, 'settled');
-  assert.equal(modelCalls, 6);
-  assert(!db.get('candidate', stopped.id));
+  decisions = 44;
+  const continued = await approve(submit());
+  assert.equal(continued.state, 'completed', JSON.stringify(continued));
+  const billed = db.need('charge', continued.id);
+  assert.equal(billed.requests, 45);
+  assert.equal(billed.tokens, 100 + 43 * 8000 + 40);
+  assert.equal(billed.state, 'settled');
+  assert.equal(db.need('main-report', continued.id).text, summary);
+  assert(db.get('candidate', continued.id));
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );

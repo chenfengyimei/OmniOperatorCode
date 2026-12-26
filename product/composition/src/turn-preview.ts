@@ -4,7 +4,6 @@ import type { Journal } from '@omnioperator/product-store';
 import { type TurnPreview, turnPreview, type WebCommand } from '@omnioperator/wb-contracts';
 import { TargetError } from './build-target.js';
 import { type Connections, turnTuning } from './connections.js';
-import { budgetCenter } from './dispatch-budget.js';
 import { buildCapacity, prepareBuild, requiredRequests } from './engineering.js';
 import { investigation, isInvestigation } from './investigation.js';
 import { modelCheck } from './settings.js';
@@ -44,7 +43,7 @@ export function previewTurn(
     const read = inspect
       ? investigation(db, project, b.text, direct, availableInput(model, usage, tuning.window), tuning.window)
       : undefined;
-    const budget = turnBudget(model, usage, view.kind, read?.consultation);
+    const budget = turnBudget(model, usage, view.kind, read?.consultation, tuning.window);
     view.tokens = budget.tokens;
     view.cost = budget.cost;
     if (read) {
@@ -78,7 +77,6 @@ export function previewTurn(
         requests: requiredRequests(spec, b.text),
         available: perRun.tools,
       });
-      if (view.requests > budgetCenter(db).policy.requests) view.issue = 'budget';
       if (!assessment.fits) view.issue = assessment.issues.includes('coverage') ? 'coverage' : 'budget';
     }
     if (view.issue === 'none' && !budget.fits) view.issue = 'budget';

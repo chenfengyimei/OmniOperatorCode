@@ -1172,11 +1172,7 @@ function ProjectSettings({
           <Icon name="meter" />
           <span>
             <b>{en ? 'Budget center' : '预算中心'}</b>
-            <small>
-              {en
-                ? 'Worker limits, model requests, tokens and costs'
-                : '并发调度、模型请求、Token 和费用上限'}
-            </small>
+            <small>{en ? 'Worker concurrency, tokens and costs' : '并发调度、Token 和费用上限'}</small>
           </span>
           <button type="button" className="outline" onClick={() => open('budget')}>
             {en ? 'Edit budget' : '调整预算'}
@@ -1218,7 +1214,7 @@ function DispatchSettings({
     const policy = {
       workers: Number(data.get('workers')),
       subagents: Number(data.get('subagents')),
-      requests: Number(data.get('requests')),
+      requests: view.policy.requests,
       ask: data.has('ask'),
     };
     work(true);
@@ -1279,13 +1275,6 @@ function DispatchSettings({
                   view.maxTeamSize,
                   en ? 'Set to 0 to disable' : '设为 0 可关闭子代理',
                 ],
-                [
-                  'requests',
-                  en ? 'Model calls per task' : '每轮模型请求上限',
-                  view.minRequests,
-                  view.maxRequests,
-                  en ? 'Shared by the whole team' : '调度、开发、子代理和总结共用',
-                ],
               ] as const
             ).map(([name, label, min, max, hint]) => (
               <Field key={name} label={label} hint={hint}>
@@ -1336,7 +1325,7 @@ function DispatchSettings({
               onClick={(e) => {
                 const form = e.currentTarget.form;
                 if (!form) return;
-                for (const name of ['workers', 'subagents', 'requests', 'ask'] as const) {
+                for (const name of ['workers', 'subagents', 'ask'] as const) {
                   const field = form.elements.namedItem(name);
                   if (field instanceof HTMLInputElement) {
                     if (name === 'ask') field.checked = view.defaults.ask;

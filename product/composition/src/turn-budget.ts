@@ -1,8 +1,8 @@
 import type { ProductUsage } from '@omnioperator/pd-contracts';
 import type { ModelBinding } from '@omnioperator/wb-contracts';
 
-// Up to eight private single-step requests fit inside the existing
-// engineering hold, leaving room for planning, integration and reporting.
+// Reservation sizes, never per-task spending limits.
+export const engineeringLeaseMs = 3600000;
 export const auxiliaryTokens = 20480;
 export const changeTokens = 262144;
 
@@ -13,9 +13,17 @@ export function turnBudget(
   usage: ProductUsage,
   kind: 'inspect' | 'change' | 'verify',
   consultation = 16384,
+  window = changeTokens,
 ) {
-  const tokens = kind === 'verify' ? 0 : kind === 'change' ? changeTokens : Math.max(16384, consultation);
-  const cost = Math.ceil((tokens * model.rate) / 1000000) + (kind === 'change' ? 64 : 0);
+  // A change turn reserves the selected model window. The old fixed
+  // 262,144-token reservation made a 600k/800k/1M context appear available in
+  // the UI while the first large response was rejected by the product meter.
+  // The reservation is still a project hold and can be extended later when a
+  // worker needs another model window.
+  const initial = availableInput(model, usage, kind === 'change' ? window : changeTokens);
+  const tokens =
+    kind === 'verify' ? 0 : kind === 'change' ? Math.max(16384, initial) : Math.max(16384, consultation);
+  const cost = Math.ceil((tokens * model.rate) / 1000000);
   const fits =
     usage.tokens + usage.unknown + usage.reserved + tokens <= model.tokens && usage.cost + cost <= model.cost;
   return { tokens, cost, fits };
@@ -30,4 +38,20 @@ export function availableInput(model: ModelBinding, usage: ProductUsage, window:
       model.rate > 0 ? Math.floor(((model.cost - usage.cost) * 1000000) / model.rate) : model.tokens,
     ),
   );
+}
+
+// Already reserved cost is included in usage. Only reserve the difference
+// of the rounded totals. Unknown charges are never credited back.
+export function extendHold(
+  model: ModelBinding,
+  usage: ProductUsage,
+  held: { tokens: number; cost: number },
+  increment: number,
+) {
+  const extra = availableInput(model, usage, increment);
+  if (!extra) return;
+  const tokens = held.tokens + extra;
+  const cost = Math.ceil((tokens * model.rate) / 1000000);
+  if (usage.cost - held.cost + cost > model.cost) return;
+  return { tokens, cost };
 }

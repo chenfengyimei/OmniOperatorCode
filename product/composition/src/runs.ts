@@ -17,14 +17,7 @@ import { blocksNewBuild } from './build-recovery.js';
 import { requestedTarget, TargetError, targetFiles } from './build-target.js';
 import { type Connections, runModel, type Selection, type TurnTuning, turnTuning } from './connections.js';
 import { taskGroups } from './development-team.js';
-import {
-  budgetCenter,
-  dispatchLimits,
-  expireBudget,
-  parentRequests,
-  pendingBudget,
-  requestWorkers,
-} from './dispatch-budget.js';
+import { budgetCenter, expireBudget, pendingBudget, requestWorkers } from './dispatch-budget.js';
 import type { prepareBuild } from './engineering.js';
 import { environmentLimit, environmentView } from './environment.js';
 import { conversationHistory, localHistory } from './history.js';
@@ -46,7 +39,14 @@ import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest } from './turn-approval.js';
-import { auxiliaryTokens, availableInput, changeTokens, turnBudget } from './turn-budget.js';
+import {
+  auxiliaryTokens,
+  availableInput,
+  changeTokens,
+  engineeringLeaseMs,
+  extendHold,
+  turnBudget,
+} from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -269,7 +269,10 @@ export function coordinator(
         state: 'pending',
         action: work || inspection ? 'execute' : 'disclose',
         digest: hash,
-        expires: db.now() + 300000,
+        expires:
+          work && !work.spec.verification
+            ? Math.min(work.spec.expires, db.now() + engineeringLeaseMs)
+            : db.now() + 300000,
       });
       db.put('approval', run.id, a);
       db.put('disclosure', run.id, {
@@ -531,7 +534,7 @@ export function coordinator(
       const current = worker + text;
       if (conversation && !main.fitsConsultation(conversation, current, tuning.window))
         throw new TargetError('MODEL_CONTEXT');
-      const cap = work ? Math.min(tuning.window, changeTokens) : availableInput(s, usage(), tuning.window);
+      const cap = availableInput(s, usage(), tuning.window);
       const overhead = promptBytes(current + suffix) + (work ? 12288 : main.consultationReserve);
       projection = packHistory(prior, Math.max(0, cap - overhead));
       const past = projection.history.join('');
@@ -542,18 +545,18 @@ export function coordinator(
       historyUnits = past.length;
       if (work?.spec.context) work.spec.context.historyUnits = historyUnits;
     }
-    const limits = dispatchLimits(db, run.id);
-    const protectedCalls = work ? parentRequests(work.spec, taskGroups(work.spec, input.text).length) : 0;
-    if (work && engineering && !check) {
-      engineering.requireCapacity(work.spec, s);
-      if (engineering.requiredRequests(work.spec, input.text) > limits.requests)
-        throw new TargetError('TARGET_BUDGET');
-    }
+    if (work && engineering && !check) engineering.requireCapacity(work.spec, s);
     const {
       tokens: reserved,
       cost,
       fits,
-    } = turnBudget(s, usage(), check ? 'verify' : work ? 'change' : 'inspect', consultation);
+    } = turnBudget(
+      s,
+      usage(),
+      check ? 'verify' : work ? 'change' : 'inspect',
+      consultation,
+      tuning.window,
+    );
     requireThat(fits, 'BUDGET');
     if (work && !check && requestWorkers(db, run, input.text, work.spec)) return;
     if ((work || readOnly) && !disclosure(run, text, s, work, readOnly?.inspection)) return;
@@ -568,7 +571,6 @@ export function coordinator(
       known = 0,
       draft = '';
     let modelFailure: string | undefined;
-    let requestLimit = false;
     let summary: string | undefined;
     let sentLength = 0;
     const auxiliary = new Map<string, number | null>();
@@ -655,11 +657,7 @@ export function coordinator(
           // Keep them out of the review state reserved for unknown external
           // effects, while preserving whether the worker made no progress or
           // stopped before its required check.
-          const reason =
-            requestLimit && (error.reason === 'NO_PROGRESS' || error.reason === 'NO_CHANGE')
-              ? 'REQUEST_LIMIT'
-              : error.reason;
-          sealStopped(db, change(r, 'failed', { reason }), p.revision);
+          sealStopped(db, change(r, 'failed', { reason: error.reason }), p.revision);
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||
@@ -668,13 +666,7 @@ export function coordinator(
           change(r, 'review', {
             reason:
               modelFailure ??
-              (requestLimit
-                ? 'REQUEST_LIMIT'
-                : db.get('bridge-lost', run.id)
-                  ? 'BRIDGE_LOST'
-                  : work
-                    ? 'REVIEW'
-                    : 'MODEL_INTERRUPTED'),
+              (db.get('bridge-lost', run.id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
           });
         else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });
@@ -689,12 +681,33 @@ export function coordinator(
         return false;
       }
     }
+    // Reserve in increments so a long development session can continue
+    // across many model windows. Re-read project spend before each increase.
+    const outstanding = () => [...auxiliary.values()].filter((x) => x === null).length * auxiliaryTokens;
+    const remaining = (room = tuning.window) => {
+      const used = tokens + outstanding();
+      if (
+        work &&
+        !check &&
+        charge.tokens - used < room &&
+        !closed &&
+        !abort.signal.aborted &&
+        get(run.id).state === 'running'
+      ) {
+        const extra = extendHold(s, usage(), charge, Math.max(changeTokens, room));
+        if (extra) {
+          charge.tokens = extra.tokens;
+          charge.cost = extra.cost;
+          db.atomic(() => db.put('charge', run.id, charge));
+        }
+      }
+      return charge.tokens - used;
+    };
     try {
       const context: PromptContext = {
         tuning,
         history: projection.history,
-        remaining: () =>
-          reserved - tokens - [...auxiliary.values()].filter((x) => x === null).length * auxiliaryTokens,
+        remaining,
         measure: (request, removed, input) => {
           const clipped = Math.max(0, removed - projection.excerpts);
           const report: Measurement = {
@@ -713,14 +726,11 @@ export function coordinator(
       };
       const meter = {
         context,
-        // Planning, integration, checks and reporting use the same hold.
-        // Only start research that leaves the module proposals funded.
+        // Retain room for the final development decision and Main report.
         available: () => {
-          if (!work) return 0;
-          const pending = [...auxiliary.values()].filter((x) => x === null).length;
-          const calls = limits.requests - started - auxiliary.size - protectedCalls;
-          const capacity = Math.floor((reserved - tokens - 81920) / auxiliaryTokens) - pending;
-          return Math.max(0, Math.min(calls, capacity));
+          if (!work || check) return 0;
+          const protect = Math.min(81920, tuning.window + 8192);
+          return Math.max(0, Math.floor((remaining(protect + auxiliaryTokens) - protect) / auxiliaryTokens));
         },
         reserve: (key: string, protect = 0) => {
           if (!meter.valid() || auxiliary.has(key) || meter.available() <= protect) return;
@@ -732,7 +742,7 @@ export function coordinator(
               requireThat(auxiliary.get(key) === null && Number.isSafeInteger(n) && n >= 0, 'DENIED');
               auxiliary.set(key, n);
               tokens += n;
-              requireThat(tokens <= reserved, 'BUDGET');
+              requireThat(tokens + outstanding() <= charge.tokens, 'BUDGET');
             },
           };
         },
@@ -751,21 +761,14 @@ export function coordinator(
           get(run.id).state === 'running',
         started: () => {
           requireThat(started === known, 'BUDGET');
-          if (started + auxiliary.size >= (work ? limits.requests : 1)) {
-            // The request budget is the user's configured hard limit. A
-            // settled tool receipt never authorizes an extra provider call.
-            // Continuing requires a new user turn with a fresh approval and
-            // budget, so this stop cannot silently overspend the current turn.
-            requestLimit = !!work;
-            throw Error('BUDGET');
-          }
+          requireThat((work ? !check : started === 0) && remaining() > 0, 'BUDGET');
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
         },
         usage: (n: number) => {
           known++;
           tokens += n;
-          requireThat(known === started && tokens <= reserved, 'BUDGET');
+          requireThat(known === started && tokens + outstanding() <= charge.tokens, 'BUDGET');
         },
       };
       const guidance =
@@ -775,11 +778,7 @@ export function coordinator(
               p.revision,
               run,
               cancel,
-              () =>
-                !abort.signal.aborted &&
-                meter.valid() &&
-                started === known &&
-                started + auxiliary.size < limits.requests,
+              () => !abort.signal.aborted && meter.valid() && started === known,
             )
           : undefined;
       let answer: string | FailedTest;
@@ -801,14 +800,7 @@ export function coordinator(
           if (facts.mismatch) throw new engineering.BuildStopped(facts.mismatch);
           // One tool-free Main response, using the original approval and
           // remaining metered allowance. No retries or separate reservation.
-          if (
-            work.spec.mainReport &&
-            !binding.direct &&
-            started > 0 &&
-            started === known &&
-            started + auxiliary.size < limits.requests &&
-            !modelFailure
-          ) {
+          if (work.spec.mainReport && !binding.direct && started > 0 && started === known && !modelFailure) {
             try {
               const ticket = db.need<ProductApproval>('approval', run.id);
               const budget = Math.min(20000, Math.min(ticket.expires, work.spec.expires) - Date.now());

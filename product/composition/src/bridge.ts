@@ -20,13 +20,14 @@ import {
   prepareTeam,
 } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
-import { channel, checksum, executionRenewals, receiveReceipt, type pins } from './link.js';
+import { channel, checksum, executionRenewals, type pins, receiveReceipt } from './link.js';
 import { engineeringOutputLimit, engineeringSource } from './main.js';
 import { projectMcp } from './mcp.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { sendSnapshot } from './snapshot.js';
 import { approvalDigest } from './turn-approval.js';
+import { engineeringLeaseMs } from './turn-budget.js';
 import { type FailedTest, proofSnapshot } from './verification.js';
 import { approvedWorkerHistory, observeMessages } from './worker-thread.js';
 
@@ -168,7 +169,7 @@ async function exchange<T>(
   cfg: Config,
   signal: AbortSignal,
   run: (wire: Wire, info: Record<string, unknown>) => Promise<T>,
-  timeoutMs = 305000,
+  timeoutMs = engineeringLeaseMs + 5000,
 ) {
   signal.throwIfAborted();
   const child = launch(cfg);

@@ -91,12 +91,8 @@ export function Preview({
           ? 'Too few tools for all targets. Split the task.'
           : '这次要改的内容太多。你希望先改哪一部分？'
         : en
-          ? 'This task needs at least ' +
-            view.requests +
-            ' model calls. Check calls, tokens and costs in Settings → Budget center.'
-          : '本轮至少需要 ' +
-            view.requests +
-            ' 次模型请求。请在「设置 → 预算中心」检查请求次数、Token 和费用上限。',
+          ? 'Check the remaining project tokens and cost in Settings → Budget center.'
+          : '项目剩余额度不足。请在「设置 → 预算中心」查看 Token 和费用。',
     limit: en
       ? 'This request exceeds the current limits. For long messages, increase the context window or shorten the request.'
       : '输入超过本轮容量。长消息可以调大上下文或缩短需求后发送。',
@@ -168,7 +164,6 @@ export function Preview({
           · {check[view.check]}
         </p>
         <p>
-          {en ? 'Minimum model calls' : '最少模型请求'} {pending ? '…' : view.requests} ·{' '}
           {en ? 'Reservation' : '预留'} {view.tokens.toLocaleString()} Token ·{' '}
           {automatic
             ? en

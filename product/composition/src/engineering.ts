@@ -1,5 +1,3 @@
-import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
-import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,9 +7,10 @@ import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/go
 import { observedActions } from '@omnioperator/coding-pack/project-v1';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
-import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import type { Command } from '@omnioperator/cp-contracts';
+import { type FileEntry, hash, type Scope, treeDigest } from '@omnioperator/cp-core';
 import { createCodingHost } from '@omnioperator/engineering-host';
+import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { type Options, openProject } from '@omnioperator/owa-composition';
@@ -31,19 +30,19 @@ import {
 } from '@omnioperator/protocols/isolation-v4';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import type { Policy } from '@omnioperator/sb-contracts';
 import { directoryPort, openContainer, openJournal } from '@omnioperator/sb-providers';
 import { WorkspaceRegistry } from '@omnioperator/sb-workspace';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
-import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import {
   checkable,
   checkSuite,
   creationTargets,
+  fitsCandidate,
   fixedSuite,
   groupSuite,
   maxBuildFileBytes,
-  fitsCandidate,
   starterBase,
   starterFile,
   testEntry,
@@ -61,7 +60,6 @@ import {
 import { summarizeCases } from './cases.js';
 import { taskGroups, teamDriver } from './development-team.js';
 import { parentRequests } from './dispatch-budget.js';
-import { changeTokens } from './turn-budget.js';
 import {
   boundEngine,
   declaration,
@@ -79,6 +77,7 @@ import { promptBytes, scopeSuffix } from './model-context.js';
 import { observeTask, observeWorker } from './observed-work.js';
 import { recordReview } from './review.js';
 import { materialize, openSource, scope as snapshotScope } from './snapshot.js';
+import { changeTokens, engineeringLeaseMs } from './turn-budget.js';
 import {
   type FailedTest,
   type Recheck,
@@ -411,33 +410,31 @@ export type Instrument = {
   valid: () => boolean;
 };
 
-// The product meter enforces the user's actual request limit. In addition
-// to those calls, a module can read, seek to one exact fragment and edit.
-// Each helper can request one approved check without a paid model decision.
-function executionSlots(files: number) {
-  const members = Math.min(files, maxTeamSize);
-  const synthetic = maxTeamSize + (members > 1 ? 3 * members : 0);
-  return Math.max(maxRequests + synthetic, 8 * members + 16);
-}
+// PD19 can retain 512 operation IDs. Leave the final RT10 steps for
+// reporting and planner exchanges. This bounds an execution, not user spend.
+const executionSlots = 504;
 export function engineeringLimits(
-  s: Pick<ModelSettings, 'provider' | 'rate'>,
-  files = 1,
+  s: Pick<ModelSettings, 'provider' | 'rate'> & Partial<Pick<ModelSettings, 'tokens'>>,
+  _files = 1,
   window = defaults.window,
 ) {
-  const tools = executionSlots(files);
+  const tools = executionSlots;
+  const tokens = s.tokens ?? changeTokens;
   // OW24 is a closed scheduling budget. Only the runtime limits carry the
   // provider's per-response cap, including for the Main planning request.
   const perRun: Options['perRun'] = {
-    tokens: changeTokens,
-    // RT rounds each request up separately. The turn's product hold already
-    // includes rounding headroom. A fixed 16 here cut cheap models off early.
-    costMicros: Math.ceil((changeTokens * s.rate) / 1000000) + maxRequests,
-    steps: Math.min(256, tools + 8),
+    tokens,
+    // RT rounds individual requests up, while PD charges the settled total.
+    costMicros: Math.ceil((tokens * s.rate) / 1000000) + 512,
+    steps: 512,
     tools,
   };
   const limits = {
     ...defaults,
     ...perRun,
+    runMs: engineeringLeaseMs,
+    stepMs: 240000,
+    requestMs: 180000,
     window,
     output: Math.min(engineeringOutputLimit(s.provider), Math.floor(window / 2)),
     parallel: 1,
@@ -471,8 +468,8 @@ export function fitsInstruction(
 
 // Synthetic read/edit decisions consume execution steps, not provider
 // requests. Keep the guest and host on the same bounded frame allowance.
-export function decisionLimit(spec: Pick<Plan['spec'], 'writable'>) {
-  return executionSlots(spec.writable.length);
+export function decisionLimit(_spec: Pick<Plan['spec'], 'writable'>) {
+  return executionSlots;
 }
 export function requiredRequests(spec: Plan['spec'], text: string) {
   const groups = taskGroups(spec, text).length;
@@ -587,10 +584,7 @@ export async function build(
   // immutable snapshot while the later channel read still verifies the same
   // parts and tree digest.
   const initialEntries = pinnedEntries(plan);
-  // The environment declaration remains the outer deadline. A two-minute
-  // process-wide cap made long but bounded projects fail between ordinary
-  // read/edit/test cycles even when their approval was still valid.
-  const expires = Math.min(spec.expires, ticket.expires, Date.now() + 300000);
+  const expires = Math.min(spec.expires, ticket.expires);
   const live = () =>
     Date.now() < expires &&
     !signal.aborted &&

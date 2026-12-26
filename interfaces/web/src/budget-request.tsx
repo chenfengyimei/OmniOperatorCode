@@ -87,10 +87,8 @@ export function BudgetRequest({
         {en
           ? 'Main can work on ' +
             offer.files.length +
-            ' independent modules in parallel. Only this task changes. Request, token and cost limits stay the same.'
-          : '本轮有 ' +
-            offer.files.length +
-            ' 个模块可并行开发。提额仅对本轮有效，不增加请求次数、Token 或费用上限。'}
+            ' independent modules in parallel. Only this task changes. Token and cost limits stay the same.'
+          : '本轮有 ' + offer.files.length + ' 个模块可并行开发。提额仅对本轮有效，不增加 Token 或费用上限。'}
       </p>
       <div className="budget-files">
         {offer.files.map((file) => (
