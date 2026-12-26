@@ -362,6 +362,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-gateway/observation-v1' &&
+        local(target) === 'runtime/gateway/src/observation-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/worker-steps.ts')) ||
       (spec === '@omnioperator/rt-providers/catalogue-v1' &&
         local(target) === 'runtime/providers/src/catalogue-v1.ts' &&
         ['product-host', 'tests'].includes(layer.name)) ||

@@ -35,7 +35,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | rt-events | runtime/events/ | rt-contracts | 游标、订阅和背压 |
 | rt-persistence | runtime/persistence/ | rt-contracts | 私有存储、工作单元和检查点 |
 | rt-model | runtime/model/ | rt-contracts | 模型流组装 |
-| rt-gateway | runtime/gateway/ | rt-contracts, rt-model | 受信模型策略与用量来源 |
+| rt-gateway | runtime/gateway/ | rt-contracts, rt-model | 受信模型策略与用量来源。observation-v1 仅供 product/composition/src/worker-steps.ts 和测试核对已压缩的模型调用参数，不提供原文读取或执行入口 |
 | rt-providers | runtime/providers/ | rt-contracts, rt-gateway | 模型传输和 SSE |
 | rt-context | runtime/context/ | rt-contracts | 上下文选择及摘要 |
 | rt-budget | runtime/budget/ | rt-contracts | 运行预留与结算 |

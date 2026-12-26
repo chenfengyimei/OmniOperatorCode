@@ -14,6 +14,7 @@ const config = {
       '@omnioperator/engineering-host/observations-v1': ['./coding/host/src/observations-v1.ts'],
       '@omnioperator/cp-core/refs-v1': ['./coding/core/src/refs-v1.ts'],
       '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
+      '@omnioperator/rt-gateway/observation-v1': ['./runtime/gateway/src/observation-v1.ts'],
       '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
       '@omnioperator/owa-composition/work-v1': ['./owa/composition/src/work-v1.ts'],
@@ -373,6 +374,17 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(bad.stderr).toContain('[private] runtime/providers');
 });
 
+test('only the Worker detail projection verifies compact model arguments', async () => {
+  const use = "import '@omnioperator/rt-gateway/observation-v1';";
+  const tree = {
+    'runtime/gateway/src/observation-v1.ts': 'export {};',
+    'product/composition/src/worker-steps.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'product/composition/src/main.ts': use });
+  expect(bad.stderr).toContain('[private] product/composition');
+});
 test('only the product engineering assembly binds isolated candidate snapshots', async () => {
   const use = "import '@omnioperator/engineering-host/snapshot-v1';";
   const tree = {

@@ -417,6 +417,17 @@ export class BuildStopped extends Error {
     this.reason = reason;
   }
 }
+export function pinnedEntries({ spec, content, chunks }: Plan): FileEntry[] {
+  const entries: FileEntry[] = content.map((file, i) => {
+    const name = spec.files[i],
+      bytes = chunks.get(file.name);
+    requireThat(name && bytes && hash(['content', name]) === file.name, 'CONFLICT');
+    return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
+  });
+  requireThat(treeDigest(entries) === spec.base, 'CONFLICT');
+  return entries;
+}
+
 export async function build(
   directory: string,
   db: Journal,
@@ -445,13 +456,7 @@ export async function build(
   // parts before opening the container. This lets the guest receive one
   // immutable snapshot while the later channel read still verifies the same
   // parts and tree digest.
-  const initialEntries: FileEntry[] = content.map((file, i) => {
-    const name = spec.files[i],
-      bytes = chunks.get(file.name);
-    requireThat(name && bytes && hash(['content', name]) === file.name, 'CONFLICT');
-    return [name, new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(bytes)];
-  });
-  requireThat(treeDigest(initialEntries) === spec.base, 'CONFLICT');
+  const initialEntries = pinnedEntries(plan);
   // The environment declaration remains the outer deadline. A two-minute
   // process-wide cap made long but bounded projects fail between ordinary
   // read/edit/test cycles even when their approval was still valid.
@@ -690,7 +695,7 @@ export async function build(
           spec,
           instrument.credential,
           instrument.failure,
-          observeMessages(db, id, spec.files, true, instrument.assigned),
+          observeMessages(db, id, spec.files, true, instrument.assigned, initialEntries),
           db.get<{ text: string }>('input', id)?.text ?? objective,
           !spec.verification
             ? approvedWorkerHistory(db, id, objective.slice(spec.context?.historyUnits ?? 0))

@@ -1,4 +1,5 @@
 import type { Conversation, ProductInput, ProductRun } from '@omnioperator/pd-contracts';
+import type { FileEntry } from '@omnioperator/cp-core';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import { objectiveLimit, promptBytes } from './model-context.js';
@@ -74,9 +75,10 @@ export function observeMessages(
   files: readonly string[],
   announceCalls = false,
   assigned?: () => void,
+  base?: readonly FileEntry[],
 ): ObserveWorker {
   const data = fresh();
-  const recorder = stepRecorder(db, id);
+  const recorder = stepRecorder(db, id, base);
   return (role, request, frames) => {
     const at = db.now();
     const prior = data.calls.length;

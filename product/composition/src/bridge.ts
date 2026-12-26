@@ -16,6 +16,7 @@ import {
   decisionLimit,
   type Instrument,
   type Plan,
+  pinnedEntries,
   prepareTeam,
 } from './engineering.js';
 import { declaration, projectPins } from './environment.js';
@@ -487,7 +488,9 @@ export async function remoteBuild(
     spec,
     meter.credential,
     meter.failure,
-    spec.verification ? undefined : observeMessages(db, id, spec.files, false, meter.assigned),
+    spec.verification
+      ? undefined
+      : observeMessages(db, id, spec.files, false, meter.assigned, pinnedEntries(plan)),
     db.get<{ text: string }>('input', id)?.text ?? objective,
     !spec.verification
       ? approvedWorkerHistory(db, id, objective.slice(spec.context?.historyUnits ?? 0))

@@ -2,6 +2,7 @@ import { type FileEntry, replaceExact, textDigest } from '@omnioperator/cp-core'
 import { cleanText, publicPath, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
+import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
 import { checkSuite, creationTarget, groupSuite, starterContent } from './build-files.js';
 import { checksum } from './link.js';
@@ -53,10 +54,13 @@ function codeExcerpt(text: string, limit: number) {
 // Join the NEXT tool response to the exact call made by this developer.
 // Keep only bounded file views. Arguments, IDs, raw output and system messages
 // are never part of the saved detail. A display failure cannot block work.
-export function stepRecorder(db: Journal, run: string) {
+export function stepRecorder(db: Journal, run: string, base?: readonly FileEntry[]) {
   const history: History = { project: db.project, run, steps: {} };
+  // Never reconstruct a page from a live workspace. Keep an in-memory view
+  // of the approved snapshot and advance it only on matching edit receipts.
+  const current = new Map(base);
   const reads = new Map<string, string>();
-  let pending: { id: string; hash: string; ordinal: number; call: Call } | undefined;
+  let pending: { id: string; hash: string; ordinal: number; call: Call; edit?: string } | undefined;
   return {
     sent(ordinal: number, call: Call, id: string, raw: string) {
       pending = undefined;
@@ -64,7 +68,13 @@ export function stepRecorder(db: Journal, run: string) {
       // following exchange can answer this ordinal, even when the ID repeats.
       if (!id) return;
       try {
-        pending = { id, ordinal, call, hash: digest(JSON.parse(raw)) };
+        pending = {
+          id,
+          ordinal,
+          call,
+          hash: digest(JSON.parse(raw)),
+          ...(call.name === 'edit' && raw.length <= 16384 && { edit: raw }),
+        };
       } catch {
         // Invalid or incomplete calls have no attributable result.
       }
@@ -87,15 +97,14 @@ export function stepRecorder(db: Journal, run: string) {
           (call.name !== ref.call.name && !(call.name === 'definition' && ref.call.name === 'symbols'))
         )
           return false;
-        const args = JSON.parse(call.arguments);
+        let args = JSON.parse(call.arguments);
         const receipt = JSON.parse(output.content);
-        if (
-          receipt.callId !== ref.id ||
-          receipt.status !== 'ok' ||
-          receipt.effect === 'unknown' ||
-          digest(args) !== ref.hash
-        )
+        if (receipt.callId !== ref.id || receipt.status !== 'ok' || receipt.effect === 'unknown')
           return false;
+        if (digest(args) !== ref.hash) {
+          if (!ref.edit || !matchesObservation(ref.edit, call.arguments)) return false;
+          args = JSON.parse(ref.edit);
+        }
         const detail: Recorded = { binding: digest(ref.call) };
         const file = ref.call.file;
         if (['symbols', 'definition', 'skill', 'mcp_query'].includes(call.name)) {
@@ -127,30 +136,45 @@ export function stepRecorder(db: Journal, run: string) {
                 !/^[a-f0-9]{64}$/.test(result.digest)
               )
                 return false;
+              const pinned = current.get(file);
+              if (pinned !== undefined) {
+                const bytes = Buffer.from(pinned);
+                if (
+                  bytes.length !== result.total ||
+                  textDigest(pinned) !== result.digest ||
+                  !bytes.subarray(result.offset, result.next).equals(Buffer.from(source))
+                )
+                  return false;
+                // A page boundary can split a sensitive assignment. Screen
+                // the original before saving any substring for display.
+                codeExcerpt(pinned, pinned.length);
+                reads.set(file, pinned);
+              }
               detail.source = source;
             } else {
-              if (textDigest(source) !== result.digest) return false;
+              if (textDigest(source) !== result.digest || (current.has(file) && current.get(file) !== source))
+                return false;
               reads.set(file, source);
+              current.set(file, source);
               detail.source = source;
             }
           } else if (call.name === 'edit') {
             const left = reads.get(file);
             reads.delete(file);
             if (left === undefined) return false;
-            const right = codeExcerpt(
-              replaceExact(left, {
-                path: file,
-                expected: args.expected,
-                before: args.before,
-                after: args.after,
-              }),
-              65536,
-            );
+            const right = replaceExact(left, {
+              path: file,
+              expected: args.expected,
+              before: args.before,
+              after: args.after,
+            });
             if (textDigest(right) !== result.digest) return false;
+            codeExcerpt(right, right.length);
             const spec = db.need<{ spec: Scope }>('disclosure', run).spec;
             if (!spec.writable.includes(file)) return false;
             if (creationTarget(spec) === file && left === starterContent(file)) detail.created = true;
             detail.patch = codeExcerpt(hunk(detail.created ? '' : left, right), 65536);
+            current.set(file, right);
           } else return false;
         } else return false;
         history.steps[ref.ordinal] = detail;

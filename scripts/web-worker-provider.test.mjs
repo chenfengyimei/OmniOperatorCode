@@ -1,6 +1,8 @@
 // Exercise the real provider adapter and host tool selection with an in-memory
 // response. No network, API key, provider account or project is used.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { context as runtimeContext } from '@omnioperator/rt-context';
 import { replaceExact, textDigest } from '@omnioperator/cp-core';
 import { validate } from '@omnioperator/ow-contracts';
 import { openJournal } from '@omnioperator/product-store';
@@ -476,10 +478,19 @@ try {
     // Adjacent batches may recycle an ID. The two edits must still contain
     // just their own ranges. No arguments, MCP output or invalid read is disclosed.
     const run = 'step-check';
-    const captureStep = observeMessages(db, run, [file]);
+    const largeFile = 'fixture.js';
+    const largeBase = 'const title = "old";\n' + '// unchanged\n'.repeat(7000);
+    const captureStep = observeMessages(db, run, [file, largeFile], false, undefined, [
+      [largeFile, largeBase],
+    ]);
     db.atomic(() =>
       db.put('disclosure', run, {
-        spec: { project: db.project, files: [file], writable: [file], suite: { program: 'custom' } },
+        spec: {
+          project: db.project,
+          files: [file, largeFile],
+          writable: [file, largeFile],
+          suite: { program: 'custom' },
+        },
       }),
     );
     messages.splice(2);
@@ -532,6 +543,69 @@ try {
     exchange('test', { suite: 'unit' }, {});
     assert.equal(stepView(10).command, null);
     assert.equal(stepView(10).exit, null);
+    // Match a complete, original edit to RT09's compact call and a verified
+    // page. Never put the entire source tree or raw arguments into the UI.
+    const readPage = (body, page = body.slice(0, 48)) =>
+      exchange(
+        'read',
+        { file: largeFile },
+        {
+          file: largeFile,
+          digest: textDigest(body),
+          offset: 0,
+          total: Buffer.byteLength(body),
+          next: Buffer.byteLength(page),
+          partDigest: createHash('sha256').update(page).digest('hex'),
+          text: page,
+        },
+      );
+    async function compactEdit(before, after, body, corrupt) {
+      const args = { file: largeFile, expected: textDigest(body), before, after };
+      const updated = body.replace(before, after);
+      captureStep('developer', { messages }, [
+        { kind: 'call', index: 0, name: 'edit', id: 'id', arguments: JSON.stringify(args) },
+        { kind: 'end', finish: 'tool_calls' },
+        { kind: 'done' },
+      ]);
+      receipt('edit', args, { file: largeFile, digest: textDigest(updated) }, 'id');
+      const { messages: compact } = await runtimeContext({
+        system: 'developer',
+        runId: run,
+        step: 4,
+        model,
+        tools: [],
+        available: 4096,
+        history: [messages[1], ...messages.slice(-2)].map((message) => ({ runId: run, message })),
+      });
+      const call = compact.at(-2).calls[0];
+      const projected = JSON.parse(call.arguments);
+      assert.equal(projected.truncated, true);
+      if (corrupt) call.arguments = JSON.stringify({ ...projected, argumentsDigest: '0'.repeat(64) });
+      captureStep('developer', { messages: compact });
+      return updated;
+    }
+    const longTitle = '新'.repeat(5500);
+    readPage(largeBase);
+    const firstEdit = await compactEdit('old', longTitle, largeBase);
+    assert.equal(stepView(11).source, largeBase.slice(0, 48));
+    assert.match(stepView(12).patch, /-const title = "old"/);
+    assert(stepView(12).patch.includes(longTitle));
+    readPage(firstEdit);
+    const secondEdit = await compactEdit('title', 'next' + 'x'.repeat(5100), firstEdit);
+    assert.match(stepView(14).patch, /\+const next/);
+    readPage(secondEdit, 'incorrect');
+    assert.equal(stepView(15).source, null);
+    exchange('read', { file: largeFile }, { file: largeFile, text: 'old', digest: textDigest('old') });
+    assert.equal(stepView(16).source, null);
+    readPage(secondEdit);
+    await compactEdit('next', 'bad' + 'y'.repeat(5200), secondEdit, true);
+    assert.equal(stepView(18).patch, null);
+    readPage(secondEdit);
+    assert.equal(stepView(19).source, secondEdit.slice(0, 48));
+    readPage(largeBase);
+    assert.equal(stepView(20).source, null);
+    assert(!JSON.stringify(db.need('worker-steps', run)).includes('argumentsDigest'));
+    assert(!JSON.stringify(db.need('worker-steps', run)).includes('// unchanged\\n'.repeat(5)));
     const stored = db.need('worker-steps', run);
     db.atomic(() => db.put('worker-steps', run, { ...stored, seal: 'broken' }));
     assert.throws(() => stepView(1), /REVIEW/);
