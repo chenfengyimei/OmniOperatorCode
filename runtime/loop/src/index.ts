@@ -405,6 +405,7 @@ export class Runner {
         ensure(!boundary.signal.aborted, 'ABORTED');
         check('ToolIntent', item);
         const code = toolFaultOf(item);
+        const previousCode = reviewCode;
         if (
           item.state === 'review' &&
           code &&
@@ -413,7 +414,10 @@ export class Runner {
         )
           reviewCode = code;
         const changed = recordCleanup(r, item);
-        if (!changed && JSON.stringify(r.intents[i]) === JSON.stringify(item)) return;
+        // The diagnostic is carried separately from RT08. An inspection
+        // may change just that code without changing the pending intent.
+        if (!changed && previousCode === reviewCode && JSON.stringify(r.intents[i]) === JSON.stringify(item))
+          return;
         r.intents[i] = item;
         d.audit.push({
           runId: id,

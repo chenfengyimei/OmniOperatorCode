@@ -1,10 +1,10 @@
-import { expect, test, vi } from 'vitest';
+import { fail, ok, type View } from '@omnioperator/protocols';
 import { bindKernel } from '@omnioperator/rt-adapters';
 import { bindDevelopment } from '@omnioperator/rt-adapters/coding-v2';
 import { RuntimeFault } from '@omnioperator/rt-contracts';
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
-import { fail, ok, type View } from '@omnioperator/protocols';
 import type { Client } from '@omnioperator/sdk';
+import { expect, test, vi } from 'vitest';
 import { answer, calls, mock, port, settled, tool } from './fixtures.ts';
 import { fixture } from './runner.ts';
 
@@ -103,6 +103,84 @@ test.each(['DENIED', 'CONFLICT', 'INVALID'] as const)(
       await f.runner.idle();
       expect(f.run(id).intents[0]?.result).toBeUndefined();
       expect(submit).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test('a failed lookup keeps the known operation, diagnoses changes and recovers by the same key', async () => {
+  const keys: string[] = [];
+  let lookup: 'UNAVAILABLE' | 'TIMEOUT' | 'ok' = 'UNAVAILABLE';
+  const submit = vi.fn(async () => ({ state: 'waiting' as const, operationId: 'original' }));
+  const view: View = { id: 'original', phase: 'ready', revision: 1, cleanup: 'clear' };
+  const { inspect } = kernel({
+    async byKey(key) {
+      keys.push(key);
+      return lookup === 'ok' ? ok(view) : fail(lookup);
+    },
+    async get() {
+      return ok({
+        ...view,
+        phase: 'settled',
+        receipt: { operationId: view.id, effect: 'none', reason: 'succeeded', at: 1 },
+      });
+    },
+  });
+  const plan = [calls('read'), answer()];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    { submit, inspect },
+  );
+  try {
+    const id = f.runner.submit('read');
+    await f.runner.idle();
+    const key = f.run(id).intents[0]?.key;
+    for (lookup of ['UNAVAILABLE', 'TIMEOUT', 'TIMEOUT', 'ok'] as const) {
+      f.runner.wake();
+      await f.runner.idle();
+      if (lookup === 'ok') break;
+      expect(f.run(id).view).toMatchObject({ state: 'waiting-review', reason: lookup });
+      expect(f.run(id).intents[0]).toMatchObject({ state: 'review', key, operationId: view.id });
+    }
+    expect(f.run(id).view.state).toBe('completed');
+    expect(keys).toEqual([key, key, key, key]);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(
+      f.book
+        .read()
+        .audit.filter((a) => a.operationId === view.id && a.code)
+        .map((a) => a.code),
+    ).toEqual(['UNAVAILABLE', 'TIMEOUT']);
+  } finally {
+    await f.close();
+  }
+});
+
+test.each(['waiting', 'settled', 'different'] as const)(
+  'a %s observation cannot clear or replace the original operation id',
+  async (type) => {
+    const f = fixture(
+      mock(() => calls('read')),
+      {
+        async submit() {
+          return { state: 'waiting', operationId: 'original' };
+        },
+        async inspect(_, id) {
+          if (type === 'different') return { state: 'review', operationId: 'other' };
+          if (type === 'waiting') return { state: 'waiting' };
+          return { state: 'settled', result: { callId: id, status: 'ok', effect: 'none' } };
+        },
+      },
+    );
+    try {
+      const id = f.runner.submit('read');
+      await f.runner.idle();
+      f.runner.wake();
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({ state: 'waiting-review', reason: 'INVALID' });
+      expect(f.run(id).intents[0]).toMatchObject({ state: 'review', operationId: 'original' });
+      expect(f.run(id).intents[0]?.result).toBeUndefined();
     } finally {
       await f.close();
     }

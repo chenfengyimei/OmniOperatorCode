@@ -152,7 +152,10 @@ export class Catalog {
           op = submit
             ? await b.port.submit(t.key, t.call.id, inputs.get(t) ?? parse(t.call.arguments))
             : await b.port.inspect(t.key, t.call.id, cancelling());
-          if (t.operationId) ensure(t.operationId === op.operationId);
+          // A failed by-key lookup can report a cause without observing an
+          // operation. It cannot change identity or settle the original call.
+          if (t.operationId && !(op.state === 'review' && op.operationId === undefined))
+            ensure(t.operationId === op.operationId);
           if (op.operationId) check('Id', op.operationId);
           ensure(['waiting', 'review', 'settled'].includes(op.state));
           if (op.state === 'settled') {
