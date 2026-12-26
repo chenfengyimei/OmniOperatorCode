@@ -147,7 +147,9 @@ function stoppedDigest(db: Journal, run: ProductRun, trust: number) {
 export function sealStopped(db: Journal, run: ProductRun, trust: number) {
   requireThat(
     run.state === 'failed' &&
-      ['NO_CHANGE', 'NO_PROGRESS', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(run.reason ?? ''),
+      ['NO_CHANGE', 'NO_PROGRESS', 'REQUEST_LIMIT', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(
+        run.reason ?? '',
+      ),
     'REVIEW',
   );
   db.put('stopped-seal', run.id, stoppedDigest(db, run, trust));

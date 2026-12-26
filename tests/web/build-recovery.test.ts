@@ -31,59 +31,62 @@ async function open(root: string, project: string, trust: number) {
     workbench({ project, trust, generation, body }, root) as Promise<T>;
 }
 
-test('a settled bridge loss without host evidence does not fence build setup', () =>
-  lab(async ({ root, p, stop }) => {
-    const conversation = await p.conversations.create({ title: 'Lost receipt' });
-    await stop();
-    const run = { ...reviewRun(p.id), session: conversation.id };
-    const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
-    db.atomic(() => {
-      db.put('run', run.id, run);
-      db.put('binding', run.id, { trust: p.info.revision, model: 0 });
-      db.put('input', run.id, {
-        project: p.id,
-        key: run.key,
-        session: run.session,
-        mode: 'build',
-        text: '修改首页',
+test.each(['BRIDGE_LOST', 'REQUEST_LIMIT'])(
+  'a settled bridge loss without host evidence preserves %s',
+  (reason) =>
+    lab(async ({ root, p, stop }) => {
+      const conversation = await p.conversations.create({ title: 'Lost receipt' });
+      await stop();
+      const run = { ...reviewRun(p.id), session: conversation.id, reason };
+      const db = openJournal(join(root, 'projects', p.id, 'product.sqlite'), p.id);
+      db.atomic(() => {
+        db.put('run', run.id, run);
+        db.put('binding', run.id, { trust: p.info.revision, model: 0 });
+        db.put('input', run.id, {
+          project: p.id,
+          key: run.key,
+          session: run.session,
+          mode: 'build',
+          text: '修改首页',
+        });
+        db.put('bridge-intent', run.id, { binding: 'binding' });
+        db.put('bridge-lost', run.id, { binding: 'binding' });
+        db.put('charge', run.id, { state: 'settled' });
       });
-      db.put('bridge-intent', run.id, { binding: 'binding' });
-      db.put('bridge-lost', run.id, { binding: 'binding' });
-      db.put('charge', run.id, { state: 'settled' });
-    });
-    db.close();
+      db.close();
 
-    const daemon = await startDaemon(root);
-    try {
-      const call = await open(root, p.id, p.info.revision);
-      const options = await call({ action: 'buildOptions' });
-      expect(options.busy).toBe(false);
-      expect(options.engine).toBeDefined();
-      const thread = await call<ThreadPage>({
-        action: 'thread',
-        session: run.session,
-        after: 0,
-        watermark: 0,
-      });
-      expect(thread.items[0]).toMatchObject({ state: 'failed', reason: 'BRIDGE_LOST', review: false });
-      expect(thread.items[0]?.answer).toContain('没有收到可验证的修改或测试结果');
-      expect(await call({ action: 'workerThread', session: run.session, run: run.id })).toMatchObject({
-        state: 'failed',
-        operations: [],
-        files: [],
-      });
-      expect(
-        await call({ action: 'overview', session: run.session, run: run.id, after: 0, watermark: 0 }),
-      ).toMatchObject({
-        items: [{ state: 'failed', attention: null, block: null }],
-      });
-      expect(await p.run(run.id).status()).toMatchObject({ state: 'review', reason: 'BRIDGE_LOST' });
-      expect(await p.checkpoint()).toHaveProperty('unresolved', []);
-      expect(await p.inspect()).toHaveProperty('checkpoint', null);
-    } finally {
-      await daemon.close();
-    }
-  }));
+      const daemon = await startDaemon(root);
+      try {
+        const call = await open(root, p.id, p.info.revision);
+        const options = await call({ action: 'buildOptions' });
+        expect(options.busy).toBe(false);
+        expect(options.engine).toBeDefined();
+        const thread = await call<ThreadPage>({
+          action: 'thread',
+          session: run.session,
+          after: 0,
+          watermark: 0,
+        });
+        expect(thread.items[0]).toMatchObject({ state: 'failed', reason, review: false });
+        expect(thread.items[0]?.answer).toContain('没有收到可验证的修改或测试结果');
+        expect(await call({ action: 'workerThread', session: run.session, run: run.id })).toMatchObject({
+          state: 'failed',
+          operations: [],
+          files: [],
+        });
+        expect(
+          await call({ action: 'overview', session: run.session, run: run.id, after: 0, watermark: 0 }),
+        ).toMatchObject({
+          items: [{ state: 'failed', attention: null, block: null }],
+        });
+        expect(await p.run(run.id).status()).toMatchObject({ state: 'review', reason });
+        expect(await p.checkpoint()).toHaveProperty('unresolved', []);
+        expect(await p.inspect()).toHaveProperty('checkpoint', null);
+      } finally {
+        await daemon.close();
+      }
+    }),
+);
 
 test('host evidence keeps the same review fenced through the public workbench', () =>
   lab(async ({ root, p, stop }) => {

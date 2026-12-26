@@ -419,6 +419,7 @@ export function board(db: Journal, p: ProductProject, q: Query) {
           [
             'NO_CHANGE',
             'NO_PROGRESS',
+            'REQUEST_LIMIT',
             'TARGET_MISMATCH',
             'TARGET_CONTENT',
             'TARGET_SCOPE',

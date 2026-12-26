@@ -424,7 +424,9 @@ function Turn({
     (run.state === 'failed' &&
       (bridgeStopped ||
         run.reason?.startsWith('MODEL_') ||
-        ['NO_CHANGE', 'NO_PROGRESS', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(run.reason ?? '')));
+        ['NO_CHANGE', 'NO_PROGRESS', 'REQUEST_LIMIT', 'TARGET_MISMATCH', 'TARGET_CONTENT'].includes(
+          run.reason ?? '',
+        )));
   const {
     trace,
     team,
@@ -734,7 +736,9 @@ function Turn({
                   ? 'The changes failed the checks. I did not save them.'
                   : '修改没有通过检查，未保存到项目。'
                 : run.state === 'review' || run.reason === 'REVIEW'
-                  ? (run.reason.startsWith('MODEL_') ? reasonText(run.reason, en) + ' ' : '') +
+                  ? (run.reason.startsWith('MODEL_') || run.reason === 'REQUEST_LIMIT'
+                      ? reasonText(run.reason, en) + ' '
+                      : '') +
                     (en
                       ? 'I could not confirm the outcome, so I stopped to avoid repeating the operation. You can continue chatting here.'
                       : '我还不能确认结果。为避免重复修改，我已暂停操作。你可以在这里继续提问。')

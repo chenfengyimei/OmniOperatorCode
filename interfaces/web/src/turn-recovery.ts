@@ -49,6 +49,10 @@ const reasons: Record<string, [string, string]> = {
     '完成全部目标所需的工具次数或模型请求不足。请拆分任务。尚未派工。',
     'The required tools or model requests exceed the current allowance. Split the task. No work started.',
   ],
+  REQUEST_LIMIT: [
+    '本轮模型请求次数已用完，任务尚未完成。可以在设置的预算中心调整每轮请求上限。',
+    'This turn reached its model request limit before completing the task. Adjust the per-turn limit in the budget center in Settings.',
+  ],
   TARGET_COVERAGE: [
     '当前检查未覆盖指定文件。请在项目设置中选择相符的检查。尚未派工。',
     'The configured check misses a requested file. Choose a matching check in project settings. No work started.',
@@ -109,6 +113,7 @@ export function recoverableTurn(run: Pick<Run, 'mode' | 'state' | 'reason'>) {
         'BRIDGE_LOST',
         'NO_CHANGE',
         'NO_PROGRESS',
+        'REQUEST_LIMIT',
         'SUPER_REQUIRED',
         'TARGET_BUDGET',
         'TARGET_COVERAGE',

@@ -520,7 +520,11 @@ export async function dispatch(
           const noChange = result === 'empty';
           const interrupted = interruptedBuild(db, r);
           const shown = interrupted
-            ? { ...r, state: 'failed' as const, reason: 'BRIDGE_LOST' }
+            ? {
+                ...r,
+                state: 'failed' as const,
+                reason: r.reason === 'REQUEST_LIMIT' ? r.reason : 'BRIDGE_LOST',
+              }
             : noChange
               ? { ...r, state: 'failed' as const, reason: 'NO_CHANGE' }
               : r;

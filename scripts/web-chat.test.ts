@@ -49,6 +49,7 @@ import {
   continuation,
   interrupted,
   readPoint,
+  reasonText,
   recoverableTurn,
   referenceStart,
 } from '../interfaces/web/src/turn-recovery.ts';
@@ -74,7 +75,8 @@ test('a retry only restores a settled, incomplete build to the composer', () => 
   );
   assert.equal(activeMode('plan'), 'ask');
   assert(!engineeringMode(activeMode('plan')));
-  for (const reason of ['NO_CHANGE', 'NO_PROGRESS', 'BRIDGE_LOST']) {
+  assert.match(reasonText('REQUEST_LIMIT', false), /请求次数已用完.*预算中心/);
+  for (const reason of ['NO_CHANGE', 'NO_PROGRESS', 'BRIDGE_LOST', 'REQUEST_LIMIT']) {
     assert(recoverableTurn({ ...base, mode: 'work', state: 'failed', reason }));
     assert(!recoverableTurn({ ...base, mode: 'work', state: 'review', reason }));
     assert(recoverableTurn({ ...base, mode: 'build', state: 'failed', reason }));

@@ -539,6 +539,7 @@ export function coordinator(
       known = 0,
       draft = '';
     let modelFailure: string | undefined;
+    let requestLimit = false;
     let summary: string | undefined;
     let sentLength = 0;
     const auxiliary = new Map<string, number | null>();
@@ -625,7 +626,11 @@ export function coordinator(
           // Keep them out of the review state reserved for unknown external
           // effects, while preserving whether the worker made no progress or
           // stopped before its required check.
-          sealStopped(db, change(r, 'failed', { reason: error.reason }), p.revision);
+          const reason =
+            requestLimit && (error.reason === 'NO_PROGRESS' || error.reason === 'NO_CHANGE')
+              ? 'REQUEST_LIMIT'
+              : error.reason;
+          sealStopped(db, change(r, 'failed', { reason }), p.revision);
         } else if (
           db.get('bridge-intent', run.id) ||
           (check && db.get('execution-ref', run.id)) ||
@@ -634,7 +639,13 @@ export function coordinator(
           change(r, 'review', {
             reason:
               modelFailure ??
-              (db.get('bridge-lost', run.id) ? 'BRIDGE_LOST' : work ? 'REVIEW' : 'MODEL_INTERRUPTED'),
+              (requestLimit
+                ? 'REQUEST_LIMIT'
+                : db.get('bridge-lost', run.id)
+                  ? 'BRIDGE_LOST'
+                  : work
+                    ? 'REVIEW'
+                    : 'MODEL_INTERRUPTED'),
           });
         else change(r, 'failed', { reason: modelFailure ?? fault(error) });
       });
@@ -707,7 +718,13 @@ export function coordinator(
           project().revision === p.revision &&
           get(run.id).state === 'running',
         started: () => {
-          requireThat(started === known && started + auxiliary.size < (work ? limits.requests : 1), 'BUDGET');
+          requireThat(started === known, 'BUDGET');
+          if (started + auxiliary.size >= (work ? limits.requests : 1)) {
+            // This refusal occurs before the next provider request. It
+            // explains why we stopped, not whether earlier writes settled.
+            requestLimit = !!work;
+            throw Error('BUDGET');
+          }
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
         },

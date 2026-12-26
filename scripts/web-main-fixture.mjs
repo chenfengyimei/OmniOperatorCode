@@ -233,6 +233,7 @@ export function syntheticExecutor(options) {
       } else assert.equal(objective, text);
       meter.started();
       meter.usage(100);
+      options.afterFirstRequest?.(meter, spec);
       const observe = observeMessages(db, id, spec.files, true, meter.assigned);
       const messages = [
         {

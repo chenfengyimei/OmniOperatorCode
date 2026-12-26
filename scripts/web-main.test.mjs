@@ -211,12 +211,23 @@ try {
     content: 'export const version = 2;',
     note: '模块版本更新为 2。',
   };
+  let decisions = 1;
   syntheticExecutor({
     text,
     file,
     note,
     content,
     edits: [named],
+    afterFirstRequest(meter, spec) {
+      if (decisions === 1) return;
+      // Super has spent its planning call. Leave four developer calls and
+      // the real tool-free Main summary funded at the minimum policy.
+      if (!spec.direct) assert.equal(meter.reserve('unfunded-research'), undefined);
+      for (let i = 1; i < decisions; i++) {
+        meter.started();
+        meter.usage(100);
+      }
+    },
     attempt: (recheck) => {
       if (recheck) rechecks++;
       else builds++;
@@ -371,6 +382,36 @@ try {
     assert.equal(readFileSync(join(path, 'index.html'), 'utf8'), page);
   }
   assert.equal(modelCalls, 3);
+  db.atomic(() =>
+    db.put('settings', 'dispatch-budget', { workers: 5, subagents: 5, requests: 6, ask: true, revision: 1 }),
+  );
+  for (const [direct, count, expected, calls] of [
+    [false, 5, 6, 4],
+    [true, 4, 4, 4],
+    [false, 6, 6, 4],
+  ]) {
+    decisions = count;
+    const next = await approve(submit(direct));
+    assert.equal(next.state, 'completed', JSON.stringify(next));
+    assert.equal(db.need('charge', next.id).requests, expected);
+    assert.equal(db.need('charge', next.id).state, 'settled');
+    assert.equal(modelCalls, calls);
+    const reply = buildAnswer(db, next, db.need('input', next.id), trust);
+    assert(reply.includes(count === 5 ? summary : note), reply);
+    if (count === 6) {
+      assert(reply.includes('**Worker**'));
+      assert(!db.get('main-report', next.id));
+      assert(!coordinator.context(session).at(-1).answer.includes(note));
+    }
+  }
+  decisions = 7;
+  const stopped = await approve(submit());
+  assert.equal(stopped.state, 'review');
+  assert.equal(stopped.reason, 'REQUEST_LIMIT');
+  assert.equal(db.need('charge', stopped.id).requests, 6);
+  assert.equal(db.need('charge', stopped.id).state, 'settled');
+  assert.equal(modelCalls, 4);
+  assert(!db.get('candidate', stopped.id));
   console.log(
     'Offline Super coordinator, synthetic receipts, one Main summary, Work, mismatch, fallback, read-only verification, exclusive create and undo passed.',
   );

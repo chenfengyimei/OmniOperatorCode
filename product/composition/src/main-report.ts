@@ -231,12 +231,24 @@ function describeBuild(
               ? 'Final isolated check passed.'
               : '最终隔离检查通过。';
     let summary = includeSummary && storedReport(db, run, trust, input.text);
-    // Work has no second model call. Use the same bounded report in both the
-    // main editor and Worker follow-ups, never in inherited model history.
-    if (includeSummary && db.get<{ direct?: true }>('binding', run.id)?.direct) {
+    // Work does not call Main. Super may also have spent its last approved
+    // call finishing the change. Show only a screened, attributed note in
+    // that case and never carry it into inherited model history.
+    if (includeSummary && !summary) {
       try {
-        const note = workerNote(db, run.id);
-        if (note) summary = explanation(note, input.text);
+        const binding = db.get<{ direct?: true; mainReport?: true; policy?: { requests: number } }>(
+          'binding',
+          run.id,
+        );
+        const charge = binding?.mainReport && db.get<{ state: string; requests: number }>('charge', run.id);
+        if (
+          binding?.direct ||
+          (charge?.state === 'settled' && charge.requests === binding?.policy?.requests)
+        ) {
+          const note = workerNote(db, run.id);
+          const safe = note && explanation(note, input.text);
+          if (safe) summary = binding?.direct ? safe : '**Worker**  ' + safe;
+        }
       } catch {
         // Optional prose cannot obscure the verified result.
       }
