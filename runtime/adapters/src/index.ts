@@ -1,3 +1,4 @@
+import { withToolFault } from '@omnioperator/rt-contracts/tool-fault-v1';
 import type { Client } from '@omnioperator/sdk';
 import * as P from '@omnioperator/protocols';
 import { ensure, hash, check, type ToolSpec, type ToolPort } from '@omnioperator/rt-contracts';
@@ -50,16 +51,21 @@ export function bindKernel(input: KernelTool): Binding {
           state: 'settled',
           result: { callId, status: 'denied', effect: 'none', code: response.error.code },
         };
-      return { state: 'review' };
+      return withToolFault(
+        { state: 'review', ...(response.error.operationId && { operationId: response.error.operationId }) },
+        response.error.code,
+      );
     },
     async inspect(key, callId, cancel) {
       const found = await client.byKey(key);
-      if (!found.ok) return { state: 'review' };
+      if (!found.ok) return withToolFault({ state: 'review' }, found.error.code);
       const current =
         cancel && !found.value.receipt
           ? await client.cancel(found.value.id)
           : await client.get(found.value.id);
-      return current.ok ? project(current.value, callId) : { state: 'review', operationId: found.value.id };
+      return current.ok
+        ? project(current.value, callId)
+        : withToolFault({ state: 'review', operationId: found.value.id }, current.error.code);
     },
   };
   return { spec, workspace, mode, identity: hash([workspace, template, grantId]), port };

@@ -1,3 +1,4 @@
+import { withToolFault, toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { ArgumentFault, cleanupOf, withCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import { structuredPorts, parameters, validateValues } from './parameters.js';
 import { connect } from './projection-v2.js';
@@ -159,14 +160,16 @@ export class Catalog {
             ensure(op.result?.callId === t.call.id && op.result.effect !== 'unknown');
             if (op.result.code) ensure(/^[A-Z0-9_]{1,64}$/.test(op.result.code));
           } else ensure(!op.result);
-        } catch {
-          op = { state: 'review' };
+        } catch (error) {
+          op = withToolFault({ state: 'review' }, error);
         }
       }
       t.state = op.state;
       if (op.operationId) t.operationId = op.operationId;
       if (op.result) t.result = structuredClone(op.result);
-      save(withCleanup(structuredClone(t), cleanupOf(op)));
+      const saved = withCleanup(structuredClone(t), cleanupOf(op));
+      const fault = toolFaultOf(op) ?? op.result?.code;
+      save(fault ? withToolFault(saved, fault) : saved);
     };
     // A waiting write fences subsequent batches. An earlier parallel group is drained before the next.
     for (let i = 0; i < intents.length; ) {

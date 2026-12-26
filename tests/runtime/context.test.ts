@@ -59,3 +59,24 @@ test('an old answer and tool chain do not outlive their question, including when
   expect(view.messages.slice(1)).toEqual(prior.slice(4).map((h) => h.message));
   expect(await context(tight, async () => '\ud800')).toEqual(view);
 });
+
+test('compaction retains tool outcomes and indicates missing history', async () => {
+  const h = structuredClone(history);
+  if (!h[2]) throw Error();
+  h[2].message.content = JSON.stringify({
+    status: 'failed',
+    effect: 'none',
+    code: 'DENIED',
+    untrustedData: 'x'.repeat(5000),
+  });
+  const a = await context({ ...input, history: h, available: 2000 });
+  expect(JSON.parse(a.messages.find((m) => m.role === 'tool')?.content ?? '')).toMatchObject({
+    truncated: true,
+    status: 'failed',
+    effect: 'none',
+    code: 'DENIED',
+  });
+  const b = await context(input);
+  expect(b.dropped).toBeGreaterThan(0);
+  expect(b.messages[0]?.content).toContain('incomplete');
+});

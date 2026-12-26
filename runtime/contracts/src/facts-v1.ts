@@ -1,4 +1,4 @@
-import { check, ensure, hash, RuntimeFault } from './validation.js';
+import { check, ensure, hash, RuntimeFault, terminal } from './validation.js';
 import type { Call, FaultCode, ToolIntent } from './generated.js';
 import type { RunRecord, Operation } from './ports.js';
 
@@ -123,6 +123,19 @@ export function verifyFacts(run: Measured) {
       }),
     'CORRUPT',
   );
+  // Redaction retains the original byte counts. Never accept a redacted
+  // in-flight call or treat an ordinary empty argument object as a tombstone.
+  const cleared = 'clearedArgumentsV1' in run;
+  if (cleared)
+    ensure(
+      run.clearedArgumentsV1 === true &&
+        terminal(run.view.state) &&
+        !run.pending &&
+        run.view.answer === undefined &&
+        run.intents.length > 0 &&
+        run.intents.every((t) => t.state === 'settled' && t.call.arguments === '{}'),
+      'CORRUPT',
+    );
   if (run.callFactsV1 === undefined) return;
   const byKey = new Map(run.intents.map((t) => [t.key, t]));
   const counts = new Map<string, number>();
@@ -149,7 +162,7 @@ export function verifyFacts(run: Measured) {
       ensure(
         t &&
           t.call.name === f.name &&
-          new TextEncoder().encode(t.call.arguments).byteLength === f.argumentBytes &&
+          (cleared || new TextEncoder().encode(t.call.arguments).byteLength === f.argumentBytes) &&
           hash([run.view.id, f.step, f.index, t.call.id]) === f.key &&
           f.rejected === undefined &&
           f.rule === undefined &&

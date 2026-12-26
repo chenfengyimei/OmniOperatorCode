@@ -11,15 +11,24 @@ import {
 } from '@omnioperator/rt-contracts';
 export function encode(data: Journal) {
   const body = JSON.stringify(data);
-  ensure(body.length <= 16 * 1024 * 1024, 'LIMIT');
+  ensure(Buffer.byteLength(body, 'utf8') <= 16 * 1024 * 1024, 'LIMIT');
+  return { body, meta: metadata(data, body) };
+}
+function metadata(data: Journal, body: string) {
   const fingerprint = createHash('sha256').update(body).digest('hex');
   const meta = validate('rt12', { session: data.session, version: 1, seq: data.seq, fingerprint });
-  return { body, meta: JSON.stringify(meta) };
+  return JSON.stringify(meta);
 }
 export function decode(body: string, meta: string, id: string): Journal {
   try {
     const data: Journal = JSON.parse(body);
-    ensure(data.session.id === id && encode(data).meta === meta);
+    // Legacy rows were limited in UTF-16 units. Keep them readable so
+    // owners can export or clear them. Every new write uses the byte limit.
+    ensure(
+      body.length <= 16 * 1024 * 1024 &&
+        data.session.id === id &&
+        metadata(data, JSON.stringify(data)) === meta,
+    );
     audit(data);
     return data;
   } catch {

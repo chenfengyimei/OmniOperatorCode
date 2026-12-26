@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./tool-fault-v1": {
+      "types": "./src/tool-fault-v1.ts",
+      "import": "./dist/tool-fault-v1.js"
+    },
     "./facts-v1": {
       "types": "./src/facts-v1.ts",
       "import": "./dist/facts-v1.js"

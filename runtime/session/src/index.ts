@@ -55,13 +55,18 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
   }
   // Retain turn tombstones even when the user has cleared the message bodies.
   ensure(!data.runs.some((r) => r.view.turnId === input.key), 'CONFLICT');
-  ensure(input.state === 'queued' && data.inputs.length < 4096, 'LIMIT');
+  // The backlog limit applies to pending inputs. Settled keys still provide
+  // idempotency and remain subject to the persisted journal's byte budget.
+  ensure(input.state === 'queued' && data.inputs.filter((i) => i.state === 'queued').length < 4096, 'LIMIT');
   if (input.kind === 'steer') {
     const r = get(data, input.runId);
     ensure(head(data) === r && !r.cancel && !terminal(r.view.state), 'CONFLICT');
   } else {
     ensure(!data.runs.some((r) => r.view.id === input.runId), 'CONFLICT');
-    const deadline = Math.min(data.assignment?.deadline ?? Number.MAX_SAFE_INTEGER, at + cfg.limits.runMs);
+    // A queued turn must not spend its run budget while an earlier turn is
+    // still executing. The run deadline starts when `begin` claims the turn.
+    // Keep an assignment deadline, when one exists, as the outer bound.
+    const deadline = data.assignment?.deadline ?? Number.MAX_SAFE_INTEGER;
     ensure(deadline > at, 'TIMEOUT');
     data.runs.push({
       view: validate('rt05', {
@@ -162,7 +167,10 @@ export function clearSession(book: Book) {
     }
     for (const r of d.runs) {
       delete r.view.answer;
-      for (const t of r.intents) t.call.arguments = '{}';
+      if (r.intents.length) {
+        Object.assign(r, { clearedArgumentsV1: true });
+        for (const t of r.intents) t.call.arguments = '{}';
+      }
     }
     emit(last.view.id, 'clear');
   });

@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import { claim, enqueue, fresh, get, head, move } from '@omnioperator/rt-session';
+import { begin } from '@omnioperator/rt-budget';
 import { Feed } from '@omnioperator/rt-events';
 import { definition, session, event, limits, price } from './fixtures.ts';
 test('turn FIFO and steer claims are durable and idempotent', () => {
@@ -20,6 +21,20 @@ test('turn FIFO and steer claims are durable and idempotent', () => {
   expect(data.history.map((m) => m.runId)).toEqual(['r1', 'r1']);
   move(r, 'completed');
   expect(head(data)?.view.id).toBe('r2');
+});
+
+test('queued turns start their run budget when claimed instead of when enqueued', () => {
+  const data = fresh(session, 'b'),
+    cfg = { definition, limits: { ...limits, runMs: 100 }, price };
+  enqueue(data, { key: 'first', runId: 'first', kind: 'turn', text: 'one', state: 'queued' }, cfg, 1);
+  enqueue(data, { key: 'second', runId: 'second', kind: 'turn', text: 'two', state: 'queued' }, cfg, 1);
+  const second = get(data, 'second');
+  expect(second.deadline).toBe(Number.MAX_SAFE_INTEGER);
+  move(get(data, 'first'), 'running');
+  move(get(data, 'first'), 'completed');
+  move(second, 'running');
+  begin(second, 10_000);
+  expect(second.deadline).toBe(10_100);
 });
 test('backpressure skips deltas, resumes durable cursor, isolates failed listener', async () => {
   const events = Array.from({ length: 65 }, (_, i) => ({ ...event, seq: i + 1 }));
@@ -49,4 +64,15 @@ test('backpressure skips deltas, resumes durable cursor, isolates failed listene
   expect(feed.size).toBe(0);
   feed.close();
   expect(() => feed.subscribe(0, () => {})).toThrow('CLOSED');
+});
+
+test('old inputs do not consume queue slots, pending inputs still do', () => {
+  const data = fresh(session, 'b'),
+    cfg = { definition, limits, price };
+  const next = { key: 'new', runId: 'new', kind: 'turn' as const, text: 'new', state: 'queued' as const };
+  data.inputs = Array.from({ length: 4096 }, (_, i) => ({ ...next, key: 'old' + i, state: 'claimed' }));
+  expect(enqueue(data, next, cfg, 1)).toBe('new');
+  for (const input of data.inputs) input.state = 'queued';
+  expect(() => enqueue(data, { ...next, key: 'more', runId: 'more' }, cfg, 2)).toThrow('LIMIT');
+  expect(enqueue(data, next, cfg, 3)).toBe('new');
 });

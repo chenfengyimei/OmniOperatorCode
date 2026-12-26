@@ -68,3 +68,25 @@ test.each(['sqlite', 'memory'])('%s atomic writes and generation fencing', (mode
   }
   expect(() => store.list()).toThrow('CLOSED');
 });
+
+test('SQLite rejects oversized UTF-8 journals atomically', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-size-'));
+  const store = sqlite(dir);
+  try {
+    const data = fresh(session, 'bind');
+    const message = { role: 'user' as const, content: '界'.repeat(60000) };
+    enqueue(
+      data,
+      { key: 'k', runId: 'r', state: 'queued', kind: 'turn', text: 'ok' },
+      { limits, price, definition },
+      1,
+    );
+    data.history = Array.from({ length: 94 }, () => ({ runId: 'r', message }));
+    expect(JSON.stringify(data).length).toBeLessThan(16 * 1024 * 1024);
+    expect(() => store.create(data)).toThrow('LIMIT');
+    expect(store.list()).toEqual([]);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

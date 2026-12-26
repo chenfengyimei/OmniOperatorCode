@@ -36,6 +36,7 @@ const config = {
       '@omnioperator/test-governance/catalog-v1': ['./domains/test-agent/src/catalog-v1.ts'],
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
       '@omnioperator/rt-budget/plan-v1': ['./runtime/budget/src/plan-v1.ts'],
       '@omnioperator/rt-contracts/facts-v1': ['./runtime/contracts/src/facts-v1.ts'],
@@ -363,6 +364,20 @@ test('only runtime configuration and execution consume the host tool policy', as
   const tree = {
     'runtime/contracts/src/tool-policy-v1.ts': 'export {};',
     'runtime/core/src/index.ts': use,
+    'runtime/loop/src/index.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
+test('only execution, adapters and tools propagate tool diagnostic codes', async () => {
+  const use = "import '@omnioperator/rt-contracts/tool-fault-v1';";
+  const tree = {
+    'runtime/contracts/src/tool-fault-v1.ts': 'export {};',
+    'runtime/tools/src/index.ts': use,
+    'runtime/adapters/src/index.ts': use,
     'runtime/loop/src/index.ts': use,
   };
   const good = await check(tree);

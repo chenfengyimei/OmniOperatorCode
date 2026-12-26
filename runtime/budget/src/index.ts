@@ -15,8 +15,11 @@ export const defaults: Readonly<Limits> = Object.freeze({
   runMs: 300000,
   requestMs: 60000,
   stepMs: 90000,
-  steps: 32,
-  tools: 64,
+  // A run is still bounded by tokens, time and cost. These ceilings leave
+  // room for ordinary multi-file development without forcing a healthy run
+  // into REVIEW after a few dozen read/edit cycles.
+  steps: 128,
+  tools: 256,
   batch: 8,
   parallel: 4,
   retries: 2,
@@ -104,6 +107,7 @@ export function settle(r: Ledger, id: string, usage: Usage | 'rejected' | undefi
   }
 }
 export function begin(r: RunRecord, now: number) {
+  if (r.view.step === 0) r.deadline = Math.min(r.deadline, now + r.limits.runMs);
   ensure(now < r.deadline, 'TIMEOUT');
   ensure(r.view.step < r.limits.steps, 'BUDGET');
   r.view.step++;

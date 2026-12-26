@@ -1,3 +1,4 @@
+import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
 import { recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
@@ -131,7 +132,21 @@ export class Runner {
       const id = current.view.id;
       try {
         if (current.pending) {
-          const status = await this.#batch(current);
+          const admitting = current.intents.at(-1)?.state === 'planned';
+          let status = await this.#batch(current);
+          if (status === 'review' && admitting && !this.#closed) {
+            const pending = get(book.read(), id);
+            // One bounded, read-only lookup after a lost admission. Never send
+            // again or advance a still-planned sibling during this lookup.
+            if (
+              !pending.cancel &&
+              pending.pending?.calls?.length === 1 &&
+              pending.intents.at(-1)?.state !== 'planned' &&
+              ['TIMEOUT', 'UNAVAILABLE', 'INTERRUPTED'].includes(pending.view.reason ?? '') &&
+              clock.now() < Math.min(pending.deadline, pending.stepDeadline)
+            )
+              status = await this.#batch(pending);
+          }
           if (status !== 'settled') {
             if (status === 'waiting' && !this.#closed) this.#timer = clock.after(125, () => this.wake());
             return;
@@ -381,6 +396,7 @@ export class Runner {
     const expired = () => clock.now() >= Math.min(current.deadline, current.stepDeadline);
     const boundary = new AbortController();
     const cancelling = () => boundary.signal.aborted || get(book.read(), id).cancel || expired();
+    let reviewCode = current.view.reason ?? 'UNKNOWN';
     const save = (item: ToolIntent) =>
       book.change((d, emit) => {
         const r = get(d, id),
@@ -388,6 +404,14 @@ export class Runner {
         ensure(i >= 0 && r.pending, 'CONFLICT');
         ensure(!boundary.signal.aborted, 'ABORTED');
         check('ToolIntent', item);
+        const code = toolFaultOf(item);
+        if (
+          item.state === 'review' &&
+          code &&
+          code !== 'UNKNOWN' &&
+          (reviewCode === 'UNKNOWN' || code !== 'NOT_FOUND')
+        )
+          reviewCode = code;
         const changed = recordCleanup(r, item);
         if (!changed && JSON.stringify(r.intents[i]) === JSON.stringify(item)) return;
         r.intents[i] = item;
@@ -396,6 +420,7 @@ export class Runner {
           at: clock.now(),
           kind: 'tool',
           step: r.view.step,
+          ...(code ? { code } : {}),
           ...(item.operationId ? { operationId: item.operationId } : {}),
         });
         emit(id, 'tool');
@@ -405,7 +430,10 @@ export class Runner {
     const left = Math.min(current.stepDeadline, current.deadline) - clock.now();
     const timeout = Math.min(current.limits.requestMs, left > 0 ? left : 1500);
     this.#active = boundary;
-    const off = clock.after(timeout, () => boundary.abort());
+    const off = clock.after(timeout, () => {
+      reviewCode = 'TIMEOUT';
+      boundary.abort();
+    });
     const lost = new Promise<'review'>((resolve) =>
       boundary.signal.addEventListener('abort', () => resolve('review'), { once: true }),
     );
@@ -422,15 +450,20 @@ export class Runner {
     book.change((d, emit) => {
       const r = get(d, id);
       if (status !== 'settled') {
-        const previous = r.view.state;
+        const previous = r.view.state,
+          reason = r.view.reason;
         if (r.cancel && status === 'waiting') move(r, 'cancelling');
         else
           move(
             r,
             status === 'review' ? 'waiting-review' : 'waiting-approval',
-            status === 'review' ? 'UNKNOWN' : undefined,
+            status === 'review' ? reviewCode : undefined,
           );
-        if (r.view.state !== previous) emit(id, 'state');
+        if (r.view.state !== previous || r.view.reason !== reason) {
+          if (status === 'review' && boundary.signal.aborted)
+            d.audit.push({ runId: id, step: r.view.step, at: clock.now(), kind: 'tool', code: reviewCode });
+          emit(id, 'state');
+        }
         return;
       }
       ensure(r.pending);

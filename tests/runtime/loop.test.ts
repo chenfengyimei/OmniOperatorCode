@@ -1,3 +1,5 @@
+import { callFacts } from '@omnioperator/rt-contracts/facts-v1';
+import { clearSession } from '@omnioperator/rt-session';
 import { test, expect } from 'vitest';
 import { RuntimeFault, type Frame, type ModelRequest } from '@omnioperator/rt-contracts';
 import { mock, answer, calls, port, settled } from './fixtures.ts';
@@ -204,6 +206,29 @@ test('waiting approval releases loop, cancellation checks the existing operation
     await f.close();
   }
 });
+
+test('ambiguous tool failures stay in review and retain a closed diagnostic code', async () => {
+  const f = fixture(
+    mock(() => calls('read')),
+    {
+      async submit() {
+        throw new RuntimeFault('TIMEOUT');
+      },
+      async inspect() {
+        return { state: 'review' as const };
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('read');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('waiting-review');
+    expect(f.run(id).view.reason).toBe('TIMEOUT');
+    expect(f.book.read().audit).toContainEqual(expect.objectContaining({ kind: 'tool', code: 'TIMEOUT' }));
+  } finally {
+    await f.close();
+  }
+});
 test.each(['NO_PROGRESS', 'BUDGET', 'INTERRUPTED', 'RATE_LIMIT', 'TIMEOUT'])(
   'bounded stop %s',
   async (reason) => {
@@ -388,6 +413,79 @@ test('a denied receipt cannot satisfy the worker policy', async () => {
     await f.runner.idle();
     expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
     expect(step).toBe(3);
+  } finally {
+    await f.close();
+  }
+});
+
+test('lost acknowledgement inspects exactly once by key and continues without another submit', async () => {
+  const keys: string[] = [];
+  const plan = [calls('read'), answer()];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    {
+      async submit(key) {
+        keys.push(key);
+        throw new RuntimeFault('UNAVAILABLE');
+      },
+      async inspect(key, id, cancel) {
+        expect(cancel).toBe(false);
+        keys.push(key);
+        return settled(id);
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('read');
+    await f.runner.idle();
+    expect(f.run(id).view.state).toBe('completed');
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  } finally {
+    await f.close();
+  }
+});
+test.each(['DENIED', 'CONFLICT', 'internal text'])('safe diagnosis for %s', async (code) => {
+  const f = fixture(
+    mock(() => calls('read')),
+    {
+      async submit() {
+        throw new Error(code);
+      },
+      async inspect() {
+        throw Error('unexpected lookup');
+      },
+    },
+  );
+  try {
+    const id = f.runner.submit('read');
+    await f.runner.idle();
+    expect(f.run(id).view.reason).toBe(code === 'internal text' ? 'UNKNOWN' : code);
+    expect(JSON.stringify(f.book.read())).not.toContain('internal text');
+  } finally {
+    await f.close();
+  }
+});
+
+test('clearing a settled nonempty call preserves measured argument bytes and removes the body', async () => {
+  const plan = [replacement('private body'), answer()];
+  const f = fixture(
+    mock(() => plan.shift() ?? answer()),
+    port,
+    {},
+    true,
+    ['edit'],
+    ['edit'],
+    editParameters,
+  );
+  try {
+    const id = f.runner.submit('edit');
+    await f.runner.idle();
+    const before = callFacts(f.run(id));
+    expect(before?.[0]?.argumentBytes).toBeGreaterThan(2);
+    clearSession(f.book);
+    expect(callFacts(f.run(id))).toEqual(before);
+    expect(JSON.stringify(f.book.read())).not.toContain('private body');
   } finally {
     await f.close();
   }

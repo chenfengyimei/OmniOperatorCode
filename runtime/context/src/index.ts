@@ -79,19 +79,48 @@ export async function context(input: ContextInput, summarize?: Summarize) {
   };
   const fits = (arr: Message[]) => arr.length <= 1024 && estimate(arr, input.tools) <= input.available;
   const view = (index: number) => [fixed, ...groups.slice(index).flatMap((g) => g.messages)];
-  const finish = (messages: Message[], dropped: number, summary?: Summary) => ({
-    messages,
-    tokens: estimate(messages, input.tools),
-    dropped,
-    ...(summary ? { summary } : {}),
-  });
+  const finish = (messages: Message[], dropped: number, summary?: Summary) => {
+    const final = messages.slice();
+    if (dropped) {
+      for (const warning of [
+        'History is incomplete. ' + dropped + ' messages omitted. Verify missing facts before acting.',
+        'History incomplete.',
+      ]) {
+        const annotated = { ...fixed, content: fixed.content + '\n' + warning };
+        if (annotated.content.length <= 65536 && fits([annotated, ...messages.slice(1)])) {
+          final[0] = annotated;
+          break;
+        }
+      }
+    }
+    return {
+      messages: final,
+      tokens: estimate(final, input.tools),
+      dropped,
+      ...(summary ? { summary } : {}),
+    };
+  };
   let messages = view(0);
   if (fits(messages)) return finish(messages, 0);
-  for (const g of groups.slice(0, -1))
+  // groupHistory validated and cloned each message. Preserve the outcome of
+  // older calls, never pass an excerpt off as a complete tool response.
+  for (const g of groups.slice(0, -1)) {
     for (const m of g.messages) {
-      if (m.role === 'tool' && m.content.length > 256)
-        m.content = JSON.stringify({ truncated: true, digest: hash(m.content) });
+      if (m.role !== 'tool' || m.content.length <= 256) continue;
+      const compact: Record<string, unknown> = { truncated: true, digest: hash(m.content) };
+      try {
+        const receipt = JSON.parse(m.content);
+        for (const key of ['status', 'effect', 'code']) {
+          const field = receipt?.[key];
+          if (typeof field === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(field)) compact[key] = field;
+        }
+      } catch {
+        // Free-form tool output has no trusted receipt fields.
+      }
+      const value = JSON.stringify(compact);
+      if (value.length < m.content.length) m.content = value;
     }
+  }
   messages = view(0);
   if (fits(messages)) return finish(messages, 0);
   // Retain every current instruction and the most recent complete exchange.

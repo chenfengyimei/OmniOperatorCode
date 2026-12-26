@@ -1,3 +1,4 @@
+import { withToolFault } from '@omnioperator/rt-contracts/tool-fault-v1';
 import type { Client } from '@omnioperator/sdk';
 import * as P from '@omnioperator/protocols';
 import {
@@ -37,15 +38,21 @@ export function bindDevelopment(input: BoundTool): Binding {
     if (op.state === 'settled') {
       try {
         collect(key, structuredClone(op));
-      } catch {
-        return { operationId: view.id, state: 'review' };
+      } catch (error) {
+        return withToolFault({ operationId: view.id, state: 'review' }, error);
       }
     }
     return op;
   }
   const port: ToolPort = {
     async submit(key, callId, args) {
-      const accepted = admit(key, structuredClone(args));
+      let accepted: P.Result<P.Request>;
+      try {
+        accepted = admit(key, structuredClone(args));
+      } catch (error) {
+        // Admission is local. No request has reached the kernel yet.
+        return withToolFault(denied(callId), error);
+      }
       if (!accepted.ok) return denied(callId, accepted.error.code);
       const parsed = P.validate('Request', accepted.value);
       if (!parsed.ok) return denied(callId, parsed.error.code);
@@ -67,16 +74,19 @@ export function bindDevelopment(input: BoundTool): Binding {
         collect(key, rejection);
         return rejection;
       }
-      return { state: 'review' };
+      return withToolFault(
+        { state: 'review', ...(v.error.operationId ? { operationId: v.error.operationId } : {}) },
+        v.error.code,
+      );
     },
     async inspect(key, callId, cancel) {
       const v = await client.byKey(key);
-      if (!v.ok) return { state: 'review' };
+      if (!v.ok) return withToolFault({ state: 'review' }, v.error.code);
       const current =
         cancel && !v.value.receipt ? await client.cancel(v.value.id) : await client.get(v.value.id);
       return current.ok
         ? summarize(key, current.value, callId)
-        : { state: 'review', operationId: v.value.id };
+        : withToolFault({ state: 'review', operationId: v.value.id }, current.error.code);
     },
   };
   attach(port, read);
