@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { context, estimate } from '@omnioperator/rt-context';
+import { context, estimate, requestSize } from '@omnioperator/rt-context';
 import type { HistoryEntry } from '@omnioperator/rt-contracts';
 const history: HistoryEntry[] = [
   { runId: 'old', message: { role: 'user', content: 'a'.repeat(320) } },
@@ -12,6 +12,21 @@ const history: HistoryEntry[] = [
   { runId: 'r', message: { role: 'assistant', content: 'x'.repeat(290) } },
 ];
 const input = { history, system: 'guard', model: 'fixture', runId: 'r', step: 2, available: 920, tools: [] };
+test('a long model name counts before selecting optional history or omission notes', async () => {
+  const model = 'm'.repeat(128);
+  const maxTokens = 512;
+  const pair: HistoryEntry[] = [
+    { runId: 'old', message: { role: 'user', content: 'old'.repeat(130) } },
+    { runId: 'r', message: { role: 'user', content: 'keep this' } },
+  ];
+  const full = await context({ ...input, history: pair, available: 8192 });
+  const available = estimate(full.messages);
+  const reduced = await context({ ...input, history: pair, model, maxTokens, available });
+  expect(reduced.dropped).toBe(1);
+  expect(reduced.messages.at(-1)?.content).toBe('keep this');
+  expect(reduced.tokens).toBe(requestSize({ model, maxTokens, tools: [], messages: reduced.messages }));
+  expect(reduced.tokens).toBeLessThanOrEqual(available);
+});
 test('preserves authority and full calls, summary has a verified prefix and survives reconstruction', async () => {
   const view = await context(input, async () => 'decision');
   expect(view.summary?.to).toBeGreaterThan(0);

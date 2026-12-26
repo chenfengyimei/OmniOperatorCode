@@ -4,9 +4,9 @@ import {
   type Charge,
   type RunRecord,
   type Usage,
-  type Price,
   type Limits,
 } from '@omnioperator/rt-contracts';
+import { cost } from './pricing.js';
 export const defaults: Readonly<Limits> = Object.freeze({
   window: 32768,
   output: 2048,
@@ -27,16 +27,6 @@ export const defaults: Readonly<Limits> = Object.freeze({
 });
 export function maximum(limits: Limits, upper: Limits) {
   for (const k of Object.keys(upper) as (keyof Limits)[]) ensure(limits[k] <= upper[k], 'DENIED');
-}
-function cost(p: Price, u: Usage) {
-  ensure(u.cached <= u.input && u.reasoning <= u.output);
-  const micro =
-    BigInt(u.input - u.cached) * BigInt(p.input) +
-    BigInt(u.cached) * BigInt(p.cached) +
-    BigInt(u.output) * BigInt(p.output);
-  const total = Number((micro + 999999n) / 1000000n);
-  ensure(Number.isSafeInteger(total), 'LIMIT');
-  return total;
 }
 type Ledger = Pick<RunRecord, 'charges' | 'price' | 'limits'>;
 export function totals(charges: readonly Charge[]) {

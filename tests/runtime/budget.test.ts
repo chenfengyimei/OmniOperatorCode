@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import { totals, settle, reserve, within, maximum, defaults, backoff } from '@omnioperator/rt-budget';
+import { inputRoom } from '@omnioperator/rt-budget/plan-v1';
 import type { Charge } from '@omnioperator/rt-contracts';
 import { limits, usage } from './fixtures.ts';
 const ledger = () => ({
@@ -34,4 +35,31 @@ test('overrun recorded, explicit rejection releases cost and retries bounded', (
   expect(backoff(limits, 0, limits.retryMs)).toBe(0);
   expect(defaults.parallel).toBe(4);
   expect(() => maximum({ ...limits, tools: 100 }, limits)).toThrow('DENIED');
+});
+
+test('input planning agrees with actual reservations, including unknown holds and rounded prices', () => {
+  const d = ledger();
+  d.limits = { ...limits, window: 4096, output: 400, tokens: 5000, costMicros: 1000 };
+  d.price = { ...d.price, input: 333333, output: 500001 };
+  reserve(d, 'first', 120, 51);
+  settle(d, 'first', undefined);
+  for (const summary of [undefined, 300]) {
+    const room = inputRoom(d, summary);
+    const actual = structuredClone(d);
+    if (summary) reserve(actual, 'summary', summary, d.limits.output);
+    expect(room).toBeGreaterThan(0);
+    expect(room).toBeLessThan(3000);
+    expect(() => reserve(actual, 'too-large', room + 1, d.limits.output)).toThrow('BUDGET');
+    reserve(actual, 'decision', room, d.limits.output);
+    expect(within(actual)).toBe(true);
+  }
+  expect(d.charges).toHaveLength(1);
+  d.price.input = 0;
+  expect(inputRoom(d)).toBe(4096 - 400);
+  d.limits.costMicros = 100;
+  expect(inputRoom(d)).toBe(0);
+  d.price.output = 0;
+  d.limits.tokens = 1000;
+  expect(inputRoom(d)).toBe(1000 - 171 - 400);
+  expect(inputRoom(d, 100)).toBe(0);
 });

@@ -1,5 +1,5 @@
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
-import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
+import { assessBudget, inputRoom } from '@omnioperator/rt-budget/plan-v1';
 import { recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type Journal,
@@ -19,7 +19,7 @@ import type { Feed } from '@omnioperator/rt-events';
 import { projectRun } from '@omnioperator/rt-tools/projection-v3';
 import type { Catalog } from '@omnioperator/rt-tools';
 import { begin, allowBatch, totals } from '@omnioperator/rt-budget';
-import { context, estimate } from '@omnioperator/rt-context';
+import { context, requestSize } from '@omnioperator/rt-context';
 import { attempt, type Dependencies } from './attempt.js';
 
 export interface Options extends Dependencies {
@@ -233,24 +233,22 @@ export class Runner {
       ensure(minimum.fits, 'BUDGET');
     }
     const base = { model: definition.model, maxTokens: limits.output };
+    const available = inputRoom(r);
+    ensure(available > 0, 'BUDGET');
+    // Rehydrate the original observations first. Applying the lower spending
+    // ceiling in projectRun could silently turn the latest page into a digest.
+    const input = {
+      runId: id,
+      step: r.view.step,
+      history: projectRun(catalog, d.history, id, r.intents, definition.tools, limits.window - limits.output),
+      system: definition.system,
+      ...base,
+      available,
+      tools,
+      ...(d.summary ? { summary: d.summary } : {}),
+    };
     const view = await context(
-      {
-        runId: id,
-        step: r.view.step,
-        history: projectRun(
-          catalog,
-          d.history,
-          id,
-          r.intents,
-          definition.tools,
-          limits.window - limits.output,
-        ),
-        system: definition.system,
-        model: definition.model,
-        available: limits.window - limits.output,
-        tools,
-        ...(d.summary ? { summary: d.summary } : {}),
-      },
+      input,
       this.#o.summarize
         ? async (messages) => {
             const source = [
@@ -260,23 +258,24 @@ export class Runner {
               },
               ...messages,
             ];
+            const request = { ...base, tools: [], messages: source };
+            const size = requestSize(request);
+            // The optional summary must leave the decision fully funded,
+            // including when the provider does not return usage.
+            if (inputRoom(r, size) < available) return '';
             let text = '';
-            await attempt(
-              this.#o,
-              id,
-              'summary',
-              { ...base, tools: [], messages: source },
-              estimate(source),
-              signal,
-              (_d, _r, decision) => {
-                ensure(!decision.message.calls);
-                text = decision.message.content;
-              },
-            );
+            await attempt(this.#o, id, 'summary', request, size, signal, (_d, _r, decision) => {
+              ensure(!decision.message.calls);
+              text = decision.message.content;
+            });
             return text;
           }
         : undefined,
-    );
+    ).catch((error: unknown) => {
+      if (codeOf(error) === 'CONTEXT' && available < limits.window - limits.output)
+        throw new RuntimeFault('BUDGET');
+      throw error;
+    });
     if (view.summary && view.summary.digest !== d.summary?.digest) {
       const summary = view.summary;
       book.change((data, emit) => {

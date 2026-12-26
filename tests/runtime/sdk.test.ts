@@ -179,6 +179,31 @@ test('summary request metered separately, persisted and rebuilt; input projectio
   }
 });
 
+test('an optional summary cannot consume the reservation for the current answer', async () => {
+  const seen: ModelRequest[] = [];
+  const cfg = host(
+    'one',
+    mock((req) => {
+      seen.push(req);
+      return answer('ok');
+    }),
+  );
+  cfg.summarize = true;
+  cfg.config.limits = { ...limits, window: 1200, output: 128, tokens: 1250 };
+  const rt = createRuntime({ memory: true });
+  try {
+    const s = (await rt.createAgent(cfg)).openSession('session');
+    await s.inspect(s.submit('a'.repeat(480)));
+    const second = await s.inspect(s.submit('b'.repeat(460)));
+    expect(second.state).toBe('completed');
+    expect(seen).toHaveLength(2);
+    expect(second.usage.tokens).toBe(12);
+    expect(seen.at(-1)?.messages.at(-1)?.content).toBe('b'.repeat(460));
+  } finally {
+    await rt.close();
+  }
+});
+
 test('expired assignments can only inspect their own prior work, never admit a fresh operation', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'rt-expired-'));
   let now = 100,

@@ -19,6 +19,94 @@ function replacement(after: string) {
   return frames;
 }
 
+test('a new turn can omit an older exchange to fit its token reservation', async () => {
+  const seen: ModelRequest[] = [];
+  const f = fixture(
+    mock((req) => {
+      seen.push(req);
+      if (seen.length === 1) return answer('a'.repeat(320));
+      return seen.length === 2 ? calls('read') : answer('done');
+    }),
+    port,
+    { tokens: 1700 },
+  );
+  try {
+    const prior = f.runner.submit('previous '.repeat(74));
+    await f.runner.idle();
+    expect(f.run(prior).view.state).toBe('completed');
+    const id = f.runner.submit('current instruction');
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'completed', answer: 'done' });
+    expect(seen).toHaveLength(3);
+    expect(seen[1]?.messages[0]?.content).toContain('incomplete');
+    expect(seen[2]?.messages.slice(1).map((m) => m.role)).toEqual(['user', 'assistant', 'tool']);
+    expect(seen[2]?.messages[1]?.content).toBe('current instruction');
+    expect(f.book.read().history[0]?.message.content).toBe('previous '.repeat(74));
+  } finally {
+    await f.close();
+  }
+});
+
+test('a metered long edit leaves space for the final reply without resending the tool', async () => {
+  const seen: ModelRequest[] = [];
+  const long = 'a'.repeat(1500);
+  const frames = replacement(long);
+  frames[2] = { kind: 'usage', usage: { input: 300, output: 390, cached: 0, reasoning: 0 } };
+  let submitted = 0;
+  const f = fixture(
+    mock((req) => {
+      seen.push(req);
+      return seen.length === 1 ? frames : answer('done');
+    }),
+    {
+      ...port,
+      async submit(_, id, args) {
+        submitted++;
+        expect(args).toEqual({ after: long });
+        return settled(id);
+      },
+    },
+    { tokens: 2200 },
+    true,
+    ['edit'],
+    ['edit'],
+    editParameters,
+  );
+  try {
+    const id = f.runner.submit('edit');
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'completed', answer: 'done' });
+    expect(submitted).toBe(1);
+    expect(seen[1]?.messages.at(-2)?.calls?.[0]?.arguments).toContain('argumentsDigest');
+    expect(seen[1]?.messages.at(-1)?.content).toContain('"status":"ok"');
+    expect(f.run(id).intents[0]?.call.arguments).toContain(long);
+    expect(f.run(id).charges.map((c) => c.tokens)).toEqual([690, 12]);
+  } finally {
+    await f.close();
+  }
+});
+
+test('an unfunded mandatory request still stops before provider or tool admission', async () => {
+  let sent = 0;
+  const f = fixture(
+    mock(() => {
+      sent++;
+      return answer();
+    }),
+    port,
+    { tokens: 550 },
+  );
+  try {
+    const id = f.runner.submit('preserve this instruction');
+    await f.runner.idle();
+    expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'BUDGET' });
+    expect(f.run(id).charges).toEqual([]);
+    expect(sent).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
 test('an oversized required edit is corrected before admission and only the valid edit is submitted', async () => {
   const attempts: ModelRequest[] = [];
   const submitted: unknown[] = [];
