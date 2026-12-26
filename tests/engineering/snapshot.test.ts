@@ -1,4 +1,5 @@
-import { observedActions } from '@omnioperator/coding-pack/project-v1';
+import { observedActions as originalActions } from '@omnioperator/coding-pack/project-v1';
+import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { createHash } from 'node:crypto';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -289,7 +290,13 @@ test.skipIf(process.platform === 'win32')(
         const final = storage.restore(key, scope);
         expect(new Map(final.files).get(extra)).toBe('export const n=2;');
         await perform('test', { suite: 'unit' });
-        expect(observedActions(job).slice(-4)).toMatchObject([
+        const legacyActions = originalActions(job).slice(-4);
+        const extended = observedActions(job).slice(-4);
+        expect(legacyActions.map((a) => a.kind)).toEqual(['edit', 'read', 'edit', 'test']);
+        expect(legacyActions[3]).not.toHaveProperty('covers');
+        for (const [i, { key, operationId, digest }] of legacyActions.entries())
+          expect(extended[i]).toMatchObject({ key, operationId, digest });
+        expect(extended).toMatchObject([
           { kind: 'create', target: extra },
           { kind: 'read', target: extra },
           { kind: 'edit', target: extra },

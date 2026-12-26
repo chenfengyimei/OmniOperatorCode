@@ -159,3 +159,5 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 [ADR-274](../decisions/README.md#adr-274-超长调用与用量结算) 的 `rt-contracts/call-limit-v1` 仅供 rt-model、rt-loop 与测试使用。传递工具名、参数长度与实际用量，不含参数正文、授权或可派发意图。供应商只能提供原始响应帧。
 
 [ADR-276](../decisions/README.md#adr-276-模块开发会话与分批交付) 的 `owa-composition/work-v2` 只向 `product/composition/src/development-team.ts` 和测试提供任务归属、依赖顺序和接口路由校验。目标沿用已授权的集合。它不授予文件权限，不能调用工具。原 work-v1 继续负责单次执行与证据核对。
+
+[ADR-281](../decisions/README.md#adr-281-连续执行与模块证据的接口归属) 的 `rt-budget/windows-v1` 只允许 rt-loop 与测试导入。工程观察 `engineering-host/observations-v2` 只允许 coding-pack 的 project-v2 与测试导入。`coding-pack/project-v2` 和 `owa-composition/module-v1` 只允许 product/composition/src/engineering.ts 与测试导入。既有层间依赖方向保持不变。

@@ -6,10 +6,9 @@ import type { createCodingHost } from './index.js';
 export function observedActions(host: ReturnType<typeof createCodingHost>) {
   const targets = observations.get(host);
   must(targets, 'DENIED');
-  return host.facts().map(({ key, operationId, digest, test }) => {
-    const fact = targets.get(key);
-    must(fact, 'UNKNOWN');
-    const { target, kind, covers } = fact;
+  return host.facts().map(({ key, operationId, digest, kind, test }) => {
+    const target = targets.get(key)?.target;
+    must(target, 'UNKNOWN');
     const identity = { key, operationId, digest };
     if (kind !== 'test') return { ...identity, kind, target };
     must(test, 'UNKNOWN');
@@ -17,7 +16,6 @@ export function observedActions(host: ReturnType<typeof createCodingHost>) {
       ...identity,
       kind,
       check: target,
-      ...(covers && { covers: [...covers] }),
       candidate: test.candidate,
       passed: test.status === 'passed' && test.exit === 0,
     };

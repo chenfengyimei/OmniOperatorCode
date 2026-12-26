@@ -4,6 +4,8 @@ import type { Store } from '@omnioperator/project-store';
 import type { Handle, Observation } from '@omnioperator/owa-adapters';
 import { workerFacts, workerBudget, type WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
 import { assessWork, matchedProgress, type WorkScope, type WorkSnapshot } from './progress.js';
+import { ModuleBinding, assessWork as assessModule } from './module-binding.js';
+import * as modules from './module-progress.js';
 import { correctedReceipts, executionReceipts } from './work-receipts.js';
 import type { Validator } from './evidence.js';
 
@@ -31,6 +33,16 @@ type Receipt = {
   issue?: 'unavailable' | 'revoked';
 };
 
+function captureProgress<T>(
+  snapshot: T,
+  scope: WorkScope,
+  facts: WorkerFacts,
+  verify: (scope: WorkScope, snapshot: T, facts: WorkerFacts) => ReturnType<typeof matchedProgress>,
+) {
+  const progress = verify(scope, snapshot, facts);
+  return { snapshot: fingerprint(snapshot), progress };
+}
+
 export function workStore(
   db: Store,
   source: WorkAuthority,
@@ -40,6 +52,9 @@ export function workStore(
   validator: Validator,
 ) {
   const { owner, now } = db;
+  // Keep a single runtime owner, ledger and approval path for both scopes.
+  const module = source instanceof ModuleBinding ? source.authority : undefined;
+  const assessScope = module ? assessModule : assessWork;
   const read = (goal: Goal) => structuredClone(source.scope(structuredClone(goal)));
   const current = (goal: Goal) => source.available(structuredClone(goal));
   function assess(goal: Goal, planning: boolean, cap = perRun) {
@@ -53,7 +68,7 @@ export function workStore(
         ),
       'DENIED',
     );
-    const forecast = assessWork(scope, {
+    const forecast = assessScope(scope, {
       ...cap,
       ...current(goal),
       planning,
@@ -134,7 +149,7 @@ export function workStore(
           .filter((row) => row.planId === t.planId && row.assignment && scope.advisors.includes(row.profile));
         const caps = profiles.find((p) => p.id === t.profile)?.capabilities;
         ensure(caps, 'PROFILE');
-        return assessWork(
+        return assessScope(
           { ...scope, advisors: scope.advisors.filter((id) => !reserved.some((row) => row.profile === id)) },
           {
             ...budget,
@@ -161,7 +176,7 @@ export function workStore(
     const profile = profiles.find((p) => p.id === scope.primary);
     ensure(
       profile &&
-        assessWork(
+        assessScope(
           { ...scope, advisors: [] },
           {
             ...cap,
@@ -212,10 +227,11 @@ export function workStore(
       const { scope } = binding(t);
       if (t.profile === scope.primary) {
         try {
-          const snapshot = source.snapshot(structuredClone(a));
-          const progress = matchedProgress(scope, snapshot, facts);
-          entry.snapshot = fingerprint(snapshot);
-          entry.progress = progress;
+          const verified = module
+            ? captureProgress(module.snapshot(structuredClone(a)), scope, facts, modules.matchedProgress)
+            : captureProgress(source.snapshot(structuredClone(a)), scope, facts, matchedProgress);
+          entry.snapshot = verified.snapshot;
+          entry.progress = verified.progress;
         } catch {
           entry.issue = 'unavailable';
         }
@@ -238,7 +254,8 @@ export function workStore(
     ensure(t.assignment && t.state === 'verifying', 'STALE');
     const a = db.need<Allocation>('allocation', t.assignment);
     const entry = receipt(a);
-    if (entry.snapshot) ensure(fingerprint(source.snapshot(structuredClone(a))) === entry.snapshot, 'STALE');
+    if (entry.snapshot)
+      ensure(fingerprint((module ?? source).snapshot(structuredClone(a))) === entry.snapshot, 'STALE');
   }
   // A locally rejected edit has no operation to prove. Keep every attempt
   // for accounting and audit, and only project the executed operations once

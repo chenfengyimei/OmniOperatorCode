@@ -23,6 +23,10 @@
     "./project-v1": {
       "types": "./src/project-v1.ts",
       "import": "./dist/project-v1.js"
+    },
+    "./project-v2": {
+      "types": "./src/project-v2.ts",
+      "import": "./dist/project-v2.js"
     }
   },
   "scripts": {

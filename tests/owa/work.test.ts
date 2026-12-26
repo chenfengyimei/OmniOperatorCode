@@ -10,6 +10,7 @@ import {
   type WorkAction,
   type WorkSnapshot,
 } from '@omnioperator/owa-composition/work-v1';
+import * as modules from '@omnioperator/owa-composition/module-v1';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { gateway } from '@omnioperator/rt-gateway';
 import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
@@ -56,7 +57,7 @@ const scenario = [
 ] as const;
 
 test('a Worker can create, read and edit a discovered module file before the final check', () => {
-  const scope: WorkScope = {
+  const scope: modules.WorkScope = {
     ...scopeOf(['src/main.ts']),
     targets: ['src/main.ts'],
     required: ['src/main.ts'],
@@ -65,8 +66,12 @@ test('a Worker can create, read and edit a discovered module file before the fin
     checks: [{ id: 'unit', covers: ['src/main.ts'] }],
   };
   const created = 'src/routes.ts';
-  expect(scope.mode).toBe('change');
-  const actions: WorkAction[] = [
+  expect(() => assessWork(scope, capacity)).toThrow('SCOPE');
+  expect(() => workProgress(scope, { candidate: head, changed: [], actions: [] })).toThrow('SCOPE');
+  expect(modules.assessWork(scope, { ...capacity, capabilities: [...capabilities, 'create'] }).fits).toBe(
+    true,
+  );
+  const actions: modules.WorkAction[] = [
     {
       key: hash('create'),
       operationId: hash('create-op'),
@@ -113,7 +118,7 @@ test('a Worker can create, read and edit a discovered module file before the fin
       covers: [created],
     },
   ];
-  const result = workProgress(scope, {
+  const result = modules.workProgress(scope, {
     candidate: hash('candidate'),
     changed: ['src/main.ts', created],
     actions,
@@ -122,14 +127,14 @@ test('a Worker can create, read and edit a discovered module file before the fin
   expect(result.uncovered).toEqual([]);
   const snapshot = { candidate: hash('candidate'), changed: ['src/main.ts', created], actions };
   expect(
-    workProgress(scope, {
+    modules.workProgress(scope, {
       ...snapshot,
       actions: actions.map((a) => (a.kind === 'test' ? { ...a, covers: [] } : a)),
     }),
   ).toMatchObject({ complete: false, uncovered: [created] });
   for (const target of ['other/file.ts', 'src/../other.ts', 'src/main.ts']) {
     expect(() =>
-      workProgress(scope, {
+      modules.workProgress(scope, {
         ...snapshot,
         actions: actions.map((a) => (a.kind === 'create' ? { ...a, target } : a)),
       }),
@@ -150,6 +155,7 @@ function trial(
     low?: boolean;
     missingUsage?: boolean;
     drift?: boolean;
+    dynamic?: 'covered' | 'uncovered' | 'stale' | 'replaced';
     goal?: ReturnType<typeof bindObjective>;
     rejection?: 'CONFLICT' | 'INVALID' | 'LIMIT' | 'DENIED' | 'issued' | 'applied' | 'late';
   } = {},
@@ -157,12 +163,17 @@ function trial(
   const views: string[] = [];
   const plans: string[] = [];
   const window = config.goal ? 32768 : limits.window;
-  const sequence = scenario.slice(0, config.length ?? 6);
+  const assignedTools = config.dynamic ? [...capabilities, 'create'] : capabilities;
+  const sequence: (readonly [modules.WorkAction['kind'], string])[] = scenario.slice(0, config.length ?? 6);
+  if (config.dynamic) {
+    sequence.splice(2, 0, ['create', 'b.js']);
+    if (config.dynamic === 'stale') sequence.pop();
+  }
   if (config.rejection) {
     if (config.rejection === 'late') sequence.push(['edit', 'b.js']);
     else sequence.splice(1, 0, ['edit', 'a.js'], ['read', 'a.js']);
   }
-  const actions: WorkAction[] = [];
+  const actions: modules.WorkAction[] = [];
   let rejected = false;
   const validated: number[] = [];
   const count = { main: 0, worker: 0, summary: 0 };
@@ -177,7 +188,7 @@ function trial(
           id,
           identity: owner,
           config: {
-            definition: { ...definition, tools: main ? [] : capabilities },
+            definition: { ...definition, tools: main ? [] : assignedTools },
             price,
             limits: { ...limits, window, steps: config.low ? 3 : 10 },
           },
@@ -208,7 +219,7 @@ function trial(
           ),
           bindings: main
             ? []
-            : capabilities.map((name) => ({
+            : assignedTools.map((name) => ({
                 spec: { ...tool, name },
                 workspace,
                 identity: 'worker',
@@ -240,7 +251,14 @@ function trial(
                     const proof = { key, operationId: 'op' + actions.length, digest: hash([key, item]) };
                     actions.push(
                       item[0] === 'test'
-                        ? { ...proof, kind: 'test', check: 'unit', candidate: item[1], passed: !config.fail }
+                        ? {
+                            ...proof,
+                            kind: 'test',
+                            check: 'unit',
+                            candidate: item[1],
+                            passed: !config.fail,
+                            ...(config.dynamic && config.dynamic !== 'uncovered' && { covers: ['b.js'] }),
+                          }
                         : { ...proof, kind: item[0], target: item[1] },
                     );
                     return withCleanup(
@@ -249,7 +267,7 @@ function trial(
                         operationId: proof.operationId,
                         result: {
                           status: 'ok',
-                          effect: item[0] === 'edit' ? 'applied' : 'none',
+                          effect: item[0] === 'edit' || item[0] === 'create' ? 'applied' : 'none',
                           callId,
                           digest: proof.digest,
                         },
@@ -281,7 +299,7 @@ function trial(
         ...p,
         window,
         canPropose: false,
-        capabilities: p.id === 'a' ? capabilities : [],
+        capabilities: p.id === 'a' ? assignedTools : [],
       })),
       perRun: { tools: 8, steps: 10, tokens: config.goal ? 24576 : 20000, costMicros: 1000 },
     });
@@ -296,6 +314,21 @@ function trial(
         },
       };
     }
+    if (config.dynamic) {
+      const bound = modules.withWorkScope(cfg, {
+        scope: () => ({ ...scope, tools: { ...scope.tools, create: 'create' }, createRoots: ['.'] }),
+        available: () => access,
+        snapshot: () => ({
+          candidate: head,
+          changed: ['a.js', 'b.js'],
+          actions:
+            config.dynamic === 'replaced' && snapshots++ > 0
+              ? actions.map((a) => (a.kind === 'test' ? { ...a, covers: [] } : a))
+              : actions,
+        }),
+      });
+      return openProject(bound);
+    }
     return openProject(
       withWorkScope(cfg, {
         scope: () => scope,
@@ -303,7 +336,12 @@ function trial(
         snapshot: () => ({
           candidate: (config.drift && snapshots++ > 0) || sequence.length <= 3 ? interim : head,
           changed: config.changed ?? (sequence.length <= 3 ? ['a.js'] : ['a.js', 'b.js']),
-          actions: config.badProof ? actions.slice(1) : actions,
+          actions: (config.badProof ? actions.slice(1) : actions).map((action) => {
+            if (action.kind === 'test') return action;
+            const { kind } = action;
+            if (kind === 'create') throw Error('Unexpected creation in fixed-target trial');
+            return { ...action, kind };
+          }),
         }),
       }),
     );
@@ -421,6 +459,31 @@ async function completedWorker(h: ReturnType<typeof openProject>, goalId: string
   await until(() => h.observe(a.id)?.state === 'completed');
   return a;
 }
+
+test.each(['covered', 'uncovered', 'stale', 'replaced'] as const)(
+  'module work validates creation, final check and stable coverage through Runtime and OWA (%s)',
+  async (dynamic) => {
+    const f = trial(scopeOf(['a.js']), { dynamic });
+    const h = f.open();
+    try {
+      await h.ready;
+      const id = h.connect().createGoal('module', spec).id;
+      h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+      await completedWorker(h, id);
+      await h.tick();
+      const result = modules.workResult(h, id);
+      expect(result.rows[0]?.receipt?.facts.calls.map((c) => c.name)).toEqual(f.actions.map((a) => a.kind));
+      expect(result.progress?.changed).toEqual(['a.js', 'b.js']);
+      expect(result.state === 'completed').toBe(dynamic === 'covered');
+      if (dynamic === 'covered') expect(result.progress?.passed).toEqual(['unit']);
+      if (dynamic === 'uncovered') expect(result.progress?.uncovered).toEqual(['b.js']);
+      if (dynamic === 'stale') expect(result.progress?.missing).toEqual(['unit']);
+      if (dynamic === 'replaced') expect(result.state).toBe('review');
+    } finally {
+      await h.close();
+    }
+  },
+);
 
 test('a multibyte goal survives OWA planning and every managed developer step', async () => {
   // Below 6144 JS characters, above the 16 KiB P01 string ceiling.

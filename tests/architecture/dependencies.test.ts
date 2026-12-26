@@ -10,6 +10,10 @@ const config = {
     module: 'NodeNext',
     resolveJsonModule: true,
     paths: {
+      '@omnioperator/engineering-host/observations-v2': ['./coding/host/src/observations-v2.ts'],
+      '@omnioperator/coding-pack/project-v2': ['./coding/pack/src/project-v2.ts'],
+      '@omnioperator/owa-composition/module-v1': ['./owa/composition/src/module-v1.ts'],
+      '@omnioperator/rt-budget/windows-v1': ['./runtime/budget/src/windows-v1.ts'],
       '@omnioperator/coding-pack/project-v1': ['./coding/pack/src/project-v1.ts'],
       '@omnioperator/engineering-host/observations-v1': ['./coding/host/src/observations-v1.ts'],
       '@omnioperator/cp-core/refs-v1': ['./coding/core/src/refs-v1.ts'],
@@ -814,4 +818,33 @@ test('only product turn admission, execution and storage can use the long scalar
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({ ...tree, 'interfaces/sdk/src/index.ts': use });
   expect(bad.stderr).toContain('[private] interfaces/sdk');
+});
+
+test('only the runtime loop and bound engineering adapters can use execution windows and dynamic receipts', async () => {
+  const windows = "import '@omnioperator/rt-budget/windows-v1';";
+  const observation = "import '@omnioperator/engineering-host/observations-v2';";
+  const project = "import '@omnioperator/coding-pack/project-v2';";
+  const scope = "import '@omnioperator/owa-composition/module-v1';";
+  const tree = {
+    'runtime/budget/src/windows-v1.ts': 'export {};',
+    'runtime/loop/src/index.ts': windows,
+    'coding/host/src/observations-v2.ts': 'export {};',
+    'coding/pack/src/project-v2.ts': observation,
+    'owa/composition/src/module-v1.ts': 'export {};',
+    'product/composition/src/engineering.ts': project + scope,
+    'tests/architecture/modules.test.ts': windows + observation + project + scope,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const leaks = {
+    'product/composition/src/runs.ts': windows,
+    'runtime/composition/src/index.ts': windows,
+    'coding/pack/src/index.ts': observation,
+    'product/composition/src/development-team.ts': scope,
+    'product/composition/src/review.ts': project,
+    'owa/sdk/src/index.ts': scope,
+  };
+  const bad = await check({ ...tree, ...leaks });
+  expect(bad.status).toBe(1);
+  for (const name of Object.keys(leaks)) expect(bad.stderr).toContain('[private] ' + name);
 });

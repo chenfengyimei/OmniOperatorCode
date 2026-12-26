@@ -289,9 +289,15 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
         local(target) === 'coding/core/src/refs-v1.ts' &&
         (['git-governance', 'engineering-host', 'tests'].includes(layer.name) ||
           local(file) === 'product/composition/src/repository.ts')) ||
+      (spec === '@omnioperator/engineering-host/observations-v2' &&
+        local(target) === 'coding/host/src/observations-v2.ts' &&
+        (layer.name === 'tests' || local(file) === 'coding/pack/src/project-v2.ts')) ||
       (spec === '@omnioperator/engineering-host/observations-v1' &&
         local(target) === 'coding/host/src/observations-v1.ts' &&
         ['coding-pack', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/coding-pack/project-v2' &&
+        local(target) === 'coding/pack/src/project-v2.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/coding-pack/project-v1' &&
         local(target) === 'coding/pack/src/project-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
@@ -353,6 +359,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/owa-adapters/facts-v1' &&
         local(target) === 'owa/adapters/src/facts-v1.ts' &&
         ['owa-composition', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/owa-composition/module-v1' &&
+        local(target) === 'owa/composition/src/module-v1.ts' &&
+        (layer.name === 'tests' || local(file) === 'product/composition/src/engineering.ts')) ||
       (spec === '@omnioperator/owa-composition/work-v2' &&
         local(target) === 'owa/composition/src/work-v2.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/development-team.ts')) ||
@@ -397,6 +406,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-contracts/tool-policy-v1' &&
         local(target) === 'runtime/contracts/src/tool-policy-v1.ts' &&
         ['rt-core', 'rt-loop', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-budget/windows-v1' &&
+        local(target) === 'runtime/budget/src/windows-v1.ts' &&
+        (layer.name === 'tests' || layer.name === 'rt-loop')) ||
       (spec === '@omnioperator/rt-budget/plan-v1' &&
         local(target) === 'runtime/budget/src/plan-v1.ts' &&
         ['rt-loop', 'rt-composition', 'product-host', 'tests'].includes(layer.name)) ||

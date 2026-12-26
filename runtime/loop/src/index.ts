@@ -1,7 +1,8 @@
 import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { inputRoom } from '@omnioperator/rt-budget/input-v1';
-import { assessBudget, beginStep, admitBatch } from '@omnioperator/rt-budget/plan-v1';
+import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
+import { beginStep, admitBatch } from '@omnioperator/rt-budget/windows-v1';
 import { callFacts, recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type FaultCode,

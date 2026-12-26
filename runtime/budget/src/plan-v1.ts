@@ -1,4 +1,3 @@
-export { beginStep, admitBatch } from './windows.js';
 import { ensure, type Limits, type Charge } from '@omnioperator/rt-contracts';
 import { totals } from './index.js';
 

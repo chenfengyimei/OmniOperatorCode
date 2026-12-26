@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { activateCodingPack, codingManifest } from '@omnioperator/coding-pack';
 import { discoverSuites, proposeIntegration } from '@omnioperator/coding-pack/governance-v1';
-import { observedActions } from '@omnioperator/coding-pack/project-v1';
+import { observedActions } from '@omnioperator/coding-pack/project-v2';
 import { openTaskWorkbench } from '@omnioperator/coding-pack/workbench-v1';
 import { createDevelopmentKernel } from '@omnioperator/composition/development-v1';
 import type { Command } from '@omnioperator/cp-contracts';
@@ -15,7 +15,12 @@ import { openCandidateWorkspace } from '@omnioperator/engineering-host/workspace
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { type Options, openProject } from '@omnioperator/owa-composition';
 import { control } from '@omnioperator/owa-composition/control-v1';
-import { assessWork, type WorkScope, withWorkScope, workResult } from '@omnioperator/owa-composition/work-v1';
+import {
+  assessWork,
+  type WorkScope,
+  withWorkScope,
+  workResult,
+} from '@omnioperator/owa-composition/module-v1';
 import type { ProductProject, WorkspaceItem } from '@omnioperator/pd-contracts';
 import { validate as checkRecord } from '@omnioperator/pd-contracts';
 import { cleanText, requireThat } from '@omnioperator/product-core';

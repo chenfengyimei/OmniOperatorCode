@@ -2,7 +2,7 @@ import { ensure } from '@omnioperator/owa-core';
 import type { Allocation, Task } from '@omnioperator/ow-contracts';
 import type { Observation } from '@omnioperator/owa-adapters';
 import type { WorkerFacts } from '@omnioperator/owa-adapters/facts-v1';
-import type { WorkScope } from './progress.js';
+import type { WorkScope } from './module-binding.js';
 
 // Bound only to the scoped assembly's own validator. Unregistered validators
 // always receive the full audit trail, even in the same process.
