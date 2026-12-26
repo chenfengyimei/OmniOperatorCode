@@ -3,7 +3,7 @@ import type { Client } from '@omnioperator/sdk';
 import * as P from '@omnioperator/protocols';
 import { ensure, hash, check, type ToolSpec, type ToolPort } from '@omnioperator/rt-contracts';
 import type { Binding } from '@omnioperator/rt-tools';
-import { project } from './operation.js';
+import { beforeSubmitFailure, project } from './operation.js';
 export interface KernelTool {
   client: Client;
   grantId: string;
@@ -33,9 +33,14 @@ export function bindKernel(input: KernelTool): Binding {
   const port: ToolPort = {
     async submit(key, callId, args) {
       ensure(!Object.keys(args).length, 'DENIED');
-      const found = await client.discover(template.capability.name, template.targetId);
+      let found: P.Result<P.Capability[]>;
+      try {
+        found = await client.discover(template.capability.name, template.targetId);
+      } catch (error) {
+        return beforeSubmitFailure(callId, error);
+      }
+      if (!found.ok) return beforeSubmitFailure(callId, found.error.code);
       if (
-        !found.ok ||
         !found.value.some(
           (c) =>
             c.state === 'active' &&
@@ -63,6 +68,8 @@ export function bindKernel(input: KernelTool): Binding {
         cancel && !found.value.receipt
           ? await client.cancel(found.value.id)
           : await client.get(found.value.id);
+      if (current.ok && current.value.id !== found.value.id)
+        return withToolFault({ state: 'review', operationId: found.value.id }, 'CORRUPT');
       return current.ok
         ? project(current.value, callId)
         : withToolFault({ state: 'review', operationId: found.value.id }, current.error.code);

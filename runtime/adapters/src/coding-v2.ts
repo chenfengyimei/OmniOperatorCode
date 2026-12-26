@@ -11,7 +11,7 @@ import {
 } from '@omnioperator/rt-contracts';
 import { attach, type Projection } from '@omnioperator/rt-tools/projection-v2';
 import type { Binding } from '@omnioperator/rt-tools';
-import { project } from './operation.js';
+import { beforeSubmitFailure, project } from './operation.js';
 export interface BoundTool {
   client: Client;
   grantId: string;
@@ -51,7 +51,7 @@ export function bindDevelopment(input: BoundTool): Binding {
         accepted = admit(key, structuredClone(args));
       } catch (error) {
         // Admission is local. No request has reached the kernel yet.
-        return withToolFault(denied(callId), error);
+        return beforeSubmitFailure(callId, error);
       }
       if (!accepted.ok) return denied(callId, accepted.error.code);
       const parsed = P.validate('Request', accepted.value);
@@ -84,6 +84,8 @@ export function bindDevelopment(input: BoundTool): Binding {
       if (!v.ok) return withToolFault({ state: 'review' }, v.error.code);
       const current =
         cancel && !v.value.receipt ? await client.cancel(v.value.id) : await client.get(v.value.id);
+      if (current.ok && current.value.id !== v.value.id)
+        return withToolFault({ state: 'review', operationId: v.value.id }, 'CORRUPT');
       return current.ok
         ? summarize(key, current.value, callId)
         : withToolFault({ state: 'review', operationId: v.value.id }, current.error.code);

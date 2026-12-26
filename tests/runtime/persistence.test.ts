@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { test, expect } from 'vitest';
 import { memory, sqlite } from '@omnioperator/rt-persistence';
-import { Book, enqueue, fresh } from '@omnioperator/rt-session';
+import { Book, clearSession, enqueue, fresh } from '@omnioperator/rt-session';
 import { session, limits, price, definition } from './fixtures.ts';
 test.each(['sqlite', 'memory'])('%s atomic writes and generation fencing', (mode) => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
@@ -87,6 +88,58 @@ test('SQLite rejects oversized UTF-8 journals atomically', () => {
     expect(store.list()).toEqual([]);
   } finally {
     store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('legacy UTF-16-sized SQLite journals remain readable and can be cleared', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-legacy-'));
+  try {
+    sqlite(dir).close();
+    const data = fresh(session, 'bind');
+    enqueue(
+      data,
+      { key: 'k', runId: 'r', state: 'queued', kind: 'turn', text: 'old' },
+      { limits, price, definition },
+      1,
+    );
+    const run = data.runs[0],
+      input = data.inputs[0];
+    if (!run || !input) throw Error('missing turn');
+    run.view.state = 'completed';
+    input.state = 'claimed';
+    const message = { role: 'user' as const, content: '界'.repeat(60000) };
+    data.history = Array.from({ length: 94 }, () => ({ runId: 'r', message }));
+    const body = JSON.stringify(data);
+    expect(body.length).toBeLessThan(16 * 1024 * 1024);
+    expect(Buffer.byteLength(body)).toBeGreaterThan(16 * 1024 * 1024);
+    const meta = JSON.stringify({
+      session: data.session,
+      version: 1,
+      seq: data.seq,
+      fingerprint: createHash('sha256').update(body).digest('hex'),
+    });
+    const legacy = new DatabaseSync(join(dir, 'runtime.sqlite'));
+    try {
+      legacy.prepare('INSERT INTO sessions(id,rev,meta,body) VALUES(?,?,?,?)').run(session.id, 0, meta, body);
+    } finally {
+      legacy.close();
+    }
+    const store = sqlite(dir);
+    try {
+      const book = new Book(
+        store,
+        session,
+        () => 2,
+        () => {},
+      );
+      expect(book.read().history).toHaveLength(94);
+      clearSession(book);
+      expect(book.read().history).toEqual([]);
+    } finally {
+      store.close();
+    }
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
