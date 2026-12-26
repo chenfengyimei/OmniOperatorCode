@@ -239,6 +239,58 @@ export function workStore(
     const entry = receipt(a);
     if (entry.snapshot) ensure(fingerprint(source.snapshot(structuredClone(a))) === entry.snapshot, 'STALE');
   }
+  // A locally rejected edit has no operation to prove. Keep every attempt
+  // for accounting and audit, and only project the executed operations once
+  // the bound work snapshot proves all targets and the final check.
+  function forValidation(t: Task, a: Allocation, all: Observation['operations']) {
+    const entry = receipt(a);
+    const { scope } = binding(t);
+    if (
+      scope.mode !== 'change' ||
+      t.profile !== scope.primary ||
+      entry.issue ||
+      !entry.progress?.complete ||
+      !entry.snapshot ||
+      entry.facts.unlinked.length
+    )
+      return all;
+    const calls = entry.facts.calls.filter((call) => call.state !== 'not-submitted');
+    ensure(calls.length === all.length, 'EVIDENCE');
+    for (const [index, call] of calls.entries()) {
+      const op = all[index];
+      ensure(
+        op &&
+          call.key === op.key &&
+          call.state === op.state &&
+          call.operationId === op.operationId &&
+          call.status === op.result?.status &&
+          call.effect === op.result?.effect &&
+          call.code === op.result?.code &&
+          call.digest === op.result?.digest,
+        'EVIDENCE',
+      );
+    }
+    const corrected = new Set<string>();
+    const omitted = new Set<string>();
+    const tools = [scope.tools.read, scope.tools.edit, scope.tools.test];
+    for (const call of calls.toReversed()) {
+      if (!call.name || !tools.includes(call.name) || call.state !== 'settled') continue;
+      if (call.status === 'ok' && call.cleanup === 'clear' && call.operationId && call.digest) {
+        corrected.add(call.name);
+      } else if (
+        corrected.has(call.name) &&
+        call.status === 'denied' &&
+        ['CONFLICT', 'INVALID', 'LIMIT'].includes(call.code ?? '') &&
+        call.effect === 'none' &&
+        call.operationId === undefined &&
+        call.digest === undefined &&
+        call.cleanup === undefined
+      ) {
+        omitted.add(call.key);
+      }
+    }
+    return all.filter((op) => !omitted.has(op.key));
+  }
   const guarded: Validator = {
     ...validator,
     verify(input) {
@@ -385,6 +437,7 @@ export function workStore(
     maySummarize,
     capture,
     confirm,
+    forValidation,
     guarded,
     describe,
     finish,

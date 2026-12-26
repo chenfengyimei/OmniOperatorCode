@@ -249,7 +249,7 @@ export function openProject(options: Options, detach = () => {}) {
           );
       }),
       reg = s.reg;
-    const proof = evidence(db, s, files, work?.guarded ?? options.validator, authorized);
+    const proof = evidence(db, s, files, work?.guarded ?? options.validator, authorized, work?.forValidation);
     const main = mainAgent(db, s, profiles, { ...perRun, tools: 0, steps: 1 }, rt.main, work?.preflight);
     const transfers = interventions(db, s, workers, (a, b) => {
       const old = profiles.find((p) => p.id === a),

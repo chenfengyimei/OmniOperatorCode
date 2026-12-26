@@ -66,11 +66,18 @@ function trial(
     low?: boolean;
     missingUsage?: boolean;
     drift?: boolean;
+    rejection?: 'CONFLICT' | 'INVALID' | 'LIMIT' | 'DENIED' | 'issued' | 'applied' | 'late';
   } = {},
 ) {
   const views: string[] = [];
   const sequence = scenario.slice(0, config.length ?? 6);
+  if (config.rejection) {
+    if (config.rejection === 'late') sequence.push(['edit', 'b.js']);
+    else sequence.splice(1, 0, ['edit', 'a.js'], ['read', 'a.js']);
+  }
   const actions: WorkAction[] = [];
+  let rejected = false;
+  const validated: number[] = [];
   const count = { main: 0, worker: 0, summary: 0 };
   const access = { environment, authorized: true, requests: 12 };
   let snapshots = 0;
@@ -121,8 +128,27 @@ function trial(
                 port: {
                   ...port,
                   async submit(key: string, callId: string): Promise<Operation> {
-                    const item = sequence[actions.length];
+                    const item = sequence[actions.length + Number(rejected)];
                     if (!item || item[0] !== name) throw Error();
+                    const rejection = config.rejection;
+                    if (
+                      rejection &&
+                      !rejected &&
+                      name === 'edit' &&
+                      (rejection !== 'late' || actions.length === 6)
+                    ) {
+                      rejected = true;
+                      return {
+                        state: 'settled',
+                        ...(rejection === 'issued' && { operationId: 'admitted' }),
+                        result: {
+                          status: 'denied',
+                          code: ['issued', 'applied', 'late'].includes(rejection) ? 'CONFLICT' : rejection,
+                          effect: rejection === 'applied' ? 'applied' : 'none',
+                          callId,
+                        },
+                      };
+                    }
                     const proof = { key, operationId: 'op' + actions.length, digest: hash([key, item]) };
                     actions.push(
                       item[0] === 'test'
@@ -159,6 +185,17 @@ function trial(
       })),
       perRun: { tools: 8, steps: 10, tokens: 20000, costMicros: 1000 },
     });
+    if (config.rejection) {
+      const verify = cfg.validator.verify;
+      cfg.validator = {
+        ...cfg.validator,
+        verify(input) {
+          validated.push(input.operations.length);
+          const result = verify(input);
+          return { ...result, valid: result.valid && input.operations.length === actions.length };
+        },
+      };
+    }
     return openProject(
       withWorkScope(cfg, {
         scope: () => scope,
@@ -171,7 +208,7 @@ function trial(
       }),
     );
   };
-  return { open, views, count, access, actions };
+  return { open, views, count, access, actions, validated };
 }
 
 test('minimum effort checks the real target set and includes mandatory planning, advice and reporting', () => {
@@ -284,6 +321,36 @@ async function completedWorker(h: ReturnType<typeof openProject>, goalId: string
   await until(() => h.observe(a.id)?.state === 'completed');
   return a;
 }
+
+test.each(['CONFLICT', 'INVALID', 'LIMIT', 'DENIED', 'issued', 'applied', 'late'] as const)(
+  'only an unsubmitted, corrected local rejection can lack a sandbox receipt: %s',
+  async (rejection) => {
+    const f = trial(scopeOf(), { rejection });
+    const h = f.open();
+    try {
+      await h.ready;
+      const id = h.connect().createGoal('goal', spec).id;
+      h.commitPlan('direct', id, 1, 0, [proposal('a')]);
+      const a = await completedWorker(h, id);
+      await h.tick();
+      const view = workResult(h, id);
+      const allowed = ['CONFLICT', 'INVALID', 'LIMIT'].includes(rejection);
+      const total = rejection === 'late' ? 7 : 8;
+      expect(view.state === 'completed').toBe(allowed);
+      expect(f.validated).toEqual([total - Number(allowed)]);
+      expect(view.rows[0]?.receipt?.facts.calls).toHaveLength(total);
+      expect(
+        view.rows[0]?.receipt?.facts.calls.some((c) => c.state === 'settled' && c.status === 'denied'),
+      ).toBe(true);
+      expect(h.usage().tools).toBe(total);
+      expect(f.actions).toHaveLength(total - 1);
+      expect(h.allocations()).toHaveLength(1);
+      expect(h.allocations()[0]?.id).toBe(a.id);
+    } finally {
+      await h.close();
+    }
+  },
+);
 
 test('two targets, intermediate check, final check, one answer across two offline restarts and invalidation', async () => {
   const home = disk();
