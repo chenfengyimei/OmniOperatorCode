@@ -9,6 +9,8 @@ import { sqlite } from '@omnioperator/rt-persistence';
 import { withCleanup, callFacts, verifyFacts } from '@omnioperator/rt-contracts/facts-v1';
 import { assessBudget, breakdown } from '@omnioperator/rt-budget/plan-v1';
 import { gateway } from '@omnioperator/rt-gateway';
+import { chat } from '@omnioperator/rt-providers';
+import { serve, sse } from './http.js';
 import { context, requestSize } from '@omnioperator/rt-context';
 import { fixture } from './runner.ts';
 import {
@@ -280,4 +282,63 @@ test('a four-file plan signals tool shortage, accounts for a final response and 
     total: { tokens: 150, requests: 2 },
   });
   expect(() => breakdown([...charges, ...charges])).toThrow('CONFLICT');
+});
+
+test('loopback SSE rejects the whole long call, meters its correction and reopens without replay', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rt-wire-'));
+  const oversized = '敏'.repeat(17000);
+  const plan = [edit(oversized), edit('replacement'), answer('checked')];
+  const server = await serve((_, res) => sse(res, plan.shift() ?? answer()));
+  const submit = vi.fn(async (_key: string, id: string) => settled(id));
+  const cfg = {
+    id: 'worker',
+    identity: owner,
+    config: {
+      definition: { ...definition, tools: ['edit'] },
+      limits,
+      price,
+      requireToolUse: true,
+      requiredTools: ['edit'],
+    },
+    gateway: gateway(chat({ model: 'fixture', base: server.base, local: true }), {
+      binding: 'local',
+      allow: () => true,
+    }),
+    bindings: [
+      {
+        spec: { ...tool, name: 'edit', parameters },
+        workspace: 'w',
+        identity: 'candidate',
+        mode: 'exclusive' as const,
+        port: { ...port, submit },
+      },
+    ],
+  };
+  let rt = createRuntime({ directory });
+  try {
+    const client = (await rt.createAgent(cfg)).openSession('long');
+    const id = client.submit('edit');
+    expect(await client.inspect(id)).toMatchObject({ state: 'completed', answer: 'checked' });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'same', { after: 'replacement' });
+    expect(server.seen[1]?.messages.at(-1)?.content).toContain('16384');
+    expect(JSON.stringify(server.seen)).not.toContain(oversized);
+    const facts = readRunFacts(client, id);
+    expect(facts.usage.known).toMatchObject({ requests: 3, tokens: 36 });
+    expect(facts.calls).toMatchObject([
+      { state: 'not-submitted', rejected: 'LIMIT', rule: 'maxLength' },
+      { state: 'settled', status: 'ok' },
+    ]);
+    await rt.close();
+    expect(readFileSync(join(directory, 'runtime.sqlite')).includes('敏'.repeat(100))).toBe(false);
+    rt = createRuntime({ directory });
+    const reopened = (await rt.createAgent(cfg)).openSession('long');
+    expect(await reopened.inspect(id)).toMatchObject({ state: 'completed', answer: 'checked' });
+    expect(readRunFacts(reopened, id)).toEqual(facts);
+    expect(server.seen).toHaveLength(3);
+    expect(submit).toHaveBeenCalledTimes(1);
+  } finally {
+    await rt.close();
+    server.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

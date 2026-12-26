@@ -39,6 +39,7 @@ const config = {
       '@omnioperator/engineering-host/inputs-v1': ['./coding/host/src/inputs-v1.ts'],
       '@omnioperator/engineering-host/snapshot-v1': ['./coding/host/src/snapshot-v1.ts'],
       '@omnioperator/engineering-host/workspace-v1': ['./coding/host/src/workspace-v1.ts'],
+      '@omnioperator/rt-contracts/call-limit-v1': ['./runtime/contracts/src/call-limit-v1.ts'],
       '@omnioperator/rt-contracts/inputs-v1': ['./runtime/contracts/src/inputs-v1.ts'],
       '@omnioperator/rt-contracts/tool-fault-v1': ['./runtime/contracts/src/tool-fault-v1.ts'],
       '@omnioperator/rt-contracts/tool-policy-v1': ['./runtime/contracts/src/tool-policy-v1.ts'],
@@ -378,11 +379,29 @@ test('only runtime configuration and execution consume the host tool policy', as
   expect(bad.stderr).toContain('[private] runtime/providers');
 });
 
-test('only the Worker detail projection verifies compact model arguments', async () => {
+test('only the model assembler and the run loop exchange metered argument rejection details', async () => {
+  const use = "import '@omnioperator/rt-contracts/call-limit-v1';";
+  const tree = {
+    'runtime/contracts/src/call-limit-v1.ts': 'export {};',
+    'runtime/model/src/index.ts': use,
+    'runtime/loop/src/attempt.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({
+    ...tree,
+    'runtime/providers/src/index.ts': use,
+    'runtime/sdk/src/index.ts': use,
+  });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+  expect(bad.stderr).toContain('[private] runtime/sdk');
+});
+test('only Worker details and prompt assembly handle compact model arguments', async () => {
   const use = "import '@omnioperator/rt-gateway/observation-v1';";
   const tree = {
     'runtime/gateway/src/observation-v1.ts': 'export {};',
     'product/composition/src/worker-steps.ts': use,
+    'product/composition/src/model-context.ts': use,
   };
   const good = await check(tree);
   expect(good.status, good.stderr).toBe(0);

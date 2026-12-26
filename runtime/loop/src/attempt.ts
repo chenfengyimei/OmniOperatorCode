@@ -1,3 +1,4 @@
+import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import { requestSize } from '@omnioperator/rt-context';
 import {
   ensure,
@@ -72,6 +73,7 @@ export async function attempt(
   signal: AbortSignal,
   consume: Consume,
   delta?: (t: string) => void,
+  limit?: (d: Journal, r: RunRecord, error: MeteredCallLimit, emit: Emit) => void,
 ) {
   const { book, clock, gateway } = deps;
   // A malformed or oversized local request cannot create a sent attempt or unknown usage.
@@ -94,6 +96,7 @@ export async function attempt(
     let rejected = false,
       received = false;
     let decision: Decision | undefined, reason: ReturnType<typeof codeOf> | undefined;
+    let oversized: MeteredCallLimit | undefined;
     try {
       decision = await bounded(
         () =>
@@ -107,6 +110,12 @@ export async function attempt(
         ctl,
       );
     } catch (e) {
+      if (
+        e instanceof MeteredCallLimit &&
+        kind === 'decision' &&
+        req.tools.some((tool) => tool.name === e.tool)
+      )
+        oversized = e;
       reason = codeOf(e);
       rejected = !received && reason === 'RATE_LIMIT' && e instanceof RuntimeFault;
     }
@@ -114,8 +123,9 @@ export async function attempt(
       const r = get(d, runId),
         a = r.attempts.at(-1);
       ensure(a?.id === id && a.state === 'sent', 'CONFLICT');
-      settle(r, id, rejected ? 'rejected' : decision?.usage);
-      a.state = decision || rejected ? 'settled' : 'unknown';
+      const usage = decision?.usage ?? oversized?.usage;
+      settle(r, id, rejected ? 'rejected' : usage);
+      a.state = decision || rejected || oversized ? 'settled' : 'unknown';
       d.audit.push({
         kind: 'model',
         runId,
@@ -123,14 +133,18 @@ export async function attempt(
         at: clock.now(),
         step: r.view.step,
         ...(reason ? { code: reason } : {}),
-        ...(decision?.usage ? { usage: decision.usage } : {}),
+        ...(usage && { usage }),
       });
       emit(runId, 'usage');
       if (r.cancel || signal.aborted) return 'ABORTED';
       if (clock.now() >= r.stepDeadline) return 'TIMEOUT';
       if (!within(r)) return 'BUDGET';
-      if (!decision) return reason ?? 'UNKNOWN';
       try {
+        if (oversized && limit) {
+          limit(d, r, oversized, emit);
+          return undefined;
+        }
+        if (!decision) return reason ?? 'UNKNOWN';
         consume(d, r, decision, emit);
         return undefined;
       } catch (e) {

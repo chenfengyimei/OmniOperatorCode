@@ -1,4 +1,4 @@
-import { digest } from '@omnioperator/product-store';
+import { editObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
@@ -190,13 +190,8 @@ export function attachHistory(
           // RT09 may have had room before host instructions were appended.
           // Shorten the prompt copy only, retaining the actual outcome.
           if (role !== 'developer' || call.name !== 'edit') continue;
-          const args = JSON.parse(call.arguments);
-          if (typeof args.file !== 'string' || typeof args.after !== 'string') continue;
-          const compact = JSON.stringify({
-            file: args.file,
-            truncated: true,
-            argumentsDigest: digest(call.arguments),
-          });
+          const compact = editObservation(call.arguments);
+          if (!compact) continue;
           const shorter = { ...m, calls: [{ ...call, arguments: compact }] };
           const saved = Buffer.byteLength(JSON.stringify(m)) - Buffer.byteLength(JSON.stringify(shorter));
           if (saved > 0) {

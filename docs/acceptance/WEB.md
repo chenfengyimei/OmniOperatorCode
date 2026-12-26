@@ -3824,3 +3824,13 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 
 - 已确认无效果的拒绝和失败均完成重新读取、修正、检查与回复。旧实现另有两例在后续必需编辑或检查失败后仍接受完成声明。改为按每个必需步骤的最新回执核对顺序。产品端检查后再读取时重新开放检查，避免把旧通过结果当作最终结果。
 - `pnpm run check:runtime`、`pnpm run check:arch`、`pnpm run test:web-main` 通过，运行时与 OWA 专项 288 项通过、2 项专用 Linux 测试跳过。网页使用真实浏览器、本机服务和离线模型，工程回执为合成数据。
+
+## 超长调用与用量结算
+
+2026-12-27，基于 `f9ff879`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。工作台构建 `2976a08528d62775c72fdfd81866bc9f52f5255ae550516d59ca1599270c433e`。见 [ADR-274](../decisions/README.md#adr-274-超长调用与用量结算)。
+
+- 用本机 HTTP 服务返回含 17,000 个汉字的超限编辑。经过 SSE、模型网关、运行循环、SDK 和临时 SQLite，三次响应共计 36 Token，首次只保留未提交的长度和原因，工具端只收到一次修正后的短编辑。关闭重开后用量和调用事实一致，未新增请求。工具端为替身，未执行用户项目。
+- DeepSeek 非流式、OpenAI 流式及 Anthropic、Gemini 格式使用合成响应。缺用量、断流、JSON 残缺、并行超限、非必需和余额不足均没有触发自动纠正。追加用户引导后，压缩的编辑参数仍可对应原调用。运行时公开声明和兼容锁不变，依赖检查覆盖新内部入口的允许与拒绝用例。
+- 第一轮 `pnpm run verify` 通过 1,395 项，跳过 40 项。随后追加三例，复现了早先编辑和检查通过、后续编辑被拒、模型提前声称完成时的误判。修复后原回执不能覆盖最新的拒绝，完成纠正和复检方可结束。运行循环与用量专项 64 项通过。
+- `pnpm run check:web`、`pnpm run test:web-arcs`、`pnpm run test:web-main`、`pnpm run web:smoke`、`node scripts/web-smoke.mjs --faults`、`pnpm run web:direct`、`pnpm run web:resume`、`pnpm run web:connection`、`pnpm run web:startup`、`pnpm run test:web-replies` 和 `node scripts/web-chat-cycle.mjs` 通过。真实浏览器实发 Super 和 Chat 消息，复核 Worker 续聊、六模块并发、Main 总结和临时文件写回。模拟丢失回复时自动重发零次，未受理的首条消息保留草稿。冻结恢复前台 9 次测量 P95 为 273 毫秒。模型为回环或内存响应，网页工程回执为合成数据。
+- 加入最新拒绝的判定后，第二轮 `pnpm run verify` 通过 1,398 项，跳过 40 项。包含 macOS 本机集成，跳过项涉及其他平台、专用容器、工程端口和进程切断。`pnpm run test:web-main` 和 `pnpm run web:stream-faults` 复验通过，断流后工具执行零次，预算拒绝与两次重启均无新增请求。另跑 `pnpm run web:model` 时，已显示供应商额度不足，脚本仍在等待旧侧栏的中断标记。专项后半段单独复核。

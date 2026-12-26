@@ -2,7 +2,7 @@ import { inputProjection } from '@omnioperator/rt-contracts/inputs-v1';
 import { toolFaultOf } from '@omnioperator/rt-contracts/tool-fault-v1';
 import { inputRoom } from '@omnioperator/rt-budget/input-v1';
 import { assessBudget } from '@omnioperator/rt-budget/plan-v1';
-import { recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
+import { callFacts, recordCalls, recordCleanup } from '@omnioperator/rt-contracts/facts-v1';
 import {
   type FaultCode,
   type Journal,
@@ -274,6 +274,13 @@ export class Runner {
         emit(id, 'summary');
       });
     }
+    const remind = (data: Journal, run: RunRecord, emit: Emit, content: string) => {
+      ensure(run.repeats < requiredTools.length, 'NO_PROGRESS');
+      run.repeats++;
+      data.history.push({ runId: id, message: { role: 'user', content } });
+      emit(id, 'message');
+      this.#o.checkpoint(data, run, emit);
+    };
     await attempt(
       this.#o,
       id,
@@ -282,18 +289,14 @@ export class Runner {
       view.tokens,
       signal,
       (data, run, { message }, emit) => {
-        const remind = (content: string) => {
-          ensure(run.repeats < requiredTools.length, 'NO_PROGRESS');
-          run.repeats++;
-          data.history.push({ runId: id, message: { role: 'user', content } });
-          emit(id, 'message');
-          this.#o.checkpoint(data, run, emit);
-        };
         if (!message.calls) {
           // Check receipts, never the assistant's description of the work.
-          // A later mutation invalidates an earlier check.
+          // A rejected follow-up has no intent. Its failure must not be
+          // hidden by a previous successful edit and check.
+          const facts = callFacts(run);
           let previous = -1;
           const missing = requiredTools.find((name) => {
+            if (facts?.findLast((fact) => fact.name === name)?.rejected) return true;
             const index = run.intents.findLastIndex((t) => t.call.name === name);
             const latest = run.intents[index];
             if (
@@ -308,6 +311,9 @@ export class Runner {
           });
           if (config.requireToolUse && missing) {
             remind(
+              data,
+              run,
+              emit,
               'Execution is required. Complete the missing tool step "' +
                 missing +
                 '" using the approved tools and inspect its result before replying.',
@@ -353,6 +359,9 @@ export class Runner {
           )
             throw error;
           remind(
+            data,
+            run,
+            emit,
             'The last call to "' +
               call.name +
               '" failed argument validation before submission. Use a single valid call. Check the required fields and shorten long strings to fit maxLength.',
@@ -376,6 +385,20 @@ export class Runner {
         emit(id, 'tool');
       },
       (text) => feed.notify({ runId: id, text }),
+      (data, run, error, emit) => {
+        recordCalls(run, [], definition.tools, { code: 'LIMIT', error });
+        if (totals(run.charges).unknown || !requiredTools.includes(error.tool)) throw error;
+        remind(
+          data,
+          run,
+          emit,
+          'The last call to "' +
+            error.tool +
+            '" failed argument validation before submission. The complete JSON arguments were ' +
+            error.length +
+            ' characters. Fit the entire call within 16384 characters including JSON escaping. Split large changes and re-read before each edit.',
+        );
+      },
     );
   }
   async #batch(

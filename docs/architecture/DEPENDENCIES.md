@@ -35,7 +35,7 @@ N00 基线与 N05 扩展 · [微内核](FOUNDATION.md) · [受控执行](EXECUTI
 | rt-events | runtime/events/ | rt-contracts | 游标、订阅和背压 |
 | rt-persistence | runtime/persistence/ | rt-contracts | 私有存储、工作单元和检查点 |
 | rt-model | runtime/model/ | rt-contracts | 模型流组装 |
-| rt-gateway | runtime/gateway/ | rt-contracts, rt-model | 受信模型策略与用量来源。observation-v1 仅供 product/composition/src/worker-steps.ts 和测试核对已压缩的模型调用参数，不提供原文读取或执行入口 |
+| rt-gateway | runtime/gateway/ | rt-contracts, rt-model | 受信模型策略与用量来源。observation-v1 仅供 product/composition/src/model-context.ts、worker-steps.ts 和测试生成及核对已压缩的模型调用参数，不提供原文读取或执行入口 |
 | rt-providers | runtime/providers/ | rt-contracts, rt-gateway | 模型传输和 SSE |
 | rt-context | runtime/context/ | rt-contracts | 上下文选择及摘要 |
 | rt-budget | runtime/budget/ | rt-contracts | 运行预留与结算 |
@@ -155,3 +155,5 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 [ADR-267](../decisions/README.md#adr-267-长输入与失败结算) 的 `rt-contracts/inputs-v1` 仅供 rt-loop、rt-session、rt-persistence、rt-recovery 与测试共享队列投影和丢弃逻辑，不向 SDK、模型或产品层公开。
 
 [ADR-268](../decisions/README.md#adr-268-工作台长消息与引导领取) 的 `rt-gateway/turn-v1` 仅限 rt-composition 的 managed-v1、product-host 的 main 与 engineering 及测试。规划格式由宿主解释。长标量入口 `pd-contracts/turn-v1` 仅限 product-core、product-host、product-store 和测试，原通用解码器与公开接口保留。
+
+[ADR-274](../decisions/README.md#adr-274-超长调用与用量结算) 的 `rt-contracts/call-limit-v1` 仅供 rt-model、rt-loop 与测试使用。传递工具名、参数长度与实际用量，不含参数正文、授权或可派发意图。供应商只能提供原始响应帧。

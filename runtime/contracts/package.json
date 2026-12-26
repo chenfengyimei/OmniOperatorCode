@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./call-limit-v1": {
+      "types": "./src/call-limit-v1.ts",
+      "import": "./dist/call-limit-v1.js"
+    },
     "./inputs-v1": {
       "types": "./src/inputs-v1.ts",
       "import": "./dist/inputs-v1.js"

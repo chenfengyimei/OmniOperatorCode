@@ -8,6 +8,7 @@ import { openJournal } from '@omnioperator/product-store';
 import { createRuntime } from '@omnioperator/rt-composition';
 import { context as runtimeContext } from '@omnioperator/rt-context';
 import { gateway } from '@omnioperator/rt-gateway';
+import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
 import { decisionLimit, engineeringLimits, expandPlan } from '../product/composition/dist/engineering.js';
@@ -124,6 +125,7 @@ import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
   const retry = attachHistory(change, small, 'developer').request;
   const compact = JSON.parse(retry.messages[2].calls[0].arguments);
   assert.deepEqual([compact.file, compact.truncated], ['app.js', true]);
+  assert(matchesObservation(edit.arguments, retry.messages[2].calls[0].arguments));
   assert.match(compact.argumentsDigest, /^[a-f0-9]{64}$/);
   assert.deepEqual(retry.messages.slice(-2), [rejected, guidance]);
   assert.equal(JSON.parse(edit.arguments).after, after);
@@ -554,6 +556,59 @@ try {
     assert.deepEqual(JSON.parse(result.message.calls[0].arguments), { ...longEdit, expected: digest });
     assert.equal(sent, 1);
     assert.equal(charged, 10);
+  }
+  // An oversized response is a metered rejection, never a dispatchable
+  // prefix. Both the one-shot and the streamed transport preserve usage.
+  for (const [provider, endpoint] of [
+    ['deepseek', 'https://api.deepseek.com/v1'],
+    ['openai', 'https://api.openai.com/v1'],
+  ]) {
+    let sent = 0;
+    let used = 0;
+    const adapter = worker(provider, endpoint, true, undefined, file, {
+      started: () => sent++,
+      usage: (n) => (used += n),
+    });
+    const wire = gateway(adapter, { binding: 'oversized', allow: () => true });
+    const args = JSON.stringify({ ...edit, after: '"'.repeat(8500) });
+    chunks = [
+      {
+        tool_calls: [{ index: 0, id: 'one', type: 'function', function: { name: 'edit', arguments: args } }],
+      },
+    ];
+    const req = { model, messages, tools: actualTools, maxTokens: 8192 };
+    await assert.rejects(wire.decide(req, new AbortController().signal), {
+      code: 'LIMIT',
+      tool: 'edit',
+      argumentBytes: Buffer.byteLength(args),
+      usage: { input: 5, output: 5, cached: 0, reasoning: 0 },
+    });
+    assert.equal(sent, 1);
+    assert.equal(used, 10);
+    chunks = [
+      {
+        tool_calls: [
+          { index: 0, id: 'corrected', type: 'function', function: { name: 'edit', arguments: raw } },
+        ],
+      },
+    ];
+    const retry = {
+      ...req,
+      messages: [
+        ...messages,
+        {
+          role: 'user',
+          content:
+            'The last call to "edit" failed argument validation before submission. Fit the entire call within 16384 characters.',
+        },
+      ],
+    };
+    const result = await wire.decide(retry, new AbortController().signal);
+    assert.deepEqual(JSON.parse(result.message.calls[0].arguments), { ...edit, expected: digest });
+    assert.equal(sent, 2);
+    assert.equal(used, 20);
+    assert.match(body.messages[0].content, /exceeded 16384/);
+    assert(!JSON.stringify(body).includes(args));
   }
   receipt('edit', bound, {});
   await step(['read', 'test']);

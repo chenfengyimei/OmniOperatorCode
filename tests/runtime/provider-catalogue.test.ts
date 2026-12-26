@@ -563,3 +563,50 @@ test.each([true, false])(
     expect(String(post.mock.calls[2]?.[1].body)).not.toContain('private-fixture');
   },
 );
+
+test.each(['anthropic', 'google', 'openai'] as const)(
+  'complete oversized %s arguments are rejected with measured usage and no dispatchable content',
+  async (id) => {
+    const args = { after: '🌳'.repeat(2500) + '"'.repeat(7500) };
+    const raw = JSON.stringify(args);
+    const reply = {
+      anthropic: {
+        type: 'message',
+        content: [{ type: 'tool_use', id: 'one', name: 'read', input: args }],
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 23, output_tokens: 1024 },
+      },
+      google: {
+        candidates: [
+          { content: { parts: [{ functionCall: { name: 'read', args } }] }, finishReason: 'STOP' },
+        ],
+        usageMetadata: { promptTokenCount: 23, candidatesTokenCount: 1024 },
+      },
+      openai: {
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: 'assistant',
+              tool_calls: [{ id: 'one', type: 'function', function: { name: 'read', arguments: raw } }],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        usage: { prompt_tokens: 23, completion_tokens: 1024 },
+      },
+    }[id];
+    const send = vi.fn(async () => Response.json(reply));
+    vi.stubGlobal('fetch', send);
+    const result = gate(id, false).decide({ ...request, maxTokens: 2048 }, signal);
+    await expect(result).rejects.toMatchObject({
+      code: 'LIMIT',
+      tool: 'read',
+      length: Array.from(raw).length,
+      argumentBytes: Buffer.byteLength(raw),
+      usage: { input: 23, output: 1024 },
+    });
+    await expect(result).rejects.not.toHaveProperty('arguments');
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);

@@ -1,3 +1,4 @@
+import { MeteredCallLimit } from './call-limit-v1.js';
 import { check, ensure, hash, RuntimeFault, terminal } from './validation.js';
 import type { Call, FaultCode, ToolIntent } from './generated.js';
 import type { RunRecord, Operation } from './ports.js';
@@ -58,6 +59,24 @@ export function recordCalls(
   ensure(attempt?.kind === 'decision' && attempt.step === run.view.step, 'CORRUPT');
   run.callFactsV1 ??= [];
   const facts = run.callFactsV1;
+  // An oversized response has no valid RT04 call. Retain its measurements
+  // in the same fact stream without creating a synthetic call or key.
+  if ('error' in outcome && outcome.error instanceof MeteredCallLimit) {
+    const error = outcome.error;
+    ensure(!calls.length && outcome.code === 'LIMIT' && allowed.includes(error.tool), 'CORRUPT');
+    facts.push({
+      attemptId: attempt.id,
+      step: attempt.step,
+      index: 0,
+      name: error.tool,
+      argumentBytes: error.argumentBytes,
+      rejected: 'LIMIT',
+      rule: 'maxLength',
+      length: error.length,
+      limit: 16384,
+    });
+    return;
+  }
   for (const [index, call] of calls.entries()) {
     const fact: CallFact = {
       attemptId: attempt.id,

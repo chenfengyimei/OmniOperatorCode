@@ -1,8 +1,10 @@
+import { MeteredCallLimit } from '@omnioperator/rt-contracts/call-limit-v1';
 import {
   validate,
   ensure,
   assertSafe,
   RuntimeFault,
+  check,
   type ModelSource,
   type Decision,
   type ModelRequest,
@@ -63,7 +65,12 @@ export async function assemble(
           // Each RT07 fragment is well formed. Count Unicode code points
           // once per fragment, matching JSON Schema even across many deltas.
           const size = (argumentSizes.get(i) ?? 0) + Array.from(f.arguments ?? '').length;
-          ensure(part.name.length <= 64 && size <= 16384, 'LIMIT');
+          // Read through finish and usage for a single oversized call. Keep
+          // the rejection buffer bounded even if no finish ever arrives.
+          ensure(
+            part.name.length <= 64 && (size <= 16384 || (i === 0 && pieces.size <= 1 && size <= 65536)),
+            'LIMIT',
+          );
           argumentSizes.set(i, size);
           pieces.set(i, part);
           break;
@@ -81,6 +88,8 @@ export async function assemble(
       }
     }
   } catch (error) {
+    // Only the assembler can attest to a fully closed stream.
+    if (error instanceof MeteredCallLimit) throw new RuntimeFault('LIMIT');
     if (frames > 0 && error instanceof RuntimeFault && error.code === 'RATE_LIMIT')
       throw new RuntimeFault('INTERRUPTED');
     throw error;
@@ -100,6 +109,24 @@ export async function assemble(
     calls.push(part);
   }
   assertSafe(text);
+  const length = argumentSizes.get(0) ?? 0;
+  if (length > 16384) {
+    const call = calls[0];
+    ensure(calls.length === 1 && call && usage && request.tools.some((t) => t.name === call.name), 'LIMIT');
+    // Validate the complete identity without ever passing the oversized
+    // arguments to RT04. No excerpt can become an executable request.
+    check('Call', { id: call.id, name: call.name, arguments: '{}' });
+    const bytes = new TextEncoder().encode(call.arguments).length;
+    ensure(bytes <= 65536, 'LIMIT');
+    let args: unknown;
+    try {
+      args = JSON.parse(call.arguments);
+    } catch {
+      throw new RuntimeFault('LIMIT');
+    }
+    ensure(args && typeof args === 'object' && !Array.isArray(args), 'LIMIT');
+    throw new MeteredCallLimit(call.name, length, bytes, usage);
+  }
   const message = validate('rt04', { role: 'assistant', content: text, ...(calls.length ? { calls } : {}) });
   if (text.length > published) delta?.(text.slice(published));
   return { message, ...(usage ? { usage } : {}) };

@@ -115,6 +115,22 @@ function messages(m: Message, replay?: Map<string, string>) {
       : {}),
   };
 }
+// Some providers return one complete tool argument instead of SSE deltas.
+// Preserve the exact text in RT07 fragments so that the assembler can read
+// the closing usage before rejecting an oversized call. Never split calls.
+function callFrames(call: Obj) {
+  const raw = call['arguments'];
+  if (typeof raw !== 'string' || raw.length <= 16384) return [validate('rt07', call)];
+  ensure(raw.length <= 65536 && new TextEncoder().encode(raw).length <= 65536, 'LIMIT');
+  const pieces = raw.match(/.{1,16384}/gsu);
+  ensure(pieces && pieces.join('') === raw);
+  return pieces.map((part, i) =>
+    validate(
+      'rt07',
+      i ? { kind: 'call', index: call['index'], arguments: part } : { ...call, arguments: part },
+    ),
+  );
+}
 function parse(data: string, stream: boolean, collect?: (part: string) => void) {
   const body = object(JSON.parse(data)),
     choices = body['choices'],
@@ -139,7 +155,7 @@ function parse(data: string, stream: boolean, collect?: (part: string) => void) 
           fn = object(call['function'] ?? {});
         ensure(call['type'] === undefined || call['type'] === 'function');
         out.push(
-          validate('rt07', {
+          ...callFrames({
             kind: 'call',
             index: stream ? call['index'] : i,
             ...(call['id'] != null ? { id: call['id'] } : {}),
@@ -304,15 +320,13 @@ function anthropicParser(stream: boolean): EventParser {
     const kind = block['type'];
     if (kind === 'text') return [validate('rt07', { kind: 'text', text: block['text'] })];
     if (kind === 'tool_use')
-      return [
-        validate('rt07', {
-          kind: 'call',
-          index: calls++,
-          id: block['id'],
-          name: block['name'],
-          arguments: JSON.stringify(object(block['input'])),
-        }),
-      ];
+      return callFrames({
+        kind: 'call',
+        index: calls++,
+        id: block['id'],
+        name: block['name'],
+        arguments: JSON.stringify(object(block['input'])),
+      });
     ensure(kind === 'thinking' || kind === 'redacted_thinking');
     return [];
   }
@@ -366,16 +380,13 @@ function anthropicParser(stream: boolean): EventParser {
       active = undefined;
       blockIndex++;
       if (current.kind !== 'tool_use') return [];
-      ensure(Array.from(current.args).length <= 16384, 'LIMIT');
-      return [
-        validate('rt07', {
-          kind: 'call',
-          index: calls++,
-          id: current.id,
-          name: current.name,
-          arguments: current.args || '{}',
-        }),
-      ];
+      return callFrames({
+        kind: 'call',
+        index: calls++,
+        id: current.id,
+        name: current.name,
+        arguments: current.args || '{}',
+      });
     }
     ensure(type === 'content_block_delta');
     const delta = object(b['delta']);
@@ -386,9 +397,8 @@ function anthropicParser(stream: boolean): EventParser {
     if (active.kind === 'tool_use') {
       ensure(delta['type'] === 'input_json_delta' && typeof delta['partial_json'] === 'string');
       active.args += delta['partial_json'];
-      // A Unicode character can occupy two UTF-16 code units. Bound the
-      // buffer now and check the complete value once at content_block_stop.
-      ensure(active.args.length <= 2 * 16384, 'LIMIT');
+      // Bound the rejection buffer, then check UTF-8 bytes at block end.
+      ensure(active.args.length <= 65536, 'LIMIT');
     } else ensure(active.kind === 'thinking' || active.kind === 'redacted_thinking');
     return [];
   };
@@ -416,7 +426,7 @@ function geminiParser(signatures?: Map<string, string>): EventParser {
         if (typeof id === 'string' && typeof part['thoughtSignature'] === 'string')
           signatures?.set(id, part['thoughtSignature']);
         out.push(
-          validate('rt07', {
+          ...callFrames({
             kind: 'call',
             index: calls++,
             id,

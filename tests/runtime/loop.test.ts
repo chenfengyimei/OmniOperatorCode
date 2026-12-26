@@ -937,3 +937,122 @@ test.each(['edit', 'test'] as const)(
     }
   },
 );
+
+test.each(['schema', 'wire', 'corrected'] as const)(
+  'a rejected follow-up edit cannot be covered by an earlier passing check (%s)',
+  async (scenario) => {
+    const invalid = replacement('x'.repeat(2049));
+    if (scenario !== 'schema') {
+      const json = JSON.stringify({ after: 'x'.repeat(17000) });
+      invalid.splice(
+        0,
+        1,
+        { kind: 'call', id: 'long', index: 0, name: 'edit', arguments: json.slice(0, 12000) },
+        { kind: 'call', index: 0, arguments: json.slice(12000) },
+      );
+    }
+    const plan = [replacement('first'), calls('test'), invalid, answer('premature')];
+    if (scenario === 'corrected') plan.push(replacement('second'), calls('test'), answer('checked'));
+    const f = fixture(
+      mock(() => plan.shift() ?? answer('premature')),
+      port,
+      {},
+      true,
+      ['edit', 'test'],
+      ['edit', 'test'],
+      editParameters,
+    );
+    try {
+      const id = f.runner.submit('complete both changes and check');
+      await f.runner.idle();
+      const run = f.run(id);
+      if (scenario === 'corrected') {
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'checked' });
+        expect(run.intents.map((i) => i.call.name)).toEqual(['edit', 'test', 'edit', 'test']);
+      } else {
+        expect(run.view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+        expect(run.view.answer).toBeUndefined();
+        expect(run.intents).toHaveLength(2);
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each([
+  'complete',
+  'incomplete',
+  'unmetered',
+  'malformed',
+  'multiple',
+  'over-budget',
+  'not-required',
+] as const)(
+  'oversized tool response %s never creates an intent and only a known single required call can be corrected',
+  async (scenario) => {
+    const args = JSON.stringify({ after: '大'.repeat(17000) });
+    const large: Frame[] = [
+      { kind: 'call', id: 'long-edit', name: 'edit', index: 0, arguments: args.slice(0, 10000) },
+      { kind: 'call', index: 0, arguments: args.slice(10000, scenario === 'malformed' ? -1 : undefined) },
+      ...calls().slice(-3),
+    ];
+    if (scenario === 'incomplete') large.pop();
+    if (scenario === 'unmetered') large.splice(-2, 1);
+    if (scenario === 'multiple')
+      large.splice(2, 0, { kind: 'call', id: 'other', name: 'edit', index: 1, arguments: '{}' });
+    if (scenario === 'over-budget')
+      large[3] = { kind: 'usage', usage: { input: 999999, output: 40, cached: 0, reasoning: 0 } };
+    const plan = [large, replacement('short'), answer('corrected')];
+    const seen: ModelRequest[] = [];
+    const submitted: unknown[] = [];
+    const f = fixture(
+      mock((req) => {
+        seen.push(req);
+        return plan.shift() ?? answer();
+      }),
+      {
+        ...port,
+        async submit(_, id, input) {
+          submitted.push(input);
+          return settled(id);
+        },
+      },
+      {},
+      scenario !== 'not-required',
+      ['edit'],
+      ['edit'],
+      editParameters,
+    );
+    try {
+      const id = f.runner.submit('edit');
+      await f.runner.idle();
+      const run = f.run(id);
+      if (scenario === 'complete') {
+        expect(run.view).toMatchObject({ state: 'completed', answer: 'corrected' });
+        expect(submitted).toEqual([{ after: 'short' }]);
+        expect(run.intents).toHaveLength(1);
+        expect(seen[1]?.messages.at(-1)?.content).toMatch(/16384/);
+        expect(run.charges.map((c) => c.status)).toEqual(['known', 'known', 'known']);
+        expect(callFacts(run)?.[0]).toMatchObject({
+          name: 'edit',
+          argumentBytes: Buffer.byteLength(args),
+          rejected: 'LIMIT',
+          rule: 'maxLength',
+          length: Array.from(args).length,
+          limit: 16384,
+        });
+      } else {
+        expect(run.view.state).toBe('failed');
+        expect(submitted).toEqual([]);
+        expect(run.intents).toHaveLength(0);
+        expect(seen).toHaveLength(1);
+        if (scenario === 'unmetered' || scenario === 'incomplete')
+          expect(run.charges[0]?.status).toBe('unknown');
+      }
+      expect(JSON.stringify(f.book.read())).not.toContain('大'.repeat(100));
+    } finally {
+      await f.close();
+    }
+  },
+);
