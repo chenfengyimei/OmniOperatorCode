@@ -18,6 +18,9 @@ export interface Assignment {
   requires: string[];
   start: (assignment: string) => void;
   accept: (text: string) => string;
+  // Only host-owned module assignments may submit a decision to the CP actor.
+  tools?: Parameters<ModelSource['stream']>[0]['tools'];
+  acceptCall?: (name: string, args: string) => string;
   reported?: (summary?: string) => void;
 }
 
@@ -49,10 +52,19 @@ export function prefix(text: string, units: number) {
 // RT14 embeds the objective in the user's assignment and RT06 serializes
 // that message again. Keep the frozen RT14 8192-code-point objective limit while
 // accounting for the JSON envelope and the configured model window.
-export function fitTeamObjective(ctx: TeamRuntime, system: string, render: (units?: number) => string) {
+export function fitTeamObjective(
+  ctx: TeamRuntime,
+  system: string,
+  render: (units?: number) => string,
+  tools?: Assignment['tools'],
+) {
   const window = ctx.window ?? defaults.window;
   const room =
-    Math.min(window, auxiliaryTokens) - teamOutput(window) - Buffer.byteLength(JSON.stringify(system)) - 1024;
+    Math.min(window, auxiliaryTokens) -
+    teamOutput(window) -
+    Buffer.byteLength(JSON.stringify(system)) -
+    1024 -
+    (tools ? Buffer.byteLength(JSON.stringify(tools)) : 0);
   const fits = (value: string) =>
     Array.from(value).length <= 8192 && Buffer.byteLength(JSON.stringify(JSON.stringify(value))) <= room;
   const full = render();
@@ -110,9 +122,17 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
   const runtime = runtimeAdapter({ memory: true, maxWorkers: concurrency }, (id, profile) => {
     const task = tasks.find((t) => t.id === profile);
     requireThat(task && valid(), 'DENIED');
+    const tools = task.tools ?? [];
+    requireThat(
+      !tools.length ||
+        (task.role === 'developer' &&
+          task.acceptCall &&
+          tools.every((t) => ['read', 'edit', 'test', 'coordinate'].includes(t.name))),
+      'DENIED',
+    );
     const gate = gateway(ctx.source(profile), {
       binding: id,
-      allow: (req) => valid() && !req.tools.length && req.model === ctx.model,
+      allow: (req) => valid() && digest(req.tools) === digest(tools) && req.model === ctx.model,
     });
     return {
       id,
@@ -143,7 +163,10 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           task.start(id);
           let response: Awaited<ReturnType<typeof gate.decide>>;
           try {
-            response = await gate.decide(req, combined);
+            const view = { ...req, tools };
+            const room = Math.min(window, auxiliaryTokens) - Buffer.byteLength(JSON.stringify(view));
+            requireThat(room > 0, 'BUDGET');
+            response = await gate.decide({ ...view, maxTokens: Math.min(view.maxTokens, room) }, combined);
           } catch (e) {
             const fault = providerFailure(e);
             if (fault?.rejected) {
@@ -155,8 +178,18 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           }
           requireThat(response.usage, 'REVIEW');
           hold.settle(response.usage.input + response.usage.output);
-          requireThat(valid() && !combined.aborted && !response.message.calls?.length, 'DENIED');
-          const summary = cleanText(task.accept(response.message.content));
+          requireThat(valid() && !combined.aborted, 'DENIED');
+          const calls = response.message.calls ?? [];
+          const call = calls[0];
+          requireThat(
+            !call || (calls.length === 1 && tools.some((t) => t.name === call.name) && task.acceptCall),
+            'DENIED',
+          );
+          const summary = cleanText(
+            call && task.acceptCall
+              ? task.acceptCall(call.name, call.arguments)
+              : task.accept(response.message.content),
+          );
           requireThat(summary.length <= 2048, 'BUDGET');
           admitted.set(profile, summary);
           return {

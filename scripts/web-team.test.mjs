@@ -238,7 +238,7 @@ function setup(files, text, direct = false, policy, available) {
     spec: { files: names, writable: names, base: treeDigest(rows), direct, expires: Date.now() + 60000 },
     chunks: new Map(rows.map(([file, value]) => [hash(['content', file]), new TextEncoder().encode(value)])),
   };
-  const roster = chooseWorkers(db, 1, job, text, direct ? [names] : names.map((f) => [f]));
+  const roster = chooseWorkers(db, 1, job, text, taskGroups({ writable: names, direct }, text));
   db.atomic(() => {
     db.put('run', job.id, job);
     db.put('binding', job.id, { trust: 1, ...(policy && { policy }) });
@@ -1057,4 +1057,144 @@ for (const response of [
 }
 console.log(
   'Rejected recursive delegation, edits, command injection, mismatched evidence and opt-out violations.',
+);
+
+// Every returned motion is executed by the ordinary CP actor. This harness
+// supplies matching receipts, including a second edit of the same source.
+{
+  const files = {
+    'backend/server.js': 'const n=1;',
+    'backend/api.js': 'const a=1;',
+    'frontend/page.js': 'const b=1;',
+  };
+  const { driver, job, roster } = setup(files, '开发前端与后端');
+  assert.equal(roster.members.length, 2);
+  const [server, client] = roster.members;
+  const turns = new Map();
+  let routed = false;
+  const source = (id) => ({
+    model: 'fixture',
+    async *stream(request) {
+      const task = JSON.parse(JSON.parse(request.messages[1].content).objective);
+      const count = turns.get(id) ?? 0;
+      turns.set(id, count + 1);
+      const tools = request.tools.map((t) => t.name);
+      const backend = id === server.workerId;
+      let cmd;
+      if (id !== client.workerId && !backend) {
+        assert.deepEqual(tools, []);
+        assert.equal(task.message, 'GET /metrics returns n');
+        routed = true;
+        yield {
+          kind: 'text',
+          text: JSON.stringify({ decision: 'forward', message: 'Use GET /metrics returning n' }),
+        };
+      } else {
+        assert(tools.includes('read'));
+        if (!backend && count > 0) assert(JSON.stringify(task).includes('Use GET /metrics returning n'));
+        const file = backend ? (count < 5 ? 'backend/server.js' : 'backend/api.js') : 'frontend/page.js';
+        if (backend && count === 0)
+          cmd = ['coordinate', { target: 'frontend/page.js', message: 'GET /metrics returns n' }];
+        else if (count === (backend ? 7 : 3)) cmd = ['test', { suite: 'unit' }];
+        else if (count === (backend ? 8 : 4)) {
+          assert.equal(task.progress.checked, 'passed');
+          yield {
+            kind: 'text',
+            text: JSON.stringify({ summary: backend ? 'backend implemented' : 'frontend implemented' }),
+          };
+        } else if ((backend && count % 2 === 1) || (!backend && count <= 1)) cmd = ['read', { file }];
+        else {
+          const again = backend && count === 4;
+          assert.equal(task.progress.observed.file, file);
+          cmd = [
+            'edit',
+            { file, expected: 'observed', before: again ? '=2' : '=1', after: again ? '=3' : '=2' },
+          ];
+        }
+      }
+      if (cmd) {
+        assert(tools.includes(cmd[0]));
+        yield { kind: 'call', index: 0, id: 'c' + count, name: cmd[0], arguments: JSON.stringify(cmd[1]) };
+      }
+      yield { kind: 'end', finish: cmd ? 'tool_calls' : 'stop' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const request = {
+    messages: [],
+    tools: ['read', 'edit', 'test'].map((name) => ({
+      name,
+      description: name,
+      parameters: JSON.stringify({ type: 'object', properties: { file: {} } }),
+    })),
+  };
+  const touched = new Set();
+  let observed, checked;
+  const actual = [];
+  for (let n = 0; n < 18; n++) {
+    const step = await driver({
+      request,
+      source,
+      touched,
+      signal: new AbortController().signal,
+      observed,
+      checked,
+    });
+    if (!step.motion) break;
+    const { name, args } = step.motion;
+    actual.push(name);
+    const file = args.file;
+    checked = undefined;
+    if (name === 'read') observed = { file, text: files[file], digest: textDigest(files[file]) };
+    else if (name === 'edit') {
+      assert.equal(args.expected, textDigest(files[file]));
+      files[file] = files[file].replace(args.before, args.after);
+      touched.add(file);
+      observed = undefined;
+    } else checked = 'passed';
+  }
+  assert.deepEqual(actual, ['read', 'edit', 'read', 'edit', 'read', 'edit', 'test', 'read', 'edit', 'test']);
+  assert(routed);
+  assert.equal(files['backend/server.js'], 'const n=3;');
+  assert.equal(readSteps(db, job.id).filter((s) => s.state === 'completed').length, 2);
+  db.close();
+}
+
+for (const scenario of ['empty', 'wrong-owner', 'test-before-edit', 'self-route']) {
+  const { driver, job } = setup({ 'auth.js': 'let a=1;', 'payment.js': 'let b=1;' }, '修改两个模块');
+  const source = () => ({
+    model: 'fixture',
+    async *stream(req) {
+      const [[file]] = JSON.parse(JSON.parse(req.messages[1].content).objective).files;
+      if (scenario === 'empty') yield { kind: 'text', text: JSON.stringify({ summary: 'done', edits: [] }) };
+      else
+        yield {
+          kind: 'call',
+          index: 0,
+          id: 'bad',
+          name: scenario === 'wrong-owner' ? 'read' : scenario === 'self-route' ? 'coordinate' : 'test',
+          arguments: JSON.stringify(
+            scenario === 'wrong-owner'
+              ? { file: file === 'auth.js' ? 'payment.js' : 'auth.js' }
+              : scenario === 'self-route'
+                ? { target: file, message: 'ignored' }
+                : { suite: 'unit' },
+          ),
+        };
+      yield { kind: 'end', finish: scenario === 'empty' ? 'stop' : 'tool_calls' };
+      yield { kind: 'usage', usage: { input: 10, output: 10, cached: 0, reasoning: 0 } };
+      yield { kind: 'done' };
+    },
+  });
+  const step = await driver({ ...decision, source, request: { messages: [], tools: [{ name: 'read' }] } });
+  assert.equal(step.motion, undefined);
+  assert.deepEqual(
+    readSteps(db, job.id).map((s) => s.state),
+    ['failed', 'failed'],
+  );
+  db.close();
+}
+console.log(
+  'Multi-file Worker read/edit loops, interface routing, empty reports and wrong-owner refusals passed.',
 );

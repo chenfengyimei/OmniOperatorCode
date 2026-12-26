@@ -1,4 +1,3 @@
-import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { join } from 'node:path';
 import {
   type Conversation,
@@ -6,6 +5,7 @@ import {
   validate,
   type WorkspaceItem,
 } from '@omnioperator/pd-contracts';
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import type { LocalRequest } from '@omnioperator/product-core';
 import { params, pending, requireThat } from '@omnioperator/product-core';
 import { openJournal } from '@omnioperator/product-store';
@@ -193,6 +193,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
             db.remove('message-route', run.id);
             db.remove('worker-memory', run.id);
             db.remove('team-steps', run.id);
+            db.remove('module-interface', run.id);
             db.remove('worker-steps', run.id);
             db.remove('main-report', run.id);
             db.remove('save-request', run.id);

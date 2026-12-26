@@ -1,19 +1,19 @@
-import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
 import { textDigest } from '@omnioperator/cp-core';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { openProject } from '@omnioperator/owa-composition';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
+import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
 import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
 import { creationTarget, creationTargets, fitsEditArguments, wholeEditRoom } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TurnTuning } from './connections.js';
-import { auxiliaryTokens } from './turn-budget.js';
 import { attachHistory, type PromptContext, promptBytes, promptParts } from './model-context.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
+import { auxiliaryTokens } from './turn-budget.js';
 import type { ObserveWorker } from './worker-thread.js';
 
 const markdownReply =
@@ -126,7 +126,11 @@ export function engineeringSource(
           // Preflight the exact provider request before consuming any
           // follow-up. A correction that does not fit stays in queue order.
           const prepare = (incoming: typeof updates) => {
-            const guidance = developerTurn ? [...updates, ...incoming] : incoming;
+            const guidance = developerTurn
+              ? [...updates, ...incoming]
+              : module
+                ? [...updates.filter((u) => u.workerId === role), ...incoming]
+                : incoming;
             let request = req;
             if (guidance.length) {
               const messages = structuredClone(req.messages);
@@ -156,7 +160,7 @@ export function engineeringSource(
             const context = charge?.context;
             const result = context
               ? attachHistory(request, context, role === 'developer' || role === 'reviewer' ? role : 'main')
-              : module && incoming.length && meter?.context
+              : module && guidance.length && meter?.context
                 ? attachHistory(request, { ...meter.context, remaining: () => auxiliaryTokens, history: [] })
                 : { request, removed: 0 };
             checkTurnMessages(result.request);
@@ -180,7 +184,7 @@ export function engineeringSource(
               }
             });
             prepared ??= prepare(incoming);
-            if (developerTurn) updates.push(...incoming);
+            if (developerTurn || module) updates.push(...incoming);
           } else prepared = prepare([]);
           charge?.started();
           if (role !== 'reviewer') charge?.context?.measure(prepared.request, prepared.removed);

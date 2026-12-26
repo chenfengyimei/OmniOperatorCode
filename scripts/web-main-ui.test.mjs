@@ -226,7 +226,7 @@ if (process.send && process.env.OMNI_MAIN_UI_FIXTURE === 'temporary') {
     const body = JSON.parse(data);
     assert.equal(req.url, '/v1/chat/completions');
     assert(!req.headers.authorization);
-    if (body.tools?.length) {
+    if (body.tools?.length && !body.messages[0].content.includes('module developer')) {
       assert.deepEqual(
         body.tools.map((t) => t.function.name),
         ['edit'],
