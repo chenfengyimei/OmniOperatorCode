@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { staging, observations, snapshots } from './staging.js';
+import { candidateScope } from './candidate-scope.js';
+import { staging, observations, snapshots, type ObservedTarget } from './staging.js';
 import { readCandidateState, readResult } from './result.js';
 export { prepareIsolatedAction, type IsolatedAction } from './actions.js';
 import * as P from '@omnioperator/protocols';
@@ -12,7 +13,6 @@ import {
   must,
   pathOf,
   hash,
-  bindScope,
   type FileEntry,
   type Change,
 } from '@omnioperator/cp-core';
@@ -23,12 +23,16 @@ export { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
 export type { Options } from './options.js';
 import type { Options } from './options.js';
 type Proof = { key: string; operationId: string; digest: string };
+type CandidateOptions = Options & {
+  additionalChecks?: (files: string[]) => { covers: string[]; commands: Options['suites'][string][] };
+};
 type Pending = {
-  kind: string;
+  kind: Name;
   binding: string;
   files: FileEntry[];
   file?: string;
   suite?: string;
+  covers?: string[];
   compact?: boolean;
   change?: Change;
   patch?: string;
@@ -82,6 +86,7 @@ function exact(actual: unknown, expected: unknown) {
 const fields = {
   read: ['file'],
   edit: ['file', 'expected', 'before', 'after'],
+  create: ['file', 'text'],
   test: ['suite'],
 };
 type Name = keyof typeof fields;
@@ -92,6 +97,7 @@ function spec(name: Name, pinned: boolean) {
     description: {
       read: 'Read a UTF-8 file and its digest. Use next as the byte offset of the next page, until next reaches total.',
       edit: 'Replace unique text after a read. Supply its expected digest.',
+      create: 'Create a new UTF-8 file inside the worker module root.',
       test: 'Run a named test suite against the current candidate.',
     }[name],
     parameters: JSON.stringify({
@@ -108,7 +114,8 @@ function spec(name: Name, pinned: boolean) {
             // during pure argument validation, before issuing an intent.
             // RT07 counts 16,384 code points including escaped JSON, the
             // path, digest and old fragment. Check the complete call too.
-            maxLength: k === 'expected' ? 64 : k === 'after' ? (pinned ? 14000 : 12000) : 4096,
+            maxLength:
+              k === 'expected' ? 64 : k === 'after' ? (pinned ? 14000 : 12000) : k === 'text' ? 12000 : 4096,
             minLength: k === 'expected' ? 64 : k === 'after' ? 0 : 1,
           },
         ]),
@@ -128,21 +135,20 @@ export function createCodingHost(input: Options) {
   const { host, client, grantId, targetId, current, now, outputs } = input;
   const snapshot = snapshots.get(input.entries);
   if (snapshot) must(treeDigest(input.entries) === snapshot.tree, 'CONFLICT');
+  const { additionalChecks }: CandidateOptions = input;
   const [scope, subject, suites] = structuredClone([input.scope, input.subject, input.suites] as const);
   must(scope.actor === subject.principalId && scope.project === subject.spaceId);
   const ledger = input.ledger;
   if (ledger) must(ledger.project === scope.project);
-  const guard = bindScope(scope, now, current);
+  const guard = candidateScope(scope, now, current);
   const root = lstatSync(outputs);
   must(root.isDirectory() && outputs === realpathSync(outputs) && !process.platform.startsWith('win'));
   const id = root.dev + '/' + root.ino;
-  const matches = (p: string, w: boolean) =>
-    (w ? scope.write : scope.read).some((r) => r === '.' || p === r || p.startsWith(r + '/'));
   const live = () => current() === guard.binding && now() < scope.expires;
-  must(input.entries.every(([path]) => matches(pathOf(path), false)));
-  const tree = openTree(scope.workspace, scope.actor, input.entries, (p, w) => live() && matches(p, w));
+  must(input.entries.every(([path]) => guard.original(pathOf(path))));
+  const tree = openTree(scope.workspace, scope.actor, input.entries, (p, w) => live() && guard.allowed(p, w));
   if (ledger) ledger.check(scope.workspace, tree.digest());
-  const targets = new Map<string, string>();
+  const targets = new Map<string, ObservedTarget>();
   const pending = new Map<string, Pending>(),
     results = new Map<string, Proof & { view: string; kind: Name }>();
   // A container invocation starts from immutable inputs. Persisting this
@@ -199,7 +205,7 @@ export function createCodingHost(input: Options) {
       const requested = kind === 'test' ? files.map((f) => f[0]) : [pathOf(String(args['file'] ?? ''))];
       const auth = guard.authorize({
         tool: kind,
-        mode: kind === 'edit' ? 'write' : 'read',
+        mode: kind === 'read' || kind === 'test' ? 'read' : 'write',
         paths: requested,
         inputDigest: hash([textDigest(JSON.stringify(raw)), tree.digest()]),
       });
@@ -223,16 +229,35 @@ export function createCodingHost(input: Options) {
             ['node', 'python', 'go', 'rustc', 'gcc'].includes(command.program),
         );
         plan['command'] = command;
+        const extra = additionalChecks?.(requested);
+        if (extra?.covers.length) {
+          must(extra.commands.length && extra.covers.every((file) => requested.includes(file)), 'DENIED');
+          plan['checks'] = extra.commands.map((raw) => {
+            const item = validate('cp12', raw);
+            must(
+              item.cwd === '.' &&
+                item.timeoutMs <= 3500 &&
+                !item.shell &&
+                !item.environmentRefs.length &&
+                ['node', 'python', 'go', 'rustc', 'gcc'].includes(item.program),
+              'DENIED',
+            );
+            return item;
+          });
+          info.covers = [...extra.covers];
+        }
         // The first invocation receives the authenticated candidate snapshot.
         // Subsequent invocations receive the state written by the prior guest.
         // Neither path should duplicate the complete tree in the request frame.
         if (!snapshot) plan['files'] = files;
       } else {
         const file = pathOf(String(args['file'] ?? '')),
-          old = tree.read(file);
+          old = kind === 'create' ? undefined : tree.read(file);
+        if (kind === 'create') must(guard.dynamic(file), 'DENIED');
         info.file = file;
         plan['file'] = file;
         if (kind === 'read') {
+          must(old !== undefined);
           const window = readWindow(
             old,
             typeof args['offset'] === 'number' ? args['offset'] : 0,
@@ -243,7 +268,8 @@ export function createCodingHost(input: Options) {
           plan['offset'] = window.offset;
           plan['limit'] = window.limit;
         }
-        if (!snapshot) plan['files'] = [[file, old]];
+        if (!snapshot)
+          plan['files'] = kind === 'create' ? files.slice(0, 1) : old !== undefined ? [[file, old]] : [];
         if (kind === 'edit') {
           const change: Change = {
             kind: 'edit',
@@ -264,6 +290,17 @@ export function createCodingHost(input: Options) {
           // both the old and the complete updated file in the execution frame.
           plan['before'] = args['before'];
           plan['after'] = args['after'];
+        } else if (kind === 'create') {
+          const text = args['text'];
+          must(typeof text === 'string' && text.length > 0);
+          const change: Change = { kind: 'create', path: file, text };
+          const preview = tree.preview(key, [change]);
+          info.change = change;
+          info.patch = preview.digest;
+          info.files = preview.files;
+          plan['text'] = text;
+          info.compact = Buffer.byteLength(JSON.stringify({ key, result: { file, text } })) > 4000;
+          if (info.compact) plan['receipt'] = 'sha256-v1';
         }
       }
       if (kind !== 'test') {
@@ -301,7 +338,7 @@ export function createCodingHost(input: Options) {
       });
       if (accepted.ok) {
         try {
-          if (ledger && kind === 'edit') {
+          if (ledger && (kind === 'edit' || kind === 'create')) {
             const stage = staging.get(ledger);
             if (stage?.prepare)
               stage.pending = stage.prepare(
@@ -318,7 +355,7 @@ export function createCodingHost(input: Options) {
           }
           ledger?.begin({
             key,
-            kind,
+            kind: kind === 'create' ? 'edit' : kind,
             scope: guard.binding,
             workspace: scope.workspace,
             actor: scope.actor,
@@ -405,7 +442,7 @@ export function createCodingHost(input: Options) {
     ledger?.settle(key, guard.binding, proof.operationId, proof.digest, tree.digest());
     const target = p.file ?? p.suite;
     must(target);
-    targets.set(key, target);
+    targets.set(key, { target, kind, ...(p.covers && { covers: p.covers }) });
     results.set(key, { ...proof, view, kind });
     pending.delete(key);
     host.retire(key);
@@ -453,7 +490,11 @@ export function createCodingHost(input: Options) {
         key,
         operationId,
         digest,
-        kind,
+        // The frozen host projection predates the private create verb. A
+        // created file is an edit of the candidate from the perspective of
+        // this legacy read-only facts view. Internal worker evidence retains
+        // the original create operation before projection.
+        kind: kind === 'create' ? 'edit' : kind,
         ...(kind === 'test'
           ? {
               test: JSON.parse(view) as {

@@ -3876,3 +3876,7 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 ## 受管运行续接
 
 基于 710d6e3，macOS ARM64，Node 24.16.0，pnpm 11.25.0。生成、构建、check:runtime、check:protocols 和 check:arch 通过。运行 tests/runtime 与 tests/contracts 共 450 项通过，1 项专用崩溃联调跳过。覆盖零工具直接回复、用尽工具后总结、跨窗口连续调用、重复调用、用量未知与费用不足。SQLite 从构造的第 512 步重开后完成第 513 步，未执行 513 次模型请求。没有实网模型调用。
+
+## 新建文件与工具回执
+
+基于 ec51889，macOS ARM64，Node 24.16.0，pnpm 11.25.0。check:engineering、check:owa、check:sandbox 通过。工程、OWA 与沙盒单测 311 项通过、19 项跳过。使用真实工具目录、账本与临时候选库，合成执行回执。验证嵌套新建、读取、再改、恢复、越界拒绝、同目录只读文件保护、检查遗漏与候选绑定。test:integration 通过 47 项、跳过 4 项。此处尚未验证专用 Linux 工程容器。

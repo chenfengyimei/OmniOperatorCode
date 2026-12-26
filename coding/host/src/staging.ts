@@ -22,7 +22,8 @@ export interface Staging {
   blobs: () => Set<string>;
 }
 export const staging = new WeakMap<object, Staging>();
-export const observations = new WeakMap<object, ReadonlyMap<string, string>>();
+export type ObservedTarget = { target: string; kind: 'read' | 'edit' | 'create' | 'test'; covers?: string[] };
+export const observations = new WeakMap<object, ReadonlyMap<string, ObservedTarget>>();
 export const snapshots = new WeakMap<
   readonly FileEntry[],
   { tree: string; digest: string; pageBytes: number }

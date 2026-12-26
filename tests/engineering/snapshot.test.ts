@@ -1,3 +1,4 @@
+import { observedActions } from '@omnioperator/coding-pack/project-v1';
 import { createHash } from 'node:crypto';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ test.skipIf(process.platform === 'win32')(
         '\uFEFFconst first = 1;\r\n' + '/*"\\中文🌲*/\r\n'.repeat(4500) + 'const last = 2;\r\n';
       const originalTree: FileEntry[] = [
         [file, original],
-        ['other.js', 'const x = 2;'],
+        ['src/other.js', 'const x = 2;'],
       ];
       const scope = {
         project: 'demo',
@@ -34,8 +35,9 @@ test.skipIf(process.platform === 'win32')(
         generation: 1,
         revision: 1,
         actor: 'worker',
-        tools: ['read', 'edit', 'test'],
-        read: ['.'],
+        tools: ['read', 'edit', 'create', 'test'],
+        read: [file, 'src/other.js'],
+        create: ['src'],
         write: [file],
         expires: Date.now() + 60000,
         policy: 'demo',
@@ -50,6 +52,8 @@ test.skipIf(process.platform === 'win32')(
       let state = pinned.toString('utf8'),
         edited = original,
         stale = false;
+      const extra = 'src/nested/helper.js';
+      const additions = new Map<string, string>();
       let submitted = 0,
         step = 0,
         key = '';
@@ -60,6 +64,7 @@ test.skipIf(process.platform === 'win32')(
         offset: number;
         limit: number;
         receipt?: string;
+        text: string;
         before: string;
         after: string;
       };
@@ -73,6 +78,19 @@ test.skipIf(process.platform === 'win32')(
         outputs: root,
         now: Date.now,
         ledger: storage.ledger,
+        additionalChecks: (files: string[]) => ({
+          covers: files.filter((f) => additions.has(f)),
+          commands: [
+            {
+              program: 'node',
+              args: ['--check', extra],
+              cwd: '.',
+              shell: false,
+              environmentRefs: [],
+              timeoutMs: 2000,
+            },
+          ],
+        }),
         suites: {
           unit: {
             program: 'node',
@@ -92,6 +110,8 @@ test.skipIf(process.platform === 'win32')(
               digest: sha(state),
             });
             expect(digest('p15.intent.v3', [hash('seal'), request]).ok).toBe(true);
+            if (parsed.kind === 'test' && additions.size)
+              expect(parsed.checks[0].args).toEqual(['--check', extra]);
             packet = parsed;
             key = request.key;
             return ok({
@@ -109,8 +129,16 @@ test.skipIf(process.platform === 'win32')(
           async submit() {
             const id = 'op' + ++submitted;
             expect(packet.key).toBe(key);
-            if (packet.kind === 'edit') edited = edited.replace(packet.before, packet.after);
-            const bytes = Buffer.from(edited);
+            if (packet.kind === 'create') additions.set(packet.file, packet.text);
+            if (packet.kind === 'edit') {
+              if (packet.file === file) edited = edited.replace(packet.before, packet.after);
+              else
+                additions.set(
+                  packet.file,
+                  (additions.get(packet.file) ?? '').replace(packet.before, packet.after),
+                );
+            }
+            const bytes = Buffer.from(additions.get(packet.file) ?? edited);
             let end = Math.min(bytes.length, packet.offset + packet.limit);
             if (packet.kind === 'read')
               while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
@@ -119,9 +147,9 @@ test.skipIf(process.platform === 'win32')(
               packet.kind === 'test'
                 ? { status: 'passed', exit: 0, outputDigest: sha('') }
                 : packet.receipt
-                  ? { file, bytes: part.length, sha256: sha(part) }
-                  : { file, text: part.toString() };
-            state = JSON.stringify({ files: [[file, edited], originalTree[1]] });
+                  ? { file: packet.file, bytes: part.length, sha256: sha(part) }
+                  : { file: packet.file, text: part.toString() };
+            state = JSON.stringify({ files: [[file, edited], originalTree[1], ...additions] });
             writeFileSync(join(root, 'candidate-state.json'), stale ? pinned : state);
             const raw = JSON.stringify({ key, result });
             writeFileSync(join(root, key), raw, { flag: 'wx' });
@@ -132,7 +160,7 @@ test.skipIf(process.platform === 'win32')(
               receipt: {
                 operationId: id,
                 reason: 'succeeded',
-                effect: packet.kind === 'edit' ? 'applied' : 'none',
+                effect: packet.kind === 'edit' || packet.kind === 'create' ? 'applied' : 'none',
                 result: sha(raw),
               },
             });
@@ -245,6 +273,28 @@ test.skipIf(process.platform === 'win32')(
           candidate: treeDigest(restored.files),
         });
         expect(job.inspect().pending).toEqual([]);
+        const count = submitted;
+        await perform('create', { file: 'escape.js', text: 'x' }, 'denied');
+        await perform('create', { file: 'src/other.js', text: 'x' }, 'denied');
+        await perform(
+          'edit',
+          { file: 'src/other.js', expected: textDigest('const x = 2;'), before: '2', after: '3' },
+          'denied',
+        );
+        expect(submitted).toBe(count);
+        await perform('create', { file: extra, text: 'export const n=1;' });
+        expect(new Map(storage.restore(key, scope).files).get(extra)).toBe('export const n=1;');
+        const page = await perform('read', { file: extra });
+        await perform('edit', { file: extra, expected: page.digest, before: '1', after: '2' });
+        const final = storage.restore(key, scope);
+        expect(new Map(final.files).get(extra)).toBe('export const n=2;');
+        await perform('test', { suite: 'unit' });
+        expect(observedActions(job).slice(-4)).toMatchObject([
+          { kind: 'create', target: extra },
+          { kind: 'read', target: extra },
+          { kind: 'edit', target: extra },
+          { kind: 'test', candidate: final.digest, covers: [extra], passed: true },
+        ]);
         stale = true;
         await perform('read', { file });
         expect(job.inspect().pending).toEqual([key]);

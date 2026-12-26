@@ -30,7 +30,12 @@ export function correctedReceipts(scope: WorkScope, facts: WorkerFacts, all: Obs
   }
   const corrected = new Set<string>();
   const omitted = new Set<string>();
-  const tools = [scope.tools.read, scope.tools.edit, scope.tools.test];
+  const tools = [
+    scope.tools.read,
+    scope.tools.edit,
+    ...(scope.tools.create ? [scope.tools.create] : []),
+    scope.tools.test,
+  ];
   for (const call of calls.toReversed()) {
     if (!call.name || !tools.includes(call.name) || call.state !== 'settled') continue;
     if (call.status === 'ok' && call.cleanup === 'clear' && call.operationId && call.digest) {

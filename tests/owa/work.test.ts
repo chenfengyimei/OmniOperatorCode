@@ -54,6 +54,89 @@ const scenario = [
   ['edit', 'b.js'],
   ['test', head],
 ] as const;
+
+test('a Worker can create, read and edit a discovered module file before the final check', () => {
+  const scope: WorkScope = {
+    ...scopeOf(['src/main.ts']),
+    targets: ['src/main.ts'],
+    required: ['src/main.ts'],
+    tools: { read: 'read', edit: 'edit', create: 'create', test: 'test', auxiliary: [] },
+    createRoots: ['src'],
+    checks: [{ id: 'unit', covers: ['src/main.ts'] }],
+  };
+  const created = 'src/routes.ts';
+  expect(scope.mode).toBe('change');
+  const actions: WorkAction[] = [
+    {
+      key: hash('create'),
+      operationId: hash('create-op'),
+      digest: hash('create-result'),
+      kind: 'create',
+      target: created,
+    },
+    {
+      key: hash('read-new'),
+      operationId: hash('read-new-op'),
+      digest: hash('read-new-result'),
+      kind: 'read',
+      target: created,
+    },
+    {
+      key: hash('edit-new'),
+      operationId: hash('edit-new-op'),
+      digest: hash('edit-new-result'),
+      kind: 'edit',
+      target: created,
+    },
+    {
+      key: hash('read-main'),
+      operationId: hash('read-main-op'),
+      digest: hash('read-main-result'),
+      kind: 'read',
+      target: 'src/main.ts',
+    },
+    {
+      key: hash('edit-main'),
+      operationId: hash('edit-main-op'),
+      digest: hash('edit-main-result'),
+      kind: 'edit',
+      target: 'src/main.ts',
+    },
+    {
+      key: hash('test'),
+      operationId: hash('test-op'),
+      digest: hash('test-result'),
+      kind: 'test',
+      check: 'unit',
+      candidate: hash('candidate'),
+      passed: true,
+      covers: [created],
+    },
+  ];
+  const result = workProgress(scope, {
+    candidate: hash('candidate'),
+    changed: ['src/main.ts', created],
+    actions,
+  });
+  expect(result.complete).toBe(true);
+  expect(result.uncovered).toEqual([]);
+  const snapshot = { candidate: hash('candidate'), changed: ['src/main.ts', created], actions };
+  expect(
+    workProgress(scope, {
+      ...snapshot,
+      actions: actions.map((a) => (a.kind === 'test' ? { ...a, covers: [] } : a)),
+    }),
+  ).toMatchObject({ complete: false, uncovered: [created] });
+  for (const target of ['other/file.ts', 'src/../other.ts', 'src/main.ts']) {
+    expect(() =>
+      workProgress(scope, {
+        ...snapshot,
+        actions: actions.map((a) => (a.kind === 'create' ? { ...a, target } : a)),
+      }),
+    ).toThrow('SCOPE');
+  }
+});
+
 function trial(
   scope: WorkScope,
   config: {

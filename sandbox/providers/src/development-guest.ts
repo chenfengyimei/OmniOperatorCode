@@ -293,7 +293,8 @@ async function execute() {
     if (createHash('sha256').update(source).digest('hex') !== plan.snapshot.digest) throw Error();
     files = candidateFiles(JSON.parse(source.toString('utf8')));
   }
-  if (!Array.isArray(files) || files.length === 0 || files.length > 256) throw Error();
+  if (!Array.isArray(files) || files.length > 256 || (files.length === 0 && plan.kind !== 'create'))
+    throw Error();
   const names = new Set<string>();
   let total = 0;
   for (const entry of files) {
@@ -364,42 +365,45 @@ async function execute() {
     );
   else if (plan.kind === 'stdio') result = await stdio(root, file(plan.rpc.server), plan.rpc);
   else if (plan.kind === 'test' || plan.kind === 'command') {
-    const { program, args, timeoutMs, cwd } = plan.command;
-    const executable = new Map([
-      ['node', '/usr/bin/node'],
-      ['sh', '/usr/bin/dash'],
-      ['python', '/usr/bin/python3'],
-      ['go', '/usr/bin/go'],
-      ['rustc', '/usr/bin/rustc'],
-      ['gcc', '/usr/bin/gcc'],
-    ]).get(program);
-    if (!executable) throw Error();
-    const r = spawnSync(executable, args, {
-      cwd: cwd === '.' ? root : file(cwd),
-      timeout: timeoutMs,
-      killSignal: 'SIGKILL',
-      maxBuffer: 32768,
-      env: {
-        GOROOT: '/usr/lib/go-1.22',
-        GOCACHE: '/tmp/cache',
-        GOPROXY: 'off',
-        GOSUMDB: 'off',
-        CI: '1',
-        LANG: 'C',
-        TZ: 'UTC',
-        HOME: '/tmp',
-        PATH: '/usr/local/bin:/usr/bin:/bin',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    result = {
-      status: r.error || r.signal ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
-      exit: r.status,
-      outputDigest: createHash('sha256')
-        .update(r.stdout ?? '')
-        .update(r.stderr ?? '')
-        .digest('hex'),
-    };
+    const checks = plan.kind === 'test' ? (plan.checks ?? []) : [];
+    const until = Date.now() + plan.command.timeoutMs;
+    const output = createHash('sha256');
+    for (const { program, args, timeoutMs, cwd } of [...checks, plan.command]) {
+      const executable = new Map([
+        ['node', '/usr/bin/node'],
+        ['sh', '/usr/bin/dash'],
+        ['python', '/usr/bin/python3'],
+        ['go', '/usr/bin/go'],
+        ['rustc', '/usr/bin/rustc'],
+        ['gcc', '/usr/bin/gcc'],
+      ]).get(program);
+      if (!executable) throw Error();
+      const r = spawnSync(executable, args, {
+        cwd: cwd === '.' ? root : file(cwd),
+        timeout: Math.max(1, Math.min(timeoutMs, until - Date.now())),
+        killSignal: 'SIGKILL',
+        maxBuffer: 32768,
+        env: {
+          GOROOT: '/usr/lib/go-1.22',
+          GOCACHE: '/tmp/cache',
+          GOPROXY: 'off',
+          GOSUMDB: 'off',
+          CI: '1',
+          LANG: 'C',
+          TZ: 'UTC',
+          HOME: '/tmp',
+          PATH: '/usr/local/bin:/usr/bin:/bin',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      output.update(r.stdout ?? '').update(r.stderr ?? '');
+      result = {
+        status: r.error || r.signal ? 'inconclusive' : r.status === 0 ? 'passed' : 'failed',
+        exit: r.status,
+        outputDigest: output.copy().digest('hex'),
+      };
+      if (r.error || r.signal || r.status !== 0) break;
+    }
   } else if (plan.kind === 'read') {
     result = content(file(plan.file));
   } else if (plan.kind === 'edit') {
@@ -411,6 +415,15 @@ async function execute() {
     files = files.map((entry: [string, string]) =>
       entry[0] === plan.file ? [entry[0], readFileSync(dest, 'utf8')] : entry,
     );
+    result = content(dest);
+  } else if (plan.kind === 'create') {
+    if (typeof plan.file !== 'string' || typeof plan.text !== 'string' || !plan.text.length) throw Error();
+    const dest = file(plan.file);
+    if (existsSync(dest) || plan.text.includes('\0') || !plan.text.isWellFormed()) throw Error();
+    if (Buffer.byteLength(plan.text) > 1048576) throw Error();
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, plan.text, { flag: 'wx', mode: 0o600 });
+    files = [...files, [plan.file, plan.text]];
     result = content(dest);
   } else throw Error();
   // Carry the current candidate between isolated invocations.  The state is

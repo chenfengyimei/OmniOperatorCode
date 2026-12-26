@@ -1,7 +1,8 @@
+import { candidateScope } from './candidate-scope.js';
 import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { vault } from '@omnioperator/project-store';
-import { hash, bindScope, must, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
+import { hash, must, treeDigest, type Scope, type FileEntry } from '@omnioperator/cp-core';
 import { openEngineeringLedger, type EngineeringLedger } from './ledger.js';
 import { staging } from './staging.js';
 
@@ -63,7 +64,7 @@ export function openCandidateWorkspace(
         'CORRUPT',
       );
       const files: FileEntry[] = bundle.files;
-      bindScope(scope, opts.now, current).authorize({
+      candidateScope(scope, opts.now, current).authorize({
         tool: 'read',
         mode: 'read',
         paths: files.map(([p]) => p),
