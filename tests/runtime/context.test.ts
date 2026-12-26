@@ -164,3 +164,41 @@ test('a large successful call can be followed by a check without dropping the in
   const full = await context({ ...input, history: exchange, available: 65536 });
   expect(full.messages.slice(1)).toEqual(exchange.map(({ message }) => message));
 });
+
+test('RT09 counts complete Unicode code points when validating an optional summary', async () => {
+  const rows: HistoryEntry[] = [
+    { runId: 'old', message: { role: 'user', content: 'a'.repeat(21000) } },
+    { runId: 'r', message: { role: 'user', content: 'b'.repeat(10000) } },
+  ];
+  const text = '🌲'.repeat(4100);
+  const view = await context({ ...input, history: rows, available: 29000 }, async () => text);
+  expect(view.summary?.text).toBe(text);
+  expect(view.tokens).toBeLessThanOrEqual(29000);
+  expect(view.messages.at(-1)).toEqual(rows[1]?.message);
+});
+
+test.each(['unknown', 'applied'] as const)(
+  'never elide a failed call with %s effect to fit',
+  async (effect) => {
+    const rows: HistoryEntry[] = [
+      { runId: 'r', message: { role: 'user', content: 'edit' } },
+      {
+        runId: 'r',
+        message: {
+          role: 'assistant',
+          content: '',
+          calls: [{ id: 'call', name: 'edit', arguments: JSON.stringify({ after: 'x'.repeat(4096) }) }],
+        },
+      },
+      {
+        runId: 'r',
+        message: {
+          role: 'tool',
+          callId: 'call',
+          content: JSON.stringify({ callId: 'call', status: 'failed', effect }),
+        },
+      },
+    ];
+    await expect(context({ ...input, history: rows })).rejects.toThrow('CONTEXT');
+  },
+);

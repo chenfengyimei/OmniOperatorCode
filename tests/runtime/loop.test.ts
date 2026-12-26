@@ -857,3 +857,83 @@ test.each(['lost', 'denied'] as const)(
     }
   },
 );
+
+test.each(['denied', 'failed'] as const)(
+  'a large %s edit with no effect leaves room to read, correct and check',
+  async (status) => {
+    const original = '中'.repeat(4000);
+    const plan = [replacement(original), calls('read'), replacement('ok'), calls('test'), answer('fixed')];
+    const seen: ModelRequest[] = [];
+    const changes: unknown[] = [];
+    const f = fixture(
+      mock((req) => {
+        seen.push(req);
+        return plan.shift() ?? answer();
+      }),
+      {
+        ...port,
+        async submit(_, id, args) {
+          if (id === 'edit') {
+            changes.push(args['after']);
+            if (changes.length === 1)
+              return { state: 'settled', result: { callId: id, status, effect: 'none', code: 'CONFLICT' } };
+          }
+          return settled(id);
+        },
+      },
+      {},
+      true,
+      ['read', 'edit', 'test'],
+      ['edit', 'test'],
+      { edit: editParameters.edit.replace('2048', '14000') },
+    );
+    try {
+      const id = f.runner.submit('update and check');
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({ state: 'completed', answer: 'fixed' });
+      expect(changes).toEqual([original, 'ok']);
+      expect(seen[1]?.messages.at(-2)?.calls?.[0]?.arguments).toContain('argumentsDigest');
+      expect(JSON.parse(seen[1]?.messages.at(-1)?.content ?? '{}')).toMatchObject({
+        status,
+        code: 'CONFLICT',
+        effect: 'none',
+      });
+      expect(f.run(id).intents[0]?.call.arguments).toContain(original);
+      expect(f.run(id).intents.map((i) => i.call.name)).toEqual(['edit', 'read', 'edit', 'test']);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test.each(['edit', 'test'] as const)(
+  'an older successful step cannot mask a later failed required %s',
+  async (failed) => {
+    const plan = [calls('edit'), calls('test'), calls('read'), calls(failed)];
+    let submitted = 0;
+    const f = fixture(
+      mock(() => plan.shift() ?? answer('done')),
+      {
+        ...port,
+        async submit(_, callId) {
+          return ++submitted === 4
+            ? { state: 'settled', result: { callId, status: 'failed', effect: 'none', code: 'CONFLICT' } }
+            : settled(callId);
+        },
+      },
+      {},
+      true,
+      ['read', 'edit', 'test'],
+      ['edit', 'test'],
+    );
+    try {
+      const id = f.runner.submit('edit and verify');
+      await f.runner.idle();
+      expect(f.run(id).view).toMatchObject({ state: 'failed', reason: 'NO_PROGRESS' });
+      expect(f.run(id).view.answer).toBeUndefined();
+      expect(submitted).toBe(4);
+    } finally {
+      await f.close();
+    }
+  },
+);

@@ -104,6 +104,34 @@ import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
   assert.match(shrunk.request.messages[0].content, /omitted/);
   assert.deepEqual(shrunk.request.messages.slice(1), [...request.messages.slice(1), guidance]);
   assert.equal(expanded.messages.length, 7);
+  const after = '长'.repeat(3800);
+  const edit = { id: 'large', name: 'edit', arguments: JSON.stringify({ file: 'app.js', after }) };
+  const rejected = {
+    role: 'tool',
+    callId: edit.id,
+    content: JSON.stringify({ callId: edit.id, status: 'denied', code: 'CONFLICT', effect: 'none' }),
+  };
+  const change = {
+    ...request,
+    messages: [
+      ...request.messages.slice(0, 2),
+      { role: 'assistant', content: '', calls: [edit] },
+      rejected,
+      guidance,
+    ],
+  };
+  const small = { ...ctx, history: [], remaining: () => 3200 };
+  const retry = attachHistory(change, small, 'developer').request;
+  const compact = JSON.parse(retry.messages[2].calls[0].arguments);
+  assert.deepEqual([compact.file, compact.truncated], ['app.js', true]);
+  assert.match(compact.argumentsDigest, /^[a-f0-9]{64}$/);
+  assert.deepEqual(retry.messages.slice(-2), [rejected, guidance]);
+  assert.equal(JSON.parse(edit.arguments).after, after);
+  for (const effect of ['unknown', 'applied']) {
+    const ambiguous = structuredClone(change);
+    ambiguous.messages[3].content = JSON.stringify({ callId: edit.id, status: 'failed', effect });
+    assert.throws(() => attachHistory(ambiguous, small, 'developer'), /BUDGET/);
+  }
   old[1].content = JSON.stringify({
     callId: 'old',
     status: 'failed',
@@ -952,6 +980,31 @@ try {
     await step([], [{ content: report }], paged);
     assert.match(body.messages[0].content, /Return the JSON report now/);
     assert.doesNotMatch(body.messages[0].content, /Use edit now|Read the next page/);
+    // A later failed or truncated operation must invalidate an older pass.
+    for (const name of ['edit', 'test']) {
+      const stalePass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
+      messages.splice(2);
+      receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
+      receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+      receipt(name, name === 'edit' ? { file: page } : { suite: 'unit' }, {});
+      messages.at(-1).content = JSON.stringify({
+        callId: messages.at(-1).callId,
+        status: 'failed',
+        effect: 'none',
+        code: 'CONFLICT',
+      });
+      await step(name === 'edit' ? ['read'] : ['read', 'test'], call('read', { file: page }), stalePass);
+      assert.doesNotMatch(body.messages[0].content, /Return the JSON report now/);
+    }
+    {
+      const afterPass = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
+      messages.splice(2);
+      receipt('edit', { file: page, before: 'a', after: 'b', expected: digest }, {});
+      receipt('test', { suite: 'unit' }, { status: 'passed', exit: 0 });
+      receipt('read', { file: page }, part);
+      await step(['read', 'edit', 'test'], call('test', { suite: 'unit' }), afterPass);
+      assert.doesNotMatch(body.messages[0].content, /Return the JSON report now/);
+    }
     const cropped = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, page);
     messages.splice(2);
     receipt('edit', { file: page, before: '开头', after: '标题', expected: digest }, {});

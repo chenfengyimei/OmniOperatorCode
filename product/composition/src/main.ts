@@ -668,12 +668,16 @@ function progress(req: Request, previousEdits: ReadonlySet<string>) {
     const call = previous.calls[0];
     if (!call?.id || call.id !== result.callId) continue;
     if (call.name === 'read' || call.name === 'edit') observed = undefined;
+    // Only a final check may close the candidate. A later read is a new
+    // observation, and a rejected edit needs correction before testing.
+    if (call.name === 'edit') edited = false;
+    if (call.name === 'edit' || call.name === 'test' || (call.name === 'read' && checked === 'passed'))
+      checked = undefined;
     try {
       const receipt = JSON.parse(result.content);
       if (receipt.status !== 'ok' || receipt.effect === 'unknown' || receipt.callId !== call.id) continue;
       if (call.name === 'edit') {
         edited = true;
-        checked = undefined;
         const path = JSON.parse(call.arguments).file;
         if (typeof path === 'string') touched.add(path);
         continue;

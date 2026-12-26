@@ -16,7 +16,6 @@ import {
   transition,
   terminal,
   hash,
-  screen,
 } from '@omnioperator/rt-contracts';
 
 export function fresh(session: Session, binding: string, assignment?: Assignment): Journal {
@@ -129,8 +128,10 @@ export function discard(data: Journal, r: RunRecord) {
   for (const i of data.inputs) discardInput(i, r);
 }
 export function cleanInput(text: string) {
-  ensure(typeof text === 'string' && text.trim() && text.length <= 16384 && text.isWellFormed());
-  return screen(text);
+  ensure(typeof text === 'string' && text.length <= 32768);
+  const { value, prefix } = inputProjection(text);
+  ensure(value === prefix);
+  return value;
 }
 export type Emit = (id: string, kind: RuntimeEvent['kind']) => void;
 /** Mutation scopes are synchronous. No callback retains the storage copy. */

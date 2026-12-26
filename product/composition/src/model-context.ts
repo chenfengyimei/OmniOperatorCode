@@ -1,3 +1,4 @@
+import { digest } from '@omnioperator/product-store';
 import { cleanText, requireThat } from '@omnioperator/product-core';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import type { ThreadPage } from '@omnioperator/wb-contracts';
@@ -156,18 +157,18 @@ export function attachHistory(
     }
   }
   // Product instructions and steering are appended after RT09. If they no
-  // longer fit, drop only older complete, successful tool pairs. Keep the
-  // latest result and every user message, including late corrections.
+  // longer fit, omit only complete pairs with an unambiguous outcome.
+  // Keep the latest receipt and all user messages, including corrections.
   if (room < 0) {
     const next = request.messages.slice();
     const last = next.findLastIndex((m) => m.role === 'tool');
-    const note = '\nEarlier tool exchanges were omitted. Re-read missing facts before acting.';
+    const note = '\nSome tool details were omitted. Re-read missing facts before acting.';
     const first = next[0];
     requireThat(first?.role === 'system' && first.content.length + note.length <= 65536, 'BUDGET');
     next[0] = { ...first, content: first.content + note };
     room -= promptBytes(next[0].content) - promptBytes(first.content);
     const omitted = new Set<number>();
-    for (let i = 1; i + 1 < last && room < 0; i++) {
+    for (let i = 1; i + 1 <= last && room < 0; i++) {
       const m = next[i],
         reply = next[i + 1];
       const call = m?.calls?.[0];
@@ -181,12 +182,29 @@ export function attachHistory(
         continue;
       try {
         const result = JSON.parse(reply.content);
-        if (
-          result.callId !== call.id ||
-          result.status !== 'ok' ||
-          !['none', 'applied'].includes(result.effect)
-        )
+        const complete = result.status === 'ok' && ['none', 'applied'].includes(result.effect);
+        const rejected =
+          ['failed', 'denied', 'cancelled'].includes(result.status) && result.effect === 'none';
+        if (result.callId !== call.id || !(complete || rejected)) continue;
+        if (i + 1 === last) {
+          // RT09 may have had room before host instructions were appended.
+          // Shorten the prompt copy only, retaining the actual outcome.
+          if (role !== 'developer' || call.name !== 'edit') continue;
+          const args = JSON.parse(call.arguments);
+          if (typeof args.file !== 'string' || typeof args.after !== 'string') continue;
+          const compact = JSON.stringify({
+            file: args.file,
+            truncated: true,
+            argumentsDigest: digest(call.arguments),
+          });
+          const shorter = { ...m, calls: [{ ...call, arguments: compact }] };
+          const saved = Buffer.byteLength(JSON.stringify(m)) - Buffer.byteLength(JSON.stringify(shorter));
+          if (saved > 0) {
+            next[i] = shorter;
+            room += saved;
+          }
           continue;
+        }
       } catch {
         continue;
       }

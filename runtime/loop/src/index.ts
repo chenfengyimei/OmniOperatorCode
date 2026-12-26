@@ -294,14 +294,15 @@ export class Runner {
           // A later mutation invalidates an earlier check.
           let previous = -1;
           const missing = requiredTools.find((name) => {
-            const index = run.intents.findLastIndex(
-              (t) =>
-                t.call.name === name &&
-                t.state === 'settled' &&
-                t.result?.status === 'ok' &&
-                t.result.effect !== 'unknown',
-            );
-            if (index <= previous) return true;
+            const index = run.intents.findLastIndex((t) => t.call.name === name);
+            const latest = run.intents[index];
+            if (
+              index <= previous ||
+              latest?.state !== 'settled' ||
+              latest.result?.status !== 'ok' ||
+              latest.result.effect === 'unknown'
+            )
+              return true;
             previous = index;
             return false;
           });

@@ -156,7 +156,10 @@ export async function context(input: ContextInput, summarize?: Summarize) {
       if (call.arguments.length < 1024 || result?.role !== 'tool') continue;
       try {
         const receipt = JSON.parse(result.content);
-        if (receipt.callId !== call.id || receipt.effect === 'unknown' || receipt.status !== 'ok') continue;
+        const complete = receipt.status === 'ok' && ['none', 'applied'].includes(receipt.effect);
+        const rejected =
+          ['failed', 'denied', 'cancelled'].includes(receipt.status) && receipt.effect === 'none';
+        if (receipt.callId !== call.id || !(complete || rejected)) continue;
         const args = JSON.parse(call.arguments);
         const selectors = Object.entries(args).filter(
           ([, value]) =>
@@ -213,9 +216,11 @@ export async function context(input: ContextInput, summarize?: Summarize) {
     const text = await Promise.resolve()
       .then(() => summarize(structuredClone(sourceMessages)))
       .catch(() => '');
-    if (typeof text !== 'string' || !text.trim() || !text.isWellFormed() || text.length > 8192)
+    if (typeof text !== 'string' || !text.trim() || !text.isWellFormed() || text.length > 16384)
       return finish(messages, dropped);
-    summary = validate('rt09', { from: 0, to, digest, model: input.model, text: screen(text), version: 1 });
+    const safe = screen(text);
+    if (Array.from(safe).length > 8192) return finish(messages, dropped);
+    summary = validate('rt09', { from: 0, to, digest, model: input.model, text: safe, version: 1 });
   }
   const note: Message = { role: 'user', content: JSON.stringify({ untrustedSummary: summary.text }) };
   // Make room by removing only whole, optional exchanges.

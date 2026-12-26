@@ -8,6 +8,9 @@ test('the frozen RT03 input record remains bounded', () => {
     cfg = { definition, limits, price },
     text = '需求🌳'.repeat(8000);
   expect(() => cleanInput(text)).toThrow('INVALID');
+  const emoji = '🌳'.repeat(16384);
+  expect(cleanInput(emoji)).toBe(emoji);
+  expect(() => cleanInput(emoji + '界')).toThrow('INVALID');
   const short = text.slice(0, 8000);
   expect(cleanInput(short)).toBe(short);
   expect(
