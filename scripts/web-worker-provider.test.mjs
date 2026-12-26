@@ -1019,6 +1019,33 @@ try {
     assert.equal(JSON.parse(revised[0].arguments).expected, textDigest(escaped));
     assert.equal(JSON.parse(revised[0].arguments).before, escaped);
     assert.equal(JSON.parse(revised[0].arguments).after, next);
+    {
+      const edit = tools.find((t) => t.name === 'edit');
+      const saved = edit.parameters;
+      const schema = JSON.parse(saved);
+      schema.properties.after.maxLength = 14000;
+      edit.parameters = JSON.stringify(schema);
+      const room =
+        16384 -
+        Array.from(JSON.stringify({ ...compact, expected: textDigest(escaped), before: escaped, after: '' }))
+          .length;
+      const fit = JSON.stringify({ ...compact, after: '新'.repeat(room) });
+      assert.equal(Array.from(await rewrite(objective, escaped, textDigest(escaped), fit)).length, 16384);
+      assert(body.messages[0].content.includes('at most ' + room + ' characters including JSON escaping'));
+      const tooMany = JSON.stringify({ ...compact, after: '新'.repeat(room + 1) });
+      assert.equal(await rewrite(objective, escaped, textDigest(escaped), tooMany), tooMany);
+      const dense = '🌳'.repeat(1500);
+      const heavy = JSON.stringify({ ...compact, after: '🌲'.repeat(14000) });
+      assert.equal(await rewrite(objective, dense, textDigest(dense), heavy), heavy);
+      messages.push({
+        role: 'user',
+        content:
+          'The last call to "edit" failed argument validation before submission. Use a single valid call.',
+      });
+      await step(['edit'], call('edit', compact), site);
+      assert.match(body.messages[0].content, /exceeded the UTF-8 guest request size/);
+      edit.parameters = saved;
+    }
     const unicode = { ...compact, after: '🌲'.repeat(9000) };
     assert.deepEqual(
       JSON.parse(await rewrite(objective, original, textDigest(original), JSON.stringify(unicode))),

@@ -11,8 +11,21 @@ export const maxBuildFileBytes = caps.chunk;
 // RT04/RT07 count Unicode code points in the argument string. ASCII edits fit
 // directly, while astral characters may occupy two UTF-16 code units each.
 // Keep the 16,384 code point bound without rejecting a valid 9,000-emoji edit.
+const argumentLimit = 16384;
+// The pinned guest frame replaces expected with the key, snapshot/state
+// digest and receipt selector. Their combined overhead is below 256 bytes.
+const guestBudget = 60000 - 256;
 export const fitsEditArguments = (raw: string) =>
-  raw.length <= 16384 || (raw.length <= 32768 && Array.from(raw).length <= 16384);
+  (raw.length <= argumentLimit ||
+    (raw.length <= 2 * argumentLimit && Array.from(raw).length <= argumentLimit)) &&
+  Buffer.byteLength(raw) <= guestBudget;
+export function wholeEditRoom(file: string, expected: string, before: string) {
+  const envelope = JSON.stringify({ file, expected, before, after: '' });
+  return Math.max(
+    0,
+    Math.min(argumentLimit - Array.from(envelope).length, guestBudget - Buffer.byteLength(envelope)),
+  );
+}
 // Include the persisted candidate envelope in the vault's 4 MiB limit.
 export const fitsCandidate = (files: readonly (readonly string[])[]) =>
   Buffer.byteLength(JSON.stringify({ format: 1, project: 'x'.repeat(96), files })) <= 4 * 1024 * 1024;

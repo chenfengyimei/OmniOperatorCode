@@ -200,26 +200,27 @@ test.skipIf(process.platform === 'win32')(
           await perform('edit', { file, before: 'last', after: 'end', expected: hash('stale') }, 'denied'),
         ).toMatchObject({ code: 'CONFLICT' });
         expect(submitted).toBe(before);
-        const replacement = '终'.repeat(12000);
-        expect(() =>
-          catalog.plan(
-            [
-              {
-                id: 'too-long',
-                name: 'edit',
-                arguments: JSON.stringify({
-                  file,
-                  before: 'last',
-                  after: replacement + '尾',
-                  expected: textDigest(original),
-                }),
-              },
-            ],
-            scope.tools,
-            'run',
-            step,
-          ),
-        ).toThrow('INVALID');
+        const replacement = '终'.repeat(14000);
+        for (const after of [replacement + '尾', '"'.repeat(8200)])
+          expect(() =>
+            catalog.plan(
+              [
+                {
+                  id: 'too-long',
+                  name: 'edit',
+                  arguments: JSON.stringify({
+                    file,
+                    before: 'last',
+                    after,
+                    expected: textDigest(original),
+                  }),
+                },
+              ],
+              scope.tools,
+              'run',
+              step,
+            ),
+          ).toThrow('INVALID');
         expect(submitted).toBe(before);
         const first = await perform('edit', {
           file,
@@ -232,7 +233,7 @@ test.skipIf(process.platform === 'win32')(
         expect(latest.digest).toBe(first.digest);
         await perform('edit', { file, before: 'first', after: 'initial', expected: latest.digest });
         const updated = original.replace('first', 'initial').replace('last', replacement);
-        const symbols = '🌲'.repeat(9000);
+        const symbols = '🌲'.repeat(14000);
         const seen = await perform('read', { file });
         expect(seen.digest).toBe(textDigest(updated));
         await perform('edit', { file, before: 'initial', after: symbols, expected: seen.digest });

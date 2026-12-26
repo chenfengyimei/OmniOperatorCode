@@ -7,7 +7,7 @@ import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
-import { creationTarget, creationTargets, fitsEditArguments } from './build-files.js';
+import { creationTarget, creationTargets, fitsEditArguments, wholeEditRoom } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TurnTuning } from './connections.js';
 import { auxiliaryTokens } from './turn-budget.js';
@@ -223,7 +223,9 @@ export function engineeringSource(
     scope?.files.length === 1 && scope.writable.length === 1 && scope.writable[0] === 'index.html';
   // Only carry sizes to an already permitted correction on the same read.
   // Rejected source text and arguments never enter the next prompt.
-  let previousEdit: { digest: string; index: number; size?: number; overflow?: true } | undefined;
+  let previousEdit:
+    | { digest: string; index: number; size?: number; overflow?: true; bytes?: true }
+    | undefined;
   return {
     model: s.model,
     async *stream(req, signal) {
@@ -483,7 +485,7 @@ export function engineeringSource(
           tool.description +=
             ' Each replacement (after) must fit ' +
             maxLength +
-            ' characters. For a larger file, split the change into sequential exact edits and re-read after each one.';
+            ' characters. The complete JSON call including escaping, file, digest and before must fit 16384 characters. Split larger changes into sequential exact edits and re-read after each one.';
           const corrections = view.messages
             .slice(observed.index + 1)
             .filter(
@@ -492,7 +494,9 @@ export function engineeringSource(
                 m.content.startsWith('The last call to "edit" failed argument validation before submission.'),
             ).length;
           if (singlePage || corrections) {
+            const room = whole ? wholeEditRoom(observed.file, observed.digest, whole) : maxLength;
             const target = Math.min(
+              room,
               maxLength,
               corrections > 1
                 ? Math.floor(maxLength * 0.5)
@@ -510,6 +514,11 @@ export function engineeringSource(
                 ? 'Use "' + wholePage + '" for a whole-page replacement or exact text for a partial edit.'
                 : 'Copy before verbatim from the read, including whitespace.') +
               ' No ellipses or Markdown wrappers in edit arguments.';
+            if (whole && room < maxLength)
+              system.content +=
+                ' With the entire old page bound, after has room for at most ' +
+                room +
+                ' characters including JSON escaping. Use a shorter unique before for partial edits.';
             if (singlePage)
               system.content +=
                 ' The preview blocks scripts and external assets. Use concise inline CSS, compact markup and the original language. For rich styling use CSS gradients, typography, spacing and color. Avoid repetitive markup.';
@@ -518,7 +527,10 @@ export function engineeringSource(
               previousEdit?.digest === observed.digest &&
               previousEdit.index === observed.index
             ) {
-              if (previousEdit.overflow)
+              if (previousEdit.bytes)
+                system.content +=
+                  ' The previous edit exceeded the UTF-8 guest request size. Use shorter fragments and re-read between edits.';
+              else if (previousEdit.overflow)
                 system.content +=
                   ' The previous edit exceeded 16384 characters after JSON escaping and binding the read. Use a smaller unique before and split after into sequential edits. Re-read after each edit.';
               else if (previousEdit.size !== undefined && previousEdit.size > maxLength)
@@ -622,7 +634,8 @@ export function engineeringSource(
           // Keep the original call and usage intact. Its unbound "observed"
           // fails the host's digest schema before submission, allowing the
           // normal metered correction without dispatching a partial edit.
-          previousEdit.overflow = true;
+          if (Array.from(expanded).length > 16384) previousEdit.overflow = true;
+          else previousEdit.bytes = true;
         } else if (expanded !== raw) {
           // RT07 requires at least one payload field on each call frame.
           for (const f of calls) f.arguments = '';

@@ -489,6 +489,53 @@ function respond(callback) {
   console.log('Two bounded edits were merged and dispatched after individual snapshot reads.');
 }
 
+// The proposal JSON fits a text reply, but cannot be emitted as a bound
+// RT07 call. An independent file can still be integrated normally.
+for (const [before, after] of [
+  ['=1', '"'.repeat(8150)],
+  ['🌳'.repeat(1500), '🌲'.repeat(14000)],
+]) {
+  const { driver, roster, job } = setup(
+    { 'app.js': 'let a' + before + ';', 'api.js': 'let b=1;' },
+    '修改 app.js 和 api.js',
+  );
+  const source = respond((id) =>
+    JSON.stringify({
+      summary: 'update',
+      edits: [
+        id === roster.members[0].workerId
+          ? { file: 'app.js', before, after }
+          : { file: 'api.js', before: '=1', after: '=2' },
+      ],
+    }),
+  );
+  const decision = {
+    source,
+    signal: new AbortController().signal,
+    touched: new Set(),
+    request: {
+      messages: [],
+      tools: [{ name: 'edit', parameters: JSON.stringify({ properties: { after: { maxLength: 14000 } } }) }],
+    },
+  };
+  const file = 'api.js',
+    text = 'let b=1;';
+  assert.deepEqual((await driver(decision)).motion, { name: 'read', args: { file } });
+  assert.equal(
+    (await driver({ ...decision, observed: { file, digest: textDigest(text), text } })).motion.name,
+    'edit',
+  );
+  decision.touched.add(file);
+  assert.equal((await driver(decision)).motion, undefined);
+  assert.deepEqual(
+    readSteps(db, job.id)
+      .map((r) => r.state)
+      .sort(),
+    ['completed', 'failed'],
+  );
+  db.close();
+}
+
 // A narrow page can stop before a proposal's unique match. The integrator
 // has a pinned tree, so it can seek directly instead of losing the change.
 for (const result of ['match', 'stale', 'short']) {

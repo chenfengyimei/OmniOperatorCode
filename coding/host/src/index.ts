@@ -85,7 +85,7 @@ const fields = {
   test: ['suite'],
 };
 type Name = keyof typeof fields;
-function spec(name: Name) {
+function spec(name: Name, pinned: boolean) {
   const keys = fields[name];
   return {
     name,
@@ -102,13 +102,13 @@ function spec(name: Name) {
           k,
           {
             type: 'string',
-            // RT04 keeps one call below its 16,384 character wire limit. Larger files
-            // are handled as several exact edits with a fresh digest each.
+            // A pinned job sends only fragments. Keep the previous declaration
+            // for inline jobs which also send the original file.
             // CP10 requires a full digest. Reject unbound provider shorthand
             // during pure argument validation, before issuing an intent.
             // RT07 counts 16,384 code points including escaped JSON, the
             // path, digest and old fragment. Check the complete call too.
-            maxLength: k === 'expected' ? 64 : k === 'after' ? 12000 : 4096,
+            maxLength: k === 'expected' ? 64 : k === 'after' ? (pinned ? 14000 : 12000) : 4096,
             minLength: k === 'expected' ? 64 : k === 'after' ? 0 : 1,
           },
         ]),
@@ -419,7 +419,7 @@ export function createCodingHost(input: Options) {
         bindingDigest: hash([guard.binding, targetId, grantId]),
         workspace: scope.workspace,
         targetId,
-        spec: spec(kind),
+        spec: spec(kind, !!snapshot),
         admit: (key, raw) => build(kind, key, raw),
         collect(key, op) {
           if (op.result?.status === 'ok') {
