@@ -3834,3 +3834,9 @@ OWA 专项 33 项通过。运行时、工程、模型、OWA、产品与 Web 组�
 - 第一轮 `pnpm run verify` 通过 1,395 项，跳过 40 项。随后追加三例，复现了早先编辑和检查通过、后续编辑被拒、模型提前声称完成时的误判。修复后原回执不能覆盖最新的拒绝，完成纠正和复检方可结束。运行循环与用量专项 64 项通过。
 - `pnpm run check:web`、`pnpm run test:web-arcs`、`pnpm run test:web-main`、`pnpm run web:smoke`、`node scripts/web-smoke.mjs --faults`、`pnpm run web:direct`、`pnpm run web:resume`、`pnpm run web:connection`、`pnpm run web:startup`、`pnpm run test:web-replies` 和 `node scripts/web-chat-cycle.mjs` 通过。真实浏览器实发 Super 和 Chat 消息，复核 Worker 续聊、六模块并发、Main 总结和临时文件写回。模拟丢失回复时自动重发零次，未受理的首条消息保留草稿。冻结恢复前台 9 次测量 P95 为 273 毫秒。模型为回环或内存响应，网页工程回执为合成数据。
 - 加入最新拒绝的判定后，第二轮 `pnpm run verify` 通过 1,398 项，跳过 40 项。包含 macOS 本机集成，跳过项涉及其他平台、专用容器、工程端口和进程切断。`pnpm run test:web-main` 和 `pnpm run web:stream-faults` 复验通过，断流后工具执行零次，预算拒绝与两次重启均无新增请求。另跑 `pnpm run web:model` 时，已显示供应商额度不足，脚本仍在等待旧侧栏的中断标记。专项后半段单独复核。
+
+## 会话中断与侧栏提醒复核
+
+2026-12-27，基于 `c898bcf`，macOS ARM64、Node.js 24.16.0、pnpm 11.25.0、Chromium 149.0.7827.55。源码工作台构建同上。首次 `pnpm run web:model` 已在消息内显示额度不足，却在等待旧版侧栏的中断图标时超时。脚本中另两处也依赖运行中图标。当前会话列表仅提醒有待处理的决定。保留产品行为和 8 秒超时，改为核对真实消息状态、会话标识、运行标识、后台原因和是否产生铃铛提醒。
+
+修正后 `pnpm run web:model` 连续两次通过。配额拒绝在当前消息显示中断，SDK 返回同会话的 `failed` 和 `MODEL_QUOTA`。另一个回复保持运行时，切到独立会话并收到完整答复，前后按同一运行号查证。返回后取消，重新读取断点并恢复草稿，确认无自动重发。覆盖中断通知、切换模型、侧栏对话、首条权限、推理强度和精确上下文等。仅用临时用户目录和回环模型。浏览器脚本的外部供应商配置使用测试凭证并截获审批，未连接实网模型。`pnpm run check:web`、脚本格式和静态检查通过。

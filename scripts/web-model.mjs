@@ -1078,7 +1078,20 @@ try {
   await send.click();
   await resume.getByText(/供应商额度不足/).waitFor();
   await resume.getByText(/没有可续写的片段/).waitFor();
-  await page.locator('.sessions [title="配额不足的提问"] [data-state=interrupted]').waitFor();
+  // The rail only signals actionable decisions. Match the visible failure
+  // to the host record for this exact turn instead of a second status badge.
+  const quotaRow = page.locator('.sessions [title="配额不足的提问"][aria-current=page]');
+  await quotaRow.waitFor();
+  const quotaTurn = page.locator('main .turn').filter({ has: resume });
+  await quotaTurn
+    .locator('.status[data-state=failed]')
+    .filter({ hasText: /^已中断$/ })
+    .waitFor();
+  const quotaRun = await p.run(await quotaTurn.getAttribute('data-turn')).status();
+  assert.equal(quotaRun.session, await quotaRow.getAttribute('data-session'));
+  assert.equal(quotaRun.state, 'failed');
+  assert.equal(quotaRun.reason, 'MODEL_QUOTA');
+  assert.equal(await quotaRow.locator('.session-signal').count(), 0);
   assert(!(await page.locator('body').textContent()).includes('never show this body'));
   stage = 'activity and run details return to the interrupted message';
   // Direct chat navigation docks the activity and inbox tabs. Exercise
@@ -1209,7 +1222,17 @@ try {
   await send.click();
   await page.locator('.turn .text').getByText('已完成第一步。', { exact: true }).waitFor();
   const stalled = page.locator('.sessions [title="长时间没有响应的请求"]');
-  await stalled.locator('[data-state=running]').waitFor();
+  await stalled.waitFor();
+  const pendingTurn = page.locator('main .turn').filter({ hasText: '长时间没有响应的请求' });
+  await pendingTurn.locator('.status[data-state=running]').waitFor();
+  const stalledRun = p.run(await pendingTurn.getAttribute('data-turn'));
+  const assertStillRunning = async () => {
+    const status = await stalledRun.status();
+    assert.equal(status.session, await stalled.getAttribute('data-session'));
+    assert.equal(status.state, 'running');
+    assert.equal(await stalled.locator('.session-signal').count(), 0);
+  };
+  await assertStillRunning();
   await page.locator('.rail .new').click();
   await page.locator('.welcome').waitFor();
   await mode('Chat').click();
@@ -1217,8 +1240,9 @@ try {
   await send.click();
   await page.getByText('Local reply model-b 15', { exact: true }).first().waitFor();
   assert(!JSON.stringify(received.at(-1)).includes('长时间没有响应的请求'));
-  await stalled.locator('[data-state=running]').waitFor();
+  await assertStillRunning();
   await stalled.click();
+  await pendingTurn.locator('.status[data-state=running]').waitFor();
   await draftReady.waitFor();
   failPointRead = true;
   await page.locator('.turn').getByRole('button', { name: '取消运行' }).click();
