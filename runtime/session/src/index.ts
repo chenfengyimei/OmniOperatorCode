@@ -10,6 +10,7 @@ import {
   type RunState,
   type FaultCode,
   type Assignment,
+  journalLimitBytes,
   ensure,
   check,
   validate,
@@ -64,9 +65,13 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
   }
   // Retain turn tombstones even when the user has cleared the message bodies.
   ensure(!data.runs.some((r) => r.view.turnId === input.key), 'CONFLICT');
-  // The backlog limit applies to pending inputs. Settled keys still provide
-  // idempotency and remain subject to the persisted journal's byte budget.
-  ensure(input.state === 'queued' && data.inputs.filter((i) => i.state === 'queued').length < 4096, 'LIMIT');
+  // Queue length is intentionally unbounded. The serialized journal byte
+  // budget is the only persistence boundary, so long-running sessions can
+  // retain an arbitrary number of small user messages without a hidden count
+  // limit.
+  ensure(input.state === 'queued');
+  const priorInputCount = data.inputs.length;
+  const priorRunCount = data.runs.length;
   if (input.kind === 'steer') {
     const r = get(data, input.runId);
     ensure(head(data) === r && !r.cancel && !terminal(r.view.state), 'CONFLICT');
@@ -108,6 +113,16 @@ export function enqueue(data: Journal, input: Input, cfg: AgentConfig, at: numbe
       digest: hash(fullText),
       text: fullText,
     });
+  }
+  if (new TextEncoder().encode(JSON.stringify(data)).byteLength > journalLimitBytes) {
+    data.inputs.length = priorInputCount;
+    data.runs.length = priorRunCount;
+    if (fullText !== undefined) {
+      const run = data.runs.find((r) => r.view.id === input.runId) as RunInputs | undefined;
+      if (run?.longInputsV1?.at(-1)?.key === input.key) run.longInputsV1.pop();
+      if (run?.longInputsV1 && !run.longInputsV1.length) delete run.longInputsV1;
+    }
+    ensure(false, 'LIMIT');
   }
   return input.runId;
 }

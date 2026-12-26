@@ -36,7 +36,7 @@ export class WorkerHost {
   readonly #max: number;
   readonly #now: () => number;
   #closed = false;
-  constructor(now: () => number, max = 2) {
+  constructor(now: () => number, max = 5) {
     ensure(Number.isSafeInteger(max) && max > 0 && max <= 64);
     this.#now = now;
     this.#max = max;

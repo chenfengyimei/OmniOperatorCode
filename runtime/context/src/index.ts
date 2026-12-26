@@ -132,9 +132,80 @@ export async function context(input: ContextInput, summarize?: Summarize) {
       try {
         const receipt = JSON.parse(m.content);
         if (receipt?.callId === m.callId) compact['callId'] = m.callId;
-        for (const key of ['status', 'effect', 'code']) {
-          const field = receipt?.[key];
-          if (typeof field === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(field)) compact[key] = field;
+        let observed: Record<string, unknown> | undefined;
+        const rawObserved = receipt?.untrustedData;
+        if (typeof rawObserved === 'string') {
+          try {
+            const parsed: unknown = JSON.parse(rawObserved);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+              observed = parsed as Record<string, unknown>;
+          } catch {
+            observed = undefined;
+          }
+        } else if (rawObserved && typeof rawObserved === 'object' && !Array.isArray(rawObserved))
+          observed = rawObserved as Record<string, unknown>;
+        const digestKey = new Set(['candidate', 'digest', 'outputDigest', 'partDigest']);
+        const idKey = new Set(['operationId', 'callId']);
+        const scalar = (key: string, value: unknown) => {
+          if (typeof value === 'string') {
+            // Tool receipts are untrusted. Keep only the small, typed facts
+            // needed to resume an engineering session. Never copy arbitrary
+            // text into a compacted prompt, even when it is short.
+            if (!value.isWellFormed() || value.length > 256 || screen(value) !== value) return;
+            if (digestKey.has(key) && !/^[a-f0-9]{64}$/.test(value)) return;
+            if (idKey.has(key) && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value)) return;
+            if (['status', 'effect'].includes(key) && !/^[a-z][a-z0-9_-]{0,31}$/.test(value)) return;
+            if (key === 'code' && !/^[A-Z][A-Z0-9_]{0,31}$/.test(value)) return;
+            if (key === 'file' && !/^[^/\\\0]+(?:\/[^/\\\0]+)*$/.test(value)) return;
+            compact[key] = value;
+          } else if (
+            typeof value === 'number' &&
+            Number.isSafeInteger(value) &&
+            ['bytes', 'exit', 'offset', 'next', 'total'].includes(key) &&
+            value >= -1 &&
+            value <= 16 * 1024 * 1024
+          ) {
+            compact[key] = value;
+          } else if (typeof value === 'boolean' && key === 'truncated') compact[key] = value;
+        };
+        // Keep the fields needed to continue an engineering session after
+        // compaction. File identity, candidate/operation digests and test
+        // outcomes are small facts, while source payloads remain omitted.
+        for (const key of [
+          'status',
+          'effect',
+          'code',
+          'operationId',
+          'file',
+          'candidate',
+          'digest',
+          'outputDigest',
+          'partDigest',
+        ]) {
+          scalar(key, receipt?.[key]);
+          scalar(key, observed?.[key]);
+        }
+        for (const key of ['bytes', 'exit', 'offset', 'next', 'total']) {
+          scalar(key, receipt?.[key]);
+          scalar(key, observed?.[key]);
+        }
+        if (
+          observed &&
+          typeof observed === 'object' &&
+          typeof observed['status'] === 'string' &&
+          /^[a-z][a-z0-9_-]{0,31}$/.test(observed['status']) &&
+          typeof observed['candidate'] === 'string' &&
+          /^[a-f0-9]{64}$/.test(observed['candidate']) &&
+          typeof observed['outputDigest'] === 'string' &&
+          /^[a-f0-9]{64}$/.test(observed['outputDigest']) &&
+          screen(observed['status']) === observed['status']
+        ) {
+          compact['test'] = {
+            status: observed['status'],
+            candidate: observed['candidate'],
+            ...(Number.isSafeInteger(observed['exit']) ? { exit: observed['exit'] } : {}),
+            outputDigest: observed['outputDigest'],
+          };
         }
       } catch {
         // Free-form tool output has no trusted receipt fields.

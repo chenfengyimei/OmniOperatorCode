@@ -10,12 +10,13 @@ import {
   hash,
   type Journal,
   type RuntimeEvent,
+  journalLimitBytes,
 } from '@omnioperator/rt-contracts';
-const journalLimit = 16 * 1024 * 1024;
 
 export function encode(data: Journal, previous?: Journal) {
   const body = JSON.stringify(data);
-  if (Buffer.byteLength(body) > journalLimit) {
+  const oversized = Buffer.byteLength(body) > journalLimitBytes;
+  if (oversized) {
     // A completed pre-byte-limit journal needs a generation fence before the
     // SDK can clear it. Only the two counters may change, even on a retry.
     // verify() has already checked revision, identity, event count and CAS.
@@ -30,9 +31,22 @@ export function encode(data: Journal, previous?: Journal) {
     const prior = { ...data, session: { ...data.session, generation, revision } };
     ensure(JSON.stringify(prior) === JSON.stringify(previous), 'LIMIT');
   }
-  return { body, meta: metadata(data, body) };
+  // Keep the legacy marker while a pre-byte-limit journal is being adopted.
+  // clearSession writes a fresh, byte-bounded row and upgrades it to utf8-v1.
+  return { body, meta: oversized ? legacyMetadata(data, body) : metadata(data, body) };
 }
 function metadata(data: Journal, body: string) {
+  const fingerprint = createHash('sha256').update(body).digest('hex');
+  const meta = validate('rt12', {
+    session: data.session,
+    version: 1,
+    seq: data.seq,
+    fingerprint,
+    encoding: 'utf8-v1',
+  });
+  return JSON.stringify(meta);
+}
+function legacyMetadata(data: Journal, body: string) {
   const fingerprint = createHash('sha256').update(body).digest('hex');
   const meta = validate('rt12', { session: data.session, version: 1, seq: data.seq, fingerprint });
   return JSON.stringify(meta);
@@ -40,11 +54,19 @@ function metadata(data: Journal, body: string) {
 export function decode(body: string, meta: string, id: string): Journal {
   try {
     const data: Journal = JSON.parse(body);
-    // Legacy rows counted UTF-16 units. Account only for the extra digits
-    // of the two counters as a generation rolls over (e.g. 9 to 10).
-    const digits = String(data.session.revision).length + String(data.session.generation).length;
-    ensure(body.length <= journalLimit + digits - 2);
-    ensure(data.session.id === id && metadata(data, JSON.stringify(data)) === meta);
+    const projection: unknown = JSON.parse(meta);
+    ensure(projection && typeof projection === 'object' && !Array.isArray(projection));
+    const current = (projection as { encoding?: unknown }).encoding === 'utf8-v1';
+    if (current) {
+      ensure(Buffer.byteLength(body) <= journalLimitBytes);
+    } else {
+      // Rows written before the byte-limit correction have no encoding marker.
+      // They remain readable only so the public clear/reopen path can migrate
+      // them. New rows always carry utf8-v1 and are checked by bytes above.
+      const digits = String(data.session.revision).length + String(data.session.generation).length;
+      ensure(body.length <= journalLimitBytes + digits - 2);
+    }
+    ensure(data.session.id === id && (current ? metadata(data, body) : legacyMetadata(data, body)) === meta);
     audit(data);
     return data;
   } catch {

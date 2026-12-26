@@ -134,6 +134,36 @@ test('compaction retains tool outcomes and indicates missing history', async () 
   expect(b.messages[0]?.content).toContain('incomplete');
 });
 
+test('compaction retains file, candidate, operation and test facts without source payloads', async () => {
+  const h = structuredClone(history);
+  if (!h[2]) throw Error();
+  h[2].message.content = JSON.stringify({
+    callId: 'c',
+    operationId: 'operation-1',
+    status: 'ok',
+    effect: 'none',
+    untrustedData: JSON.stringify({
+      file: 'src/app.ts',
+      candidate: 'a'.repeat(64),
+      outputDigest: 'b'.repeat(64),
+      status: 'passed',
+      exit: 0,
+      source: 'secret source '.repeat(1000),
+    }),
+  });
+  const view = await context({ ...input, history: h, available: 2000 });
+  const receipt = JSON.parse(view.messages.find((m) => m.role === 'tool')?.content ?? '{}');
+  expect(receipt).toMatchObject({
+    callId: 'c',
+    operationId: 'operation-1',
+    file: 'src/app.ts',
+    candidate: 'a'.repeat(64),
+    outputDigest: 'b'.repeat(64),
+    test: { status: 'passed', exit: 0, candidate: 'a'.repeat(64) },
+  });
+  expect(JSON.stringify(receipt)).not.toContain('secret source');
+});
+
 test('a large successful call can be followed by a check without dropping the instruction or modifying the stored arguments', async () => {
   const args = JSON.stringify({ file: 'main.js', after: '中'.repeat(9000) });
   const exchange: HistoryEntry[] = [

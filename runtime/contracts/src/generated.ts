@@ -315,6 +315,7 @@ export interface Projection {
   seq: P.Nat;
   version: 1;
   fingerprint: P.Digest;
+  encoding?: 'utf8-v1';
 }
 
 export interface Checkpoint {

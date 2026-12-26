@@ -81,13 +81,19 @@ test('backpressure skips deltas, resumes durable cursor, isolates failed listene
   expect(() => feed.subscribe(0, () => {})).toThrow('CLOSED');
 });
 
-test('old inputs do not consume queue slots, pending inputs still do', () => {
+test('the queue has no fixed count limit when messages remain inside the journal byte budget', () => {
   const data = fresh(session, 'b'),
     cfg = { definition, limits, price };
-  const next = { key: 'new', runId: 'new', kind: 'turn' as const, text: 'new', state: 'queued' as const };
-  data.inputs = Array.from({ length: 4096 }, (_, i) => ({ ...next, key: 'old' + i, state: 'claimed' }));
-  expect(enqueue(data, next, cfg, 1)).toBe('new');
-  for (const input of data.inputs) input.state = 'queued';
-  expect(() => enqueue(data, { ...next, key: 'more', runId: 'more' }, cfg, 2)).toThrow('LIMIT');
-  expect(enqueue(data, next, cfg, 3)).toBe('new');
+  enqueue(data, { key: 'run', runId: 'run', kind: 'turn', text: 'new', state: 'queued' }, cfg, 1);
+  move(get(data, 'run'), 'running');
+  for (let i = 0; i < 4097; i++) {
+    try {
+      expect(
+        enqueue(data, { key: 'steer-' + i, runId: 'run', kind: 'steer', text: 'x', state: 'queued' }, cfg, 1),
+      ).toBe('run');
+    } catch (error) {
+      throw error;
+    }
+  }
+  expect(data.inputs.filter((input) => input.state === 'queued')).toHaveLength(4098);
 });

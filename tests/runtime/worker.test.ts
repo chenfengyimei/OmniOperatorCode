@@ -4,7 +4,7 @@ import type { SessionClient } from '@omnioperator/rt-sdk';
 import { definition, price, limits, assignment } from './fixtures.ts';
 const base = { id: 'w1', config: { definition, price, limits }, workspace: 'workspace' };
 test('reservation precedes asynchronous startup; denied expansion, cancellation and failure release', async () => {
-  const host = new WorkerHost(() => 10);
+  const host = new WorkerHost(() => 10, 2);
   const gate = Promise.withResolvers<SessionClient>();
   const a = host.createWorker({ ...base, start: () => gate.promise });
   const b = host.createWorker({
@@ -30,7 +30,7 @@ test('reservation precedes asynchronous startup; denied expansion, cancellation 
   expect(() => host.createWorker({ ...base, id: 'c', start: () => gate.promise })).toThrow('CLOSED');
 });
 test('pre-start cancellation creates no session and two pending allocations consume both slots', async () => {
-  const h = new WorkerHost(() => 1);
+  const h = new WorkerHost(() => 1, 2);
   let created = 0;
   const workers = ['a', 'b', 'c'].map((id) =>
     h.createWorker({
@@ -55,4 +55,39 @@ test('pre-start cancellation creates no session and two pending allocations cons
   await expect(a).rejects.toThrow('ABORTED');
   await expect(b).rejects.toThrow('ABORTED');
   expect(created).toBe(0);
+});
+
+test('the default host capacity matches the product budget center', async () => {
+  const h = new WorkerHost(() => 1);
+  const workers = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) =>
+    h.createWorker({
+      ...base,
+      id,
+      workspace: id,
+      async start() {
+        return {
+          id: 'session-' + id,
+          submit: () => 'run-' + id,
+          getRun: () => ({
+            state: 'running',
+            usage: { requests: 0, tokens: 0, costMicros: 0, unknown: false },
+          }),
+          inspect: async () => ({
+            state: 'running',
+            usage: { requests: 0, tokens: 0, costMicros: 0, unknown: false },
+          }),
+          cancel() {},
+          close: async () => {},
+        } as unknown as SessionClient;
+      },
+    }),
+  );
+  const starts = workers
+    .slice(0, 5)
+    .map((worker) => worker.assign({ ...assignment, workspaceBinding: worker.id, assignmentId: worker.id }));
+  expect(() => workers[5]?.assign({ ...assignment, workspaceBinding: 'f', assignmentId: 'f' })).toThrow(
+    'LIMIT',
+  );
+  await Promise.all(starts.map((p) => p.catch(() => undefined)));
+  await Promise.all(workers.map((worker) => worker.cancel()));
 });
