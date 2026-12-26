@@ -39,6 +39,39 @@ export type TeamRuntime = {
   source: (role: string) => ModelSource;
 };
 
+const teamOutput = (window: number) => Math.min(8192, Math.floor(window / 2));
+
+export function prefix(text: string, units: number) {
+  const left = text.slice(0, units);
+  return left.isWellFormed() ? left : left.slice(0, -1);
+}
+
+// RT14 embeds the objective in the user's assignment and RT06 serializes
+// that message again. Reserve space for the assignment fields, model name,
+// conversation envelope and RT09 notice. RT still validates the final request.
+export function fitTeamObjective(ctx: TeamRuntime, system: string, render: (units?: number) => string) {
+  const window = ctx.window ?? defaults.window;
+  const room =
+    Math.min(window, auxiliaryTokens) - teamOutput(window) - Buffer.byteLength(JSON.stringify(system)) - 1024;
+  const fits = (value: string) =>
+    value.length <= 8000 && Buffer.byteLength(JSON.stringify(JSON.stringify(value))) <= room;
+  const full = render();
+  if (fits(full)) return full;
+  let best = render(0);
+  if (!fits(best)) return;
+  let low = 1;
+  let high = 8000;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const candidate = render(mid);
+    if (fits(candidate)) {
+      best = candidate;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  return best;
+}
+
 // A proposal is a private, untrusted result. Only the ordinary CP execution
 // actor can turn it into a file operation. No RT handles escape the host.
 export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: AbortSignal) {
@@ -93,7 +126,7 @@ export async function runTeam(tasks: Assignment[], ctx: TeamRuntime, signal: Abo
           ...cap,
           window,
           retries: 0,
-          output: Math.min(8192, Math.floor(window / 2)),
+          output: teamOutput(window),
         },
       },
       gateway: {

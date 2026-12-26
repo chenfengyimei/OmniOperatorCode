@@ -110,9 +110,46 @@ export function promptParts(request: Request) {
 
 // A growing tool transcript, late steering or a lower remaining reservation
 // can shrink optional history after approval. Never extend the approved set.
-export function attachHistory(request: Request, ctx: PromptContext, include = true) {
+export function attachHistory(
+  request: Request,
+  ctx: PromptContext,
+  role: 'developer' | 'reviewer' | 'main' = 'main',
+) {
   const { system, tools, messages, output } = promptParts(request);
   let room = Math.min(ctx.tuning.window, ctx.remaining()) - system - tools - messages - output;
+  // Only the developer assignment has these optional host-added fields.
+  // Keep the objective, criteria, latest observation and all corrections.
+  if (room < 0 && role === 'developer') {
+    const index = request.messages.findIndex((m) => m.role === 'user');
+    const user = request.messages[index];
+    if (user?.content.startsWith('{')) {
+      let assignment: Record<string, unknown> | undefined;
+      try {
+        assignment = JSON.parse(user.content);
+      } catch {
+        // Free-form text has no optional host fields.
+      }
+      if (assignment?.['format'] === 'json' && Array.isArray(assignment['inputs'])) {
+        let content = user.content;
+        for (const key of ['priorWorker', 'teamReports']) {
+          if (room >= 0 || typeof assignment[key] !== 'string') continue;
+          const reduced: Record<string, unknown> = { ...assignment, [key]: '[omitted for context]' };
+          const shorter = JSON.stringify(reduced);
+          const saved = promptBytes(content) - promptBytes(shorter);
+          if (saved > 0) {
+            assignment = reduced;
+            room += saved;
+            content = shorter;
+          }
+        }
+        if (content !== user.content) {
+          const next = request.messages.slice();
+          next[index] = { ...user, content };
+          request = { ...request, messages: next };
+        }
+      }
+    }
+  }
   // Product instructions and steering are appended after RT09. If they no
   // longer fit, drop only older complete, successful tool pairs. Keep the
   // latest result and every user message, including late corrections.
@@ -155,7 +192,7 @@ export function attachHistory(request: Request, ctx: PromptContext, include = tr
     request = { ...request, messages: next.filter((_, index) => !omitted.has(index)) };
   }
   requireThat(room >= 0, 'BUDGET');
-  const history = include ? ctx.history : [];
+  const history = role === 'reviewer' ? [] : ctx.history;
   let first = history.length;
   while (first > 0 && history.length - first + request.messages.length < 1024) {
     const row = history[first - 1];

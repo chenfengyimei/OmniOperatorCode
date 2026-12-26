@@ -145,7 +145,7 @@ export function engineeringSource(
             }
           }
           const prepared = charge?.context
-            ? attachHistory(req, charge.context, role !== 'reviewer')
+            ? attachHistory(req, charge.context, role === 'developer' || role === 'reviewer' ? role : 'main')
             : { request: req, removed: 0 };
           charge?.started();
           if (role !== 'reviewer') charge?.context?.measure(prepared.request, prepared.removed);

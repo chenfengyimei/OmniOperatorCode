@@ -815,6 +815,49 @@ try {
     const developer = JSON.parse(body.messages[1].content);
     assert.equal(developer.objective, request);
     assert.equal(developer.priorWorker, context);
+    // Optional team suggestions and a prior Worker exchange must not
+    // consume the whole window before the integrator can start.
+    const limited = engineeringSource(
+      {
+        provider: 'openai',
+        endpoint: 'https://api.openai.com/v1',
+        model,
+        tokens: 500000,
+        cost: 1000,
+        rate: 1,
+      },
+      'project',
+      'small',
+      [],
+      { files: [exact], writable: [exact], target: { file: exact, create: true, lines: 10 } },
+      () => 'fixture-only',
+      undefined,
+      undefined,
+      request,
+      context.repeat(60),
+      async () => ({ note: '保留原文'.repeat(800) }),
+      {
+        started() {},
+        usage() {},
+        context: {
+          tuning: { window: 8192 },
+          remaining: () => 20000,
+          measure: () => {},
+          history: [],
+        },
+      },
+    );
+    chunks = readExact;
+    await Array.fromAsync(
+      limited.stream({ model, messages, tools, maxTokens: 4096 }, new AbortController().signal),
+    );
+    const current = JSON.parse(body.messages[1].content);
+    assert.equal(current.objective, request);
+    assert.match(current.criteria, /exactly 10 nonblank lines/);
+    assert.match(current.priorWorker, /omitted/);
+    assert.match(current.teamReports, /omitted/);
+    assert.equal(JSON.parse(messages[1].content).objective, stale.objective);
+    assert(Buffer.byteLength(JSON.stringify(body)) + 4096 <= 8192);
     assert.deepEqual(body.tools[0].function.parameters.properties.file.enum, [exact]);
     assert.equal(db.need('worker-thread', 'continued').payload.developer.assignment.objective, request);
     const page = 'index.html';

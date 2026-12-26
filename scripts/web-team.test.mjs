@@ -490,6 +490,56 @@ const decision = {
   touched: new Set(),
   request: { messages: [], tools: [{ name: 'test' }] },
 };
+// RT wraps the objective twice. Count all JSON escaping as well as the
+// module instructions and the response, even in the smallest window.
+for (const [window, longReport] of [
+  [8192, false],
+  [8192, true],
+  [32768, false],
+]) {
+  const files = {
+    'app.js': 'let a=1;\n' + '// 中文🌲\n'.repeat(1000),
+    'api.js': 'let b=1;\n' + '// "\\\\"\n'.repeat(1200),
+  };
+  const text = '请子代理探索代码，然后修改 app.js 和 api.js，将两个变量改为 2。';
+  const { driver, job, plan, roster } = setup(files, text);
+  plan.spec.context = { window };
+  const inputs = [];
+  const source = respond((id, req) => {
+    const task = JSON.parse(JSON.parse(req.messages[1].content).objective);
+    inputs.push({ id, task, size: Buffer.byteLength(JSON.stringify(req)) + req.maxTokens });
+    const owner = roster.members.find((m) => m.workerId === id);
+    if (!owner)
+      return JSON.stringify({
+        summary: longReport ? '保留注释'.repeat(340) : '请保留现有注释',
+        action: 'finish',
+      });
+    return JSON.stringify({
+      summary: '更新变量',
+      edits: [{ file: owner.files[0], before: '=1', after: '=2' }],
+    });
+  });
+  const result = await driver({ ...decision, source });
+  const steps = readSteps(db, job.id);
+  assert.equal(inputs.length, 4, JSON.stringify(steps));
+  assert(steps.every((r) => r.state === 'completed'));
+  assert.equal(result.motion?.name, 'read');
+  for (const { id, task, size } of inputs) {
+    assert(size <= window);
+    assert.equal(task.request, text);
+    const owner = roster.members.find((m) => m.workerId === id);
+    if (!owner) {
+      assert(task.evidence.length && task.evidence[0].includes('=1;'));
+    } else {
+      const [[file, excerpt]] = task.files;
+      assert.equal(file, owner.files[0]);
+      assert(excerpt.isWellFormed() && excerpt.includes('=1;') && files[file].startsWith(excerpt));
+      assert.equal(task.untrustedReports.length, longReport ? 0 : 1);
+    }
+    assert.equal(task.incomplete, true);
+  }
+  db.close();
+}
 // One slow sibling must not hide a validated proposal or an invalid one.
 for (const invalid of [false, true]) {
   const { driver, job, roster } = setup({ 'a.js': 'let a=1;', 'b.js': 'let b=1;' }, '修改 a.js 和 b.js');
