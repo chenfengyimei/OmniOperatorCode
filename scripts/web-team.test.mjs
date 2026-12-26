@@ -280,6 +280,12 @@ function setup(files, text, direct = false, policy, available) {
   assert(mailbox.pending('payment.js'));
   assert.deepEqual(mailbox.take(randomUUID()), []);
   assert.deepEqual(
+    mailbox.take(auth.workerId, () => false),
+    [],
+  );
+  assert.equal(dispatch(c).state, 'updating');
+  assert.equal(db.need('run', c.id).state, 'queued');
+  assert.deepEqual(
     mailbox.take(auth.workerId).map((m) => m.files),
     [['auth.js']],
   );
@@ -312,6 +318,16 @@ function setup(files, text, direct = false, policy, available) {
   );
   assert.equal(db.need('run-after', d.id).run, job.id);
   assert.deepEqual(mailbox.take(), []);
+  const long = '纠正一下，修改 auth.js，' + '🌊'.repeat(5000);
+  const correction = enqueue(long);
+  assert.deepEqual(
+    mailbox.take(auth.workerId, () => false),
+    [],
+  );
+  assert.equal(dispatch(correction).state, 'updating');
+  assert.equal(mailbox.take(auth.workerId, (items) => items.length === 1)[0].text, long);
+  assert.equal(dispatch(correction).state, 'included');
+  after = d.id;
   for (const text of [
     '纠正一下，修改 other.js。',
     '纠正一下，登录和支付都改成新样式。',
@@ -319,7 +335,7 @@ function setup(files, text, direct = false, policy, available) {
     '更正一下，开头要蓝色。',
     '新建 other.txt。',
     '@worker:deadbeef 引导。',
-    '修改 auth.js，' + 'a'.repeat(4000),
+    '修改 auth.js，' + 'a'.repeat(32768),
   ]) {
     const outside = enqueue(text, 'steer', session, true);
     assert.equal(current(outside).canSteer, false);

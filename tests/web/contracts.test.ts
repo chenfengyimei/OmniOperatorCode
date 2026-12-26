@@ -63,6 +63,21 @@ test.each(descriptions())(
   ({ schema, write, action }) => {
     const body = example(schema as Shape) as WebCommand;
     const current = { ...command(body), version: '1.34.0' };
+    const longVersion = { ...current, version: '1.36.0' };
+    expect(envelope(longVersion).body).toEqual(body);
+    if (['turnPreview', 'submit', 'feedback', 'save'].includes(body.action)) {
+      const text = '🌍'.repeat(32768);
+      const large = { ...body, text };
+      expect(envelope({ ...longVersion, body: large }).body).toEqual(large);
+      expect(() => envelope({ ...longVersion, body: { ...large, text: text + 'a' } })).toThrow('INVALID');
+      expect(() => envelope({ ...longVersion, body: large, version: '1.35.0' })).toThrow('INVALID');
+      if (body.action !== 'save')
+        expect(() => envelope({ ...longVersion, body: { ...large, text: '' } })).toThrow('INVALID');
+    }
+    if (body.action === 'turnPreview' && body.binding) {
+      expect(() => envelope({ ...longVersion, version: '1.35.0' })).toThrow('INVALID');
+      Reflect.deleteProperty(body.binding, 'contextWindow');
+    }
     expect(envelope({ ...current, version: '1.35.0' }).body).toEqual(body);
     if (body.action === 'feedback') {
       const old = { ...current, version: '1.32.0' };

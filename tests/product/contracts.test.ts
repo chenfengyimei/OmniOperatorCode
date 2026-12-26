@@ -1,3 +1,4 @@
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { expect, test } from 'vitest';
 import { validate, transition, type RecordsByProtocol } from '@omnioperator/pd-contracts';
 import { parseRequest, cleanText, publicPath, safeText } from '@omnioperator/product-core';
@@ -286,4 +287,38 @@ test('large local replies fit without increasing the unauthenticated or request 
       await close();
     }
   });
+});
+
+test('product turn fields use their own schema while metadata remains closed', () => {
+  const text = '问🌐'.repeat(16384);
+  const input = { ...mocks.pd09, text };
+  expect(validateTurn('pd09', input)).toEqual(input);
+  expect(validateTurn('pd10', { ...mocks.pd10, answer: text }).answer).toBe(text);
+  expect(validateTurn('pd11', { ...mocks.pd11, text }).text).toBe(text);
+  const request = { ...mocks.pd05, method: 'runs.submit', params: input };
+  expect(parseRequest(request).params).toEqual(input);
+  expect(() => parseRequest({ ...request, params: { ...input, text: text + 'x' } })).toThrow('INVALID');
+  expect(() => validateTurn('pd09', { ...input, text: text + '\ud800' })).toThrow('INVALID');
+  expect(() => validateTurn('pd09', { ...input, extra: true })).toThrow('INVALID');
+  expect(() => validateTurn('pd09', { ...input, key: text })).toThrow('INVALID');
+  let read = false;
+  expect(() =>
+    validateTurn('pd09', {
+      ...input,
+      get key() {
+        read = true;
+        return 'id';
+      },
+    }),
+  ).toThrow('INVALID');
+  expect(() =>
+    parseRequest({
+      ...request,
+      get params() {
+        read = true;
+        return input;
+      },
+    }),
+  ).toThrow('INVALID');
+  expect(read).toBe(false);
 });

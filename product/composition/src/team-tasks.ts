@@ -24,7 +24,7 @@ export interface Assignment {
 export type Update = { workerId: string; text: string; files: string[] };
 export type Guidance = {
   pending: (file?: string) => boolean;
-  take: (workerId?: string) => Update[];
+  take: (workerId?: string, fits?: (updates: Update[]) => boolean) => Update[];
 };
 export type Reserve = (key: string, protect?: number) => { settle: (tokens: number) => void } | undefined;
 export type TeamRuntime = {
@@ -47,20 +47,20 @@ export function prefix(text: string, units: number) {
 }
 
 // RT14 embeds the objective in the user's assignment and RT06 serializes
-// that message again. Reserve space for the assignment fields, model name,
-// conversation envelope and RT09 notice. RT still validates the final request.
+// that message again. Keep the frozen RT14 8192-code-point objective limit while
+// accounting for the JSON envelope and the configured model window.
 export function fitTeamObjective(ctx: TeamRuntime, system: string, render: (units?: number) => string) {
   const window = ctx.window ?? defaults.window;
   const room =
     Math.min(window, auxiliaryTokens) - teamOutput(window) - Buffer.byteLength(JSON.stringify(system)) - 1024;
   const fits = (value: string) =>
-    value.length <= 8000 && Buffer.byteLength(JSON.stringify(JSON.stringify(value))) <= room;
+    Array.from(value).length <= 8192 && Buffer.byteLength(JSON.stringify(JSON.stringify(value))) <= room;
   const full = render();
   if (fits(full)) return full;
   let best = render(0);
   if (!fits(best)) return;
   let low = 1;
-  let high = 8000;
+  let high = 8192;
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
     const candidate = render(mid);

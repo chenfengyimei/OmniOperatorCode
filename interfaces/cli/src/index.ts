@@ -63,7 +63,7 @@ async function readInput() {
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) {
     text += chunk;
-    requireThat(text.length <= 8001);
+    requireThat(text.length <= 65538);
   }
   return text.trimEnd();
 }
@@ -331,7 +331,7 @@ async function runCli() {
     requireThat(cmd === 'ask' || cmd === 'plan' || cmd === 'run');
     requireThat(!v.stdin || !sub);
     const text = cleanText(v.stdin ? await readInput() : a.slice(1).join(' '));
-    requireThat(text.length <= 8000);
+    requireThat(Array.from(text).length <= 32768);
     const run = await submit(p, cmd === 'run' ? 'build' : cmd, text, key, v.session);
     if (v.background) return print({ run: run.id, key, session: (await run.status()).session });
     const result = await wait(run, !!v.jsonl);

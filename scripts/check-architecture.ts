@@ -362,6 +362,14 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-composition/managed-v1' &&
         local(target) === 'runtime/composition/src/managed-v1.ts' &&
         ['owa-adapters', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/rt-gateway/turn-v1' &&
+        local(target) === 'runtime/gateway/src/turn-v1.ts' &&
+        (layer.name === 'tests' ||
+          [
+            'runtime/composition/src/managed-v1.ts',
+            'product/composition/src/main.ts',
+            'product/composition/src/engineering.ts',
+          ].includes(local(file)))) ||
       (spec === '@omnioperator/rt-gateway/observation-v1' &&
         local(target) === 'runtime/gateway/src/observation-v1.ts' &&
         (layer.name === 'tests' || local(file) === 'product/composition/src/worker-steps.ts')) ||
@@ -403,6 +411,9 @@ function inspect(file: string, layer: Layer, edges: Set<string>) {
       (spec === '@omnioperator/rt-adapters/coding-v2' &&
         local(target) === 'runtime/adapters/src/coding-v2.ts' &&
         ['engineering-host', 'tests'].includes(layer.name)) ||
+      (spec === '@omnioperator/pd-contracts/turn-v1' &&
+        local(target) === 'product/contracts/src/turn-v1.ts' &&
+        ['product-core', 'product-host', 'product-store', 'tests'].includes(layer.name)) ||
       (spec === '@omnioperator/pd-contracts/collaboration-v1' &&
         local(target) === 'product/contracts/src/collaboration.ts' &&
         (['product-core', 'product-host', 'product-daemon', 'product-transport', 'tests'].includes(

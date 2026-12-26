@@ -35,12 +35,14 @@ import origins from './provider-ids.json' with { type: 'json' };
 import {
   activitySchema,
   branchPageSchema,
+  branchPageSchema36,
   budgetCenterSchema,
   budgetPolicySchema,
   buildDefaultsSchema,
   buildOptionsSchema,
   catalogue,
   latestCatalogue,
+  currentCatalogue,
   clearPreviewSchema,
   developmentTeamSchema27,
   eighteenth,
@@ -87,6 +89,7 @@ import {
   thirtyThird,
   thirtyFourth,
   threadPageSchema28,
+  threadPageSchema36,
   toolTraceSchema,
   turnPointSchema,
   turnPreviewSchema,
@@ -105,6 +108,7 @@ import {
   workerSessionSchema,
   workerStepSchema35,
   workerThreadSchema35,
+  workerThreadSchema36,
 } from './schema.js';
 
 export type {
@@ -176,7 +180,8 @@ export type Envelope = {
     | '1.32.0'
     | '1.33.0'
     | '1.34.0'
-    | '1.35.0';
+    | '1.35.0'
+    | '1.36.0';
   request: string;
   build: string;
   instance: string;
@@ -283,7 +288,8 @@ const v131 = byAction<Envelope>(thirtySecond, '1.31.0');
 const v132 = byAction<Envelope>(thirtyThird, '1.32.0');
 const v133 = byAction<Envelope>(thirtyFourth, '1.33.0');
 const v134 = byAction<Envelope>(catalogue, '1.34.0');
-const current = byAction<Envelope>(latestCatalogue, '1.35.0');
+const priorCurrent = byAction<Envelope>(latestCatalogue, '1.35.0');
+const current = byAction<Envelope>(currentCatalogue, '1.36.0');
 
 export { maxRequests, maxTeamSize, minRequests } from './schema.js';
 export const budgetPolicy = checker<BudgetPolicy>(budgetPolicySchema);
@@ -302,6 +308,7 @@ export const workerSession = checker<WorkerSession>(workerSessionSchema);
 export const replyFile = checker<ReplyFile>(replyFileSchema);
 export const workerStep = checker<WorkerStep>(workerStepSchema35);
 export const workerThread = checker<WorkerThread>(workerThreadSchema35);
+export const workerThread36 = checker<WorkerThread>(workerThreadSchema36);
 export const layout = checker<Layout>(layoutSchema);
 export const layoutView31 = checker<LayoutView>(layoutViewSchema31);
 export const layoutView32 = checker<LayoutView>(layoutViewSchema32);
@@ -356,6 +363,8 @@ export function toolTrace(value: unknown) {
 }
 export const threadPage = checker<ThreadPage>(threadPageSchema28);
 export const branchPage = checker<BranchPage>(branchPageSchema);
+export const threadPage36 = checker<ThreadPage>(threadPageSchema36);
+export const branchPage36 = checker<BranchPage>(branchPageSchema36);
 const scope = checker<ModelScope>(modelScopeSchema);
 export function modelScope(value: unknown) {
   const result = scope(value);
@@ -380,7 +389,8 @@ export function envelope(raw: unknown) {
     if (raw.version === '1.32.0') return v132(raw);
     if (raw.version === '1.33.0') return v133(raw);
     if (raw.version === '1.34.0') return v134(raw);
-    if (raw.version === '1.35.0') return current(raw);
+    if (raw.version === '1.35.0') return priorCurrent(raw);
+    if (raw.version === '1.36.0') return current(raw);
     if (raw.version === '1.30.0') return v130(raw);
     if (raw.version === '1.22.0') return v122(raw);
     if (raw.version === '1.21.0') return v121(raw);
@@ -408,8 +418,8 @@ export function envelope(raw: unknown) {
   }
   return current(raw);
 }
-export const workbenchRequest = byAction<WorkbenchRequest>(latestCatalogue.filter(routed));
+export const workbenchRequest = byAction<WorkbenchRequest>(currentCatalogue.filter(routed));
 export const reply = checker<unknown>(replySchema);
 export function descriptions() {
-  return structuredClone(latestCatalogue);
+  return structuredClone(currentCatalogue);
 }

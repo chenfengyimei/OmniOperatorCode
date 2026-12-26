@@ -1294,3 +1294,106 @@ test('an interrupted inspection preserves usage and recovery without inventing a
       model.close();
     }
   }));
+
+test('WB long drafts, repeated submissions and conversation history reach one metered Main call', () =>
+  lab(async ({ root, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      const { id: session } = await call<{ id: string }>({
+        action: 'create',
+        title: 'Long turn',
+        key: randomUUID(),
+      });
+      const draft = '🌐'.repeat(32768);
+      await call({ action: 'save', key: randomUUID(), session, revision: 0, text: draft });
+      expect(await call({ action: 'draft', session })).toMatchObject({ text: draft, revision: 1 });
+      const text = '开始 ' + '长消息🌳'.repeat(1150) + 'a'.repeat(13000) + ' 完整结尾';
+      const submit = {
+        action: 'submit',
+        session,
+        revision: 1,
+        key: randomUUID(),
+        family: 'super',
+        mode: 'ask',
+        text,
+        binding: { revision: 1 },
+      } as const;
+      const { id } = await call<{ id: string }>(submit);
+      expect(await call(submit)).toMatchObject({ id });
+      const run = p.run(id);
+      if ((await run.result(AbortSignal.timeout(5000))).state === 'approval')
+        await p.decide(id, 1, 'approve');
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({
+        state: 'completed',
+        answer: '回答内容',
+      });
+      expect(model.received).toHaveLength(1);
+      const wire = JSON.parse(model.received[0] ?? '{}');
+      expect(wire.messages.at(-1)).toMatchObject({ role: 'user', content: text });
+      expect(wire.messages[0].content).not.toContain('完整结尾');
+      expect(await call({ action: 'thread', session, after: 0, watermark: 0 })).toMatchObject({
+        total: 1,
+        items: [{ input: text, answer: '回答内容' }],
+      });
+      expect(await call({ action: 'usage' })).toMatchObject({
+        usage: { requests: 1, tokens: 21, unknown: 0, reserved: 0 },
+      });
+    } finally {
+      model.close();
+    }
+  }));
+test('read-only Super reserves the selected window and passes the entire approved question', () =>
+  lab(async ({ root, path, p, client }) => {
+    const model = await localModel(client, p);
+    try {
+      const call = await open(root, p.id, p.info.revision);
+      writeFileSync(join(path, 'source.js'), '//first\n' + 'x'.repeat(35000) + '\n//last');
+      await call({ action: 'scan', key: randomUUID() });
+      const text = '只读分析 source.js ' + '核实'.repeat(2450) + ' 保留最后的问题';
+      const mode = 'build';
+      const binding = { revision: 1, contextWindow: 32768 };
+      const preview = await call<{ tokens: number; issue: string }>({
+        action: 'turnPreview',
+        binding,
+        text,
+        mode,
+      });
+      expect(preview.issue).toBe('none');
+      expect(preview.tokens).toBeGreaterThan(16384);
+      expect(preview.tokens).toBeLessThanOrEqual(32768);
+      expect(
+        await call({ action: 'turnPreview', binding: { ...binding, contextWindow: 8192 }, text, mode }),
+      ).toMatchObject({ issue: 'limit' });
+      const { id: session } = await call<{ id: string }>({
+        action: 'create',
+        title: 'Read long turn',
+        key: randomUUID(),
+      });
+      const { id } = await call<{ id: string }>({
+        action: 'submit',
+        key: randomUUID(),
+        session,
+        revision: 1,
+        text,
+        mode,
+        binding,
+      });
+      const run = p.run(id);
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'approval' });
+      const [ticket] = await p.approvals();
+      if (!ticket) throw Error('missing approval');
+      expect(model.received).toHaveLength(0);
+      await p.decide(id, ticket.revision, 'approve');
+      expect(await run.result(AbortSignal.timeout(5000))).toMatchObject({ state: 'completed' });
+      expect(model.received).toHaveLength(1);
+      const wire = JSON.parse(model.received[0] ?? '{}');
+      const content = wire.messages.at(-1).content;
+      expect(content.endsWith(text)).toBe(true);
+      expect(content).toContain('//first');
+      expect(content).toContain('//last');
+      expect(content).toContain('incomplete');
+    } finally {
+      model.close();
+    }
+  }));

@@ -1,3 +1,4 @@
+import { submitRequest } from '@omnioperator/pd-contracts/turn-v1';
 import {
   check,
   type Method,
@@ -43,6 +44,8 @@ export function parseLocal(raw: unknown): LocalRequest {
   return parseRequest(raw);
 }
 export function parseRequest(raw: unknown): RpcRequest {
+  const submit = submitRequest(raw);
+  if (submit) return submit;
   const r = validate('pd05', raw);
   check(
     r.method

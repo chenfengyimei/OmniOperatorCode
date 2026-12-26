@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createManagedRuntime } from '@omnioperator/rt-composition/managed-v1';
 import { goSession } from '@omnioperator/rt-providers/go-v1';
 import { chat, go } from '@omnioperator/rt-providers';
+import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { gateway } from '@omnioperator/rt-gateway';
 import {
   request,
@@ -128,5 +129,58 @@ it('Go session headers are opaque, conversation scoped and absent on the generic
     expect(headers[0]?.get('user-agent')).toMatch(/^OmniOperatorCode/);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('managed turns restore only their bound objective before window checks and model dispatch', async () => {
+  const text = '开始🌱' + 'long '.repeat(3500) + '终点';
+  const bound = bindObjective(text);
+  const host = createManagedRuntime({ memory: true });
+  const seen: string[] = [];
+  const gate = bound.bind(
+    gateway(
+      mock((req) => {
+        seen.push(req.messages.at(-1)?.content ?? '');
+        return answer();
+      }),
+      { binding: 'turn', allow: () => true },
+    ),
+  );
+  const config = {
+    id: 'a',
+    identity: owner,
+    config: { definition, price, limits: { ...limits, window: 65536 } },
+    bindings: [],
+    gateway: gate,
+  };
+  const job = { ...assignment, objective: bound.reference, deadline: Date.now() + 60000 };
+  try {
+    expect(() =>
+      host.openDormant(config, { ...job, objective: bindObjective(text + '!').reference }),
+    ).toThrow('DENIED');
+    expect(() => bound.bind(gate)).toThrow('CONFLICT');
+    const narrow = host.openDormant(config, job);
+    narrow.activate();
+    expect(await narrow.idle()).toMatchObject({ state: 'failed' });
+    expect(seen).toEqual([]);
+    await narrow.release();
+    const w = host.openDormant(config, { ...job, assignmentId: 'long', budget: config.config.limits });
+    w.activate();
+    expect(await w.idle()).toMatchObject({ state: 'completed' });
+    expect(seen).toEqual([text]);
+    expect(job.objective).toEqual(bound.reference);
+    await w.release();
+    const worker = host.openDormant(config, {
+      ...job,
+      assignmentId: 'json',
+      budget: config.config.limits,
+      outputContract: 'json',
+    });
+    worker.activate();
+    await worker.idle();
+    expect(JSON.parse(seen[1] ?? '{}')).toMatchObject({ objective: text, format: 'json' });
+    await worker.release();
+  } finally {
+    await host.close();
   }
 });

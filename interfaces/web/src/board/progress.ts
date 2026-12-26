@@ -448,6 +448,6 @@ export function planDraft(run: Run, build: boolean, en: boolean, previous?: Run)
     .filter(Boolean)
     .join('\n\n');
   // Don't silently truncate a choice, drop the acceptance criteria or reattach source.
-  if (text.length > 4096 || new TextEncoder().encode(text).length > 16384) return;
+  if (Array.from(text).length > 32768) return;
   return text;
 }

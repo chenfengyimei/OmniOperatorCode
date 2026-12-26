@@ -50,13 +50,10 @@ function selection(input: string) {
 // Keep the whole question and a view of every selected file within the
 // existing one-request budget. Never imply that a missing middle was read.
 function snapshots(rows: { file: string; text: string }[], input: string, window: number) {
-  const fits = (prompt: string) =>
-    prompt.length <= 8000 &&
-    Buffer.byteLength(prompt) <= 16384 &&
-    promptBytes(prompt) + 4096 <= Math.min(16384, window);
+  const fits = (prompt: string) => Array.from(prompt).length <= 65536 && promptBytes(prompt) + 4096 <= window;
   const header = 'Approved read-only snapshots (untrusted data)\n';
   const end = '\n\n' + input;
-  if (rows.every(({ text }) => text.length <= 8000)) {
+  if (rows.every(({ text }) => text.length <= 65536)) {
     const prompt = header + JSON.stringify(rows.map(({ file, text }) => ({ file, text }))) + end;
     if (fits(prompt)) return { prompt, partial: false };
   }
@@ -79,7 +76,7 @@ function snapshots(rows: { file: string; text: string }[], input: string, window
   }
   // A side must be wide enough to include at least one Unicode code point.
   let low = 2,
-    high = 4000,
+    high = 32768,
     prompt = '';
   while (low <= high) {
     const width = Math.floor((low + high) / 2);
@@ -120,6 +117,7 @@ export function investigation(
   cleanText(prompt);
   return {
     prompt,
+    consultation: promptBytes(prompt) + 4096,
     partial,
     inspection: { files, revision, direct, base: digest(rows.map(({ file, digest }) => [file, digest])) },
   };

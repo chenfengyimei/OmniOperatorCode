@@ -1,3 +1,4 @@
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -210,7 +211,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
           AND json_extract(body,'$.kind')='run.text' ORDER BY seq`,
       ).iterate(session, run);
       for (const record of rows) {
-        const e = validate('pd11', JSON.parse(String(record['body'])));
+        const e = validateTurn('pd11', JSON.parse(String(record['body'])));
         requireThat(
           e.project === project &&
             e.session === session &&
@@ -220,7 +221,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
           'REVIEW',
         );
         partial += e.text ?? '';
-        requireThat(partial.length <= 32768, 'REVIEW');
+        requireThat(partial.length <= 32768 || Array.from(partial).length <= 32768, 'REVIEW');
       }
     }
     return { ordinal: Number(result['ordinal']), partial };
@@ -233,7 +234,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
         AND json_extract(body,'$.kind') GLOB 'model.*' ORDER BY seq LIMIT 256`,
     ).all(session, run);
     return rows.map((row) => {
-      const e = validate('pd11', JSON.parse(String(row['body'])));
+      const e = validateTurn('pd11', JSON.parse(String(row['body'])));
       requireThat(
         e.project === project && e.session === session && e.subject === run && e.run === run,
         'REVIEW',
@@ -273,7 +274,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
   function event(data: Omit<ProductEvent, 'sequence' | 'at' | 'project'>) {
     requireThat(db.isTransaction, 'CONFLICT');
     if (get<boolean>('system', 'current')) put('system', 'current', false);
-    const record = validate('pd11', { ...data, project, sequence: cursor() + 1, at: clock() });
+    const record = validateTurn('pd11', { ...data, project, sequence: cursor() + 1, at: clock() });
     prepare('INSERT INTO events(seq,session,body) VALUES(?,?,?)').run(
       record.sequence,
       record.session ?? '',
@@ -294,7 +295,7 @@ export function openJournal(path: string, project: string, clock = Date.now) {
     const batch = prepare(
       "SELECT body FROM events WHERE seq>? AND (?='' OR session=?) ORDER BY seq LIMIT ?",
     ).all(after, session ?? '', session ?? '', limit + 1);
-    const events = batch.slice(0, limit).map((r) => validate('pd11', JSON.parse(String(r['body']))));
+    const events = batch.slice(0, limit).map((r) => validateTurn('pd11', JSON.parse(String(r['body']))));
     return {
       events,
       more: batch.length > limit,

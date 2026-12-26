@@ -2,6 +2,7 @@ import origins from './provider-ids.json' with { type: 'json' };
 
 type Shape = Record<string, unknown>;
 const text = (maxLength: number, minLength = 1) => ({ type: 'string', minLength, maxLength });
+const longText = (minLength = 0) => text(32768, minLength);
 const list = (items: unknown, maxItems = 64, minItems = 0) => ({
   type: 'array',
   items,
@@ -822,11 +823,13 @@ const workerStepView = (fields: typeof step, source: number, patch: number) =>
   });
 export const workerStepSchema = workerStepView(step, 8192, 16384);
 export const workerStepSchema35 = workerStepView(step35, 65536, 65536);
-const workerMessages = record({
-  assignment: nullable(record({ objective: text(8192), criteria: text(2048, 0), at: amount })),
-  report: nullable(record({ summary: text(8192), at: amount })),
-});
-const workerThreadView = (calls: number, operations: number) =>
+const workerMessagesView = (objectiveMax = 8192, summaryMax = 8192) =>
+  record({
+    assignment: nullable(record({ objective: text(objectiveMax), criteria: text(2048, 0), at: amount })),
+    report: nullable(record({ summary: text(summaryMax), at: amount })),
+  });
+const workerMessages = workerMessagesView();
+const workerThreadView = (calls: number, operations: number, inputMax = 8000, messages = workerMessages) =>
   record({
     project: id,
     trust: pos,
@@ -837,9 +840,9 @@ const workerThreadView = (calls: number, operations: number) =>
     created: amount,
     state: turn.properties['state'],
     mode: choice('build', 'work'),
-    input: text(8000, 0),
-    developer: workerMessages,
-    reviewer: nullable(workerMessages),
+    input: text(inputMax, 0),
+    developer: messages,
+    reviewer: nullable(messages),
     calls: {
       type: 'array',
       maxItems: calls,
@@ -854,6 +857,7 @@ const workerThreadView = (calls: number, operations: number) =>
   });
 export const workerThreadSchema = workerThreadView(32, 64);
 export const workerThreadSchema35 = workerThreadView(256, 256);
+export const workerThreadSchema36 = workerThreadView(256, 256, 32768, workerMessagesView(32768, 32768));
 const connectionFields = {
   id: uuid,
   name: connectionName,
@@ -1491,12 +1495,36 @@ export const threadPageSchema28 = {
     ),
   },
 };
+const longTurn = {
+  ...threadPageSchema28.properties.items.items,
+  properties: {
+    ...threadPageSchema28.properties.items.items.properties,
+    input: longText(),
+    answer: text(32768, 0),
+  },
+};
+const longExchange = record({ input: longText(1), answer: text(32768, 0) });
+export const threadPageSchema36 = {
+  ...threadPageSchema28,
+  properties: {
+    ...threadPageSchema28.properties,
+    items: { ...threadPageSchema28.properties.items, items: longTurn },
+    branch: { type: 'array', items: longExchange, maxItems: 12 },
+  },
+};
 export const branchPageSchema = record({
   total: num(0, 12),
   cursor: nat,
   next: nullable(num(1, 11)),
   items: { type: 'array', items: exchange, maxItems: 4 },
 });
+export const branchPageSchema36 = {
+  ...branchPageSchema,
+  properties: {
+    ...branchPageSchema.properties,
+    items: { type: 'array', items: longExchange, maxItems: 4 },
+  },
+};
 const legacyScope = (mode: typeof conversationMode) =>
   record({
     model: nullable(
@@ -1669,8 +1697,36 @@ export const latestCatalogue = catalogue.map((command) =>
     ? { ...command, schema: record({ action: { const: 'workerStep' }, ...step35 }) }
     : command,
 );
-export const requestSchema = wire('1.35.0', latestCatalogue);
-export const ipcSchema = local(latestCatalogue);
+// WB 1.36 carries the full product turn through the browser boundary. Older
+// locks remain byte-for-byte unchanged, while the new projection widens only
+// user-authored text and worker conversation fields. Host-side PD09 and RT04
+// still enforce their own validated limits after this transport step.
+export const currentCatalogue = latestCatalogue.map((command) => {
+  if (command.action === 'turnPreview') {
+    const binding = record({ ...selection, contextWindow: windowSize }, [
+      'connection',
+      'model',
+      'contextWindow',
+    ]);
+    return {
+      ...command,
+      schema: { ...command.schema, properties: { ...command.schema.properties, text: longText(1), binding } },
+    };
+  }
+  if (command.action === 'submit' || command.action === 'feedback' || command.action === 'save')
+    return {
+      ...command,
+      schema: {
+        ...command.schema,
+        properties: { ...command.schema.properties, text: longText(command.action === 'save' ? 0 : 1) },
+      },
+    };
+  return command;
+});
+export const requestSchema35 = wire('1.35.0', latestCatalogue);
+export const ipcSchema35 = local(latestCatalogue);
+export const requestSchema = wire('1.36.0', currentCatalogue);
+export const ipcSchema = local(currentCatalogue);
 export const replySchema = {
   oneOf: [
     record({ ok: { const: true }, request: uuid, result: { type: 'object', maxProperties: 64 } }),

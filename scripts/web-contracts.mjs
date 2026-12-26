@@ -23,6 +23,7 @@ assert.equal(read(idsFile, 'utf8').replaceAll('\r\n', '\n'), idsSource, 'Run pnp
 const {
   activitySchema,
   branchPageSchema,
+  branchPageSchema36,
   buildDefaultsSchema,
   fourteenth,
   fourteenthIPC,
@@ -44,6 +45,7 @@ const {
   threadPageSchema26,
   threadPageSchema27,
   threadPageSchema28,
+  threadPageSchema36,
   twentyEighth,
   twentyEighthRequest,
   twentyEighthIPC,
@@ -110,6 +112,7 @@ const {
   fifteenthRequest,
   workerThreadSchema,
   workerThreadSchema35,
+  workerThreadSchema36,
   priorProjection,
   thirteenth,
   thirteenthIPC,
@@ -126,6 +129,7 @@ const {
   eleventhRequest,
   catalogue,
   latestCatalogue,
+  currentCatalogue,
   clearPreviewSchema,
   eighth,
   eighthIPC,
@@ -183,7 +187,7 @@ const {
   wire,
 } = await import('../product/web/src/schema.ts');
 
-const latest = '1.35.0';
+const latest = '1.36.0';
 await check('1.0.0', original, originalRequest, originalIPC);
 await check('1.1.0', second, secondRequest, secondIPC);
 await check('1.2.0', third, thirdRequest, thirdIPC);
@@ -219,7 +223,8 @@ await check('1.31.0', thirtySecond, thirtySecondRequest, thirtySecondIPC);
 await check('1.32.0', thirtyThird, thirtyThirdRequest, thirtyThirdIPC);
 await check('1.33.0', thirtyFourth, thirtyFourthRequest, thirtyFourthIPC);
 await check('1.34.0', catalogue, wire('1.34.0', catalogue), local(catalogue));
-await check(latest, latestCatalogue, requestSchema, ipcSchema);
+await check('1.35.0', latestCatalogue, wire('1.35.0', latestCatalogue), local(latestCatalogue));
+await check(latest, currentCatalogue, requestSchema, ipcSchema);
 async function check(version, catalogue, requestSchema, ipcSchema) {
   assert.equal(new Set(catalogue.map((c) => c.protocol)).size, 20);
   assert.equal(new Set(catalogue.map((c) => c.action)).size, catalogue.length);
@@ -271,7 +276,10 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     ...(minor >= 22 && { WorkerStep: minor >= 35 ? workerStepSchema35 : workerStepSchema }),
     ...(minor >= 20 && { WorkerSession: workerSessionSchema }),
     ...(minor >= 19 && { TurnPreview: turnPreviewSchema }),
-    ...(minor >= 15 && { WorkerThread: minor >= 35 ? workerThreadSchema35 : workerThreadSchema }),
+    ...(minor >= 15 && {
+      WorkerThread:
+        minor >= 36 ? workerThreadSchema36 : minor >= 35 ? workerThreadSchema35 : workerThreadSchema,
+    }),
     ...(expandedModels && {
       ModelBinding: modelBindingSchema,
       ModelConnections:
@@ -295,20 +303,22 @@ async function check(version, catalogue, requestSchema, ipcSchema) {
     }),
     ...(minor >= 4 && {
       ThreadPage:
-        minor >= 28
-          ? threadPageSchema28
-          : minor >= 27
-            ? threadPageSchema27
-            : minor >= 26
-              ? threadPageSchema26
-              : minor >= 25
-                ? threadPageSchema25
-                : minor >= 23
-                  ? threadPageSchema
-                  : minor >= 21
-                    ? deliveryThreadPageSchema
-                    : previousThreadPageSchema,
-      BranchPage: branchPageSchema,
+        minor >= 36
+          ? threadPageSchema36
+          : minor >= 28
+            ? threadPageSchema28
+            : minor >= 27
+              ? threadPageSchema27
+              : minor >= 26
+                ? threadPageSchema26
+                : minor >= 25
+                  ? threadPageSchema25
+                  : minor >= 23
+                    ? threadPageSchema
+                    : minor >= 21
+                      ? deliveryThreadPageSchema
+                      : previousThreadPageSchema,
+      BranchPage: minor >= 36 ? branchPageSchema36 : branchPageSchema,
     }),
     ...(minor >= 5 && { Readiness: readinessSchema, ToolTrace: toolTraceSchema }),
     ...(minor >= 6 && { ClearPreview: clearPreviewSchema }),

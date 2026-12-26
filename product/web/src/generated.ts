@@ -1059,6 +1059,7 @@ export type WebCommand =
         revision: number;
         connection?: string;
         model?: string;
+        contextWindow?: number;
       };
     }
   | {

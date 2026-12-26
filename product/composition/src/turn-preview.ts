@@ -3,12 +3,12 @@ import { cleanText } from '@omnioperator/product-core';
 import type { Journal } from '@omnioperator/product-store';
 import { type TurnPreview, turnPreview, type WebCommand } from '@omnioperator/wb-contracts';
 import { TargetError } from './build-target.js';
-import type { Connections } from './connections.js';
+import { type Connections, turnTuning } from './connections.js';
 import { budgetCenter } from './dispatch-budget.js';
 import { buildCapacity, prepareBuild, requiredRequests } from './engineering.js';
 import { investigation, isInvestigation } from './investigation.js';
 import { modelCheck } from './settings.js';
-import { turnBudget } from './turn-budget.js';
+import { availableInput, turnBudget } from './turn-budget.js';
 
 // A non-authorizing estimate. No tasks, credentials, model calls, approvals or program execution.
 export function previewTurn(
@@ -40,11 +40,15 @@ export function previewTurn(
     cleanText(b.text);
     const model = models.preview(b.binding);
     modelCheck(model);
-    const budget = turnBudget(model, usage, view.kind);
+    const tuning = turnTuning(model, b.binding);
+    const read = inspect
+      ? investigation(db, project, b.text, direct, availableInput(model, usage, tuning.window))
+      : undefined;
+    const budget = turnBudget(model, usage, view.kind, read?.consultation);
     view.tokens = budget.tokens;
     view.cost = budget.cost;
-    if (inspect) {
-      view.files = investigation(db, project, b.text, direct).inspection.files;
+    if (read) {
+      view.files = read.inspection.files;
       view.required = view.files;
     } else {
       const { spec } = prepareBuild(
@@ -60,7 +64,7 @@ export function previewTurn(
         b.text,
         db.get('workspace', 'delivered-config'),
         direct,
-        { journal: db, mainReport: !direct },
+        { journal: db, mainReport: !direct, tuning },
       );
       const { scope, assessment, perRun, selected, covered } = buildCapacity(spec, model, spec.base);
       Object.assign(view, {

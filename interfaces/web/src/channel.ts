@@ -92,6 +92,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     throw Error('VERSION');
   const negotiated = (
     [
+      '1.36.0',
       '1.35.0',
       '1.34.0',
       '1.33.0',
@@ -390,6 +391,7 @@ export async function start(onLock: (reason: string) => void, confirm?: (code: s
     workerSession: minor >= 20,
     workerThread: minor >= 15,
     turnPreview: direct && minor >= 19,
+    longTurns: minor >= 36,
     sessionOptions: minor >= 16,
     sessionPermissions: direct && minor >= 17,
     defaults: direct && Boolean(meta.versions.includes('1.12.0')),

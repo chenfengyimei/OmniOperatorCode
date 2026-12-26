@@ -1,3 +1,4 @@
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { join } from 'node:path';
 import {
   type Conversation,
@@ -44,7 +45,7 @@ import { candidateFacts } from './review.js';
 import { bindFamily, type Family } from './session-mode.js';
 import { issueLease } from './terminal.js';
 import { approvalDigest } from './turn-approval.js';
-import { auxiliaryTokens, changeTokens, turnBudget } from './turn-budget.js';
+import { availableInput, auxiliaryTokens, changeTokens, turnBudget } from './turn-budget.js';
 import {
   type FailedTest,
   pendingRecheck,
@@ -105,7 +106,7 @@ export function coordinator(
     return total;
   }
   function save(run: ProductRun) {
-    db.put('run', run.id, validate('pd10', run));
+    db.put('run', run.id, validateTurn('pd10', run));
     db.event({
       kind: 'run.' + run.state,
       subject: run.id,
@@ -137,7 +138,7 @@ export function coordinator(
     budgetPrompt?: true,
   ) {
     cleanText(input.text);
-    requireThat(input.text.length <= 8000);
+    requireThat(Array.from(input.text).length <= 32768);
     requireThat(db.need<Conversation>('conversation', input.session).state === 'open', 'CONFLICT');
     requireThat(all().filter(pending).length < 64, 'BUDGET');
     // Save follow-ups as queued PD runs. They acquire no approval or snapshot
@@ -390,10 +391,13 @@ export function coordinator(
     let text = (input.mode === 'plan' ? 'Return an actionable plan only.\n' : '') + input.text;
     if (mandate && collaboration) collaboration.checkMandate(directory, p, mandate);
     requireThat(inspect === (binding.inspect === true), 'CONFLICT');
-    const readOnly = inspect ? investigation(db, p, input.text, !!binding.direct, tuning.window) : undefined;
+    const readOnly = inspect
+      ? investigation(db, p, input.text, !!binding.direct, availableInput(s, usage(), tuning.window))
+      : undefined;
     if (readOnly) {
       requireThat(run.mode === 'build' && !engineering && !db.get('recheck', run.id) && !mandate, 'DENIED');
       text = readOnly.prompt;
+      consultation = readOnly.consultation;
     }
     const work =
       engineering && !readOnly
@@ -497,12 +501,7 @@ export function coordinator(
           throw new TargetError('TARGET_SCOPE');
       }
       const current = worker + text;
-      const spent = usage();
-      const remaining = Math.min(
-        s.tokens - spent.tokens - spent.reserved - spent.unknown,
-        s.rate > 0 ? Math.floor(((s.cost - spent.cost) * 1000000) / s.rate) : s.tokens,
-      );
-      const cap = Math.min(tuning.window, work ? changeTokens : remaining);
+      const cap = work ? Math.min(tuning.window, changeTokens) : availableInput(s, usage(), tuning.window);
       const overhead = promptBytes(current + suffix) + (work ? 12288 : 5632);
       projection = packHistory(prior, Math.max(0, cap - overhead));
       const past = projection.history.join('');
@@ -540,7 +539,6 @@ export function coordinator(
       draft = '';
     let modelFailure: string | undefined;
     let requestLimit = false;
-    let continuationSegments = 0;
     let summary: string | undefined;
     let sentLength = 0;
     const auxiliary = new Map<string, number | null>();
@@ -712,38 +710,6 @@ export function coordinator(
           // partial stream, other HTTP errors or a build keep their holds.
           if (!work && rejected && started === 1 && known === 0 && !draft) known = 1;
         },
-        continue: () => {
-          if (!work || continuationSegments >= 2 || started !== known || closed || abort.signal.aborted)
-            return false;
-          if (!configured() || !project().trusted || project().revision !== p.revision) return false;
-          if (db.get('bridge-lost', run.id)) return false;
-          const operations = db
-            .list<{ id?: string; result?: { effect?: string }; state?: string }>('operation')
-            .filter((item) => item.id === run.id);
-          if (operations.some((item) => item.state === 'unknown' || item.result?.effect === 'unknown')) return false;
-          // Keep a full segment reserve for the next model calls. A small
-          // remainder must stop before the provider request, preserving the
-          // settled charge and its exact reason.
-          if (reserved - tokens < Math.min(8192, auxiliaryTokens)) return false;
-          continuationSegments++;
-          db.atomic(() => {
-            db.put('run-continuation', run.id + ':' + continuationSegments, {
-              run: run.id,
-              segment: continuationSegments,
-              requests: started,
-              tokens,
-              at: db.now(),
-            });
-            db.event({
-              kind: 'run.continued',
-              subject: run.id,
-              run: run.id,
-              session: run.session,
-              revision: get(run.id).revision,
-            });
-          });
-          return true;
-        },
         valid: () =>
           !closed &&
           configured() &&
@@ -753,15 +719,12 @@ export function coordinator(
         started: () => {
           requireThat(started === known, 'BUDGET');
           if (started + auxiliary.size >= (work ? limits.requests : 1)) {
-            // Open a bounded continuation segment only after the previous
-            // request and every recorded tool result have settled. The same
-            // isolated host and approved scope remain in force.
-            if (!(work && meter.continue?.())) {
-              // This refusal occurs before the next provider request. It
-              // explains why we stopped, not whether earlier writes settled.
-              requestLimit = !!work;
-              throw Error('BUDGET');
-            }
+            // The request budget is the user's configured hard limit. A
+            // settled tool receipt never authorizes an extra provider call.
+            // Continuing requires a new user turn with a fresh approval and
+            // budget, so this stop cannot silently overspend the current turn.
+            requestLimit = !!work;
+            throw Error('BUDGET');
           }
           charge.requests = ++started + auxiliary.size;
           db.atomic(() => db.put('charge', run.id, charge));
@@ -774,7 +737,17 @@ export function coordinator(
       };
       const guidance =
         work && !check && saveInstruction(db, run.id)
-          ? liveGuidance(db, p.revision, run, cancel, () => !abort.signal.aborted && meter.valid())
+          ? liveGuidance(
+              db,
+              p.revision,
+              run,
+              cancel,
+              () =>
+                !abort.signal.aborted &&
+                meter.valid() &&
+                started === known &&
+                started + auxiliary.size < limits.requests,
+            )
           : undefined;
       let answer: string | FailedTest;
       if (work) {
@@ -882,7 +855,8 @@ export function coordinator(
           ...meter,
           delta: (chunk) => {
             draft += chunk;
-            if (privateText(draft) || draft.length > 32768) abort.abort();
+            if (privateText(draft) || (draft.length > 32768 && Array.from(draft).length > 32768))
+              abort.abort();
             else if (!abort.signal.aborted && chunk.trim()) {
               // A provider can send a blank line or indentation in its own
               // delta. Carry it into the next nonempty, screened event.

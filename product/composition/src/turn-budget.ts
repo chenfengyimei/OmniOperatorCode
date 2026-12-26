@@ -20,3 +20,14 @@ export function turnBudget(
     usage.tokens + usage.unknown + usage.reserved + tokens <= model.tokens && usage.cost + cost <= model.cost;
   return { tokens, cost, fits };
 }
+
+export function availableInput(model: ModelBinding, usage: ProductUsage, window: number) {
+  return Math.max(
+    0,
+    Math.min(
+      window,
+      model.tokens - usage.tokens - usage.reserved - usage.unknown,
+      model.rate > 0 ? Math.floor(((model.cost - usage.cost) * 1000000) / model.rate) : model.tokens,
+    ),
+  );
+}

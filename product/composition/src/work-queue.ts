@@ -3,6 +3,7 @@ import { cleanText, pending, requireThat } from '@omnioperator/product-core';
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ThreadPage, WebCommand } from '@omnioperator/wb-contracts';
 import { requestedTarget, targetFiles } from './build-target.js';
+import { objectiveLimit as limit } from './model-context.js';
 import { runModel } from './connections.js';
 import { saveInstruction } from './project-save.js';
 import { conversationMode } from './session-mode.js';
@@ -93,7 +94,6 @@ export function dispatchView(db: Journal, trust: number, job: ProductRun): Dispa
   };
 }
 
-const limit = 4000;
 const nextTask =
   /(?:做完|完成|结束|处理完|改完)(?:后|之后|再)|下一(?:个|项|步|条)|继续(?:修改|开发|完成)|等.{0,24}再|另外|另一个|顺便|排队|稍后|接下来|新任务|\b(?:next task|after (?:that|this)|once done|queue|separately|later)\b/i;
 const correction =
@@ -196,7 +196,7 @@ function matching(db: Journal, trust: number, queued: ProductRun, target: Produc
     input.key !== queued.key ||
     input.project !== db.project ||
     input.mode !== queued.mode ||
-    input.text.length > limit
+    Array.from(input.text).length > limit
   )
     return;
   return destination(db, input.text, team.members, linked);
@@ -417,7 +417,7 @@ export function liveGuidance(
       const accepted = (key: string, action: string) => acceptedIntent(db, key, trust, job.id, [action]);
       if (!accepted(job.key, 'submit') || (item.choice && !accepted(item.choice, 'routeMessage'))) continue;
       const text = cleanText(db.need<ProductInput>('input', item.id).text);
-      if (used + text.length > limit) break;
+      if (used + Array.from(text).length > limit) break;
       yield { item, job, member, text };
     }
   }
@@ -426,14 +426,18 @@ export function liveGuidance(
       for (const { member } of candidates()) if (!file || member.files.includes(file)) return true;
       return false;
     },
-    take(workerId) {
+    take(workerId, fits) {
       if (!waiting(db).some((item) => item.mode === 'steer' && item.target === run.id)) return [];
-      return db.atomic(() => {
+      const accepted = db.atomic(() => {
         const updates: Update[] = [];
+        let size = 0;
         for (const { item, job, member, text } of candidates(workerId)) {
-          used += text.length;
+          const update = { workerId: member.workerId, files: member.files, text };
+          const n = Array.from(text).length;
+          if (used + size + n > limit || (fits && !fits([...updates, update]))) break;
           retire(db, job, item, 'guided', cancel);
-          updates.push({ workerId: member.workerId, files: member.files, text });
+          updates.push(update);
+          size += n;
           // Attach the user's correction to its own answer only when both
           // turns are visible in the same conversation.
           if (!item.byMain && job.session === run.session)
@@ -452,8 +456,10 @@ export function liveGuidance(
             revision: db.need<ProductRun>('run', run.id).revision,
           });
         }
-        return updates;
+        return { updates, size };
       });
+      used += accepted.size;
+      return accepted.updates;
     },
   };
 }

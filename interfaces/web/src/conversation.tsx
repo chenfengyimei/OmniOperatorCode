@@ -126,6 +126,7 @@ type Props = {
   replyFiles: boolean;
   projectResults: boolean;
   turnPreview: boolean;
+  longTurns: boolean;
   mirror?: boolean;
   retained?: RefObject<boolean>;
   build: AutoBuild;
@@ -1634,6 +1635,7 @@ function ChatBody(props: Props) {
       return command;
     }
   }
+  const draftFits = props.longTurns ? Array.from(value).length <= 32768 : value.length <= 4096;
   function saveDraft() {
     if (
       rev === undefined ||
@@ -1644,7 +1646,7 @@ function ChatBody(props: Props) {
       sending.current ||
       pending ||
       !tools.allow('chat') ||
-      value.length > 4096 ||
+      !draftFits ||
       ime.current
     )
       return;
@@ -1868,11 +1870,10 @@ function ChatBody(props: Props) {
         .join('\n')
     : messageText;
   const annotationsInvalid = notes.some((note) => !note.note.trim());
-  const bytes =
-    previewText.length > 4096 && previewText.length <= 8000
-      ? new TextEncoder().encode(previewText).byteLength
-      : 0;
-  const tooLong = previewText.length > 8000 || bytes > 16384;
+  const turnLimit = props.longTurns ? 32768 : 8000;
+  const length = props.longTurns ? Array.from(previewText).length : previewText.length;
+  const extraBytes = props.longTurns ? 0 : new TextEncoder().encode(previewText).byteLength - 16384;
+  const tooLong = length > turnLimit || extraBytes > 0;
   const waitingForDraft = !!session && (!current || rev === undefined || failedRead === session);
   const source = anchor && !('run' in anchor) ? anchor : undefined;
   const expired = source && (props.expired || source.index !== snapshot.index);
@@ -1948,7 +1949,13 @@ function ChatBody(props: Props) {
           action: 'turnPreview',
           text: previewText,
           mode: sendMode,
-          ...(models.data && { binding: { revision: models.data.revision, ...props.tuning.selected } }),
+          ...(models.data && {
+            binding: {
+              revision: models.data.revision,
+              ...props.tuning.selected,
+              ...(props.longTurns && tuning.contextWindow && { contextWindow: tuning.contextWindow }),
+            },
+          }),
         }
       : undefined,
     JSON.stringify([
@@ -2228,7 +2235,7 @@ function ChatBody(props: Props) {
     !savingDraft &&
     !composing &&
     !pending &&
-    value.length <= 4096 &&
+    draftFits &&
     !!drafts.get(session)?.dirty;
   const persistEdit = useEffectEvent((text: string) => {
     if (autosave && text === value && !document.hidden) saveDraft();
@@ -3186,19 +3193,21 @@ function ChatBody(props: Props) {
                   {en ? 'Fill in or remove empty comments.' : '请填写或删除空白批注。'}
                 </p>
               )}
-              {(value.length > 4096 || tooLong) && (
+              {(!draftFits || tooLong) && (
                 <p className={tooLong ? 'warning' : 'muted'} role="status">
-                  {previewText.length > 8000
+                  {tooLong
                     ? (en ? 'Shorten by ' : '请缩短 ') +
-                      format(previewText.length - 8000) +
-                      (en ? ' UTF-16 units before sending.' : ' 个 UTF-16 码元，原文已保留。')
-                    : bytes > 16384
-                      ? (en ? 'Shorten by ' : '请缩短 ') +
-                        format(bytes - 16384) +
-                        (en ? ' UTF-8 bytes before sending.' : ' 个 UTF-8 字节，原文已保留。')
-                      : (en
-                          ? 'Draft saving is limited to 4,096 units. Remaining before references: '
-                          : '保存草稿上限 4,096，加入引用前可再输入 ') + format(8000 - previewText.length)}
+                      format(length > turnLimit ? length - turnLimit : extraBytes) +
+                      (length > turnLimit
+                        ? en
+                          ? ' characters before sending.'
+                          : ' 个字符，原文已保留。'
+                        : en
+                          ? ' UTF-8 bytes before sending.'
+                          : ' 个 UTF-8 字节，原文已保留。')
+                    : en
+                      ? 'This server saves drafts up to 4,096 characters.'
+                      : '当前服务最多保存 4,096 个字符的草稿。'}
                 </p>
               )}
               <textarea
@@ -3434,9 +3443,7 @@ function ChatBody(props: Props) {
                   <button
                     type="button"
                     className="save-draft"
-                    disabled={
-                      unavailable || savingDraft || !!conflict || waitingForDraft || value.length > 4096
-                    }
+                    disabled={unavailable || savingDraft || !!conflict || waitingForDraft || !draftFits}
                     onClick={saveDraft}
                   >
                     {en ? 'Save draft' : '保存草稿'}

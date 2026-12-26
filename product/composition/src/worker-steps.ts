@@ -4,7 +4,14 @@ import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelSource } from '@omnioperator/rt-gateway';
 import { matchesObservation } from '@omnioperator/rt-gateway/observation-v1';
 import { type WorkerStep, type WorkerThread, workerStep } from '@omnioperator/wb-contracts';
-import { checkSuite, creationTarget, creationTargets, fitsEditArguments, groupSuite, starterContent } from './build-files.js';
+import {
+  checkSuite,
+  type creationTarget,
+  creationTargets,
+  fitsEditArguments,
+  groupSuite,
+  starterContent,
+} from './build-files.js';
 import { checksum } from './link.js';
 import { hunk, recentReviews } from './review.js';
 import { proofSnapshot } from './verification.js';
@@ -301,12 +308,11 @@ export function readWorkerStep(db: Journal, thread: WorkerThread, ordinal: numbe
     const undo = db.get<{ original: FileEntry[]; candidate: string }>('undo', run);
     const original = undo?.candidate === proof.candidate ? new Map(undo.original).get(file) : undefined;
     const final = new Map(db.need<{ files: FileEntry[] }>('candidate', run).files).get(file);
-    const old =
-      creationTargets(spec).includes(file)
-        ? starterContent(file)
-        : original !== undefined
-          ? sourceText(Buffer.from(original, 'base64'))
-          : undefined;
+    const old = creationTargets(spec).includes(file)
+      ? starterContent(file)
+      : original !== undefined
+        ? sourceText(Buffer.from(original, 'base64'))
+        : undefined;
     for (const text of [old, final]) {
       if (text === undefined || !sameKind[0] || !matches(sameKind[0], file, text)) continue;
       result.source = codeExcerpt(text, 65536);

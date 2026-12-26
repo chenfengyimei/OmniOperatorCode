@@ -1,3 +1,4 @@
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import type {
   Conversation,
   ProductApproval,
@@ -12,10 +13,10 @@ import { cleanText, fault, type LocalRequest, parseLocal, requireThat } from '@o
 import { digest, type Journal } from '@omnioperator/product-store';
 import type { ModelBinding as ModelSettings } from '@omnioperator/wb-contracts';
 import {
-  branchPage,
+  branchPage36 as branchPage,
   clearPreview,
   modelScope,
-  threadPage,
+  threadPage36 as threadPage,
   turnPoint,
   type WorkbenchRequest,
 } from '@omnioperator/wb-contracts';
@@ -29,7 +30,7 @@ import {
 } from './build-recovery.js';
 import { configureBuild, defaultsView, prepareDefaults, setupView } from './build-setup.js';
 import { type Connections, runModel, type Selection, VaultUnavailable } from './connections.js';
-import { currentDraft, reviewDelivery } from './control.js';
+import { currentDraft, operate, reviewDelivery } from './control.js';
 import { budgetCenter, decideBudget, pendingBudget, setBudgetPolicy } from './dispatch-budget.js';
 import type { Plan } from './engineering.js';
 import { environmentView } from './environment.js';
@@ -78,6 +79,7 @@ function page<T>(items: T[], offset: number, size = 32) {
   };
 }
 const projectionLimit = 256 * 1024;
+const conversationLimit = 1536 * 1024;
 const fits = (value: unknown) => Buffer.byteLength(JSON.stringify(value)) <= projectionLimit;
 
 // Offsets count complete exchanges. Measure the final payload, including
@@ -86,7 +88,8 @@ function historyPage<T, Meta extends object>(rows: T[], after: number, total: nu
   for (let size = rows.length; size > 0 || (after === total && size === 0); size--) {
     const end = after + size;
     const result = { ...meta, items: rows.slice(0, size), total, next: end < total ? end : null };
-    if (fits(result)) return result;
+    if (fits(result) || (size === 1 && Buffer.byteLength(JSON.stringify(result)) <= conversationLimit))
+      return result;
   }
   throw Error('BUDGET');
 }
@@ -838,13 +841,13 @@ export async function dispatch(
             ']\n' +
             lines.slice(a.line - 1, a.end).join('\n');
         }
-        requireThat(text.length <= 8000 && Buffer.byteLength(text) <= 16384, 'BUDGET');
+        requireThat(Array.from(text).length <= 32768, 'BUDGET');
         if (b.saveToProject !== undefined)
           requireThat(b.binding && (b.mode === 'work' || b.mode === 'build'), 'DENIED');
         if (b.family || b.binding || b.mode === 'work' || b.mode === 'build')
           return publicRun(
             send(
-              validate('pd09', {
+              validateTurn('pd09', {
                 project: p.id,
                 session: b.session,
                 mode: b.mode === 'work' ? 'build' : b.mode,
@@ -864,10 +867,10 @@ export async function dispatch(
         );
       }
       case 'draft':
-      case 'save': {
-        const { action, ...fields } = b;
-        return op(action, fields);
-      }
+      case 'save':
+        // WB validates its own versioned input before reaching this shared
+        // command. The older operator.v1 decoder keeps its 4096 limit.
+        return operate(db, p, directory, { ...b, project: p.id });
       case 'replyFile':
         return readReplyFile(db, p.path, trust, b);
       case 'files': {
@@ -984,7 +987,12 @@ export async function dispatch(
   const projectReply = (value: unknown) => {
     verify();
     requireThat(value && typeof value === 'object' && !Array.isArray(value), 'REVIEW');
-    requireThat(fits(value), 'BUDGET');
+    requireThat(
+      fits(value) ||
+        (['thread', 'branchHistory', 'workerThread'].includes(b.action) &&
+          Buffer.byteLength(JSON.stringify(value)) <= conversationLimit),
+      'BUDGET',
+    );
     return value as Record<string, unknown>;
   };
   if (!('key' in b)) return projectReply(await execute());

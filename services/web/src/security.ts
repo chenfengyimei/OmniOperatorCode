@@ -6,6 +6,7 @@ export function ensure(ok: unknown, code = 'DENIED'): asserts ok {
 }
 export type Scope = { id: string; name: string; trust: number };
 export type Mode = 'read' | 'chat' | 'approval' | 'collab' | 'delivery' | 'git' | 'work';
+const isCurrentVersion = (version: Envelope['version']) => version === '1.35.0' || version === '1.36.0';
 // Internal to the gateway. A second copy cannot tell the caller whether
 // the first copy of this write reached the project host.
 export class RepeatedWrite extends Error {}
@@ -111,7 +112,7 @@ const supportsSetup = (e: Envelope) =>
   e.version === '1.32.0' ||
   e.version === '1.33.0' ||
   e.version === '1.34.0' ||
-  e.version === '1.35.0';
+  isCurrentVersion(e.version);
 const supportsModels = (e: Envelope) => e.version === '1.9.0' || e.version === '1.10.0' || supportsSetup(e);
 const sequenced = (e: Envelope) => e.version === '1.8.0' || supportsModels(e);
 function reserve(p: Page, e: Envelope, value: string | undefined) {
@@ -516,7 +517,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0',
+          isCurrentVersion(e.version),
         'VERSION',
       );
       ensure(p.direct?.sequence && p.mode === 'work' && e.body.action === 'submit' && !e.body.anchor);
@@ -534,7 +535,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0') &&
+          isCurrentVersion(e.version)) &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -552,7 +553,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0') &&
+          isCurrentVersion(e.version)) &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -566,7 +567,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
         e.version === '1.32.0' ||
         e.version === '1.33.0' ||
         e.version === '1.34.0' ||
-        e.version === '1.35.0') &&
+        isCurrentVersion(e.version)) &&
       (e.body.action === 'submit' || e.body.action === 'feedback')
     ) {
       if (e.body.family === 'super') ensure(e.body.mode === 'build' || e.body.mode === 'ask');
@@ -586,7 +587,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0') &&
+          isCurrentVersion(e.version)) &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -609,7 +610,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0') &&
+          isCurrentVersion(e.version)) &&
           p.direct?.sequence &&
           p.mode === 'work',
       );
@@ -646,7 +647,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0',
+          isCurrentVersion(e.version),
       );
     if (e.body.action === 'personalProfile' || e.body.action === 'setPersonalProfile')
       ensure(
@@ -672,7 +673,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
           e.version === '1.32.0' ||
           e.version === '1.33.0' ||
           e.version === '1.34.0' ||
-          e.version === '1.35.0',
+          isCurrentVersion(e.version),
       );
     if (
       [
@@ -719,7 +720,7 @@ export function pairing(build: string, now: () => number, notice?: (code: string
             e.version === '1.32.0' ||
             e.version === '1.33.0' ||
             e.version === '1.34.0' ||
-            e.version === '1.35.0'),
+            isCurrentVersion(e.version)),
       );
     if (
       e.body.action === 'modelConfigure' ||

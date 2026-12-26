@@ -785,6 +785,7 @@ function SideChat({
         build={preferences.build}
         workMode={channel.workMode}
         turnPreview={channel.turnPreview}
+        longTurns={channel.longTurns}
         projectResults={channel.projectResults}
         defaultMode={
           worker ? (worker.role === 'developer' ? 'work' : 'ask') : (preferences.value?.mode ?? 'build')

@@ -14,6 +14,7 @@ const config = {
       '@omnioperator/engineering-host/observations-v1': ['./coding/host/src/observations-v1.ts'],
       '@omnioperator/cp-core/refs-v1': ['./coding/core/src/refs-v1.ts'],
       '@omnioperator/product-sdk/model-v1': ['./interfaces/sdk/src/model-v1.ts'],
+      '@omnioperator/rt-gateway/turn-v1': ['./runtime/gateway/src/turn-v1.ts'],
       '@omnioperator/rt-gateway/observation-v1': ['./runtime/gateway/src/observation-v1.ts'],
       '@omnioperator/rt-providers/catalogue-v1': ['./runtime/providers/src/catalogue-v1.ts'],
       '@omnioperator/owa-composition/control-v1': ['./owa/composition/src/control-v1.ts'],
@@ -48,6 +49,7 @@ const config = {
       '@omnioperator/rt-tools/projection-v3': ['./runtime/tools/src/projection-v3.ts'],
       '@omnioperator/rt-tools/projection-v2': ['./runtime/tools/src/projection-v2.ts'],
       '@omnioperator/rt-adapters/coding-v2': ['./runtime/adapters/src/coding-v2.ts'],
+      '@omnioperator/pd-contracts/turn-v1': ['./product/contracts/src/turn-v1.ts'],
       '@omnioperator/pd-contracts/collaboration-v1': ['./product/contracts/src/collaboration.ts'],
       '@omnioperator/product-sdk/collaboration-v1': ['./interfaces/sdk/src/collaboration-v1.ts'],
       '@omnioperator/arcs-sdk': ['./arcs/sdk/src/index.ts'],
@@ -760,4 +762,32 @@ test('only the run lifecycle can access queued long inputs', async () => {
   expect(good.status, good.stderr).toBe(0);
   const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
   expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
+test('only trusted project and managed runtime assemblies can bind a full turn', async () => {
+  const use = "import '@omnioperator/rt-gateway/turn-v1';";
+  const tree = {
+    'runtime/gateway/src/turn-v1.ts': 'export {};',
+    'runtime/composition/src/managed-v1.ts': use,
+    'product/composition/src/engineering.ts': use,
+    'product/composition/src/main.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'runtime/providers/src/index.ts': use });
+  expect(bad.stderr).toContain('[private] runtime/providers');
+});
+
+test('only product turn admission, execution and storage can use the long scalar decoder', async () => {
+  const use = "import '@omnioperator/pd-contracts/turn-v1';";
+  const tree = {
+    'product/contracts/src/turn-v1.ts': 'export {};',
+    'product/core/src/index.ts': use,
+    'product/persistence/src/sqlite.ts': use,
+    'product/composition/src/runs.ts': use,
+  };
+  const good = await check(tree);
+  expect(good.status, good.stderr).toBe(0);
+  const bad = await check({ ...tree, 'interfaces/sdk/src/index.ts': use });
+  expect(bad.stderr).toContain('[private] interfaces/sdk');
 });

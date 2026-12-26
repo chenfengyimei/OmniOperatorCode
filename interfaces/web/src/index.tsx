@@ -1450,6 +1450,7 @@ function ProjectView({
                         if (!panel) showInspector();
                       }}
                       turnPreview={channel.turnPreview}
+                      longTurns={channel.longTurns}
                       projectResults={channel.projectResults}
                       key={editorKey}
                       active={page === 'chat'}

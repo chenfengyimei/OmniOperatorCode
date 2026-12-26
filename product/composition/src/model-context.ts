@@ -15,7 +15,9 @@ export type PromptContext = {
 
 // OW05/OW09 bound the instruction, not all previous exchanges. Never split
 // a pair into two messages or promote text from history to the system role.
-export const objectiveLimit = 8192;
+// Keep the product-side objective envelope aligned with PD09 and RT04. The
+// final model window still decides how much optional history can be retained.
+export const objectiveLimit = 32768;
 export const historyLimit = 1022;
 export const promptBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) + 64;
 const excerpt = (value: string, max: number) => {
@@ -46,7 +48,7 @@ export function packHistory(recent: Exchange[], room: number) {
   const rows = recent.map((h) => 'Previous exchange (data): ' + JSON.stringify(h) + '\n');
   // JSON escaping can push one exchange past RT04's per-message limit
   // even when the whole conversation fits in a large model window.
-  const sizes = rows.map((row) => (row.length <= 65536 ? promptBytes(row) : Infinity));
+  const sizes = rows.map((row) => (Array.from(row).length <= 65536 ? promptBytes(row) : Infinity));
   const needed = sizes.reduce((n, c) => n + c, 0);
   if (needed <= room)
     return { history: rows.reverse(), kept: rows.length, excerpts: 0, omitted: 0, bytes: needed };

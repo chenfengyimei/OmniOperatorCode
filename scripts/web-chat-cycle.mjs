@@ -68,12 +68,12 @@ const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-chat-')));
 const root = join(base, 'profile'),
   path = join(base, 'project');
 const question = '春天的树叶是什么颜色',
-  follow = '只说一种颜色';
+  follow = kit ? '只说一种颜色' : '开始 🌿' + 'x'.repeat(17000) + '只说一种颜色';
 const first = '合成样本答复甲',
   second = '合成样本答复乙';
 const typed = '仅在本地编辑',
   saved = '另页已保存的内容';
-const long = '长句粘贴'.repeat(1500);
+const long = '长句粘贴'.repeat(kit ? 1500 : 8193);
 let browser,
   client,
   daemon,
@@ -514,6 +514,11 @@ try {
   stage = 'two independent pages';
   const a = await pageFor(project),
     b = await pageFor(project);
+  if (!kit)
+    await a
+      .locator('.composer .seg')
+      .getByRole('button', { name: /^(?:Chat|规划)$/ })
+      .click();
   await submit(a, question, first);
   const [parent] = await p.conversations.list();
   const parentId = parent.id;
@@ -570,12 +575,14 @@ try {
   assert.equal(await input(a).inputValue(), '');
   const child = (await p.conversations.list()).find((c) => c.parent === parentId);
   assert.deepEqual(await history(child.id), await history(parentId));
+  if (!kit && (await draftMode.getAttribute('aria-pressed')) !== 'true') await draftMode.click();
   await submit(a, follow, second);
   assert.deepEqual(await history(child.id), [
     { input: question, answer: first },
     { input: follow, answer: second },
   ]);
   assert.equal(messages.length, 2);
+  if (!kit) assert.equal(JSON.parse(messages[1]).messages.at(-1).content, follow);
   assert(messages[1].includes(question) && messages[1].includes(follow) && messages[1].includes(first));
   for (const body of messages)
     for (const edit of [typed, saved, long.slice(0, 16)]) assert(!body.includes(edit));
@@ -598,6 +605,11 @@ try {
   const revision = (await draft()).revision;
   stage = 'clear parent';
   await clear(a);
+  if (!kit) {
+    const alert = b.locator('main .thread').getByRole('alert').filter({ hasText: '会话已清除或不可访问' });
+    await alert.waitFor();
+    await button(alert, '新建会话').click();
+  }
   await b.waitForURL((url) => url.hash.endsWith('/c/new'));
   assert.equal(await input(b).inputValue(), '');
   assert.deepEqual(await history(parentId), []);

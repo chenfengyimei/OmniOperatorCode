@@ -1,3 +1,4 @@
+import { bindObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { snapshotInput } from '@omnioperator/engineering-host/snapshot-v1';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -322,6 +323,35 @@ export function prepareTeam(
 ) {
   return teamDriver(db, id, plan, meter, s, proposeIntegration, live);
 }
+// OW planning may ask once more with a fixed repair suffix. Only replace
+// the top-level field of the exact serialized plan, never arbitrary text.
+export function expandPlan(raw: string, reference: string, text: string) {
+  const suffix = ' Correct invalid structure or references.';
+  const end = raw.endsWith(suffix) ? suffix : '';
+  const body = raw.slice(0, raw.length - end.length);
+  let plan: { kind: unknown; objective: unknown; criteria: unknown; profiles: unknown; instruction: unknown };
+  try {
+    plan = JSON.parse(body);
+  } catch {
+    throw Error('DENIED');
+  }
+  requireThat(
+    plan?.kind === 'plan' &&
+      plan.objective === reference &&
+      typeof plan.criteria === 'string' &&
+      Array.isArray(plan.profiles) &&
+      typeof plan.instruction === 'string' &&
+      JSON.stringify({
+        kind: plan.kind,
+        objective: reference,
+        criteria: plan.criteria,
+        profiles: plan.profiles,
+        instruction: plan.instruction,
+      }) === body,
+    'DENIED',
+  );
+  return JSON.stringify({ ...plan, objective: text }) + end;
+}
 export type Instrument = {
   context?: import('./model-context.js').PromptContext;
   assigned?: () => void;
@@ -330,9 +360,6 @@ export type Instrument = {
   available?: () => number;
   credential?: () => string;
   failure?: (reason: string) => void;
-  // Opens one bounded continuation segment after settled receipts. It never
-  // replays an earlier tool call or changes the approved scope.
-  continue?: () => boolean;
   started: () => void;
   usage: (n: number) => void;
   valid: () => boolean;
@@ -784,6 +811,13 @@ export async function build(
         return;
       },
     };
+    const approved = bindObjective(
+      cleanText(objective.slice(spec.context?.historyUnits ?? 0)) +
+        '\nScope: ' +
+        JSON.stringify(spec.files) +
+        '; editable: ' +
+        JSON.stringify(spec.writable),
+    );
     const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (assignment, profile, ws) => {
       requireThat(!spec.direct || profile === 'developer', 'DENIED');
       const main = profile === 'main';
@@ -819,6 +853,7 @@ export async function build(
             (main || reviewer ? !r.tools.length : r.tools.every((t) => tools.includes(t.name))),
         }),
       };
+      if (!reviewer) approved.bind(agent.gateway, main ? expandPlan : undefined);
       if (main) return agent;
       if (reviewer) {
         requireThat(!reviewerId && ws === 'analysis', 'DENIED');
@@ -1230,12 +1265,7 @@ export async function build(
         cursor = next;
       }
       const goal = c.createGoal(id, {
-        objective:
-          cleanText(objective.slice(spec.context?.historyUnits ?? 0)) +
-          '\nScope: ' +
-          JSON.stringify(spec.files) +
-          '; editable: ' +
-          JSON.stringify(spec.writable),
+        objective: approved.reference,
         criteria: 'Verified unit suite on the final candidate.',
         deadline: expires,
         priority: 'normal',

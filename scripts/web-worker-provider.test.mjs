@@ -10,13 +10,36 @@ import { context as runtimeContext } from '@omnioperator/rt-context';
 import { gateway } from '@omnioperator/rt-gateway';
 import { maxRequests, maxTeamSize } from '@omnioperator/wb-contracts';
 import { inspectReceipt } from '../product/composition/dist/bridge.js';
-import { decisionLimit, engineeringLimits } from '../product/composition/dist/engineering.js';
+import { decisionLimit, engineeringLimits, expandPlan } from '../product/composition/dist/engineering.js';
 import { engineeringSource } from '../product/composition/dist/main.js';
 import { attachHistory, packHistory, promptParts } from '../product/composition/dist/model-context.js';
 import { readWorkerStep } from '../product/composition/dist/worker-steps.js';
 import { observeMessages } from '../product/composition/dist/worker-thread.js';
 import { fixture, offline, scenario, workerAnswer } from './owa-lab.mjs';
 
+{
+  const plan = JSON.stringify({
+    kind: 'plan',
+    objective: 'ref',
+    criteria: 'ok',
+    profiles: [],
+    instruction: 'plan',
+  });
+  const text = '🌾'.repeat(12000) + ' "$&"';
+  const suffix = ' Correct invalid structure or references.';
+  for (const end of ['', suffix]) {
+    assert.equal(
+      expandPlan(plan + end, 'ref', text),
+      JSON.stringify({ ...JSON.parse(plan), objective: text }) + end,
+    );
+  }
+  for (const invalid of [
+    plan + ' injected',
+    plan.replace('ref', 'wrong'),
+    plan.replace('{', '{"objective":"duplicate",'),
+  ])
+    assert.throws(() => expandPlan(invalid, 'ref', text), /DENIED/);
+}
 // Long JSON-escaped answers still have to fit one RT message. Keep the
 // decision in the middle and avoid splitting emoji at either edge.
 {
@@ -508,6 +531,27 @@ try {
   await step(['read', 'test']);
   // A late correction gets another read after an edit. Once the final
   // test has passed, a new correction must stay in the independent queue.
+  const huge = { workerId: 'test', files: [file], text: '纠正'.repeat(4000) };
+  let admitted = false;
+  let window = 14000;
+  const queued = worker('deepseek', 'https://api.deepseek.com/v1', true, undefined, file, {
+    started() {},
+    usage() {},
+    context: { tuning: { window: 65000 }, history: [], remaining: () => window, measure() {} },
+    guidance: {
+      pending: () => true,
+      take(_id, fits) {
+        admitted = fits([huge]);
+        return admitted ? [huge] : [];
+      },
+    },
+  });
+  await step(['read', 'test'], undefined, queued);
+  assert(!admitted && !JSON.stringify(body).includes(huge.text));
+  window = 65000;
+  await step(['read'], undefined, queued);
+  assert(admitted);
+  assert.equal(JSON.parse(body.messages.at(-1).content).userCorrections[0].text, huge.text);
   let pending = true,
     takes = 0;
   const update = { files: [file], text: '纠正一下，标题应该是产品页。' };

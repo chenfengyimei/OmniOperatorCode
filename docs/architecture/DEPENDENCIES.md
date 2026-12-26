@@ -153,3 +153,5 @@ N03 对静态 JSON 数据启用同层读取。仅允许组件引用本组件 `sr
 [ADR-244](../decisions/README.md#adr-244-绑定工程快照执行事实和引用保护) 的 cp-core/refs-v1 限 git-governance、engineering-host、product/composition/src/repository.ts 及测试。engineering-host/observations-v1 限 coding-pack 和测试。coding-pack/project-v1 限 product/composition/src/engineering.ts 和测试。不可从普通 SDK、模型和界面读出受信装配、插件或未投影的正文。
 
 [ADR-267](../decisions/README.md#adr-267-长输入与失败结算) 的 `rt-contracts/inputs-v1` 仅供 rt-loop、rt-session、rt-persistence、rt-recovery 与测试共享队列投影和丢弃逻辑，不向 SDK、模型或产品层公开。
+
+[ADR-268](../decisions/README.md#adr-268-工作台长消息与引导领取) 的 `rt-gateway/turn-v1` 仅限 rt-composition 的 managed-v1、product-host 的 main 与 engineering 及测试。规划格式由宿主解释。长标量入口 `pd-contracts/turn-v1` 仅限 product-core、product-host、product-store 和测试，原通用解码器与公开接口保留。

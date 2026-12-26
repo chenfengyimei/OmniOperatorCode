@@ -1,3 +1,4 @@
+import { assignedObjective } from '@omnioperator/rt-gateway/turn-v1';
 import { readers } from './fact-binding.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -56,6 +57,23 @@ export function createManagedRuntime(options: RuntimeConfig) {
     check('Id', agentId);
     assertSafe(a.objective);
     assertSafe(a.acceptanceCriteria);
+    const objective = assignedObjective(gateway, a.objective);
+    const content = JSON.stringify({
+      objective,
+      inputs: a.inputReferences,
+      criteria: a.acceptanceCriteria,
+      format: a.outputContract,
+    });
+    // Long consultations need only the original user text. Preserve the
+    // normal assignment envelope for tool-capable Workers and short turns.
+    const initial =
+      objective !== a.objective &&
+      a.outputContract === 'text' &&
+      !a.inputReferences.length &&
+      !a.allowedCapabilities.length
+        ? objective
+        : content;
+    ensure(Array.from(initial).length <= 65536, 'LIMIT');
     ensure(
       host.definition.id === a.agentDefinitionId &&
         host.definition.model === a.modelBinding &&
@@ -82,7 +100,13 @@ export function createManagedRuntime(options: RuntimeConfig) {
       agentId,
       owner,
       config,
-      hash([gateway.binding, catalog.fingerprint, summarize, key]),
+      hash([
+        gateway.binding,
+        catalog.fingerprint,
+        summarize,
+        key,
+        ...(objective === a.objective ? [] : [hash(initial)]),
+      ]),
     ]);
     ensure(!handles.has(key) && (!owners.has(key) || owners.get(key) === id), 'CONFLICT');
     const found = store.read(id);
@@ -140,16 +164,7 @@ export function createManagedRuntime(options: RuntimeConfig) {
         summarize,
       });
       if (old) runner.wake();
-      else
-        runner.submit(
-          JSON.stringify({
-            objective: a.objective,
-            inputs: a.inputReferences,
-            criteria: a.acceptanceCriteria,
-            format: a.outputContract,
-          }),
-          key,
-        );
+      else runner.submit(initial, key);
       return run;
     }
     function drain() {

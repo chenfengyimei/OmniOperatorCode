@@ -8,7 +8,7 @@ import {
   type WorkerSession,
   type WorkerThread,
   workerSession,
-  workerThread,
+  workerThread36 as workerThread,
 } from '@omnioperator/wb-contracts';
 import { interruptedBuild } from './build-recovery.js';
 import { requestBody } from './build-target.js';
@@ -58,8 +58,8 @@ function object(raw: string): Record<string, unknown> {
   }
   return {};
 }
-function visible(value: unknown, limit = 8192) {
-  if (typeof value !== 'string' || value.length > limit) return '';
+function visible(value: unknown, limit = 32768) {
+  if (typeof value !== 'string' || Array.from(value).length > limit) return '';
   try {
     return cleanText(value);
   } catch {
@@ -253,7 +253,6 @@ export function readWorkerThread(db: Journal, job: ProductRun, trust: number, se
     operations,
     files,
   });
-  requireThat(Buffer.byteLength(JSON.stringify(result)) <= 256 * 1024, 'BUDGET');
   return result;
 }
 

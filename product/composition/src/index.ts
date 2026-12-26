@@ -1,3 +1,4 @@
+import { validateTurn } from '@omnioperator/pd-contracts/turn-v1';
 import { join } from 'node:path';
 import {
   type Conversation,
@@ -224,7 +225,7 @@ export function projectHost(root: string, directory: string, initial: ProductPro
     if (m === 'runs.submit') {
       requireThat(p.trusted, 'DENIED');
       models.sync(p.revision);
-      const a = validate('pd09', r.params);
+      const a = validateTurn('pd09', r.params);
       return runs.get(command(a.key, () => runs.submit(a)));
     }
     if (m === 'runs.control') {

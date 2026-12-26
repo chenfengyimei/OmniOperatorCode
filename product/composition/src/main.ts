@@ -1,3 +1,4 @@
+import { bindObjective, checkTurnMessages } from '@omnioperator/rt-gateway/turn-v1';
 import { textDigest } from '@omnioperator/cp-core';
 import { runtimeAdapter } from '@omnioperator/owa-adapters';
 import { openProject } from '@omnioperator/owa-composition';
@@ -6,9 +7,10 @@ import { defaults } from '@omnioperator/rt-budget';
 import { gateway, type ModelSource } from '@omnioperator/rt-gateway';
 import { localSession, providerFailure, providerSession } from '@omnioperator/rt-providers/catalogue-v1';
 import type { ModelBinding as ModelSettings, Readiness } from '@omnioperator/wb-contracts';
-import { creationTarget, fitsEditArguments } from './build-files.js';
+import { creationTarget, creationTargets, fitsEditArguments } from './build-files.js';
 import { type BuildTarget, pageRequest, plainName, requestBody, targetFiles } from './build-target.js';
 import type { TurnTuning } from './connections.js';
+import { auxiliaryTokens } from './turn-budget.js';
 import { attachHistory, type PromptContext } from './model-context.js';
 import { modelCheck } from './settings.js';
 import { delegationTool, parseDelegate } from './subagent.js';
@@ -121,14 +123,11 @@ export function engineeringSource(
           // or replay a tool. Research, planning and review have no mailbox.
           const module = meter?.guidance && team?.members?.find((m) => m.workerId === role);
           const developerTurn = role === 'developer';
-          if (meter?.guidance && (module || developerTurn)) {
-            const accept =
-              module ||
-              (req.tools.some((t) => t.name === 'read' || t.name === 'edit') &&
-                progress(req, editedFiles).checked !== 'passed');
-            const incoming = accept ? meter.guidance.take(module?.workerId) : [];
-            if (developerTurn) updates.push(...incoming);
-            const guidance = module ? incoming : updates;
+          // Preflight the exact provider request before consuming any
+          // follow-up. A correction that does not fit stays in queue order.
+          const prepare = (incoming: typeof updates) => {
+            const guidance = developerTurn ? [...updates, ...incoming] : incoming;
+            let request = req;
             if (guidance.length) {
               const messages = structuredClone(req.messages);
               const system = messages.find((m) => m.role === 'system');
@@ -141,12 +140,48 @@ export function engineeringSource(
                   userCorrections: guidance.map(({ files, text }) => ({ files, text })),
                 }),
               });
-              req = { ...req, messages };
+              const redirect =
+                developerTurn &&
+                incoming.length &&
+                scope?.files.length === 1 &&
+                scope.writable.length === 1 &&
+                !extras.length &&
+                req.tools.some((t) => t.name === 'read');
+              request = {
+                ...req,
+                messages,
+                tools: redirect ? req.tools.filter((t) => t.name !== 'test') : req.tools,
+              };
             }
-          }
-          const prepared = charge?.context
-            ? attachHistory(req, charge.context, role === 'developer' || role === 'reviewer' ? role : 'main')
-            : { request: req, removed: 0 };
+            const context = charge?.context;
+            const result = context
+              ? attachHistory(request, context, role === 'developer' || role === 'reviewer' ? role : 'main')
+              : module && incoming.length && meter?.context
+                ? attachHistory(request, { ...meter.context, remaining: () => auxiliaryTokens, history: [] })
+                : { request, removed: 0 };
+            checkTurnMessages(result.request);
+            return result;
+          };
+          let prepared: ReturnType<typeof prepare> | undefined;
+          if (
+            meter?.guidance &&
+            (module ||
+              (developerTurn &&
+                req.tools.some((t) => t.name === 'read' || t.name === 'edit') &&
+                progress(req, editedFiles).checked !== 'passed'))
+          ) {
+            signal.throwIfAborted();
+            const incoming = meter.guidance.take(module?.workerId, (next) => {
+              try {
+                prepared = prepare(next);
+                return true;
+              } catch {
+                return false;
+              }
+            });
+            prepared ??= prepare(incoming);
+            if (developerTurn) updates.push(...incoming);
+          } else prepared = prepare([]);
           charge?.started();
           if (role !== 'reviewer') charge?.context?.measure(prepared.request, prepared.removed);
           for await (const frame of source.stream(prepared.request, signal)) {
@@ -168,11 +203,14 @@ export function engineeringSource(
   const main = agent('main'),
     developer = agent('developer'),
     reviewer = agent('reviewer');
-  const create = scope && creationTarget(scope);
+  const createFiles = scope ? creationTargets(scope) : [];
+  const create = createFiles[0] ?? (scope && creationTarget(scope));
+  const createDescription = createFiles.length > 1 ? JSON.stringify(createFiles) : create;
   const target = scope?.target;
   const requirement = target
     ? target.additional
-      ? 'Edit every file in ' +
+      ? (target.create ? 'Create ' : 'Edit ') +
+        'every file in ' +
         JSON.stringify(targetFiles(target)) +
         ' and no others. Run unit on the final changes.'
       : (target.create ? 'Create ' : 'Edit ') +
@@ -203,11 +241,11 @@ export function engineeringSource(
         requireThat(system, 'DENIED');
         system.content +=
           (target && plainName(target.file) ? '\nCreate ' : '\nNew project. Create ') +
-          create +
-          ' as the only output. This file exists only as a temporary starter in the isolated candidate. ' +
+          createDescription +
+          ' as the only approved output. These files exist only as temporary starters in the isolated candidate. ' +
           'The developer must read it, replace the ENTIRE initial text using edit, then run test with suite unit. ' +
           'Replace the starter in the first edit. For longer implementations, re-read the changed file and continue with exact edits before testing. No third-party dependencies.' +
-          (create === 'index.html' && singlePage
+          (createFiles.includes('index.html') && singlePage
             ? ' Write a complete, responsive website directly to index.html with explicit html and body tags. Match the user language. Use a style block and meaningful visible content. The static preview disables scripts and external resources. Do not create a server or claim it has started.'
             : '');
       }
@@ -226,7 +264,7 @@ export function engineeringSource(
             (requirement
               ? ' ' + requirement
               : create
-                ? ' The developer must create the single file ' + create + '.'
+                ? ' The developer must create ' + createDescription + ' as the only approved output.'
                 : '');
           if (team?.members.length && user) {
             system.content +=
@@ -252,7 +290,11 @@ export function engineeringSource(
       // OWA has already validated the proposal, dependencies and assignment.
       // Bind the actual developer prompt to the approved request on every
       // step. A contradictory planner paraphrase cannot change the target.
-      if (currentInput && (target || !scope?.direct || priorWorker)) {
+      let nestedRequest = false;
+      if (
+        currentInput &&
+        (target || !scope?.direct || priorWorker || Array.from(currentInput).length > 6144)
+      ) {
         requireThat(user, 'DENIED');
         const assignment = JSON.parse(user.content);
         requireThat(
@@ -263,6 +305,12 @@ export function engineeringSource(
         );
         // Keep user input at user priority. OWA can include review context
         // in inputs, which remains intact for the assigned developer.
+        nestedRequest =
+          !target &&
+          !priorWorker &&
+          !scope?.direct &&
+          !assignment.objective.startsWith(currentInput + '\nScope: ') &&
+          assignment.objective !== currentInput;
         user.content = JSON.stringify(
           priorWorker
             ? {
@@ -273,7 +321,9 @@ export function engineeringSource(
               }
             : target
               ? { ...assignment, objective: currentInput, criteria: requirement }
-              : { ...assignment, currentRequest: currentInput },
+              : nestedRequest
+                ? { ...assignment, currentRequest: currentInput }
+                : { ...assignment, objective: currentInput },
         );
       }
       observe?.('developer', view);
@@ -292,7 +342,7 @@ export function engineeringSource(
         if (plainName(target.file))
           system.content +=
             ' Use plain UTF-8 text, no empty lines, placeholder or code fence. Separate lines with newline characters. Keep each exact edit fragment within the tool schema. Split larger files into sequential edits and re-read after each one.';
-      } else if (currentInput && !scope?.direct) {
+      } else if (nestedRequest) {
         system.content +=
           '\nFollow the currentRequest in the assignment over conflicting planner paraphrases. Avoid unrelated changes.';
       }
@@ -317,7 +367,6 @@ export function engineeringSource(
         const missing = target ? targetFiles(target).filter((f) => !touched.has(f)) : [];
         // A recheck has no writable paths. Larger scopes may need a baseline
         // test, multiple reads or several edits before the final check.
-        const redirect = !checked && !!meter?.guidance?.pending();
         const simple = scope.files.length === 1 && scope.writable.length === 1 && !extras.length;
         // A verification read between the edit and the final check can
         // still be visible. Do not spend the report turn editing it again.
@@ -327,7 +376,7 @@ export function engineeringSource(
           if (report) return false;
           if (tool.name === 'edit') return editable;
           if (!simple) return true;
-          if (tool.name === 'test') return !redirect && edited && checked === undefined;
+          if (tool.name === 'test') return edited && checked === undefined;
           if (tool.name === 'read')
             return observed?.total !== undefined || (!editable && checked !== 'passed');
           return true;
@@ -352,11 +401,9 @@ export function engineeringSource(
                   ? 'Read an approved writable file now: ' + JSON.stringify(scope.writable)
                   : checked === 'passed'
                     ? 'The changed candidate passed. Return the JSON report now.'
-                    : redirect
-                      ? 'Read the latest file again to incorporate the new correction before testing.'
-                      : checked === 'failed'
-                        ? 'The check failed. Read the changed file, fix it, and run the check again.'
-                        : 'If more changes are needed, read the changed file again. Otherwise run test on the final candidate now.');
+                    : checked === 'failed'
+                      ? 'The check failed. Read the changed file, fix it, and run the check again.'
+                      : 'If more changes are needed, read the changed file again. Otherwise run test on the final candidate now.');
       }
       if (team) {
         const { motion, note, offer } = await team({
@@ -711,7 +758,7 @@ function createMain(projectId: string, reservation = 16384) {
     started: () => void;
     failure: (reason: string, rejected: boolean) => void;
   };
-  let active: Invocation | undefined;
+  let active: (Invocation & { goal: ReturnType<typeof bindObjective> }) | undefined;
   const cap = { tokens: reservation, costMicros: 1000000000, steps: 1, tools: 0 };
   const runtime = runtimeAdapter({ memory: true, maxWorkers: 2 }, (id, agent) => {
     const current = active;
@@ -792,7 +839,7 @@ function createMain(projectId: string, reservation = 16384) {
         },
         price: { revision: 1, input: s.rate, cached: s.rate, output: s.rate },
       },
-      gateway: {
+      gateway: current.goal.bind({
         ...gate,
         async decide(request, inner, delta) {
           try {
@@ -813,7 +860,7 @@ function createMain(projectId: string, reservation = 16384) {
             throw error;
           }
         },
-      },
+      }),
     };
   });
   const host = openProject({
@@ -837,9 +884,10 @@ function createMain(projectId: string, reservation = 16384) {
     async ask(key: string, text: string, inv: Invocation) {
       await host.ready;
       requireThat(!active, 'CONFLICT');
-      active = inv;
+      const goal = bindObjective(text);
+      active = { ...inv, goal };
       try {
-        const answer = await client.submit(key, { kind: 'consult', text });
+        const answer = await client.submit(key, { kind: 'consult', text: goal.reference });
         requireThat(typeof answer === 'string');
         return cleanText(answer);
       } finally {

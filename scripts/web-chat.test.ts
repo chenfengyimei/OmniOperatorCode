@@ -414,14 +414,13 @@ test('recovery preserves the whole question, a bounded untrusted suffix and fres
     assert.equal(input.slice(0, referenceStart(input)), 'Question');
   }
   assert.equal(continuation('Question', '', false), undefined);
-  assert.equal(continuation('a'.repeat(8000), 'reply', true), undefined);
-  for (const question of ['Question', '测'.repeat(5000)]) {
+  assert.equal(continuation('a'.repeat(32768), 'reply', true), undefined);
+  for (const question of ['Question', '测'.repeat(5000), '🌳'.repeat(30000)]) {
     const answer = '中🙂\n"'.repeat(3200) + '结尾';
     const text = continuation(question, answer, false);
     assert(text);
     assert(text.startsWith(question + '\n\n'));
-    assert(text.isWellFormed() && text.length <= (question.length < 100 ? 4096 : 8000));
-    assert(Buffer.byteLength(text) <= 16384);
+    assert(text.isWellFormed() && Array.from(text).length <= 32768);
     const excerpt = JSON.parse(text.slice(text.lastIndexOf('\n') + 1));
     assert(answer.endsWith(excerpt) && excerpt.endsWith('结尾'));
   }
@@ -538,7 +537,8 @@ test('only completed plans with explicit alternatives offer choices, never a num
   const draft = planDraft({ ...plan, answer: '先索引，再测试。' }, true, false);
   assert(draft?.includes('优化搜索') && draft.includes('再测试') && !draft.includes('private'));
   assert(!planDraft({ ...plan, state: 'running' }, true, false));
-  assert(!planDraft({ ...plan, answer: '内容'.repeat(2600) }, false, false));
+  assert(planDraft({ ...plan, answer: '内容'.repeat(2600) }, false, false));
+  assert(!planDraft({ ...plan, answer: '内容'.repeat(16384) }, false, false));
 });
 
 test('task status follows the task and named prerequisites only within the same request', () => {
